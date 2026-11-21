@@ -60,6 +60,8 @@ COMPACT_TEMPLATE_KEY = "compact.template"
 CONTEXT_ROTATE_TOKENS_KEY = "pipeline.context_rotate_tokens"
 CONTEXT_CEILING_TOKENS_KEY = "pipeline.context_ceiling_tokens"
 CONTEXT_WARN_SHARE_KEY = "pipeline.context_warn_share"
+# Read by pipeline.emit.clipboard_enabled and `sq _summary-instructions --clipboard` (#380).
+SUMMARY_CLIPBOARD_KEY = "summary.clipboard"
 
 CONFIG_KEYS: dict[str, ConfigKey] = {
     "cwd": ConfigKey(
@@ -139,6 +141,16 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
         description=(
             "Literal compaction instructions for summary and compaction commands. "
             "If set, overrides compact.template. Param substitution still applies."
+        ),
+    ),
+    SUMMARY_CLIPBOARD_KEY: ConfigKey(
+        name=SUMMARY_CLIPBOARD_KEY,
+        type_=bool,
+        default=False,
+        description=(
+            "Copy summaries to the system clipboard: the built-in pipelines' summary "
+            "steps (their `clipboard-optional` emit) and `/sq:summary`. Off by default; "
+            "a `clipboard` emit in your own pipeline copies either way."
         ),
     ),
     "pipeline.auto_memory": ConfigKey(

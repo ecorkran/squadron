@@ -1,4 +1,4 @@
-Generate a clipboard summary of this conversation for manual context reset.
+Generate a summary of this conversation for manual context reset, saved to a file and optionally copied to the clipboard.
 
 ## Input parsing
 
@@ -7,7 +7,9 @@ If `$ARGUMENTS` starts with `--restore`:
 - Skip the normal summary generation flow entirely.
 - If a word follows `--restore`, that word is the **key** of the summary to restore. Pass it to the CLI as `--key <word>` in Step R1. If no word follows, omit `--key` entirely so the most recent summary is used.
 
-Otherwise: the first word of `$ARGUMENTS` is an optional template name. If empty, no template argument is passed to the CLI (it will use the configured default).
+Otherwise:
+- If `$ARGUMENTS` contains the word `--clipboard`, remove it; this call **copies to the clipboard** in Step 3.
+- The first remaining word is an optional **template** name. If none remains, no template argument is passed to the CLI (it uses the configured default).
 
 ---
 
@@ -49,14 +51,15 @@ Where `{filename}` is extracted from the stderr line prefixed with `Using: ` emi
 
 ---
 
-## Step 1: Get summary instructions, suffix, and project name
+## Step 1: Get summary instructions, suffix, project name and clipboard setting
 
-Run all three commands via Bash:
+Run all four commands via Bash. `<template>` is the template parsed in "Input parsing"; when there is none, leave it out (so the first command is just `sq _summary-instructions`). Never pass `--clipboard` to the first two commands.
 
 ```bash
-sq _summary-instructions $ARGUMENTS
-sq _summary-instructions $ARGUMENTS --suffix
+sq _summary-instructions <template>
+sq _summary-instructions <template> --suffix
 sq _summary-instructions --project
+sq _summary-instructions --clipboard
 ```
 
 **CRITICAL: Run each `sq _summary-instructions` command exactly as written — no redirects (`2>…`, `2>&1`, `2>/dev/null`), no stderr capture, no appended `;`/`&&` suffixes or compound wrappers.** Two reasons: (1) the skill needs stdout and stderr kept on **separate** channels — merging or discarding either breaks output capture (the `Using:` line and picker listing are on stderr, the content on stdout); (2) decorating the command changes its literal text, which misses Bash allowlist matching and triggers permission prompts.
@@ -64,8 +67,9 @@ sq _summary-instructions --project
 Capture the first command's stdout as the **instruction text**.
 Capture the second command's stdout as the **suffix text** (may be empty).
 Capture the third command's stdout (trimmed) as the **project name** (may be empty if CF is not configured; non-fatal).
+The fourth command prints `on` when the `summary.clipboard` setting is on and `off` otherwise. If it prints `on`, this call **copies to the clipboard** in Step 3.
 
-If the first or second command exits non-zero, show the error output to the user and **stop** — do not continue. A non-zero exit from the third command is non-fatal; treat project name as empty.
+If the first or second command exits non-zero, show the error output to the user and **stop** — do not continue. A non-zero exit from the third command is non-fatal; treat project name as empty. A non-zero exit or any other output from the fourth command means no copy, unless `--clipboard` was given.
 
 ---
 
@@ -77,7 +81,9 @@ Follow the instructions exactly. Output ONLY the summary text — no preface, no
 
 ---
 
-## Step 3: Copy to clipboard
+## Step 3: Copy to clipboard (only when this call copies)
+
+Skip this step unless "Input parsing" or Step 1 said this call copies to the clipboard.
 
 Pipe the summary text (followed by the suffix text, if any) to the system clipboard via Bash. Use a heredoc to handle special characters. If the suffix is non-empty, append it after the summary with a newline separator:
 
@@ -111,16 +117,18 @@ If the project name is empty, skip this step silently.
 
 ## Step 5: Confirm
 
-Print exactly one line:
+Print exactly one line. When Step 3 copied:
 
 ```
 Summary copied to clipboard (N chars, template: T).
 ```
 
-Where `N` is the character count of the full clipboard content (summary + suffix) and `T` is the template name used (from arguments or default).
-
-If Step 4 wrote a file, append the filename on the same line, separated by a space:
+When Step 3 was skipped:
 
 ```
-Summary copied to clipboard (N chars, template: T). Saved: {project}-interactive.md
+Summary written (N chars, template: T).
 ```
+
+Where `N` is the character count of the summary plus suffix and `T` is the template name used (from arguments or default).
+
+If Step 4 wrote a file, append `Saved: ` and the file name it wrote on the same line, separated by a space.

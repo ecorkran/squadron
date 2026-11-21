@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Summaries are no longer copied to the clipboard by default, in built-in pipelines or `/sq:summary`; they are still saved under `~/.config/squadron/runs/summaries/`. Turn copying back on with `sq config set summary.clipboard true`, or use `/sq:summary --clipboard` for one summary. A `clipboard` emit in your own pipeline still copies (#380).
+
 ## [0.24.46] - 20261130
 
 ### Fixed

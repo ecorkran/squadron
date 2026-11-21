@@ -210,7 +210,7 @@ steps:
         - review: { template: slice, model: "{review-model}", slice: "{slice}" }
   - summary:
       template: minimal-sdk
-      emit: [stdout, clipboard, file]
+      emit: [stdout, file, clipboard-optional]
 ```
 
 `review-model` (and `sq review --model`) also takes a recipe name, such as the shipped `haiku-sol-luna`: several reviewers, then comb models that drop findings that are wrong or are not behavior defects, merged into one review. The shipped `haiku-line-pass` (a tool-using reviewer plus a no-tools line pass, with findings outside the behavior categories kept out of the verdict) is the default code review of `P6`, `implement`, `implement-plan`, `P56`, `P456` and the `review` pipeline, and of `sq review code` on a diff. The shipped `haiku-xhigh-x2` (`haiku-xhigh` twice, duplicates merged) is the first review of each design and task file in `P4`, `P5`, `P45`, `P456` and `P56`. Add your own in `project-documents/user/recipes/`; see [Recipe reviews](docs/PIPELINES.md#recipe-reviews).
@@ -244,7 +244,7 @@ $sq-summary              # Codex: same thing
 $sq-summary --restore
 ```
 
-The summary knows the project, slice, and phase from Context Forge. It's saved under `~/.config/squadron/runs/summaries/` and copied to the clipboard. Since every tool reads the same store, you can summarize in Claude Code and `--restore` in Codex, or the other way around. Add a key after `--restore` to load a specific older summary instead of the latest.
+The summary knows the project, slice, and phase from Context Forge. It's saved under `~/.config/squadron/runs/summaries/`. To also copy it to the clipboard, run `sq config set summary.clipboard true`, or pass `--clipboard` for one summary. Since every tool reads the same store, you can summarize in Claude Code and `--restore` in Codex, or the other way around. Add a key after `--restore` to load a specific older summary instead of the latest.
 
 Choose what the summary keeps:
 

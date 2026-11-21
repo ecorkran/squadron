@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import cast
 
 from squadron.core.models import Effort
 from squadron.pipeline.actions import ActionType, register_action
@@ -12,7 +13,14 @@ from squadron.pipeline.actions.tool_support import (
     resolve_allowed_tools,
     tool_isolation_failure,
 )
-from squadron.pipeline.emit import EmitDestination, EmitKind, get_emit, parse_emit_list
+from squadron.pipeline.emit import (
+    EmitDestination,
+    EmitKind,
+    clipboard_enabled,
+    get_emit,
+    parse_emit_list,
+    resolve_optional_clipboard,
+)
 from squadron.pipeline.failure_kind import cost_cap_stamp, usage_limit_stamp
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.resolver import ResolvedModel
@@ -119,8 +127,12 @@ class SummaryAction:
         )
 
         emit_raw = context.params.get("emit")
+        if isinstance(emit_raw, list):
+            entries = cast(list[object], emit_raw)
+            emit_raw = resolve_optional_clipboard(entries, clipboard_enabled(context.cwd))
         try:
-            emit_destinations = parse_emit_list(emit_raw)
+            # Only `clipboard-optional` with the key off leaves nothing: emit nowhere.
+            emit_destinations = parse_emit_list(emit_raw) if emit_raw != [] else []
         except ValueError as exc:
             return ActionResult(
                 success=False,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import shlex
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -30,6 +31,7 @@ from squadron.pipeline.compaction_templates import (
     render_instructions,
 )
 from squadron.pipeline.dispatch_keys import DISPATCH_IO_KEYS
+from squadron.pipeline.emit import clipboard_enabled, resolve_optional_clipboard
 from squadron.pipeline.executor import (
     CHECKPOINT_KEY_ACCEPT,
     CHECKPOINT_KEY_EXIT,
@@ -498,7 +500,9 @@ def _render_summary(
 
     emit_destinations: list[str] | None = None
     if isinstance(emit_raw, list):
-        emit_list = cast(list[object], emit_raw)
+        emit_list = resolve_optional_clipboard(
+            cast(list[object], emit_raw), clipboard_enabled(os.getcwd())
+        )
         emit_destinations = [str(e) for e in emit_list] or None
 
     return ActionInstruction(

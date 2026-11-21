@@ -191,6 +191,7 @@ The cf calls follow Context Forge's switching rule: arch (which switches the ini
 |---|---|
 | `stdout` | Print to terminal |
 | `clipboard` | Copy to system clipboard |
+| `clipboard-optional` | Copy to system clipboard only when `summary.clipboard` is `true` (off by default). The built-in pipelines use this. |
 | `rotate` | Inject as compacted context and rotate the session |
 | `{file: path}` | Write to file (relative to project root) |
 

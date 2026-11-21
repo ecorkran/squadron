@@ -120,6 +120,7 @@ steps:
   #   Emit destinations:
   #     stdout       — print to terminal
   #     clipboard    — copy to system clipboard
+  #     clipboard-optional — copy only when config summary.clipboard is true
   #     file         — write to ~/.config/squadron/runs/summaries/<project>-<pipeline>.md
   #     {file: path} — write to a specific file path
   #

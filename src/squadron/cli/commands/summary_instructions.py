@@ -13,6 +13,7 @@ from pathlib import Path
 import typer
 
 from squadron.config.manager import get_config
+from squadron.pipeline.emit import clipboard_enabled
 from squadron.pipeline.summary_render import (
     gather_cf_params,
     resolve_template_instructions,
@@ -24,6 +25,9 @@ _logger = logging.getLogger(__name__)
 # Key of the summary `/sq:summary` saves from a session (`{project}-interactive.md`);
 # every other key names a pipeline's summary file.
 INTERACTIVE_KEY = "interactive"
+#: What ``--clipboard`` prints; ``commands/sq/summary.md`` tests for these words.
+CLIPBOARD_ON = "on"
+CLIPBOARD_OFF = "off"
 
 
 # Conventional directory where pipeline summary files are stored.
@@ -46,8 +50,14 @@ def summary_instructions(
         help="Restore the summary saved under this key instead of the most recent.",
     ),
     project: bool = typer.Option(False, "--project", hidden=True),
+    clipboard: bool = typer.Option(False, "--clipboard", hidden=True),
 ) -> None:
     """[hidden] Print rendered compaction template instructions (or suffix)."""
+    if clipboard:
+        # One word for /sq:summary to test: whether summary.clipboard is on (#380).
+        print(CLIPBOARD_ON if clipboard_enabled(cwd) else CLIPBOARD_OFF)
+        return
+
     if project:
         _handle_project(cwd)
         return
