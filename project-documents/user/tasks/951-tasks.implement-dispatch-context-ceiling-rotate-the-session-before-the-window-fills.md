@@ -6,10 +6,25 @@ lld: user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session
 dependencies:
 - 158
 - 932
-projectState: 0.24.38 released; slice 951 design complete (revision 2, review responses committed); probe script scripts/probes/context_ceiling.py untracked on main
+projectState: 0.24.38 released; slice 951 design complete (revision 2, review responses
+  committed); probe script scripts/probes/context_ceiling.py untracked on main
 dateCreated: 20261124
 dateUpdated: 20261124
 status: not_started
+turns: 16
+promptTokens: 836887
+cachedTokens: 762856
+cacheWriteTokens: 74005
+completionTokens: 18623
+durationSeconds: 172.0
+costUsd: 1.117504
+usageRounds: 1
+pricedRounds: 1
+usageByModel:
+  claude-opus-5-5:
+    rounds: 1
+    costUsd: 1.1175036999999999
+    completionTokens: 18623
 ---
 
 # Tasks: Implement Dispatch Context Ceiling — Rotate the Session Before the Window Fills
