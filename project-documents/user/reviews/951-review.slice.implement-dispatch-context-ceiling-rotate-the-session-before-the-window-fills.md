@@ -593,3 +593,38 @@ Architecture 900 lists dependency version bumps and operational configuration sp
 - Implementation Notes: checked the development approach against the file dependencies; no finding.
 - Development Approach: checked step order against the code dependencies; no finding.
 - Special Considerations: checked the claims about the `get_context_usage` control request and the window; the 1,000,000 value is unverified.
+
+## Resolution
+
+20261124, after the revise loop ended at FAIL. The design was edited by hand for the findings below and for three Project Manager decisions made the same day.
+
+Project Manager decisions:
+
+- D2: one ceiling is replaced by two lines. Past `pipeline.context_rotate_tokens` (200,000) the session rotates at the agent's next commit; past `pipeline.context_ceiling_tokens` (now 500,000) it rotates at the next tool call. The hook sees a commit as a move of HEAD after a main-thread Bash call.
+- D5: the summary uses the configured summary template (`compact.template`, or `compact.instructions`), not a fixed string, with a `ROTATION_KEEP` block appended that asks for the task item in progress, failing tests and what was ruled out, uncommitted changes, and the next intended step.
+- D1: automatic compaction is not used. The "is it the smaller change" discussion is removed.
+
+Findings acted on:
+
+- F001 (rotation prompt nests): the loop keeps the prompt it was called with in `caller_prompt` and passes that as `interrupted` on every rotation. A criterion checks the step prompt is carried once after several rotations.
+- F002 (capture spend lost, blank-check scope): the loop calls `capture_summary` and `seed_context` itself and holds the capture's reply, so its spend and background counters are counted before the reconnect. The blank check is the loop's. `compact()` is unchanged, so `emit.py` is unaffected.
+- F003 (budget check after disconnect): `_reconnect` works out the remainder before it disconnects, so an exhausted budget leaves the session connected. The `compact` action stamps `BudgetExhaustedError` with `cost_cap_stamp`.
+- F004 (mutating `base_options`): the lowered budget is stored with `dataclasses.replace`. The three-line remainder check is not merged with `run_spend.remaining_budget`, which takes a `CostCap` and a run total, not a connection's budget.
+- F006 (gauge state): the rewritten gauge lists its limits, the id set, the sum and the flags.
+- F007 (summary in the step's reply): the summary's text is never part of the combined reply. A criterion covers a JSON-reply step that rotates.
+- F008 ("every dispatch"): Scope now says every dispatch through `_dispatch_via_session`, and excludes the `summary` and `compact` steps by name.
+- F010 (mean context): `mean_tokens` is the gauge's own sum over its own requests, not recorded prompt tokens divided by requests.
+- F016 (heading): D8 is "per step".
+- F017 (hook test): the hook's tests call it directly with a hook input.
+
+Findings not acted on:
+
+- F005: a required field after defaulted ones fails when the class is defined; the implementer orders the fields.
+- F009: with the ceiling at half the window, a capture has half the window left, and the warn line logs a capture that runs long.
+- F011: the frontmatter lists slice dependencies; the other items are code this slice edits, named under Component Structure.
+- F012: the one-shot exclusion and its reason are already in Scope, with #400.
+- F013: only the D1 discussion was cut. The two-line trigger adds to the design; that is the Project Manager's decision.
+- F014: `pipeline_hooks` is already the one place session hooks are composed.
+- F015: `_usage_int`'s per-field warning is existing behavior.
+- F018: the probe is committed with the implementation; the task breakdown carries it.
+- F019: the baseline is from the session transcript, which is not kept in the repo.

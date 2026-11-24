@@ -31,15 +31,20 @@ revision_number: 2
 
 ## Overview
 
-A dispatch on the pipeline's persistent SDK session is one `query()` whose agent loop can run for hundreds of requests. Nothing bounds the context of those requests. On amoeba slice 261 (run `run-20261123-p6-ca3ac353`, [issue #394](https://github.com/ecorkran/squadron/issues/394)) one implement dispatch grew from 35k to 977k tokens over 497 requests, then failed with "Prompt is too long" at 170 of 312 task items, having spent $35.23, nearly all on cache reads.
+A dispatch on the pipeline's persistent SDK session is one `query()` whose agent loop can run for hundreds of requests. Nothing bounds the context of those requests. On amoeba slice 261 (run `run-20261123-p6-ca3ac353`, [issue #394](https://github.com/ecorkran/squadron/issues/394)) one implement dispatch grew from 35k to 977k tokens over 497 requests, then failed with "Prompt is too long" at 170 of 312 task items, having spent $35.23, nearly all on cache reads. Amoeba slice 262 (`run-20261124-p6-f50a3496`) failed the same way after 556 turns and $39.50.
 
-This slice gives every session dispatch three things: the context size of its requests is recorded in step metadata, a WARNING is logged when the context nears the model's window, and past a configured ceiling the dispatch stops at the next tool boundary, rotates the session and continues the same step in the fresh one.
+This slice gives every session dispatch three things:
+
+- the context size of its requests is recorded in step metadata;
+- a WARNING is logged when the context nears the model's window;
+- the session is rotated before the window fills, and the same step continues in the fresh one. Past a rotate line the rotation waits for the agent's next commit. Past a higher ceiling it happens at the next tool call.
 
 ## Value
 
-- A long implement step finishes instead of failing at the window. The failed run above lost its session with 142 items unchecked and uncommitted work in the tree.
-- Long steps cost less. Cache-read cost is proportional to context size per request; the failed run averaged about 540k tokens a request. With a 200k ceiling a request exceeds 200k only by what arrives before the next tool boundary.
-- A run shows how close each dispatch came: peak context, window, and rotations are in the step's metadata.
+- A long implement step finishes instead of failing at the window. The first failed run lost its session with 142 items unchecked and uncommitted work in the tree.
+- Long steps cost less. Cache-read cost is proportional to context size per request; the first failed run averaged about 540k tokens a request. With the rotate line at 200k, context stays above it only until the next commit, and that run committed about every 90k tokens.
+- A rotation normally lands right after a commit, when the agent holds the least in context.
+- A run shows how close each dispatch came: peak and mean context, window, and rotations are in the step's metadata.
 
 ## Technical Scope
 
@@ -48,15 +53,16 @@ Included:
 - Per-request context measurement on the SDK session path, and reading the model's window from the CLI.
 - A `context` block in dispatch step metadata.
 - A WARNING at a configured share of the window.
-- A stop at the next tool boundary once a request's context passes the ceiling, followed by session rotation and continuation of the same step. This applies to every dispatch on the persistent session, including the implement step's unchecked-items continuations (`implement_progress.continue_until_finished`).
-- Two config keys.
+- Session rotation and continuation of the same step: at the first commit after a request's context passes the rotate line, or at the next tool call once it passes the ceiling. This applies to every dispatch that goes through `_dispatch_via_session`, including the implement step's unchecked-items continuations (`implement_progress.continue_until_finished`).
+- Three config keys.
 
 Excluded:
 
 - Non-SDK dispatch paths (plan entry 44).
 - One-shot SDK dispatch (`providers/sdk/agent.py`), deferred to [#400](https://github.com/ecorkran/squadron/issues/400). Plan entry 44 states the problem as "one dispatch in one SDK session" and defines the rotation as "the existing rotate flow (`SDKExecutionSession.compact`)". The one-shot agent has no such session. It runs with tools only on a step that has no persistent session, for example when a pool picks an alias with no profile under the lazy default.
+- The `summary` and `compact` steps. They reach the session through `capture_summary` and `compact`, not `_dispatch_via_session`. They are single short turns, they carry no `context` block, and neither line stops them.
 - Usage limits (slice 950).
-- Changing the CLI's automatic compaction (D1).
+- The CLI's automatic compaction (D1).
 - Committing, stashing or otherwise touching the working tree at a rotation (D7).
 - A notice about uncommitted work on a rerun (D8, [#399](https://github.com/ecorkran/squadron/issues/399)).
 
@@ -73,27 +79,30 @@ Excluded:
 - `ClaudeSDKClient.get_context_usage()` for `rawMaxTokens`.
 - `AssistantMessage.usage`, `.message_id` and `.parent_tool_use_id` on the dispatch stream.
 - A `PostToolUse` hook returning `continue_: False`.
+- `head_stamp.read_head(cwd)`, which returns the sha HEAD names, or `None` when git cannot say.
+- `compaction_templates.load_compaction_template` and `render_instructions`, and the `compact.template` and `compact.instructions` config keys.
 
 ## Architecture
 
 ### Component Structure
 
-New module `pipeline/context_ceiling.py` (no client, no I/O):
+New module `pipeline/context_ceiling.py` (no client):
 
+- `ContextLimits`: the rotate line, the ceiling and the warn share for one dispatch, read from config (D9).
 - `ContextGauge`: one object for the life of a pipeline session. It holds:
-  - session state: `first_tokens` (the first request of the current connection), `last_tokens`, whether the WARNING has been logged, and the `window`;
-  - counters for the dispatch in progress: `requests` and `peak_tokens`;
-  - the stop flags `stop_requested` and `stopped`.
-  
-  `begin_dispatch(ceiling, warn_share)` zeroes the counters and flags. `observe(tokens, message_id)` takes one main-agent request. `reset_connection()` clears the session state when the connection is replaced.
-- `stop_at_ceiling(gauge)`: builds the `PostToolUse` hook. When `gauge.stop_requested` is set and the hook input has no `agent_id`, it sets `gauge.stopped` as its last statement and returns `continue_: False`. Otherwise it returns `{}`. It reads the input with `.get`, does no I/O and raises nothing.
-- `ContextReport`: the step's accumulator. `absorb(gauge)` takes the gauge's `requests` and `peak_tokens` and zeroes them on the gauge, so absorbing twice adds nothing. `rotations` is counted by the rotation loop. `to_dict()` gives the metadata block.
+  - session state: `first_tokens` (the first request of the current connection), `last_tokens`, whether the WARNING has been logged, the `window`, `head` (the last sha the hook or the session read), and whether an unreadable HEAD has been logged;
+  - for the dispatch in progress: its `ContextLimits`, `requests`, `peak_tokens`, `tokens_sum`, and the set of message ids already counted;
+  - the flags `rotate_wanted` (a request passed the rotate line), `stop_requested` (a request passed the ceiling), `stopped`, and `stop_cause` (`RotationCause.COMMIT` or `RotationCause.CEILING`).
+
+  `begin_dispatch(limits, head)` stores the limits and the sha, and zeroes the counters, the id set and the flags. `observe(tokens, message_id)` takes one main-agent request and sets `rotate_wanted` or `stop_requested`. `reset_connection()` clears the session state when the connection is replaced.
+- `rotation_hook(gauge, cwd)`: builds the `PostToolUse` hook (D4).
+- `ContextReport`: the step's accumulator. `absorb(gauge)` takes the gauge's `requests`, `peak_tokens` and `tokens_sum` and zeroes them on the gauge, so absorbing twice adds nothing. `rotations` and `ceiling_rotations` are counted by the rotation loop. `to_dict()` gives the metadata block.
 - `ContextCeilingError(ProviderError)` and `MAX_ROTATIONS = 20` (D8).
 
 New module `pipeline/context_rotation.py`:
 
-- `dispatch_within_ceiling(session, prompt, *, step_prompt, model_id, report) -> SessionReply`: the rotation loop (Data Flow).
-- `rotation_prompt(step_prompt, interrupted)` (D6) and `SUMMARY_INSTRUCTIONS` (D5).
+- `dispatch_within_ceiling(session, prompt, *, step_prompt, instructions, model_id, report) -> SessionReply`: the rotation loop (Data Flow).
+- `rotation_prompt(step_prompt, interrupted)` (D6), `rotation_instructions(params, cwd)` and `ROTATION_KEEP` (D5).
 
 Changes to existing code:
 
@@ -101,46 +110,49 @@ Changes to existing code:
 - `sdk_turns.py`: `DispatchTurns` receives the session's gauge as a constructor argument, as it does `cost_meter`. `collect` passes each main-agent assistant message's `read_context_tokens` to it. `SessionReply` gains `ceiling_reached: bool = False`.
 - `sdk_session.py`:
   - `context_gauge: ContextGauge` is a required field. A session cannot be built without the gauge its hook reads.
-  - `open_pipeline_session` creates the gauge and passes the same object to `pipeline_hooks(gauge)` and to the session. The hooks are built before the session exists, which is why the flags live on the gauge and not on the session.
+  - `open_pipeline_session` creates the gauge and passes the same object to `pipeline_hooks(gauge, cwd)` and to the session. The hooks are built before the session exists, which is why the flags live on the gauge and not on the session.
   - `dispatch(prompt, *, enforce_ceiling=True)`. See Data Flow.
   - `capture_summary` calls `dispatch(instructions, enforce_ceiling=False)`.
-  - `compact()` raises `ProviderError` when the summary it captured is blank, before `_reconnect`. This holds for every caller of the rotate flow.
   - `_reconnect` calls `gauge.reset_connection()` and lowers the budget (D10).
-- `background_shell_guard.pipeline_hooks(gauge)` adds the `PostToolUse` matcher.
+  - `compact()` is unchanged.
+- `background_shell_guard.pipeline_hooks(gauge, cwd)` adds the `PostToolUse` matcher, with no tool filter.
 - `implement_progress.continue_until_finished(dispatch, reply, read_progress)` takes a dispatch callable (`prompt -> SessionReply`) in place of the session.
-- `actions/dispatch.py`: `_dispatch_via_session` builds the `ContextReport` and the bound callable; `_finish_implementation(context, dispatch, reply)` takes the callable; `_provider_failure` adds `context_ceiling_stamp(exc)` beside the two stamps it applies today, with its signature unchanged.
+- `actions/dispatch.py`: `_dispatch_via_session` builds the `ContextReport`, renders the rotation instructions and binds the callable; `_finish_implementation(context, dispatch, reply)` takes the callable; `_provider_failure` adds `context_ceiling_stamp(exc)` beside the two stamps it applies today, with its signature unchanged.
+- `actions/compact.py`: a `BudgetExhaustedError` from `session.compact()` is stamped with `cost_cap_stamp` (D10).
 - `failure_kind.py`: `FailureKind.CONTEXT_CEILING` and `context_ceiling_stamp(exc)`, in the shape of `cost_cap_stamp`.
 - `replay/outcome.py`: `FailureClass.CONTEXT_CEILING` and its `_CLASS_OF_KIND` entry. Without it, classifying a run that failed this way raises `KeyError`.
-- `config/keys.py`: two keys. `pyproject.toml` and `uv.lock`: the SDK floor.
+- `config/keys.py`: three keys. `pyproject.toml` and `uv.lock`: the SDK floor.
 
 ### Data Flow
 
-`_dispatch_via_session`, after the model switch, creates a `ContextReport` and binds `dispatch_within_ceiling` to the session, the step prompt, the model and the report. That callable sends the step prompt and is also what `continue_until_finished` calls.
+`_dispatch_via_session`, after the model switch, creates a `ContextReport`, renders the rotation instructions (D5) off the event loop, and binds `dispatch_within_ceiling` to the session, the step prompt, the instructions, the model and the report. That callable sends the step prompt and is also what `continue_until_finished` calls.
 
 `session.dispatch(prompt, enforce_ceiling=True)`:
 
-1. Reads the two config values for the session's cwd, as it reads the idle timeouts, and calls `gauge.begin_dispatch`.
-2. Pre-check: if `gauge.last_tokens` is at or over the ceiling, returns `ceiling_reached=True` with empty text and no query sent.
+1. Reads the three config values for the session's cwd, as it reads the idle timeouts. A rotate line above the ceiling raises `ProviderError` naming both keys. Reads HEAD off the event loop and calls `gauge.begin_dispatch(limits, head)`.
+2. Pre-check: if `gauge.last_tokens` is at or over the ceiling, returns `ceiling_reached=True` with empty text and no query sent. The rotate line is not checked here.
 3. Reads the window (D3) and sends the query.
-4. Each main-agent `AssistantMessage` goes to the gauge. Crossing `warn_share × window` logs the WARNING if this connection has not logged it. Reaching the ceiling sets `gauge.stop_requested`.
-5. The next main-thread `PostToolUse` call returns `continue_: False`. The CLI finishes the tool calls already issued in that message, ends the loop and sends a non-error result.
-6. The dispatch settles as any dispatch does. If a background agent is still running it waits for it, up to `pipeline.background_idle_timeout_s`, then stops it. The flag stays set until the dispatch returns, so a follow-up turn injected by a finishing agent is stopped at its first tool call too.
+4. Each main-agent `AssistantMessage` goes to the gauge. Crossing `warn_share × window` logs the WARNING if this connection has not logged it. Passing the rotate line sets `gauge.rotate_wanted`. Reaching the ceiling sets `gauge.stop_requested`.
+5. The hook runs after every tool call (D4). It returns `continue_: False` at the first main-thread Bash call that moved HEAD while `rotate_wanted` is set, or at the first main-thread tool call while `stop_requested` is set. The CLI finishes the tool calls already issued in that message, ends the loop and sends a non-error result.
+6. The dispatch settles as any dispatch does. If a background agent is still running it waits for it, up to `pipeline.background_idle_timeout_s`, then stops it. The flags stay set until the dispatch returns, so a follow-up turn injected by a finishing agent is stopped at its first tool call too.
 7. Returns `ceiling_reached = gauge.stopped`. A turn that passed the ceiling and ended without another tool call returns `False`; the next dispatch's pre-check handles it.
 
-With `enforce_ceiling=False` (summary capture) there is no pre-check and `stop_requested` is never set. The gauge still counts the capture's requests.
+With `enforce_ceiling=False` (summary capture) there is no pre-check, and `rotate_wanted` and `stop_requested` are never set. The gauge still counts the capture's requests.
 
-`dispatch_within_ceiling`, in a loop:
+`dispatch_within_ceiling`, in a loop. `caller_prompt` is the prompt it was called with and is never reassigned; `prompt` starts equal to it:
 
 8. `reply = session.dispatch(prompt)`; in a `finally`, `report.absorb(session.context_gauge)`.
 9. If `ceiling_reached` is false, returns the combined reply.
-10. If `gauge.first_tokens` is at or over the ceiling, or `report.rotations` equals `MAX_ROTATIONS`, raises `ContextCeilingError` (D8).
-11. `session.compact(SUMMARY_INSTRUCTIONS, restore_model=model_id)`; in a `finally`, `report.absorb(session.context_gauge)`, so a capture that fails is still counted. `reset_connection()` does not touch the counters, so the capture's requests are still on the gauge when `compact()` returns.
-12. `report.rotations += 1`, `prompt = rotation_prompt(step_prompt, interrupted=prompt)`, and the loop repeats.
+10. Notes the cause before anything else resets the gauge: `gauge.stop_cause`, or `CEILING` when it is unset (the pre-check returned without a query). If `gauge.first_tokens` is at or over the ceiling, or `report.rotations` equals `MAX_ROTATIONS`, raises `ContextCeilingError` (D8).
+11. `summary = session.capture_summary(instructions)`; in a `finally`, `report.absorb(session.context_gauge)`, so a capture that fails is still counted. The capture's telemetry and background counters are added to the loop's totals as soon as it returns. Blank summary text raises `ContextCeilingError`; the session is not reseeded with nothing.
+12. `session.seed_context(summary.text, SeedSource.COMPACT)`, then `session.set_model(model_id)`.
+13. `report.rotations += 1`, and `report.ceiling_rotations += 1` when the cause noted in step 10 is `CEILING`. `prompt = rotation_prompt(step_prompt, interrupted=caller_prompt)`, and the loop repeats.
 
 Across the loop:
 
-- Replies and telemetry are combined, the summary's included. A `ProviderError` leaving the loop carries the spend so far, as `continue_until_finished` does today.
-- A `ClaudeSDKError` from `compact()` (a failed reconnect) is re-raised as `ProviderError` with that spend, so the step fails through `_provider_failure` with its `context` block and usage, not through the action's catch-all.
+- The combined reply's text is the text of the dispatches that sent `prompt`, in order. The summary's text is never part of it: it is agent state, not the step's reply, and the reply feeds `apply_reply_contract` and later summary steps. Telemetry is combined over every dispatch, the captures included.
+- A `ProviderError` leaving the loop carries the spend so far, as `continue_until_finished` does today. That includes a capture that already returned when `seed_context` or `set_model` then fails.
+- A `ClaudeSDKError` from `seed_context` (a failed reconnect) is re-raised as `ProviderError` with that spend, so the step fails through `_provider_failure` with its `context` block and usage, not through the action's catch-all.
 - `session.dispatch` resets the session's three background counters each time, and the capture is a dispatch. The loop sums `background_tasks_waited`, `background_tasks_stopped` and `background_shells_running` over its own dispatches and sets the session's attributes to the sums before it returns, so the step's metadata covers the whole step.
 
 No background agent from the stopped dispatch is running when the summary is captured: the dispatch returned only after they finished or were stopped (step 6), and the capture has its own ledger.
@@ -153,24 +165,29 @@ No background agent from the stopped dispatch is running when the summary is cap
 
 ## Technical Decisions
 
-### D1 — Automatic compaction is left as the operator set it
-Status: decided
+### D1 — The CLI's automatic compaction is not used
+Status: decided (Project Manager, 2026-11-24)
 
-Why it did not run is recorded in `DEVLOG.md` (20261124): `autoCompactEnabled` is `false` in the operator's `~/.claude.json`.
+It did not run on the failed dispatches because `autoCompactEnabled` is `false` in the operator's `~/.claude.json` (`DEVLOG.md`, 20261124). That setting is deliberate and squadron does not change or depend on it:
 
-Is turning it on the smaller change? It is one setting and no code, and it is not enough:
+- It exists only in Claude Code. Squadron's rotation is the same on every provider that has a session.
+- It does not use squadron's summary templates. What survives is whatever the CLI keeps.
 
-- It is the operator's own setting for every Claude Code session on the machine. Squadron would be relying on, or overriding, a choice it does not own. No way to override it for one session was looked for.
-- It compacts in place. The step prompt is not sent again, and the agent's rules for the step survive only as far as the CLI's summary keeps them.
-- Record and warn are needed either way.
-- The threshold it would use on a 1,000,000-token window was not measured, so its effect on cost is unknown.
+If an operator turns it on and the CLI compacts first, the gauge sees the lower context and no rotation happens.
 
-With the ceiling at 200k, automatic compaction does not interact with it unless its threshold is lower. If the CLI compacts first, the gauge sees the lower context and no rotation happens.
+### D2 — Two lines: rotate at the next commit, and at the next tool call past the ceiling
+Status: decided (Project Manager, 2026-11-24)
 
-### D2 — The trigger is a token ceiling, not `**Commit**:` markers
-Status: decided
+A single ceiling fires at whatever tool call follows it, which can be the middle of a failing-test hunt or a change that spans files. What the agent holds only in context at that moment survives only as far as the summary catches it. So there are two lines:
 
-The ceiling measures the quantity that fails and costs. Squadron cannot see a commit marker being passed without parsing the tool stream or polling git mid-dispatch, and marker spacing is unrelated to context size: the failed run made 11 commits in 977k tokens. Stopping at a tool boundary (D4) gives a clean stop without markers.
+- **Rotate line** (`pipeline.context_rotate_tokens`). Once a request's context passes it, the session is rotated at the agent's next commit. Right after a commit a task group is done and the tree holds little or nothing in progress.
+- **Ceiling** (`pipeline.context_ceiling_tokens`). Once a request's context passes it, the session is rotated at the next tool call whatever the agent is doing. It is the backstop for a stretch with no commit.
+
+How a commit is seen: the hook reads HEAD after each main-thread Bash call and compares it with the last sha it saw (D4). Any move of HEAD counts. Squadron does not parse the command text. A checkout or reset also moves HEAD; in an implement step those are rare, and a rotation there costs no more than one at the ceiling.
+
+Commit spacing is fine-grained enough for this: the first failed run made 11 commits in 977k tokens, about one per 90k. A step that never commits (a design or tasks dispatch) is untouched by the rotate line and is bounded by the ceiling alone.
+
+The rotate line is not applied at the start of a dispatch. An agent that ended its turn with unchecked items has not reached a commit, and the continuation dispatch rotates at its next one.
 
 ### D3 — Context size comes from per-request usage; the window comes from the CLI
 Status: decided
@@ -186,15 +203,41 @@ Status: decided
 
 Probed with `scripts/probes/context_ceiling.py`: a `PostToolUse` hook returning `{"continue_": False, "stopReason": ...}` ends the agent loop after that tool call. The result is `is_error=False`, `subtype="success"`, `stop_reason="tool_use"`, and the session answers the next query normally. With three parallel tool calls in one message, all three ran, the hook fired for each, and the result was the same.
 
+`rotation_hook(gauge, cwd)` returns a hook that, for each tool call:
+
+1. Returns `{}` when the input has an `agent_id`. A subagent's tool calls never stop the dispatch.
+2. When `gauge.stop_requested` is set: sets `stop_cause = CEILING` and `stopped`, and returns `continue_: False`.
+3. When the tool is Bash (`background_shell_guard.BASH_TOOL`): reads HEAD with `read_head(cwd)` through `asyncio.to_thread`, compares it with `gauge.head`, and stores it. If both are shas, they differ, and `gauge.rotate_wanted` is set: sets `stop_cause = COMMIT` and `stopped`, and returns `continue_: False`.
+4. Otherwise returns `{}`.
+
+- HEAD is read after every main-thread Bash call, not only past the rotate line, so the sha held when the line is crossed is current and a commit made by the very next call is seen. That is one `git rev-parse` per Bash call.
+- `read_head` returns `None` when git cannot say (not a repository, no commits). A `None` is never a move. The first one on a session logs one WARNING: the rotate line is inactive and the ceiling still applies.
+- The hook reads its input with `.get` and raises nothing.
 - `client.interrupt()` was rejected: it can land in the middle of a Bash command (a commit, a test run) and its result is an error result.
-- Squadron identifies a ceiling stop by `gauge.stopped`, never by `stop_reason`.
+- Squadron identifies a stop by `gauge.stopped`, never by `stop_reason`.
 
-### D5 — The summary is captured on the step's own model, from fixed instructions
-Status: decided
+### D5 — The summary uses the configured summary template, on the step's own model
+Status: decided (Project Manager, 2026-11-24)
 
-The rotation calls `session.compact()` with no summary model. The session is at the ceiling when the summary is requested; the same model reads that context from cache, and another model would pay for it uncached and may not accept it.
+The rotation calls `capture_summary` and `seed_context` itself, not `compact()`, so the loop holds the capture's reply: its spend is counted even when the reconnect fails, and the blank check is the loop's own and changes nothing for `compact()`'s other callers.
 
-The instructions are a constant, `SUMMARY_INSTRUCTIONS`, with no placeholders: summarize the work so far for a fresh session that will continue it (what was being done, decisions made, in-progress work and files touched, what remains), and output only the summary. The `minimal-sdk` compaction template is not used. It has a `{slice}` placeholder that stays literal on a step with no slice param, and a user file of the same name would replace it.
+No summary model is passed. The session is at the rotate line or the ceiling when the summary is requested; the same model reads that context from cache, and another model would pay for it uncached and may not accept it.
+
+`rotation_instructions(params, cwd)` builds the instructions the way the summary commands do:
+
+- `compact.instructions`, if set, rendered with `render_with_params`;
+- otherwise the template named by `compact.template`, loaded with `load_compaction_template` and rendered with `render_instructions(template, pipeline_params=params)`. A user template of that name in `~/.config/squadron/compaction/` is used, as it is everywhere else. A template that cannot be found fails the step.
+
+The step's params are the render params. A placeholder with no param (`{slice}` on a step with no slice) renders as its own text, as it does for the `summary` step today.
+
+`ROTATION_KEEP` is then appended to the rendered text. It is appended, not passed through `{keep_section}`, because `minimal` and `item-reset` have no such slot and a `compact.instructions` string need not have one. It tells the summarizer to also record, for the session that will continue this step:
+
+- the task item in progress and how far it got;
+- any failing test or error being worked on, what was tried, and what was ruled out;
+- uncommitted changes in the working tree and what each is for;
+- the next step the agent intended to take.
+
+The template's `suffix` is not sent: it tells the reader to wait, and the fresh session must continue.
 
 ### D6 — The fresh session gets the step's prompt again, behind a rotation notice
 Status: decided
@@ -205,20 +248,20 @@ The summary is the seed in the system prompt (existing framing: reference, not a
 - the working tree may hold uncommitted changes, some from this step's work before the replacement and possibly some the agent did not make; inspect `git status` and `git diff` before touching anything, and leave alone what the summary and the task file do not account for;
 - checked task items are done and are not to be redone; work continues from where it stopped.
 
-When the stopped dispatch was sent a different prompt than the step prompt (an unchecked-items continuation), that prompt follows the step prompt. Its rules (task-checker in the foreground, no ending the turn to wait, `BLOCKED:`) are not in the task file and must reach the fresh session.
+When the loop was called with a different prompt than the step prompt (an unchecked-items continuation), that prompt follows the step prompt. Its rules (task-checker in the foreground, no ending the turn to wait, `BLOCKED:`) are not in the task file and must reach the fresh session. `interrupted` is always the prompt the loop was called with, never an earlier rotation prompt, so the turn sent after the sixth rotation is the same size as after the first.
 
 ### D7 — Uncommitted work stays in the tree
 Status: decided
 
-Nothing is committed or stashed at a rotation. Commits follow the task file's markers; a rotation commit would break that cadence, and a stash hides work from the session that must continue it. The work is on disk and the notice (D6) points at it. What the agent held only in context is carried by the summary.
+Nothing is committed or stashed at a rotation. Commits follow the task file's markers; a rotation commit would break that cadence, and a stash hides work from the session that must continue it. The work is on disk and the notice (D6) points at it. What the agent held only in context is carried by the summary (D5).
 
-### D8 — Rotations per dispatch are bounded
+### D8 — Rotations per step are bounded
 Status: decided
 
 Before this slice a stuck agent ended at the window. With rotation it would not end. Two bounds, both checked when a dispatch returns `ceiling_reached` (Data Flow step 10):
 
 - The connection's first request was already at or over the ceiling: prompt, or seed and prompt, do not fit under it, and a rotation cannot help. The session has made one round of tool calls by then. The error names both numbers and `pipeline.context_ceiling_tokens`.
-- The step has already rotated `MAX_ROTATIONS` (20) times. That is about three times what the failed run would have needed at the default ceiling (977k tokens of growth at roughly 160k per session, about 6).
+- The step has already rotated `MAX_ROTATIONS` (20) times. The first failed run would have needed about five: 977k tokens of growth, with each session running from its start to the first commit past 200k.
 
 Both raise `ContextCeilingError`, which `_provider_failure` stamps as `FailureKind.CONTEXT_CEILING`.
 
@@ -229,19 +272,26 @@ Status: decided
 
 | Key | Type | Default | Read with |
 |---|---|---|---|
-| `pipeline.context_ceiling_tokens` | int | 200000 | `get_positive_int_config` |
+| `pipeline.context_rotate_tokens` | int | 200000 | `get_positive_int_config` |
+| `pipeline.context_ceiling_tokens` | int | 500000 | `get_positive_int_config` |
 | `pipeline.context_warn_share` | float | 0.8 | `get_open_unit_interval_config` |
 
-- The ceiling is absolute because the context an agent needs to work is a fixed size, not a fraction of the window. 200,000 is a choice, not a measured optimum: one fifth of the window the CLI reports, at which the failed run would have rotated about six times. The measurement in Success Criteria may change the number; that is a one-line default change.
+- Both lines are absolute because the context an agent needs to work is a fixed size, not a fraction of the window. Neither default is a measured optimum. 200,000 is one fifth of the window the CLI reports and 500,000 is half of it. A step that commits as often as the first failed run did (about every 90k tokens) rotates long before the ceiling. The measurement in Success Criteria may change either number; that is a one-line default change.
+- A rotate line above the ceiling is a configuration error and fails the dispatch (Data Flow step 1). Setting the two equal turns the rotate line off: the ceiling fires first.
 - The warn line is relative because it is about the window. With the defaults it sits above the ceiling, so in normal operation it never fires: it is the alarm that the ceiling did not hold.
 - There is no off switch. A ceiling above the window is the same thing.
 
 ### D10 — A fresh connection gets what is left of the run's budget
 Status: decided
 
-`open_pipeline_session` puts the run's remaining cost cap in `base_options.max_budget_usd`, and `_reconnect` builds every fresh client from `base_options`. The CLI's cost total is per connection (`SessionCostMeter` is replaced on reconnect for that reason), so today each rotated session is granted the same budget again. A step that rotates six times could spend the cap six times.
+`open_pipeline_session` puts the run's remaining cost cap in `base_options.max_budget_usd`, and `_reconnect` builds every fresh client from `base_options`. The CLI's cost total is per connection (`SessionCostMeter` is replaced on reconnect for that reason), so today each rotated session is granted the same budget again. A step that rotates five times could spend the cap five times.
 
-`_reconnect` lowers `base_options.max_budget_usd`, when it is set, by the replaced connection's total (`cost_meter.last_total`) before it builds the new client. A remainder of zero or less raises `BudgetExhaustedError` and no client is built. This applies to every rotation, the `compact` action's included.
+`_reconnect`, when a budget is set, works out the remainder first: the current `max_budget_usd` less the connection's total (`cost_meter.last_total`).
+
+- A remainder of zero or less raises `BudgetExhaustedError` before the old client is disconnected. The session keeps its working client and is not marked unusable.
+- Otherwise the old client is disconnected and `base_options` is replaced with `dataclasses.replace(self.base_options, max_budget_usd=remainder)`. The options object is never mutated, as `_seeded_options` already promises.
+
+This applies to every rotation, the `compact` action's included. The `compact` action stamps a `BudgetExhaustedError` with `cost_cap_stamp`, so the executor ends the run on it as it does for a dispatch.
 
 ## Implementation Details
 
@@ -262,21 +312,28 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 ```json
 {
   "window_tokens": 1000000,
-  "ceiling_tokens": 200000,
+  "rotate_tokens": 200000,
+  "ceiling_tokens": 500000,
   "warn_tokens": 800000,
   "requests": 497,
-  "peak_tokens": 203112,
+  "peak_tokens": 262340,
+  "mean_tokens": 148210,
   "last_tokens": 61240,
-  "rotations": 6
+  "rotations": 5,
+  "ceiling_rotations": 0
 }
 ```
 
-`requests` counts main-agent requests by distinct `message_id`, summary captures included. The measurement's mean context is the step's recorded prompt tokens divided by it.
+- `requests` counts main-agent requests by distinct `message_id`, summary captures included.
+- `mean_tokens` is the gauge's own sum of those requests' context divided by `requests`. It is not derived from the step's recorded prompt tokens, which come from result messages and may include subagent requests.
+- `ceiling_rotations` counts the rotations the ceiling forced, the pre-check's included. The rest happened at a commit.
 
 ### Log lines
 
 - WARNING, once per connection: `dispatch: context {n} tokens is past {share} of the {window}-token window`. A step that rotates can log it once in each connection.
-- INFO, per rotation: `dispatch: context {n} tokens reached the ceiling ({ceiling}); rotating the session (rotation {k})`.
+- INFO, per rotation at a commit: `dispatch: context {n} tokens is past the rotate line ({rotate}) and a commit landed; rotating the session (rotation {k})`.
+- WARNING, per rotation at the ceiling: `dispatch: context {n} tokens reached the ceiling ({ceiling}) with no commit since the rotate line; rotating the session (rotation {k})`.
+- WARNING, once per session: HEAD cannot be read in `{cwd}`; the rotate line is inactive.
 
 ## Integration Points
 
@@ -292,32 +349,42 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 
 ### Functional Requirements
 
-- [ ] Every session dispatch result after the model switch carries the `context` block with the fields above.
+- [ ] Every result of `_dispatch_via_session` after the model switch carries the `context` block with the fields above.
 - [ ] A connection whose context passes `warn_share × window` logs one WARNING naming the context and the window, and no second one on that connection.
-- [ ] A dispatch whose context reaches the ceiling stops at the next main-thread tool call, rotates, and continues; the step succeeds and `rotations` is at least 1.
+- [ ] A dispatch whose context is past the rotate line stops at the first main-thread Bash call that moves HEAD, rotates, and continues; the step succeeds, `rotations` is at least 1 and `ceiling_rotations` is 0.
+- [ ] A commit made before the rotate line is passed does not rotate the session.
+- [ ] A dispatch whose context reaches the ceiling stops at the next main-thread tool call, rotates, and continues; `ceiling_rotations` is at least 1 and the rotation is logged at WARNING.
+- [ ] In a directory where HEAD cannot be read, one WARNING is logged, the rotate line never fires, and the ceiling still rotates.
+- [ ] A rotate line above the ceiling fails the dispatch with an error naming both keys.
 - [ ] A subagent's tool calls and usage neither stop the dispatch nor count toward the gauge.
 - [ ] A dispatch that starts on a session already over the ceiling rotates before sending its prompt, the fresh session's seed is the captured summary, and `requests` counts no request twice.
-- [ ] The summary capture is not stopped by the hook and not short-circuited by the pre-check. A blank summary fails the step and seeds nothing.
+- [ ] The summary instructions are the configured template (or `compact.instructions`) rendered with the step's params, followed by `ROTATION_KEEP`. A user template of the configured name is used.
+- [ ] The summary capture is not stopped by the hook and not short-circuited by the pre-check. A blank summary fails the step with `FailureKind.CONTEXT_CEILING` and seeds nothing.
+- [ ] The summary's text is not in the step's `response`. A JSON-reply step that rotates still yields its JSON object.
 - [ ] A stop with a background agent running waits for the agent as any dispatch does, then rotates; the step's background counters cover every dispatch of the step.
-- [ ] An implement step that rotates during an unchecked-items continuation sends the continuation prompt to the fresh session and still ends with every item checked.
+- [ ] An implement step that rotates during an unchecked-items continuation sends the continuation prompt to the fresh session and still ends with every item checked. After several rotations the turn sent carries the step prompt once.
 - [ ] A connection over the ceiling at its first request, and a step past `MAX_ROTATIONS`, each fail with `FailureKind.CONTEXT_CEILING` and a message naming the config key.
 - [ ] A window that cannot be read fails the dispatch with a provider error naming the window read.
-- [ ] A reconnect that fails during a rotation fails the step with a provider failure that carries the `context` block and the spend so far.
-- [ ] After a rotation the fresh client's `max_budget_usd` is the previous one less what the replaced connection spent; at zero or less the step fails with `FailureKind.COST_CAP`.
+- [ ] A reconnect that fails during a rotation fails the step with a provider failure that carries the `context` block and the spend so far, the summary capture's included.
+- [ ] After a rotation the fresh client's `max_budget_usd` is the previous one less what the replaced connection spent. At zero or less the step fails with `FailureKind.COST_CAP` and the session still has its connected client. The `compact` action's failure carries the same failure kind.
 - [ ] The step's recorded usage includes the summary captures.
-- [ ] Measured on one long implement step (amoeba, where the failure occurred): requests, peak and mean context per request, rotations, cost, and cost per checked task item, set beside the same figures for `run-20261123-p6-ca3ac353`. The step finishes. The peak is expected a little above the ceiling, by what arrived before the tool boundary. Results are posted on issue #394.
+- [ ] Measured on one long implement step (amoeba, where the failures occurred): requests, peak and mean context per request, rotations, ceiling rotations, the context at each rotation, cost, and cost per checked task item, set beside the same figures for `run-20261123-p6-ca3ac353`. The step finishes. Results are posted on issue #394.
   - Baseline, counted from the session transcript the way the gauge counts: 497 distinct main-agent message ids (the synthetic error message excluded), context as the same three-field sum, peak 976,721, mean 541,092; $35.23; 170 items. That run had no summary captures and no subagent requests in its transcript.
+  - Read with the result: how many rotations the ceiling forced, and for each rotation whether the fresh session redid work the summary should have carried. This is the only evidence of how well a step continues after a rotation, and it decides the two defaults.
 
 ### Technical Requirements
 
-- [ ] Unit tests for `ContextGauge` (duplicate message ids, no message id, skipped message, warn once per connection, ceiling, `first_tokens`, `reset_connection` keeps the counters), `ContextReport.absorb` (twice adds nothing), `read_context_tokens` and `read_context_window`, the hook (flag set and clear, `agent_id` present), and `dispatch_within_ceiling` (no rotation, several rotations, both bounds, blank summary, continuation prompt carried, telemetry and background counters combined, capture failure still counted, reconnect failure becomes `ProviderError` with spend).
+- [ ] Unit tests for `ContextGauge` (duplicate message ids, no message id, skipped message, warn once per connection, rotate line, ceiling, `first_tokens`, mean, `reset_connection` keeps the counters), `ContextReport.absorb` (twice adds nothing), `read_context_tokens` and `read_context_window`.
+- [ ] Unit tests for the hook, called directly with a hook input: a subagent call; the ceiling flag; a Bash call that moves HEAD with and without `rotate_wanted`; a Bash call that does not move HEAD; a tool that is not Bash; an unreadable HEAD (one WARNING, no stop).
+- [ ] Unit tests for `dispatch_within_ceiling`: no rotation, several rotations, both bounds, blank summary, continuation prompt carried once, summary text absent from the combined reply, telemetry and background counters combined, capture failure still counted, reconnect failure becomes `ProviderError` with the capture's spend.
+- [ ] Unit tests for `rotation_instructions`: the configured template, `compact.instructions`, a template with no `{keep_section}` slot, a missing template, and `ROTATION_KEEP` present in each.
 - [ ] The fake clients gain `get_context_usage` returning `rawMaxTokens`: `ScriptedClient` in `tests/pipeline/conftest.py` and `_make_client` in `tests/pipeline/test_sdk_session.py`.
 - [ ] Every direct `SDKExecutionSession(...)` construction in tests passes a gauge (`tests/pipeline/test_sdk_session.py`, `tests/pipeline/conftest.py`).
 - [ ] Every `AsyncMock(spec=SDKExecutionSession)` double that is dispatched through sets `context_gauge` to a real `ContextGauge`: `tests/pipeline/actions/test_dispatch_session.py`, `tests/pipeline/actions/test_dispatch_usage.py`, `tests/pipeline/test_sdk_integration.py`, `tests/pipeline/test_sdk_budget.py`, `tests/pipeline/test_sdk_wiring.py`.
-- [ ] Session tests: a stream whose usage crosses the ceiling sets the flag and, after the hook stops it, returns `ceiling_reached`; `capture_summary` on a session over the ceiling sends its query; a stop with a background agent in the ledger; `compact()` with a blank summary raises before reconnecting; a window read that raises fails the dispatch.
-- [ ] `tests/pipeline/test_sdk_budget.py`: the reconnect budget (D10), including the exhausted case.
+- [ ] Session tests: a stream whose usage crosses the ceiling sets the flag and, after the hook stops it, returns `ceiling_reached`; `capture_summary` on a session over the ceiling sends its query; a stop with a background agent in the ledger; a window read that raises fails the dispatch; a rotate line above the ceiling fails the dispatch.
+- [ ] `tests/pipeline/test_sdk_budget.py`: the reconnect budget (D10), including the exhausted case leaving the client connected.
 - [ ] A test that the session from `open_pipeline_session` and its installed `PostToolUse` hook share one gauge.
-- [ ] `tests/pipeline/test_background_shell_guard.py`: the two `pipeline_hooks()` calls pass a gauge, and the equality assertion on `options.hooks` becomes a comparison of event names and matchers, since the hook is a new closure on each call.
+- [ ] `tests/pipeline/test_background_shell_guard.py`: the two `pipeline_hooks()` calls pass a gauge and a cwd, and the equality assertion on `options.hooks` becomes a comparison of event names and matchers, since the hook is a new closure on each call.
 - [ ] `tests/pipeline/test_implement_progress.py`: the `continue_until_finished(session, ...)` calls pass a dispatch callable.
 - [ ] A test that replay classification maps `FailureKind.CONTEXT_CEILING`.
 - [ ] Usage fixtures use the keys `scripts/probes/context_ceiling.py` prints.
@@ -326,7 +393,7 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 ### Integration Requirements
 
 - [ ] `P6`, `P56` and `P456` run unchanged with no config set.
-- [ ] `sq config list` shows the two keys.
+- [ ] `sq config list` shows the three keys.
 
 ### Verification Walkthrough
 
@@ -342,43 +409,52 @@ Each prints the window before any query, the usage and `message_id` of every ass
 After implementation:
 
 1. Use an install that has the new SDK floor. From the repo, `uv sync`; for the installed tool, `uv tool upgrade squadron-ai` once the version is released. Check with `uv pip show claude-agent-sdk` (0.2.179 or later).
-2. Force rotations cheaply. In a scratch project with a small slice ready for Phase 6:
+2. Rotate at a commit. In a scratch project with a small slice ready for Phase 6 whose task file has several `**Commit**:` markers:
    ```bash
-   sq config set pipeline.context_ceiling_tokens 60000
+   sq config set pipeline.context_rotate_tokens 60000
    sq run P6 <slice-index> --model haiku -v
    ```
-   The log shows `reached the ceiling (60000); rotating the session (rotation 1)` followed by `seeded fresh session via system prompt (... source: compact)` with a non-zero character count, and the step completes.
+   The log shows `is past the rotate line (60000) and a commit landed; rotating the session (rotation 1)` followed by `seeded fresh session via system prompt (... source: compact)` with a non-zero character count, and the step completes. `git log` on the slice branch shows the commit the rotation followed.
 3. Read the record:
    ```bash
    jq '.completed_steps[].action_results[] | select(.action_type=="dispatch") | .metadata.context' \
      ~/.config/squadron/runs/<run-id>.json
    ```
-   `rotations` is 1 or more and `peak_tokens` is a little above 60000.
-4. Failure bound: `sq config set pipeline.context_ceiling_tokens 5000` and rerun. The first request is about 21k tokens, so the dispatch stops at its first tool call and the step fails with `failure_kind: context_ceiling`, `rotations: 0`, and a message naming the key. Afterwards: `sq config unset pipeline.context_ceiling_tokens`.
-5. Measurement: run the implement step of one long amoeba slice at the defaults, extract the `context` block and `usage` as in step 3, and post the before/after table on issue #394.
+   `rotations` is 1 or more, `ceiling_rotations` is 0, and `peak_tokens` is above 60000 by what the agent used before its next commit.
+4. Rotate at the ceiling. Set both lines to the same value and rerun on a fresh copy of the slice:
+   ```bash
+   sq config set pipeline.context_rotate_tokens 60000
+   sq config set pipeline.context_ceiling_tokens 60000
+   ```
+   The log shows the WARNING `reached the ceiling (60000) with no commit since the rotate line`, `ceiling_rotations` equals `rotations`, and `peak_tokens` is a little above 60000.
+5. Failure bound: set both keys to 5000 and rerun. The first request is about 21k tokens, so the dispatch stops at its first tool call and the step fails with `failure_kind: context_ceiling`, `rotations: 0`, and a message naming the key. Afterwards: `sq config unset pipeline.context_rotate_tokens` and `sq config unset pipeline.context_ceiling_tokens`.
+6. Measurement: run the implement step of one long amoeba slice at the defaults, extract the `context` block and `usage` as in step 3, and post the before/after table on issue #394.
 
 ## Risk Assessment
 
 ### Technical Risks
 
-- A rotation loses what the agent held only in context: a half-formed plan, a test failure it was about to act on.
+- A rotation at the ceiling loses what the agent held only in context: a half-formed plan, a test failure it was about to act on. A rotation at a commit loses much less, but the summary is still the only carrier of anything not on disk.
+- How well a step continues after a rotation is not measured. The probes cover the mechanics only.
 
 ### Mitigation Strategies
 
-- The stop is at a tool boundary, the tree is untouched, the summary carries in-progress state, and the notice sends the agent to `git status` and the task file first. The low-ceiling run in the walkthrough exercises this several times on real work before the long run.
+- The rotate line moves rotations to commits, and `ceiling_rotations` and the WARNING show every time the ceiling had to act instead.
+- The stop is at a tool boundary, the tree is untouched, the summary is told to record in-progress state (D5), and the notice sends the agent to `git status` and the task file first.
+- The low-line runs in the walkthrough exercise both kinds of rotation several times on real work before the long run, and the measurement run is read for redone work before the defaults are kept.
 
 ## Implementation Notes
 
 ### Development Approach
 
-1. `read_context_tokens` and `read_context_window` in `providers/sdk/usage.py`; `context_ceiling.py`; config keys; SDK floor and lock. Tests.
-2. Session wiring: the required gauge, `DispatchTurns`, window read, hook, `enforce_ceiling`, `ceiling_reached`, the blank-summary check, the reconnect budget; fake clients, session doubles and the existing test files.
+1. `read_context_tokens` and `read_context_window` in `providers/sdk/usage.py`; `context_ceiling.py` (limits, gauge, hook, report); config keys; SDK floor and lock. Tests.
+2. Session wiring: the required gauge, `DispatchTurns`, HEAD and window reads, hook, `enforce_ceiling`, `ceiling_reached`, the reconnect budget; fake clients, session doubles and the existing test files.
 3. `context_rotation.py` with tests; `continue_until_finished` and `_finish_implementation` take the dispatch callable.
-4. `_dispatch_via_session` integration, `stamp_context`, `FailureKind.CONTEXT_CEILING`, replay classification.
-5. Low-ceiling live run, then the long measurement run.
+4. `_dispatch_via_session` integration, `stamp_context`, `FailureKind.CONTEXT_CEILING`, replay classification, the `compact` action's cost-cap stamp.
+5. Low-line live runs, then the long measurement run.
 
 ### Special Considerations
 
 - `get_context_usage()` is a control request on the event loop; it is awaited once per dispatch, before the query, never from inside the hook.
-- The hook runs for every tool call of every pipeline dispatch. It reads two fields and returns.
+- The hook runs for every tool call of every pipeline dispatch. For a tool that is not Bash it reads two fields and returns. For Bash it also runs one `git rev-parse` in a thread.
 - The window the CLI reports is taken as given. The probe saw 1,000,000 for both `claude-sonnet-5-5` and `claude-haiku-5-5`.
