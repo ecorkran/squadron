@@ -335,11 +335,13 @@ def scripted_session(client: ScriptedClient) -> SDKExecutionSession:
     """A real SDKExecutionSession around a scripted client."""
     from claude_agent_sdk import ClaudeAgentOptions
 
+    from squadron.pipeline.context_ceiling import ContextGauge
     from squadron.pipeline.sdk_session import SDKExecutionSession
 
     return SDKExecutionSession(
         client=client,  # type: ignore[arg-type]
         base_options=ClaudeAgentOptions(cwd=".", permission_mode="bypassPermissions"),
+        context_gauge=ContextGauge(),
     )
 
 

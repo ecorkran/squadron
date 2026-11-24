@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from claude_agent_sdk import HookContext, HookMatcher
+from claude_agent_sdk import HookCallback, HookContext, HookMatcher
 
 BASH_TOOL = "Bash"
 BACKGROUND_INPUT_KEY = "run_in_background"
@@ -40,6 +40,13 @@ async def deny_background_shell(hook_input: Any, tool_use_id: str | None, contex
     }
 
 
-def pipeline_hooks() -> dict[str, list[HookMatcher]]:
-    """The hooks every pipeline SDK session installs."""
-    return {"PreToolUse": [HookMatcher(matcher=BASH_TOOL, hooks=[deny_background_shell])]}
+def pipeline_hooks(post_tool_use: HookCallback) -> dict[str, list[HookMatcher]]:
+    """The hooks every pipeline SDK session installs.
+
+    ``post_tool_use`` is the context rotation hook (slice 951 D4), matched on every tool.
+    It is passed in built, so this module and the gauge's never import each other.
+    """
+    return {
+        "PreToolUse": [HookMatcher(matcher=BASH_TOOL, hooks=[deny_background_shell])],
+        "PostToolUse": [HookMatcher(hooks=[post_tool_use])],
+    }

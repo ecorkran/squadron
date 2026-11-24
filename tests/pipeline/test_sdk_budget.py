@@ -10,6 +10,7 @@ import pytest
 from claude_agent_sdk import ResultMessage
 
 from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.control_params import RUN_MAX_COST
 from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind, pauses_run
@@ -104,6 +105,7 @@ async def test_a_budget_stop_fails_the_dispatch_with_the_cost_cap_kind() -> None
     session = AsyncMock(spec=SDKExecutionSession)
     session.dispatch = AsyncMock(side_effect=BudgetExhaustedError("stopped at budget"))
     session.effort = None
+    session.context_gauge = ContextGauge()
 
     result = await DispatchAction().execute(_dispatch_context(session))
 
@@ -117,6 +119,7 @@ async def test_a_budget_stop_ends_the_run_failed_not_paused(tmp_path: Path) -> N
     session = AsyncMock(spec=SDKExecutionSession)
     session.dispatch = AsyncMock(side_effect=BudgetExhaustedError("stopped at budget"))
     session.effort = None
+    session.context_gauge = ContextGauge()
     definition = PipelineDefinition(
         name="cap",
         description="test",

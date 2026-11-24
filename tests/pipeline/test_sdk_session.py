@@ -10,6 +10,7 @@ import pytest
 from claude_agent_sdk import ClaudeAgentOptions
 
 from squadron.core.usage import TokenUsage
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.sdk_session import SDKExecutionSession
 from squadron.pipeline.sdk_turns import SESSION_STATE_ENV
 from tests.pipeline.conftest import (
@@ -43,7 +44,11 @@ def _make_options() -> ClaudeAgentOptions:
 
 
 def _make_session(client: AsyncMock | None = None) -> SDKExecutionSession:
-    return SDKExecutionSession(client=client or _make_client(), base_options=_make_options())
+    return SDKExecutionSession(
+        client=client or _make_client(),
+        base_options=_make_options(),
+        context_gauge=ContextGauge(),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -97,6 +102,7 @@ async def test_set_model_skips_call_when_model_matches() -> None:
         client=client,
         base_options=_make_options(),
         current_model="claude-haiku-4-5-20251001",
+        context_gauge=ContextGauge(),
     )
     await session.set_model("claude-haiku-4-5-20251001")
     client.set_model.assert_not_called()
@@ -109,6 +115,7 @@ async def test_set_model_updates_current_model() -> None:
         client=client,
         base_options=_make_options(),
         current_model="claude-haiku-4-5-20251001",
+        context_gauge=ContextGauge(),
     )
     await session.set_model("claude-sonnet-4-6")
     assert session.current_model == "claude-sonnet-4-6"
@@ -741,6 +748,7 @@ class TestCaptureSummary:
             client=client,
             base_options=_make_options(),
             current_model="sonnet-id",
+            context_gauge=ContextGauge(),
         )
 
         await session.capture_summary("instr", summary_model="haiku-id", restore_model="sonnet-id")

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.executor import execute_pipeline
 from squadron.pipeline.models import (
     ActionContext,
@@ -56,6 +57,7 @@ def _make_session() -> AsyncMock:
     session = AsyncMock(spec=SDKExecutionSession)
     session.connect = AsyncMock()
     session.disconnect = AsyncMock()
+    session.context_gauge = ContextGauge()
     return session
 
 

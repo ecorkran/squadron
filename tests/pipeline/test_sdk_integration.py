@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import ActionContext, ActionResult
@@ -44,6 +45,7 @@ def _make_mock_session() -> AsyncMock:
     session.set_model = AsyncMock()
     session.dispatch = AsyncMock(return_value=session_reply("mock response"))
     session.configure_compaction = MagicMock()
+    session.context_gauge = ContextGauge()
     session.connect = AsyncMock()
     session.disconnect = AsyncMock()
     return session

@@ -30,8 +30,13 @@ from squadron.core.models import (
 )
 from squadron.core.usage import RunTelemetry
 from squadron.logging import get_logger
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.providers.sdk.translation import translate_sdk_message
-from squadron.providers.sdk.usage import SessionCostMeter, read_result_usage
+from squadron.providers.sdk.usage import (
+    SessionCostMeter,
+    read_context_tokens,
+    read_result_usage,
+)
 
 __all__ = [
     "SESSION_STATE_ENV",
@@ -165,6 +170,9 @@ class SessionReply:
 
     text: str
     telemetry: RunTelemetry
+    # The dispatch was stopped for rotation, or the pre-check found the session at the
+    # ceiling and sent no query (slice 951 D4).
+    ceiling_reached: bool = False
 
 
 @dataclass
@@ -174,8 +182,14 @@ class DispatchTurns:
     The dispatch ends once our own result is in, the CLI reports ``idle`` (D12),
     and the ledger holds no running background agent or shell (D11). A CLI that
     sends no state frames falls back to the ledger alone.
+
+    ``gauge`` is the session's context gauge, which its hook also reads, and
+    ``enforce_ceiling`` says whether a request may set the rotate and stop flags (slice
+    951 D2, D3). Neither has a default: a default gauge would be one the hook never sees.
     """
 
+    gauge: ContextGauge = field(kw_only=True)
+    enforce_ceiling: bool = field(kw_only=True)
     ledger: BackgroundLedger = field(default_factory=BackgroundLedger)
     parts: list[str] = field(default_factory=list[str])
     own_result_seen: bool = False
@@ -187,6 +201,8 @@ class DispatchTurns:
     # injected follow-up turns, and interrupt drains (slice 175 D2). Each is real spend.
     telemetry: RunTelemetry = field(default_factory=RunTelemetry)
     usage_warned: bool = False
+    # Separate from usage_warned: this guards the per-request context reader (slice 951).
+    context_usage_warned: bool = False
     # The connection's meter: results report the session's running cost total.
     cost_meter: SessionCostMeter = field(default_factory=SessionCostMeter)
     # The CLI's latest reported state, None until a frame arrives (D12). A string
@@ -208,6 +224,8 @@ class DispatchTurns:
         # A subagent's own messages stream through too (parent_tool_use_id set); its
         # report reaches the main agent as a tool result, so its prose is not ours.
         is_subagent = isinstance(msg, AssistantMessage) and msg.parent_tool_use_id is not None
+        if isinstance(msg, AssistantMessage) and not is_subagent:
+            self.observe_context(msg)
         session_id: str | None = None
         for translated in translate_sdk_message(msg, sender="pipeline"):
             if not is_subagent and translated.metadata.get("sdk_type") not in _NON_PROSE_TYPES:
@@ -216,6 +234,19 @@ class DispatchTurns:
             if isinstance(sid, str) and sid:
                 session_id = sid
         return session_id
+
+    def observe_context(self, msg: AssistantMessage) -> None:
+        """Feed one main-agent request's context size to the gauge (slice 951 D3).
+
+        A message with no readable size is skipped. A malformed usage field warns once
+        per dispatch, since the reader runs on every message.
+        """
+        tokens, malformed = read_context_tokens(msg)
+        if malformed and not self.context_usage_warned:
+            self.context_usage_warned = True
+            _logger.warning("SDK message usage has a malformed field; context size may be low")
+        if tokens is not None:
+            self.gauge.observe(tokens, msg.message_id, enforce=self.enforce_ceiling)
 
     def fold_result(self, msg: ResultMessage) -> None:
         """Add one result's usage; warn once per dispatch when it reported none."""

@@ -178,22 +178,22 @@ revision_number: 2
 **Commit**: `test: add context usage support to SDK session fakes`
 
 ## Task 13: Required gauge, `DispatchTurns` feed, hook install — Effort 3
-- [ ] `SDKExecutionSession.context_gauge: ContextGauge` is a required field with no default, declared `field(kw_only=True)` because defaulted fields precede it
-- [ ] `DispatchTurns` takes `gauge: ContextGauge` and `enforce_ceiling: bool` as required `field(kw_only=True)` fields. Unlike `cost_meter`, the gauge has no default: a default would build a second gauge the hook never sees. `dispatch` gains the keyword parameter `enforce_ceiling: bool = True` here and builds `DispatchTurns` with the gauge and it. Task 15 adds the rest of the flag's handling.
-- [ ] `collect` passes each main-agent (`parent_tool_use_id is None`) `AssistantMessage`'s tokens and `message_id` to `gauge.observe(..., enforce=self.enforce_ceiling)`. A `None` token count is skipped. A `malformed` reading logs one WARNING per dispatch, guarded by a new `context_usage_warned` flag. `usage_warned` is not reused: it guards the result warning.
-- [ ] `SessionReply` gains `ceiling_reached: bool = False`
-- [ ] `background_shell_guard.pipeline_hooks(post_tool_use)` takes the built hook and adds a `PostToolUse` matcher for it with no tool filter. It takes the hook, not `(gauge, cwd)` as the design writes, so the two modules do not import each other.
-- [ ] `open_pipeline_session` creates one gauge, passes `rotation_hook(gauge, cwd)` to `pipeline_hooks`, and passes the same gauge to the session
-- [ ] Update every direct `SDKExecutionSession(...)` construction in `tests/pipeline/test_sdk_session.py` and `tests/pipeline/conftest.py` to pass a gauge
-- [ ] Set `context_gauge` to a real `ContextGauge` on every `AsyncMock(spec=SDKExecutionSession)` double that is dispatched through: `tests/pipeline/actions/test_dispatch_session.py`, `tests/pipeline/actions/test_dispatch_usage.py`, `tests/pipeline/test_sdk_integration.py`, `tests/pipeline/test_sdk_budget.py`, `tests/pipeline/test_sdk_wiring.py`
-- [ ] `tests/pipeline/test_background_shell_guard.py`: both `pipeline_hooks()` calls pass a hook; replace the `options.hooks` equality assertion with a comparison of event names and matchers
-- [ ] Success: `grep -rn "SDKExecutionSession(" src tests` shows no construction without a gauge; pyright clean
+- [x] `SDKExecutionSession.context_gauge: ContextGauge` is a required field with no default, declared `field(kw_only=True)` because defaulted fields precede it
+- [x] `DispatchTurns` takes `gauge: ContextGauge` and `enforce_ceiling: bool` as required `field(kw_only=True)` fields. Unlike `cost_meter`, the gauge has no default: a default would build a second gauge the hook never sees. `dispatch` gains the keyword parameter `enforce_ceiling: bool = True` here and builds `DispatchTurns` with the gauge and it. Task 15 adds the rest of the flag's handling.
+- [x] `collect` passes each main-agent (`parent_tool_use_id is None`) `AssistantMessage`'s tokens and `message_id` to `gauge.observe(..., enforce=self.enforce_ceiling)`. A `None` token count is skipped. A `malformed` reading logs one WARNING per dispatch, guarded by a new `context_usage_warned` flag. `usage_warned` is not reused: it guards the result warning.
+- [x] `SessionReply` gains `ceiling_reached: bool = False`
+- [x] `background_shell_guard.pipeline_hooks(post_tool_use)` takes the built hook and adds a `PostToolUse` matcher for it with no tool filter. It takes the hook, not `(gauge, cwd)` as the design writes, so the two modules do not import each other.
+- [x] `open_pipeline_session` creates one gauge, passes `rotation_hook(gauge, cwd)` to `pipeline_hooks`, and passes the same gauge to the session
+- [x] Update every direct `SDKExecutionSession(...)` construction in `tests/pipeline/test_sdk_session.py` and `tests/pipeline/conftest.py` to pass a gauge
+- [x] Set `context_gauge` to a real `ContextGauge` on every `AsyncMock(spec=SDKExecutionSession)` double that is dispatched through: `tests/pipeline/actions/test_dispatch_session.py`, `tests/pipeline/actions/test_dispatch_usage.py`, `tests/pipeline/test_sdk_integration.py`, `tests/pipeline/test_sdk_budget.py`, `tests/pipeline/test_sdk_wiring.py`
+- [x] `tests/pipeline/test_background_shell_guard.py`: both `pipeline_hooks()` calls pass a hook; replace the `options.hooks` equality assertion with a comparison of event names and matchers
+- [x] Success: `grep -rn "SDKExecutionSession(" src tests` shows no construction without a gauge; pyright clean
 
 ## Task 14: Tests for the wiring — Effort 2
-- [ ] The session from `open_pipeline_session` (with `ClaudeSDKClient` patched) and its installed `PostToolUse` hook share one gauge
-- [ ] A malformed usage field on several messages logs one WARNING in the dispatch
-- [ ] A stream of main-agent messages feeds the gauge; repeated `message_id` counts once; a subagent message (`parent_tool_use_id` set) is not counted
-- [ ] Success: tests pass, plus the full `tests/pipeline` suite
+- [x] The session from `open_pipeline_session` (with `ClaudeSDKClient` patched) and its installed `PostToolUse` hook share one gauge
+- [x] A malformed usage field on several messages logs one WARNING in the dispatch
+- [x] A stream of main-agent messages feeds the gauge; repeated `message_id` counts once; a subagent message (`parent_tool_use_id` set) is not counted
+- [x] Success: tests pass, plus the full `tests/pipeline` suite
 
 **Commit**: `feat: wire the context gauge and rotation hook into the pipeline session`
 

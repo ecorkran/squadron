@@ -37,6 +37,7 @@ from squadron.core.models import Effort
 from squadron.core.teardown import close_best_effort
 from squadron.core.usage import RunTelemetry
 from squadron.pipeline.background_shell_guard import pipeline_hooks
+from squadron.pipeline.context_ceiling import ContextGauge, rotation_hook
 from squadron.pipeline.sdk_turns import (
     SESSION_STATE_ENV,
     DispatchTurns,
@@ -195,6 +196,10 @@ class SDKExecutionSession:
     seeded: bool = False
     # Per-result cost from the live client's running total; replaced with the client.
     cost_meter: SessionCostMeter = field(default_factory=SessionCostMeter)
+    # Context state shared with the PostToolUse hook the session's clients are built with.
+    # Required, no default: a session cannot be built without the gauge its hook reads
+    # (slice 951 D4).
+    context_gauge: ContextGauge = field(kw_only=True)
 
     @property
     def setting_sources(self) -> list[str] | None:
@@ -256,7 +261,7 @@ class SDKExecutionSession:
         self.current_model = model_id
         _logger.debug("SDKExecutionSession: switched model to %s", model_id)
 
-    async def dispatch(self, prompt: str) -> SessionReply:
+    async def dispatch(self, prompt: str, *, enforce_ceiling: bool = True) -> SessionReply:
         """Send a prompt and collect the full response text.
 
         Reads past the turn's result while background agents the turn started
@@ -276,7 +281,11 @@ class SDKExecutionSession:
                 if the stream ends while a background agent is still running.
         """
         await self._ensure_usable()
-        turns = DispatchTurns(cost_meter=self.cost_meter)
+        turns = DispatchTurns(
+            cost_meter=self.cost_meter,
+            gauge=self.context_gauge,
+            enforce_ceiling=enforce_ceiling,
+        )
         self.background_tasks_stopped = 0
         self.background_shells_running = 0
         try:
@@ -686,6 +695,7 @@ async def open_pipeline_session(
     crosses it (slice 424 D9). ``None`` (an uncapped run) passes no budget.
     """
     cwd = str(Path.cwd())
+    gauge = ContextGauge()
     settings = sdk_settings_options(
         pipeline_setting_sources(
             include_user=get_typed_config("pipeline.user_settings", bool, cwd=cwd)
@@ -700,7 +710,7 @@ async def open_pipeline_session(
         setting_sources=settings["setting_sources"],  # pyright: ignore[reportArgumentType]
         # Dispatch ends on the CLI's own idle report (slice 947 D12).
         env={**settings["env"], SESSION_STATE_ENV: "1"},
-        hooks=pipeline_hooks(),  # pyright: ignore[reportArgumentType]
+        hooks=pipeline_hooks(rotation_hook(gauge, cwd)),  # pyright: ignore[reportArgumentType]
         max_buffer_size=SDK_MAX_BUFFER_BYTES,
         **sdk_effort_options(effort),  # pyright: ignore[reportArgumentType]
         **({} if max_budget_usd is None else {"max_budget_usd": max_budget_usd}),
@@ -708,7 +718,11 @@ async def open_pipeline_session(
     )
     client = ClaudeSDKClient(options=_seeded_options(base, seed))
     session = SDKExecutionSession(
-        client=client, base_options=base, effort=effort, seeded=seed is not None
+        client=client,
+        base_options=base,
+        effort=effort,
+        seeded=seed is not None,
+        context_gauge=gauge,
     )
     await session.connect()
     return session
