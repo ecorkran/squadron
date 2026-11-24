@@ -156,10 +156,10 @@ revision_number: 2
 **Commit**: `feat: add the PostToolUse rotation hook`
 
 ## Task 11: `FailureKind.CONTEXT_CEILING` and replay class — Effort 1
-- [ ] `src/squadron/pipeline/failure_kind.py`: add `FailureKind.CONTEXT_CEILING` and `context_ceiling_stamp(exc)` in the shape of `cost_cap_stamp`
-- [ ] `src/squadron/replay/outcome.py`: add `FailureClass.CONTEXT_CEILING` and its `_CLASS_OF_KIND` entry
-- [ ] Test: `context_ceiling_stamp` stamps a `ContextCeilingError` and returns `{}` for other errors; replay classification of a step with `failure_kind: context_ceiling` returns the new class (no `KeyError`)
-- [ ] Success: tests pass
+- [x] `src/squadron/pipeline/failure_kind.py`: add `FailureKind.CONTEXT_CEILING` and `context_ceiling_stamp(exc)` in the shape of `cost_cap_stamp`
+- [x] `src/squadron/replay/outcome.py`: add `FailureClass.CONTEXT_CEILING` and its `_CLASS_OF_KIND` entry
+- [x] Test: `context_ceiling_stamp` stamps a `ContextCeilingError` and returns `{}` for other errors; replay classification of a step with `failure_kind: context_ceiling` returns the new class (no `KeyError`)
+- [x] Success: tests pass
 
 **Commit**: `feat: add context ceiling failure kind and replay class`
 

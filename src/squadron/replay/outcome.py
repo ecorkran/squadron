@@ -46,6 +46,7 @@ class FailureClass(StrEnum):
     TOOL_ISOLATION = "tool_isolation"
     UNFINISHED_TASKS = "unfinished_tasks"
     FIX_REPORT = "fix_report"
+    CONTEXT_CEILING = "context_ceiling"
     OTHER = "other"
     NO_RUN_STATE = "no_run_state"
 
@@ -61,6 +62,7 @@ _CLASS_OF_KIND: dict[FailureKind, FailureClass] = {
     FailureKind.TOOL_ISOLATION: FailureClass.TOOL_ISOLATION,
     FailureKind.UNFINISHED_TASKS: FailureClass.UNFINISHED_TASKS,
     FailureKind.FIX_REPORT: FailureClass.FIX_REPORT,
+    FailureKind.CONTEXT_CEILING: FailureClass.CONTEXT_CEILING,
 }
 
 

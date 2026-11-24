@@ -141,6 +141,7 @@ def test_a_summary_failure_does_not_undo_an_accepted_artifact() -> None:
         (FailureKind.ARTIFACT_INVALID, FailureClass.INVALID_ARTIFACT),
         (FailureKind.COST_CAP, FailureClass.COST_CAP),
         (FailureKind.TOOL_ISOLATION, FailureClass.TOOL_ISOLATION),
+        (FailureKind.CONTEXT_CEILING, FailureClass.CONTEXT_CEILING),
     ],
 )
 def test_a_failed_phase_step_is_classified_by_its_stamped_kind(
