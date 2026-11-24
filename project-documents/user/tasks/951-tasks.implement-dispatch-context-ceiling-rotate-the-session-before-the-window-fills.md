@@ -11,21 +11,21 @@ projectState: 0.24.38 released; slice 951 design complete (revision 2, review re
 dateCreated: 20261124
 dateUpdated: 20261124
 status: not_started
-turns: 32
-promptTokens: 2635397
-cachedTokens: 2511665
-cacheWriteTokens: 123672
-completionTokens: 39386
-durationSeconds: 369.9
-costUsd: 2.279998
-usageRounds: 2
-pricedRounds: 2
+turns: 42
+promptTokens: 4166178
+cachedTokens: 4002596
+cacheWriteTokens: 163500
+completionTokens: 56580
+durationSeconds: 533.4
+costUsd: 3.240776
+usageRounds: 3
+pricedRounds: 3
 usageByModel:
   claude-opus-5-5:
-    rounds: 2
-    costUsd: 2.2799975
-    completionTokens: 39386
-revision_number: 1
+    rounds: 3
+    costUsd: 3.240775699999999
+    completionTokens: 56580
+revision_number: 2
 ---
 
 # Tasks: Implement Dispatch Context Ceiling — Rotate the Session Before the Window Fills
@@ -40,7 +40,7 @@ revision_number: 1
 - Every commit: `.venv/bin/ruff format`, `.venv/bin/ruff check`, `.venv/bin/pyright` (zero errors project-wide), and the tests for the touched area. Use `.venv/bin/` tools. Don't use `pytest -n`.
 - Usage fixtures use the keys `scripts/probes/context_ceiling.py` prints (`input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`, and `rawMaxTokens` for the window). Read the probe before writing a fixture.
 - LLM spend, pipeline runs, and live probes in this slice are pre-authorized.
-- Precondition for Task 27 only: an amoeba slice with a long Phase 6 task file, ready for Phase 6. If none is ready when Task 27 is reached, write `BLOCKED:` under it and stop.
+- Precondition for Task 28 only: an amoeba slice with a long Phase 6 task file, ready for Phase 6. If none is ready when Task 28 is reached, write `BLOCKED:` under it and stop.
 
 ---
 
@@ -56,7 +56,7 @@ revision_number: 1
 
 ## Task 2: Context readers in `providers/sdk/usage.py` (D3) — Effort 2
 - [ ] Add `read_context_tokens(msg: AssistantMessage) -> tuple[int | None, bool]`, returning `(tokens, malformed)`
-  - [ ] Tokens: `input_tokens` plus both cache fields, using the module's existing key constants. Same sum `read_result_usage` computes for `prompt`. Do not duplicate it: extract the sum into one helper both call. `read_result_usage` keeps reading with `_usage_int`; `read_context_tokens` reads with `_strict_int` and logs nothing.
+  - [ ] Tokens: `input_tokens` plus both cache fields, using the module's existing key constants. Same sum `read_result_usage` computes for `prompt`. Do not duplicate it: extract the sum of three already-read optional counts (`None` without input) into one helper both call. `read_result_usage` keeps reading with `_usage_int`; `read_context_tokens` reads with `_strict_int` and logs nothing.
   - [ ] Tokens are `None` when `msg.usage` is missing or has no int `input_tokens`
   - [ ] A missing cache key adds nothing. A present but malformed field adds nothing and sets `malformed`. The caller logs it once per dispatch (Task 13), not once per message.
 - [ ] Add `read_context_window(response) -> int | None`: `rawMaxTokens` when it is a positive int, else `None`
@@ -89,11 +89,12 @@ revision_number: 1
   - [ ] A classmethod reads the three keys for a cwd with the D9 readers
   - [ ] Rotate line above the ceiling raises `ProviderError` naming both keys (Data Flow step 1). Equal is valid.
 - [ ] `ContextGauge` (mutable dataclass), fields as listed in Component Structure: session state (`first_tokens`, `last_tokens`, warn logged, `window`, `head`, HEAD-unreadable logged); dispatch state (`limits`, `requests`, `peak_tokens`, `tokens_sum`, seen message ids); flags (`rotate_wanted`, `stop_requested`, `stopped`, `stop_cause`)
+- [ ] `limits` is `ContextLimits | None`, `None` until the first enforcing dispatch stores one
 - [ ] `begin_dispatch(limits, head)`: stores both; zeroes counters, id set and all four flags
 - [ ] `observe(tokens, message_id, *, enforce)`:
   - [ ] A `message_id` already in the set is skipped. A `None` id always counts as a new request.
   - [ ] Counts the request: `requests`, `peak_tokens`, `tokens_sum`, `last_tokens`; sets `first_tokens` on the connection's first request
-  - [ ] Past `warn_share × window` and not yet logged on this connection: logs the WARNING from design § Log lines once
+  - [ ] Past `warn_share × window` and not yet logged on this connection: logs the WARNING from design § Log lines once. No limits or no window: no warning.
   - [ ] When `enforce` is true: past the rotate line sets `rotate_wanted`; at or over the ceiling sets `stop_requested`. When false (summary capture), neither flag is set.
 - [ ] `reset_connection()`: clears session state only (first/last tokens, warn logged, window, head). Dispatch counters are kept. The HEAD-unreadable flag is not cleared: that WARNING is once per session (design § Log lines).
 - [ ] Each threshold comparison is defined once on the gauge and reused
@@ -109,23 +110,27 @@ revision_number: 1
 - [ ] Success: tests pass
 
 ## Task 7: `ContextReport`, `ContextCeilingError`, `MAX_ROTATIONS` — Effort 2
-- [ ] `ContextCeilingError(ProviderError)` and `MAX_ROTATIONS = 20` (D8)
-- [ ] `ContextReport` dataclass: `requests`, `peak_tokens`, `tokens_sum`, `rotations`, `ceiling_rotations`, plus the latest `window`, limits and `last_tokens` taken from the gauge
-- [ ] `absorb(gauge)`: adds the gauge's `requests` and `tokens_sum`, takes the max of `peak_tokens`, copies window, limits and `last_tokens`, then zeroes the three counters on the gauge. Absorbing twice adds nothing.
-- [ ] `to_dict()`: exactly the fields in design § Step metadata. `warn_tokens` is `int(warn_share × window)`. `mean_tokens` is the integer mean, and `None` when `requests` is 0. `window_tokens` and `warn_tokens` are `None` when no window was read. `rotate_tokens`, `ceiling_tokens` and `warn_tokens` are `None` when no limits were stored (the rotate-over-ceiling error fires before `begin_dispatch`). `to_dict` never raises.
+- [ ] `ContextCeilingError(ProviderError)` in `src/squadron/providers/errors.py` beside `BudgetExhaustedError`, so `failure_kind.py` does not import the gauge module. `MAX_ROTATIONS = 20` in `context_ceiling.py` (D8).
+- [ ] `ContextReport` dataclass: `requests`, `peak_tokens`, `tokens_sum`, `rotations`, `ceiling_rotations`, plus the latest `window`, limits and `last_tokens` taken from the gauge, plus step totals of the three background counters (`background_tasks_waited`, `background_tasks_stopped`, `background_shells_running`)
+- [ ] `absorb(gauge)`: adds the gauge's `requests` and `tokens_sum`, takes the max of `peak_tokens`, copies window, limits and `last_tokens` only when the gauge's value is not `None`, then zeroes the three counters on the gauge. Absorbing twice adds nothing.
+- [ ] `add_background(waited, stopped, shells)` adds one call's counters to the step totals. The report lives for the whole step, so the totals cover every call of the rotation loop, continuations included.
+- [ ] `to_dict()`: exactly the fields in design § Step metadata. `warn_tokens` is `int(warn_share × window)`. `mean_tokens` is the integer mean, and `None` when `requests` is 0. `window_tokens` and `warn_tokens` are `None` when no window was read. `rotate_tokens`, `ceiling_tokens` and `warn_tokens` are `None` when no limits were stored (the rotate-over-ceiling error fires before `begin_dispatch`). `to_dict` never raises. The background totals are not in the block.
 - [ ] `stamp_context(metadata, report)` writes `metadata["context"] = report.to_dict()` (design § Step metadata)
+- [ ] Success: module imports cleanly; pyright clean
 
 ## Task 8: Tests for `ContextReport` — Effort 1
 - [ ] `absorb` twice adds nothing; `absorb` across two dispatches sums requests and keeps the higher peak
 - [ ] `to_dict` key set equals the design's example block; zero requests gives `mean_tokens: None`
 - [ ] `to_dict` after absorbing a gauge with no window and no limits returns the block with those fields `None` and does not raise
+- [ ] `absorb` keeps a known window and limits when the gauge's are `None` (after a reconnect)
+- [ ] `add_background` sums over several calls; `to_dict` does not include the totals
 - [ ] `stamp_context` writes the block under `"context"`
 - [ ] Success: tests pass
 
 **Commit**: `feat: add context gauge, limits and report`
 
 ## Task 9: `rotation_hook(gauge, cwd)` (D4) — Effort 2
-- [ ] In `context_ceiling.py`, return an async `PostToolUse` hook that, per call, in this order:
+- [ ] In `context_ceiling.py`, return an async `PostToolUse` hook that, per call, in this order (design D4):
   1. When the tool is `background_shell_guard.BASH_TOOL`, on any thread, subagent included: reads HEAD with `read_head(cwd)` via `asyncio.to_thread`, notes whether it moved (both shas, and they differ), and stores it in `gauge.head`. A subagent's commit refreshes the stored sha, so it is never seen as a move later.
   2. Returns `{}` when the input has an `agent_id`. A subagent's tool calls never stop the dispatch.
   3. When `gauge.stop_requested`: sets `stop_cause = CEILING`, `stopped = True`, returns `continue_: False` with a `stopReason`
@@ -135,6 +140,7 @@ revision_number: 1
 - [ ] A `None` HEAD is never a move. The first `None` on a session logs the WARNING from design § Log lines once (flag on the gauge).
 - [ ] Reads its input with `.get` only and raises nothing
 - [ ] Never calls `client.interrupt()` (D4)
+- [ ] Success: module imports cleanly; pyright clean
 
 ## Task 10: Tests for the hook — Effort 2
 - [ ] Call the hook directly with hook-input dicts shaped as the probe prints them, `read_head` patched
@@ -162,9 +168,10 @@ revision_number: 1
 ## Part B — Session wiring
 
 ## Task 12: Fake clients answer `get_context_usage` (test infrastructure) — Effort 1
-- [ ] `ScriptedClient` in `tests/pipeline/conftest.py` gains `get_context_usage()` returning a response with `rawMaxTokens`; the value is settable per test
+- [ ] `ScriptedClient` in `tests/pipeline/conftest.py` gains `get_context_usage()` returning a response with `rawMaxTokens`, default 1,000,000 so every existing dispatch passes the window read (`_BudgetedClient` in `tests/load/test_sdk_budget_bound.py` inherits it), settable per test
 - [ ] `_make_client` in `tests/pipeline/test_sdk_session.py` does the same
-- [ ] `ScriptedClient` runs a `PostToolUse` hook mid-stream: it accepts an optional list of hooks, and a new `ToolCall(hook_input)` script item awaits each of them with that input before the next item plays. `scripted_session` passes nothing new; a test gives the client `rotation_hook(gauge, cwd)` built on the session's own gauge.
+- [ ] `ScriptedClient` runs a `PostToolUse` hook mid-stream: it accepts an optional list of hooks, and a new `ToolCall(hook_input)` script item awaits each of them with that input before the next item plays. The gauge is created with the session, so a test attaches `rotation_hook(session.context_gauge, cwd)` to the client after `scripted_session` returns.
+- [ ] `scripted_session` returns `SDKExecutionSession` instead of `object`, so tests reach `context_gauge` typed
 - [ ] Add a usage-fixture helper in `tests/pipeline/conftest.py` that builds an `AssistantMessage` with a given context sum, `message_id` and `parent_tool_use_id`, using the probe's keys
 - [ ] Success: existing tests still pass
 
@@ -172,8 +179,8 @@ revision_number: 1
 
 ## Task 13: Required gauge, `DispatchTurns` feed, hook install — Effort 3
 - [ ] `SDKExecutionSession.context_gauge: ContextGauge` is a required field with no default, declared `field(kw_only=True)` because defaulted fields precede it
-- [ ] `DispatchTurns` takes `gauge: ContextGauge` and `enforce_ceiling: bool` as required `field(kw_only=True)` fields. Unlike `cost_meter`, the gauge has no default: a default would build a second gauge the hook never sees. `dispatch` builds `DispatchTurns` with both.
-- [ ] `collect` passes each main-agent (`parent_tool_use_id is None`) `AssistantMessage`'s tokens and `message_id` to `gauge.observe(..., enforce=self.enforce_ceiling)`. A `None` token count is skipped. A `malformed` reading logs one WARNING per dispatch, guarded by a flag as `usage_warned` guards `fold_result`.
+- [ ] `DispatchTurns` takes `gauge: ContextGauge` and `enforce_ceiling: bool` as required `field(kw_only=True)` fields. Unlike `cost_meter`, the gauge has no default: a default would build a second gauge the hook never sees. `dispatch` gains the keyword parameter `enforce_ceiling: bool = True` here and builds `DispatchTurns` with the gauge and it. Task 15 adds the rest of the flag's handling.
+- [ ] `collect` passes each main-agent (`parent_tool_use_id is None`) `AssistantMessage`'s tokens and `message_id` to `gauge.observe(..., enforce=self.enforce_ceiling)`. A `None` token count is skipped. A `malformed` reading logs one WARNING per dispatch, guarded by a new `context_usage_warned` flag. `usage_warned` is not reused: it guards the result warning.
 - [ ] `SessionReply` gains `ceiling_reached: bool = False`
 - [ ] `background_shell_guard.pipeline_hooks(post_tool_use)` takes the built hook and adds a `PostToolUse` matcher for it with no tool filter. It takes the hook, not `(gauge, cwd)` as the design writes, so the two modules do not import each other.
 - [ ] `open_pipeline_session` creates one gauge, passes `rotation_hook(gauge, cwd)` to `pipeline_hooks`, and passes the same gauge to the session
@@ -191,18 +198,22 @@ revision_number: 1
 **Commit**: `feat: wire the context gauge and rotation hook into the pipeline session`
 
 ## Task 15: `dispatch(prompt, *, enforce_ceiling=True)` (Data Flow steps 1–7) — Effort 3
-- [ ] Step 1: read `ContextLimits` for the session's cwd, as the idle timeouts are read; read HEAD off the event loop; `gauge.begin_dispatch(limits, head)`
+- [ ] Step 1, with `enforce_ceiling`: read `ContextLimits` for the session's cwd, as the idle timeouts are read; read HEAD off the event loop; `gauge.begin_dispatch(limits, head)`
+- [ ] With `enforce_ceiling=False` (summary capture, reached by the summary step, `compact()` and the rotate emit): no limits read, no HEAD read, no pre-check and no window read. Call `gauge.begin_dispatch(gauge.limits, gauge.head)` so counters and flags clear, then send the query. A failed window read or a misconfigured rotate line never fails a capture (design § Technical Scope).
 - [ ] Step 2: with `enforce_ceiling`, if `gauge.last_tokens` is at or over the ceiling, return `SessionReply(text="", telemetry=<empty>, ceiling_reached=True)` with no query sent, after zeroing the three background counters as the query path does. The rotate line is not checked here.
-- [ ] Step 3: read the window with `read_context_window(await client.get_context_usage())` and store it on the gauge. A raised exception: `logger.exception`, then raise `ProviderError` naming the window read (`except Exception:  # noqa: BLE001`, with a comment that the SDK raises a bare `Exception` for a failed control request). A `None` also raises `ProviderError`.
+- [ ] Step 3, with `enforce_ceiling`: read the window with `read_context_window(await client.get_context_usage())` and store it on the gauge. A raised exception: `logger.exception`, then raise `ProviderError` naming the window read (`except Exception:  # noqa: BLE001`, with a comment that the SDK raises a bare `Exception` for a failed control request). A `None` also raises `ProviderError`.
 - [ ] Steps 4–6: build `DispatchTurns` with the gauge and `enforce_ceiling` (Task 13); settle exactly as today, background wait included. Flags stay set until `dispatch` returns.
 - [ ] Step 7: return `ceiling_reached = gauge.stopped`
-- [ ] `capture_summary` calls `dispatch(instructions, enforce_ceiling=False)`; `compact()` is unchanged
+- [ ] `capture_summary` calls `dispatch(instructions, enforce_ceiling=False)`. `compact()` changes only in Task 17.
 - [ ] Never call `get_context_usage` from inside the hook (design § Special Considerations)
+- [ ] Success: `dispatch` returns for a plain stream with no config set; pyright clean
 
 ## Task 16: Session tests for the ceiling — Effort 2
 - [ ] A stream whose usage crosses the ceiling sets `stop_requested`; a following `ToolCall` item (Task 12) runs the hook, and the dispatch returns `ceiling_reached=True`
 - [ ] Pre-check: `last_tokens` over the ceiling returns `ceiling_reached` with no query sent and the three background counters at zero
+- [ ] A stream past the rotate line, then a Bash `ToolCall` whose input moves HEAD (`read_head` patched), returns `ceiling_reached=True` with `stop_cause == COMMIT`
 - [ ] `capture_summary` on a session over the ceiling sends its query and is not stopped
+- [ ] `capture_summary` succeeds with `get_context_usage` raising and with a rotate line above the ceiling
 - [ ] A stop with a background agent in the ledger waits for it as any dispatch does, then returns `ceiling_reached`
 - [ ] `get_context_usage` raising fails the dispatch with `ProviderError`; `rawMaxTokens` missing does too
 - [ ] Rotate line above the ceiling fails the dispatch with an error naming both keys
@@ -218,6 +229,8 @@ revision_number: 1
 - [ ] `_ensure_usable` clears `unusable_reason` before `_reconnect`. When `_reconnect` raises `BudgetExhaustedError` there, restore the previous `unusable_reason` before re-raising, so a stalled client is not marked usable.
 - [ ] `compact()`: when `_reconnect` raises a `ProviderError` after a capture, attach the capture's telemetry to it (`exc.telemetry`, as `continue_until_finished` does)
 - [ ] `actions/compact.py`: a `BudgetExhaustedError` from `session.compact()` is stamped with `cost_cap_stamp`, and its telemetry is recorded with `stamp` in `failed_metadata`, so the capture's spend counts toward the run's cap
+
+- [ ] Success: pyright clean; the existing `tests/pipeline/test_sdk_budget.py` passes
 
 The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary.py`) also reach `_reconnect`. They log and fail the step but do not stamp `COST_CAP`; deferred to #401.
 
@@ -240,28 +253,33 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 ## Task 19: Rotation instructions and prompt (D5, D6) — Effort 2
 - [ ] Create `src/squadron/pipeline/context_rotation.py`
 - [ ] `ROTATION_KEEP`: the four items D5 lists, addressed to the summarizer for the session that continues the step
-- [ ] `rotation_instructions(params, cwd) -> str`: `compact.instructions` rendered with `render_with_params` if set; else the template named by `compact.template`, via `load_compaction_template` and `render_instructions(template, pipeline_params=params)`. `ROTATION_KEEP` is appended in both cases. The template's `suffix` is not sent. A missing template raises `ProviderError` naming it, wrapping the `FileNotFoundError`.
+- [ ] `rotation_instructions(params, cwd) -> str`: reads `compact.template` for `cwd` and renders it with `summary_render.resolve_template_instructions(name, cwd=cwd, params=params)`. That function gains an optional `params` argument used in place of `gather_cf_params(cwd)`, so the load-and-render pattern is not copied again. `compact.instructions` is not read: nothing reads it today (#403). `ROTATION_KEEP` is appended. The template's `suffix` is not sent. A missing template raises `ProviderError` naming it, wrapping the `FileNotFoundError`.
 - [ ] `rotation_prompt(step_prompt, interrupted) -> str`: the fixed notice with D6's three points, then `step_prompt`, then `interrupted` only when it differs from `step_prompt`
 - [ ] The notice text is defined once as a constant
+- [ ] Success: module imports cleanly; pyright clean
 
 ## Task 20: Tests for instructions and prompt — Effort 1
-- [ ] `rotation_instructions`: the configured template; `compact.instructions`; a template with no `{keep_section}` slot (`minimal`); a user template of the configured name in a temp `~/.config/squadron/compaction/`; a missing template raises `ProviderError`; `ROTATION_KEEP` present and the suffix absent in each
+- [ ] `rotation_instructions`: the configured template; a template with no `{keep_section}` slot (`minimal`); a user template of the configured name in a temp `~/.config/squadron/compaction/`; a missing template raises `ProviderError`; `ROTATION_KEEP` present and the suffix absent in each
+- [ ] `resolve_template_instructions` without `params` behaves as before (its existing tests pass)
 - [ ] `rotation_prompt`: equal prompts give the step prompt once; a continuation prompt follows the step prompt
 - [ ] Success: tests pass
 
 **Commit**: `feat: add rotation summary instructions and continuation prompt`
 
 ## Task 21: `dispatch_within_ceiling` (Data Flow steps 8–13) — Effort 4
-- [ ] Signature: `dispatch_within_ceiling(session, prompt, *, step_prompt, instructions, model_id, report) -> SessionReply`
+- [ ] Accumulator: a private `_RotationTotals` dataclass in `context_rotation.py`
+  - [ ] Holds the reply text parts and the combined telemetry. `add_dispatch(reply)` adds text and telemetry; `add_capture(reply)` adds telemetry only, never text; `reply()` returns the combined `SessionReply`.
+  - [ ] `charge(exc)` folds the spend so far into a `ProviderError`'s telemetry, as `continue_until_finished` does
+  - [ ] After each dispatch and each capture returns, the loop calls `report.add_background(...)` with the session's three counters. Before returning or raising, it sets the session's three attributes to the report's totals, so the step's counters cover every call of the bound callable.
+- [ ] Loop: `dispatch_within_ceiling(session, prompt, *, step_prompt, instructions, model_id, report) -> SessionReply`
 - [ ] Loop per steps 8–13. `caller_prompt` is never reassigned; each rotation sends `rotation_prompt(step_prompt, interrupted=caller_prompt)`.
 - [ ] `report.absorb(session.context_gauge)` in a `finally` after every `dispatch` and every `capture_summary`
 - [ ] Step 10 bounds: cause noted first (`gauge.stop_cause`, else `CEILING`); `first_tokens` at or over the ceiling, or `report.rotations == MAX_ROTATIONS`, raises `ContextCeilingError` naming the numbers and `pipeline.context_ceiling_tokens` (D8)
 - [ ] Blank summary text raises `ContextCeilingError`; nothing is seeded
 - [ ] `seed_context(summary.text, SeedSource.COMPACT)`, then `set_model(model_id)`. A `ClaudeSDKError` from `seed_context` is re-raised as `ProviderError` with the spend so far.
 - [ ] Log each rotation: INFO for `COMMIT`, WARNING for `CEILING`, texts per design § Log lines
-- [ ] Combined reply: text joins only the dispatches that sent a prompt, never summary text; telemetry sums every dispatch and capture
-- [ ] Any `ProviderError` leaving the loop carries the spend so far, captures included (same pattern as `continue_until_finished`)
-- [ ] Read the session's three background counters immediately after each dispatch and each capture returns, add them to the loop's sums, and set the session's attributes to the sums before returning or raising
+- [ ] Any `ProviderError` leaving the loop goes through `charge`, so it carries the spend so far, captures included
+- [ ] Success: each function within ~50 lines; pyright clean
 
 ## Task 22: Tests for the rotation loop — Effort 3
 - [ ] Use a scripted session double with a real `ContextGauge`
@@ -271,7 +289,7 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 - [ ] Blank summary raises and `seed_context` is not called
 - [ ] Continuation prompt carried once after a rotation
 - [ ] Summary text absent from the combined reply; a JSON-reply text survives unchanged
-- [ ] Telemetry and the three background counters combined over every dispatch and capture
+- [ ] Telemetry combined over every dispatch and capture; the three background counters summed over every dispatch and capture, and across two calls sharing one report
 - [ ] A capture that raises is still absorbed into the report
 - [ ] `seed_context` raising `ClaudeSDKError` becomes `ProviderError` carrying the capture's spend
 - [ ] A pre-check stop (no query) records a `CEILING` rotation, the fresh session is seeded with the captured summary text, and `requests` counts no request twice
@@ -301,6 +319,7 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 - [ ] In `tests/pipeline/actions/test_dispatch_session.py`: each of the four results carries the `context` block with the design's fields; the `set_model` failure carries none
 - [ ] A `ContextCeilingError` yields `failure_kind: context_ceiling` with the block
 - [ ] A rotation during an unchecked-items continuation sends the continuation prompt to the fresh session and the step still ends with every item checked
+- [ ] A background agent in the first call and none in the continuation: the step's metadata reports the first call's counters
 - [ ] A rotation into an exhausted budget yields `failure_kind: cost_cap` and the session still holds its connected client
 - [ ] A missing summary template yields a provider failure carrying the block
 - [ ] A reconnect failure during a rotation yields a provider failure carrying the block and the spend, the capture's included
@@ -309,10 +328,16 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 
 **Commit**: `feat: enforce the context ceiling on session dispatch steps`
 
-## Task 26: Docs, changelog and verification walkthrough — Effort 2
+## Task 26: Docs and changelog — Effort 1
 - [ ] `docs/PIPELINES.md`: the three keys next to the existing pipeline keys, the two lines, and the `context` metadata block
+- [ ] `docs/COMMANDS.md` "Pipeline run config keys" table: add the three keys
 - [ ] `CHANGELOG.md` `[Unreleased]`: one short user-facing bullet (long implement steps rotate the session instead of failing at the window)
 - [ ] Run the full test suite once; ruff format, ruff check, pyright clean
+- [ ] Success: the suite passes and both docs list the three keys
+
+**Commit**: `docs: document the dispatch context ceiling`
+
+## Task 27: Verification walkthrough — Effort 2
 - [ ] Re-run the two probe commands from design § Verification Walkthrough; output matches the design
 - [ ] Create a scratch project with a small Phase 6-ready slice whose task file has several `**Commit**:` markers, as slice 947's walkthrough did. No real slice is touched.
 - [ ] Run walkthrough steps 2–5 with `--model haiku`. Record each step's observed log lines and `context` block.
@@ -322,12 +347,14 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 - [ ] Update the design's Verification Walkthrough with the commands as run and the observed output. Fix any command that turned out wrong.
 - [ ] Success: each step's expected output was observed, or the mismatch was fixed and the step re-run
 
-**Commit**: `docs: document context ceiling and record slice 951 walkthrough`
+**Commit**: `docs: record slice 951 verification walkthrough`
 
-## Task 27: Measurement on a long amoeba implement step — Effort 2
+## Task 28: Measurement on a long amoeba implement step — Effort 2
 - [ ] Run the implement step of the precondition's amoeba slice at the default config
-- [ ] Extract the `context` block and `usage` as in walkthrough step 3
-- [ ] Build the table from Success Criteria: requests, peak and mean context, rotations, ceiling rotations, context at each rotation, cost, cost per checked item, beside the baseline, counted from that run's amoeba session transcript, not a squadron run file (design § Success Criteria) (`run-20261123-p6-ca3ac353`: 497 requests, peak 976,721, mean 541,092, $35.23, 170 items)
+- [ ] Extract the new run's `context` block and `usage` from its squadron run file, as in walkthrough step 3. The context at each rotation comes from the rotation log lines.
+- [ ] Build the table from Success Criteria: requests, peak and mean context, rotations, ceiling rotations, context at each rotation, cost, cost per checked item
+  - [ ] New run column: from its run file and log, as above
+  - [ ] Baseline column: the design's figures for `run-20261123-p6-ca3ac353` (497 requests, peak 976,721, mean 541,092, $35.23, 170 items). That run predates the gauge, so they were counted from its session transcript the way the gauge counts: distinct main-agent `message_id`s, the synthetic error message excluded, the same three-field sum. The two columns are therefore comparable.
 - [ ] Read the run for redone work after each rotation, and record how many rotations the ceiling forced
 - [ ] Post the table and the redone-work finding on issue #394
 - [ ] Add the table and the issue comment link under the measurement item in the design's Success Criteria
