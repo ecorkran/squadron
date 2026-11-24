@@ -89,23 +89,34 @@ class _RotationTotals:
 
     parts: list[str] = field(default_factory=list[str])
     telemetry: RunTelemetry = field(default_factory=RunTelemetry)
+    # Whether any call has returned yet; before that there is no spend to fold into an error.
+    has_spend: bool = False
 
     def add_dispatch(self, reply: SessionReply) -> None:
         """A dispatch's text (when it has any) and spend."""
         if reply.text:
             self.parts.append(reply.text)
         self.telemetry = self.telemetry.plus(reply.telemetry)
+        self.has_spend = True
 
     def add_capture(self, reply: SessionReply) -> None:
         """A summary capture's spend only: its text is agent state, not the step's reply."""
         self.telemetry = self.telemetry.plus(reply.telemetry)
+        self.has_spend = True
 
     def reply(self) -> SessionReply:
         return SessionReply(text="\n\n".join(self.parts), telemetry=self.telemetry)
 
     def charge(self, exc: ProviderError) -> None:
-        """Fold the spend so far into *exc*, as ``continue_until_finished`` does."""
-        exc.telemetry = self.telemetry if exc.telemetry is None else self.telemetry.plus(exc.telemetry)
+        """Fold the spend so far into *exc*, as ``continue_until_finished`` does.
+
+        An error with no telemetry of its own, before any call has returned, stays without
+        any: there is nothing to record, and an empty record would read as a drained turn.
+        """
+        if exc.telemetry is not None:
+            exc.telemetry = self.telemetry.plus(exc.telemetry)
+        elif self.has_spend:
+            exc.telemetry = self.telemetry
 
 
 async def dispatch_within_ceiling(

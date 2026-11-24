@@ -303,28 +303,28 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 ## Part D — Dispatch integration, docs, verification
 
 ## Task 23: Dispatch callable through implement continuations — Effort 2
-- [ ] `implement_progress.continue_until_finished(dispatch, reply, read_progress)`: `dispatch` is a `Callable[[str], Awaitable[SessionReply]]` in place of the session
-- [ ] `_finish_implementation(context, dispatch, reply)` takes and forwards the callable
-- [ ] `tests/pipeline/test_implement_progress.py`: the `continue_until_finished(session, ...)` calls pass a dispatch callable
-- [ ] Success: implement-progress tests pass
+- [x] `implement_progress.continue_until_finished(dispatch, reply, read_progress)`: `dispatch` is a `Callable[[str], Awaitable[SessionReply]]` in place of the session
+- [x] `_finish_implementation(context, dispatch, reply)` takes and forwards the callable
+- [x] `tests/pipeline/test_implement_progress.py`: the `continue_until_finished(session, ...)` calls pass a dispatch callable
+- [x] Success: implement-progress tests pass
 
 ## Task 24: `_dispatch_via_session` integration — Effort 3
-- [ ] After the model switch: create a `ContextReport` before the `try` that catches `ProviderError`. Inside that `try`, render `rotation_instructions(params, cwd)` with `asyncio.to_thread`, so a missing template fails through `_provider_failure` with the block; then bind `dispatch_within_ceiling` (e.g. `functools.partial`) to the session, step prompt, instructions, model and report
-- [ ] Send the step prompt through the bound callable and pass the same callable to `_finish_implementation`
-- [ ] Call `stamp_context` at the call site on four results, per design § Step metadata: provider failure (on the result `_provider_failure` returns), CLI-error result, unfinished-tasks failure, success. The `set_model` failure gets no block.
-- [ ] `_provider_failure` applies `context_ceiling_stamp(exc)` beside its two existing stamps; signature unchanged
-- [ ] Success: pyright clean and the existing dispatch tests pass
+- [x] After the model switch: create a `ContextReport` before the `try` that catches `ProviderError`. Inside that `try`, render `rotation_instructions(params, cwd)` with `asyncio.to_thread`, so a missing template fails through `_provider_failure` with the block; then bind `dispatch_within_ceiling` (e.g. `functools.partial`) to the session, step prompt, instructions, model and report
+- [x] Send the step prompt through the bound callable and pass the same callable to `_finish_implementation`
+- [x] Call `stamp_context` at the call site on four results, per design § Step metadata: provider failure (on the result `_provider_failure` returns), CLI-error result, unfinished-tasks failure, success. The `set_model` failure gets no block.
+- [x] `_provider_failure` applies `context_ceiling_stamp(exc)` beside its two existing stamps; signature unchanged
+- [x] Success: pyright clean and the existing dispatch tests pass
 
 ## Task 25: Integration tests for dispatch — Effort 2
-- [ ] In `tests/pipeline/actions/test_dispatch_session.py`: each of the four results carries the `context` block with the design's fields; the `set_model` failure carries none
-- [ ] A `ContextCeilingError` yields `failure_kind: context_ceiling` with the block
-- [ ] A rotation during an unchecked-items continuation sends the continuation prompt to the fresh session and the step still ends with every item checked
-- [ ] A background agent in the first call and none in the continuation: the step's metadata reports the first call's counters
-- [ ] A rotation into an exhausted budget yields `failure_kind: cost_cap` and the session still holds its connected client
-- [ ] A missing summary template yields a provider failure carrying the block
-- [ ] A reconnect failure during a rotation yields a provider failure carrying the block and the spend, the capture's included
-- [ ] The step's recorded usage includes the summary captures
-- [ ] Success: tests pass, plus the full `tests/pipeline` suite; `sq run P6 --validate`, `P56 --validate` and `P456 --validate` pass with no config set
+- [x] In `tests/pipeline/actions/test_dispatch_context.py` (a new file, so `test_dispatch_session.py` stays under the size guideline; the unfinished-tasks result and the continuation test are in `tests/pipeline/test_implement_progress.py`): each of the four results carries the `context` block with the design's fields; the `set_model` failure carries none
+- [x] A `ContextCeilingError` yields `failure_kind: context_ceiling` with the block
+- [x] A rotation during an unchecked-items continuation sends the continuation prompt to the fresh session and the step still ends with every item checked
+- [x] A background agent in the first call and none in the continuation: the step's metadata reports the first call's counters
+- [x] A rotation into an exhausted budget yields `failure_kind: cost_cap` and the session still holds its connected client
+- [x] A missing summary template yields a provider failure carrying the block
+- [x] A reconnect failure during a rotation yields a provider failure carrying the block and the spend, the capture's included
+- [x] The step's recorded usage includes the summary captures
+- [x] Success: tests pass, plus the full `tests/pipeline` suite; `sq run P6 --validate`, `P56 --validate` and `P456 --validate` pass with no config set
 
 **Commit**: `feat: enforce the context ceiling on session dispatch steps`
 

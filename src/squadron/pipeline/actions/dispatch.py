@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -57,10 +58,13 @@ from squadron.pipeline.actions.tool_support import (
     resolve_allowed_tools,
     tool_isolation_failure,
 )
+from squadron.pipeline.context_ceiling import ContextReport, stamp_context
+from squadron.pipeline.context_rotation import dispatch_within_ceiling, rotation_instructions
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, RESUMED_FROM_HANDOFF
 from squadron.pipeline.failure_kind import (
     FAILURE_KIND_KEY,
     FailureKind,
+    context_ceiling_stamp,
     cost_cap_stamp,
     usage_limit_stamp,
 )
@@ -549,6 +553,7 @@ class DispatchAction:
         ).value
         metadata.update(usage_limit_stamp(exc))
         metadata.update(cost_cap_stamp(exc))
+        metadata.update(context_ceiling_stamp(exc))
         if isinstance(exc, DispatchStalledError):
             # An expected, named failure (slice 174 D7): the session already logged
             # the interrupt, so no traceback; the step fails through its result.
@@ -720,9 +725,21 @@ class DispatchAction:
             return _stamped(self._provider_failure(context, named, None, None), effort_sent)
 
         started = time.monotonic()
+        report = ContextReport()
         try:
-            reply = await session.dispatch(resolved_prompt.text)
-            reply, unfinished = await self._finish_implementation(context, session, reply)
+            # Rendered here, off the loop, so a missing summary template fails the step
+            # through _provider_failure with its context block (slice 951 D5).
+            instructions = await asyncio.to_thread(rotation_instructions, context.params, context.cwd)
+            send = functools.partial(
+                dispatch_within_ceiling,
+                session,
+                step_prompt=resolved_prompt.text,
+                instructions=instructions,
+                model_id=model_id,
+                report=report,
+            )
+            reply = await send(resolved_prompt.text)
+            reply, unfinished = await self._finish_implementation(context, send, reply)
         except ProviderError as exc:
             stalled_unusable = isinstance(exc, DispatchStalledError) and not exc.session_usable
             record = None
@@ -738,6 +755,7 @@ class DispatchAction:
                     step_name=context.step_name,
                 )
             failure = self._provider_failure(context, exc, record, resolved_prompt)
+            stamp_context(failure.metadata, report)
             return _stamped(failure, effort_sent)
         record = capture.record_from_telemetry(
             resolved, reply.telemetry, started=started, model=model_id, effort_sent=effort_sent
@@ -746,12 +764,15 @@ class DispatchAction:
 
         if error_result := _check_cli_error(response_text):
             stamp(error_result.metadata, record)
+            stamp_context(error_result.metadata, report)
             stamp_effort_sent(error_result.metadata, effort_sent)
             error_result.metadata[PROMPT_METADATA_KEY] = resolved_prompt.identity()
             return error_result
 
         if unfinished is not None and unfinished.needs_continuation:
-            return self._unfinished_failure(context, unfinished, record, resolved_prompt, effort_sent)
+            failed = self._unfinished_failure(context, unfinished, record, resolved_prompt, effort_sent)
+            stamp_context(failed.metadata, report)
+            return failed
 
         metadata: dict[str, object] = {
             PROMPT_METADATA_KEY: resolved_prompt.identity(),
@@ -770,6 +791,7 @@ class DispatchAction:
         }
         stamp(metadata, record)
         stamp_effort_sent(metadata, effort_sent)
+        stamp_context(metadata, report)
         result = ActionResult(
             success=True,
             action_type=self.action_type,
@@ -779,9 +801,15 @@ class DispatchAction:
         return await self._with_reply_contract(context, result, resolved_prompt.text)
 
     async def _finish_implementation(
-        self, context: ActionContext, session: SDKExecutionSession, reply: SessionReply
+        self,
+        context: ActionContext,
+        dispatch: Callable[[str], Awaitable[SessionReply]],
+        reply: SessionReply,
     ) -> tuple[SessionReply, TaskProgress | None]:
-        """Hold an implement step's session to its task file; other steps pass through (#293)."""
+        """Hold an implement step's session to its task file; other steps pass through (#293).
+
+        ``dispatch`` sends a prompt through the step's rotation loop (slice 951).
+        """
         from squadron.pipeline.implement_progress import (
             continue_until_finished,
             implement_slice_index,
@@ -794,7 +822,7 @@ class DispatchAction:
         read_progress = functools.partial(
             read_task_progress, context.cf_client, slice_index, context.cwd
         )
-        return await continue_until_finished(session, reply, read_progress)
+        return await continue_until_finished(dispatch, reply, read_progress)
 
     def _unfinished_failure(
         self,

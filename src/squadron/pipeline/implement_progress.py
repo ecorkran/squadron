@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -25,7 +25,6 @@ from squadron.pr.tasks import BLOCKED_MARKER, parse_blocked_markers, parse_task_
 from squadron.providers.errors import ProviderError
 
 if TYPE_CHECKING:
-    from squadron.pipeline.sdk_session import SDKExecutionSession
     from squadron.review.persistence import CfClientProtocol
 
 _logger = logging.getLogger(__name__)
@@ -96,11 +95,15 @@ def unfinished_message(progress: TaskProgress) -> str:
 
 
 async def continue_until_finished(
-    session: SDKExecutionSession,
+    dispatch: Callable[[str], Awaitable[SessionReply]],
     reply: SessionReply,
     read_progress: Callable[[], TaskProgress],
 ) -> tuple[SessionReply, TaskProgress]:
-    """Re-prompt ``session`` while task items remain, returning the combined reply.
+    """Re-prompt the session through ``dispatch`` while task items remain.
+
+    ``dispatch`` sends a prompt to the step's session and returns its reply; the dispatch
+    action passes the callable that rotates the session at the context ceiling (slice 951),
+    so a continuation is bounded too. Returns the combined reply.
 
     ``read_progress`` is blocking (cf and file reads) and runs off the event loop. The
     loop ends when nothing needs continuing, or after ``MAX_STALLED_CONTINUATIONS`` in a
@@ -118,7 +121,7 @@ async def continue_until_finished(
             progress.preview(),
         )
         try:
-            more = await session.dispatch(continuation_prompt(progress))
+            more = await dispatch(continuation_prompt(progress))
         except ProviderError as exc:
             if exc.telemetry is not None:
                 exc.telemetry = reply.telemetry.plus(exc.telemetry)
