@@ -72,13 +72,13 @@ revision_number: 2
 **Commit**: `feat: read per-request context size and the model window from the SDK`
 
 ## Task 4: Config keys (D9) — Effort 1
-- [ ] Add to `src/squadron/config/keys.py`, following the existing `pipeline.*` key entries:
-  - [ ] `pipeline.context_rotate_tokens`, int, default 200000
-  - [ ] `pipeline.context_ceiling_tokens`, int, default 500000
-  - [ ] `pipeline.context_warn_share`, float, default 0.8
-- [ ] Each has a one-line description that says what the line does (D2, D9)
-- [ ] Test: `get_positive_int_config` returns the two int defaults and `get_open_unit_interval_config` returns 0.8; `sq config list` output includes all three keys
-- [ ] Success: tests pass
+- [x] Add to `src/squadron/config/keys.py`, following the existing `pipeline.*` key entries:
+  - [x] `pipeline.context_rotate_tokens`, int, default 200000
+  - [x] `pipeline.context_ceiling_tokens`, int, default 500000
+  - [x] `pipeline.context_warn_share`, float, default 0.8
+- [x] Each has a one-line description that says what the line does (D2, D9)
+- [x] Test: `get_positive_int_config` returns the two int defaults and `get_open_unit_interval_config` returns 0.8; `sq config list` output includes all three keys
+- [x] Success: tests pass
 
 **Commit**: `feat: add context rotate, ceiling and warn config keys`
 

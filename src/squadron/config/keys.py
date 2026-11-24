@@ -52,6 +52,12 @@ METROLOGY_JUDGE_TIMEOUT_KEY = "metrology.judge_timeout_s"
 COST_CAP_KEY = "pipeline.max_cost_usd"
 # Read by pipeline.pause_hook.start_pause_command (#302); unset means no command.
 ON_PAUSE_COMMAND_KEY = "pipeline.on_pause_command"
+# Slice 951 D2, D9: the dispatch context lines, read by pipeline.context_ceiling.ContextLimits.
+# The two token keys go through get_positive_int_config, the share through
+# get_open_unit_interval_config.
+CONTEXT_ROTATE_TOKENS_KEY = "pipeline.context_rotate_tokens"
+CONTEXT_CEILING_TOKENS_KEY = "pipeline.context_ceiling_tokens"
+CONTEXT_WARN_SHARE_KEY = "pipeline.context_warn_share"
 
 CONFIG_KEYS: dict[str, ConfigKey] = {
     "cwd": ConfigKey(
@@ -199,6 +205,34 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "of a fan_out step). A resumed run counts from $0. Actions that report no cost "
             "are not counted; an action whose usage record is unreadable fails the run, "
             "since the tally can't be trusted. Must be positive."
+        ),
+    ),
+    CONTEXT_ROTATE_TOKENS_KEY: ConfigKey(
+        name=CONTEXT_ROTATE_TOKENS_KEY,
+        type_=int,
+        default=200_000,
+        description=(
+            "Context tokens past which a pipeline dispatch's session rotates at the "
+            "agent's next commit: the session is summarised and the step continues in a "
+            "fresh one. Must be positive and no higher than pipeline.context_ceiling_tokens."
+        ),
+    ),
+    CONTEXT_CEILING_TOKENS_KEY: ConfigKey(
+        name=CONTEXT_CEILING_TOKENS_KEY,
+        type_=int,
+        default=500_000,
+        description=(
+            "Context tokens at which a pipeline dispatch's session rotates at its next "
+            "tool call, commit or not, so the window never fills. Must be positive."
+        ),
+    ),
+    CONTEXT_WARN_SHARE_KEY: ConfigKey(
+        name=CONTEXT_WARN_SHARE_KEY,
+        type_=float,
+        default=0.8,
+        description=(
+            "Share of the model's context window past which a pipeline dispatch logs one "
+            "warning per connection. Must be greater than 0 and less than 1."
         ),
     ),
     FOREGROUND_IDLE_TIMEOUT_KEY: ConfigKey(

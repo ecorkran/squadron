@@ -14,6 +14,9 @@ from squadron.config.keys import (
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
     BENCHMARK_REVIEW_TIMEOUT_KEY,
     CONFIG_KEYS,
+    CONTEXT_CEILING_TOKENS_KEY,
+    CONTEXT_ROTATE_TOKENS_KEY,
+    CONTEXT_WARN_SHARE_KEY,
     FOREGROUND_IDLE_TIMEOUT_KEY,
     REVIEW_RECIPE_STAGE_SLOW_KEY,
     RUN_HEARTBEAT_INTERVAL_KEY,
@@ -21,6 +24,7 @@ from squadron.config.keys import (
 )
 from squadron.config.manager import (
     get_config,
+    get_open_unit_interval_config,
     get_positive_int_config,
     get_typed_config,
     set_config,
@@ -215,6 +219,41 @@ class TestLivenessConfigKeys:
         set_config(key_name, value)
         with pytest.raises(ValueError, match=key_name):
             get_positive_int_config(key_name)
+
+
+class TestContextLineKeys:
+    """Keys added by slice 951 (D2, D9): the rotate and ceiling lines and the warn share."""
+
+    @pytest.mark.parametrize(
+        ("key_name", "default"),
+        [(CONTEXT_ROTATE_TOKENS_KEY, 200_000), (CONTEXT_CEILING_TOKENS_KEY, 500_000)],
+    )
+    def test_token_lines_resolve_to_default(
+        self, patch_config_paths: dict[str, Path], key_name: str, default: int
+    ) -> None:
+        assert CONFIG_KEYS[key_name].type_ is int
+        assert get_positive_int_config(key_name) == default
+
+    def test_warn_share_resolves_to_default(self, patch_config_paths: dict[str, Path]) -> None:
+        assert CONFIG_KEYS[CONTEXT_WARN_SHARE_KEY].type_ is float
+        assert get_open_unit_interval_config(CONTEXT_WARN_SHARE_KEY) == 0.8
+
+    @pytest.mark.parametrize("key_name", [CONTEXT_ROTATE_TOKENS_KEY, CONTEXT_CEILING_TOKENS_KEY])
+    @pytest.mark.parametrize("value", ["0", "-5"])
+    def test_non_positive_line_raises_naming_the_key(
+        self, patch_config_paths: dict[str, Path], key_name: str, value: str
+    ) -> None:
+        set_config(key_name, value)
+        with pytest.raises(ValueError, match=key_name):
+            get_positive_int_config(key_name)
+
+    @pytest.mark.parametrize("value", ["0", "1", "1.5"])
+    def test_warn_share_outside_open_interval_raises_naming_the_key(
+        self, patch_config_paths: dict[str, Path], value: str
+    ) -> None:
+        set_config(CONTEXT_WARN_SHARE_KEY, value)
+        with pytest.raises(ValueError, match=CONTEXT_WARN_SHARE_KEY):
+            get_open_unit_interval_config(CONTEXT_WARN_SHARE_KEY)
 
 
 class TestCfCliTimeoutKey:
