@@ -38,3 +38,9 @@ class TestTasksTemplate:
         prompt = t.build_prompt({"input": "tasks/105-tasks.md", "against": "slices/105-slice.md"})
         assert "tasks/105-tasks.md" in prompt
         assert "slices/105-slice.md" in prompt
+
+    def test_unnamed_test_is_a_finding_only_when_no_rule_covers_it(self) -> None:
+        # Issue #402: a task file that states a rule for which tests change is not
+        # failed for every test it did not list by name.
+        t = load_template(_tasks_yaml())
+        assert "only when no rule in the task file covers it" in " ".join(t.system_prompt.split())
