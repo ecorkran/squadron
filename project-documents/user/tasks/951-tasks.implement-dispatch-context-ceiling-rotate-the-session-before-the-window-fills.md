@@ -130,28 +130,28 @@ revision_number: 2
 **Commit**: `feat: add context gauge, limits and report`
 
 ## Task 9: `rotation_hook(gauge, cwd)` (D4) — Effort 2
-- [ ] In `context_ceiling.py`, return an async `PostToolUse` hook that, per call, in this order (design D4):
+- [x] In `context_ceiling.py`, return an async `PostToolUse` hook that, per call, in this order (design D4):
   1. When the tool is `background_shell_guard.BASH_TOOL`, on any thread, subagent included: reads HEAD with `read_head(cwd)` via `asyncio.to_thread`, notes whether it moved (both shas, and they differ), and stores it in `gauge.head`. A subagent's commit refreshes the stored sha, so it is never seen as a move later.
   2. Returns `{}` when the input has an `agent_id`. A subagent's tool calls never stop the dispatch.
   3. When `gauge.stop_requested`: sets `stop_cause = CEILING`, `stopped = True`, returns `continue_: False` with a `stopReason`
   4. When HEAD moved in step 1 and `rotate_wanted` is set: sets `stop_cause = COMMIT`, `stopped = True`, returns `continue_: False`
   5. Otherwise returns `{}`
-- [ ] Import direction: `context_ceiling` imports `BASH_TOOL` from `background_shell_guard`. `background_shell_guard` never imports `context_ceiling` (Task 13).
-- [ ] A `None` HEAD is never a move. The first `None` on a session logs the WARNING from design § Log lines once (flag on the gauge), through one helper that Task 15's dispatch-start read also calls.
-- [ ] Reads its input with `.get` only and raises nothing. Input with no `tool_name` logs one WARNING per session (flag on the gauge), because without it the commit check never runs. Steps 2 to 5 still apply to that call.
-- [ ] Never calls `client.interrupt()` (D4)
-- [ ] Success: module imports cleanly; pyright clean
+- [x] Import direction: `context_ceiling` imports `BASH_TOOL` from `background_shell_guard`. `background_shell_guard` never imports `context_ceiling` (Task 13).
+- [x] A `None` HEAD is never a move. The first `None` on a session logs the WARNING from design § Log lines once (flag on the gauge), through one helper that Task 15's dispatch-start read also calls.
+- [x] Reads its input with `.get` only and raises nothing. Input with no `tool_name` logs one WARNING per session (flag on the gauge), because without it the commit check never runs. Steps 2 to 5 still apply to that call.
+- [x] Never calls `client.interrupt()` (D4)
+- [x] Success: module imports cleanly; pyright clean
 
 ## Task 10: Tests for the hook — Effort 2
-- [ ] Call the hook directly with hook-input dicts shaped as the probe prints them, `read_head` patched
-- [ ] Subagent call with `stop_requested` set → `{}`
-- [ ] `stop_requested` on any main-thread tool → stop, cause `CEILING`
-- [ ] Bash that moves HEAD with `rotate_wanted` → stop, cause `COMMIT`; without `rotate_wanted` → `{}` and `gauge.head` updated
-- [ ] Bash that does not move HEAD → `{}`; non-Bash tool → `{}` and `read_head` not called
-- [ ] Unreadable HEAD twice → one WARNING, no stop; unreadable HEAD with `stop_requested` set → stop, cause `CEILING`
-- [ ] Subagent Bash that moves HEAD → `{}` and `gauge.head` updated; a following main-thread Bash with no new commit, with `rotate_wanted` set, → `{}`
-- [ ] Malformed input (missing keys) → `{}`, no exception; two such calls log one WARNING; with `stop_requested` set the call still stops
-- [ ] Success: tests pass
+- [x] Call the hook directly with hook-input dicts shaped as the probe prints them, `read_head` patched
+- [x] Subagent call with `stop_requested` set → `{}`
+- [x] `stop_requested` on any main-thread tool → stop, cause `CEILING`
+- [x] Bash that moves HEAD with `rotate_wanted` → stop, cause `COMMIT`; without `rotate_wanted` → `{}` and `gauge.head` updated
+- [x] Bash that does not move HEAD → `{}`; non-Bash tool → `{}` and `read_head` not called
+- [x] Unreadable HEAD twice → one WARNING, no stop; unreadable HEAD with `stop_requested` set → stop, cause `CEILING`
+- [x] Subagent Bash that moves HEAD → `{}` and `gauge.head` updated; a following main-thread Bash with no new commit, with `rotate_wanted` set, → `{}`
+- [x] Malformed input (missing keys) → `{}`, no exception; two such calls log one WARNING; with `stop_requested` set the call still stops
+- [x] Success: tests pass
 
 **Commit**: `feat: add the PostToolUse rotation hook`
 

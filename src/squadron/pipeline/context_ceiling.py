@@ -8,9 +8,13 @@ the next tool call past the ceiling (D2, D4). This module imports no SDK client.
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
+
+from claude_agent_sdk import HookContext
 
 from squadron.config.keys import (
     CONTEXT_CEILING_TOKENS_KEY,
@@ -19,6 +23,8 @@ from squadron.config.keys import (
 )
 from squadron.config.manager import get_open_unit_interval_config, get_positive_int_config
 from squadron.logging import get_logger
+from squadron.pipeline.background_shell_guard import BASH_TOOL
+from squadron.pipeline.head_stamp import read_head
 from squadron.providers.errors import ProviderError
 
 _log = get_logger("squadron.pipeline.context_ceiling")
@@ -78,6 +84,7 @@ class ContextGauge:
     window: int | None = None
     head: str | None = None
     head_unreadable_logged: bool = False
+    hook_input_warned: bool = False
     # The dispatch in progress.
     limits: ContextLimits | None = None
     requests: int = 0
@@ -167,6 +174,71 @@ class ContextGauge:
             self.limits.warn_share,
             self.window,
         )
+
+
+def note_head_unreadable(gauge: ContextGauge, cwd: str) -> None:
+    """Log once per session that HEAD cannot be read, so the rotate line is inactive (D4)."""
+    if gauge.head_unreadable_logged:
+        return
+    gauge.head_unreadable_logged = True
+    _log.warning("HEAD cannot be read in %s; the rotate line is inactive", cwd)
+
+
+RotationHook = Callable[[Any, str | None, HookContext], Awaitable[Any]]
+
+
+def rotation_hook(gauge: ContextGauge, cwd: str) -> RotationHook:
+    """Build the ``PostToolUse`` hook that stops a dispatch for rotation (D4).
+
+    The hook reads its input with ``.get`` only and raises nothing. A stop is
+    ``continue_: False``, never ``client.interrupt()``, so no tool call is cut short.
+    """
+
+    async def hook(raw_input: Any, tool_use_id: str | None, context: HookContext) -> Any:
+        fields = _input_fields(raw_input)
+        tool_name = fields.get("tool_name")
+        if tool_name is None and not gauge.hook_input_warned:
+            gauge.hook_input_warned = True
+            _log.warning(
+                "PostToolUse hook input has no tool_name; the commit check cannot run: %.200r",
+                raw_input,
+            )
+        head_moved = False
+        if tool_name == BASH_TOOL:
+            head_moved = await _refresh_head(gauge, cwd)
+        if fields.get("agent_id") is not None:
+            return {}  # a subagent's tool calls never stop the dispatch
+        if gauge.stop_requested:
+            return _stop(gauge, RotationCause.CEILING, "context ceiling reached")
+        if head_moved and gauge.rotate_wanted:
+            return _stop(gauge, RotationCause.COMMIT, "commit landed past the rotate line")
+        return {}
+
+    return hook
+
+
+def _input_fields(raw_input: object) -> dict[str, Any]:
+    """The hook input as a dict; anything else is empty, so ``.get`` never raises."""
+    return cast(dict[str, Any], raw_input) if isinstance(raw_input, dict) else {}
+
+
+async def _refresh_head(gauge: ContextGauge, cwd: str) -> bool:
+    """Read HEAD, store it on the gauge, and say whether it moved since the last sha seen."""
+    head = await asyncio.to_thread(read_head, cwd)
+    if head is None:
+        # Unreadable is never a move. The last readable sha is kept as the baseline, so a
+        # transient git failure does not hide the next commit.
+        note_head_unreadable(gauge, cwd)
+        return False
+    moved = gauge.head is not None and head != gauge.head
+    gauge.head = head
+    return moved
+
+
+def _stop(gauge: ContextGauge, cause: RotationCause, reason: str) -> dict[str, Any]:
+    gauge.stop_cause = cause
+    gauge.stopped = True
+    return {"continue_": False, "stopReason": reason}
 
 
 @dataclass
