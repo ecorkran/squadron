@@ -52,6 +52,8 @@ METROLOGY_JUDGE_TIMEOUT_KEY = "metrology.judge_timeout_s"
 COST_CAP_KEY = "pipeline.max_cost_usd"
 # Read by pipeline.pause_hook.start_pause_command (#302); unset means no command.
 ON_PAUSE_COMMAND_KEY = "pipeline.on_pause_command"
+# Slice 951 D5: the summary template a rotation renders; read with get_typed_config.
+COMPACT_TEMPLATE_KEY = "compact.template"
 # Slice 951 D2, D9: the dispatch context lines, read by pipeline.context_ceiling.ContextLimits.
 # The two token keys go through get_positive_int_config, the share through
 # get_open_unit_interval_config.
@@ -120,8 +122,8 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
         default=None,
         description="Default rules directory for auto-detected language rules",
     ),
-    "compact.template": ConfigKey(
-        name="compact.template",
+    COMPACT_TEMPLATE_KEY: ConfigKey(
+        name=COMPACT_TEMPLATE_KEY,
         type_=str,
         default="minimal",
         description=(

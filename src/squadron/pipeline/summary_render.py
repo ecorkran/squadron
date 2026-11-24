@@ -23,12 +23,15 @@ def resolve_template_instructions(
     template_name: str,
     *,
     cwd: str = ".",
+    params: dict[str, object] | None = None,
 ) -> str:
     """Load a compaction template, gather CF params, and render placeholders.
 
     Args:
         template_name: Name of the compaction template (e.g. ``"minimal"``).
         cwd: Working directory for CF param resolution.
+        params: Render params used in place of the CF params, e.g. a pipeline step's own
+            (slice 951 D5). ``None`` gathers them from Context Forge for ``cwd``.
 
     Returns:
         Rendered instruction text with placeholders substituted.
@@ -37,12 +40,12 @@ def resolve_template_instructions(
         FileNotFoundError: If no template with the given name exists.
     """
     template = load_compaction_template(template_name)
-    params = gather_cf_params(cwd)
+    render_params = gather_cf_params(cwd) if params is None else params
     # This entry point has no --keep/--summarize CLI flags, so keep/summarize
     # are always their defaults (empty/False) — routed through
     # render_instructions() so keep_section/summarize_section resolve to ""
     # instead of leaking as literal placeholder text (issue #21).
-    return render_instructions(template, pipeline_params=params)
+    return render_instructions(template, pipeline_params=render_params)
 
 
 def resolve_template_suffix(

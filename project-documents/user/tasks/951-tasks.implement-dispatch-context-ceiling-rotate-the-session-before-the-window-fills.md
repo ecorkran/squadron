@@ -251,18 +251,18 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 ## Part C — Rotation loop
 
 ## Task 19: Rotation instructions and prompt (D5, D6) — Effort 2
-- [ ] Create `src/squadron/pipeline/context_rotation.py`
-- [ ] `ROTATION_KEEP`: the four items D5 lists, addressed to the summarizer for the session that continues the step
-- [ ] `rotation_instructions(params, cwd) -> str`: reads `compact.template` for `cwd` and renders it with `summary_render.resolve_template_instructions(name, cwd=cwd, params=params)`. That function gains an optional `params` argument used in place of `gather_cf_params(cwd)`, so the load-and-render pattern is not copied again. `compact.instructions` is not read: nothing reads it today (#403). `ROTATION_KEEP` is appended. The template's `suffix` is not sent. A missing template raises `ProviderError` naming it, wrapping the `FileNotFoundError`.
-- [ ] `rotation_prompt(step_prompt, interrupted) -> str`: the fixed notice with D6's three points, then `step_prompt`, then `interrupted` only when it differs from `step_prompt`
-- [ ] The notice text is defined once as a constant
-- [ ] Success: module imports cleanly; pyright clean
+- [x] Create `src/squadron/pipeline/context_rotation.py`
+- [x] `ROTATION_KEEP`: the four items D5 lists, addressed to the summarizer for the session that continues the step
+- [x] `rotation_instructions(params, cwd) -> str`: reads `compact.template` for `cwd` and renders it with `summary_render.resolve_template_instructions(name, cwd=cwd, params=params)`. That function gains an optional `params` argument used in place of `gather_cf_params(cwd)`, so the load-and-render pattern is not copied again. `compact.instructions` is not read: nothing reads it today (#403). `ROTATION_KEEP` is appended. The template's `suffix` is not sent. A missing template raises `ProviderError` naming it, wrapping the `FileNotFoundError`.
+- [x] `rotation_prompt(step_prompt, interrupted) -> str`: the fixed notice with D6's three points, then `step_prompt`, then `interrupted` only when it differs from `step_prompt`
+- [x] The notice text is defined once as a constant
+- [x] Success: module imports cleanly; pyright clean
 
 ## Task 20: Tests for instructions and prompt — Effort 1
-- [ ] `rotation_instructions`: the configured template; a template with no `{keep_section}` slot (`minimal`); a user template of the configured name in a temp `~/.config/squadron/compaction/`; a missing template raises `ProviderError`; `ROTATION_KEEP` present and the suffix absent in each
-- [ ] `resolve_template_instructions` without `params` behaves as before (its existing tests pass)
-- [ ] `rotation_prompt`: equal prompts give the step prompt once; a continuation prompt follows the step prompt
-- [ ] Success: tests pass
+- [x] `rotation_instructions`: the configured template; a template with no `{keep_section}` slot (`minimal`); a user template of the configured name in a temp `~/.config/squadron/compaction/`; a missing template raises `ProviderError`; `ROTATION_KEEP` present and the suffix absent in each
+- [x] `resolve_template_instructions` without `params` behaves as before (its existing tests pass)
+- [x] `rotation_prompt`: equal prompts give the step prompt once; a continuation prompt follows the step prompt
+- [x] Success: tests pass
 
 **Commit**: `feat: add rotation summary instructions and continuation prompt`
 
