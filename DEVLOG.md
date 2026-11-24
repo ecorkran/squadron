@@ -13,6 +13,12 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261124
 
+### Slice 951: Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/951-tasks.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md`, 27 tasks in four parts (pure pieces, session wiring, rotation loop, dispatch integration and verification), 306 lines.
+- **Notes:** Task 1 adds the untracked `scripts/probes/context_ceiling.py` to the slice branch. Task 27, the long amoeba measurement run, needs an amoeba slice ready for Phase 6. That is recorded as a precondition, not a task.
+- **Next:** Phase 6 implementation.
+
 ### Slice 951: Implement Dispatch Context Ceiling — Design Complete
 
 - **Document:** `project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md`; `cf validate design` passes. Not reviewed yet.
