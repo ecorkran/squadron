@@ -22,9 +22,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
   - Automatic compaction is left as the operator set it: it triggers near a 1M window, so the cost stays.
   - The trigger is a token ceiling only, not `**Commit**:` markers.
   - Uncommitted work stays in the tree; nothing is committed or stashed at a rotation.
-  - Keys: `pipeline.context_ceiling_tokens` (200000), `pipeline.context_warn_share` (0.8), `pipeline.context_max_rotations` (20). The ceiling default may change after the measurement run.
+  - Keys: `pipeline.context_ceiling_tokens` (200000), `pipeline.context_warn_share` (0.8). Rotations per step are bounded by a constant (20). The ceiling default may change after the measurement run.
   - A fresh session already over the ceiling, or a step past the rotation bound, fails with `FailureKind.CONTEXT_CEILING`.
-- **Probed live (SDK 0.2.179):** the window is readable before any query; per-request usage is on the stream; a hook stop gives a non-error result with `stop_reason=tool_use` and leaves the session usable. Not probed: a parallel tool batch at the stop.
+- **Probed live (SDK 0.2.179):** the window is readable before any query; per-request usage is on the stream; a hook stop gives a non-error result with `stop_reason=tool_use` and leaves the session usable. With three parallel tool calls at the stop, all three ran and the result was the same.
+- **Revised after review (FAIL, 24 findings):** summary capture bypasses the ceiling pre-check and a blank summary fails the step; the context report is a step-local accumulator; `ContextCeilingError` and replay classification named; SDK floor raised to 0.2.179. Deferred: #399 (rerun notice about uncommitted work), #400 (one-shot SDK dispatch).
 - **Next:** Phase 5 task breakdown.
 
 ## 20261123
