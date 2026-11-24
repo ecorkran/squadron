@@ -347,3 +347,23 @@ Tasks 1 (line 49), 12 (line 170), 23 (line 305) and 26 (line 331) cite no decisi
 - Finding-shaped matches — inside fences: 0
 - Finding-shaped matches — in findings section: 22
 - Finding-shaped matches — surviving validation: 22
+
+## Resolution
+
+20261124, after the revise loop ended at FAIL. The task file was edited by hand for the findings below.
+
+Acted on:
+
+- The FAIL (Task 21 maps only `ClaudeSDKError` from `seed_context`): Task 21 now catches any exception from `seed_context`, logs it and raises `ProviderError` with the spend, with the same bare-`Exception` comment `set_model` has. Task 22 tests both a `ClaudeSDKError` and a bare `Exception`. The design's Data Flow line says the same.
+- Background counters (Task 15 zeroes two, not three): confirmed in `sdk_session.py`; the query path sets `background_tasks_waited` only in its `finally`. Task 15's pre-check now sets all three, and Task 16 tests it after a dispatch that waited on an agent.
+- Non-int `input_tokens` (Task 2): a present non-int `input_tokens` sets `malformed`. Task 3 tests it.
+- Silent `{}` on malformed hook input (Tasks 9, 10): input with no `tool_name` logs one WARNING per session. Task 10 tests it.
+- HEAD-unreadable WARNING only from a Bash call: Task 15's dispatch-start read logs it through the same helper.
+
+Not acted on:
+
+- The Task 16 commit marker: the commit is on the slice branch, its tests pass, and nothing reads the stop until Task 24 in the same slice. Nothing ships between the two.
+- `compact()` dropping capture spend on other failures: that is the `compact` step's existing behavior on a failed reconnect, one summary's cost. The rotation path this slice adds is covered by the FAIL's fix.
+- A load test for the multi-connection budget: Task 18's unit tests cover the reconnect budget. No new load test.
+- Threshold comparisons inline, Task 13 and Task 21 too large, file sizes: left to the implementer.
+- The ten notes: not changed.

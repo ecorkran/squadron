@@ -60,7 +60,7 @@ Excluded:
 
 - Non-SDK dispatch paths (plan entry 44).
 - One-shot SDK dispatch (`providers/sdk/agent.py`), deferred to [#400](https://github.com/ecorkran/squadron/issues/400). Plan entry 44 states the problem as "one dispatch in one SDK session" and defines the rotation as "the existing rotate flow (`SDKExecutionSession.compact`)". The one-shot agent has no such session. It runs with tools only on a step that has no persistent session, for example when a pool picks an alias with no profile under the lazy default.
-- The `summary` and `compact` steps. They reach the session through `capture_summary` and `compact`, not `_dispatch_via_session`. They are single short turns, they carry no `context` block, and neither line stops them.
+- The `summary` and `compact` steps. They reach the session through `capture_summary` and `compact`, not `_dispatch_via_session`. They are single short turns, they carry no `context` block, and neither line stops them. Their captures skip the limits and window reads (Data Flow), so a failed window read or a misconfigured rotate line does not fail them either.
 - Usage limits (slice 950).
 - The CLI's automatic compaction (D1).
 - Committing, stashing or otherwise touching the working tree at a rotation (D7).
@@ -80,7 +80,7 @@ Excluded:
 - `AssistantMessage.usage`, `.message_id` and `.parent_tool_use_id` on the dispatch stream.
 - A `PostToolUse` hook returning `continue_: False`.
 - `head_stamp.read_head(cwd)`, which returns the sha HEAD names, or `None` when git cannot say.
-- `compaction_templates.load_compaction_template` and `render_instructions`, and the `compact.template` and `compact.instructions` config keys.
+- `compaction_templates.load_compaction_template` and `render_instructions`, and the `compact.template` config key.
 
 ## Architecture
 
@@ -96,8 +96,8 @@ New module `pipeline/context_ceiling.py` (no client):
 
   `begin_dispatch(limits, head)` stores the limits and the sha, and zeroes the counters, the id set and the flags. `observe(tokens, message_id)` takes one main-agent request and sets `rotate_wanted` or `stop_requested`. `reset_connection()` clears the session state when the connection is replaced.
 - `rotation_hook(gauge, cwd)`: builds the `PostToolUse` hook (D4).
-- `ContextReport`: the step's accumulator. `absorb(gauge)` takes the gauge's `requests`, `peak_tokens` and `tokens_sum` and zeroes them on the gauge, so absorbing twice adds nothing. `rotations` and `ceiling_rotations` are counted by the rotation loop. `to_dict()` gives the metadata block.
-- `ContextCeilingError(ProviderError)` and `MAX_ROTATIONS = 20` (D8).
+- `ContextReport`: the step's accumulator. `absorb(gauge)` takes the gauge's `requests`, `peak_tokens` and `tokens_sum` and zeroes them on the gauge, so absorbing twice adds nothing. `rotations` and `ceiling_rotations` are counted by the rotation loop. It also totals the session's background counters over every call of the step. `to_dict()` gives the metadata block.
+- `MAX_ROTATIONS = 20` (D8). `ContextCeilingError(ProviderError)` lives in `providers/errors.py` beside `BudgetExhaustedError`, so `failure_kind.py` does not depend on this module.
 
 New module `pipeline/context_rotation.py`:
 
@@ -106,7 +106,7 @@ New module `pipeline/context_rotation.py`:
 
 Changes to existing code:
 
-- `providers/sdk/usage.py`: `read_context_tokens(msg: AssistantMessage) -> int | None` and `read_context_window(response: ContextUsageResponse) -> int | None` (D3). The module stays the only code that knows the SDK's usage keys. Its docstring is updated.
+- `providers/sdk/usage.py`: `read_context_tokens(msg: AssistantMessage) -> tuple[int | None, bool]` and `read_context_window(response: ContextUsageResponse) -> int | None` (D3). The module stays the only code that knows the SDK's usage keys. Its docstring is updated.
 - `sdk_turns.py`: `DispatchTurns` receives the session's gauge as a constructor argument, as it does `cost_meter`. `collect` passes each main-agent assistant message's `read_context_tokens` to it. `SessionReply` gains `ceiling_reached: bool = False`.
 - `sdk_session.py`:
   - `context_gauge: ContextGauge` is a required field. A session cannot be built without the gauge its hook reads.
@@ -114,7 +114,7 @@ Changes to existing code:
   - `dispatch(prompt, *, enforce_ceiling=True)`. See Data Flow.
   - `capture_summary` calls `dispatch(instructions, enforce_ceiling=False)`.
   - `_reconnect` calls `gauge.reset_connection()` and lowers the budget (D10).
-  - `compact()` is unchanged.
+  - `compact()` attaches the capture's telemetry to a `ProviderError` from `_reconnect` (D10).
 - `background_shell_guard.pipeline_hooks(gauge, cwd)` adds the `PostToolUse` matcher, with no tool filter.
 - `implement_progress.continue_until_finished(dispatch, reply, read_progress)` takes a dispatch callable (`prompt -> SessionReply`) in place of the session.
 - `actions/dispatch.py`: `_dispatch_via_session` builds the `ContextReport`, renders the rotation instructions and binds the callable; `_finish_implementation(context, dispatch, reply)` takes the callable; `_provider_failure` adds `context_ceiling_stamp(exc)` beside the two stamps it applies today, with its signature unchanged.
@@ -137,7 +137,7 @@ Changes to existing code:
 6. The dispatch settles as any dispatch does. If a background agent is still running it waits for it, up to `pipeline.background_idle_timeout_s`, then stops it. The flags stay set until the dispatch returns, so a follow-up turn injected by a finishing agent is stopped at its first tool call too.
 7. Returns `ceiling_reached = gauge.stopped`. A turn that passed the ceiling and ended without another tool call returns `False`; the next dispatch's pre-check handles it.
 
-With `enforce_ceiling=False` (summary capture) there is no pre-check, and `rotate_wanted` and `stop_requested` are never set. The gauge still counts the capture's requests.
+With `enforce_ceiling=False` (summary capture) there is no limits read, HEAD read, pre-check or window read, and `rotate_wanted` and `stop_requested` are never set. The gauge still counts the capture's requests.
 
 `dispatch_within_ceiling`, in a loop. `caller_prompt` is the prompt it was called with and is never reassigned; `prompt` starts equal to it:
 
@@ -152,7 +152,7 @@ Across the loop:
 
 - The combined reply's text is the text of the dispatches that sent `prompt`, in order. The summary's text is never part of it: it is agent state, not the step's reply, and the reply feeds `apply_reply_contract` and later summary steps. Telemetry is combined over every dispatch, the captures included.
 - A `ProviderError` leaving the loop carries the spend so far, as `continue_until_finished` does today. That includes a capture that already returned when `seed_context` or `set_model` then fails.
-- A `ClaudeSDKError` from `seed_context` (a failed reconnect) is re-raised as `ProviderError` with that spend, so the step fails through `_provider_failure` with its `context` block and usage, not through the action's catch-all.
+- Any exception from `seed_context` (a failed reconnect, including the bare `Exception` the SDK raises for a timed-out control request) is re-raised as `ProviderError` with that spend, so the step fails through `_provider_failure` with its `context` block and usage, not through the action's catch-all.
 - `session.dispatch` resets the session's three background counters each time, and the capture is a dispatch. The loop sums `background_tasks_waited`, `background_tasks_stopped` and `background_shells_running` over its own dispatches and sets the session's attributes to the sums before it returns, so the step's metadata covers the whole step.
 
 No background agent from the stopped dispatch is running when the summary is captured: the dispatch returned only after they finished or were stopped (step 6), and the capture has its own ledger.
@@ -193,7 +193,7 @@ The rotate line is not applied at the start of a dispatch. An agent that ended i
 Status: decided
 
 - This supersedes slice 175 D2 for context size only. 175 D2 says only `ResultMessage` is read and per-message usage is never read, because summing it double-counted spend. A `ResultMessage` arrives when the loop ends, which is too late to stop it. Spend is still read from `ResultMessage` alone.
-- `read_context_tokens` is the sum `read_result_usage` already computes for `prompt` (175 D1), read with the existing `_usage_int` helper and key constants: `input_tokens` plus both cache fields. It is `None` when `usage` or `input_tokens` is missing, and the gauge skips the message. A missing cache key adds nothing; a malformed value warns, as `_usage_int` does today. Only main-agent messages (`parent_tool_use_id is None`) are read.
+- `read_context_tokens` is the sum `read_result_usage` already computes for `prompt` (175 D1), read with `_strict_int` and the existing key constants: `input_tokens` plus both cache fields. The tokens are `None` when `usage` or `input_tokens` is missing, and the gauge skips the message. A missing cache key adds nothing. A malformed value adds nothing and is returned as `malformed`; `DispatchTurns` logs one WARNING per dispatch for it, since the reader runs on every message. Only main-agent messages (`parent_tool_use_id is None`) are read.
 - One request arrives as several assistant messages with the same `message_id` and the same usage. Requests are counted by distinct `message_id`. A message with no `message_id` counts as its own request.
 - Window: `read_context_window(await client.get_context_usage())` returns `rawMaxTokens` when it is a positive integer, else `None`. It is read once per dispatch before the query. There is no table of windows in squadron and no default.
 - A window that cannot be read fails the dispatch. If the call raises, the session logs it with `logger.exception` and raises `ProviderError`; a `None` from the reader raises `ProviderError` too. The catch is `except Exception` because the SDK raises a bare `Exception` for a failed or timed-out control request. The wait is bounded by the SDK's own 60-second control-request limit.
@@ -205,10 +205,11 @@ Probed with `scripts/probes/context_ceiling.py`: a `PostToolUse` hook returning 
 
 `rotation_hook(gauge, cwd)` returns a hook that, for each tool call:
 
-1. Returns `{}` when the input has an `agent_id`. A subagent's tool calls never stop the dispatch.
-2. When `gauge.stop_requested` is set: sets `stop_cause = CEILING` and `stopped`, and returns `continue_: False`.
-3. When the tool is Bash (`background_shell_guard.BASH_TOOL`): reads HEAD with `read_head(cwd)` through `asyncio.to_thread`, compares it with `gauge.head`, and stores it. If both are shas, they differ, and `gauge.rotate_wanted` is set: sets `stop_cause = COMMIT` and `stopped`, and returns `continue_: False`.
-4. Otherwise returns `{}`.
+1. When the tool is Bash (`background_shell_guard.BASH_TOOL`), subagent calls included: reads HEAD with `read_head(cwd)` through `asyncio.to_thread`, notes whether it moved (both shas, and they differ), and stores it in `gauge.head`. A subagent's commit refreshes the stored sha, so it is never seen later as a main-thread move.
+2. Returns `{}` when the input has an `agent_id`. A subagent's tool calls never stop the dispatch.
+3. When `gauge.stop_requested` is set: sets `stop_cause = CEILING` and `stopped`, and returns `continue_: False`.
+4. When HEAD moved in step 1 and `gauge.rotate_wanted` is set: sets `stop_cause = COMMIT` and `stopped`, and returns `continue_: False`.
+5. Otherwise returns `{}`.
 
 - HEAD is read after every main-thread Bash call, not only past the rotate line, so the sha held when the line is crossed is current and a commit made by the very next call is seen. That is one `git rev-parse` per Bash call.
 - `read_head` returns `None` when git cannot say (not a repository, no commits). A `None` is never a move. The first one on a session logs one WARNING: the rotate line is inactive and the ceiling still applies.
@@ -223,14 +224,11 @@ The rotation calls `capture_summary` and `seed_context` itself, not `compact()`,
 
 No summary model is passed. The session is at the rotate line or the ceiling when the summary is requested; the same model reads that context from cache, and another model would pay for it uncached and may not accept it.
 
-`rotation_instructions(params, cwd)` builds the instructions the way the summary commands do:
-
-- `compact.instructions`, if set, rendered with `render_with_params`;
-- otherwise the template named by `compact.template`, loaded with `load_compaction_template` and rendered with `render_instructions(template, pipeline_params=params)`. A user template of that name in `~/.config/squadron/compaction/` is used, as it is everywhere else. A template that cannot be found fails the step.
+`rotation_instructions(params, cwd)` renders the template named by `compact.template` with `summary_render.resolve_template_instructions`, given the step's params (it loads with `load_compaction_template` and renders with `render_instructions`). `compact.instructions` is not read; nothing reads it today (#403). A user template of that name in `~/.config/squadron/compaction/` is used, as it is everywhere else. A template that cannot be found fails the step.
 
 The step's params are the render params. A placeholder with no param (`{slice}` on a step with no slice) renders as its own text, as it does for the `summary` step today.
 
-`ROTATION_KEEP` is then appended to the rendered text. It is appended, not passed through `{keep_section}`, because `minimal` and `item-reset` have no such slot and a `compact.instructions` string need not have one. It tells the summarizer to also record, for the session that will continue this step:
+`ROTATION_KEEP` is then appended to the rendered text. It is appended, not passed through `{keep_section}`, because `minimal` and `item-reset` have no such slot. It tells the summarizer to also record, for the session that will continue this step:
 
 - the task item in progress and how far it got;
 - any failing test or error being worked on, what was tried, and what was ruled out;
@@ -307,7 +305,7 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 | unfinished-tasks failure | stamped |
 | success | stamped |
 
-`_provider_failure` has three other callers and takes no report.
+`_provider_failure` has two other callers and takes no report.
 
 ```json
 {
@@ -358,7 +356,7 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 - [ ] A rotate line above the ceiling fails the dispatch with an error naming both keys.
 - [ ] A subagent's tool calls and usage neither stop the dispatch nor count toward the gauge.
 - [ ] A dispatch that starts on a session already over the ceiling rotates before sending its prompt, the fresh session's seed is the captured summary, and `requests` counts no request twice.
-- [ ] The summary instructions are the configured template (or `compact.instructions`) rendered with the step's params, followed by `ROTATION_KEEP`. A user template of the configured name is used.
+- [ ] The summary instructions are the configured template rendered with the step's params, followed by `ROTATION_KEEP`. A user template of the configured name is used.
 - [ ] The summary capture is not stopped by the hook and not short-circuited by the pre-check. A blank summary fails the step with `FailureKind.CONTEXT_CEILING` and seeds nothing.
 - [ ] The summary's text is not in the step's `response`. A JSON-reply step that rotates still yields its JSON object.
 - [ ] A stop with a background agent running waits for the agent as any dispatch does, then rotates; the step's background counters cover every dispatch of the step.
@@ -377,7 +375,7 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 - [ ] Unit tests for `ContextGauge` (duplicate message ids, no message id, skipped message, warn once per connection, rotate line, ceiling, `first_tokens`, mean, `reset_connection` keeps the counters), `ContextReport.absorb` (twice adds nothing), `read_context_tokens` and `read_context_window`.
 - [ ] Unit tests for the hook, called directly with a hook input: a subagent call; the ceiling flag; a Bash call that moves HEAD with and without `rotate_wanted`; a Bash call that does not move HEAD; a tool that is not Bash; an unreadable HEAD (one WARNING, no stop).
 - [ ] Unit tests for `dispatch_within_ceiling`: no rotation, several rotations, both bounds, blank summary, continuation prompt carried once, summary text absent from the combined reply, telemetry and background counters combined, capture failure still counted, reconnect failure becomes `ProviderError` with the capture's spend.
-- [ ] Unit tests for `rotation_instructions`: the configured template, `compact.instructions`, a template with no `{keep_section}` slot, a missing template, and `ROTATION_KEEP` present in each.
+- [ ] Unit tests for `rotation_instructions`: the configured template, a template with no `{keep_section}` slot, a missing template, and `ROTATION_KEEP` present in each.
 - [ ] The fake clients gain `get_context_usage` returning `rawMaxTokens`: `ScriptedClient` in `tests/pipeline/conftest.py` and `_make_client` in `tests/pipeline/test_sdk_session.py`.
 - [ ] Every direct `SDKExecutionSession(...)` construction in tests passes a gauge (`tests/pipeline/test_sdk_session.py`, `tests/pipeline/conftest.py`).
 - [ ] Every `AsyncMock(spec=SDKExecutionSession)` double that is dispatched through sets `context_gauge` to a real `ContextGauge`: `tests/pipeline/actions/test_dispatch_session.py`, `tests/pipeline/actions/test_dispatch_usage.py`, `tests/pipeline/test_sdk_integration.py`, `tests/pipeline/test_sdk_budget.py`, `tests/pipeline/test_sdk_wiring.py`.

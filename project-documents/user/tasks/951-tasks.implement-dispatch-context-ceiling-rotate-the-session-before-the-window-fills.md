@@ -57,14 +57,14 @@ revision_number: 2
 ## Task 2: Context readers in `providers/sdk/usage.py` (D3) — Effort 2
 - [ ] Add `read_context_tokens(msg: AssistantMessage) -> tuple[int | None, bool]`, returning `(tokens, malformed)`
   - [ ] Tokens: `input_tokens` plus both cache fields, using the module's existing key constants. Same sum `read_result_usage` computes for `prompt`. Do not duplicate it: extract the sum of three already-read optional counts (`None` without input) into one helper both call. `read_result_usage` keeps reading with `_usage_int`; `read_context_tokens` reads with `_strict_int` and logs nothing.
-  - [ ] Tokens are `None` when `msg.usage` is missing or has no int `input_tokens`
+  - [ ] Tokens are `None` when `msg.usage` is missing or has no int `input_tokens`. A present `input_tokens` that is not an int also sets `malformed`, so the caller's once-per-dispatch log covers a dispatch whose messages are all being skipped.
   - [ ] A missing cache key adds nothing. A present but malformed field adds nothing and sets `malformed`. The caller logs it once per dispatch (Task 13), not once per message.
 - [ ] Add `read_context_window(response) -> int | None`: `rawMaxTokens` when it is a positive int, else `None`
 - [ ] Update the module docstring: per-message usage is now read for context size only, and spend is still read from `ResultMessage` alone (D3 supersedes slice 175 D2 for context size only)
 - [ ] Success: `usage.py` is still the only module that names SDK usage keys (`grep` the new code for the key strings outside it)
 
 ## Task 3: Tests for the context readers — Effort 1
-- [ ] `read_context_tokens`: all three fields; no cache keys; no `usage`; no `input_tokens`; a malformed cache value adds nothing, returns `malformed=True` and logs nothing
+- [ ] `read_context_tokens`: all three fields; no cache keys; no `usage`; no `input_tokens`; a present non-int `input_tokens` returns `(None, True)`; a malformed cache value adds nothing, returns `malformed=True` and logs nothing
 - [ ] `read_result_usage` tests still pass after the shared-helper extraction
 - [ ] `read_context_window`: positive int; zero; negative; missing key; non-int
 - [ ] Success: tests pass
@@ -137,8 +137,8 @@ revision_number: 2
   4. When HEAD moved in step 1 and `rotate_wanted` is set: sets `stop_cause = COMMIT`, `stopped = True`, returns `continue_: False`
   5. Otherwise returns `{}`
 - [ ] Import direction: `context_ceiling` imports `BASH_TOOL` from `background_shell_guard`. `background_shell_guard` never imports `context_ceiling` (Task 13).
-- [ ] A `None` HEAD is never a move. The first `None` on a session logs the WARNING from design § Log lines once (flag on the gauge).
-- [ ] Reads its input with `.get` only and raises nothing
+- [ ] A `None` HEAD is never a move. The first `None` on a session logs the WARNING from design § Log lines once (flag on the gauge), through one helper that Task 15's dispatch-start read also calls.
+- [ ] Reads its input with `.get` only and raises nothing. Input with no `tool_name` logs one WARNING per session (flag on the gauge), because without it the commit check never runs. Steps 2 to 5 still apply to that call.
 - [ ] Never calls `client.interrupt()` (D4)
 - [ ] Success: module imports cleanly; pyright clean
 
@@ -150,7 +150,7 @@ revision_number: 2
 - [ ] Bash that does not move HEAD → `{}`; non-Bash tool → `{}` and `read_head` not called
 - [ ] Unreadable HEAD twice → one WARNING, no stop; unreadable HEAD with `stop_requested` set → stop, cause `CEILING`
 - [ ] Subagent Bash that moves HEAD → `{}` and `gauge.head` updated; a following main-thread Bash with no new commit, with `rotate_wanted` set, → `{}`
-- [ ] Malformed input (missing keys) → `{}`, no exception
+- [ ] Malformed input (missing keys) → `{}`, no exception; two such calls log one WARNING; with `stop_requested` set the call still stops
 - [ ] Success: tests pass
 
 **Commit**: `feat: add the PostToolUse rotation hook`
@@ -198,9 +198,9 @@ revision_number: 2
 **Commit**: `feat: wire the context gauge and rotation hook into the pipeline session`
 
 ## Task 15: `dispatch(prompt, *, enforce_ceiling=True)` (Data Flow steps 1–7) — Effort 3
-- [ ] Step 1, with `enforce_ceiling`: read `ContextLimits` for the session's cwd, as the idle timeouts are read; read HEAD off the event loop; `gauge.begin_dispatch(limits, head)`
+- [ ] Step 1, with `enforce_ceiling`: read `ContextLimits` for the session's cwd, as the idle timeouts are read; read HEAD off the event loop; `gauge.begin_dispatch(limits, head)`. A `None` HEAD here logs the unreadable-HEAD WARNING through Task 9's helper, so a dispatch that makes no Bash call still logs it once.
 - [ ] With `enforce_ceiling=False` (summary capture, reached by the summary step, `compact()` and the rotate emit): no limits read, no HEAD read, no pre-check and no window read. Call `gauge.begin_dispatch(gauge.limits, gauge.head)` so counters and flags clear, then send the query. A failed window read or a misconfigured rotate line never fails a capture (design § Technical Scope).
-- [ ] Step 2: with `enforce_ceiling`, if `gauge.last_tokens` is at or over the ceiling, return `SessionReply(text="", telemetry=<empty>, ceiling_reached=True)` with no query sent, after zeroing the three background counters as the query path does. The rotate line is not checked here.
+- [ ] Step 2: with `enforce_ceiling`, if `gauge.last_tokens` is at or over the ceiling, return `SessionReply(text="", telemetry=<empty>, ceiling_reached=True)` with no query sent, after setting all three background counters to 0. The query path zeroes two up front and sets `background_tasks_waited` in its `finally`; the pre-check sends no query, so it sets that one itself. The rotate line is not checked here.
 - [ ] Step 3, with `enforce_ceiling`: read the window with `read_context_window(await client.get_context_usage())` and store it on the gauge. A raised exception: `logger.exception`, then raise `ProviderError` naming the window read (`except Exception:  # noqa: BLE001`, with a comment that the SDK raises a bare `Exception` for a failed control request). A `None` also raises `ProviderError`.
 - [ ] Steps 4–6: build `DispatchTurns` with the gauge and `enforce_ceiling` (Task 13); settle exactly as today, background wait included. Flags stay set until `dispatch` returns.
 - [ ] Step 7: return `ceiling_reached = gauge.stopped`
@@ -210,7 +210,7 @@ revision_number: 2
 
 ## Task 16: Session tests for the ceiling — Effort 2
 - [ ] A stream whose usage crosses the ceiling sets `stop_requested`; a following `ToolCall` item (Task 12) runs the hook, and the dispatch returns `ceiling_reached=True`
-- [ ] Pre-check: `last_tokens` over the ceiling returns `ceiling_reached` with no query sent and the three background counters at zero
+- [ ] Pre-check: `last_tokens` over the ceiling returns `ceiling_reached` with no query sent and the three background counters at zero, including when the previous dispatch waited on an agent
 - [ ] A stream past the rotate line, then a Bash `ToolCall` whose input moves HEAD (`read_head` patched), returns `ceiling_reached=True` with `stop_cause == COMMIT`
 - [ ] `capture_summary` on a session over the ceiling sends its query and is not stopped
 - [ ] `capture_summary` succeeds with `get_context_usage` raising and with a rotate line above the ceiling
@@ -276,7 +276,7 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 - [ ] `report.absorb(session.context_gauge)` in a `finally` after every `dispatch` and every `capture_summary`
 - [ ] Step 10 bounds: cause noted first (`gauge.stop_cause`, else `CEILING`); `first_tokens` at or over the ceiling, or `report.rotations == MAX_ROTATIONS`, raises `ContextCeilingError` naming the numbers and `pipeline.context_ceiling_tokens` (D8)
 - [ ] Blank summary text raises `ContextCeilingError`; nothing is seeded
-- [ ] `seed_context(summary.text, SeedSource.COMPACT)`, then `set_model(model_id)`. A `ClaudeSDKError` from `seed_context` is re-raised as `ProviderError` with the spend so far.
+- [ ] `seed_context(summary.text, SeedSource.COMPACT)`, then `set_model(model_id)`. Any exception from `seed_context` is logged with `logger.exception` and re-raised as `ProviderError` with the spend so far. The catch is `except Exception` (`# noqa: BLE001`) with a comment, as `set_model` has: the SDK raises a bare `Exception` for a timed-out control request during the reconnect, not only `ClaudeSDKError`. A `ProviderError` passes through unchanged.
 - [ ] Log each rotation: INFO for `COMMIT`, WARNING for `CEILING`, texts per design § Log lines
 - [ ] Any `ProviderError` leaving the loop goes through `charge`, so it carries the spend so far, captures included
 - [ ] Success: each function within ~50 lines; pyright clean
@@ -291,7 +291,7 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 - [ ] Summary text absent from the combined reply; a JSON-reply text survives unchanged
 - [ ] Telemetry combined over every dispatch and capture; the three background counters summed over every dispatch and capture, and across two calls sharing one report
 - [ ] A capture that raises is still absorbed into the report
-- [ ] `seed_context` raising `ClaudeSDKError` becomes `ProviderError` carrying the capture's spend
+- [ ] `seed_context` raising `ClaudeSDKError`, and raising a bare `Exception` (the SDK's control-request timeout), each become `ProviderError` carrying the capture's spend
 - [ ] A pre-check stop (no query) records a `CEILING` rotation, the fresh session is seeded with the captured summary text, and `requests` counts no request twice
 - [ ] A `CEILING` rotation logs at WARNING and a `COMMIT` rotation at INFO (`caplog`)
 - [ ] Success: tests pass
