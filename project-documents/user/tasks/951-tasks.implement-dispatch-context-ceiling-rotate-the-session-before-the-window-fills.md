@@ -267,34 +267,34 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 **Commit**: `feat: add rotation summary instructions and continuation prompt`
 
 ## Task 21: `dispatch_within_ceiling` (Data Flow steps 8–13) — Effort 4
-- [ ] Accumulator: a private `_RotationTotals` dataclass in `context_rotation.py`
-  - [ ] Holds the reply text parts and the combined telemetry. `add_dispatch(reply)` adds text and telemetry; `add_capture(reply)` adds telemetry only, never text; `reply()` returns the combined `SessionReply`.
-  - [ ] `charge(exc)` folds the spend so far into a `ProviderError`'s telemetry, as `continue_until_finished` does
-  - [ ] After each dispatch and each capture returns, the loop calls `report.add_background(...)` with the session's three counters. Before returning or raising, it sets the session's three attributes to the report's totals, so the step's counters cover every call of the bound callable.
-- [ ] Loop: `dispatch_within_ceiling(session, prompt, *, step_prompt, instructions, model_id, report) -> SessionReply`
-- [ ] Loop per steps 8–13. `caller_prompt` is never reassigned; each rotation sends `rotation_prompt(step_prompt, interrupted=caller_prompt)`.
-- [ ] `report.absorb(session.context_gauge)` in a `finally` after every `dispatch` and every `capture_summary`
-- [ ] Step 10 bounds: cause noted first (`gauge.stop_cause`, else `CEILING`); `first_tokens` at or over the ceiling, or `report.rotations == MAX_ROTATIONS`, raises `ContextCeilingError` naming the numbers and `pipeline.context_ceiling_tokens` (D8)
-- [ ] Blank summary text raises `ContextCeilingError`; nothing is seeded
-- [ ] `seed_context(summary.text, SeedSource.COMPACT)`, then `set_model(model_id)`. Any exception from `seed_context` is logged with `logger.exception` and re-raised as `ProviderError` with the spend so far. The catch is `except Exception` (`# noqa: BLE001`) with a comment, as `set_model` has: the SDK raises a bare `Exception` for a timed-out control request during the reconnect, not only `ClaudeSDKError`. A `ProviderError` passes through unchanged.
-- [ ] Log each rotation: INFO for `COMMIT`, WARNING for `CEILING`, texts per design § Log lines
-- [ ] Any `ProviderError` leaving the loop goes through `charge`, so it carries the spend so far, captures included
-- [ ] Success: each function within ~50 lines; pyright clean
+- [x] Accumulator: a private `_RotationTotals` dataclass in `context_rotation.py`
+  - [x] Holds the reply text parts and the combined telemetry. `add_dispatch(reply)` adds text and telemetry; `add_capture(reply)` adds telemetry only, never text; `reply()` returns the combined `SessionReply`.
+  - [x] `charge(exc)` folds the spend so far into a `ProviderError`'s telemetry, as `continue_until_finished` does
+  - [x] After each dispatch and each capture returns, the loop calls `report.add_background(...)` with the session's three counters. Before returning or raising, it sets the session's three attributes to the report's totals, so the step's counters cover every call of the bound callable.
+- [x] Loop: `dispatch_within_ceiling(session, prompt, *, step_prompt, instructions, model_id, report) -> SessionReply`
+- [x] Loop per steps 8–13. `caller_prompt` is never reassigned; each rotation sends `rotation_prompt(step_prompt, interrupted=caller_prompt)`.
+- [x] `report.absorb(session.context_gauge)` in a `finally` after every `dispatch` and every `capture_summary`
+- [x] Step 10 bounds: cause noted first (`gauge.stop_cause`, else `CEILING`); `first_tokens` at or over the ceiling, or `report.rotations == MAX_ROTATIONS`, raises `ContextCeilingError` naming the numbers and `pipeline.context_ceiling_tokens` (D8)
+- [x] Blank summary text raises `ContextCeilingError`; nothing is seeded
+- [x] `seed_context(summary.text, SeedSource.COMPACT)`, then `set_model(model_id)`. Any exception from `seed_context` is logged with `logger.exception` and re-raised as `ProviderError` with the spend so far. The catch is `except Exception` (`# noqa: BLE001`) with a comment, as `set_model` has: the SDK raises a bare `Exception` for a timed-out control request during the reconnect, not only `ClaudeSDKError`. A `ProviderError` passes through unchanged.
+- [x] Log each rotation: INFO for `COMMIT`, WARNING for `CEILING`, texts per design § Log lines
+- [x] Any `ProviderError` leaving the loop goes through `charge`, so it carries the spend so far, captures included
+- [x] Success: each function within ~50 lines; pyright clean
 
 ## Task 22: Tests for the rotation loop — Effort 3
-- [ ] Use a scripted session double with a real `ContextGauge`
-- [ ] No rotation: one dispatch, reply passed through
-- [ ] Several rotations: `rotations` and `ceiling_rotations` counted by cause; the turn sent after the sixth rotation equals the one after the first
-- [ ] Both bounds raise `ContextCeilingError`: first request over the ceiling; `MAX_ROTATIONS` reached
-- [ ] Blank summary raises and `seed_context` is not called
-- [ ] Continuation prompt carried once after a rotation
-- [ ] Summary text absent from the combined reply; a JSON-reply text survives unchanged
-- [ ] Telemetry combined over every dispatch and capture; the three background counters summed over every dispatch and capture, and across two calls sharing one report
-- [ ] A capture that raises is still absorbed into the report
-- [ ] `seed_context` raising `ClaudeSDKError`, and raising a bare `Exception` (the SDK's control-request timeout), each become `ProviderError` carrying the capture's spend
-- [ ] A pre-check stop (no query) records a `CEILING` rotation, the fresh session is seeded with the captured summary text, and `requests` counts no request twice
-- [ ] A `CEILING` rotation logs at WARNING and a `COMMIT` rotation at INFO (`caplog`)
-- [ ] Success: tests pass
+- [x] Use a scripted session double with a real `ContextGauge`
+- [x] No rotation: one dispatch, reply passed through
+- [x] Several rotations: `rotations` and `ceiling_rotations` counted by cause; the turn sent after the sixth rotation equals the one after the first
+- [x] Both bounds raise `ContextCeilingError`: first request over the ceiling; `MAX_ROTATIONS` reached
+- [x] Blank summary raises and `seed_context` is not called
+- [x] Continuation prompt carried once after a rotation
+- [x] Summary text absent from the combined reply; a JSON-reply text survives unchanged
+- [x] Telemetry combined over every dispatch and capture; the three background counters summed over every dispatch and capture, and across two calls sharing one report
+- [x] A capture that raises is still absorbed into the report
+- [x] `seed_context` raising `ClaudeSDKError`, and raising a bare `Exception` (the SDK's control-request timeout), each become `ProviderError` carrying the capture's spend
+- [x] A pre-check stop (no query) records a `CEILING` rotation, the fresh session is seeded with the captured summary text, and `requests` counts no request twice
+- [x] A `CEILING` rotation logs at WARNING and a `COMMIT` rotation at INFO (`caplog`)
+- [x] Success: tests pass
 
 **Commit**: `feat: rotate the session and continue the step at the context ceiling`
 
