@@ -184,6 +184,14 @@ def note_head_unreadable(gauge: ContextGauge, cwd: str) -> None:
     _log.warning("HEAD cannot be read in %s; the rotate line is inactive", cwd)
 
 
+async def read_start_head(gauge: ContextGauge, cwd: str) -> str | None:
+    """HEAD at a dispatch's start, read off the event loop; an unreadable one logs once."""
+    head = await asyncio.to_thread(read_head, cwd)
+    if head is None:
+        note_head_unreadable(gauge, cwd)
+    return head
+
+
 RotationHook = Callable[[Any, str | None, HookContext], Awaitable[Any]]
 
 

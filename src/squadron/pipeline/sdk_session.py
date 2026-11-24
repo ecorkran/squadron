@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn, cast
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -37,7 +37,12 @@ from squadron.core.models import Effort
 from squadron.core.teardown import close_best_effort
 from squadron.core.usage import RunTelemetry
 from squadron.pipeline.background_shell_guard import pipeline_hooks
-from squadron.pipeline.context_ceiling import ContextGauge, rotation_hook
+from squadron.pipeline.context_ceiling import (
+    ContextGauge,
+    ContextLimits,
+    read_start_head,
+    rotation_hook,
+)
 from squadron.pipeline.sdk_turns import (
     SESSION_STATE_ENV,
     DispatchTurns,
@@ -68,7 +73,7 @@ from squadron.providers.sdk.settings import (
     pipeline_setting_sources,
     sdk_settings_options,
 )
-from squadron.providers.sdk.usage import SessionCostMeter
+from squadron.providers.sdk.usage import SessionCostMeter, read_context_window
 
 _logger = logging.getLogger(__name__)
 
@@ -286,8 +291,11 @@ class SDKExecutionSession:
             gauge=self.context_gauge,
             enforce_ceiling=enforce_ceiling,
         )
+        self.background_tasks_waited = 0
         self.background_tasks_stopped = 0
         self.background_shells_running = 0
+        if await self._begin_context_dispatch(enforce_ceiling):
+            return SessionReply(text="", telemetry=RunTelemetry(), ceiling_reached=True)
         try:
             text = await self._query_and_collect(prompt, turns)
         except ProviderError as exc:
@@ -296,7 +304,44 @@ class SDKExecutionSession:
             raise
         finally:
             self.background_tasks_waited = turns.ledger.seen_count
-        return SessionReply(text=text, telemetry=turns.telemetry.snapshot())
+        return SessionReply(
+            text=text,
+            telemetry=turns.telemetry.snapshot(),
+            ceiling_reached=self.context_gauge.stopped,
+        )
+
+    async def _begin_context_dispatch(self, enforce_ceiling: bool) -> bool:
+        """Start the gauge's dispatch (slice 951 Data Flow steps 1-3); True when it must not run.
+
+        Enforcing: read the limits and HEAD, then stop before any query when the session
+        is already at the ceiling (the rotate line is not checked here), else read the
+        window. A summary capture reads none of that, so it can neither fail on a window
+        or a misconfigured line nor be stopped itself.
+        """
+        gauge = self.context_gauge
+        if not enforce_ceiling:
+            gauge.begin_dispatch(gauge.limits, gauge.head)
+            return False
+        cwd = self._config_cwd()
+        limits = ContextLimits.from_config(cwd)
+        gauge.begin_dispatch(limits, await read_start_head(gauge, cwd))
+        if gauge.at_ceiling(gauge.last_tokens):
+            return True
+        gauge.window = await self._read_context_window()
+        return False
+
+    async def _read_context_window(self) -> int:
+        """The model's window from the CLI; a window that cannot be read fails the dispatch (D3)."""
+        try:
+            response = await self.client.get_context_usage()
+        # The SDK raises a bare Exception for a failed or timed-out control request.
+        except Exception as exc:  # noqa: BLE001
+            _logger.exception("could not read the model's context window")
+            raise ProviderError(f"could not read the model's context window: {exc}") from exc
+        window = read_context_window(cast(dict[str, Any], response))
+        if window is None:
+            raise ProviderError("the CLI reported no usable context window (rawMaxTokens)")
+        return window
 
     async def _query_and_collect(self, prompt: str, turns: DispatchTurns) -> str:
         """Send ``prompt`` and read its turns, mapping SDK errors to provider errors."""
@@ -580,7 +625,7 @@ class SDKExecutionSession:
         if summary_model is not None and summary_model != self.current_model:
             await self.set_model(summary_model)
         _logger.debug("SDKExecutionSession.capture_summary: dispatching instructions")
-        reply = await self.dispatch(instructions)
+        reply = await self.dispatch(instructions, enforce_ceiling=False)
         if restore_model is not None and restore_model != self.current_model:
             await self.set_model(restore_model)
         return reply

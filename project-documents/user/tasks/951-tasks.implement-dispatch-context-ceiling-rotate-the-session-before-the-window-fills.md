@@ -198,26 +198,26 @@ revision_number: 2
 **Commit**: `feat: wire the context gauge and rotation hook into the pipeline session`
 
 ## Task 15: `dispatch(prompt, *, enforce_ceiling=True)` (Data Flow steps 1–7) — Effort 3
-- [ ] Step 1, with `enforce_ceiling`: read `ContextLimits` for the session's cwd, as the idle timeouts are read; read HEAD off the event loop; `gauge.begin_dispatch(limits, head)`. A `None` HEAD here logs the unreadable-HEAD WARNING through Task 9's helper, so a dispatch that makes no Bash call still logs it once.
-- [ ] With `enforce_ceiling=False` (summary capture, reached by the summary step, `compact()` and the rotate emit): no limits read, no HEAD read, no pre-check and no window read. Call `gauge.begin_dispatch(gauge.limits, gauge.head)` so counters and flags clear, then send the query. A failed window read or a misconfigured rotate line never fails a capture (design § Technical Scope).
-- [ ] Step 2: with `enforce_ceiling`, if `gauge.last_tokens` is at or over the ceiling, return `SessionReply(text="", telemetry=<empty>, ceiling_reached=True)` with no query sent, after setting all three background counters to 0. The query path zeroes two up front and sets `background_tasks_waited` in its `finally`; the pre-check sends no query, so it sets that one itself. The rotate line is not checked here.
-- [ ] Step 3, with `enforce_ceiling`: read the window with `read_context_window(await client.get_context_usage())` and store it on the gauge. A raised exception: `logger.exception`, then raise `ProviderError` naming the window read (`except Exception:  # noqa: BLE001`, with a comment that the SDK raises a bare `Exception` for a failed control request). A `None` also raises `ProviderError`.
-- [ ] Steps 4–6: build `DispatchTurns` with the gauge and `enforce_ceiling` (Task 13); settle exactly as today, background wait included. Flags stay set until `dispatch` returns.
-- [ ] Step 7: return `ceiling_reached = gauge.stopped`
-- [ ] `capture_summary` calls `dispatch(instructions, enforce_ceiling=False)`. `compact()` changes only in Task 17.
-- [ ] Never call `get_context_usage` from inside the hook (design § Special Considerations)
-- [ ] Success: `dispatch` returns for a plain stream with no config set; pyright clean
+- [x] Step 1, with `enforce_ceiling`: read `ContextLimits` for the session's cwd, as the idle timeouts are read; read HEAD off the event loop; `gauge.begin_dispatch(limits, head)`. A `None` HEAD here logs the unreadable-HEAD WARNING through Task 9's helper, so a dispatch that makes no Bash call still logs it once.
+- [x] With `enforce_ceiling=False` (summary capture, reached by the summary step, `compact()` and the rotate emit): no limits read, no HEAD read, no pre-check and no window read. Call `gauge.begin_dispatch(gauge.limits, gauge.head)` so counters and flags clear, then send the query. A failed window read or a misconfigured rotate line never fails a capture (design § Technical Scope).
+- [x] Step 2: with `enforce_ceiling`, if `gauge.last_tokens` is at or over the ceiling, return `SessionReply(text="", telemetry=<empty>, ceiling_reached=True)` with no query sent, after setting all three background counters to 0. The query path zeroes two up front and sets `background_tasks_waited` in its `finally`; the pre-check sends no query, so it sets that one itself. The rotate line is not checked here.
+- [x] Step 3, with `enforce_ceiling`: read the window with `read_context_window(await client.get_context_usage())` and store it on the gauge. A raised exception: `logger.exception`, then raise `ProviderError` naming the window read (`except Exception:  # noqa: BLE001`, with a comment that the SDK raises a bare `Exception` for a failed control request). A `None` also raises `ProviderError`.
+- [x] Steps 4–6: build `DispatchTurns` with the gauge and `enforce_ceiling` (Task 13); settle exactly as today, background wait included. Flags stay set until `dispatch` returns.
+- [x] Step 7: return `ceiling_reached = gauge.stopped`
+- [x] `capture_summary` calls `dispatch(instructions, enforce_ceiling=False)`. `compact()` changes only in Task 17.
+- [x] Never call `get_context_usage` from inside the hook (design § Special Considerations)
+- [x] Success: `dispatch` returns for a plain stream with no config set; pyright clean
 
 ## Task 16: Session tests for the ceiling — Effort 2
-- [ ] A stream whose usage crosses the ceiling sets `stop_requested`; a following `ToolCall` item (Task 12) runs the hook, and the dispatch returns `ceiling_reached=True`
-- [ ] Pre-check: `last_tokens` over the ceiling returns `ceiling_reached` with no query sent and the three background counters at zero, including when the previous dispatch waited on an agent
-- [ ] A stream past the rotate line, then a Bash `ToolCall` whose input moves HEAD (`read_head` patched), returns `ceiling_reached=True` with `stop_cause == COMMIT`
-- [ ] `capture_summary` on a session over the ceiling sends its query and is not stopped
-- [ ] `capture_summary` succeeds with `get_context_usage` raising and with a rotate line above the ceiling
-- [ ] A stop with a background agent in the ledger waits for it as any dispatch does, then returns `ceiling_reached`
-- [ ] `get_context_usage` raising fails the dispatch with `ProviderError`; `rawMaxTokens` missing does too
-- [ ] Rotate line above the ceiling fails the dispatch with an error naming both keys
-- [ ] Success: tests pass, plus the full `tests/pipeline` suite
+- [x] A stream whose usage crosses the ceiling sets `stop_requested`; a following `ToolCall` item (Task 12) runs the hook, and the dispatch returns `ceiling_reached=True`
+- [x] Pre-check: `last_tokens` over the ceiling returns `ceiling_reached` with no query sent and the three background counters at zero, including when the previous dispatch waited on an agent
+- [x] A stream past the rotate line, then a Bash `ToolCall` whose input moves HEAD (`read_head` patched), returns `ceiling_reached=True` with `stop_cause == COMMIT`
+- [x] `capture_summary` on a session over the ceiling sends its query and is not stopped
+- [x] `capture_summary` succeeds with `get_context_usage` raising and with a rotate line above the ceiling
+- [x] A stop with a background agent in the ledger waits for it as any dispatch does, then returns `ceiling_reached`
+- [x] `get_context_usage` raising fails the dispatch with `ProviderError`; `rawMaxTokens` missing does too
+- [x] Rotate line above the ceiling fails the dispatch with an error naming both keys
+- [x] Success: tests pass, plus the full `tests/pipeline` suite
 
 **Commit**: `feat: stop a session dispatch at the context ceiling`
 
