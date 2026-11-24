@@ -1223,12 +1223,36 @@ Every non-zero exit also prints one line on stderr naming the run and the outcom
 
 With no `--status`, prune selects `failed`, `orphaned`, `unavailable` and `unreadable`. `--status` is repeatable and replaces that set. Run-ids select exactly those runs instead. `--pipeline` and `--older-than` (`<int><unit>`, unit `s m h d w`) narrow the selection. Paused, stale, unowned and unsupported-schema runs are pruned only when named or when their own category is given. A live run is never pruned; naming one exits 1. `sq runs prune --status unowned` clears the `running` leftovers older squadron versions could not detect.
 
-Two config keys tune this (set with `sq config set`):
+These config keys tune this (set with `sq config set`):
 
 | Key | Default | Meaning |
 |---|---|---|
 | `pipeline.foreground_idle_timeout_s` | 1800 | Longest silence on a dispatch's foreground turn. After it the turn is interrupted and the step fails with `dispatch stalled: …` |
 | `pipeline.run_heartbeat_interval_s` | 30 | Seconds between heartbeat writes; a run is `stale` after 10 missed intervals |
+| `pipeline.context_rotate_tokens` | 200000 | Context size past which a dispatch's session is replaced at the agent's next commit (see below) |
+| `pipeline.context_ceiling_tokens` | 500000 | Context size at which the session is replaced at its next tool call, commit or not |
+| `pipeline.context_warn_share` | 0.8 | Share of the model's window past which one warning is logged per connection |
+
+### Context ceiling
+
+Nothing compacts a pipeline session, so a long implement step could fill the model's window and fail with "Prompt is too long". Every dispatch on the SDK session path now bounds its own context. It reads the size of each request as it streams, and there are two lines:
+
+- **Rotate line** (`pipeline.context_rotate_tokens`). Once a request passes it, the session is replaced at the agent's next commit (HEAD moves after a Bash call). A task group is done at a commit, so little is in flight.
+- **Ceiling** (`pipeline.context_ceiling_tokens`). Once a request reaches it, the session is replaced at the agent's next tool call, whatever it is doing. It is the backstop for a stretch with no commit.
+
+A replacement asks the old session for a summary with the template named by `compact.template` (a user template of that name is used), plus a request to record the task item in progress, failing tests and what was ruled out, uncommitted changes and the next intended step. A fresh session is seeded with that summary and gets the step's prompt again behind a short notice. Nothing is committed or stashed: uncommitted work stays in the tree and the notice says so. The step's own model is used, and the rest of the run budget is all the fresh session gets. A rotate line above the ceiling fails the dispatch, as does a model window the CLI cannot report. Setting the two lines equal turns the rotate line off. A step fails with `failure_kind: context_ceiling` when the first request of a fresh session is already over the ceiling, or after 20 rotations.
+
+Each dispatch step's metadata gets a `context` block:
+
+```json
+{
+  "window_tokens": 1000000, "rotate_tokens": 200000, "ceiling_tokens": 500000,
+  "warn_tokens": 800000, "requests": 497, "peak_tokens": 262340, "mean_tokens": 148210,
+  "last_tokens": 61240, "rotations": 5, "ceiling_rotations": 0
+}
+```
+
+`requests` counts main-agent requests, summary captures included. `ceiling_rotations` is how many of `rotations` the ceiling forced rather than a commit; each of those logs a WARNING. The two defaults are not measured optima.
 
 ## Unattended runs: cost cap, BLOCKED tasks, background shells
 

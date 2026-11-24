@@ -787,6 +787,9 @@ Exits 0 on success, 1 when a named run is live or missing or a file could not be
 |---|---|---|
 | `pipeline.foreground_idle_timeout_s` | 1800 | Longest silence on a dispatch's foreground turn before it is interrupted and the step fails as stalled |
 | `pipeline.run_heartbeat_interval_s` | 30 | Seconds between a running pipeline's heartbeat writes; `stale` after 10 missed |
+| `pipeline.context_rotate_tokens` | 200000 | Context size past which a dispatch's session is replaced at the agent's next commit |
+| `pipeline.context_ceiling_tokens` | 500000 | Context size at which the session is replaced at its next tool call, commit or not |
+| `pipeline.context_warn_share` | 0.8 | Share of the model's window past which one warning is logged per connection |
 
 ## task
 

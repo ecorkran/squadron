@@ -329,11 +329,11 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 **Commit**: `feat: enforce the context ceiling on session dispatch steps`
 
 ## Task 26: Docs and changelog — Effort 1
-- [ ] `docs/PIPELINES.md`: the three keys next to the existing pipeline keys, the two lines, and the `context` metadata block
-- [ ] `docs/COMMANDS.md` "Pipeline run config keys" table: add the three keys
-- [ ] `CHANGELOG.md` `[Unreleased]`: one short user-facing bullet (long implement steps rotate the session instead of failing at the window)
-- [ ] Run the full test suite once; ruff format, ruff check, pyright clean
-- [ ] Success: the suite passes and both docs list the three keys
+- [x] `docs/PIPELINES.md`: the three keys next to the existing pipeline keys, the two lines, and the `context` metadata block
+- [x] `docs/COMMANDS.md` "Pipeline run config keys" table: add the three keys
+- [x] `CHANGELOG.md` `[Unreleased]`: one short user-facing bullet (long implement steps rotate the session instead of failing at the window)
+- [x] Run the full test suite once; ruff format, ruff check, pyright clean
+- [x] Success: the suite passes and both docs list the three keys
 
 **Commit**: `docs: document the dispatch context ceiling`
 
