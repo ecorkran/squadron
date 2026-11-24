@@ -168,12 +168,12 @@ revision_number: 2
 ## Part B — Session wiring
 
 ## Task 12: Fake clients answer `get_context_usage` (test infrastructure) — Effort 1
-- [ ] `ScriptedClient` in `tests/pipeline/conftest.py` gains `get_context_usage()` returning a response with `rawMaxTokens`, default 1,000,000 so every existing dispatch passes the window read (`_BudgetedClient` in `tests/load/test_sdk_budget_bound.py` inherits it), settable per test
-- [ ] `_make_client` in `tests/pipeline/test_sdk_session.py` does the same
-- [ ] `ScriptedClient` runs a `PostToolUse` hook mid-stream: it accepts an optional list of hooks, and a new `ToolCall(hook_input)` script item awaits each of them with that input before the next item plays. The gauge is created with the session, so a test attaches `rotation_hook(session.context_gauge, cwd)` to the client after `scripted_session` returns.
-- [ ] `scripted_session` returns `SDKExecutionSession` instead of `object`, so tests reach `context_gauge` typed
-- [ ] Add a usage-fixture helper in `tests/pipeline/conftest.py` that builds an `AssistantMessage` with a given context sum, `message_id` and `parent_tool_use_id`, using the probe's keys
-- [ ] Success: existing tests still pass
+- [x] `ScriptedClient` in `tests/pipeline/conftest.py` gains `get_context_usage()` returning a response with `rawMaxTokens`, default 1,000,000 so every existing dispatch passes the window read (`_BudgetedClient` in `tests/load/test_sdk_budget_bound.py` inherits it), settable per test
+- [x] `_make_client` in `tests/pipeline/test_sdk_session.py` does the same
+- [x] `ScriptedClient` runs a `PostToolUse` hook mid-stream: it accepts an optional list of hooks, and a new `ToolCall(hook_input)` script item awaits each of them with that input before the next item plays. The gauge is created with the session, so a test attaches `rotation_hook(session.context_gauge, cwd)` to the client after `scripted_session` returns.
+- [x] `scripted_session` returns `SDKExecutionSession` instead of `object`, so tests reach `context_gauge` typed
+- [x] Add a usage-fixture helper in `tests/pipeline/conftest.py` that builds an `AssistantMessage` with a given context sum, `message_id` and `parent_tool_use_id`, using the probe's keys
+- [x] Success: existing tests still pass
 
 **Commit**: `test: add context usage support to SDK session fakes`
 

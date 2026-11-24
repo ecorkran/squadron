@@ -33,6 +33,7 @@ def _make_client() -> AsyncMock:
     client.disconnect = AsyncMock()
     client.set_model = AsyncMock()
     client.query = AsyncMock()
+    client.get_context_usage = AsyncMock(return_value={"rawMaxTokens": 1_000_000})
     client.receive_response = MagicMock()
     return client
 
