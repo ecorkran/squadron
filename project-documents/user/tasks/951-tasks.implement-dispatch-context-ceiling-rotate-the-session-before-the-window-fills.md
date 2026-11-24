@@ -83,49 +83,49 @@ revision_number: 2
 **Commit**: `feat: add context rotate, ceiling and warn config keys`
 
 ## Task 5: `ContextLimits`, `RotationCause` and `ContextGauge` (Component Structure) — Effort 3
-- [ ] Create `src/squadron/pipeline/context_ceiling.py`. It imports no SDK client.
-- [ ] `RotationCause` enum: `COMMIT`, `CEILING`
-- [ ] `ContextLimits` (frozen dataclass): `rotate_tokens`, `ceiling_tokens`, `warn_share`
-  - [ ] A classmethod reads the three keys for a cwd with the D9 readers
-  - [ ] Rotate line above the ceiling raises `ProviderError` naming both keys (Data Flow step 1). Equal is valid.
-- [ ] `ContextGauge` (mutable dataclass), fields as listed in Component Structure: session state (`first_tokens`, `last_tokens`, warn logged, `window`, `head`, HEAD-unreadable logged); dispatch state (`limits`, `requests`, `peak_tokens`, `tokens_sum`, seen message ids); flags (`rotate_wanted`, `stop_requested`, `stopped`, `stop_cause`)
-- [ ] `limits` is `ContextLimits | None`, `None` until the first enforcing dispatch stores one
-- [ ] `begin_dispatch(limits, head)`: stores both; zeroes counters, id set and all four flags
-- [ ] `observe(tokens, message_id, *, enforce)`:
-  - [ ] A `message_id` already in the set is skipped. A `None` id always counts as a new request.
-  - [ ] Counts the request: `requests`, `peak_tokens`, `tokens_sum`, `last_tokens`; sets `first_tokens` on the connection's first request
-  - [ ] Past `warn_share × window` and not yet logged on this connection: logs the WARNING from design § Log lines once. No limits or no window: no warning.
-  - [ ] When `enforce` is true: past the rotate line sets `rotate_wanted`; at or over the ceiling sets `stop_requested`. When false (summary capture), neither flag is set.
-- [ ] `reset_connection()`: clears session state only (first/last tokens, warn logged, window, head). Dispatch counters are kept. The HEAD-unreadable flag is not cleared: that WARNING is once per session (design § Log lines).
-- [ ] Each threshold comparison is defined once on the gauge and reused
-- [ ] Success: module imports cleanly; pyright clean
+- [x] Create `src/squadron/pipeline/context_ceiling.py`. It imports no SDK client.
+- [x] `RotationCause` enum: `COMMIT`, `CEILING`
+- [x] `ContextLimits` (frozen dataclass): `rotate_tokens`, `ceiling_tokens`, `warn_share`
+  - [x] A classmethod reads the three keys for a cwd with the D9 readers
+  - [x] Rotate line above the ceiling raises `ProviderError` naming both keys (Data Flow step 1). Equal is valid.
+- [x] `ContextGauge` (mutable dataclass), fields as listed in Component Structure: session state (`first_tokens`, `last_tokens`, warn logged, `window`, `head`, HEAD-unreadable logged); dispatch state (`limits`, `requests`, `peak_tokens`, `tokens_sum`, seen message ids); flags (`rotate_wanted`, `stop_requested`, `stopped`, `stop_cause`)
+- [x] `limits` is `ContextLimits | None`, `None` until the first enforcing dispatch stores one
+- [x] `begin_dispatch(limits, head)`: stores both; zeroes counters, id set and all four flags
+- [x] `observe(tokens, message_id, *, enforce)`:
+  - [x] A `message_id` already in the set is skipped. A `None` id always counts as a new request.
+  - [x] Counts the request: `requests`, `peak_tokens`, `tokens_sum`, `last_tokens`; sets `first_tokens` on the connection's first request
+  - [x] Past `warn_share × window` and not yet logged on this connection: logs the WARNING from design § Log lines once. No limits or no window: no warning.
+  - [x] When `enforce` is true: past the rotate line sets `rotate_wanted`; at or over the ceiling sets `stop_requested`. When false (summary capture), neither flag is set.
+- [x] `reset_connection()`: clears session state only (first/last tokens, warn logged, window, head). Dispatch counters are kept. The HEAD-unreadable flag is not cleared: that WARNING is once per session (design § Log lines).
+- [x] Each threshold comparison is defined once on the gauge and reused
+- [x] Success: module imports cleanly; pyright clean
 
 ## Task 6: Tests for `ContextLimits` and `ContextGauge` — Effort 2
-- [ ] Limits: defaults read; rotate above ceiling raises naming both keys; equal accepted
-- [ ] Duplicate message ids count once; `None` id counts each time; skipped message (caller passes nothing) changes nothing
-- [ ] Warn once per connection; logs again after `reset_connection`
-- [ ] Rotate line sets `rotate_wanted` only; ceiling sets `stop_requested`; with `enforce=False` neither is set but the request is counted
-- [ ] `first_tokens` is the first request of the connection; mean is `tokens_sum / requests`
-- [ ] `reset_connection` keeps the counters and the HEAD-unreadable flag; `begin_dispatch` zeroes the counters and the flags
-- [ ] Success: tests pass
+- [x] Limits: defaults read; rotate above ceiling raises naming both keys; equal accepted
+- [x] Duplicate message ids count once; `None` id counts each time; skipped message (caller passes nothing) changes nothing
+- [x] Warn once per connection; logs again after `reset_connection`
+- [x] Rotate line sets `rotate_wanted` only; ceiling sets `stop_requested`; with `enforce=False` neither is set but the request is counted
+- [x] `first_tokens` is the first request of the connection; mean is `tokens_sum / requests`
+- [x] `reset_connection` keeps the counters and the HEAD-unreadable flag; `begin_dispatch` zeroes the counters and the flags
+- [x] Success: tests pass
 
 ## Task 7: `ContextReport`, `ContextCeilingError`, `MAX_ROTATIONS` — Effort 2
-- [ ] `ContextCeilingError(ProviderError)` in `src/squadron/providers/errors.py` beside `BudgetExhaustedError`, so `failure_kind.py` does not import the gauge module. `MAX_ROTATIONS = 20` in `context_ceiling.py` (D8).
-- [ ] `ContextReport` dataclass: `requests`, `peak_tokens`, `tokens_sum`, `rotations`, `ceiling_rotations`, plus the latest `window`, limits and `last_tokens` taken from the gauge, plus step totals of the three background counters (`background_tasks_waited`, `background_tasks_stopped`, `background_shells_running`)
-- [ ] `absorb(gauge)`: adds the gauge's `requests` and `tokens_sum`, takes the max of `peak_tokens`, copies window, limits and `last_tokens` only when the gauge's value is not `None`, then zeroes the three counters on the gauge. Absorbing twice adds nothing.
-- [ ] `add_background(waited, stopped, shells)` adds one call's counters to the step totals. The report lives for the whole step, so the totals cover every call of the rotation loop, continuations included.
-- [ ] `to_dict()`: exactly the fields in design § Step metadata. `warn_tokens` is `int(warn_share × window)`. `mean_tokens` is the integer mean, and `None` when `requests` is 0. `window_tokens` and `warn_tokens` are `None` when no window was read. `rotate_tokens`, `ceiling_tokens` and `warn_tokens` are `None` when no limits were stored (the rotate-over-ceiling error fires before `begin_dispatch`). `to_dict` never raises. The background totals are not in the block.
-- [ ] `stamp_context(metadata, report)` writes `metadata["context"] = report.to_dict()` (design § Step metadata)
-- [ ] Success: module imports cleanly; pyright clean
+- [x] `ContextCeilingError(ProviderError)` in `src/squadron/providers/errors.py` beside `BudgetExhaustedError`, so `failure_kind.py` does not import the gauge module. `MAX_ROTATIONS = 20` in `context_ceiling.py` (D8).
+- [x] `ContextReport` dataclass: `requests`, `peak_tokens`, `tokens_sum`, `rotations`, `ceiling_rotations`, plus the latest `window`, limits and `last_tokens` taken from the gauge, plus step totals of the three background counters (`background_tasks_waited`, `background_tasks_stopped`, `background_shells_running`)
+- [x] `absorb(gauge)`: adds the gauge's `requests` and `tokens_sum`, takes the max of `peak_tokens`, copies window, limits and `last_tokens` only when the gauge's value is not `None`, then zeroes the three counters on the gauge. Absorbing twice adds nothing.
+- [x] `add_background(waited, stopped, shells)` adds one call's counters to the step totals. The report lives for the whole step, so the totals cover every call of the rotation loop, continuations included.
+- [x] `to_dict()`: exactly the fields in design § Step metadata. `warn_tokens` is `int(warn_share × window)`. `mean_tokens` is the integer mean, and `None` when `requests` is 0. `window_tokens` and `warn_tokens` are `None` when no window was read. `rotate_tokens`, `ceiling_tokens` and `warn_tokens` are `None` when no limits were stored (the rotate-over-ceiling error fires before `begin_dispatch`). `to_dict` never raises. The background totals are not in the block.
+- [x] `stamp_context(metadata, report)` writes `metadata["context"] = report.to_dict()` (design § Step metadata)
+- [x] Success: module imports cleanly; pyright clean
 
 ## Task 8: Tests for `ContextReport` — Effort 1
-- [ ] `absorb` twice adds nothing; `absorb` across two dispatches sums requests and keeps the higher peak
-- [ ] `to_dict` key set equals the design's example block; zero requests gives `mean_tokens: None`
-- [ ] `to_dict` after absorbing a gauge with no window and no limits returns the block with those fields `None` and does not raise
-- [ ] `absorb` keeps a known window and limits when the gauge's are `None` (after a reconnect)
-- [ ] `add_background` sums over several calls; `to_dict` does not include the totals
-- [ ] `stamp_context` writes the block under `"context"`
-- [ ] Success: tests pass
+- [x] `absorb` twice adds nothing; `absorb` across two dispatches sums requests and keeps the higher peak
+- [x] `to_dict` key set equals the design's example block; zero requests gives `mean_tokens: None`
+- [x] `to_dict` after absorbing a gauge with no window and no limits returns the block with those fields `None` and does not raise
+- [x] `absorb` keeps a known window and limits when the gauge's are `None` (after a reconnect)
+- [x] `add_background` sums over several calls; `to_dict` does not include the totals
+- [x] `stamp_context` writes the block under `"context"`
+- [x] Success: tests pass
 
 **Commit**: `feat: add context gauge, limits and report`
 
