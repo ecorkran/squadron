@@ -1104,7 +1104,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "certifi", specifier = ">=2026.10.19" },
-    { name = "claude-agent-sdk", specifier = ">=0.2.162" },
+    { name = "claude-agent-sdk", specifier = ">=0.2.179" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "mcp", specifier = ">=1.0.0,<3.0.0" },

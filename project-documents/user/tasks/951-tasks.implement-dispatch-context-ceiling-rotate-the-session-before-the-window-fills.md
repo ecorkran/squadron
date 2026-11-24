@@ -47,10 +47,10 @@ revision_number: 2
 ## Part A — Measurement, limits, gauge and hook
 
 ## Task 1: SDK floor and probe script — Effort 1
-- [ ] In `pyproject.toml`, raise `claude-agent-sdk>=0.2.162` to `>=0.2.179`
-- [ ] Run `uv lock`. The lock already resolves 0.2.179; only the specifier it records for squadron changes.
-- [ ] Add `scripts/probes/context_ceiling.py` (untracked on `main` today) to the branch. It already passes `ruff format` and `ruff check`; a later ruff change to it is allowed.
-- [ ] Success: the full `tests/pipeline` suite passes on the new SDK
+- [x] In `pyproject.toml`, raise `claude-agent-sdk>=0.2.162` to `>=0.2.179`
+- [x] Run `uv lock`. The lock already resolves 0.2.179; only the specifier it records for squadron changes.
+- [x] Add `scripts/probes/context_ceiling.py` (untracked on `main` today) to the branch. It already passes `ruff format` and `ruff check`; a later ruff change to it is allowed.
+- [x] Success: the full `tests/pipeline` suite passes on the new SDK
 
 **Commit**: `chore: raise claude-agent-sdk floor to 0.2.179 and add context ceiling probe`
 
