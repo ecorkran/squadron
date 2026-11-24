@@ -402,31 +402,48 @@ The SDK facts D3 and D4 rest on can be re-run at any time:
 .venv/bin/python scripts/probes/context_ceiling.py parallel --model claude-haiku-5-5
 ```
 
-Each prints the window before any query, the usage and `message_id` of every assistant message, the hook calls, the stopped result (`is_error: false`, `stop_reason: tool_use`) and a follow-up turn on the same session.
+Each prints the window before any query, the usage and `message_id` of every assistant message, the hook calls, the stopped result (`is_error: false`, `subtype: success`) and a follow-up turn on the same session. Run again on 20261124 with the SDK at 0.2.179: `rawMaxTokens` 1000000 before any query; `serial` stopped after the first of three Bash calls with `stop_reason: tool_use` and the follow-up said only `one` had run; `parallel` ran all three calls, the hook fired three times, and the result had `stop_reason: end_turn`, not `tool_use`, so `stop_reason` is not a reliable mark of a stop and squadron never reads it (D4).
 
-After implementation:
+After implementation, run live on 20261124 in a scratch project (`~/source/repos/manta/temp/scratch-951`), with `haiku` for every model. The commands below use the repo's own `.venv/bin/sq`, written `sq`, because an installed tool does not have this slice until it is released.
 
-1. Use an install that has the new SDK floor. From the repo, `uv sync`; for the installed tool, `uv tool upgrade squadron-ai` once the version is released. Check with `uv pip show claude-agent-sdk` (0.2.179 or later).
-2. Rotate at a commit. In a scratch project with a small slice ready for Phase 6 whose task file has several `**Commit**:` markers:
+1. Check the SDK: from the repo, `uv sync`, then `uv pip show claude-agent-sdk` shows 0.2.179 or later. Observed: 0.2.179.
+2. Build the scratch project once. `git init`; `cf init --lite --name scratch-951`; copy the AI project guide into `project-documents/ai-project-guide` (the pipeline fails without it: `Run 'cf guides update' to restore the guide`); write `100-arch.scratch.md`, `100-slices.scratch.md`, `108-slice.scratch-greeter.md` and a task file `108-tasks.scratch-greeter.md` with four tasks that each create one tiny module and end in a `**Commit**:` marker. Then `cf set arch 100-arch.scratch`, `cf set slice 108-slice.scratch-greeter`, `cf set phase "Phase 6: Implementation"` and `cf config set workflow.review_enabled false`, and commit everything on `main`. Keys are set with `--project` so they live in the scratch project's `.squadron.toml`, not the user config.
+3. Rotate at a commit. The first request of a step is 21,000 to 26,000 tokens, and four tiny tasks do not grow past 60,000, so the rotate line is 30000 here:
    ```bash
-   sq config set pipeline.context_rotate_tokens 60000
-   sq run P6 <slice-index> --model haiku -v
+   sq config set pipeline.context_rotate_tokens 30000 --project
+   sq run P6 108 -m haiku -p summary-model=haiku,review-model=haiku -v --run-id run-951-walk-commit
    ```
-   The log shows `is past the rotate line (60000) and a commit landed; rotating the session (rotation 1)` followed by `seeded fresh session via system prompt (... source: compact)` with a non-zero character count, and the step completes. `git log` on the slice branch shows the commit the rotation followed.
-3. Read the record:
+   Observed in the log, four times:
+   ```
+   dispatch: context 41686 tokens is past the rotate line (30000) and a commit landed; rotating the session (rotation 1)
+   seeded fresh session via system prompt (3806 chars, source: compact)
+   ```
+   (later rotations: 32208, 30912 and 31927 tokens; seeds of 952, 4251 and 4140 characters). The slice branch holds `feat: add hello`, `feat: add goodbye`, `feat: add shout` and `feat: add whisper`, one commit per task, all five task items checked and nothing redone. The run then paused at `implement-1` with `agent ended on a question`: the agent asked about adding a walkthrough, which the scratch slice has none of. That is the scratch project, not the rotation.
+4. Read the record:
    ```bash
    jq '.completed_steps[].action_results[] | select(.action_type=="dispatch") | .metadata.context' \
-     ~/.config/squadron/runs/<run-id>.json
+     ~/.config/squadron/runs/run-951-walk-commit.json
    ```
-   `rotations` is 1 or more, `ceiling_rotations` is 0, and `peak_tokens` is above 60000 by what the agent used before its next commit.
-4. Rotate at the ceiling. Set both lines to the same value and rerun on a fresh copy of the slice:
+   Observed: `requests: 34`, `peak_tokens: 43070`, `mean_tokens: 31996`, `last_tokens: 29147`, `rotations: 4`, `ceiling_rotations: 0`.
+5. Rotate at the ceiling. Reset the scratch project to `main` before the slice (delete the slice branch), set both lines to the same value and run again with a new run id:
    ```bash
-   sq config set pipeline.context_rotate_tokens 60000
-   sq config set pipeline.context_ceiling_tokens 60000
+   sq config set pipeline.context_ceiling_tokens 30000 --project
+   sq run P6 108 -m haiku -p summary-model=haiku,review-model=haiku -v --run-id run-951-walk-ceiling
    ```
-   The log shows the WARNING `reached the ceiling (60000) with no commit since the rotate line`, `ceiling_rotations` equals `rotations`, and `peak_tokens` is a little above 60000.
-5. Failure bound: set both keys to 5000 and rerun. The first request is about 21k tokens, so the dispatch stops at its first tool call and the step fails with `failure_kind: context_ceiling`, `rotations: 0`, and a message naming the key. Afterwards: `sq config unset pipeline.context_rotate_tokens` and `sq config unset pipeline.context_ceiling_tokens`.
-6. Measurement: run the implement step of one long amoeba slice at the defaults, extract the `context` block and `usage` as in step 3, and post the before/after table on issue #394.
+   Observed, five times for `implement-1`:
+   ```
+   dispatch: context 32500 tokens reached the ceiling (30000) with no commit since the rotate line; rotating the session (rotation 1)
+   seeded fresh session via system prompt (1476 chars, source: compact)
+   ```
+   (the five seeds were 1476, 3425, 1932, 118 and 2301 characters). `implement-1` recorded `requests: 45`, `peak_tokens: 38738`, `rotations: 5`, `ceiling_rotations: 5`. Every later dispatch step rotated as well and recorded the same equality: `close-out` 1 and 1, `revise-code` 6 and 6. The pipeline completed through the merge.
+6. Failure bound. Reset the scratch project again, set both keys to 5000 and run with a new run id. The first request was 26,151 tokens, so the dispatch stopped at its first tool call. Observed:
+   ```
+   dispatch: step implement-1 failed: the session's first request already carried 26151 tokens, at or over pipeline.context_ceiling_tokens (5000); rotating cannot make the prompt fit under it
+   ```
+   and in the run record `failure_kind: context_ceiling` and `rotations: 0`. Afterwards: `sq config unset pipeline.context_rotate_tokens --project` and `sq config unset pipeline.context_ceiling_tokens --project`; `sq config list` shows 200000, 500000 and 0.8 again.
+7. Measurement: run the implement step of one long amoeba slice at the defaults, extract the `context` block and `usage` as in step 4, and post the before/after table on issue #394 (Task 28).
+
+Caveat from steps 3 and 5: the summaries seeded at a rotation varied from 118 to 4,724 characters for the same kind of stop. How much of what a step needs a 118-character summary carries is what the measurement run has to read.
 
 ## Risk Assessment
 

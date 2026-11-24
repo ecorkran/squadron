@@ -338,14 +338,14 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 **Commit**: `docs: document the dispatch context ceiling`
 
 ## Task 27: Verification walkthrough — Effort 2
-- [ ] Re-run the two probe commands from design § Verification Walkthrough; output matches the design
-- [ ] Create a scratch project with a small Phase 6-ready slice whose task file has several `**Commit**:` markers, as slice 947's walkthrough did. No real slice is touched.
-- [ ] Run walkthrough steps 2–5 with `--model haiku`. Record each step's observed log lines and `context` block.
-  - [ ] Step 2–3: rotation at a commit, `rotations ≥ 1`, `ceiling_rotations == 0`
-  - [ ] Step 4: rotation at the ceiling, `ceiling_rotations == rotations`, WARNING logged
-  - [ ] Step 5: failure bound, `failure_kind: context_ceiling`, `rotations: 0`, message names the key; both keys unset afterwards
-- [ ] Update the design's Verification Walkthrough with the commands as run and the observed output. Fix any command that turned out wrong.
-- [ ] Success: each step's expected output was observed, or the mismatch was fixed and the step re-run
+- [x] Re-run the two probe commands from design § Verification Walkthrough; output matches the design
+- [x] Create a scratch project with a small Phase 6-ready slice whose task file has several `**Commit**:` markers, as slice 947's walkthrough did. No real slice is touched.
+- [x] Run walkthrough steps 2–5 with `--model haiku`. Record each step's observed log lines and `context` block.
+  - [x] Step 2–3: rotation at a commit, `rotations ≥ 1`, `ceiling_rotations == 0`
+  - [x] Step 4: rotation at the ceiling, `ceiling_rotations == rotations`, WARNING logged
+  - [x] Step 5: failure bound, `failure_kind: context_ceiling`, `rotations: 0`, message names the key; both keys unset afterwards
+- [x] Update the design's Verification Walkthrough with the commands as run and the observed output. Fix any command that turned out wrong.
+- [x] Success: each step's expected output was observed, or the mismatch was fixed and the step re-run
 
 **Commit**: `docs: record slice 951 verification walkthrough`
 
