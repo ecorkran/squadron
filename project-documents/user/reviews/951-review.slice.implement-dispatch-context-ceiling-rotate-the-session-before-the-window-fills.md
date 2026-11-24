@@ -7,26 +7,26 @@ conventionsSource: none
 projectRules: [general.md]
 project: squadron
 verdict: FAIL
-verdictSource: stated
+verdictSource: derived
 sourceDocument: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md
 aiModel: claude-haiku-5-5
 aiProfile: sdk
 status: complete
 dateCreated: 20261124
 dateUpdated: 20261124
-reviewedSha: fb8944ec78db63a6358b954e6c66f91fd763d741
-reviewedBlob: 4d78bbe5c769584c1d05317799b68ef3924ad7dd
+reviewedSha: 733575b0b37aaa116764aecf34ae8b0f046be2e7
+reviewedBlob: 15f5a59b947a4f7ee65e9dd2220e4066337fbc9c
 reviewedBlobCurrent: false
 parentBlob: 9617671b21caa416b9f4d4a8b8d8aa60bf1a977f
 parentBlobCurrent: true
-revision_number: 1
+revision_number: 2
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 74
+toolCallsMade: 76
 injected:
   - key: input
     path: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md"
-    chars: 27787
-    sha256: b333c7cd070b0bb091a3cc07a7df7c05643bfcdfcfedee1b42870cedbdc24ae4
+    chars: 30150
+    sha256: afcd8521c47fed22a6cec77ee937a45a78ee2cd87309f545226d9bc856171fcd
     whole: true
   - key: against
     path: "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md"
@@ -34,212 +34,199 @@ injected:
     sha256: c5b8ecf451d99b9ec36789cc49909c7e9bfc246f12e1d7b97ba9a3d605d2609c
     whole: true
 filesRead:
-  - "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "src/squadron/providers/sdk/usage.py"
   - "src/squadron/pipeline/sdk_session.py"
   - "src/squadron/pipeline/sdk_turns.py"
-  - "src/squadron/providers/sdk/usage.py"
   - "src/squadron/pipeline/background_shell_guard.py"
-  - "src/squadron/pipeline/failure_kind.py"
   - "src/squadron/pipeline/implement_progress.py"
-  - "src/squadron/pipeline/actions/dispatch.py"
-  - ".venv/lib/python3.13/site-packages/claude_agent_sdk/client.py"
-  - "tests/pipeline/conftest.py"
-  - "tests/pipeline/test_sdk_session.py"
+  - "src/squadron/pipeline/failure_kind.py"
+  - "src/squadron/replay/outcome.py"
   - "src/squadron/config/keys.py"
-  - "src/squadron/data/compaction/minimal-sdk.yaml"
-  - "src/squadron/pipeline/compaction_templates.py"
-  - "src/squadron/pipeline/actions/compact.py"
-  - "tests/providers/test_effort_inventory.py"
-  - "src/squadron/pipeline/actions/dispatch_io.py"
-  - ".venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
-  - "src/squadron/benchmark/replay_outcome.py"
+  - "src/squadron/pipeline/actions/dispatch.py"
   - "src/squadron/config/manager.py"
-  - "tests/pipeline/actions/test_dispatch_session.py"
+  - "/Users/manta/.claude/projects/-Users-manta-source-repos-manta-squadron/1eb7bc14-dd24-4a79-b04c-3679142e78f1/tool-results/toolu_01VvJ3tPC2x3w9rjWSG1GMyF.txt"
+  - "src/squadron/pipeline/actions/compact.py"
+  - "scripts/probes/context_ceiling.py"
+  - "src/squadron/providers/errors.py"
+  - "src/squadron/pipeline/emit.py"
+  - "src/squadron/pipeline/actions/summary.py"
   - "src/squadron/pipeline/run_session.py"
+  - "src/squadron/pipeline/run_spend.py"
   - "src/squadron/pipeline/executor.py"
+  - "tests/pipeline/conftest.py"
+  - "tests/pipeline/test_background_shell_guard.py"
+  - "tests/pipeline/test_sdk_session.py"
+  - "src/squadron/pipeline/summary_context.py"
+  - "src/squadron/pipeline/actions/dispatch_io.py"
+  - "tests/replay/test_outcome.py"
+  - "tests/config/test_cli_config.py"
 searches:
-  - "list_files **/{sdk_session,sdk_turns,usage,background_shell_guard,implement_progress,failure_kind,outcome,keys,compaction_templates,dispatch}.py in ."
-  - "list_files **/tests/pipeline/{conftest,test_sdk_session,test_background_shell_guard,test_implement_progress}.py in ."
-  - "list_files project-documents/user/slices/*{158,932,175,950,951,44}*.md in ."
-  - "grep 951 in /Users/manta/source/repos/manta/squadron/project-documents"
-  - "grep claude-agent-sdk in /Users/manta/source/repos/manta/squadron/pyproject.toml"
-  - "grep (?i)(context.?ceiling|rotate the session|951) in /Users/manta/source/repos/manta/squadron/project-documents/user"
-  - "grep ^status:|^dateUpdated: in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/158-slice.sdk-session-management-and-compaction.md"
-  - "grep ^status:|^dateUpdated: in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/932-slice.pipeline-sdk-session-control-seeding-without-a-turn-dispatch-that-waits-for-background-work-and-explicit-prompt-and-settings.md"
-  - "grep def (get_positive_int_config|get_open_unit_interval_config|get_\\w+_config)\\b|^\\s*\\\"pipeline\\.|background_idle_timeout_s|context_ceiling|context_warn in /Users/manta/source/repos/manta/squadron/src/squadron/config"
-  - "grep background_idle_timeout_s in /Users/manta/source/repos/manta/squadron/src"
-  - "grep (?i)(ceiling|951|rotat) in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep ^#{1,3} |^\\| ?4[34] |^- ?4[34]\\b|^\\s*4[34][\\.\\)] in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep ^\\s*(async )?def |^class |except |seeded fresh|get_context_usage|pipeline_hooks|DispatchTurns\\(|_reconnect\\(|cost_meter in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/sdk_session.py"
-  - "grep pipeline_hooks\\(|DispatchTurns\\(|SDKExecutionSession\\(|continue_until_finished\\(|_finish_implementation\\(|_provider_failure\\(|capture_summary\\(|\\.compact\\(|open_pipeline_session\\(|cost_cap_stamp|read_result_usage\\( in /Users/manta/source/repos/manta/squadron"
-  - "grep FailureClass|_CLASS_OF_KIND|FailureKind|KeyError|\\[kind\\]|\\.get\\(kind|class_of|def \\w+ in /Users/manta/source/repos/manta/squadron/src/squadron/replay/outcome.py"
-  - "grep def _with_reply_contract|def _stamped|def _check_cli_error|def _dispatch\\b|def _dispatch_via|_dispatch_via_session\\(|return ActionResult\\(|return self\\._|return _stamped|return await self\\._with in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
-  - "list_files **/claude_agent_sdk/types.py in ."
-  - "grep FailureClass\\.|FailureKind\\.|class FailureClass in /Users/manta/source/repos/manta/squadron/src"
-  - "grep (?i)(^version|__version__\\s*=|def get_context_usage|continue_|message_id|parent_tool_use_id|agent_id|class AssistantMessage|class HookMatcher|class ProcessError|class ClaudeSDKError) in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk"
-  - "grep FailureKind|failure_kind|_KIND|FailureClass in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep class ContextUsageResponse|rawMaxTokens|isAutoCompactEnabled|maxTokens|class SDKControlGetContextUsageResponse in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk"
-  - "grep raise Exception|Control request timeout|timed out|async with asyncio.timeout|control_request.*timeout|_send_control_request in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk"
-  - "grep def _make_client|class ScriptedClient|def set_model|def interrupt|def stop_task|def query|def receive_response|def get_context_usage|def connect|def disconnect|_make_options|def _make in /Users/manta/source/repos/manta/squadron/tests/pipeline"
-  - "grep ContextUsageResponse\\b|rawMaxTokens|isAutoCompactEnabled|maxTokens in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk"
-  - "grep raise Exception\\(|Control request|timeout in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal"
-  - "grep minimal-sdk|def load_compaction_template|def render_instructions|suffix|instructions: in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep pipeline\\.max_cost_usd|\"pipeline\\.[a-z_]+\"|P456|\"P56\"|\"P6\"|\\bP6\\b in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def get_positive_int_config|def get_open_unit_interval_config|def get_typed_config|def set_config|def unset_config|def list_config|unset|\"list\" in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ^def |^    def |^class  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/compaction_templates.py"
-  - "grep autoCompact|autocompact|auto-compact|auto_compact|20261124|rawMaxTokens in /Users/manta/source/repos/manta/squadron/DEVLOG.md"
-  - "grep runs_dir|def runs_root|\\.config/squadron|completed_steps|action_results|\"--model\"|\"-v\"|slice_index|def run_command|def run\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep \\.metadata == \\{|metadata == \\{|assert_awaited_once_with\\(|assert_called_once_with\\(|\\\"background_shells_running\\\"|\\\"system_prompt_mode\\\"|\\\"project_rules\\\" in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def apply_reply_contract|metadata=|\\.metadata|dataclasses\\.replace|ActionResult\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep def runs_dir_under|return home|\\.config|squadron\" / \"runs\"|\"runs\" in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
-  - "grep def apply_reply_contract|telemetry: |class ProviderError|class BudgetExhaustedError|0\\.2\\.162|config_keys|len\\(CONFIG_KEYS|KEYS\\)\\s*== in /Users/manta/source/repos/manta/squadron"
-  - "list_files CHANGELOG*.md in ."
-  - "grep ca3ac353|497 requests|976,721|976721 in /Users/manta/source/repos/manta/squadron/project-documents"
-  - "grep spec=SDKExecutionSession|spec=sdk_session|spec_set=SDKExecutionSession|create_autospec\\(SDKExecutionSession in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def read_cost_cap|def remaining|max_budget|remaining_budget|def check_cost|cost_cap_remaining|def .*budget in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "list_files {uv.lock,poetry.lock,requirements*.txt} in ."
-  - "grep config_app\\.command\\(|@stats|stats_app|command\\(\\\"stats\\\"|name=\\\"stats\\\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep name = \"claude-agent-sdk\"|^version =  in /Users/manta/source/repos/manta/squadron/uv.lock"
-  - "grep claude-agent-sdk in /Users/manta/source/repos/manta/squadron/uv.lock"
+  - "grep read_result_usage|_usage_int|def read_ in /Users/manta/source/repos/manta/squadron"
+  - "list_files **/{sdk_session,sdk_turns,usage,background_shell_guard,implement_progress,failure_kind,outcome,keys,dispatch}.py in /Users/manta/source/repos/manta/squadron"
+  - "list_files project-documents/user/**/*plan*.md in /Users/manta/source/repos/manta/squadron"
+  - "list_files scripts/probes/*.py in /Users/manta/source/repos/manta/squadron"
+  - "grep continue_until_finished|_finish_implementation|_dispatch_via_session|_provider_failure|open_pipeline_session|SDKExecutionSession\\(|pipeline_hooks\\(|DispatchTurns\\(|SessionReply\\(|\\.compact\\(|capture_summary|seed_context\\(|_reconnect\\( in /Users/manta/source/repos/manta/squadron"
+  - "grep FailureClass|FailureKind\\b|CONFIG_KEYS|get_open_unit_interval_config|def get_positive_int_config|def get_typed_config in /Users/manta/source/repos/manta/squadron"
+  - "grep claude-agent-sdk|claude_agent_sdk in /Users/manta/source/repos/manta/squadron/pyproject.toml"
+  - "grep autoCompactEnabled|context ceiling|Context ceiling|context_ceiling in /Users/manta/source/repos/manta/squadron/DEVLOG.md"
+  - "list_files **/claude_agent_sdk/**/{client,types}.py in /Users/manta/source/repos/manta/squadron/.venv/lib"
+  - "grep name = \"claude-agent-sdk\"|version = \"0\\.2\\.\\d+\" in /Users/manta/source/repos/manta/squadron/uv.lock"
+  - "grep get_context_usage|message_id|continue_|agent_id|rawMaxTokens|class AssistantMessage|class HookMatcher|class PostToolUseHookInput in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk"
+  - "list_files *.dist-info in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages"
+  - "grep def interrupt|def set_model|def get_server_info|async def in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/client.py"
+  - "grep version in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/_version.py"
+  - "grep ContextUsageResponse|rawMaxTokens|message_id|parent_tool_use_id|continue_|agent_id|class AssistantMessage|class HookMatcher|usage: |max_budget_usd|class ClaudeAgentOptions in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "grep remaining_budget\\(|max_budget_usd|cost_cap_stamp|FAILURE_KIND_KEY\\] = FailureKind\\.COST_CAP|FailureKind\\.COST_CAP\\.value in /Users/manta/source/repos/manta/squadron/src"
+  - "grep blank|empty summary|summary=\"\"|summary=\" \"|\\.strip\\(\\) == \"\" in /Users/manta/source/repos/manta/squadron/tests/pipeline"
+  - "list_files project-documents/user/**/*maintenance-and-refactoring*.md in /Users/manta/source/repos/manta/squadron"
+  - "grep rotate the session|context ceiling|one dispatch in one SDK session|context_ceiling|#394|#399|#400 in /Users/manta/source/repos/manta/squadron/project-documents"
+  - "grep DispatchTurns\\(|ScriptedClient\\(|_make_client\\(|get_context_usage|rawMaxTokens in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep context|951|rotate|ceiling|^\\s*4[3-6][\\.\\)|]|44 in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "grep typed_config\\(|get_typed_config\"|get_positive_int_config\"|_MOD\\}\\.get_ in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep UNFINISHED_TASKS|unfinished_tasks|DispatchTurns\\( in /Users/manta/source/repos/manta/squadron"
+  - "grep FailureClass\\b|failure_class in /Users/manta/source/repos/manta/squadron"
+  - "grep def .*unset|\"unset\"|name = \"squadron|squadron-ai|^\\[project\\.scripts\\]|^sq ?= in /Users/manta/source/repos/manta/squadron"
+  - "grep runs\"|\"runs\"|completed_steps|action_results in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep DEVLOG|497|35\\.23|977|11 commits|eleven in /Users/manta/source/repos/manta/squadron/DEVLOG.md"
+  - "grep @app\\.command|def run\\(|typer\\.Argument|typer\\.Option\\(\\s*$|\"--model\"|\"--verbose\"|\"-v\"|\"--slice\"|\"--index\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep runs_dir|def default_runs_dir|\\.config.*squadron.*runs|\"runs\" in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
+  - "grep \\{slice\\} in /Users/manta/source/repos/manta/squadron/src/squadron/data/compaction"
+  - "grep compact\\.template|compact\\.instructions|minimal-sdk in /Users/manta/source/repos/manta/squadron/src"
+  - "grep (?i).{0,140}(ceiling|rotat|context usage|context size).{0,220} in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "grep def _with_reply_contract|def _check_cli_error|_reply_artifact|outputs\\[\\\"response\\\"\\]|\\\"response\\\"\\)|get\\(\\\"response\\\"|AGENT_TEXT_KEY|agent_question in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep def apply_reply_contract|def has_reply_contract in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep SDKExecutionSession\\(|spec=SDKExecutionSession|create_autospec\\(SDKExecutionSession|_finish_implementation\\(|_provider_failure\\( in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep SDKExecutionSession\\(|spec=SDKExecutionSession in /Users/manta/source/repos/manta/squadron/src"
+  - "grep get_positive_int_config in /Users/manta/source/repos/manta/squadron/tests/pipeline"
+  - "grep def sdk_text|def sdk_result|usage=|message_id|AssistantMessage\\( in /Users/manta/source/repos/manta/squadron/tests/pipeline/conftest.py"
+  - "grep FailureClass\\b|failure_class|UNFINISHED_TASKS|unfinished_tasks|COST_CAP|TOOL_ISOLATION in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/replay_models.py"
+  - "grep FailureClass\\b|failure_class|_CLASS|COST_CAP|TOOL_ISOLATION|cost_cap in /Users/manta/source/repos/manta/squadron/src/squadron/cli/replay_views.py"
+  - "grep FailureClass\\b|failure_class in /Users/manta/source/repos/manta/squadron/src/squadron/replay/runner.py"
+  - "grep PostToolUse|rawMaxTokens|1,000,000|1000000|stop_reason|get_context_usage|context_ceiling in /Users/manta/source/repos/manta/squadron/DEVLOG.md"
+  - "grep len\\(CONFIG_KEYS\\)|list\\(FailureKind\\)|list\\(FailureClass\\)|for .* in FailureKind\\b|for .* in FailureClass\\b|\\.hooks\\b|PreToolUse\"\\]|config list|\"pipeline\\.background_idle_timeout_s\",\\s*$ in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep FailureKind in /Users/manta/source/repos/manta/squadron/tests/benchmark/test_test_first.py"
 sectionsInDocument: 38
-sectionsCovered: 29
+sectionsCovered: 36
 sectionsNotCovered:
-  - "D1 \u2014 Automatic compaction is left as the operator set it"
-  - "D2 \u2014 The trigger is a token ceiling, not `**Commit**:` markers"
-  - "D3 \u2014 Context size comes from per-request usage; the window comes from the CLI"
-  - "D4 \u2014 The dispatch is stopped by a `PostToolUse` hook, not an interrupt"
-  - "D5 \u2014 The summary is captured on the step's own model"
-  - "D6 \u2014 The fresh session gets the step's prompt again, behind a rotation notice"
-  - "D7 \u2014 Uncommitted work stays in the tree"
-  - "D8 \u2014 Rotations per dispatch are bounded"
-  - "D9 \u2014 Configuration"
+  - "Implementation Details"
+  - "Risk Assessment"
 effort: xhigh
-turns: 75
-promptTokens: 4608736
-cachedTokens: 4367316
-cacheWriteTokens: 241358
-completionTokens: 155022
-durationSeconds: 800.4
-costUsd: 0.672356
+turns: 77
+promptTokens: 5254466
+cachedTokens: 5009088
+cacheWriteTokens: 245312
+completionTokens: 143503
+durationSeconds: 810.4
+costUsd: 0.735271
 costBasis: provider
 runId: run-20261124-p4-541eb8c1
 squadronVersion: 0.24.38
 findings:
   - id: F001
     severity: fail
-    category: cost-cap
-    summary: "Rotated sessions re-grant the run's cost cap"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:100-105"
+    category: correctness
+    summary: "Rotation loop nests the prior rotation prompt, growing it by a full step prompt per rotation"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:138"
   - id: F002
     severity: concern
-    category: correctness
-    summary: "Pre-check path double-counts requests in the context block"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:122-123"
+    category: error-handling
+    summary: "Summary-capture spend is dropped when `compact()` fails, and the blank-summary check's scope is unclear"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:107"
   - id: F003
     severity: concern
-    category: error-handling
-    summary: "Reconnect failure during rotation is not a provider failure"
-    location: "src/squadron/pipeline/sdk_session.py:655-662"
+    category: state
+    summary: "Budget decrement runs after the old client is disconnected, leaving the session in a broken state"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:244"
   - id: F004
     severity: concern
-    category: testing
-    summary: "Existing spec'd session doubles break when the gauge is read"
-    location: "tests/pipeline/actions/test_dispatch_session.py:28"
+    category: architecture
+    summary: "D10 mutates `base_options` in place and repeats an existing budget check"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:244"
   - id: F005
     severity: concern
-    category: scope
-    summary: "Scope dropped against the plan: one-shot SDK dispatch"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:56-57"
+    category: correctness
+    summary: "Required gauge field and `DispatchTurns` argument are placed in dataclasses whose fields all have defaults"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:103"
   - id: F006
     severity: concern
-    category: proportionality
-    summary: "Overweight for a maintenance slice; named cuts"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:78-111"
+    category: under-specification
+    summary: "`ContextGauge` does not hold the values its methods need"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:83-88"
   - id: F007
     severity: concern
-    category: duplication
-    summary: "Rotation re-implements `compact()` instead of extending it"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:182"
+    category: integration
+    summary: "The combined reply carries the rotation summary into step output and reply-contract consumers"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:142"
   - id: F008
     severity: concern
-    category: error-handling
-    summary: "Window read catches every `Exception` and continues"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:169"
+    category: scope
+    summary: "\"Every dispatch on the persistent session\" is not what the design delivers"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:51"
   - id: F009
     severity: concern
-    category: hidden-dependency
-    summary: "Gauge and signal defaults silently disconnect the ceiling"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:101-105"
+    category: error-handling
+    summary: "The summary capture is exempt from the stop and has no bound of its own"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:130"
   - id: F010
     severity: concern
-    category: under-specification
-    summary: "Token and window readers under-specified"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:166"
+    category: correctness
+    summary: "The mean-context measurement may mix subagent spend with main-agent requests"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:274"
   - id: F011
     severity: concern
-    category: under-specification
-    summary: "Threading of the step's report into `_provider_failure` is unspecified"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:108"
+    category: integration
+    summary: "Dependencies on other slices' code are missing from the design"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:287"
   - id: F012
     severity: concern
-    category: state
-    summary: "Failure-path and aggregation bookkeeping in the rotation loop"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:136-140"
+    category: scope
+    summary: "One-shot SDK dispatch is excluded, which narrows plan entry 44"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:57"
   - id: F013
     severity: concern
-    category: prompt-accuracy
-    summary: "Rotation notice asserts ownership of the working tree"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:190"
+    category: proportionality
+    summary: "Mechanism count is heavier than the plan's effort and the architecture's lighter-weight guideline"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:88-90"
   - id: F014
     severity: concern
-    category: prompt-accuracy
-    summary: "Unfilled `{slice}` placeholder reaches the summarizer"
-    location: "src/squadron/pipeline/compaction_templates.py:94-96"
+    category: architecture
+    summary: "The ceiling's `PostToolUse` matcher is registered in the issue #199 shell-guard module"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:109"
   - id: F015
-    severity: concern
-    category: dependencies
-    summary: "SDK floor change omits the lock and the existing-install upgrade"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:69"
+    severity: note
+    category: error-handling
+    summary: "Warning on each malformed usage field is not guarded"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:179"
   - id: F016
     severity: note
-    category: integration
-    summary: "Built-in template can be shadowed by a user file"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:76"
+    category: documentation
+    summary: "The rotation bound is titled \"per dispatch\" but counts per step"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:215"
   - id: F017
     severity: note
-    category: traceability
-    summary: "Decision probes are not kept in the repo"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:313"
+    category: testing
+    summary: "Test plan does not say how the hook-stop path gets exercised, and the shared patch helper reaches the new read"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:317"
   - id: F018
     severity: note
-    category: consistency
-    summary: "D1 conflicts with DEVLOG, and the plan's smaller-fix question is not assessed"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:155"
+    category: documentation
+    summary: "The probe is untracked but the design's walkthrough and D4 depend on it"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:333"
   - id: F019
     severity: note
-    category: measurement
-    summary: "Baseline counting method is not stated"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:292"
+    category: documentation
+    summary: "Baseline figures and the window value are not verifiable from the repo"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:309"
   - id: F020
-    severity: note
-    category: failure-modes
-    summary: "Hook failure behaviour is unspecified"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:87"
+    severity: pass
+    category: correctness
+    summary: "SDK surface and existing-code claims check out"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:73-75"
   - id: F021
     severity: pass
-    category: layering
-    summary: "Layering and dependency direction hold"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:82-111"
-  - id: F022
-    severity: pass
-    category: integration
-    summary: "SDK surface and existing-code claims verified"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:71-76"
-  - id: F023
-    severity: pass
-    category: integration
-    summary: "Walkthrough commands and paths exist"
-    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:332-347"
+    category: architecture
+    summary: "Architecture alignment: the SDK floor bump and config keys are in scope, and no NFR applies"
+    location: "project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:114"
 ---
 
 # Review: slice — slice 951
@@ -249,126 +236,360 @@ findings:
 
 ## Findings
 
-### [FAIL] Rotated sessions re-grant the run's cost cap
+### [FAIL] Rotation loop nests the prior rotation prompt, growing it by a full step prompt per rotation
 
-`open_pipeline_session` passes the run's remaining cap as `max_budget_usd` into `base_options` (`src/squadron/pipeline/sdk_session.py:706`). `_reconnect` builds every fresh client from `base_options` (`sdk_session.py:650`), so each rotation carries the same budget. The executor computes that remaining budget once, when the lazy session connects (`src/squadron/pipeline/executor.py:689-699`). The repo's own `SessionCostMeter` treats the CLI total as per connection, and `_reconnect` resets it (`src/squadron/providers/sdk/usage.py:62-69`, `sdk_session.py:651`). I could not confirm from the repo how the CLI accounts budget across a reconnect. If it restarts per connection, a long step can spend the cap once per session, and the 947 check runs after each dispatch (plan line 506), so overshoot goes uncaught. The design never mentions the budget. It must say how each rotated session's budget is set (for example, remaining cap minus spend so far, applied in `_reconnect`), or accept the overshoot explicitly.
+Step 8 sends `prompt` on each pass, and step 12 reassigns it: `prompt = rotation_prompt(step_prompt, interrupted=prompt)`. On the first rotation, `prompt` is the caller's prompt, so the notice carries it only if it differs from the step prompt (D6, line 208). On the second rotation, `prompt` is the first notice-plus-step-prompt, which differs from the step prompt, so the notice appends it again. Each rotation adds one more copy of the step prompt to the next fresh session's first request. After six rotations (the design's own estimate at the default ceiling), that request carries six copies. It can then exceed the ceiling, and the first-request bound at line 136 reports it as a `ContextCeilingError`. Fix: keep the caller's prompt in its own variable and pass that as `interrupted` on every rotation.
 
-### [CONCERN] Pre-check path double-counts requests in the context block
+### [CONCERN] Summary-capture spend is dropped when `compact()` fails, and the blank-summary check's scope is unclear
 
-Step 3 returns from the pre-check before step 4's `begin_dispatch`. Step 9 then absorbs the gauge in a `finally`, which re-adds the previous dispatch's `requests`. `requests` is additive in `absorb`. The gauge persists across steps, so the leak also reaches the next step's report. In a `continue_until_finished` loop, every pre-check hit overcounts. The mean context (recorded prompt tokens divided by `requests`, line 259) is then understated, which the measurement criterion depends on. Call `begin_dispatch` before the pre-check, or count only dispatches that actually began.
+Line 107 makes `compact()` raise on a blank captured summary before `_reconnect`. Line 143 re-raises a reconnect `ClaudeSDKError` as `ProviderError`. Neither says the capture's spend survives. `compact()` holds the capture's `SessionReply` in a local (`src/squadron/pipeline/sdk_session.py:608-614`), so a raise discards its telemetry. `dispatch` attaches telemetry only to errors raised inside `dispatch` (`sdk_session.py:284-287`). Line 307 requires the step's usage to include captures, and `RunSpend` tallies only what the step records (`src/squadron/pipeline/run_spend.py:117-141`), so the run's cap undercounts by the lost spend. Lines 144 and 146 also need the loop to read the capture's background counters right after `compact()` returns, before the next dispatch resets them. The design does not say so.
 
-### [CONCERN] Reconnect failure during rotation is not a provider failure
+Scope: line 107 says the check "holds for every caller of the rotate flow," but `src/squadron/pipeline/emit.py:155-159` calls `compact(summary=text)`, which captures nothing, so the check never runs there. A blank rotate emit still seeds an empty summary. The design should say which callers the check covers.
 
-The design says a failed reconnect "propagates as a provider failure for the step" (line 275). In the code, `_reconnect` re-raises the SDK's own error, which is not a `ProviderError`. `_dispatch_via_session` catches only `ProviderError` (`src/squadron/pipeline/actions/dispatch.py:726`). The error falls into `execute`'s catch-all (`dispatch.py:521-529`), which logs a traceback and returns a result with no metadata. That result has no `context` block, no `failure_kind`, and no spend, because `exc.telemetry` is never set. Wrap connect failures in `ProviderError` inside the rotation path, and carry the spend of the stopped dispatch and the capture.
+### [CONCERN] Budget decrement runs after the old client is disconnected, leaving the session in a broken state
 
-### [CONCERN] Existing spec'd session doubles break when the gauge is read
+Line 244 lowers the budget "before it builds the new client." In `_reconnect`, the old client is disconnected first (`src/squadron/pipeline/sdk_session.py:649`). A `BudgetExhaustedError` raised after that leaves `self.client` pointing at a disconnected client. The check also sits outside `_reconnect`'s own try (`sdk_session.py:655-662`), so nothing sets `unusable_reason`, and `_ensure_usable` does not replace the client.
 
-`_make_session` builds `AsyncMock(spec=SDKExecutionSession)`. `context_gauge` is a `default_factory` field, and dataclasses do not leave those as class attributes, so the name is not in `dir(SDKExecutionSession)`. The new `report.absorb(session.context_gauge)` (line 133) would raise `AttributeError` in every test that dispatches through this fixture. The same pattern appears in `tests/pipeline/actions/test_dispatch_usage.py:121`, `tests/pipeline/test_sdk_integration.py:43`, `tests/pipeline/test_sdk_budget.py:104,117,238`, `tests/pipeline/test_sdk_wiring.py:56,138,176` and `tests/pipeline/test_implement_progress.py:70,205`. The Technical Requirements (lines 296-304) name only some of these files. The fixtures must set the gauge, or `absorb` must tolerate its absence.
+The compact action catches the error as a plain failure and stamps no `failure_kind` (`src/squadron/pipeline/actions/compact.py:96-106`). `executor._crossed_cost_cap` (`src/squadron/pipeline/executor.py:2408-2413`) then does not end the run under the CONTINUE item policy, so the next item dispatches on the disconnected client. Line 306's success criterion (`FailureKind.COST_CAP`) is met only on the dispatch path. Fix: check the remainder before line 649, and stamp the compact action's failure with `cost_cap_stamp` (or state that it is classified otherwise).
 
-### [CONCERN] Scope dropped against the plan: one-shot SDK dispatch
+### [CONCERN] D10 mutates `base_options` in place and repeats an existing budget check
 
-Plan entry 44 (`project-documents/user/architecture/900-slices.maintenance-and-refactoring.md:516`) excludes "non-SDK dispatch paths" and usage limits. It does not exclude SDK dispatch in general. Its capabilities are stated for "a dispatch", and the failure it fixes is one long implement step. The design defers `providers/sdk/agent.py` to #400, which the plan does not authorize. Either keep it in scope, or get the plan changed before the design is approved.
+`base_options` is documented as the unseeded configuration every client is built from (`src/squadron/pipeline/sdk_session.py:173-175`). `_seeded_options` says `base` is never mutated and uses `dataclasses.replace` (`sdk_session.py:110-125`). Line 244 changes `base_options.max_budget_usd` in place, which breaks that invariant. Use `dataclasses.replace` and store the result, or keep the remaining budget in its own field.
 
-### [CONCERN] Overweight for a maintenance slice; named cuts
+The "remainder zero or less raises `BudgetExhaustedError`" check repeats `run_spend.remaining_budget` (`src/squadron/pipeline/run_spend.py:69-83`), which already does this with the cap and spend in the message. Reuse it, or factor out a shared helper.
 
-The design runs to about 370 lines with nine decisions, two new modules, four new classes and about a dozen changed signatures. The architecture doc asks for "lighter-weight" slice design on maintenance work (line 41). The slice's scope is an operational fix, so the boundary is correct; the weight is not. Cuts:
-- The "ceiling at or above the warn line" advisory (lines 222, 265). It has no consumer, and with the defaults it never fires.
-- `auto_compact_enabled` in the metadata (lines 155, 249). The cause is already in DEVLOG.
-- `ContextLimits` and `read_context_limits`. Two config reads inline in `dispatch` would do.
-- `CeilingSignal` as its own class. Only the gauge is replaced on reconnect, so the session object itself can hold the two flags and the hook can close over it. That removes the class and the invariant in the next-but-one finding.
-- The probe transcripts (lines 313-330). Commit the probe script (as `scripts/probes/background_shell.py` does) and reference it.
-- Patterns and Conventions (lines 225-228). It restates rules that already exist.
-- "Provides: `sq stats`" (line 271). Nothing in this slice reads the block.
+### [CONCERN] Required gauge field and `DispatchTurns` argument are placed in dataclasses whose fields all have defaults
 
-### [CONCERN] Rotation re-implements `compact()` instead of extending it
+Line 103 makes `context_gauge` a required field of `SDKExecutionSession`, and line 101 makes the gauge a constructor argument of `DispatchTurns`. In both classes every existing field has a default (`src/squadron/pipeline/sdk_session.py:178-197`; `src/squadron/pipeline/sdk_turns.py:170-191`). A field without a default after them raises `TypeError` at class definition. The design must say where the field goes (before the first defaulted field) or use `kw_only=True`. Line 101 says the gauge is passed "as it does cost_meter," but `cost_meter` has a default.
 
-Plan entry 44 says rotation uses "the existing rotate flow (`SDKExecutionSession.compact`)" (plan line 516). `compact()` already does capture, then `_reconnect(seed)`, then restore model (`src/squadron/pipeline/sdk_session.py:579-619`). Data-flow steps 12-13 copy that sequence with a blank check and a gauge absorb added. The design's reason for not calling `compact()` is valid: the check and the absorb need a seam between capture and reconnect. That seam belongs in `compact()`, as a callback or a split into capture and rotate. Otherwise there are three rotation flows: the design's, the compact action (`src/squadron/pipeline/actions/compact.py:73-106`) and `emit.py:155`.
+### [CONCERN] `ContextGauge` does not hold the values its methods need
 
-### [CONCERN] Window read catches every `Exception` and continues
+`begin_dispatch(ceiling, warn_share)` and `observe(tokens, message_id)` take the ceiling and warn threshold, but the listed state (lines 84-86) does not store them. `observe` therefore cannot decide the WARNING or the stop at line 125. Step 3 (line 124) reads the window but does not say it is stored on the gauge. Line 180 counts requests by distinct `message_id`, which needs a set of seen IDs for the dispatch, and that set is not in the listed state. The duplicate-message-ID test at line 313 cannot pass without it. The design should list every stored field and say which method sets it.
 
-The project's exception rule allows a broad catch only if it re-raises after an ERROR log, or handles a specific exception with a comment. This catch does neither: it logs a WARNING, records `null` and continues. It also catches `AttributeError` and `TypeError`. A fake without `get_context_usage` (`tests/pipeline/conftest.py:240-258`) therefore takes the null path silently, and so would a real regression in the window read. The design's comparison to `set_model` and `interrupt` is accurate about the SDK's bare `Exception`, but both of those precedents re-raise or log at ERROR. Narrow the catch to the SDK's control-request failure, or fail the dispatch explicitly, and keep the null path only for that case.
+### [CONCERN] The combined reply carries the rotation summary into step output and reply-contract consumers
 
-### [CONCERN] Gauge and signal defaults silently disconnect the ceiling
+Line 142 says replies are combined, "the summary's included." The combined text becomes `outputs["response"]` (`src/squadron/pipeline/actions/dispatch.py:745-776`). Two consumers the design does not mention read it:
+- `apply_reply_contract` writes the whole response to the step's `reply_file` and parses it as JSON when the step asks for JSON (`src/squadron/pipeline/actions/dispatch_io.py:260-289`).
+- `summary_context._extract_content` quotes a dispatch's response in the summary step's input (`src/squadron/pipeline/summary_context.py:83`).
 
-`ceiling_signal` defaults to a fresh `CeilingSignal`. A session built any way other than `open_pipeline_session` then has a signal that no installed hook reads, and the ceiling is silently off. Today `open_pipeline_session` is the only construction in `src/` (`sdk_session.py:710`), and the docstring says so. Nothing enforces it, so a future caller or a test would fail silently. Make `ceiling_signal` a required field and have tests pass one, or drop the separate signal (see the proportionality finding).
+The summary is an internal capture of agent state, not work product. The design should say whether it is part of the response or kept out (in metadata or a separate field).
 
-### [CONCERN] Token and window readers under-specified
+### [CONCERN] "Every dispatch on the persistent session" is not what the design delivers
 
-`read_context_tokens` returns `None` only when `usage` or `input_tokens` is missing (line 166). The design is silent when `cache_read_input_tokens` or `cache_creation_input_tokens` is missing. An implementer could treat them as zero, which undercounts and delays the ceiling. The existing `_usage_int` helper already returns `None` for missing keys and warns on malformed ones (`src/squadron/providers/sdk/usage.py:84-92`, with key constants at lines 21-23). Reuse it and say so. Line 98 says `read_context_window` returns "the window and `isAutoCompactEnabled`, or `None`". Give that return type explicitly, for example `tuple[int, bool] | None`.
+Line 51 says the ceiling "applies to every dispatch on the persistent session." Line 106 makes `capture_summary` call `dispatch(instructions, enforce_ceiling=False)`, and `capture_summary` is also the summary action's SDK path (`src/squadron/pipeline/actions/summary.py:334`). So a summary step runs on the persistent session with no pre-check, no stop, and no `context` block. Line 295 covers only `_dispatch_via_session` results, which the summary action does not produce. The design does not name this path or say it is excluded. Either exclude it in Scope and in the success criteria, or route it through the ceiling.
 
-### [CONCERN] Threading of the step's report into `_provider_failure` is unspecified
+### [CONCERN] The summary capture is exempt from the stop and has no bound of its own
 
-Line 108 says `_provider_failure` applies `context_ceiling_stamp`, and line 239 says provider failures are stamped with the `context` block. `_provider_failure` takes `(context, exc, usage, prompt)` (`src/squadron/pipeline/actions/dispatch.py:531-537`), and it has four call sites (lines 493, 720, 740, 1074). The report is a local of `_dispatch_via_session`, so the design must either add a report parameter or stamp at the call site (line 741, via `_stamped`). It must also say that the set_model failure (line 720) gets no block.
+Lines 130 and 300 exempt the capture from the hook stop, and nothing else bounds it. The capture runs on a connection already at the ceiling, with the session's tools (the tool set is fixed at connect, `src/squadron/pipeline/actions/dispatch.py:672-676`). `SUMMARY_INSTRUCTIONS` (line 197) says to output only the summary, not to avoid tool calls. A capture that calls tools grows the same over-ceiling context with no stop and can reach the window, which is the failure issue #394 describes. The design should bound the capture (a higher hook limit or a request cap), or say why tool calls in it are impossible.
 
-### [CONCERN] Failure-path and aggregation bookkeeping in the rotation loop
+### [CONCERN] The mean-context measurement may mix subagent spend with main-agent requests
 
-(a) Step 12 absorbs the summary capture's gauge after `capture_summary` returns, not in a `finally` as step 9 does. If the capture raises (a stall, a usage limit, the budget), its requests are missing from the `context` block, though line 140 says the spend rides the error.
+Line 274 defines mean context as the step's recorded prompt tokens divided by main-agent requests. The recorded usage is the sum of result-message usage (`src/squadron/providers/sdk/usage.py:27-59`). The design never says whether that sum includes subagent requests. Line 298 says subagent usage does not count toward the gauge. If the result total includes subagent requests, numerator and denominator cover different requests, and the mean is inflated for any step that uses subagents, including the amoeba run. The baseline at line 309 has no subagent requests, so the comparison would be unfair. The definition needs to be fixed before the measurement is taken.
 
-(b) `dispatch()` resets `background_tasks_stopped` and `background_shells_running` at its start (`sdk_session.py:280-281`), and sets `background_tasks_waited` in its `finally` (line 289). The summary capture is itself a dispatch. The success metadata reads those attributes (`dispatch.py:760-762`), so after a rotation it reports only the final dispatch's background work, and the stopped dispatch's counts are overwritten. Line 140 combines replies and telemetry but not these counters.
+### [CONCERN] Dependencies on other slices' code are missing from the design
 
-### [CONCERN] Rotation notice asserts ownership of the working tree
+Lines 287-289 say "158 and 932 as listed," and the frontmatter lists the same two (lines 6-8). The design changes or relies on code that other slices own:
+- `continue_until_finished` (issue #293, `src/squadron/pipeline/implement_progress.py:98`);
+- the background shell guard (issue #199, `src/squadron/pipeline/background_shell_guard.py`);
+- `read_result_usage` and `SessionCostMeter` (slice 175, `src/squadron/providers/sdk/usage.py`);
+- `remaining_budget` and the `COST_CAP` stamp (slices 424 and 947);
+- the session-state settle logic (slice 947 D12, `src/squadron/pipeline/sdk_turns.py:204-251`), which decides when a stopped dispatch has finished;
+- the idle timeouts (slice 174).
 
-The notice tells the fresh session that "uncommitted changes in the working tree are this step's own in-progress work". Nothing guarantees that. The tree can hold the user's edits, another step's output, or changes the pipeline did not make. The repo's git status at session start already shows two modified files that no step produced (DEVLOG.md and this slice doc). An agent told the changes are its own may finish, revert or commit them. Reword the notice so it says the tree may hold changes the agent did not make, and tells it to inspect `git status` and `git diff` before touching anything.
+Name each one in Consumes, and in the frontmatter if it is a slice dependency.
 
-### [CONCERN] Unfilled `{slice}` placeholder reaches the summarizer
+### [CONCERN] One-shot SDK dispatch is excluded, which narrows plan entry 44
 
-`render_instructions` leaves unknown placeholders as literal text. The `minimal-sdk` template contains "Current slice ({slice})" (`src/squadron/data/compaction/minimal-sdk.yaml:9`). Line 51 says rotation applies to every session dispatch, so a step without a `slice` param (any non-phase dispatch) sends the literal `{slice}` to the summarizer, which invites a plausible invented slice. This is the hallucination-trap shape. The design should name the params rotation requires, and fail or drop the line when a placeholder stays unfilled.
+Plan entry 44 (`project-documents/user/architecture/900-slices.maintenance-and-refactoring.md:516`) excludes "non-SDK dispatch paths, and usage limits (950)." It does not exclude the one-shot SDK dispatch (`src/squadron/providers/sdk/agent.py`). Line 57 defers that path to #400. The rotation argument holds, because a one-shot agent has no session to rotate. Record and warn do not need a session, though, and the plan's "Record" capability is stated for every dispatch. Either record and warn on the one-shot path in this slice, or record in the design that the plan's scope is narrowed, with the reason.
 
-### [CONCERN] SDK floor change omits the lock and the existing-install upgrade
+### [CONCERN] Mechanism count is heavier than the plan's effort and the architecture's lighter-weight guideline
 
-The floor is raised to 0.2.179 (line 69). `uv.lock` already resolves claude-agent-sdk 0.2.179 (`uv.lock:117-118`) but records the old specifier `>=0.2.162` (`uv.lock:1107`), so the pyproject change needs a lock regeneration the design does not mention. The walkthrough (lines 332-347) has no SDK upgrade step for an existing installation. An install on an SDK that predates `AssistantMessage.message_id` or `get_context_usage` would fail inside the first dispatch, not at install. Add the lock regeneration and an upgrade step to the walkthrough.
+Architecture 900 says maintenance slices are "lighter-weight" (line 41) and that feature areas belong to a feature initiative (line 33). Plan entry 44 is "Effort: 3/5." The bug fits the architecture's bug-fix scope, but this design has ten decisions, two new modules, changes to about a dozen existing modules, two config keys, a new failure kind and replay class, a new metadata block, a dependency floor bump, and a probe. Candidate cuts:
+- **`ContextReport` and the absorb-twice protocol** (lines 90, 134, 137). Carry the dispatch's `requests` and `peak_tokens` on `SessionReply` and on `exc.telemetry`, the way spend already travels (`sdk_session.py:284-290`). That removes a class, two `finally` absorbs, and the gauge-zeroing rule.
+- **`last_tokens` and `warn_tokens` in the metadata block** (lines 262-272). The measurement list (line 308) does not use them.
+- **D1's "is it the smaller change" discussion** (lines 161-168). DEVLOG line 19 already records the finding.
+- **The per-test enumeration** (lines 313, 322). The existing parametrized test `tests/replay/test_outcome.py:159-165` already covers every `FailureKind` member, so a separate replay test adds nothing once the mapping exists.
 
-### [NOTE] Built-in template can be shadowed by a user file
+Keep the first-request bound (line 220; walkthrough step 4 depends on it) and the warning (plan entry 44 asks for it).
 
-Line 76 says "the built-in `minimal-sdk` template", but `load_compaction_template` checks `~/.config/squadron/compaction/` before the built-in directory (`src/squadron/pipeline/compaction_templates.py:50-60`). A user copy named `minimal-sdk.yaml` would change rotation behaviour silently. Either load the built-in directly, or state that overrides apply.
+### [CONCERN] The ceiling's `PostToolUse` matcher is registered in the issue #199 shell-guard module
 
-### [NOTE] Decision probes are not kept in the repo
+Line 109 puts the ceiling matcher in `background_shell_guard.pipeline_hooks(gauge)`. That module is the issue #199 guard for background shells (`src/squadron/pipeline/background_shell_guard.py:1-10`), and `pipeline_hooks()` is the composition point `open_pipeline_session` calls (`src/squadron/pipeline/sdk_session.py:703`). Registering the context hook there makes a shell-guard module depend on `context_ceiling` and take on the ceiling's concern. Move the composition to `sdk_session` (or a neutral hooks module) and keep the guard exporting only its own matcher.
 
-D3, D4 and the SDK floor rest on probe results (lines 313-330) whose script is not in the repo. The precedent is `scripts/probes/background_shell.py`, referenced at `src/squadron/pipeline/sdk_turns.py:70`. Commit the probe so the decisions can be re-run when the SDK moves.
+### [NOTE] Warning on each malformed usage field is not guarded
 
-### [NOTE] D1 conflicts with DEVLOG, and the plan's smaller-fix question is not assessed
+`read_context_tokens` reads through `_usage_int`, which logs a warning on each malformed field (`src/squadron/providers/sdk/usage.py:84-92`). The reader runs on every main-agent message, so one malformed field can log hundreds of warnings in one dispatch. `DispatchTurns.fold_result` already guards its warning with `usage_warned` (`src/squadron/pipeline/sdk_turns.py:222-225`). Apply the same once-per-dispatch guard, or say the warning is intentionally per message.
 
-DEVLOG.md:20 says the shape uses `session.compact`, which D5 (line 182) drops. The two documents disagree. Plan entry 44 asks the design to decide first whether fixing automatic compaction is the smaller change (plan line 516). D1 rules it out in one sentence and does not assess the setting's effect on the 200k ceiling.
+### [NOTE] The rotation bound is titled "per dispatch" but counts per step
 
-### [NOTE] Baseline counting method is not stated
+The heading says "Rotations per dispatch are bounded," but the text (lines 218-221) and Data Flow step 10 (line 136) count per step, through the step-level `ContextReport`. Change the heading to "per step."
 
-The comparison uses 497 requests and a 976,721 peak for run-20261123-p6-ca3ac353. That run predates the `context` block, so its figures came from another count. The design does not say whether it counted raw assistant messages or distinct message ids, or whether summary captures were included. The comparison holds only if both counts are done the same way.
+### [NOTE] Test plan does not say how the hook-stop path gets exercised, and the shared patch helper reaches the new read
 
-### [NOTE] Hook failure behaviour is unspecified
+`ScriptedClient` never runs hooks (`tests/pipeline/conftest.py:240-272`), and `sdk_text` carries no usage or `message_id` (`tests/pipeline/conftest.py:138-144`). The hook-stop test at line 317 therefore has to call the hook by hand, which the design does not say. Separately, `_stall_patches` patches `sdk_session.get_positive_int_config` to 0.05 for every key (`tests/pipeline/test_sdk_session.py:1277-1283`). The new ceiling read uses the same name in the same module, so it gets 0.05 under that helper. No current test breaks, because the fakes carry no usage. A ceiling test cannot share that helper, though, and the design should say so.
 
-The `PostToolUse` hook is described as reading two fields and returning (line 372), but the design does not say what happens if it raises. The hook should be specified as non-raising, with `stopped` set only after it returns.
+### [NOTE] The probe is untracked but the design's walkthrough and D4 depend on it
 
-### [PASS] Layering and dependency direction hold
+`scripts/probes/context_ceiling.py` is untracked (`?? scripts/probes/context_ceiling.py` in the git status snapshot). Line 333 says the walkthrough can be re-run at any time, and D4 (line 187) cites it. Commit it with the slice's implementation.
 
-The new `pipeline/context_ceiling.py` imports `ProviderError` from `providers/errors.py`, which `sdk_session.py` already does. `providers/sdk/usage.py` gains readers that import nothing from pipeline. `DispatchTurns` (pipeline) takes the gauge from pipeline. `replay/outcome.py` already imports `failure_kind`. No provider-to-pipeline import is introduced.
+### [NOTE] Baseline figures and the window value are not verifiable from the repo
 
-### [PASS] SDK surface and existing-code claims verified
+The baseline (497 message IDs, peak 976,721, mean 541,092, $35.23, 170 items) and the claim that the probe saw 1,000,000 for both models (line 384) are not recorded in the repo. DEVLOG line 27 records only that the window is readable before any query. Treat these as unverified until the transcript and probe output are attached.
 
-`ContextUsageResponse` declares `rawMaxTokens` and `isAutoCompactEnabled` (`.venv/.../claude_agent_sdk/types.py:1035-1060`). `AssistantMessage` has `usage`, `message_id` and `parent_tool_use_id` (`types.py:1389-1397`). The hook output has `continue_` (`types.py:798`). Control-request timeouts raise a bare `Exception` (`_internal/query.py:780`). `_CLASS_OF_KIND[kind]` is a direct index (`src/squadron/replay/outcome.py:144`), so the KeyError claim holds. The set_model and interrupt catches carry the comments the design cites (`sdk_session.py:241-244`, `497-501`). Five result paths exist in `_dispatch_via_session` (`dispatch.py:720,741,751,754,779`). The reply-contract path keeps metadata (`src/squadron/pipeline/actions/dispatch_io.py:289`).
+### [PASS] SDK surface and existing-code claims check out
 
-### [PASS] Walkthrough commands and paths exist
+Verified against the installed SDK (0.2.179, `.venv/lib/python3.13/site-packages/claude_agent_sdk/`): `ClaudeSDKClient.get_context_usage()` (`client.py:504`), `ContextUsageResponse.rawMaxTokens` (`types.py:1035-1051`), `AssistantMessage.usage` and `message_id` (`types.py:1389-1397`), the hook output `continue_` (`types.py:782-800`), and `agent_id` present only inside a subagent (`types.py:323-344`). Verified in the repo: the `KeyError` gap in `_CLASS_OF_KIND` (`src/squadron/replay/outcome.py:53-64,135-146`), `cost_cap_stamp` (`failure_kind.py:62-66`), the two `_provider_failure` stamps (`actions/dispatch.py:550-551`), the `{slice}` placeholder in `minimal-sdk` (`src/squadron/data/compaction/minimal-sdk.yaml:9`), and the `pyproject.toml` floor (`pyproject.toml:29`). The test-file list covers every file that constructs or mocks `SDKExecutionSession`.
 
-`sq config set`, `unset` and `list` exist (`src/squadron/cli/commands/config.py:35,53,89`). `sq run` takes `--model`/`-m` and `-v` (`src/squadron/cli/commands/run.py:1184,1221`). Run state lives under `~/.config/squadron/runs` (`src/squadron/pipeline/state.py:349`). The `completed_steps` and `action_results` shape matches the jq path. The log text "seeded fresh session via system prompt (... source: compact)" is produced by `sdk_session.py:663-667`. `P6`, `P56` and `P456` exist under `src/squadron/data/pipelines/`.
+### [PASS] Architecture alignment: the SDK floor bump and config keys are in scope, and no NFR applies
+
+Architecture 900 lists dependency version bumps and operational configuration spanning subsystems as in scope (lines 26-29). The design's floor bump (line 69) and config keys (line 114) fit. The architecture states no NFRs (its scope and guidelines sections, lines 14-41), so the design owes no NFR restatement. A window that cannot be read fails explicitly (line 182), which matches the general rule against silent fallbacks.
 
 ### Run Digest
 
-- Response length: 28341 chars
+- Response length: 30496 chars
 - Response is newline-free: no
-- Tool calls made: 74
-- Tool calls failed: 1
+- Tool calls made: 76
+- Tool calls failed: 0
 - Stop reason: end_turn
 - Output budget: backend default
 - System prompt: preset+append
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 75
-- Tokens — prompt / cached / cache write / completion / reasoning: 4608736 / 4367316 / 241358 / 155022 / not computed
-- Duration: 800.4 s
-- Cost: $0.67 (provider)
+- Turns: 77
+- Tokens — prompt / cached / cache write / completion / reasoning: 5254466 / 5009088 / 245312 / 143503 / not computed
+- Duration: 810.4 s
+- Cost: $0.74 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 23
+- Finding-shaped matches — whole response: 21
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 23
-- Finding-shaped matches — surviving validation: 23
+- Finding-shaped matches — in findings section: 21
+- Finding-shaped matches — surviving validation: 21
+
+### Raw Response
+
+I'll start by locating the code the design names, then check each claim against it.
+Next I'll read the SDK usage module and the session code the design modifies.
+The session and usage code matches the design's references in most places, with some differences I'll track. Next I'll read the hook, progress loop, failure classification and config files.
+The hook, progress loop, failure-kind and replay classification files are read. Next I'll locate every caller and test the design says it changes, and check the SDK version it depends on.
+The DEVLOG claim on `autoCompactEnabled` is recorded. Next I'll read the dispatch action where the design adds its stamps and rotation callable.
+The dispatch path matches the design's description. I still need the full caller list, which was truncated, so I'll read the saved grep output and check the compact action.
+The compact action's failure path matters here: it catches `Exception`, stamps only `effort_sent`, and drops any capture spend. Next I'll check the SDK the design depends on: `get_context_usage`, `message_id`, the hook input's `agent_id`, and the installed version.
+The probe matches the design's description of it. Next I'll confirm the SDK API surface the design depends on in the installed package.
+The grep returned nothing, which is suspicious for a package that has `client.py`. I'll check the installed SDK directly.
+`get_context_usage` is present in 0.2.179. I'll check the types the design relies on, specifically `ContextUsageResponse`, `AssistantMessage` fields, and the hook output shape.
+The SDK surface checks out: `get_context_usage`, `usage`, `message_id`, `continue_`, `rawMaxTokens`, and `BudgetExhaustedError` as a `ProviderError`. Next I'll check the other `compact()` caller, the summary action's use of `capture_summary`, and how the run's cost cap reaches `open_pipeline_session`.
+`remaining_budget` in `run_spend.py` already implements the budget-exhausted check that D10 proposes to re-implement, and `RunSpend` tallies action usage for the run-level cap. Next I'll confirm how the executor passes the budget and reacts to `COST_CAP`, and whether any test pins blank-summary or hook-equality behavior.
+The executor computes the session's budget through `remaining_budget` at line 689. I'll read that block and the two places the executor handles `COST_CAP`, to see whether a run continues after a budget failure.
+The executor's `_crossed_cost_cap` ends a run only on a `COST_CAP`-stamped failure. That makes the compact action's unstamped budget failure matter. Next I'll find the slice plan the design cites, entry 44, and check whether it matches the design's stated scope.
+The test fakes use `AsyncMock` clients, so the `get_context_usage` addition the design requires is real work. Next I'll read the slice plan entry the design cites and the `ScriptedClient` fake.
+`ScriptedClient` has no `get_context_usage`, so every dispatch test on it fails until the fake is updated, as the design says. I also see a `typed_config` stub that raises on unlisted keys. I'll check where it's used, along with the test for the hook and the background-shell guard.
+The guard test's `hooks ==` assertion and the `pipeline_hooks()` call both break under the design, as it notes. Next I'll check whether other code enumerates failure kinds, since a new `FailureKind` value would need to be classified there too.
+The design's `interrupted=prompt` in the rotation loop looks like it reuses a reassigned variable, which I'll confirm against the design text next. First I'll verify the operator commands in the walkthrough and the replay consumers the design touches.
+`sq config unset` exists and the package name matches. Next I'll check the `sq run` argument shape the walkthrough uses (`P6 <slice-index>`, `--model`, `-v`) and the run-state path it reads with `jq`.
+The walkthrough's CLI shape checks out: `sq run` takes a pipeline and target, `--model`, and `-v`, and the run state lives under `~/.config/squadron/runs`. Next I'll verify the D5 claim about the `minimal-sdk` template and the plan entry the design cites.
+The plan entry is at line 516 of the slice plan, and it names three capabilities and "Effort: 3/5". The design also adds a one-shot exclusion the plan doesn't name. Next I'll check whether the combined reply, which the design says includes the rotation summary, feeds an artifact or a parser.
+`apply_reply_contract` parses the reply text, and `summary_context.py:83` reads `outputs["response"]`. Both would see the rotation summary if the design's "summary's included" holds. I'll confirm what the second consumer does with it.
+`summary_context._extract_content` takes the dispatch `response` verbatim, so the summary would flow into later summary inputs. I'll check whether `apply_reply_contract` writes the whole reply into an output file.
+Confirmed: `apply_reply_contract` writes the full response to `reply_file`, so a summary folded into the reply would land in that file. Next I'll make sure the test-file list in the design is complete, since the design enumerates the files it expects to change.
+The design's test list covers the files that construct sessions or mock them. Next I'll check one hidden coupling: a test patches `sdk_session.get_positive_int_config` to a fixed value, and the design's new ceiling read will call the same name.
+The stall-test helper patches `sdk_session.get_positive_int_config` to 0.05 for every key, and the design's ceiling read will use that same name. I'll check whether the fake assistant messages carry usage, which decides whether that patch actually changes behavior.
+The fake assistant messages carry no usage, so the 0.05 patch does not change existing stall tests today. Last, I'll check whether the replay reporting code keys on `FailureClass` members. A new member would need a mapping there too.
+The replay record stores `failure_class` as a plain string, so the new `FailureClass` member needs no further mapping. Last check: whether the DEVLOG records the probe results the design cites, so I can tell which claims rest on evidence.
+The DEVLOG records the probe results the design cites, and the window figure of 1,000,000 is not in it. Before writing up, I'll check the remaining pins the design's changes would move: exhaustive enum and config-key counts, hook-dict assertions, and snapshot tests of `sq config list`.
+Two pins may move: an exhaustive parametrize over the pipeline `FailureKind`, and a `config list` test. I'll read both and confirm which `FailureKind` the benchmark test imports.
+## Summary
+
+Verdict: **FAIL**. The rotation loop, as written, nests its prompt on every rotation, so the fix has to land before implementation. The rest is 13 CONCERN items on the design's gaps and its fit with the plan and architecture. The SDK surface and most code references check out against the repo.
+
+## Findings
+
+### [FAIL] Rotation loop nests the prior rotation prompt, growing it by a full step prompt per rotation
+category: correctness
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:138
+
+Step 8 sends `prompt` on each pass, and step 12 reassigns it: `prompt = rotation_prompt(step_prompt, interrupted=prompt)`. On the first rotation, `prompt` is the caller's prompt, so the notice carries it only if it differs from the step prompt (D6, line 208). On the second rotation, `prompt` is the first notice-plus-step-prompt, which differs from the step prompt, so the notice appends it again. Each rotation adds one more copy of the step prompt to the next fresh session's first request. After six rotations (the design's own estimate at the default ceiling), that request carries six copies. It can then exceed the ceiling, and the first-request bound at line 136 reports it as a `ContextCeilingError`. Fix: keep the caller's prompt in its own variable and pass that as `interrupted` on every rotation.
+
+### [CONCERN] Summary-capture spend is dropped when `compact()` fails, and the blank-summary check's scope is unclear
+category: error-handling
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:107
+
+Line 107 makes `compact()` raise on a blank captured summary before `_reconnect`. Line 143 re-raises a reconnect `ClaudeSDKError` as `ProviderError`. Neither says the capture's spend survives. `compact()` holds the capture's `SessionReply` in a local (`src/squadron/pipeline/sdk_session.py:608-614`), so a raise discards its telemetry. `dispatch` attaches telemetry only to errors raised inside `dispatch` (`sdk_session.py:284-287`). Line 307 requires the step's usage to include captures, and `RunSpend` tallies only what the step records (`src/squadron/pipeline/run_spend.py:117-141`), so the run's cap undercounts by the lost spend. Lines 144 and 146 also need the loop to read the capture's background counters right after `compact()` returns, before the next dispatch resets them. The design does not say so.
+
+Scope: line 107 says the check "holds for every caller of the rotate flow," but `src/squadron/pipeline/emit.py:155-159` calls `compact(summary=text)`, which captures nothing, so the check never runs there. A blank rotate emit still seeds an empty summary. The design should say which callers the check covers.
+
+### [CONCERN] Budget decrement runs after the old client is disconnected, leaving the session in a broken state
+category: state
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:244
+
+Line 244 lowers the budget "before it builds the new client." In `_reconnect`, the old client is disconnected first (`src/squadron/pipeline/sdk_session.py:649`). A `BudgetExhaustedError` raised after that leaves `self.client` pointing at a disconnected client. The check also sits outside `_reconnect`'s own try (`sdk_session.py:655-662`), so nothing sets `unusable_reason`, and `_ensure_usable` does not replace the client.
+
+The compact action catches the error as a plain failure and stamps no `failure_kind` (`src/squadron/pipeline/actions/compact.py:96-106`). `executor._crossed_cost_cap` (`src/squadron/pipeline/executor.py:2408-2413`) then does not end the run under the CONTINUE item policy, so the next item dispatches on the disconnected client. Line 306's success criterion (`FailureKind.COST_CAP`) is met only on the dispatch path. Fix: check the remainder before line 649, and stamp the compact action's failure with `cost_cap_stamp` (or state that it is classified otherwise).
+
+### [CONCERN] D10 mutates `base_options` in place and repeats an existing budget check
+category: architecture
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:244
+
+`base_options` is documented as the unseeded configuration every client is built from (`src/squadron/pipeline/sdk_session.py:173-175`). `_seeded_options` says `base` is never mutated and uses `dataclasses.replace` (`sdk_session.py:110-125`). Line 244 changes `base_options.max_budget_usd` in place, which breaks that invariant. Use `dataclasses.replace` and store the result, or keep the remaining budget in its own field.
+
+The "remainder zero or less raises `BudgetExhaustedError`" check repeats `run_spend.remaining_budget` (`src/squadron/pipeline/run_spend.py:69-83`), which already does this with the cap and spend in the message. Reuse it, or factor out a shared helper.
+
+### [CONCERN] Required gauge field and `DispatchTurns` argument are placed in dataclasses whose fields all have defaults
+category: correctness
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:103
+
+Line 103 makes `context_gauge` a required field of `SDKExecutionSession`, and line 101 makes the gauge a constructor argument of `DispatchTurns`. In both classes every existing field has a default (`src/squadron/pipeline/sdk_session.py:178-197`; `src/squadron/pipeline/sdk_turns.py:170-191`). A field without a default after them raises `TypeError` at class definition. The design must say where the field goes (before the first defaulted field) or use `kw_only=True`. Line 101 says the gauge is passed "as it does cost_meter," but `cost_meter` has a default.
+
+### [CONCERN] `ContextGauge` does not hold the values its methods need
+category: under-specification
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:83-88
+
+`begin_dispatch(ceiling, warn_share)` and `observe(tokens, message_id)` take the ceiling and warn threshold, but the listed state (lines 84-86) does not store them. `observe` therefore cannot decide the WARNING or the stop at line 125. Step 3 (line 124) reads the window but does not say it is stored on the gauge. Line 180 counts requests by distinct `message_id`, which needs a set of seen IDs for the dispatch, and that set is not in the listed state. The duplicate-message-ID test at line 313 cannot pass without it. The design should list every stored field and say which method sets it.
+
+### [CONCERN] The combined reply carries the rotation summary into step output and reply-contract consumers
+category: integration
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:142
+
+Line 142 says replies are combined, "the summary's included." The combined text becomes `outputs["response"]` (`src/squadron/pipeline/actions/dispatch.py:745-776`). Two consumers the design does not mention read it:
+- `apply_reply_contract` writes the whole response to the step's `reply_file` and parses it as JSON when the step asks for JSON (`src/squadron/pipeline/actions/dispatch_io.py:260-289`).
+- `summary_context._extract_content` quotes a dispatch's response in the summary step's input (`src/squadron/pipeline/summary_context.py:83`).
+
+The summary is an internal capture of agent state, not work product. The design should say whether it is part of the response or kept out (in metadata or a separate field).
+
+### [CONCERN] "Every dispatch on the persistent session" is not what the design delivers
+category: scope
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:51
+
+Line 51 says the ceiling "applies to every dispatch on the persistent session." Line 106 makes `capture_summary` call `dispatch(instructions, enforce_ceiling=False)`, and `capture_summary` is also the summary action's SDK path (`src/squadron/pipeline/actions/summary.py:334`). So a summary step runs on the persistent session with no pre-check, no stop, and no `context` block. Line 295 covers only `_dispatch_via_session` results, which the summary action does not produce. The design does not name this path or say it is excluded. Either exclude it in Scope and in the success criteria, or route it through the ceiling.
+
+### [CONCERN] The summary capture is exempt from the stop and has no bound of its own
+category: error-handling
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:130
+
+Lines 130 and 300 exempt the capture from the hook stop, and nothing else bounds it. The capture runs on a connection already at the ceiling, with the session's tools (the tool set is fixed at connect, `src/squadron/pipeline/actions/dispatch.py:672-676`). `SUMMARY_INSTRUCTIONS` (line 197) says to output only the summary, not to avoid tool calls. A capture that calls tools grows the same over-ceiling context with no stop and can reach the window, which is the failure issue #394 describes. The design should bound the capture (a higher hook limit or a request cap), or say why tool calls in it are impossible.
+
+### [CONCERN] The mean-context measurement may mix subagent spend with main-agent requests
+category: correctness
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:274
+
+Line 274 defines mean context as the step's recorded prompt tokens divided by main-agent requests. The recorded usage is the sum of result-message usage (`src/squadron/providers/sdk/usage.py:27-59`). The design never says whether that sum includes subagent requests. Line 298 says subagent usage does not count toward the gauge. If the result total includes subagent requests, numerator and denominator cover different requests, and the mean is inflated for any step that uses subagents, including the amoeba run. The baseline at line 309 has no subagent requests, so the comparison would be unfair. The definition needs to be fixed before the measurement is taken.
+
+### [CONCERN] Dependencies on other slices' code are missing from the design
+category: integration
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:287
+
+Lines 287-289 say "158 and 932 as listed," and the frontmatter lists the same two (lines 6-8). The design changes or relies on code that other slices own:
+- `continue_until_finished` (issue #293, `src/squadron/pipeline/implement_progress.py:98`);
+- the background shell guard (issue #199, `src/squadron/pipeline/background_shell_guard.py`);
+- `read_result_usage` and `SessionCostMeter` (slice 175, `src/squadron/providers/sdk/usage.py`);
+- `remaining_budget` and the `COST_CAP` stamp (slices 424 and 947);
+- the session-state settle logic (slice 947 D12, `src/squadron/pipeline/sdk_turns.py:204-251`), which decides when a stopped dispatch has finished;
+- the idle timeouts (slice 174).
+
+Name each one in Consumes, and in the frontmatter if it is a slice dependency.
+
+### [CONCERN] One-shot SDK dispatch is excluded, which narrows plan entry 44
+category: scope
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:57
+
+Plan entry 44 (`project-documents/user/architecture/900-slices.maintenance-and-refactoring.md:516`) excludes "non-SDK dispatch paths, and usage limits (950)." It does not exclude the one-shot SDK dispatch (`src/squadron/providers/sdk/agent.py`). Line 57 defers that path to #400. The rotation argument holds, because a one-shot agent has no session to rotate. Record and warn do not need a session, though, and the plan's "Record" capability is stated for every dispatch. Either record and warn on the one-shot path in this slice, or record in the design that the plan's scope is narrowed, with the reason.
+
+### [CONCERN] Mechanism count is heavier than the plan's effort and the architecture's lighter-weight guideline
+category: proportionality
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:88-90
+
+Architecture 900 says maintenance slices are "lighter-weight" (line 41) and that feature areas belong to a feature initiative (line 33). Plan entry 44 is "Effort: 3/5." The bug fits the architecture's bug-fix scope, but this design has ten decisions, two new modules, changes to about a dozen existing modules, two config keys, a new failure kind and replay class, a new metadata block, a dependency floor bump, and a probe. Candidate cuts:
+- **`ContextReport` and the absorb-twice protocol** (lines 90, 134, 137). Carry the dispatch's `requests` and `peak_tokens` on `SessionReply` and on `exc.telemetry`, the way spend already travels (`sdk_session.py:284-290`). That removes a class, two `finally` absorbs, and the gauge-zeroing rule.
+- **`last_tokens` and `warn_tokens` in the metadata block** (lines 262-272). The measurement list (line 308) does not use them.
+- **D1's "is it the smaller change" discussion** (lines 161-168). DEVLOG line 19 already records the finding.
+- **The per-test enumeration** (lines 313, 322). The existing parametrized test `tests/replay/test_outcome.py:159-165` already covers every `FailureKind` member, so a separate replay test adds nothing once the mapping exists.
+
+Keep the first-request bound (line 220; walkthrough step 4 depends on it) and the warning (plan entry 44 asks for it).
+
+### [CONCERN] The ceiling's `PostToolUse` matcher is registered in the issue #199 shell-guard module
+category: architecture
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:109
+
+Line 109 puts the ceiling matcher in `background_shell_guard.pipeline_hooks(gauge)`. That module is the issue #199 guard for background shells (`src/squadron/pipeline/background_shell_guard.py:1-10`), and `pipeline_hooks()` is the composition point `open_pipeline_session` calls (`src/squadron/pipeline/sdk_session.py:703`). Registering the context hook there makes a shell-guard module depend on `context_ceiling` and take on the ceiling's concern. Move the composition to `sdk_session` (or a neutral hooks module) and keep the guard exporting only its own matcher.
+
+### [NOTE] Warning on each malformed usage field is not guarded
+category: error-handling
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:179
+
+`read_context_tokens` reads through `_usage_int`, which logs a warning on each malformed field (`src/squadron/providers/sdk/usage.py:84-92`). The reader runs on every main-agent message, so one malformed field can log hundreds of warnings in one dispatch. `DispatchTurns.fold_result` already guards its warning with `usage_warned` (`src/squadron/pipeline/sdk_turns.py:222-225`). Apply the same once-per-dispatch guard, or say the warning is intentionally per message.
+
+### [NOTE] The rotation bound is titled "per dispatch" but counts per step
+category: documentation
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:215
+
+The heading says "Rotations per dispatch are bounded," but the text (lines 218-221) and Data Flow step 10 (line 136) count per step, through the step-level `ContextReport`. Change the heading to "per step."
+
+### [NOTE] Test plan does not say how the hook-stop path gets exercised, and the shared patch helper reaches the new read
+category: testing
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:317
+
+`ScriptedClient` never runs hooks (`tests/pipeline/conftest.py:240-272`), and `sdk_text` carries no usage or `message_id` (`tests/pipeline/conftest.py:138-144`). The hook-stop test at line 317 therefore has to call the hook by hand, which the design does not say. Separately, `_stall_patches` patches `sdk_session.get_positive_int_config` to 0.05 for every key (`tests/pipeline/test_sdk_session.py:1277-1283`). The new ceiling read uses the same name in the same module, so it gets 0.05 under that helper. No current test breaks, because the fakes carry no usage. A ceiling test cannot share that helper, though, and the design should say so.
+
+### [NOTE] The probe is untracked but the design's walkthrough and D4 depend on it
+category: documentation
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:333
+
+`scripts/probes/context_ceiling.py` is untracked (`?? scripts/probes/context_ceiling.py` in the git status snapshot). Line 333 says the walkthrough can be re-run at any time, and D4 (line 187) cites it. Commit it with the slice's implementation.
+
+### [NOTE] Baseline figures and the window value are not verifiable from the repo
+category: documentation
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:309
+
+The baseline (497 message IDs, peak 976,721, mean 541,092, $35.23, 170 items) and the claim that the probe saw 1,000,000 for both models (line 384) are not recorded in the repo. DEVLOG line 27 records only that the window is readable before any query. Treat these as unverified until the transcript and probe output are attached.
+
+### [PASS] SDK surface and existing-code claims check out
+category: correctness
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:73-75
+
+Verified against the installed SDK (0.2.179, `.venv/lib/python3.13/site-packages/claude_agent_sdk/`): `ClaudeSDKClient.get_context_usage()` (`client.py:504`), `ContextUsageResponse.rawMaxTokens` (`types.py:1035-1051`), `AssistantMessage.usage` and `message_id` (`types.py:1389-1397`), the hook output `continue_` (`types.py:782-800`), and `agent_id` present only inside a subagent (`types.py:323-344`). Verified in the repo: the `KeyError` gap in `_CLASS_OF_KIND` (`src/squadron/replay/outcome.py:53-64,135-146`), `cost_cap_stamp` (`failure_kind.py:62-66`), the two `_provider_failure` stamps (`actions/dispatch.py:550-551`), the `{slice}` placeholder in `minimal-sdk` (`src/squadron/data/compaction/minimal-sdk.yaml:9`), and the `pyproject.toml` floor (`pyproject.toml:29`). The test-file list covers every file that constructs or mocks `SDKExecutionSession`.
+
+### [PASS] Architecture alignment: the SDK floor bump and config keys are in scope, and no NFR applies
+category: architecture
+location: project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md:114
+
+Architecture 900 lists dependency version bumps and operational configuration spanning subsystems as in scope (lines 26-29). The design's floor bump (line 69) and config keys (line 114) fit. The architecture states no NFRs (its scope and guidelines sections, lines 14-41), so the design owes no NFR restatement. A window that cannot be read fails explicitly (line 182), which matches the general rule against silent fallbacks.
+
+## Coverage
+
+- Overview: checked the run figures against plan entry 44 (`900-slices...md:516`); the figures are not in the repo.
+- Value: checked the arithmetic (312 − 170 = 142) and the cost-per-token claims; not verifiable from the repo.
+- Technical Scope: compared included and excluded items with plan entry 44; found the one-shot exclusion and the "every dispatch" claim.
+- Dependencies: checked frontmatter and Dependencies against the code the design touches; found missing consumed slices.
+- Prerequisites: confirmed the seed-as-system-prompt behavior (`sdk_session.py:110-125`) and the `pyproject` floor (line 29).
+- Interfaces Required: confirmed all three SDK surfaces in the installed SDK.
+- Architecture: read the whole section; found the boundary issue with `pipeline_hooks`.
+- Component Structure: checked each new and changed module and name against the code; found the gauge-state gaps and the dataclass ordering issue.
+- Data Flow: walked steps 1-12 and the across-loop bullets; found the prompt-nesting defect, the reply composition issue, and the lost capture spend.
+- State Management: checked the gauge lifetime against `_reconnect`; no separate finding beyond the reconnect ordering.
+- Technical Decisions: read the section overall; findings are cited under the decisions they touch.
+- D1 — Automatic compaction is left as the operator set it: checked against DEVLOG line 19; a proportionality cut candidate.
+- D2 — The trigger is a token ceiling, not `**Commit**:` markers: reasoning only, no code claim.
+- D3 — Context size comes from per-request usage; the window comes from the CLI: checked `_usage_int` and `read_result_usage`; found the warning-per-message note and the window-storage gap.
+- D4 — The dispatch is stopped by a `PostToolUse` hook, not an interrupt: matched against DEVLOG line 27 and the probe script.
+- D5 — The summary is captured on the step's own model, from fixed instructions: verified the `minimal-sdk` `{slice}` placeholder and the config-level user override.
+- D6 — The fresh session gets the step's prompt again, behind a rotation notice: the nesting defect is here (line 208 of `rotation_prompt`'s rule).
+- D7 — Uncommitted work stays in the tree: reasoning only; consistent with the commit cadence in the rules.
+- D8 — Rotations per dispatch are bounded: checked the bounds' arithmetic; found the per-dispatch/per-step heading mismatch and the walkthrough dependence on the first-request bound.
+- D9 — Configuration: confirmed `get_positive_int_config` and `get_open_unit_interval_config` exist (`config/manager.py:162-172`) and that `CONFIG_KEYS` supplies defaults; no finding.
+- D10 — A fresh connection gets what is left of the run's budget: found the ordering, mutation, and duplication issues.
+- Step metadata: the `context` block: checked the stamp call sites in `_dispatch_via_session` (`actions/dispatch.py:720-779`); the five-result count matches.
+- Log lines: checked against the existing `_reconnect` info line (`sdk_session.py:663-667`); no finding.
+- Integration Points: checked the "provides nothing" claim; found the consumed-slice gap.
+- Provides to Other Slices: no other consumer of the `context` block in the repo.
+- Consumes from Other Slices: listed the missing contracts.
+- Success Criteria: checked each criterion's mechanism; found the lost-capture-spend, compact-action, and "every dispatch" gaps.
+- Functional Requirements: checked each item against its mechanism; the window-failure and budget items are covered only on the dispatch path.
+- Technical Requirements: checked against the existing test files; found the hook-test gap and the shared patch helper.
+- Integration Requirements: `sq config list` uses `CONFIG_KEYS` (`src/squadron/cli/commands/config.py:94-95`); no finding.
+- Verification Walkthrough: checked each command (`sq config set/unset`, `sq run` arguments, `--model`, `-v`, the run-state path under `~/.config/squadron/runs`); the probe's CLI matches.
+- Technical Risks: reasoning only; the summary-loss risk is acknowledged, and the one-shot and tool-call risks are not listed.
+- Mitigation Strategies: reasoning only; the low-ceiling run is a reasonable check, subject to the defects above.
+- Implementation Notes: checked the development approach against the file dependencies; no finding.
+- Development Approach: checked step order against the code dependencies; no finding.
+- Special Considerations: checked the claims about the `get_context_usage` control request and the window; the 1,000,000 value is unverified.

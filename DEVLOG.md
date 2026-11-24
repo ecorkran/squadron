@@ -19,13 +19,14 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 - **Why automatic compaction did not run (#394):** `autoCompactEnabled` is `false` in the operator's `~/.claude.json`, which the CLI reads whatever `setting_sources` says. A session built with the pipeline's options reports `isAutoCompactEnabled: False`. The transcript of the failed dispatch (`d5635c0c`, amoeba) has no compact boundary.
 - **Shape:** a `ContextGauge` fed by each main-agent `AssistantMessage.usage`; the window read from `get_context_usage()`; a `PostToolUse` hook that stops the loop at the next tool call once the ceiling is reached; `session.compact` on the step's own model; the step's prompt re-sent behind a rotation notice; a `context` block in dispatch metadata.
 - **Decided in the design:**
-  - Automatic compaction is left as the operator set it: it triggers near a 1M window, so the cost stays.
+  - Automatic compaction is left as the operator set it: it is the operator's own machine-wide setting, and it compacts in place without re-sending the step prompt.
   - The trigger is a token ceiling only, not `**Commit**:` markers.
   - Uncommitted work stays in the tree; nothing is committed or stashed at a rotation.
   - Keys: `pipeline.context_ceiling_tokens` (200000), `pipeline.context_warn_share` (0.8). Rotations per step are bounded by a constant (20). The ceiling default may change after the measurement run.
   - A fresh session already over the ceiling, or a step past the rotation bound, fails with `FailureKind.CONTEXT_CEILING`.
 - **Probed live (SDK 0.2.179):** the window is readable before any query; per-request usage is on the stream; a hook stop gives a non-error result with `stop_reason=tool_use` and leaves the session usable. With three parallel tool calls at the stop, all three ran and the result was the same.
 - **Revised after review (FAIL, 24 findings):** summary capture bypasses the ceiling pre-check and a blank summary fails the step; the context report is a step-local accumulator; `ContextCeilingError` and replay classification named; SDK floor raised to 0.2.179. Deferred: #399 (rerun notice about uncommitted work), #400 (one-shot SDK dispatch).
+- **Revised after a second review (FAIL, 15 findings):** a fresh connection gets what is left of the run's budget (every rotation re-granted the full cap); the gauge is one required object that also holds the stop flags; an unreadable window fails the dispatch; fixed summary instructions replace the `minimal-sdk` template; `compact()` refuses a blank summary. The probe is `scripts/probes/context_ceiling.py`.
 - **Next:** Phase 5 task breakdown.
 
 ## 20261123
