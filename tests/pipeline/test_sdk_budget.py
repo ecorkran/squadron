@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from itertools import count
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -17,7 +18,7 @@ from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind, pauses
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.run_spend import CostCap, remaining_budget
-from squadron.pipeline.sdk_session import SDK_BUDGET_SUBTYPE, SDKExecutionSession
+from squadron.pipeline.sdk_session import SDK_BUDGET_SUBTYPE, SDKExecutionSession, SeedSource
 from squadron.pipeline.steps import register_step_type
 from squadron.pipeline.usage_capture import UsageCapture
 from squadron.providers.base import USAGE_KEY
@@ -259,3 +260,73 @@ async def test_a_lazy_session_opens_with_the_remaining_cap(tmp_path: Path) -> No
 
     assert connect.await_args is not None
     assert connect.await_args.kwargs["max_budget_usd"] == pytest.approx(3.0)
+
+
+# ---------------------------------------------------------------------------
+# A rotated session gets only what is left of the run's budget (slice 951 D10)
+# ---------------------------------------------------------------------------
+
+
+def _budgeted_session(budget: float | None, spent: float) -> tuple[SDKExecutionSession, ScriptedClient]:
+    client = ScriptedClient()
+    session = scripted_session(client)
+    session.base_options = dataclasses.replace(session.base_options, max_budget_usd=budget)
+    session.cost_meter.last_total = spent
+    return session, client
+
+
+@pytest.mark.asyncio
+async def test_a_reconnect_grants_the_remainder_and_leaves_the_old_options_alone() -> None:
+    session, _ = _budgeted_session(5.0, spent=1.5)
+    old_options = session.base_options
+    gauge = session.context_gauge
+    gauge.first_tokens, gauge.requests = 100, 2
+    fresh = ScriptedClient()
+
+    with patch("squadron.pipeline.sdk_session.ClaudeSDKClient", return_value=fresh) as ctor:
+        await session.seed_context("summary", SeedSource.COMPACT)
+
+    assert ctor.call_args.kwargs["options"].max_budget_usd == pytest.approx(3.5)
+    assert session.base_options.max_budget_usd == pytest.approx(3.5)
+    assert old_options.max_budget_usd == 5.0
+    assert session.client is fresh
+    # The gauge's connection state is cleared; the step's counters are kept.
+    assert gauge.first_tokens is None
+    assert gauge.requests == 2
+
+
+@pytest.mark.asyncio
+async def test_an_exhausted_budget_refuses_the_rotation_and_keeps_the_client() -> None:
+    session, client = _budgeted_session(5.0, spent=5.0)
+
+    with pytest.raises(BudgetExhaustedError):
+        await session.seed_context("summary", SeedSource.COMPACT)
+
+    assert session.client is client
+    client.disconnect.assert_not_called()
+    assert session.unusable_reason is None
+    assert session.base_options.max_budget_usd == 5.0
+
+
+@pytest.mark.asyncio
+async def test_a_reconnect_with_no_budget_is_unchanged() -> None:
+    session, _ = _budgeted_session(None, spent=99.0)
+    fresh = ScriptedClient()
+
+    with patch("squadron.pipeline.sdk_session.ClaudeSDKClient", return_value=fresh) as ctor:
+        await session.seed_context("summary", SeedSource.COMPACT)
+
+    assert ctor.call_args.kwargs["options"].max_budget_usd is None
+    assert session.base_options.max_budget_usd is None
+
+
+@pytest.mark.asyncio
+async def test_an_unusable_session_with_an_exhausted_budget_stays_unusable() -> None:
+    session, client = _budgeted_session(2.0, spent=2.0)
+    session.unusable_reason = "interrupt stalled"
+
+    with pytest.raises(BudgetExhaustedError):
+        await session.dispatch("p")
+
+    assert session.unusable_reason == "interrupt stalled"
+    assert session.client is client

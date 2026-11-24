@@ -665,7 +665,13 @@ class SDKExecutionSession:
         else:
             reply = SessionReply(text=summary, telemetry=RunTelemetry())
 
-        await self._reconnect(reply.text, SeedSource.COMPACT)
+        try:
+            await self._reconnect(reply.text, SeedSource.COMPACT)
+        except ProviderError as exc:
+            # The capture already spent money; the caller records it with the failure (D10).
+            if exc.telemetry is None:
+                exc.telemetry = reply.telemetry
+            raise
 
         if restore_model is not None:
             await self.set_model(restore_model)
@@ -695,12 +701,44 @@ class SDKExecutionSession:
         _logger.warning(
             "SDK session unusable (%s); replacing it with a fresh session", self.unusable_reason
         )
+        previous_reason = self.unusable_reason
         self.unusable_reason = None
-        await self._reconnect(None, SeedSource.REPLACEMENT)
+        try:
+            await self._reconnect(None, SeedSource.REPLACEMENT)
+        except BudgetExhaustedError:
+            # Refused before anything was touched: the stalled client is still the one
+            # in place, so the session must not read as usable (slice 951 D10).
+            self.unusable_reason = previous_reason
+            raise
+
+    def _remaining_budget(self) -> float | None:
+        """The run budget less this connection's spend; ``None`` when no budget is set.
+
+        Raises ``BudgetExhaustedError`` when nothing is left, before the old client is
+        touched: the session keeps its working client and is not marked unusable.
+        """
+        budget = self.base_options.max_budget_usd
+        if budget is None:
+            return None
+        remainder = budget - self.cost_meter.last_total
+        if remainder <= 0:
+            raise BudgetExhaustedError(
+                f"run budget ${budget:.2f} is spent; the session cannot be rotated"
+            )
+        return remainder
 
     async def _reconnect(self, seed: str | None, source: SeedSource) -> None:
-        """Disconnect and connect a fresh client seeded via the system prompt."""
+        """Disconnect and connect a fresh client seeded via the system prompt.
+
+        A run budget is carried over as what is left of it (slice 951 D10): the CLI's
+        cost total is per connection, so a fresh client built from the unchanged options
+        would be granted the whole budget again.
+        """
+        remainder = self._remaining_budget()
         await self.disconnect()
+        if remainder is not None:
+            self.base_options = dataclasses.replace(self.base_options, max_budget_usd=remainder)
+        self.context_gauge.reset_connection()
         self.client = ClaudeSDKClient(options=_seeded_options(self.base_options, seed))
         self.cost_meter = SessionCostMeter()
         self.current_model = None

@@ -222,27 +222,27 @@ revision_number: 2
 **Commit**: `feat: stop a session dispatch at the context ceiling`
 
 ## Task 17: Reconnect resets the gauge and lowers the budget (D10) — Effort 2
-- [ ] `_reconnect` calls `gauge.reset_connection()`
-- [ ] When `base_options.max_budget_usd` is set, compute the remainder (`max_budget_usd - cost_meter.last_total`) before disconnecting
-  - [ ] Zero or less: raise `BudgetExhaustedError` before the old client is disconnected; the session keeps its client and is not marked unusable
-  - [ ] Otherwise disconnect, then `self.base_options = dataclasses.replace(self.base_options, max_budget_usd=remainder)`. Never mutate the options object.
-- [ ] `_ensure_usable` clears `unusable_reason` before `_reconnect`. When `_reconnect` raises `BudgetExhaustedError` there, restore the previous `unusable_reason` before re-raising, so a stalled client is not marked usable.
-- [ ] `compact()`: when `_reconnect` raises a `ProviderError` after a capture, attach the capture's telemetry to it (`exc.telemetry`, as `continue_until_finished` does)
-- [ ] `actions/compact.py`: a `BudgetExhaustedError` from `session.compact()` is stamped with `cost_cap_stamp`, and its telemetry is recorded with `stamp` in `failed_metadata`, so the capture's spend counts toward the run's cap
+- [x] `_reconnect` calls `gauge.reset_connection()`
+- [x] When `base_options.max_budget_usd` is set, compute the remainder (`max_budget_usd - cost_meter.last_total`) before disconnecting
+  - [x] Zero or less: raise `BudgetExhaustedError` before the old client is disconnected; the session keeps its client and is not marked unusable
+  - [x] Otherwise disconnect, then `self.base_options = dataclasses.replace(self.base_options, max_budget_usd=remainder)`. Never mutate the options object.
+- [x] `_ensure_usable` clears `unusable_reason` before `_reconnect`. When `_reconnect` raises `BudgetExhaustedError` there, restore the previous `unusable_reason` before re-raising, so a stalled client is not marked usable.
+- [x] `compact()`: when `_reconnect` raises a `ProviderError` after a capture, attach the capture's telemetry to it (`exc.telemetry`, as `continue_until_finished` does)
+- [x] `actions/compact.py`: a `BudgetExhaustedError` from `session.compact()` is stamped with `cost_cap_stamp`, and its telemetry is recorded with `stamp` in `failed_metadata`, so the capture's spend counts toward the run's cap
 
-- [ ] Success: pyright clean; the existing `tests/pipeline/test_sdk_budget.py` passes
+- [x] Success: pyright clean; the existing `tests/pipeline/test_sdk_budget.py` passes
 
 The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary.py`) also reach `_reconnect`. They log and fail the step but do not stamp `COST_CAP`; deferred to #401.
 
 ## Task 18: Tests for the reconnect budget — Effort 2
-- [ ] `tests/pipeline/test_sdk_budget.py`: after a reconnect the fresh client's `max_budget_usd` is the previous less the replaced connection's spend; the old options object is unchanged
-- [ ] Exhausted: raises `BudgetExhaustedError` and the session still holds its connected client
-- [ ] No budget set: reconnect unchanged
-- [ ] `reset_connection` was called (gauge `first_tokens` cleared, counters kept)
-- [ ] `_ensure_usable` on an unusable session with an exhausted budget raises and leaves `unusable_reason` set
-- [ ] Compact action: a `BudgetExhaustedError` after a capture yields `failure_kind: cost_cap` and its metadata records the capture's usage
-- [ ] `tests/load/test_sdk_budget_bound.py` passes unchanged
-- [ ] Success: tests pass
+- [x] `tests/pipeline/test_sdk_budget.py`: after a reconnect the fresh client's `max_budget_usd` is the previous less the replaced connection's spend; the old options object is unchanged
+- [x] Exhausted: raises `BudgetExhaustedError` and the session still holds its connected client
+- [x] No budget set: reconnect unchanged
+- [x] `reset_connection` was called (gauge `first_tokens` cleared, counters kept)
+- [x] `_ensure_usable` on an unusable session with an exhausted budget raises and leaves `unusable_reason` set
+- [x] Compact action: a `BudgetExhaustedError` after a capture yields `failure_kind: cost_cap` and its metadata records the capture's usage
+- [x] `tests/load/test_sdk_budget_bound.py` passes unchanged
+- [x] Success: tests pass
 
 **Commit**: `fix: grant a rotated session only the remaining run budget`
 

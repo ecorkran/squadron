@@ -20,8 +20,10 @@ from claude_agent_sdk import SystemMessage
 
 from squadron.models.aliases import model_effort
 from squadron.pipeline.actions import ActionType, register_action
+from squadron.pipeline.failure_kind import cost_cap_stamp
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.usage_capture import require_capture, stamp, stamp_effort_sent
+from squadron.providers.errors import BudgetExhaustedError
 
 if TYPE_CHECKING:
     from squadron.pipeline.sdk_session import SDKExecutionSession
@@ -97,6 +99,20 @@ class CompactAction:
             _logger.exception("CompactAction: sdk rotate failed in step %s", context.step_name)
             failed_metadata: dict[str, object] = {}
             stamp_effort_sent(failed_metadata, effort_sent)
+            # A rotation refused at the run's budget (slice 951 D10): the capture before it
+            # was real spend, so it is recorded and the run ends at the cap.
+            failed_metadata.update(cost_cap_stamp(exc))
+            if isinstance(exc, BudgetExhaustedError) and exc.telemetry is not None:
+                stamp(
+                    failed_metadata,
+                    capture.record_from_telemetry(
+                        None,
+                        exc.telemetry,
+                        started=started,
+                        model=summary_model,
+                        effort_sent=effort_sent,
+                    ),
+                )
             return ActionResult(
                 success=False,
                 action_type=self.action_type,
