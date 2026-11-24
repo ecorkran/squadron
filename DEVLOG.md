@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261123
+dateUpdated: 20261124
 ---
 
 # Development Log
@@ -10,6 +10,22 @@ dateUpdated: 20261123
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261124
+
+### Slice 951: Implement Dispatch Context Ceiling — Design Complete
+
+- **Document:** `project-documents/user/slices/951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills.md`; `cf validate design` passes. Not reviewed yet.
+- **Why automatic compaction did not run (#394):** `autoCompactEnabled` is `false` in the operator's `~/.claude.json`, which the CLI reads whatever `setting_sources` says. A session built with the pipeline's options reports `isAutoCompactEnabled: False`. The transcript of the failed dispatch (`d5635c0c`, amoeba) has no compact boundary.
+- **Shape:** a `ContextGauge` fed by each main-agent `AssistantMessage.usage`; the window read from `get_context_usage()`; a `PostToolUse` hook that stops the loop at the next tool call once the ceiling is reached; `session.compact` on the step's own model; the step's prompt re-sent behind a rotation notice; a `context` block in dispatch metadata.
+- **Decided in the design:**
+  - Automatic compaction is left as the operator set it: it triggers near a 1M window, so the cost stays.
+  - The trigger is a token ceiling only, not `**Commit**:` markers.
+  - Uncommitted work stays in the tree; nothing is committed or stashed at a rotation.
+  - Keys: `pipeline.context_ceiling_tokens` (200000), `pipeline.context_warn_share` (0.8), `pipeline.context_max_rotations` (20). The ceiling default may change after the measurement run.
+  - A fresh session already over the ceiling, or a step past the rotation bound, fails with `FailureKind.CONTEXT_CEILING`.
+- **Probed live (SDK 0.2.179):** the window is readable before any query; per-request usage is on the stream; a hook stop gives a non-error result with `stop_reason=tool_use` and leaves the session usable. Not probed: a parallel tool batch at the stop.
+- **Next:** Phase 5 task breakdown.
 
 ## 20261123
 
