@@ -1,9 +1,10 @@
-"""Reading usage, turns, and cost off a Claude SDK ``ResultMessage`` (slice 175 D1, D2).
+"""Reading usage, turns, and cost off Claude SDK messages (slice 175 D1, D2; slice 951 D3).
 
 The only code that knows the SDK's usage key names. The ``usage`` dict is passed through
 from the CLI untyped, so every value is read defensively: a malformed one becomes ``None``
-with a WARNING and its siblings are kept. Per-message usage and ``model_usage`` are never
-read (D2): only the result's top-level ``usage`` is authoritative.
+with a WARNING and its siblings are kept. Spend is read from the ``ResultMessage``'s
+top-level ``usage`` alone (D2), and ``model_usage`` is never read. Per-message usage is
+read for context size only (slice 951 D3 supersedes slice 175 D2 for that purpose).
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from claude_agent_sdk import ResultMessage
+from claude_agent_sdk import AssistantMessage, ResultMessage
 
 from squadron.core.usage import TokenUsage, add_optional
 from squadron.logging import get_logger
@@ -22,6 +23,7 @@ _INPUT = "input_tokens"
 _CACHE_READ = "cache_read_input_tokens"
 _CACHE_WRITE = "cache_creation_input_tokens"
 _OUTPUT = "output_tokens"
+_WINDOW = "rawMaxTokens"  # key in the get_context_usage() response
 
 
 def read_result_usage(msg: ResultMessage) -> tuple[TokenUsage | None, int | None, float | None]:
@@ -47,16 +49,52 @@ def read_result_usage(msg: ResultMessage) -> tuple[TokenUsage | None, int | None
     uncached = _usage_int(usage, _INPUT)
     cached = _usage_int(usage, _CACHE_READ)
     cache_write = _usage_int(usage, _CACHE_WRITE)
-    prompt = None
-    if uncached is not None:
-        prompt = add_optional(add_optional(uncached, cached), cache_write)
     tokens = TokenUsage(
-        prompt=prompt,
+        prompt=_prompt_total(uncached, cached, cache_write),
         cached=cached,
         cache_write=cache_write,
         completion=_usage_int(usage, _OUTPUT),
     )
     return tokens, turns, cost
+
+
+def read_context_tokens(msg: AssistantMessage) -> tuple[int | None, bool]:
+    """Return ``(tokens, malformed)``: the context one request sent, from its message usage.
+
+    Same sum as the result's ``prompt`` (``input_tokens`` plus both cache classes), read
+    with ``_strict_int`` and no logging: the caller logs ``malformed`` once per dispatch.
+    ``tokens`` is ``None`` when the usage is missing or ``input_tokens`` is not an int. A
+    malformed cache field adds nothing and sets ``malformed``.
+    """
+    usage: dict[str, Any] | None = msg.usage
+    if usage is None:
+        return None, False
+    malformed = False
+    counts: list[int | None] = []
+    for key in (_INPUT, _CACHE_READ, _CACHE_WRITE):
+        if key not in usage:
+            counts.append(None)
+            continue
+        count = _strict_int(usage[key])
+        malformed = malformed or count is None
+        counts.append(count)
+    uncached, cached, cache_write = counts
+    return _prompt_total(uncached, cached, cache_write), malformed
+
+
+def read_context_window(response: dict[str, Any]) -> int | None:
+    """The model's window from a ``get_context_usage()`` response: ``rawMaxTokens`` or ``None``."""
+    window = _strict_int(response.get(_WINDOW))
+    if window is None or window <= 0:
+        return None
+    return window
+
+
+def _prompt_total(uncached: int | None, cached: int | None, cache_write: int | None) -> int | None:
+    """Every input token: uncached plus both cache classes; ``None`` without ``uncached``."""
+    if uncached is None:
+        return None
+    return add_optional(add_optional(uncached, cached), cache_write)
 
 
 @dataclass

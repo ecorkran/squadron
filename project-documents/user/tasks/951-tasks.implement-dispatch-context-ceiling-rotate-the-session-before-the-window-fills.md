@@ -55,19 +55,19 @@ revision_number: 2
 **Commit**: `chore: raise claude-agent-sdk floor to 0.2.179 and add context ceiling probe`
 
 ## Task 2: Context readers in `providers/sdk/usage.py` (D3) — Effort 2
-- [ ] Add `read_context_tokens(msg: AssistantMessage) -> tuple[int | None, bool]`, returning `(tokens, malformed)`
-  - [ ] Tokens: `input_tokens` plus both cache fields, using the module's existing key constants. Same sum `read_result_usage` computes for `prompt`. Do not duplicate it: extract the sum of three already-read optional counts (`None` without input) into one helper both call. `read_result_usage` keeps reading with `_usage_int`; `read_context_tokens` reads with `_strict_int` and logs nothing.
-  - [ ] Tokens are `None` when `msg.usage` is missing or has no int `input_tokens`. A present `input_tokens` that is not an int also sets `malformed`, so the caller's once-per-dispatch log covers a dispatch whose messages are all being skipped.
-  - [ ] A missing cache key adds nothing. A present but malformed field adds nothing and sets `malformed`. The caller logs it once per dispatch (Task 13), not once per message.
-- [ ] Add `read_context_window(response) -> int | None`: `rawMaxTokens` when it is a positive int, else `None`
-- [ ] Update the module docstring: per-message usage is now read for context size only, and spend is still read from `ResultMessage` alone (D3 supersedes slice 175 D2 for context size only)
-- [ ] Success: `usage.py` is still the only module that names SDK usage keys (`grep` the new code for the key strings outside it)
+- [x] Add `read_context_tokens(msg: AssistantMessage) -> tuple[int | None, bool]`, returning `(tokens, malformed)`
+  - [x] Tokens: `input_tokens` plus both cache fields, using the module's existing key constants. Same sum `read_result_usage` computes for `prompt`. Do not duplicate it: extract the sum of three already-read optional counts (`None` without input) into one helper both call. `read_result_usage` keeps reading with `_usage_int`; `read_context_tokens` reads with `_strict_int` and logs nothing.
+  - [x] Tokens are `None` when `msg.usage` is missing or has no int `input_tokens`. A present `input_tokens` that is not an int also sets `malformed`, so the caller's once-per-dispatch log covers a dispatch whose messages are all being skipped.
+  - [x] A missing cache key adds nothing. A present but malformed field adds nothing and sets `malformed`. The caller logs it once per dispatch (Task 13), not once per message.
+- [x] Add `read_context_window(response) -> int | None`: `rawMaxTokens` when it is a positive int, else `None`
+- [x] Update the module docstring: per-message usage is now read for context size only, and spend is still read from `ResultMessage` alone (D3 supersedes slice 175 D2 for context size only)
+- [x] Success: `usage.py` is still the only module that names SDK usage keys (`grep` the new code for the key strings outside it)
 
 ## Task 3: Tests for the context readers — Effort 1
-- [ ] `read_context_tokens`: all three fields; no cache keys; no `usage`; no `input_tokens`; a present non-int `input_tokens` returns `(None, True)`; a malformed cache value adds nothing, returns `malformed=True` and logs nothing
-- [ ] `read_result_usage` tests still pass after the shared-helper extraction
-- [ ] `read_context_window`: positive int; zero; negative; missing key; non-int
-- [ ] Success: tests pass
+- [x] `read_context_tokens`: all three fields; no cache keys; no `usage`; no `input_tokens`; a present non-int `input_tokens` returns `(None, True)`; a malformed cache value adds nothing, returns `malformed=True` and logs nothing
+- [x] `read_result_usage` tests still pass after the shared-helper extraction
+- [x] `read_context_window`: positive int; zero; negative; missing key; non-int
+- [x] Success: tests pass
 
 **Commit**: `feat: read per-request context size and the model window from the SDK`
 
