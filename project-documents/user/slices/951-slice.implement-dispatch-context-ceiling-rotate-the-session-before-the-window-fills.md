@@ -3,11 +3,27 @@ docType: slice-design
 slice: implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills
 project: squadron
 parent: project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
-dependencies: [158, 932]
+dependencies:
+- 158
+- 932
 interfaces: []
 dateCreated: 20261124
 dateUpdated: 20261124
 status: not_started
+turns: 42
+promptTokens: 3032150
+cachedTokens: 2893957
+cacheWriteTokens: 138129
+completionTokens: 36508
+durationSeconds: 402.6
+costUsd: 4.250045
+usageRounds: 1
+pricedRounds: 1
+usageByModel:
+  claude-fable-5-2:
+    rounds: 1
+    costUsd: 4.250045400000001
+    completionTokens: 36508
 ---
 
 # Slice Design: implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills
