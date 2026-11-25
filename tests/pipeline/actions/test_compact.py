@@ -420,3 +420,23 @@ async def test_a_rotation_refused_at_the_budget_fails_as_cost_cap_and_records_th
     assert result.metadata[FAILURE_KIND_KEY] == FailureKind.COST_CAP.value
     assert USAGE_KEY in result.metadata  # the capture's spend counts toward the run's cap
     assert session.client is client  # the refused rotation left the working client in place
+
+
+@pytest.mark.asyncio
+async def test_a_failed_rotation_that_carries_spend_records_it(action: CompactAction) -> None:
+    """Any failure after the capture, not only the budget one: the capture was paid for."""
+    from squadron.core.usage import RunTelemetry, TokenUsage
+    from squadron.providers.base import USAGE_KEY
+    from squadron.providers.errors import ProviderError
+
+    failure = ProviderError("could not switch to model sonnet-id")
+    failure.telemetry = RunTelemetry(turns=1, usage=TokenUsage(prompt=10, completion=2), cost_usd=0.4)
+    session = MagicMock()
+    session.current_model = None
+    session.effort = None
+    session.compact = AsyncMock(side_effect=failure)
+
+    result = await action.execute(_make_context(sdk_session=session))
+
+    assert result.success is False
+    assert USAGE_KEY in result.metadata

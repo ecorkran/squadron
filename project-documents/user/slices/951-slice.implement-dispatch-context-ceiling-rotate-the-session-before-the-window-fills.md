@@ -96,7 +96,7 @@ New module `pipeline/context_ceiling.py` (no client):
 
   `begin_dispatch(limits, head)` stores the limits and the sha, and zeroes the counters, the id set and the flags. `observe(tokens, message_id)` takes one main-agent request and sets `rotate_wanted` or `stop_requested`. `reset_connection()` clears the session state when the connection is replaced.
 - `rotation_hook(gauge, cwd)`: builds the `PostToolUse` hook (D4).
-- `ContextReport`: the step's accumulator. `absorb(gauge)` takes the gauge's `requests`, `peak_tokens` and `tokens_sum` and zeroes them on the gauge, so absorbing twice adds nothing. `rotations` and `ceiling_rotations` are counted by the rotation loop. It also totals the session's background counters over every call of the step. `to_dict()` gives the metadata block.
+- `ContextReport`: the step's accumulator. `absorb(gauge)` takes the gauge's `requests`, `peak_tokens` and `tokens_sum` and zeroes them on the gauge, so absorbing twice adds nothing. `rotations` and `ceiling_rotations` are counted by the rotation loop. It also totals the session's background counters over every call of the step. `to_dict()` gives the metadata block. It lives in its own module, `pipeline/context_report.py`, with `stamp_context` (moved there after the code review, for file size).
 - `MAX_ROTATIONS = 20` (D8). `ContextCeilingError(ProviderError)` lives in `providers/errors.py` beside `BudgetExhaustedError`, so `failure_kind.py` does not depend on this module.
 
 New module `pipeline/context_rotation.py`:
@@ -193,7 +193,7 @@ The rotate line is not applied at the start of a dispatch. An agent that ended i
 Status: decided
 
 - This supersedes slice 175 D2 for context size only. 175 D2 says only `ResultMessage` is read and per-message usage is never read, because summing it double-counted spend. A `ResultMessage` arrives when the loop ends, which is too late to stop it. Spend is still read from `ResultMessage` alone.
-- `read_context_tokens` is the sum `read_result_usage` already computes for `prompt` (175 D1), read with `_strict_int` and the existing key constants: `input_tokens` plus both cache fields. The tokens are `None` when `usage` or `input_tokens` is missing, and the gauge skips the message. A missing cache key adds nothing. A malformed value adds nothing and is returned as `malformed`; `DispatchTurns` logs one WARNING per dispatch for it, since the reader runs on every message. Only main-agent messages (`parent_tool_use_id is None`) are read.
+- `read_context_tokens` is the sum `read_result_usage` already computes for `prompt` (175 D1), read with `_strict_int` and the existing key constants: `input_tokens` plus both cache fields. The tokens are `None` when `usage` or `input_tokens` is missing, and the gauge skips the message; `DispatchTurns` logs one WARNING per dispatch for that, because the rotate line and the ceiling see only what the reader reads. A missing cache key adds nothing. A malformed value adds nothing and is returned as `malformed`; `DispatchTurns` logs one WARNING per dispatch for it, since the reader runs on every message. Only main-agent messages (`parent_tool_use_id is None`) are read. The CLI's API-error reply (`error` set) is not read: it is not a request, and its usage is all zeros. The measurement run counted one as a request, which set `last_tokens` to 0.
 - One request arrives as several assistant messages with the same `message_id` and the same usage. Requests are counted by distinct `message_id`. A message with no `message_id` counts as its own request.
 - Window: `read_context_window(await client.get_context_usage())` returns `rawMaxTokens` when it is a positive integer, else `None`. It is read once per dispatch before the query. There is no table of windows in squadron and no default.
 - A window that cannot be read fails the dispatch. If the call raises, the session logs it with `logger.exception` and raises `ProviderError`; a `None` from the reader raises `ProviderError` too. The catch is `except Exception` because the SDK raises a bare `Exception` for a failed or timed-out control request. The wait is bounded by the SDK's own 60-second control-request limit.
@@ -212,7 +212,7 @@ Probed with `scripts/probes/context_ceiling.py`: a `PostToolUse` hook returning 
 5. Otherwise returns `{}`.
 
 - HEAD is read after every main-thread Bash call, not only past the rotate line, so the sha held when the line is crossed is current and a commit made by the very next call is seen. That is one `git rev-parse` per Bash call.
-- `read_head` returns `None` when git cannot say (not a repository, no commits). A `None` is never a move. The first one on a session logs one WARNING: the rotate line is inactive and the ceiling still applies.
+- `read_head` returns `None` when git cannot say (not a repository, no commits). A `None` is never a move. The first one on a session logs one WARNING: the rotate line is skipped until HEAD can be read again, and the ceiling still applies.
 - The hook reads its input with `.get` and raises nothing.
 - `client.interrupt()` was rejected: it can land in the middle of a Bash command (a commit, a test run) and its result is an error result.
 - Squadron identifies a stop by `gauge.stopped`, never by `stop_reason`.
@@ -293,7 +293,7 @@ Status: decided
 - A remainder of zero or less raises `BudgetExhaustedError` before the old client is disconnected. The session keeps its working client and is not marked unusable.
 - Otherwise the old client is disconnected and `base_options` is replaced with `dataclasses.replace(self.base_options, max_budget_usd=remainder)`. The options object is never mutated, as `_seeded_options` already promises.
 
-This applies to every rotation, the `compact` action's included. The `compact` action stamps a `BudgetExhaustedError` with `cost_cap_stamp`, so the executor ends the run on it as it does for a dispatch.
+This applies to every rotation, the `compact` action's included. The `compact` action stamps a `BudgetExhaustedError` with `cost_cap_stamp`, so the executor ends the run on it as it does for a dispatch. Any provider error that leaves `compact()` after the capture, a failed model restore included, carries the capture's spend, and the `compact` action records it.
 
 ## Implementation Details
 
@@ -335,7 +335,8 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 - WARNING, once per connection: `dispatch: context {n} tokens is past {share} of the {window}-token window`. A step that rotates can log it once in each connection.
 - INFO, per rotation at a commit: `dispatch: context {n} tokens is past the rotate line ({rotate}) and a commit landed; rotating the session (rotation {k})`.
 - WARNING, per rotation at the ceiling: `dispatch: context {n} tokens reached the ceiling ({ceiling}) with no commit since the rotate line; rotating the session (rotation {k})`.
-- WARNING, once per session: HEAD cannot be read in `{cwd}`; the rotate line is inactive.
+- WARNING, once per session: HEAD cannot be read in `{cwd}`; the rotate line is skipped until it can be read again.
+- WARNING, once per dispatch: an SDK message has no readable input token count; the context ceiling cannot see this request.
 
 ## Integration Points
 
@@ -378,16 +379,16 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
     | | Slice 263, with the ceiling | Slice 261, baseline |
     |---|---|---|
     | Outcome | all 207 items checked | failed at 170 of 312 items |
-    | Requests | 579 | 497 |
+    | Requests | 578 | 497 |
     | Peak context per request | 354,232 | 976,721 |
-    | Mean context per request | 171,111 | 541,092 |
+    | Mean context per request | 171,407 | 541,092 |
     | Rotations | 4 | 0 |
     | Rotations forced by the ceiling | 0 | n/a |
     | Context at each rotation | 231,439; 314,366; 247,705; 353,597 | n/a |
     | Cost | $19.19 | $35.23 |
     | Cost per checked item | $0.093 | $0.207 |
 
-    The baseline ran `sonnet-high` on a different slice, so the cost columns are indicative. No redone work was found in the five session transcripts: each fresh session started at about 35,000 tokens and made its first edit 11,000 to 38,000 tokens later, and the nine commits are one per marker. The ceiling forced no rotation, so the run is no evidence about a mid-task rotation, and the two defaults are unchanged. The step's record ends `failed` because the Claude login expired after the last commit, with every item checked; the resumed run found nothing left to implement and completed. The run showed two defects, fixed in a27a1eef (see D6).
+    The baseline ran `sonnet-high` on a different slice, so the cost columns are indicative. No redone work was found in the five session transcripts: each fresh session started at about 35,000 tokens and made its first edit 11,000 to 38,000 tokens later, and the nine commits are one per marker. The ceiling forced no rotation, so the run is no evidence about a mid-task rotation, and the two defaults are unchanged. The step's record ends `failed` because the Claude login expired after the last commit, with every item checked; the resumed run found nothing left to implement and completed. The run showed two defects, fixed in a27a1eef (see D6). Its `context` block reads 579 requests and a mean of 171,111 because it counted the login failure's error reply as a request of 0 tokens; the table gives the figures without it, recounted from the transcripts. That is fixed with the code review's findings.
 
 ### Technical Requirements
 

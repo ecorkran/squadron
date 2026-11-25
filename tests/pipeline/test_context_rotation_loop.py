@@ -14,9 +14,9 @@ from squadron.pipeline.context_ceiling import (
     MAX_ROTATIONS,
     ContextGauge,
     ContextLimits,
-    ContextReport,
     RotationCause,
 )
+from squadron.pipeline.context_report import ContextReport
 from squadron.pipeline.context_rotation import (
     ROTATION_NOTICE,
     dispatch_within_ceiling,

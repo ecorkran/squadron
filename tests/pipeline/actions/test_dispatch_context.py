@@ -179,7 +179,7 @@ class TestContextBlock:
 
 class TestBackgroundCounters:
     @pytest.mark.asyncio
-    async def test_the_first_calls_agents_are_reported_after_a_continuation_with_none(self) -> None:
+    async def test_the_first_calls_agents_are_reported_after_a_rotation_with_none(self) -> None:
         session = _mock_session()
         calls = 0
 

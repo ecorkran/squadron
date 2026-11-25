@@ -15,11 +15,8 @@ from squadron.config.keys import COMPACT_TEMPLATE_KEY, CONTEXT_CEILING_TOKENS_KE
 from squadron.config.manager import get_typed_config
 from squadron.core.usage import RunTelemetry
 from squadron.logging import get_logger
-from squadron.pipeline.context_ceiling import (
-    MAX_ROTATIONS,
-    ContextReport,
-    RotationCause,
-)
+from squadron.pipeline.context_ceiling import MAX_ROTATIONS, RotationCause
+from squadron.pipeline.context_report import ContextReport
 from squadron.pipeline.sdk_session import SDKExecutionSession, SeedSource
 from squadron.pipeline.sdk_turns import SessionReply
 from squadron.pipeline.summary_render import resolve_template_instructions

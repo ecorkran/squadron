@@ -57,7 +57,7 @@ from squadron.pipeline.actions.tool_support import (
     resolve_allowed_tools,
     tool_isolation_failure,
 )
-from squadron.pipeline.context_ceiling import ContextReport, stamp_context
+from squadron.pipeline.context_report import ContextReport, stamp_context
 from squadron.pipeline.context_rotation import (
     CeilingDispatch,
     dispatch_within_ceiling,

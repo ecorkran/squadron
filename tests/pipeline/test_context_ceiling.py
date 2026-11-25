@@ -15,10 +15,9 @@ from squadron.config.manager import set_config
 from squadron.pipeline.context_ceiling import (
     ContextGauge,
     ContextLimits,
-    ContextReport,
     RotationCause,
-    stamp_context,
 )
+from squadron.pipeline.context_report import ContextReport, stamp_context
 from squadron.providers.errors import ProviderError
 
 LIMITS = ContextLimits(rotate_tokens=200, ceiling_tokens=500, warn_share=0.8)

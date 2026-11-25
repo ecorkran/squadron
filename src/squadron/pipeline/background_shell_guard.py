@@ -44,7 +44,8 @@ def pipeline_hooks(post_tool_use: HookCallback) -> dict[str, list[HookMatcher]]:
     """The hooks every pipeline SDK session installs.
 
     ``post_tool_use`` is the context rotation hook (slice 951 D4), matched on every tool.
-    It is passed in built, so this module and the gauge's never import each other.
+    It is passed in built, so this module never imports the gauge's, which imports
+    ``BASH_TOOL`` from here.
     """
     return {
         "PreToolUse": [HookMatcher(matcher=BASH_TOOL, hooks=[deny_background_shell])],

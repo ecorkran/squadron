@@ -622,6 +622,26 @@ class TestCompactSessionRotate:
         assert session.current_model == "sonnet-id"
 
     @pytest.mark.asyncio
+    async def test_a_failed_restore_after_the_reconnect_carries_the_captures_spend(self) -> None:
+        from squadron.providers.errors import ProviderError
+
+        old = _make_client()
+        old.receive_response.return_value = _result_message_gen("SUMMARY")
+        session = _make_session(old)
+
+        async def refuse_restore(model_id: str) -> None:
+            raise ProviderError(f"could not switch to model {model_id}")
+
+        with (
+            patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()),
+            patch.object(session, "set_model", side_effect=refuse_restore),
+            pytest.raises(ProviderError, match="sonnet-id") as raised,
+        ):
+            await session.compact(instructions="Keep X", restore_model="sonnet-id")
+
+        assert raised.value.telemetry is not None  # the capture was real spend (D10)
+
+    @pytest.mark.asyncio
     async def test_compact_captures_on_old_client_and_seeds_new_one(self) -> None:
         old = _make_client()
         old.receive_response.return_value = _result_message_gen("SUMMARY TEXT")

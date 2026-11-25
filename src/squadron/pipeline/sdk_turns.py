@@ -203,6 +203,7 @@ class DispatchTurns:
     usage_warned: bool = False
     # Separate from usage_warned: this guards the per-request context reader (slice 951).
     context_usage_warned: bool = False
+    context_size_warned: bool = False
     # The connection's meter: results report the session's running cost total.
     cost_meter: SessionCostMeter = field(default_factory=SessionCostMeter)
     # The CLI's latest reported state, None until a frame arrives (D12). A string
@@ -238,15 +239,27 @@ class DispatchTurns:
     def observe_context(self, msg: AssistantMessage) -> None:
         """Feed one main-agent request's context size to the gauge (slice 951 D3).
 
-        A message with no readable size is skipped. A malformed usage field warns once
-        per dispatch, since the reader runs on every message.
+        The CLI's API-error reply is not a request: it reports a failed call with every
+        count zero, and counted it would read as an empty context. A message with no
+        readable size is skipped; that and a malformed usage field each warn once per
+        dispatch, since the reader runs on every message and the rotate line and the
+        ceiling see only what it reads.
         """
+        if msg.error is not None:
+            return
         tokens, malformed = read_context_tokens(msg)
         if malformed and not self.context_usage_warned:
             self.context_usage_warned = True
             _logger.warning("SDK message usage has a malformed field; context size may be low")
-        if tokens is not None:
-            self.gauge.observe(tokens, msg.message_id, enforce=self.enforce_ceiling)
+        if tokens is None:
+            if not self.context_size_warned:
+                self.context_size_warned = True
+                _logger.warning(
+                    "SDK message has no readable input token count; the context ceiling "
+                    "cannot see this request"
+                )
+            return
+        self.gauge.observe(tokens, msg.message_id, enforce=self.enforce_ceiling)
 
     def fold_result(self, msg: ResultMessage) -> None:
         """Add one result's usage; warn once per dispatch when it reported none."""

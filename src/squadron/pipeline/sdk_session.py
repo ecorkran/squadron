@@ -323,7 +323,8 @@ class SDKExecutionSession:
             gauge.begin_dispatch(gauge.limits, gauge.head)
             return False
         cwd = self._config_cwd()
-        limits = ContextLimits.from_config(cwd)
+        # Off the event loop: the three keys are read from the config files.
+        limits = await asyncio.to_thread(ContextLimits.from_config, cwd)
         gauge.begin_dispatch(limits, await read_start_head(gauge, cwd))
         if gauge.at_ceiling(gauge.last_tokens):
             return True
@@ -667,14 +668,13 @@ class SDKExecutionSession:
 
         try:
             await self._reconnect(reply.text, SeedSource.COMPACT)
+            if restore_model is not None:
+                await self.set_model(restore_model)
         except ProviderError as exc:
             # The capture already spent money; the caller records it with the failure (D10).
             if exc.telemetry is None:
                 exc.telemetry = reply.telemetry
             raise
-
-        if restore_model is not None:
-            await self.set_model(restore_model)
 
         return reply
 

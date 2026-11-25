@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
-from claude_agent_sdk import HookContext
+from claude_agent_sdk import AssistantMessage, HookContext
 
 from squadron.pipeline import sdk_session
-from squadron.pipeline.context_ceiling import RotationCause
+from squadron.pipeline.context_ceiling import ContextGauge, RotationCause
+from squadron.pipeline.sdk_turns import DispatchTurns
 from tests.pipeline.conftest import (
     ScriptedClient,
     scripted_session,
@@ -93,4 +94,35 @@ async def test_a_malformed_usage_field_on_several_messages_warns_once(
         await session.dispatch("p", enforce_ceiling=False)
 
     warnings = [r for r in caplog.records if "malformed field" in r.getMessage()]
+    assert len(warnings) == 1
+
+
+def _turns() -> DispatchTurns:
+    return DispatchTurns(gauge=ContextGauge(), enforce_ceiling=False)
+
+
+def test_the_clis_api_error_reply_is_not_counted_as_a_request() -> None:
+    """Its usage is all zeros: counted, it would set the last context to 0 (run fbf201a3)."""
+    turns = _turns()
+    error_reply = cast(AssistantMessage, sdk_context_message(0, "synthetic-1"))
+    error_reply.model, error_reply.error = "<synthetic>", "authentication_failed"
+
+    turns.collect(sdk_context_message(1000, "req-1"))
+    turns.collect(error_reply)
+
+    assert turns.gauge.requests == 1
+    assert turns.gauge.last_tokens == 1000
+
+
+def test_messages_with_no_usage_warn_once_that_the_ceiling_cannot_see_them(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    turns = _turns()
+
+    with caplog.at_level(logging.WARNING):
+        turns.collect(sdk_text("one"))
+        turns.collect(sdk_text("two"))
+
+    assert turns.gauge.requests == 0
+    warnings = [r for r in caplog.records if "no readable input token count" in r.getMessage()]
     assert len(warnings) == 1
