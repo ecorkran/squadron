@@ -11,9 +11,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from squadron.pipeline.branch_ops import slice_task_paths
 from squadron.pipeline.commit_plan import SLICE_PARAM
@@ -25,7 +25,6 @@ from squadron.pr.tasks import BLOCKED_MARKER, parse_blocked_markers, parse_task_
 from squadron.providers.errors import ProviderError
 
 if TYPE_CHECKING:
-    from squadron.pipeline.sdk_session import SDKExecutionSession
     from squadron.review.persistence import CfClientProtocol
 
 _logger = logging.getLogger(__name__)
@@ -71,18 +70,25 @@ def read_task_progress(cf_client: CfClientProtocol, slice_index: int, cwd: str) 
     return TaskProgress(unchecked=tuple(unchecked), blocked=tuple(blocked))
 
 
+#: What a stopped implementer must do. It follows the count of unchecked items in a
+#: continuation, and stands alone after a context rotation, when that count is stale.
+CONTINUATION_RULES: Final = (
+    "You have not finished. For each unchecked "
+    "item: if its work is done, check it off; otherwise do the work, then check it off. "
+    "Run the task-checker agent in the foreground, never in the background, or edit "
+    "the checkboxes directly: this session never delivers a background agent's "
+    "notification, so do not end your turn to wait for one. Keep going until every "
+    "item is checked. If you cannot continue without the Project Manager, write a "
+    f"line starting with `{BLOCKED_MARKER}:` and the reason under the task and stop. "
+    "Do not end your turn for any other reason."
+)
+
+
 def continuation_prompt(progress: TaskProgress) -> str:
     """The follow-up that sends a stopped implementer back to its unchecked items."""
     return (
         f"The task file(s) for this slice still have {len(progress.unchecked)} unchecked "
-        f"item(s); first: {progress.preview()}. You have not finished. For each unchecked "
-        "item: if its work is done, check it off; otherwise do the work, then check it off. "
-        "Run the task-checker agent in the foreground, never in the background, or edit "
-        "the checkboxes directly: this session never delivers a background agent's "
-        "notification, so do not end your turn to wait for one. Keep going until every "
-        "item is checked. If you cannot continue without the Project Manager, write a "
-        f"line starting with `{BLOCKED_MARKER}:` and the reason under the task and stop. "
-        "Do not end your turn for any other reason."
+        f"item(s); first: {progress.preview()}. {CONTINUATION_RULES}"
     )
 
 
@@ -96,11 +102,15 @@ def unfinished_message(progress: TaskProgress) -> str:
 
 
 async def continue_until_finished(
-    session: SDKExecutionSession,
+    dispatch: Callable[[str], Awaitable[SessionReply]],
     reply: SessionReply,
     read_progress: Callable[[], TaskProgress],
 ) -> tuple[SessionReply, TaskProgress]:
-    """Re-prompt ``session`` while task items remain, returning the combined reply.
+    """Re-prompt the session through ``dispatch`` while task items remain.
+
+    ``dispatch`` sends a prompt to the step's session and returns its reply; the dispatch
+    action passes the callable that rotates the session at the context ceiling (slice 951),
+    so a continuation is bounded too. Returns the combined reply.
 
     ``read_progress`` is blocking (cf and file reads) and runs off the event loop. The
     loop ends when nothing needs continuing, or after ``MAX_STALLED_CONTINUATIONS`` in a
@@ -118,7 +128,7 @@ async def continue_until_finished(
             progress.preview(),
         )
         try:
-            more = await session.dispatch(continuation_prompt(progress))
+            more = await dispatch(continuation_prompt(progress))
         except ProviderError as exc:
             if exc.telemetry is not None:
                 exc.telemetry = reply.telemetry.plus(exc.telemetry)

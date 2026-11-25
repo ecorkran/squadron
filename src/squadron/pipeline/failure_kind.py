@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 
-from squadron.providers.errors import BudgetExhaustedError
+from squadron.providers.errors import BudgetExhaustedError, ContextCeilingError
 from squadron.providers.sdk.rate_limit import UsageLimitReached
 
 #: ``ActionResult.metadata`` key holding a ``FailureKind`` value.
@@ -34,6 +34,7 @@ class FailureKind(StrEnum):
     TOOL_ISOLATION = "tool_isolation"  # allowed_tools: [] on a provider that runs its own tools (949)
     UNFINISHED_TASKS = "unfinished_tasks"  # an implement dispatch stopped with unchecked items (#293)
     FIX_REPORT = "fix_report"  # the fix report is missing, defective, or blocked (slice 423)
+    CONTEXT_CEILING = "context_ceiling"  # a dispatch could not be rotated under the ceiling (951)
 
 
 #: Kinds that wait on something outside the run (a reset, an answer); the rest fail it.
@@ -64,3 +65,10 @@ def cost_cap_stamp(exc: BaseException) -> dict[str, object]:
     if not isinstance(exc, BudgetExhaustedError):
         return {}
     return {FAILURE_KIND_KEY: FailureKind.COST_CAP.value}
+
+
+def context_ceiling_stamp(exc: BaseException) -> dict[str, object]:
+    """The metadata a step that could not be rotated under the ceiling stamps; empty otherwise."""
+    if not isinstance(exc, ContextCeilingError):
+        return {}
+    return {FAILURE_KIND_KEY: FailureKind.CONTEXT_CEILING.value}

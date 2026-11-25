@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.failure_kind import FailureKind
 from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ResolvedModel
@@ -32,6 +33,7 @@ def _make_session(response: str = "session response") -> AsyncMock:
     session.background_tasks_stopped = 0
     session.background_shells_running = 0
     session.effort = None
+    session.context_gauge = ContextGauge()
     return session
 
 

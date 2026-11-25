@@ -10,6 +10,7 @@ import pytest
 from claude_agent_sdk import ClaudeAgentOptions
 
 from squadron.core.usage import TokenUsage
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.sdk_session import SDKExecutionSession
 from squadron.pipeline.sdk_turns import SESSION_STATE_ENV
 from tests.pipeline.conftest import (
@@ -33,6 +34,7 @@ def _make_client() -> AsyncMock:
     client.disconnect = AsyncMock()
     client.set_model = AsyncMock()
     client.query = AsyncMock()
+    client.get_context_usage = AsyncMock(return_value={"rawMaxTokens": 1_000_000})
     client.receive_response = MagicMock()
     return client
 
@@ -42,7 +44,11 @@ def _make_options() -> ClaudeAgentOptions:
 
 
 def _make_session(client: AsyncMock | None = None) -> SDKExecutionSession:
-    return SDKExecutionSession(client=client or _make_client(), base_options=_make_options())
+    return SDKExecutionSession(
+        client=client or _make_client(),
+        base_options=_make_options(),
+        context_gauge=ContextGauge(),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +102,7 @@ async def test_set_model_skips_call_when_model_matches() -> None:
         client=client,
         base_options=_make_options(),
         current_model="claude-haiku-4-5-20251001",
+        context_gauge=ContextGauge(),
     )
     await session.set_model("claude-haiku-4-5-20251001")
     client.set_model.assert_not_called()
@@ -108,6 +115,7 @@ async def test_set_model_updates_current_model() -> None:
         client=client,
         base_options=_make_options(),
         current_model="claude-haiku-4-5-20251001",
+        context_gauge=ContextGauge(),
     )
     await session.set_model("claude-sonnet-4-6")
     assert session.current_model == "claude-sonnet-4-6"
@@ -614,6 +622,26 @@ class TestCompactSessionRotate:
         assert session.current_model == "sonnet-id"
 
     @pytest.mark.asyncio
+    async def test_a_failed_restore_after_the_reconnect_carries_the_captures_spend(self) -> None:
+        from squadron.providers.errors import ProviderError
+
+        old = _make_client()
+        old.receive_response.return_value = _result_message_gen("SUMMARY")
+        session = _make_session(old)
+
+        async def refuse_restore(model_id: str) -> None:
+            raise ProviderError(f"could not switch to model {model_id}")
+
+        with (
+            patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()),
+            patch.object(session, "set_model", side_effect=refuse_restore),
+            pytest.raises(ProviderError, match="sonnet-id") as raised,
+        ):
+            await session.compact(instructions="Keep X", restore_model="sonnet-id")
+
+        assert raised.value.telemetry is not None  # the capture was real spend (D10)
+
+    @pytest.mark.asyncio
     async def test_compact_captures_on_old_client_and_seeds_new_one(self) -> None:
         old = _make_client()
         old.receive_response.return_value = _result_message_gen("SUMMARY TEXT")
@@ -740,6 +768,7 @@ class TestCaptureSummary:
             client=client,
             base_options=_make_options(),
             current_model="sonnet-id",
+            context_gauge=ContextGauge(),
         )
 
         await session.capture_summary("instr", summary_model="haiku-id", restore_model="sonnet-id")

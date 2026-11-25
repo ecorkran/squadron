@@ -12,8 +12,10 @@ import pytest
 from squadron.core.usage import RunTelemetry
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
 from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.context_ceiling import ContextGauge, ContextLimits, RotationCause
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.implement_progress import (
+    CONTINUATION_RULES,
     MAX_STALLED_CONTINUATIONS,
     TaskProgress,
     continuation_prompt,
@@ -141,7 +143,7 @@ async def test_a_session_that_finishes_after_one_continuation_returns_combined_r
         return read_task_progress(_cf(), SLICE, str(tmp_path))
 
     with caplog.at_level(logging.WARNING, logger=_LOGGER):
-        reply, progress = await continue_until_finished(session, _first_reply(), read)
+        reply, progress = await continue_until_finished(session.dispatch, _first_reply(), read)
 
     session.dispatch.assert_awaited_once()
     assert "1 unchecked item(s)" in session.dispatch.await_args.args[0]
@@ -160,7 +162,7 @@ async def test_progress_each_round_keeps_the_session_going_past_the_stall_bound(
     session = _session(lambda: _check_off_first_item(tmp_path))
 
     _, progress = await continue_until_finished(
-        session, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
+        session.dispatch, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
     )
 
     assert progress.unchecked == ()
@@ -175,7 +177,7 @@ async def test_a_session_that_checks_nothing_off_stops_after_the_stall_bound(
     session = _session(lambda: None)
 
     reply, progress = await continue_until_finished(
-        session, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
+        session.dispatch, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
     )
 
     assert session.dispatch.await_count == MAX_STALLED_CONTINUATIONS
@@ -190,7 +192,7 @@ async def test_a_blocked_marker_ends_the_loop_without_a_continuation(tmp_path: P
     session = _session(lambda: None)
 
     _, progress = await continue_until_finished(
-        session, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
+        session.dispatch, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
     )
 
     session.dispatch.assert_not_awaited()
@@ -209,7 +211,7 @@ async def test_a_provider_error_in_a_continuation_carries_every_rounds_spend(
 
     with pytest.raises(ProviderError) as raised:
         await continue_until_finished(
-            session, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
+            session.dispatch, _first_reply(), lambda: read_task_progress(_cf(), SLICE, str(tmp_path))
         )
 
     assert raised.value.telemetry is not None
@@ -238,6 +240,7 @@ def _implement_context(session: AsyncMock, cwd: Path) -> ActionContext:
     session.background_tasks_waited = 0
     session.background_tasks_stopped = 0
     session.background_shells_running = 0
+    session.context_gauge = ContextGauge()
     return ActionContext(
         pipeline_name="p",
         run_id="run-1",
@@ -317,3 +320,55 @@ def _first_call_is_inert(
         return await later(prompt)
 
     return dispatch
+
+
+@pytest.mark.asyncio
+async def test_an_unfinished_implement_failure_carries_the_context_block(tmp_path: Path) -> None:
+    _write(tmp_path, "- [ ] 1.1 open")
+    session = _session(lambda: None)
+
+    result = await DispatchAction().execute(_implement_context(session, tmp_path))
+
+    assert result.metadata[FAILURE_KIND_KEY] == FailureKind.UNFINISHED_TASKS.value
+    assert result.metadata["context"]["rotations"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_rotation_during_a_continuation_sends_it_to_the_fresh_session(
+    tmp_path: Path,
+) -> None:
+    """The continuation's rules are not in the task file, so they must reach the new session."""
+    _write(tmp_path, "- [ ] 1.1 open")
+    session = AsyncMock(spec=SDKExecutionSession)
+    prompts: list[str] = []
+
+    async def dispatch(prompt: str) -> SessionReply:
+        prompts.append(prompt)
+        stopped = len(prompts) == 2  # the continuation is the dispatch stopped for context
+        if stopped:
+            gauge = session.context_gauge
+            gauge.limits, gauge.first_tokens = ContextLimits(200, 500, 0.8), 100
+            gauge.stopped, gauge.stop_cause = True, RotationCause.COMMIT
+        if len(prompts) == 3:
+            _check_off_first_item(tmp_path)  # the fresh session finishes the work
+        return SessionReply(text="ok", telemetry=RunTelemetry(turns=1), ceiling_reached=stopped)
+
+    session.dispatch = AsyncMock(side_effect=dispatch)
+    session.capture_summary = AsyncMock(
+        return_value=SessionReply(text="summary", telemetry=RunTelemetry(turns=1))
+    )
+    session.seed_context = AsyncMock()
+    context = _implement_context(session, tmp_path)
+
+    result = await DispatchAction().execute(context)
+
+    assert result.success is True
+    assert len(prompts) == 3
+    assert "1 unchecked item(s); first: 1.1 open" in prompts[1]
+    rotated = prompts[2]
+    assert "implement it" in rotated  # the step prompt
+    assert rotated.endswith(CONTINUATION_RULES)  # then the continuation's rules
+    # The count and first items were read before the rotation and are stale after it.
+    assert "unchecked item(s)" not in rotated
+    assert "1.1 open" not in rotated
+    assert result.metadata["context"]["rotations"] == 1

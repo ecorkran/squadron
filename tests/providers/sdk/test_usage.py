@@ -6,9 +6,15 @@ import logging
 from typing import Any
 
 import pytest
+from claude_agent_sdk import AssistantMessage
 
 from squadron.core.usage import TokenUsage
-from squadron.providers.sdk.usage import SessionCostMeter, read_result_usage
+from squadron.providers.sdk.usage import (
+    SessionCostMeter,
+    read_context_tokens,
+    read_context_window,
+    read_result_usage,
+)
 from tests.providers.sdk.result_fixture import real_result_fields, real_result_message
 
 
@@ -104,3 +110,65 @@ class TestSessionCostMeter:
         meter.charge(3.0)
 
         assert meter.charge(0.4) == pytest.approx(0.4)
+
+
+def _assistant(usage: dict[str, Any] | None) -> AssistantMessage:
+    return AssistantMessage(content=[], model="test-model", usage=usage, message_id="msg_1")
+
+
+def test_context_tokens_sum_all_three_fields(caplog: pytest.LogCaptureFixture) -> None:
+    msg = _assistant(
+        {
+            "input_tokens": 10,
+            "cache_read_input_tokens": 200,
+            "cache_creation_input_tokens": 3000,
+            "output_tokens": 7,
+        }
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        assert read_context_tokens(msg) == (3210, False)
+    assert caplog.records == []
+
+
+def test_context_tokens_without_cache_keys() -> None:
+    assert read_context_tokens(_assistant({"input_tokens": 40})) == (40, False)
+
+
+def test_context_tokens_without_usage() -> None:
+    assert read_context_tokens(_assistant(None)) == (None, False)
+
+
+def test_context_tokens_without_input_tokens() -> None:
+    msg = _assistant({"cache_read_input_tokens": 9})
+
+    assert read_context_tokens(msg) == (None, False)
+
+
+def test_context_tokens_non_int_input_is_malformed() -> None:
+    assert read_context_tokens(_assistant({"input_tokens": "10"})) == (None, True)
+
+
+def test_context_tokens_malformed_cache_adds_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    msg = _assistant(
+        {"input_tokens": 10, "cache_read_input_tokens": "12", "cache_creation_input_tokens": 5}
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        assert read_context_tokens(msg) == (15, True)
+    assert caplog.records == []
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        ({"rawMaxTokens": 1_000_000}, 1_000_000),
+        ({"rawMaxTokens": 0}, None),
+        ({"rawMaxTokens": -5}, None),
+        ({}, None),
+        ({"rawMaxTokens": "1000000"}, None),
+        ({"rawMaxTokens": True}, None),
+    ],
+)
+def test_context_window(response: dict[str, Any], expected: int | None) -> None:
+    assert read_context_window(response) == expected

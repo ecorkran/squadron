@@ -12,6 +12,7 @@ import pytest
 from squadron.core.models import Effort, Message
 from squadron.core.usage import CostBasis, RunTelemetry, TokenUsage, UsageRecord
 from squadron.pipeline.actions.dispatch import DispatchAction
+from squadron.pipeline.context_ceiling import ContextGauge
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError, SDKExecutionSession
@@ -119,6 +120,7 @@ async def test_capture_adds_no_state_saves() -> None:
 
 def _session(reply: SessionReply | None = None) -> AsyncMock:
     session = AsyncMock(spec=SDKExecutionSession)
+    session.context_gauge = ContextGauge()
     session.current_model = None
     session.background_tasks_waited = 0
     session.background_tasks_stopped = 0

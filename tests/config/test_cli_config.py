@@ -8,6 +8,11 @@ import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
+from squadron.config.keys import (
+    CONTEXT_CEILING_TOKENS_KEY,
+    CONTEXT_ROTATE_TOKENS_KEY,
+    CONTEXT_WARN_SHARE_KEY,
+)
 
 
 @pytest.fixture
@@ -104,6 +109,20 @@ class TestConfigList:
         assert "cwd" in result.output
         assert "verbosity" in result.output
         assert "default_rules" in result.output
+
+    @pytest.mark.parametrize(
+        "key_name",
+        [CONTEXT_ROTATE_TOKENS_KEY, CONTEXT_CEILING_TOKENS_KEY, CONTEXT_WARN_SHARE_KEY],
+    )
+    def test_lists_context_line_keys(
+        self,
+        cli_runner: CliRunner,
+        patch_config_paths: dict[str, Path],
+        key_name: str,
+    ) -> None:
+        result = cli_runner.invoke(app, ["config", "list"])
+        assert result.exit_code == 0
+        assert key_name in result.output
 
     def test_shows_sources(
         self,

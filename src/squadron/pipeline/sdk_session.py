@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn, cast
 
 from claude_agent_sdk import (
     ClaudeAgentOptions,
@@ -37,6 +37,12 @@ from squadron.core.models import Effort
 from squadron.core.teardown import close_best_effort
 from squadron.core.usage import RunTelemetry
 from squadron.pipeline.background_shell_guard import pipeline_hooks
+from squadron.pipeline.context_ceiling import (
+    ContextGauge,
+    ContextLimits,
+    read_start_head,
+    rotation_hook,
+)
 from squadron.pipeline.sdk_turns import (
     SESSION_STATE_ENV,
     DispatchTurns,
@@ -67,7 +73,7 @@ from squadron.providers.sdk.settings import (
     pipeline_setting_sources,
     sdk_settings_options,
 )
-from squadron.providers.sdk.usage import SessionCostMeter
+from squadron.providers.sdk.usage import SessionCostMeter, read_context_window
 
 _logger = logging.getLogger(__name__)
 
@@ -195,6 +201,10 @@ class SDKExecutionSession:
     seeded: bool = False
     # Per-result cost from the live client's running total; replaced with the client.
     cost_meter: SessionCostMeter = field(default_factory=SessionCostMeter)
+    # Context state shared with the PostToolUse hook the session's clients are built with.
+    # Required, no default: a session cannot be built without the gauge its hook reads
+    # (slice 951 D4).
+    context_gauge: ContextGauge = field(kw_only=True)
 
     @property
     def setting_sources(self) -> list[str] | None:
@@ -256,7 +266,7 @@ class SDKExecutionSession:
         self.current_model = model_id
         _logger.debug("SDKExecutionSession: switched model to %s", model_id)
 
-    async def dispatch(self, prompt: str) -> SessionReply:
+    async def dispatch(self, prompt: str, *, enforce_ceiling: bool = True) -> SessionReply:
         """Send a prompt and collect the full response text.
 
         Reads past the turn's result while background agents the turn started
@@ -276,9 +286,16 @@ class SDKExecutionSession:
                 if the stream ends while a background agent is still running.
         """
         await self._ensure_usable()
-        turns = DispatchTurns(cost_meter=self.cost_meter)
+        turns = DispatchTurns(
+            cost_meter=self.cost_meter,
+            gauge=self.context_gauge,
+            enforce_ceiling=enforce_ceiling,
+        )
+        self.background_tasks_waited = 0
         self.background_tasks_stopped = 0
         self.background_shells_running = 0
+        if await self._begin_context_dispatch(enforce_ceiling):
+            return SessionReply(text="", telemetry=RunTelemetry(), ceiling_reached=True)
         try:
             text = await self._query_and_collect(prompt, turns)
         except ProviderError as exc:
@@ -287,7 +304,45 @@ class SDKExecutionSession:
             raise
         finally:
             self.background_tasks_waited = turns.ledger.seen_count
-        return SessionReply(text=text, telemetry=turns.telemetry.snapshot())
+        return SessionReply(
+            text=text,
+            telemetry=turns.telemetry.snapshot(),
+            ceiling_reached=self.context_gauge.stopped,
+        )
+
+    async def _begin_context_dispatch(self, enforce_ceiling: bool) -> bool:
+        """Start the gauge's dispatch (slice 951 Data Flow steps 1-3); True when it must not run.
+
+        Enforcing: read the limits and HEAD, then stop before any query when the session
+        is already at the ceiling (the rotate line is not checked here), else read the
+        window. A summary capture reads none of that, so it can neither fail on a window
+        or a misconfigured line nor be stopped itself.
+        """
+        gauge = self.context_gauge
+        if not enforce_ceiling:
+            gauge.begin_dispatch(gauge.limits, gauge.head)
+            return False
+        cwd = self._config_cwd()
+        # Off the event loop: the three keys are read from the config files.
+        limits = await asyncio.to_thread(ContextLimits.from_config, cwd)
+        gauge.begin_dispatch(limits, await read_start_head(gauge, cwd))
+        if gauge.at_ceiling(gauge.last_tokens):
+            return True
+        gauge.window = await self._read_context_window()
+        return False
+
+    async def _read_context_window(self) -> int:
+        """The model's window from the CLI; a window that cannot be read fails the dispatch (D3)."""
+        try:
+            response = await self.client.get_context_usage()
+        # The SDK raises a bare Exception for a failed or timed-out control request.
+        except Exception as exc:  # noqa: BLE001
+            _logger.exception("could not read the model's context window")
+            raise ProviderError(f"could not read the model's context window: {exc}") from exc
+        window = read_context_window(cast(dict[str, Any], response))
+        if window is None:
+            raise ProviderError("the CLI reported no usable context window (rawMaxTokens)")
+        return window
 
     async def _query_and_collect(self, prompt: str, turns: DispatchTurns) -> str:
         """Send ``prompt`` and read its turns, mapping SDK errors to provider errors."""
@@ -571,7 +626,7 @@ class SDKExecutionSession:
         if summary_model is not None and summary_model != self.current_model:
             await self.set_model(summary_model)
         _logger.debug("SDKExecutionSession.capture_summary: dispatching instructions")
-        reply = await self.dispatch(instructions)
+        reply = await self.dispatch(instructions, enforce_ceiling=False)
         if restore_model is not None and restore_model != self.current_model:
             await self.set_model(restore_model)
         return reply
@@ -611,10 +666,15 @@ class SDKExecutionSession:
         else:
             reply = SessionReply(text=summary, telemetry=RunTelemetry())
 
-        await self._reconnect(reply.text, SeedSource.COMPACT)
-
-        if restore_model is not None:
-            await self.set_model(restore_model)
+        try:
+            await self._reconnect(reply.text, SeedSource.COMPACT)
+            if restore_model is not None:
+                await self.set_model(restore_model)
+        except ProviderError as exc:
+            # The capture already spent money; the caller records it with the failure (D10).
+            if exc.telemetry is None:
+                exc.telemetry = reply.telemetry
+            raise
 
         return reply
 
@@ -641,12 +701,44 @@ class SDKExecutionSession:
         _logger.warning(
             "SDK session unusable (%s); replacing it with a fresh session", self.unusable_reason
         )
+        previous_reason = self.unusable_reason
         self.unusable_reason = None
-        await self._reconnect(None, SeedSource.REPLACEMENT)
+        try:
+            await self._reconnect(None, SeedSource.REPLACEMENT)
+        except BudgetExhaustedError:
+            # Refused before anything was touched: the stalled client is still the one
+            # in place, so the session must not read as usable (slice 951 D10).
+            self.unusable_reason = previous_reason
+            raise
+
+    def _remaining_budget(self) -> float | None:
+        """The run budget less this connection's spend; ``None`` when no budget is set.
+
+        Raises ``BudgetExhaustedError`` when nothing is left, before the old client is
+        touched: the session keeps its working client and is not marked unusable.
+        """
+        budget = self.base_options.max_budget_usd
+        if budget is None:
+            return None
+        remainder = budget - self.cost_meter.last_total
+        if remainder <= 0:
+            raise BudgetExhaustedError(
+                f"run budget ${budget:.2f} is spent; the session cannot be rotated"
+            )
+        return remainder
 
     async def _reconnect(self, seed: str | None, source: SeedSource) -> None:
-        """Disconnect and connect a fresh client seeded via the system prompt."""
+        """Disconnect and connect a fresh client seeded via the system prompt.
+
+        A run budget is carried over as what is left of it (slice 951 D10): the CLI's
+        cost total is per connection, so a fresh client built from the unchanged options
+        would be granted the whole budget again.
+        """
+        remainder = self._remaining_budget()
         await self.disconnect()
+        if remainder is not None:
+            self.base_options = dataclasses.replace(self.base_options, max_budget_usd=remainder)
+        self.context_gauge.reset_connection()
         self.client = ClaudeSDKClient(options=_seeded_options(self.base_options, seed))
         self.cost_meter = SessionCostMeter()
         self.current_model = None
@@ -686,6 +778,7 @@ async def open_pipeline_session(
     crosses it (slice 424 D9). ``None`` (an uncapped run) passes no budget.
     """
     cwd = str(Path.cwd())
+    gauge = ContextGauge()
     settings = sdk_settings_options(
         pipeline_setting_sources(
             include_user=get_typed_config("pipeline.user_settings", bool, cwd=cwd)
@@ -700,7 +793,7 @@ async def open_pipeline_session(
         setting_sources=settings["setting_sources"],  # pyright: ignore[reportArgumentType]
         # Dispatch ends on the CLI's own idle report (slice 947 D12).
         env={**settings["env"], SESSION_STATE_ENV: "1"},
-        hooks=pipeline_hooks(),  # pyright: ignore[reportArgumentType]
+        hooks=pipeline_hooks(rotation_hook(gauge, cwd)),  # pyright: ignore[reportArgumentType]
         max_buffer_size=SDK_MAX_BUFFER_BYTES,
         **sdk_effort_options(effort),  # pyright: ignore[reportArgumentType]
         **({} if max_budget_usd is None else {"max_budget_usd": max_budget_usd}),
@@ -708,7 +801,11 @@ async def open_pipeline_session(
     )
     client = ClaudeSDKClient(options=_seeded_options(base, seed))
     session = SDKExecutionSession(
-        client=client, base_options=base, effort=effort, seeded=seed is not None
+        client=client,
+        base_options=base,
+        effort=effort,
+        seeded=seed is not None,
+        context_gauge=gauge,
     )
     await session.connect()
     return session
