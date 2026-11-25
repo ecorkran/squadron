@@ -197,9 +197,10 @@ async def test_the_rotation_cap_raises() -> None:
     session = FakeSession([_stopped() for _ in range(MAX_ROTATIONS + 1)])
     report = ContextReport()
 
-    with pytest.raises(ContextCeilingError, match=str(MAX_ROTATIONS)):
+    with pytest.raises(ContextCeilingError, match=str(MAX_ROTATIONS)) as raised:
         await _run(session, report=report)
 
+    assert "pipeline.context_ceiling_tokens" in str(raised.value)
     assert report.rotations == MAX_ROTATIONS
 
 
