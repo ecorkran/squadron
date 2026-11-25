@@ -236,7 +236,8 @@ class TestFailedSaveExitsOne:
         if subcommand == "arch":
             argv = ["review", "arch", "916"]
         elif subcommand == "code":
-            argv = ["review", "code", "916", "--files", "**/*"]
+            # A named single reviewer: a slice's diff would otherwise get the recipe.
+            argv = ["review", "code", "916", "--files", "**/*", "--model", "haiku-xhigh"]
         else:
             argv = ["review", subcommand, "916", "--against", docs[1]]
 

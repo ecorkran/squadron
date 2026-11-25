@@ -126,6 +126,11 @@ _RESOLUTION_COLORS: dict[Resolution, str] = {
     Resolution.UNKNOWN: "dim",
 }
 
+#: What ``sq review code`` reviews a diff with when no flag or config names a model: the
+#: recipe P6 gates with. The ``code`` template's own model stays ``haiku-xhigh``, because it
+#: is part of the template hash and changing it would re-identify every stored stage (437).
+CODE_DIFF_REVIEW_MODEL = "haiku-line-pass"
+
 _MODEL_OPTION_HELP = (
     "Model override (e.g. opus, sonnet). A name that is not a known alias is "
     "rejected unless --profile is also given."
@@ -661,12 +666,8 @@ def _resolve_model_and_profile(
     return alias_model or raw_model, choice.name
 
 
-def _resolve_model(
-    flag: str | None,
-    template: ReviewTemplate | None = None,
-    template_name: str | None = None,
-) -> str | None:
-    """Resolve model: CLI flag → per-template config → global config → template default.
+def _configured_model(flag: str | None, template_name: str | None) -> str | None:
+    """The model a flag or config names: CLI flag → per-template config → global config.
 
     Per-template config keys follow the pattern ``default_model_{template}``
     (e.g. ``default_model_arch``, ``default_model_code``).
@@ -683,11 +684,30 @@ def _resolve_model(
             pass
     # Global default
     config_val = get_config("default_model")
-    if isinstance(config_val, str):
-        return config_val
+    return config_val if isinstance(config_val, str) else None
+
+
+def _resolve_model(
+    flag: str | None,
+    template: ReviewTemplate | None = None,
+    template_name: str | None = None,
+) -> str | None:
+    """Resolve model: CLI flag → per-template config → global config → template default."""
+    configured = _configured_model(flag, template_name)
+    if configured is not None:
+        return configured
     if template is not None and template.model is not None:
         return template.model
     return None
+
+
+def _code_review_model(flag: str | None, *, recipe_can_run: bool) -> str | None:
+    """The model ``sq review code`` runs: flag and config as for any review, then the
+    line-pass recipe where it can run. ``None`` leaves the ``code`` template's own model."""
+    configured = _configured_model(flag, BuiltinReviewTemplate.CODE.value)
+    if configured is not None or not recipe_can_run:
+        return configured
+    return CODE_DIFF_REVIEW_MODEL
 
 
 def _run_revise_loop_if_requested(
@@ -1418,7 +1438,8 @@ def review_code(
         ctx,
         BuiltinReviewTemplate.CODE,
         slice_number,
-        model=model,
+        # --max needs a slice index, and a slice's diff range is what the recipe reviews.
+        model=_code_review_model(model, recipe_can_run=True),
         revise_model=revise_model,
         max_rounds=max_rounds,
         cwd=cwd,
@@ -1564,7 +1585,11 @@ def review_code(
         output_path,
         verbosity,
         rules_content,
-        model_flag=model,
+        # A recipe is refused with no diff, --no-tools or --profile; those reviews keep the
+        # template's single reviewer.
+        model_flag=_code_review_model(
+            model, recipe_can_run=bool(diff) and not no_tools and profile is None
+        ),
         profile_flag=profile,
         no_tools=no_tools,
         failure_target=slice_info,

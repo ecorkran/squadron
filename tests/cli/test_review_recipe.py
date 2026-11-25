@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -310,6 +310,53 @@ def test_line_pass_review_ingest_records_no_not_gating_finding(
     summaries = " ".join(finding.summary for finding in record.findings)
     assert "x-gate" in summaries and "h-gate" in summaries
     assert "x-debt" not in summaries and "h-other" not in summaries
+
+
+def test_code_review_of_a_diff_with_no_model_runs_the_line_pass(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, sink: FakeRecipeSink
+) -> None:
+    scripted = ScriptedReviewCall(_line_pass_script())
+    monkeypatch.setattr(recipe_review, "run_review_with_profile", scripted)
+    result = _code(repo, "--diff", "HEAD~1")
+    assert result.exit_code == 2, result.output
+    assert {call.alias for call in scripted.calls} == {"haiku-xhigh", "haiku"}
+    ((record, _raw),) = sink.writes
+    assert record.keep_categories is not None
+
+
+def test_max_with_no_model_builds_the_loop_with_the_line_pass(repo: Path) -> None:
+    with (
+        patch("squadron.cli.commands.review.run_review_revise", return_value=0) as run,
+        patch("squadron.cli.commands.review_revise._require_branch_preconditions"),
+    ):
+        result = CliRunner().invoke(app, ["review", "code", "941", "--max", "1"])
+    assert result.exit_code == 0, result.output
+    assert run.call_args.args[2] == LINE_PASS
+
+
+@pytest.mark.parametrize(
+    ("args", "slice_number"),
+    [
+        (["--files", "*.py"], None),  # no diff
+        (["--diff", "HEAD~1", "--no-tools"], "100"),
+        (["--diff", "HEAD~1", "--profile", "sdk"], "100"),
+    ],
+)
+def test_code_review_the_line_pass_cannot_run_keeps_the_template_model(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], slice_number: str | None
+) -> None:
+    scripted = ScriptedReviewCall(_line_pass_script())
+    monkeypatch.setattr(recipe_review, "run_review_with_profile", scripted)
+    with patch(
+        "squadron.cli.commands.review._execute_review",
+        new_callable=AsyncMock,
+        return_value=review_result([]),
+    ) as single:
+        result = _code(repo, *args, "--no-save", slice_number=slice_number)
+    assert result.exit_code == 0, result.output
+    assert scripted.calls == []
+    expected_model, _profile = aliases.resolve_model_alias("haiku-xhigh")
+    assert single.call_args.args[3] == expected_model
 
 
 @pytest.mark.parametrize("template", ["slice", "tasks"])

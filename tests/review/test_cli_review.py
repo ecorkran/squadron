@@ -90,6 +90,18 @@ def allow_any_scope():  # type: ignore[no-untyped-def]
         yield
 
 
+@pytest.fixture(autouse=True)
+def single_reviewer_code_default():  # type: ignore[no-untyped-def]
+    """Keep ``sq review code`` with no ``--model`` on a single reviewer.
+
+    These tests mock the single-model review call. On a diff the command defaults to the
+    line-pass recipe, which that mock does not reach; the default itself is covered in
+    ``tests/cli/test_review_recipe.py``.
+    """
+    with patch("squadron.cli.commands.review.CODE_DIFF_REVIEW_MODEL", "haiku-xhigh"):
+        yield
+
+
 class TestReviewSlice:
     """Test review slice command."""
 

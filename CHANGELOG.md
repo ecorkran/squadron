@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sq benchmark recall run` runs recipes whose reviewers have `reviewer_options`: a `tools: false` reviewer is called with `--no-tools`, and its `rules` file is sent. `haiku-line-pass` can now be measured on your own case sets, and `sq benchmark recall report` scores it from those outputs (#393).
 - `sq benchmark run --sample N` replays only that sample index (repeatable), so a benchmark can run one sample per case first and the rest later without starting a new benchmark. `--retry-harness` together with `--case` or `--sample` now reruns only the replays those filters select and keeps the other records.
 
+### Changed
+- `sq review code` with no `--model` now reviews a diff with `haiku-line-pass`, as P6 does. `default_model_code` and `default_model` still come first. A review with no diff (`--files` alone), with `--no-tools` or with `--profile` keeps `haiku-xhigh`. Pass `--model haiku-xhigh` for the old single reviewer.
+
 ### Fixed
 - Tasks reviews no longer fail a task file for each existing test it does not list by name when the file states a rule that covers that test. A test no rule covers, or one whose needed change the file forbids, is still a finding (#402).
 - The `branch: merge` step no longer squashes a slice branch into one commit before merging. The branch's commits reach the target as they were made; `git log --first-parent` still shows one line per slice.

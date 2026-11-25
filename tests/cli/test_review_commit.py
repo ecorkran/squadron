@@ -62,7 +62,8 @@ def _invoke(repo: Path, *args: str):
         return None
 
     with patch("squadron.cli.commands.review.get_config", side_effect=get_config):
-        return CliRunner().invoke(app, ["review", "code", *args, "--no-save"])
+        # A named single reviewer: with no model a diff review runs the line-pass recipe.
+        return CliRunner().invoke(app, ["review", "code", *args, "--model", "haiku-xhigh", "--no-save"])
 
 
 def test_short_sha_reviews_that_commit_only(repo: Path, mock_run_review: AsyncMock) -> None:

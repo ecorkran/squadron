@@ -79,6 +79,10 @@ def _config_reader(cwd_value: str):
             return cwd_value
         if key == "verbosity":
             return 0
+        if key == "default_model_code":
+            # These tests mock the single-model call; with no model named, a diff review
+            # would run the line-pass recipe.
+            return "haiku-xhigh"
         return None
 
     return mock_get_config
