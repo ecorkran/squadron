@@ -8,8 +8,8 @@ dependencies:
 - 932
 interfaces: []
 dateCreated: 20261124
-dateUpdated: 20261124
-status: not_started
+dateUpdated: 20261125
+status: complete
 turns: 61
 promptTokens: 6530326
 cachedTokens: 6302896
@@ -110,12 +110,12 @@ Changes to existing code:
 - `sdk_turns.py`: `DispatchTurns` receives the session's gauge as a constructor argument, as it does `cost_meter`. `collect` passes each main-agent assistant message's `read_context_tokens` to it. `SessionReply` gains `ceiling_reached: bool = False`.
 - `sdk_session.py`:
   - `context_gauge: ContextGauge` is a required field. A session cannot be built without the gauge its hook reads.
-  - `open_pipeline_session` creates the gauge and passes the same object to `pipeline_hooks(gauge, cwd)` and to the session. The hooks are built before the session exists, which is why the flags live on the gauge and not on the session.
+  - `open_pipeline_session` creates the gauge, builds the hook with `rotation_hook(gauge, cwd)`, and passes the hook to `pipeline_hooks(post_tool_use)` and the gauge to the session. The hooks are built before the session exists, which is why the flags live on the gauge and not on the session.
   - `dispatch(prompt, *, enforce_ceiling=True)`. See Data Flow.
   - `capture_summary` calls `dispatch(instructions, enforce_ceiling=False)`.
   - `_reconnect` calls `gauge.reset_connection()` and lowers the budget (D10).
   - `compact()` attaches the capture's telemetry to a `ProviderError` from `_reconnect` (D10).
-- `background_shell_guard.pipeline_hooks(gauge, cwd)` adds the `PostToolUse` matcher, with no tool filter.
+- `background_shell_guard.pipeline_hooks(post_tool_use)` adds the `PostToolUse` matcher, with no tool filter. It takes the built hook, not the gauge, so `background_shell_guard` does not import `context_ceiling`, which imports `BASH_TOOL` from it.
 - `implement_progress.continue_until_finished(dispatch, reply, read_progress)` takes a dispatch callable (`prompt -> SessionReply`) in place of the session.
 - `actions/dispatch.py`: `_dispatch_via_session` builds the `ContextReport`, renders the rotation instructions and binds the callable; `_finish_implementation(context, dispatch, reply)` takes the callable; `_provider_failure` adds `context_ceiling_stamp(exc)` beside the two stamps it applies today, with its signature unchanged.
 - `actions/compact.py`: a `BudgetExhaustedError` from `session.compact()` is stamped with `cost_cap_stamp` (D10).
@@ -352,26 +352,26 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 
 ### Functional Requirements
 
-- [ ] Every result of `_dispatch_via_session` after the model switch carries the `context` block with the fields above.
-- [ ] A connection whose context passes `warn_share × window` logs one WARNING naming the context and the window, and no second one on that connection.
-- [ ] A dispatch whose context is past the rotate line stops at the first main-thread Bash call that moves HEAD, rotates, and continues; the step succeeds, `rotations` is at least 1 and `ceiling_rotations` is 0.
-- [ ] A commit made before the rotate line is passed does not rotate the session.
-- [ ] A dispatch whose context reaches the ceiling stops at the next main-thread tool call, rotates, and continues; `ceiling_rotations` is at least 1 and the rotation is logged at WARNING.
-- [ ] In a directory where HEAD cannot be read, one WARNING is logged, the rotate line never fires, and the ceiling still rotates.
-- [ ] A rotate line above the ceiling fails the dispatch with an error naming both keys.
-- [ ] A subagent's tool calls and usage neither stop the dispatch nor count toward the gauge.
-- [ ] A dispatch that starts on a session already over the ceiling rotates before sending its prompt, the fresh session's seed is the captured summary, and `requests` counts no request twice.
-- [ ] The summary instructions are the configured template rendered with the step's params, followed by `ROTATION_KEEP`. A user template of the configured name is used.
-- [ ] The summary capture is not stopped by the hook and not short-circuited by the pre-check. A blank summary fails the step with `FailureKind.CONTEXT_CEILING` and seeds nothing.
-- [ ] The summary's text is not in the step's `response`. A JSON-reply step that rotates still yields its JSON object.
-- [ ] A stop with a background agent running waits for the agent as any dispatch does, then rotates; the step's background counters cover every dispatch of the step.
-- [ ] An implement step that rotates during an unchecked-items continuation sends the continuation's rules to the fresh session, without its count of unchecked items or its first items, and still ends with every item checked. After several rotations the turn sent carries the step prompt once.
-- [ ] A connection over the ceiling at its first request, and a step past `MAX_ROTATIONS`, each fail with `FailureKind.CONTEXT_CEILING` and a message naming the config key.
-- [ ] A window that cannot be read fails the dispatch with a provider error naming the window read.
-- [ ] A reconnect that fails during a rotation fails the step with a provider failure that carries the `context` block and the spend so far, the summary capture's included.
-- [ ] After a rotation the fresh client's `max_budget_usd` is the previous one less what the replaced connection spent. At zero or less the step fails with `FailureKind.COST_CAP` and the session still has its connected client. The `compact` action's failure carries the same failure kind.
-- [ ] The step's recorded usage includes the summary captures.
-- [ ] Measured on one long implement step (amoeba, where the failures occurred): requests, peak and mean context per request, rotations, ceiling rotations, the context at each rotation, cost, and cost per checked task item, set beside the same figures for `run-20261123-p6-ca3ac353`. The step finishes. Results are posted on issue #394.
+- [x] Every result of `_dispatch_via_session` after the model switch carries the `context` block with the fields above.
+- [x] A connection whose context passes `warn_share × window` logs one WARNING naming the context and the window, and no second one on that connection.
+- [x] A dispatch whose context is past the rotate line stops at the first main-thread Bash call that moves HEAD, rotates, and continues; the step succeeds, `rotations` is at least 1 and `ceiling_rotations` is 0.
+- [x] A commit made before the rotate line is passed does not rotate the session.
+- [x] A dispatch whose context reaches the ceiling stops at the next main-thread tool call, rotates, and continues; `ceiling_rotations` is at least 1 and the rotation is logged at WARNING.
+- [x] In a directory where HEAD cannot be read, one WARNING is logged, the rotate line never fires, and the ceiling still rotates.
+- [x] A rotate line above the ceiling fails the dispatch with an error naming both keys.
+- [x] A subagent's tool calls and usage neither stop the dispatch nor count toward the gauge.
+- [x] A dispatch that starts on a session already over the ceiling rotates before sending its prompt, the fresh session's seed is the captured summary, and `requests` counts no request twice.
+- [x] The summary instructions are the configured template rendered with the step's params, followed by `ROTATION_KEEP`. A user template of the configured name is used.
+- [x] The summary capture is not stopped by the hook and not short-circuited by the pre-check. A blank summary fails the step with `FailureKind.CONTEXT_CEILING` and seeds nothing.
+- [x] The summary's text is not in the step's `response`. A JSON-reply step that rotates still yields its JSON object.
+- [x] A stop with a background agent running waits for the agent as any dispatch does, then rotates; the step's background counters cover every dispatch of the step.
+- [x] An implement step that rotates during an unchecked-items continuation sends the continuation's rules to the fresh session, without its count of unchecked items or its first items, and still ends with every item checked. After several rotations the turn sent carries the step prompt once.
+- [x] A connection over the ceiling at its first request, and a step past `MAX_ROTATIONS`, each fail with `FailureKind.CONTEXT_CEILING` and a message naming the config key.
+- [x] A window that cannot be read fails the dispatch with a provider error naming the window read.
+- [x] A reconnect that fails during a rotation fails the step with a provider failure that carries the `context` block and the spend so far, the summary capture's included.
+- [x] After a rotation the fresh client's `max_budget_usd` is the previous one less what the replaced connection spent. At zero or less the step fails with `FailureKind.COST_CAP` and the session still has its connected client. The `compact` action's failure carries the same failure kind.
+- [x] The step's recorded usage includes the summary captures.
+- [x] Measured on one long implement step (amoeba, where the failures occurred): requests, peak and mean context per request, rotations, ceiling rotations, the context at each rotation, cost, and cost per checked task item, set beside the same figures for `run-20261123-p6-ca3ac353`. The step finishes. Results are posted on issue #394.
   - Baseline, counted from the session transcript the way the gauge counts: 497 distinct main-agent message ids (the synthetic error message excluded), context as the same three-field sum, peak 976,721, mean 541,092; $35.23; 170 items. That run had no summary captures and no subagent requests in its transcript.
   - Read with the result: how many rotations the ceiling forced, and for each rotation whether the fresh session redid work the summary should have carried. This is the only evidence of how well a step continues after a rotation, and it decides the two defaults.
   - Result, 20261125: run `run-20261125-p6-fbf201a3`, amoeba slice 263, `sonnet`, default config. Posted at https://github.com/ecorkran/squadron/issues/394#issuecomment-7163865240.
@@ -392,26 +392,27 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 
 ### Technical Requirements
 
-- [ ] Unit tests for `ContextGauge` (duplicate message ids, no message id, skipped message, warn once per connection, rotate line, ceiling, `first_tokens`, mean, `reset_connection` keeps the counters), `ContextReport.absorb` (twice adds nothing), `read_context_tokens` and `read_context_window`.
-- [ ] Unit tests for the hook, called directly with a hook input: a subagent call; the ceiling flag; a Bash call that moves HEAD with and without `rotate_wanted`; a Bash call that does not move HEAD; a tool that is not Bash; an unreadable HEAD (one WARNING, no stop).
-- [ ] Unit tests for `dispatch_within_ceiling`: no rotation, several rotations, both bounds, blank summary, a rotated continuation followed by its rules and not its prompt, summary text absent from the combined reply, telemetry and background counters combined, capture failure still counted, reconnect failure becomes `ProviderError` with the capture's spend.
-- [ ] Unit tests for `rotation_instructions`: the configured template, a template with no `{keep_section}` slot, a missing template, and `ROTATION_KEEP` present in each.
-- [ ] The fake clients gain `get_context_usage` returning `rawMaxTokens`: `ScriptedClient` in `tests/pipeline/conftest.py` and `_make_client` in `tests/pipeline/test_sdk_session.py`.
-- [ ] Every direct `SDKExecutionSession(...)` construction in tests passes a gauge (`tests/pipeline/test_sdk_session.py`, `tests/pipeline/conftest.py`).
-- [ ] Every `AsyncMock(spec=SDKExecutionSession)` double that is dispatched through sets `context_gauge` to a real `ContextGauge`: `tests/pipeline/actions/test_dispatch_session.py`, `tests/pipeline/actions/test_dispatch_usage.py`, `tests/pipeline/test_sdk_integration.py`, `tests/pipeline/test_sdk_budget.py`, `tests/pipeline/test_sdk_wiring.py`.
-- [ ] Session tests: a stream whose usage crosses the ceiling sets the flag and, after the hook stops it, returns `ceiling_reached`; `capture_summary` on a session over the ceiling sends its query; a stop with a background agent in the ledger; a window read that raises fails the dispatch; a rotate line above the ceiling fails the dispatch.
-- [ ] `tests/pipeline/test_sdk_budget.py`: the reconnect budget (D10), including the exhausted case leaving the client connected.
-- [ ] A test that the session from `open_pipeline_session` and its installed `PostToolUse` hook share one gauge.
-- [ ] `tests/pipeline/test_background_shell_guard.py`: the two `pipeline_hooks()` calls pass a gauge and a cwd, and the equality assertion on `options.hooks` becomes a comparison of event names and matchers, since the hook is a new closure on each call.
-- [ ] `tests/pipeline/test_implement_progress.py`: the `continue_until_finished(session, ...)` calls pass a dispatch callable.
-- [ ] A test that replay classification maps `FailureKind.CONTEXT_CEILING`.
-- [ ] Usage fixtures use the keys `scripts/probes/context_ceiling.py` prints.
-- [ ] `ruff format`, `ruff check`, `pyright` clean. CHANGELOG bullet.
+- [x] Unit tests for `ContextGauge` (duplicate message ids, no message id, skipped message, warn once per connection, rotate line, ceiling, `first_tokens`, mean, `reset_connection` keeps the counters), `ContextReport.absorb` (twice adds nothing), `read_context_tokens` and `read_context_window`.
+- [x] Unit tests for the hook, called directly with a hook input: a subagent call; the ceiling flag; a Bash call that moves HEAD with and without `rotate_wanted`; a Bash call that does not move HEAD; a tool that is not Bash; an unreadable HEAD (one WARNING, no stop).
+- [x] Unit tests for `dispatch_within_ceiling`: no rotation, several rotations, both bounds, blank summary, a rotated continuation followed by its rules and not its prompt, summary text absent from the combined reply, telemetry and background counters combined, capture failure still counted, reconnect failure becomes `ProviderError` with the capture's spend.
+- [x] Unit tests for `rotation_instructions`: the configured template, a template with no `{keep_section}` slot, a missing template, and `ROTATION_KEEP` present in each.
+- [x] The fake clients gain `get_context_usage` returning `rawMaxTokens`: `ScriptedClient` in `tests/pipeline/conftest.py` and `_make_client` in `tests/pipeline/test_sdk_session.py`.
+- [x] Every direct `SDKExecutionSession(...)` construction in tests passes a gauge (`tests/pipeline/test_sdk_session.py`, `tests/pipeline/conftest.py`).
+- [x] Every `AsyncMock(spec=SDKExecutionSession)` double that is dispatched through sets `context_gauge` to a real `ContextGauge`: `tests/pipeline/actions/test_dispatch_session.py`, `tests/pipeline/actions/test_dispatch_usage.py`, `tests/pipeline/test_sdk_integration.py`, `tests/pipeline/test_sdk_budget.py`, `tests/pipeline/test_sdk_wiring.py`.
+- [x] Session tests: a stream whose usage crosses the ceiling sets the flag and, after the hook stops it, returns `ceiling_reached`; `capture_summary` on a session over the ceiling sends its query; a stop with a background agent in the ledger; a window read that raises fails the dispatch; a rotate line above the ceiling fails the dispatch.
+- [x] `tests/pipeline/test_sdk_budget.py`: the reconnect budget (D10), including the exhausted case leaving the client connected.
+- [x] A test that the session from `open_pipeline_session` and its installed `PostToolUse` hook share one gauge.
+- [x] `tests/pipeline/test_background_shell_guard.py`: the two `pipeline_hooks()` calls pass a hook, and the equality assertion on `options.hooks` becomes a comparison of event names and matchers, since the hook is a new closure on each call.
+- [x] `tests/pipeline/test_implement_progress.py`: the `continue_until_finished(session, ...)` calls pass a dispatch callable.
+- [x] A test that replay classification maps `FailureKind.CONTEXT_CEILING`.
+- [x] Usage fixtures use the keys `scripts/probes/context_ceiling.py` prints.
+- [x] `ruff format`, `ruff check`, `pyright` clean. CHANGELOG bullet.
 
 ### Integration Requirements
 
 - [ ] `P6`, `P56` and `P456` run unchanged with no config set.
-- [ ] `sq config list` shows the three keys.
+  - 20261125: the slice changed no pipeline definition, the three keys have defaults, and all three pass `sq run --validate --strict`. `P6` ran live at the defaults through every step (`run-20261125-p6-fbf201a3`). `P56` and `P456` were not run live.
+- [x] `sq config list` shows the three keys.
 
 ### Verification Walkthrough
 

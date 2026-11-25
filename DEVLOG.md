@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261124
+dateUpdated: 20261125
 ---
 
 # Development Log
@@ -10,6 +10,20 @@ dateUpdated: 20261124
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261125
+
+### Slice 951: Implement Dispatch Context Ceiling — Implemented, Measured and Merged
+
+- **Merged:** `951-slice.implement-dispatch-context-ceiling-rotate-the-session-before-the-window-fills` into `main` (merge 8d8b4bd8). Not pushed, not released.
+- **Delivered:** a gauge that counts each main-agent request's context and writes a `context` block to step metadata; one WARNING per connection past `pipeline.context_warn_share` of the model's window; a rotation at the first commit after a request passes `pipeline.context_rotate_tokens` (200,000), and at the next tool call once one reaches `pipeline.context_ceiling_tokens` (500,000). The fresh session is seeded with the old one's summary and gets a notice and the step prompt again. A rotated session is granted what is left of the run's budget, not the whole cap again.
+- **Measured** on amoeba slice 263 (`run-20261125-p6-fbf201a3`, `sonnet`, defaults), posted at https://github.com/ecorkran/squadron/issues/394#issuecomment-7163865240: all 207 items checked in 578 requests, peak context 354,232, mean 171,407, four rotations, all at commits, $19.19. The baseline, slice 261, failed at 170 of 312 items with a peak of 976,721 and $35.23.
+- **Quality after a rotation:** no redone work found in the five session transcripts. Each fresh session started at about 35,000 tokens and made its first edit 11,000 to 38,000 tokens later; the step's first session took 27,000.
+- **Not known:** how a rotation forced by the ceiling, in the middle of a task, behaves on a real slice. The run had none; its longest stretch with no commit ended 146,000 tokens under the ceiling. The two defaults are unchanged.
+- **Found by the run and fixed:** a continuation rotated mid-dispatch resent its count of unchecked items and next item, stale after the first rotation (three sessions were told `first: 4.1` with sections 4 to 8 done); the hook's stop reason was a bare cause that one summary recorded as unexplained; the gauge counted the CLI's API-error reply as a request of 0 tokens.
+- **Code review:** `haiku-line-pass` on 8f9afb59, CONCERNS. Each finding is answered in the review file's Resolution; the fixes are 4e319bce. The fixed code was not reviewed again.
+- **Also:** `[tool.pyright]` names the project venv (dc0688e8), so a bare `.venv/bin/pyright` no longer reports every dependency missing.
+- **The measurement run's failure:** its implement step is recorded `failed` because the Claude login reached its time limit after the last commit. `sq run --resume` after signing in again completed it.
 
 ## 20261124
 
