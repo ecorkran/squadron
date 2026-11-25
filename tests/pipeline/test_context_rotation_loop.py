@@ -133,6 +133,7 @@ async def _run(
     *,
     prompt: str = STEP_PROMPT,
     report: ContextReport | None = None,
+    after_rotation: str | None = None,
 ) -> SessionReply:
     return await dispatch_within_ceiling(
         cast(SDKExecutionSession, session),
@@ -141,6 +142,7 @@ async def _run(
         instructions=INSTRUCTIONS,
         model_id=MODEL,
         report=report or ContextReport(),
+        after_rotation=after_rotation,
     )
 
 
@@ -212,15 +214,14 @@ async def test_a_blank_summary_raises_and_seeds_nothing() -> None:
 
 
 @pytest.mark.asyncio
-async def test_a_continuation_prompt_is_carried_once_after_a_rotation() -> None:
-    session = FakeSession([_stopped(), Dispatch(text="done")])
+async def test_a_rotated_continuation_gets_its_rules_and_not_its_stale_prompt() -> None:
+    session = FakeSession([_stopped(), _stopped(), Dispatch(text="done")])
 
-    await _run(session, prompt="check off the unchecked items")
+    await _run(session, prompt="9 unchecked items; first: 4.1", after_rotation="keep going")
 
-    rotated = session.prompts[1]
-    assert rotated.count(STEP_PROMPT) == 1
-    assert rotated.count("check off the unchecked items") == 1
-    assert rotated.index(STEP_PROMPT) < rotated.index("check off the unchecked items")
+    assert session.prompts[0] == "9 unchecked items; first: 4.1"
+    for rotated in session.prompts[1:]:
+        assert rotated == f"{ROTATION_NOTICE}\n\n{STEP_PROMPT}\n\nkeep going"
 
 
 @pytest.mark.asyncio

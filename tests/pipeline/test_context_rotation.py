@@ -85,14 +85,13 @@ class TestRotationInstructions:
 
 
 class TestRotationPrompt:
-    def test_equal_prompts_give_the_step_prompt_once(self) -> None:
-        prompt = rotation_prompt("do the work", interrupted="do the work")
+    def test_the_step_prompt_follows_the_notice(self) -> None:
+        prompt = rotation_prompt("do the work", after_rotation=None)
 
         assert prompt == f"{ROTATION_NOTICE}\n\ndo the work"
-        assert prompt.count("do the work") == 1
 
-    def test_a_continuation_prompt_follows_the_step_prompt(self) -> None:
-        prompt = rotation_prompt("do the work", interrupted="finish the unchecked items")
+    def test_the_text_to_carry_follows_the_step_prompt(self) -> None:
+        prompt = rotation_prompt("do the work", after_rotation="finish the unchecked items")
 
         assert prompt == f"{ROTATION_NOTICE}\n\ndo the work\n\nfinish the unchecked items"
 

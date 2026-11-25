@@ -10,6 +10,7 @@ import pytest
 from claude_agent_sdk import HookContext
 
 from squadron.pipeline.context_ceiling import (
+    STOP_EXPLAINED,
     ContextGauge,
     ContextLimits,
     RotationCause,
@@ -68,6 +69,19 @@ class TestStops:
         assert result["continue_"] is False
         assert gauge.stop_cause is RotationCause.COMMIT
         assert gauge.head == "bbb"
+
+    @pytest.mark.parametrize("cause", list(RotationCause))
+    async def test_the_stop_reason_tells_the_agent_its_session_is_being_replaced(
+        self, cause: RotationCause
+    ) -> None:
+        gauge = _gauge()
+        gauge.stop_requested = cause is RotationCause.CEILING
+        gauge.rotate_wanted = cause is RotationCause.COMMIT
+
+        result = await _run(gauge, _bash(), head="bbb")
+
+        assert gauge.stop_cause is cause
+        assert result["stopReason"].startswith(STOP_EXPLAINED)
 
     async def test_commit_without_rotate_wanted_only_refreshes_head(self) -> None:
         gauge = _gauge()

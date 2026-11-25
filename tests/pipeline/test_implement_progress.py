@@ -15,6 +15,7 @@ from squadron.pipeline.actions.dispatch import DispatchAction
 from squadron.pipeline.context_ceiling import ContextGauge, ContextLimits, RotationCause
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.implement_progress import (
+    CONTINUATION_RULES,
     MAX_STALLED_CONTINUATIONS,
     TaskProgress,
     continuation_prompt,
@@ -363,8 +364,11 @@ async def test_a_rotation_during_a_continuation_sends_it_to_the_fresh_session(
 
     assert result.success is True
     assert len(prompts) == 3
+    assert "1 unchecked item(s); first: 1.1 open" in prompts[1]
     rotated = prompts[2]
     assert "implement it" in rotated  # the step prompt
-    assert "unchecked item(s)" in rotated  # then the continuation's rules, once
-    assert rotated.count("unchecked item(s)") == 1
+    assert rotated.endswith(CONTINUATION_RULES)  # then the continuation's rules
+    # The count and first items were read before the rotation and are stale after it.
+    assert "unchecked item(s)" not in rotated
+    assert "1.1 open" not in rotated
     assert result.metadata["context"]["rotations"] == 1

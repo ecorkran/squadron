@@ -7,7 +7,6 @@ import dataclasses
 import functools
 import logging
 import time
-from collections.abc import Awaitable, Callable
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -59,7 +58,11 @@ from squadron.pipeline.actions.tool_support import (
     tool_isolation_failure,
 )
 from squadron.pipeline.context_ceiling import ContextReport, stamp_context
-from squadron.pipeline.context_rotation import dispatch_within_ceiling, rotation_instructions
+from squadron.pipeline.context_rotation import (
+    CeilingDispatch,
+    dispatch_within_ceiling,
+    rotation_instructions,
+)
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, RESUMED_FROM_HANDOFF
 from squadron.pipeline.failure_kind import (
     FAILURE_KIND_KEY,
@@ -803,7 +806,7 @@ class DispatchAction:
     async def _finish_implementation(
         self,
         context: ActionContext,
-        dispatch: Callable[[str], Awaitable[SessionReply]],
+        dispatch: CeilingDispatch,
         reply: SessionReply,
     ) -> tuple[SessionReply, TaskProgress | None]:
         """Hold an implement step's session to its task file; other steps pass through (#293).
@@ -811,6 +814,7 @@ class DispatchAction:
         ``dispatch`` sends a prompt through the step's rotation loop (slice 951).
         """
         from squadron.pipeline.implement_progress import (
+            CONTINUATION_RULES,
             continue_until_finished,
             implement_slice_index,
             read_task_progress,
@@ -822,7 +826,10 @@ class DispatchAction:
         read_progress = functools.partial(
             read_task_progress, context.cf_client, slice_index, context.cwd
         )
-        return await continue_until_finished(dispatch, reply, read_progress)
+        # A continuation rotated mid-dispatch is followed by its rules alone: the count
+        # and next item in its text were read before the rotation.
+        resume = functools.partial(dispatch, after_rotation=CONTINUATION_RULES)
+        return await continue_until_finished(resume, reply, read_progress)
 
     def _unfinished_failure(
         self,

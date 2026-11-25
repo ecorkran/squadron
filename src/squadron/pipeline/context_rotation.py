@@ -7,8 +7,9 @@ asked of the old session and what is sent to the new one.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
-from typing import Final
+from typing import Final, Protocol
 
 from squadron.config.keys import COMPACT_TEMPLATE_KEY, CONTEXT_CEILING_TOKENS_KEY
 from squadron.config.manager import get_typed_config
@@ -69,17 +70,18 @@ def rotation_instructions(params: dict[str, object], cwd: str) -> str:
     return f"{rendered}\n\n{ROTATION_KEEP}"
 
 
-def rotation_prompt(step_prompt: str, interrupted: str) -> str:
-    """The turn sent to a rotated session: the notice, the step prompt, then a continuation.
+def rotation_prompt(step_prompt: str, after_rotation: str | None) -> str:
+    """The turn sent to a rotated session: the notice, the step prompt, then *after_rotation*.
 
-    *interrupted* is the prompt the rotation loop was called with, never an earlier
-    rotation prompt, so the turn after the sixth rotation is no larger than after the
-    first. It follows the step prompt only when it differs (an unchecked-items
-    continuation), since its rules are not in the task file.
+    The interrupted prompt itself is never resent: what it said about the work (an
+    unchecked-items count, the next item) was read before the rotation and is stale
+    after it. *after_rotation* is the part of it that still holds, such as the
+    continuation's rules, which are not in the task file. Every rotation of a dispatch
+    sends the same turn, so the sixth is no larger than the first.
     """
     parts = [ROTATION_NOTICE, step_prompt]
-    if interrupted != step_prompt:
-        parts.append(interrupted)
+    if after_rotation is not None:
+        parts.append(after_rotation)
     return "\n\n".join(parts)
 
 
@@ -119,6 +121,14 @@ class _RotationTotals:
             exc.telemetry = self.telemetry
 
 
+class CeilingDispatch(Protocol):
+    """``dispatch_within_ceiling`` bound to a step: send a prompt through the rotation loop."""
+
+    def __call__(
+        self, prompt: str, *, after_rotation: str | None = None
+    ) -> Awaitable[SessionReply]: ...
+
+
 async def dispatch_within_ceiling(
     session: SDKExecutionSession,
     prompt: str,
@@ -127,13 +137,14 @@ async def dispatch_within_ceiling(
     instructions: str,
     model_id: str,
     report: ContextReport,
+    after_rotation: str | None = None,
 ) -> SessionReply:
     """Send *prompt*, rotating the session each time a dispatch is stopped for context (D2).
 
     A stopped dispatch is followed by a summary capture, a fresh session seeded with it,
-    and the step's prompt again (D5, D6). The reply's text is the dispatches' own: the
-    summary is never part of it. Spend, captures included, rides any ``ProviderError``
-    that leaves the loop. The session's background counters are set to the step totals
+    and the step's prompt again, then *after_rotation* (D5, D6). The reply's text is the
+    dispatches' own: the summary is never part of it. Spend, captures included, rides any
+    ``ProviderError`` that leaves the loop. The session's background counters are set to the step totals
     before the loop returns or raises.
 
     Raises:
@@ -155,7 +166,7 @@ async def dispatch_within_ceiling(
             report.rotations += 1
             if cause is RotationCause.CEILING:
                 report.ceiling_rotations += 1
-            current = rotation_prompt(step_prompt, interrupted=prompt)
+            current = rotation_prompt(step_prompt, after_rotation)
     except ProviderError as exc:
         totals.charge(exc)
         raise

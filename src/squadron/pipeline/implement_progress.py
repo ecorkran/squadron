@@ -13,7 +13,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from squadron.pipeline.branch_ops import slice_task_paths
 from squadron.pipeline.commit_plan import SLICE_PARAM
@@ -70,18 +70,25 @@ def read_task_progress(cf_client: CfClientProtocol, slice_index: int, cwd: str) 
     return TaskProgress(unchecked=tuple(unchecked), blocked=tuple(blocked))
 
 
+#: What a stopped implementer must do. It follows the count of unchecked items in a
+#: continuation, and stands alone after a context rotation, when that count is stale.
+CONTINUATION_RULES: Final = (
+    "You have not finished. For each unchecked "
+    "item: if its work is done, check it off; otherwise do the work, then check it off. "
+    "Run the task-checker agent in the foreground, never in the background, or edit "
+    "the checkboxes directly: this session never delivers a background agent's "
+    "notification, so do not end your turn to wait for one. Keep going until every "
+    "item is checked. If you cannot continue without the Project Manager, write a "
+    f"line starting with `{BLOCKED_MARKER}:` and the reason under the task and stop. "
+    "Do not end your turn for any other reason."
+)
+
+
 def continuation_prompt(progress: TaskProgress) -> str:
     """The follow-up that sends a stopped implementer back to its unchecked items."""
     return (
         f"The task file(s) for this slice still have {len(progress.unchecked)} unchecked "
-        f"item(s); first: {progress.preview()}. You have not finished. For each unchecked "
-        "item: if its work is done, check it off; otherwise do the work, then check it off. "
-        "Run the task-checker agent in the foreground, never in the background, or edit "
-        "the checkboxes directly: this session never delivers a background agent's "
-        "notification, so do not end your turn to wait for one. Keep going until every "
-        "item is checked. If you cannot continue without the Project Manager, write a "
-        f"line starting with `{BLOCKED_MARKER}:` and the reason under the task and stop. "
-        "Do not end your turn for any other reason."
+        f"item(s); first: {progress.preview()}. {CONTINUATION_RULES}"
     )
 
 

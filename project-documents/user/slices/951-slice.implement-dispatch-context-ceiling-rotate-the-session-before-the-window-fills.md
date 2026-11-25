@@ -246,7 +246,11 @@ The summary is the seed in the system prompt (existing framing: reference, not a
 - the working tree may hold uncommitted changes, some from this step's work before the replacement and possibly some the agent did not make; inspect `git status` and `git diff` before touching anything, and leave alone what the summary and the task file do not account for;
 - checked task items are done and are not to be redone; work continues from where it stopped.
 
-When the loop was called with a different prompt than the step prompt (an unchecked-items continuation), that prompt follows the step prompt. Its rules (task-checker in the foreground, no ending the turn to wait, `BLOCKED:`) are not in the task file and must reach the fresh session. `interrupted` is always the prompt the loop was called with, never an earlier rotation prompt, so the turn sent after the sixth rotation is the same size as after the first.
+An unchecked-items continuation that is rotated is followed by its rules only (`CONTINUATION_RULES`: task-checker in the foreground, no ending the turn to wait, `BLOCKED:`). They are not in the task file and must reach the fresh session. The continuation prompt itself is not resent: its count of unchecked items and its first items were read before the rotation and are stale after it. The loop takes the text to carry as `after_rotation`, and every rotation of a dispatch sends the same turn, so the turn after the sixth rotation is the same size as after the first.
+
+Revised 20261125 after the measurement run. The first version resent the whole continuation prompt, so three of that run's four fresh sessions were told `139 unchecked item(s); first: 4.1` when sections 4 to 8 were already done. Each one read the task file and went on correctly, and one recorded the line as stale in its summary.
+
+The hook's `stopReason` is read by the agent just before it writes the summary, so it says that the session is being replaced, that nothing is wrong, and the cause (`STOP_EXPLAINED`). In the measurement run the bare cause `commit landed past the rotate line` was summarized as "A hook then stopped continuation. Its meaning is unknown."
 
 ### D7 — Uncommitted work stays in the tree
 Status: decided
@@ -360,7 +364,7 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 - [ ] The summary capture is not stopped by the hook and not short-circuited by the pre-check. A blank summary fails the step with `FailureKind.CONTEXT_CEILING` and seeds nothing.
 - [ ] The summary's text is not in the step's `response`. A JSON-reply step that rotates still yields its JSON object.
 - [ ] A stop with a background agent running waits for the agent as any dispatch does, then rotates; the step's background counters cover every dispatch of the step.
-- [ ] An implement step that rotates during an unchecked-items continuation sends the continuation prompt to the fresh session and still ends with every item checked. After several rotations the turn sent carries the step prompt once.
+- [ ] An implement step that rotates during an unchecked-items continuation sends the continuation's rules to the fresh session, without its count of unchecked items or its first items, and still ends with every item checked. After several rotations the turn sent carries the step prompt once.
 - [ ] A connection over the ceiling at its first request, and a step past `MAX_ROTATIONS`, each fail with `FailureKind.CONTEXT_CEILING` and a message naming the config key.
 - [ ] A window that cannot be read fails the dispatch with a provider error naming the window read.
 - [ ] A reconnect that fails during a rotation fails the step with a provider failure that carries the `context` block and the spend so far, the summary capture's included.
@@ -374,7 +378,7 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 
 - [ ] Unit tests for `ContextGauge` (duplicate message ids, no message id, skipped message, warn once per connection, rotate line, ceiling, `first_tokens`, mean, `reset_connection` keeps the counters), `ContextReport.absorb` (twice adds nothing), `read_context_tokens` and `read_context_window`.
 - [ ] Unit tests for the hook, called directly with a hook input: a subagent call; the ceiling flag; a Bash call that moves HEAD with and without `rotate_wanted`; a Bash call that does not move HEAD; a tool that is not Bash; an unreadable HEAD (one WARNING, no stop).
-- [ ] Unit tests for `dispatch_within_ceiling`: no rotation, several rotations, both bounds, blank summary, continuation prompt carried once, summary text absent from the combined reply, telemetry and background counters combined, capture failure still counted, reconnect failure becomes `ProviderError` with the capture's spend.
+- [ ] Unit tests for `dispatch_within_ceiling`: no rotation, several rotations, both bounds, blank summary, a rotated continuation followed by its rules and not its prompt, summary text absent from the combined reply, telemetry and background counters combined, capture failure still counted, reconnect failure becomes `ProviderError` with the capture's spend.
 - [ ] Unit tests for `rotation_instructions`: the configured template, a template with no `{keep_section}` slot, a missing template, and `ROTATION_KEEP` present in each.
 - [ ] The fake clients gain `get_context_usage` returning `rawMaxTokens`: `ScriptedClient` in `tests/pipeline/conftest.py` and `_make_client` in `tests/pipeline/test_sdk_session.py`.
 - [ ] Every direct `SDKExecutionSession(...)` construction in tests passes a gauge (`tests/pipeline/test_sdk_session.py`, `tests/pipeline/conftest.py`).

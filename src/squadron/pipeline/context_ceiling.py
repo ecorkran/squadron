@@ -12,7 +12,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any, cast
+from typing import Any, Final, cast
 
 from claude_agent_sdk import HookContext
 
@@ -38,6 +38,19 @@ class RotationCause(StrEnum):
 
     COMMIT = "commit"
     CEILING = "ceiling"
+
+
+# The agent reads the hook's stop reason and writes the rotation summary next, so the
+# reason says what is happening: a bare cause was summarized as an unexplained stop.
+STOP_EXPLAINED: Final = (
+    "Squadron is replacing this session with a fresh one to keep its context small. "
+    "Nothing is wrong and nothing is lost: you are asked for a summary next, and the "
+    "work continues from it."
+)
+_STOP_CAUSES: Final[dict[RotationCause, str]] = {
+    RotationCause.COMMIT: "a commit landed past the rotate line",
+    RotationCause.CEILING: "the context ceiling was reached",
+}
 
 
 @dataclass(frozen=True)
@@ -217,9 +230,9 @@ def rotation_hook(gauge: ContextGauge, cwd: str) -> RotationHook:
         if fields.get("agent_id") is not None:
             return {}  # a subagent's tool calls never stop the dispatch
         if gauge.stop_requested:
-            return _stop(gauge, RotationCause.CEILING, "context ceiling reached")
+            return _stop(gauge, RotationCause.CEILING)
         if head_moved and gauge.rotate_wanted:
-            return _stop(gauge, RotationCause.COMMIT, "commit landed past the rotate line")
+            return _stop(gauge, RotationCause.COMMIT)
         return {}
 
     return hook
@@ -243,10 +256,10 @@ async def _refresh_head(gauge: ContextGauge, cwd: str) -> bool:
     return moved
 
 
-def _stop(gauge: ContextGauge, cause: RotationCause, reason: str) -> dict[str, Any]:
+def _stop(gauge: ContextGauge, cause: RotationCause) -> dict[str, Any]:
     gauge.stop_cause = cause
     gauge.stopped = True
-    return {"continue_": False, "stopReason": reason}
+    return {"continue_": False, "stopReason": f"{STOP_EXPLAINED} Cause: {_STOP_CAUSES[cause]}."}
 
 
 @dataclass
