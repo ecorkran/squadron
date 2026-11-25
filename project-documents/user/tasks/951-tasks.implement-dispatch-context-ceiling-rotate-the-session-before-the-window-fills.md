@@ -9,7 +9,7 @@ dependencies:
 projectState: 0.24.38 released; slice 951 design complete (revision 2, review responses
   committed); probe script scripts/probes/context_ceiling.py untracked on main
 dateCreated: 20261124
-dateUpdated: 20261124
+dateUpdated: 20261125
 status: not_started
 turns: 42
 promptTokens: 4166178
@@ -350,14 +350,15 @@ The rotate emit (`emit.py` `_emit_rotate`) and summary restore (`actions/summary
 **Commit**: `docs: record slice 951 verification walkthrough`
 
 ## Task 28: Measurement on a long amoeba implement step — Effort 2
-- [ ] Run the implement step of the precondition's amoeba slice at the default config
-- [ ] Extract the new run's `context` block and `usage` from its squadron run file, as in walkthrough step 3. The context at each rotation comes from the rotation log lines.
-- [ ] Build the table from Success Criteria: requests, peak and mean context, rotations, ceiling rotations, context at each rotation, cost, cost per checked item
-  - [ ] New run column: from its run file and log, as above
-  - [ ] Baseline column: the design's figures for `run-20261123-p6-ca3ac353` (497 requests, peak 976,721, mean 541,092, $35.23, 170 items). That run predates the gauge, so they were counted from its session transcript the way the gauge counts: distinct main-agent `message_id`s, the synthetic error message excluded, the same three-field sum. The two columns are therefore comparable.
-- [ ] Read the run for redone work after each rotation, and record how many rotations the ceiling forced
-- [ ] Post the table and the redone-work finding on issue #394
-- [ ] Add the table and the issue comment link under the measurement item in the design's Success Criteria
-- [ ] Success: the step finished and the results are on #394
+- [x] Run the implement step of the precondition's amoeba slice at the default config
+- [x] Extract the new run's `context` block and `usage` from its squadron run file, as in walkthrough step 3. The context at each rotation comes from the rotation log lines.
+- [x] Build the table from Success Criteria: requests, peak and mean context, rotations, ceiling rotations, context at each rotation, cost, cost per checked item
+  - [x] New run column: from its run file and log, as above
+  - [x] Baseline column: the design's figures for `run-20261123-p6-ca3ac353` (497 requests, peak 976,721, mean 541,092, $35.23, 170 items). That run predates the gauge, so they were counted from its session transcript the way the gauge counts: distinct main-agent `message_id`s, the synthetic error message excluded, the same three-field sum. The two columns are therefore comparable.
+- [x] Read the run for redone work after each rotation, and record how many rotations the ceiling forced
+- [x] Post the table and the redone-work finding on issue #394
+- [x] Add the table and the issue comment link under the measurement item in the design's Success Criteria
+- [x] Success: the step finished and the results are on #394
+  - Note 20261125: the step's first record ends `failed` because the Claude login expired 24 minutes after the last commit, with all 207 items checked. The run was resumed, the implement step found nothing left to do and completed, and the pipeline finished. Two defects the run showed were fixed in a27a1eef.
 
 **Commit**: `docs: record slice 951 context ceiling measurement`

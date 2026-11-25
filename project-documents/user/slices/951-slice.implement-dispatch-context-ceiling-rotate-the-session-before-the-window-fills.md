@@ -373,6 +373,21 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 - [ ] Measured on one long implement step (amoeba, where the failures occurred): requests, peak and mean context per request, rotations, ceiling rotations, the context at each rotation, cost, and cost per checked task item, set beside the same figures for `run-20261123-p6-ca3ac353`. The step finishes. Results are posted on issue #394.
   - Baseline, counted from the session transcript the way the gauge counts: 497 distinct main-agent message ids (the synthetic error message excluded), context as the same three-field sum, peak 976,721, mean 541,092; $35.23; 170 items. That run had no summary captures and no subagent requests in its transcript.
   - Read with the result: how many rotations the ceiling forced, and for each rotation whether the fresh session redid work the summary should have carried. This is the only evidence of how well a step continues after a rotation, and it decides the two defaults.
+  - Result, 20261125: run `run-20261125-p6-fbf201a3`, amoeba slice 263, `sonnet`, default config. Posted at https://github.com/ecorkran/squadron/issues/394#issuecomment-7163865240.
+
+    | | Slice 263, with the ceiling | Slice 261, baseline |
+    |---|---|---|
+    | Outcome | all 207 items checked | failed at 170 of 312 items |
+    | Requests | 579 | 497 |
+    | Peak context per request | 354,232 | 976,721 |
+    | Mean context per request | 171,111 | 541,092 |
+    | Rotations | 4 | 0 |
+    | Rotations forced by the ceiling | 0 | n/a |
+    | Context at each rotation | 231,439; 314,366; 247,705; 353,597 | n/a |
+    | Cost | $19.19 | $35.23 |
+    | Cost per checked item | $0.093 | $0.207 |
+
+    The baseline ran `sonnet-high` on a different slice, so the cost columns are indicative. No redone work was found in the five session transcripts: each fresh session started at about 35,000 tokens and made its first edit 11,000 to 38,000 tokens later, and the nine commits are one per marker. The ceiling forced no rotation, so the run is no evidence about a mid-task rotation, and the two defaults are unchanged. The step's record ends `failed` because the Claude login expired after the last commit, with every item checked; the resumed run found nothing left to implement and completed. The run showed two defects, fixed in a27a1eef (see D6).
 
 ### Technical Requirements
 
