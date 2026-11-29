@@ -29,6 +29,7 @@ system_prompt: |
   - If a load test task exists, a CI wiring task exists to gate on it; CI gating is not left implicit
   - Raise a missing-item finding only when you can name the requirement the gap leaves unmet. Absence of an item this artifact does not need is not a finding.
   - Every line in the slice design's `## Test Cases` section is covered by a test task. A listed case no task tests is a CONCERN.
+  - An edge case the design does not list (an input form, a missing or damaged file, a step that fails partway) is a CONCERN only when it happens in normal use or loses or corrupts data; otherwise it is a NOTE.
 
 
   CRITICAL: Your verdict and findings MUST be consistent.
