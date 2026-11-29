@@ -144,12 +144,6 @@ The fix-case path stays the keystone (421 → 422 → 423 → 424 → 425). It i
    - **Risk Level:** Medium
    - **Relative Effort:** 3/5
 
-8. [x] **(427) Reviewer Recall** — ⏪ Dropped 20261115, superseded by 430. It planted mutations in real commits and proved each with a test, which measures synthetic defects in a no-tools review and needed a mutation engine. The hand-run real-bug benchmark answered the same question at cents per review. Never implemented; its design and task file are archived.
-
-9. [x] **(428) Design Review Recall** — ⏪ Dropped 20261115, superseded by 432. Planted flaws are replaced by flaws that were really corrected later.
-
-10. [x] **(429) Task Breakdown Review Recall** — ⏪ Dropped 20261115, superseded by 432.
-
 ## Measurement Slices (re-plan 20261115)
 
 PM decision after 426. The replay stack (421–426) stays as built and gets no further work: each data point costs dollars and hours, and few cases qualify. These slices measure with what is cheap and already recorded. Two rules apply to all of them. No task runs against squadron's own history or needs hours; live checks use small fixture projects. Every measured run prints its cost bound first and stops at a cap.
@@ -240,6 +234,46 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
    - **Risk Level:** Med (a reviewer that tags too freely pauses runs that would have finished; one that never tags leaves today's behavior)
    - **Relative Effort:** 3/5
 
+20. [ ] **(427) Defect Attribution from Git History** — Added 20261129 (PM). The index is reused: the Reviewer Recall slice that held it was dropped 20261115 and never implemented. Answers "whose code needed fixing" from history already in git, with no replay, no sandbox and no model call. For each fix commit in a project, the lines it changed are traced with git blame to the commit that introduced them, and that commit's `Co-Authored-By` trailer names the model. The report gives, per model, the lines written, the lines a later fix commit changed, and the rate between them corrected for how long the code has existed. A survey on 20261129 counted about 14,850 commits in 14 of the PM's projects, about 10,300 of them with a model trailer and about 1,350 fix commits. Squadron alone has 2,881 tagged commits under 15 model names.
+   - **Value:** User-facing. A ranking of writer models from all the recorded work, at no model cost.
+   - **Success Criteria:**
+     - One command takes one or more repository paths and prints, per model, the tagged commits, the lines written, the lines a later fix commit changed and the age-corrected rate, per project and pooled.
+     - Commits with no model trailer are reported as their own group, never left out.
+     - The command makes no model call and no network call, and writes nothing to the repositories it reads.
+   - **Not in this slice:** a controlled comparison (428), writers whose commits carry no trailer, and reverts or rewrites that no fix commit names.
+   - **Open for design:** whether the trailer names the writer in a pipeline run or only the session that committed; how a fix commit is identified in a project that does not use the `fix:` type; the age correction.
+   - **Dependencies:** none in this plan.
+   - **Risk Level:** Med (the result is observational: models got different work at different times, so a difference in rate is a lead, not a controlled result)
+   - **Relative Effort:** 2/5
+
+21. [ ] **(428) Task-Group Cases Graded Without Hidden Tests** — Added 20261129 (PM). The index is reused: the Design Review Recall slice that held it was dropped 20261115 and never had files. A new kind of benchmark case built from one task group of a completed slice, the commit at a task file's `**Commit**:` marker. The start is that commit's parent, the task is the group's text from the task file as it stood at the parent, and the reference is the commit. The hidden-test requirement is removed. Fix-case qualification kept 1 of 108 candidates (`sq benchmark yield`, 20261129), and 75 were rejected because the fix's own test patches project internals. A replay is graded by the tests that existed at the start, which must still pass, and by 426's blind pairwise judge against the reference and against the other configuration. Fix cases qualify and are graded the same way, and the hidden-test qualification and grading code is deleted, not switched off.
+   - **Value:** User-facing. A controlled comparison of writers on real, spec-driven work, with far more cases than the nine slice cases: the 20261129 survey counted 720 task files in 14 projects, 184 of them in squadron.
+   - **Success Criteria:**
+     - `sq benchmark` builds task-group cases from a project's completed slices, and the yield report counts them with their rejections by reason.
+     - A replay of a task-group case gives the writer that group's text only and records the diff.
+     - Grading runs the start commit's tests on the result and judges pairs blind. No step needs a test from the reference commit.
+     - Fix cases qualify and are graded without a hidden test, and the hidden-test stages are gone from the code.
+   - **Not in this slice:** whole-slice replays, concurrent replays (Future Work 3), projects that are not Python (Future Work 1), the public set (429).
+   - **Open for design:** what to do with a start-commit test that the reference commit itself changed or removed; how judge agreement is measured and reported; what happens to stored records that carry hidden-test verdicts.
+   - **Departs from:** the architecture's fairness rule (a case needs a hidden test that reaches the project only through its packaging boundary) and this section's rule that no task runs against a project's own history. PM decision 20261129.
+   - **Dependencies:** [421, 424, 425, 426]
+   - **Risk Level:** High (a judge replaces a mechanical grade, and every replay costs model dollars)
+   - **Relative Effort:** 4/5
+
+22. [ ] **(429) Borrowed Public Cases** — Added 20261129 (PM). The index is reused: the Task Breakdown Review Recall slice that held it was dropped 20261115 and never had files. A case kind loaded from a public set of real repository issues that are graded by the repository's own tests (SWE-bench Verified is the candidate), so writer configurations can be compared on about 50 test-graded cases. Each configuration runs each case twice: the writer alone, as `--producer-only` does today, and with the fix pipeline's review steps left on. The slice adds a loader for the public cases, a sandbox for repositories that are not set up like the PM's projects, and grading by handing the recorded diffs to the public set's own grader.
+   - **Value:** User-facing. Answers whether a cheap writer with the review loop matches an expensive writer alone, and what each costs per passing case.
+   - **Success Criteria:**
+     - A sample of the public cases loads as benchmark cases, each with its repository, start commit, issue text and the set's test lists.
+     - `sq benchmark run` replays them under each configuration, loop off and loop on, and records the diffs.
+     - Grades come from the public set's own grader, and the report gives the pass rate and the cost per configuration with paired differences.
+   - **Precondition:** the set's environments are published as x86 Docker images. A one-case trial on the PM's arm64 Mac comes before the design; if the images do not run acceptably there, the slice is not designed.
+   - **Not in this slice:** slice-sized work, and absolute pass rates as a result (public cases can be in a model's training data; the loop-on against loop-off difference for one model is the result to read).
+   - **Open for design:** what the fix pipeline runs after the producer step, and how a loop-on replay is recorded.
+   - **Departs from:** the architecture non-goal "No public or general-purpose benchmark. Cases come from the project's own history." PM decision 20261129.
+   - **Dependencies:** [421, 423, 424, 425]
+   - **Risk Level:** High (an outside harness and outside environments)
+   - **Relative Effort:** 4/5
+
 ---
 
 ## Notes
@@ -248,7 +282,7 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
 - **The keystone and the replay slice are each split in two.** As written in the architecture, each carried more than six concerns. The splits are at a data boundary (sandbox and records vs. fix-case qualification) and at a process boundary (producing a diff vs. grading it). Each half leaves a working, inspectable result.
 - **The auth check lives in 421**, which builds the scrubbed environment, so a no stops the plan before 422 depends on it.
 - **The fix pipeline (423) depends on 422 only for fetching issue text.** It comes right after 422 in the keystone order.
-- **Reviewer recall (427) needs 421 and 425.** It reuses 425's grading review and statistics instead of defining its own.
+- **Reviewer recall (the first 427, dropped 20261115) needs 421 and 425.** It reuses 425's grading review and statistics instead of defining its own.
 
 **Ordering decided by measurement:**
 - 422's yield report decides what comes after 423. If qualified fix cases can separate two configs, the order stands. If not, either discovery is pooled across cf projects (422 already runs on any project) or 426's case-building part moves ahead of 424, and 424 and 425 are built against slice cases first.
@@ -267,6 +301,14 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
 - 432 dropped: the hand runs answered which model reviews documents, and the slice did not measure the open question (how many document findings are real). #387 closes with it; #383 keeps the known-defect check.
 - 436 dropped: 437 built the focused shape; the sequential shape has no evidence for it.
 - 435 reduced to repeat and dedupe for the document review gate. The vote filter and the comparison report are cut. Its design waits on the measured share of document findings that are real.
+
+**Re-plan 20261129 (PM decision):**
+- #376 (sonnet against opus-medium on the nine slice cases) is closed as not planned: two neighbouring models on five usable cases answer too little for what the replays cost.
+- 427, 428 and 429 are added for the question "who writes better code", in that order. The indexes are reused from three slices dropped 20261115, and their dropped entries are removed from the Feature Slices list because `cf check` reports a reused index as a duplicate. What they were:
+  - 427 Reviewer Recall, superseded by 430. It planted mutations in real commits and proved each with a test, which measures synthetic defects in a no-tools review and needed a mutation engine. Never implemented. Its design and task file are in `user/archive/`, and its review files are still in `user/reviews/`.
+  - 428 Design Review Recall and 429 Task Breakdown Review Recall, both superseded by 432. Neither had files.
+- The hidden-test requirement is dropped (428).
+- 428 and 429 are new work on the replay stack, and 428 runs on project history. The 20261115 rules against both are lifted for these two slices. 429 departs from the architecture's non-goal on public benchmarks. The architecture document is not yet amended.
 
 **Open for slice design:**
 - The producer-only mode's flag name and how it reports the stop (424).
