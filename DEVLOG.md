@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261129
 
+### Release 0.24.40
+
+- **Contents:** `sq review resolve` and the resolution files it wrote are removed (b53a653d); ai-project-guide v0.22.22, which gives the task writer the tasks reviewer's checks (#402); planning documents for slices 438 (pause a review loop on a parent conflict) and 435 (repeated reviewers and finding dedupe), with the dedupe check on stored reviews.
+
 ### Removed: `sq review resolve` and resolution files
 
 - **Why:** the PM asked for it. Slice 306's resolution files had no reader: `cf` gates on the review's verdict and never learned to read them, and three existed across all repositories.
