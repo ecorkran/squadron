@@ -4,6 +4,11 @@ One row per recipe name, recipe hash and planned stage configs. The key comes fr
 so a failed reviewer, a skipped comb chain, an empty-input comb or an aborted review lands
 in the same row as a complete review of the same configuration and counts as Incomplete.
 Real reviews have no known bugs: the table has counts and cost only.
+
+Slice 435 (D9): a repeated reviewer's runs add together in the raw, not gating, kept,
+dropped and undecided columns (counts before merging). "Merged/review" is the findings an
+OK dedupe stage removed, averaged over the reviews whose dedupe succeeded; "Dedupe failed"
+counts the reviews whose dedupe stage failed. Both show a dash where they do not apply.
 """
 
 from __future__ import annotations
@@ -21,7 +26,8 @@ from squadron.review.models import SCORED_SEVERITIES, Verdict
 
 COLUMNS = (
     "Recipe", "Reviews", "Incomplete (aborted)", "Raw findings/review", "Not gating/review",
-    "Kept/review", "Dropped/review", "Undecided/review", "Verdicts", "Cost/review (unpriced)",
+    "Kept/review", "Dropped/review", "Undecided/review", "Merged/review", "Dedupe failed",
+    "Verdicts", "Cost/review (unpriced)",
 )  # fmt: skip
 EFFORT_DIFFERS = "effort differs"
 CONFIG_DIFFERS = "config differs"
@@ -135,6 +141,30 @@ def _per_review(total: int, reviews: int) -> str:
     return f"{total / reviews:.1f}"
 
 
+_NOT_APPLICABLE = "—"
+
+
+def _dedupe_stage(record: RecipeReview) -> RecipeStage | None:
+    return next((s for s in record.stages if s.kind is StageKind.DEDUPE), None)
+
+
+def _dedupe_cells(records: Sequence[RecipeReview]) -> tuple[str, str]:
+    """(Merged/review, Dedupe failed count); a dash where none applies.
+
+    Merged/review averages over the dedupe stages that made a call and succeeded; a stage
+    that made no call (one run failed, or too few findings) merged nothing and is left out.
+    """
+    stages = [stage for stage in map(_dedupe_stage, records) if stage is not None]
+    if not stages:
+        return _NOT_APPLICABLE, _NOT_APPLICABLE
+    failed = sum(1 for stage in stages if stage.outcome is not StageOutcome.OK)
+    merging = [s for s in stages if s.outcome is StageOutcome.OK and s.made_call]
+    if not merging:
+        return _NOT_APPLICABLE, str(failed)
+    merged = sum(len(group) - 1 for stage in merging for group in stage.groups)
+    return _per_review(merged, len(merging)), str(failed)
+
+
 def _row_cells(row: RealWorkRow) -> list[str]:
     reviews = len(row.records)
     counts = [chain_counts(record) for record in row.records]
@@ -145,6 +175,7 @@ def _row_cells(row: RealWorkRow) -> list[str]:
     known = [cost for cost, _ in costs if cost is not None]
     unpriced = sum(1 for _, flag in costs if flag)
     mean = f"${sum(known) / len(known):.2f}" if known else "unpriced"
+    merged, dedupe_failed = _dedupe_cells(row.records)
     label = f"{row.recipe} [{row.recipe_hash[:8]}]"
     if row.flags:
         label += f" ({', '.join(row.flags)})"
@@ -157,6 +188,8 @@ def _row_cells(row: RealWorkRow) -> list[str]:
         _per_review(sum(c.kept for c in counts), reviews),
         _per_review(sum(c.dropped for c in counts), reviews),
         _per_review(sum(c.undecided for c in counts), reviews),
+        merged,
+        dedupe_failed,
         " ".join(f"{v.value} {verdicts[v]}" for v in _VERDICT_ORDER),
         f"{mean} ({unpriced})",
     ]

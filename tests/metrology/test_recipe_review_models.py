@@ -17,6 +17,7 @@ from squadron.metrology.recall_run_models import (
     StageUsage,
 )
 from squadron.metrology.recipe_review_models import (
+    DedupeMember,
     RecipeReview,
     RecipeStage,
     new_recipe_review_id,
@@ -90,3 +91,34 @@ def test_keep_categories_round_trip() -> None:
     dumped = _record().model_dump(mode="json") | {"keep_categories": ["correctness"]}
     loaded = RecipeReview.model_validate(dumped)
     assert loaded.keep_categories == (ReviewCategory.CORRECTNESS,)
+
+
+def test_stored_record_without_repeat_or_groups_loads_with_defaults() -> None:
+    dumped = _record().model_dump(mode="json")
+    del dumped["stages"][0]["repeat"]
+    del dumped["stages"][0]["groups"]
+    stage = RecipeReview.model_validate(dumped).stages[0]
+    assert stage.repeat == 1
+    assert stage.groups == []
+
+
+def test_dedupe_stage_with_groups_and_repeat_round_trips() -> None:
+    record = _record()
+    dedupe = RecipeStage(
+        kind=StageKind.DEDUPE,
+        reviewer="haiku",
+        alias="haiku",
+        repeat=2,
+        config=CONFIG,
+        effort_sent=None,
+        groups=[[DedupeMember(repeat=1, finding_id="F1"), DedupeMember(repeat=2, finding_id="F3")]],
+        usage=StageUsage(cost_usd=0.001),
+        outcome=StageOutcome.OK,
+        raw_ref="b" * 64,
+    )
+    with_dedupe = record.model_copy(update={"stages": [*record.stages, dedupe]})
+    envelope = MetrologyRecord(
+        schema_version=1, record_type=RECORD_TYPE_RECIPE_REVIEW, recipe_review=with_dedupe
+    )
+    loaded = MetrologyRecord.model_validate_json(envelope.model_dump_json())
+    assert loaded.recipe_review == with_dedupe

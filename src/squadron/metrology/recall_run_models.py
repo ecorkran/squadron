@@ -35,6 +35,8 @@ Unknown = Literal["unknown"]
 class StageKind(StrEnum):
     REVIEW = "review"
     COMB = "comb"
+    #: Slice 435: the call that groups duplicate findings of a repeated reviewer.
+    DEDUPE = "dedupe"
 
 
 class CombVerdict(StrEnum):

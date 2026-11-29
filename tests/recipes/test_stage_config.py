@@ -106,3 +106,33 @@ def test_planned_stages_apply_options_to_that_reviewers_stage_only() -> None:
     assert first == alias_stage_config("rev-a", REVIEW_HASH)
     assert second.tool_use is False
     assert second.rules_hash == rules_sha256(options)
+
+
+def test_repeat_and_dedupe_plan_three_configs() -> None:
+    from squadron.recipes.stage_config import DEDUPE_TEMPLATE_NAME, plan_recipe
+    from squadron.review.templates import load_template
+    from tests.recipes.test_dedupe import DEDUPE_TEMPLATE
+
+    recipe = Recipe(
+        name="r",
+        reviewers=("rev-b",),
+        reviewer_options={"rev-b": ReviewerOptions(repeat=2)},
+        dedupe="rev-a",
+    )
+    first, second, dedupe = planned_stages(recipe, REVIEW_HASH)
+    assert first == second
+    assert first.config_key == alias_stage_config("rev-b", REVIEW_HASH).config_key
+    assert dedupe.tool_use is False
+    assert dedupe.template_hash == builtin_template_hash(DEDUPE_TEMPLATE_NAME)
+    plan = plan_recipe(recipe, load_template(DEDUPE_TEMPLATE))
+    assert plan.dedupe_template is not None and plan.dedupe_template.name == DEDUPE_TEMPLATE_NAME
+    assert set(plan.models) == {"rev-b", "rev-a"}
+
+
+def test_recipe_without_dedupe_loads_no_dedupe_template() -> None:
+    from squadron.recipes.stage_config import plan_recipe
+    from squadron.review.templates import load_template
+    from tests.recipes.test_dedupe import DEDUPE_TEMPLATE
+
+    plan = plan_recipe(Recipe(name="r", reviewers=("rev-a",)), load_template(DEDUPE_TEMPLATE))
+    assert plan.dedupe_template is None

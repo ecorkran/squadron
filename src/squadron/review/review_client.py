@@ -133,7 +133,12 @@ contains the diff and the file contents you will get. Write the review now, from
 def assemble_system_prompt(
     template: ReviewTemplate, rules_content: str | None, *, no_tools: bool = False
 ) -> str:
-    """The one place a review's system prompt is built, for every non-judge and judge alike."""
+    """The one place a review's system prompt is built, for every non-judge and judge alike.
+
+    A ``GROUPS`` template's system text is sent alone (slice 435 D5).
+    """
+    if template.output is TemplateOutput.GROUPS:
+        return template.system_prompt
     system_prompt = template.system_prompt + _STRUCTURED_OUTPUT_INSTRUCTIONS
     if not template.is_judge:
         system_prompt += NO_INVENTED_GATES_CRITERION
@@ -256,18 +261,25 @@ async def run_review_with_profile(
         provider=provider_profile.provider,
     )
     reads_files = not include_bodies
-    prompt, diff_injection, conventions_source, injected_files = _inject_file_contents(
-        prompt,
-        inputs,
-        exclude_patterns,
-        include_bodies=include_bodies,
-        convention_root=convention_root,
-        # The documents under review are in the prompt whole for every run (#382).
-        whole_documents=template.inject_documents,
-    )
+    adds_context = template.output is not TemplateOutput.GROUPS
+    diff_injection: DiffInjection | None = None
+    conventions_source: ConventionsSource | None = None
+    injected_files: tuple[InjectedFile, ...] = ()
+    # A groups template gets its built prompt unchanged (slice 435 D5): no file contents,
+    # no conventions file, no docs-root note.
+    if adds_context:
+        prompt, diff_injection, conventions_source, injected_files = _inject_file_contents(
+            prompt,
+            inputs,
+            exclude_patterns,
+            include_bodies=include_bodies,
+            convention_root=convention_root,
+            # The documents under review are in the prompt whole for every run (#382).
+            whole_documents=template.inject_documents,
+        )
     # A model that reads files follows document references literally; cf writes them
     # relative to its docs root, so without this a `user/slices/...` lookup misses.
-    if reads_files:
+    if reads_files and adds_context:
         system_prompt += _docs_root_note(inputs.get("cwd", "."))
 
     # Debug output at -vvv (verbosity >= 3)

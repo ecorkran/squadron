@@ -34,7 +34,7 @@ COMMITTED = {
     "haiku-sol-luna-opus",
     "haiku-solr-luna-opus",
 }
-SHIPPED = {"haiku-sol-luna", "haiku-solr-luna", "haiku-line-pass"}
+SHIPPED = {"haiku-sol-luna", "haiku-solr-luna", "haiku-line-pass", "haiku-xhigh-x2"}
 MARTIAN_RULES = (
     REPO_ROOT / "project-documents/user/reference/review-recall-results/20261122-martian"
     / "rules-line-pass.md"
@@ -82,6 +82,50 @@ def test_fan_out_with_two_stage_comb_expands_per_reviewer(tmp_path: Path) -> Non
         for chain in ((), ("luna-r",), ("luna-r", "opus-high"))
     ]
     assert list(stages) == expected
+
+
+@pytest.mark.parametrize(
+    ("options", "extra", "key"),
+    [
+        ("{repeat: 0}", "", "repeat"),
+        ("{repeat: 3}", "", "repeat"),
+        ("{repeat: true}", "", "repeat"),
+        ('{repeat: "2"}', "", "repeat"),
+        ("{repeat: 2}", "combs: [luna]\n", "repeat"),
+        ("{tools: true}", "dedupe: haiku\n", "dedupe"),
+        ("{repeat: 2}", "dedupe: ''\n", "dedupe"),
+    ],
+)
+def test_repeat_and_dedupe_refusals_name_the_key(
+    tmp_path: Path, options: str, extra: str, key: str
+) -> None:
+    text = f"name: r\nreviewers: [haiku-xhigh]\nreviewer_options:\n  haiku-xhigh: {options}\n{extra}"
+    with pytest.raises(RecipeError, match=key):
+        load_recipe(_write(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "name: r\nreviewers: [haiku-xhigh, sol]\n"
+        "reviewer_options:\n  sol: {repeat: 2}\ndedupe: haiku\n",
+        "name: r\nreviewers: [haiku-xhigh]\ndedupe: haiku\n",
+    ],
+    ids=["two reviewers", "no reviewer options"],
+)
+def test_dedupe_without_one_repeated_reviewer_is_refused(tmp_path: Path, text: str) -> None:
+    with pytest.raises(RecipeError, match="dedupe"):
+        load_recipe(_write(tmp_path, text))
+
+
+def test_repeat_and_dedupe_give_two_reviews_then_the_dedupe_stage(tmp_path: Path) -> None:
+    text = "name: r\nreviewers: [haiku-xhigh]\nreviewer_options:\n  haiku-xhigh: {repeat: 2}\n"
+    stages = required_stages(load_recipe(_write(tmp_path, text + "dedupe: haiku\n")))
+    assert stages == (
+        RequiredStage(StageKind.REVIEW, "haiku-xhigh", (), 1),
+        RequiredStage(StageKind.REVIEW, "haiku-xhigh", (), 2),
+        RequiredStage(StageKind.DEDUPE, "haiku", ()),
+    )
 
 
 def test_every_committed_recipe_loads() -> None:
@@ -150,4 +194,13 @@ def test_haiku_line_pass_loads_from_the_shipped_directory_with_its_options() -> 
         ReviewCategory.ERROR_HANDLING_OBSERVABILITY,
         ReviewCategory.CONSISTENCY_ROT,
         ReviewCategory.TYPE_CONTRACT_DEBT,
+    )
+
+
+def test_shipped_x2_recipe_runs_haiku_xhigh_twice_then_dedupes() -> None:
+    recipe = load_recipe(SHIPPED_DIR / "haiku-xhigh-x2.yaml")
+    assert required_stages(recipe) == (
+        RequiredStage(StageKind.REVIEW, "haiku-xhigh", (), 1),
+        RequiredStage(StageKind.REVIEW, "haiku-xhigh", (), 2),
+        RequiredStage(StageKind.DEDUPE, "haiku", ()),
     )

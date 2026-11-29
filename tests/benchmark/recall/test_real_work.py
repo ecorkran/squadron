@@ -198,3 +198,67 @@ def test_record_without_a_filter_counts_as_before_with_zero_not_gating() -> None
     counts = chain_counts(_filtered_record(None))
     assert (counts.raw, counts.not_gating, counts.kept) == (3, 0, 3)
     assert "| 1 | 0 (0) | 3.0 | 0.0 | 3.0 |" in render_real_work(build_rows([_filtered_record(None)]))
+
+
+# --- Slice 435: repeats and the dedupe stage ----------------------------------------------
+
+DEDUPE = StageConfig(
+    model="m-dd", profile="sdk", template_hash="dedupe", tool_use=False, max_output_tokens=None
+)
+
+
+def _run(repeat: int) -> RecipeStage:
+    return _review().model_copy(update={"repeat": repeat})
+
+
+def _dedupe(outcome: StageOutcome = StageOutcome.OK, groups: int = 0) -> RecipeStage:
+    from squadron.metrology.recipe_review_models import DedupeMember
+
+    group = [DedupeMember(repeat=1, finding_id="F1"), DedupeMember(repeat=2, finding_id="F1")]
+    return RecipeStage(
+        kind=StageKind.DEDUPE,
+        reviewer="dd",
+        alias="dd",
+        config=DEDUPE,
+        effort_sent=None,
+        groups=[group] * groups if outcome is StageOutcome.OK else [],
+        usage=StageUsage(cost_usd=0.001),
+        outcome=outcome,
+        raw_ref=RAW,
+    )
+
+
+def _deduped(dedupe: RecipeStage, minutes: int = 0) -> RecipeReview:
+    return _record([_run(1), _run(2), dedupe], planned=[REV, REV, DEDUPE], minutes=minutes)
+
+
+def test_ok_dedupes_give_the_mean_merged_count_and_summed_raw_kept() -> None:
+    records = [_deduped(_dedupe(groups=1)), _deduped(_dedupe(groups=2), minutes=1)]
+    counts = chain_counts(records[0])
+    assert (counts.raw, counts.kept) == (6, 6)
+    text = render_real_work(build_rows(records))
+    assert "Merged/review | Dedupe failed" in text
+    assert "| 2 | 0 (0) | 6.0 | 0.0 | 6.0 | 0.0 | 0.0 | 1.5 | 0 |" in text
+
+
+def test_a_failed_dedupe_is_counted_and_not_averaged() -> None:
+    records = [
+        _deduped(_dedupe(groups=2)),
+        _deduped(_dedupe(StageOutcome.CONFIG_FAILURE), minutes=1),
+    ]
+    assert "| 0.0 | 2.0 | 1 |" in render_real_work(build_rows(records))
+
+
+def test_every_dedupe_failed_shows_a_dash_for_merged() -> None:
+    records = [_deduped(_dedupe(StageOutcome.HARNESS_FAILURE))]
+    assert "| 0.0 | — | 1 |" in render_real_work(build_rows(records))
+
+
+def test_a_recipe_without_dedupe_shows_dashes() -> None:
+    assert "| 1.0 | — | — |" in render_real_work(build_rows([_record([_review(), _comb(DECIDED)])]))
+
+
+def test_a_dedupe_that_made_no_call_is_not_averaged() -> None:
+    no_call = _dedupe().model_copy(update={"raw_ref": None, "usage": StageUsage()})
+    records = [_deduped(_dedupe(groups=2)), _deduped(no_call, minutes=1)]
+    assert "| 0.0 | 2.0 | 0 |" in render_real_work(build_rows(records))

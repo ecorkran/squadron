@@ -401,3 +401,69 @@ def test_tools_false_reviewer_on_a_provider_that_keeps_its_tools_exits_1_with_no
     assert result.exit_code == 1
     assert "reviewer_options.rev-a.tools: false" in result.output
     assert scripted.calls == []
+
+
+# --- Slice 435: the dedupe alias is a recipe member --------------------------------------
+
+DEDUPE_RECIPE = "reviewers: [rev-a]\nreviewer_options:\n  rev-a: {repeat: 2}\n"
+
+
+def _slice(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any:
+    arch = "project-documents/user/architecture/100-arch.fixture.md"
+    for name in (SLICE["design_file"], arch):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text("# document\n", encoding="utf-8")
+    monkeypatch.chdir(repo)
+    with_arch = SliceInfo(**{**SLICE, "arch_file": arch})
+    with patch("squadron.cli.commands.review._resolve_slice_number", return_value=with_arch):
+        return CliRunner().invoke(app, ["review", "slice", "100", "--cwd", str(repo), *args])
+
+
+def test_unknown_dedupe_alias_exits_1_naming_it_with_no_call(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_recipe(repo, "dd", f"{DEDUPE_RECIPE}dedupe: no-such-dedupe\n")
+    scripted = _scripted(monkeypatch)
+    result = _slice(repo, monkeypatch, "--model", "dd", "--no-save")
+    assert result.exit_code == 1
+    assert "dedupe 'no-such-dedupe'" in result.output
+    assert scripted.calls == []
+
+
+def test_dedupe_alias_on_a_provider_that_keeps_its_tools_exits_1_with_no_call(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_recipe(repo, "dd", f"{DEDUPE_RECIPE}dedupe: comb-1\n")
+    scripted = _scripted(monkeypatch)
+    provider = MagicMock()
+    provider.capabilities = ProviderCapabilities(can_read_files=True, honors_empty_tools=False)
+    with patch("squadron.pipeline.actions.tool_support.get_provider", return_value=provider):
+        result = _slice(repo, monkeypatch, "--model", "dd", "--no-save")
+    assert result.exit_code == 1
+    assert "dedupe: comb-1" in result.output
+    assert scripted.calls == []
+
+
+def test_x2_recipe_writes_the_shared_review_structure(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, sink: FakeRecipeSink
+) -> None:
+    """Interface parity with the pipeline review step (slice 435, Task 16)."""
+    from tests.recipes import x2_support
+
+    scripted = ScriptedReviewCall(x2_support.x2_script())
+    monkeypatch.setattr(recipe_review, "run_review_with_profile", scripted)
+    x2_support.write_documents(repo)
+    monkeypatch.chdir(repo)
+    with patch(
+        "squadron.cli.commands.review._resolve_slice_number", return_value=x2_support.SLICE_INFO
+    ):
+        result = CliRunner().invoke(
+            app, ["review", "slice", "100", "--cwd", str(repo), "--model", x2_support.X2]
+        )
+    assert result.exit_code == 2, result.output  # the merged findings hold a FAIL
+    (review_file,) = _review_files(repo)
+    text = review_file.read_text(encoding="utf-8")
+    rows = x2_support.recipe_rows(text)
+    assert [row.split(" | ")[0].removeprefix("| ") for row in rows] == x2_support.STAGE_LABELS
+    assert rows == x2_support.RECIPE_ROWS
+    assert x2_support.finding_titles(text) == x2_support.FINDING_TITLES

@@ -13,6 +13,14 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261129
 
+### Slice 435: Repeated Reviewers and Finding Dedupe — Implementation Complete
+
+- **Delivered (branch `435-slice.repeated-reviewers-and-finding-dedupe`, 10 commits):** `repeat` (1 or 2) as a reviewer option and `dedupe: <alias>` as a recipe key; `StageKind.DEDUPE`, `DedupeMember` and the stage's repeat number and groups in the `recipe_review` record; the `dedupe` template (the measured prompt, unchanged) with a `groups` output kind that gets nothing added by the review path; `recipes/dedupe.py` (label, render, parse, merge) and `recipes/dedupe_stage.py`; `recipes/stage_run.py` split out of the runner; "Merged/review" and "Dedupe failed" in the real-work report; the case-set benchmark refuses these recipes; `haiku-xhigh-x2` ships and is `first-review-model` in `P4`, `P5`, `P45`, `P456` and `P56`.
+- **Parity:** `tests/recipes/test_dedupe_parity.py` matches `dedupe_spike.py`'s prompt, groups and merged count on four cases, and checks the verdict is unchanged on all 43 stored replies.
+- **Found in implementation:** stage logs keep the runner's logger name, which tests filter on. The pre-run check now also runs the no-tools isolation check, which covers `haiku-line-pass`'s `tools: false` reviewer too. A slice review saves under the process's working directory, so a test that runs one must change into its own repo.
+- **Live review (438):** runs of 24 and 19 findings, 34 CONCERN/FAIL merged to 23, verdict FAIL, $1.62. Each run cost about $0.80, not the $0.33 the design assumed; recorded in the design.
+- **Pending:** Phase 7 (code review, merge). The 438 review file is that slice's first design review.
+
 ### Slice 435: Repeated Reviewers and Finding Dedupe — Tasks Complete
 
 - **Delivered:** `user/tasks/435-tasks.repeated-reviewers-and-finding-dedupe.md`, 16 tasks with 14 commit markers. Order: record fields, recipe keys and hash, `dedupe` template and `groups` output kind, `recipes/dedupe.py`, which includes a parity test against `dedupe_spike.py` on the checked-in reading set, member checks and isolation, stage results and completeness, runner, merge, real-work columns, benchmark refusal, `haiku-xhigh-x2`, `first-review-model` on five pipelines, docs, and a live review of 438.

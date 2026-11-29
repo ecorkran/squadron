@@ -1312,6 +1312,21 @@ class TestRecoveryTurn:
         assert "F1: KEEP" in result.raw_output
 
     @pytest.mark.asyncio
+    async def test_groups_reply_gets_no_review_recovery(self) -> None:
+        from dataclasses import replace
+
+        from squadron.review.templates import TemplateOutput
+
+        provider, sent = self._scripted_provider(['{"groups": [["A1", "B2"]]}'])
+        groups_template = replace(_make_template(), output=TemplateOutput.GROUPS)
+
+        result = await self._run(provider, template=groups_template)
+
+        assert len(sent) == 1
+        assert result.recovery_turn_used is False
+        assert '"groups"' in result.raw_output
+
+    @pytest.mark.asyncio
     async def test_text_tool_call_reply_is_recovered(self, caplog: pytest.LogCaptureFixture) -> None:
         from squadron.review.models import Verdict
         from squadron.review.turn_capture import FINISH_REVIEW_PROMPT
@@ -1953,3 +1968,81 @@ class TestCategoryNormalization:
             await _review(_TAGGED_REVIEW, name="code", normalize=True)
 
         assert _category_warnings(caplog) == []
+
+
+class TestGroupsTemplateGetsNothingAdded:
+    """Slice 435 D5: the dedupe call gets its template's system text and built prompt alone."""
+
+    @staticmethod
+    def _dedupe() -> ReviewTemplate:
+        from squadron.review.templates import load_template
+
+        builtin = Path(__file__).resolve().parents[2] / "src/squadron/data/templates/dedupe.yaml"
+        return load_template(builtin)
+
+    def test_system_prompt_is_the_template_text_alone(self) -> None:
+        from squadron.review.review_client import assemble_system_prompt
+
+        dedupe = self._dedupe()
+        assert assemble_system_prompt(dedupe, "some rules", no_tools=True) == dedupe.system_prompt
+
+    async def _run(self, can_read_files: bool, cwd: Path) -> tuple[MagicMock, list[str]]:
+        from squadron.providers.base import AuthType, ProfileName, ProviderType
+        from squadron.providers.profiles import ProviderProfile
+
+        sent: list[str] = []
+        agent = _make_mock_agent('{"groups": []}')
+        replying = agent.handle_message
+
+        def _recording(message: Message) -> AsyncIterator[Message]:
+            sent.append(message.content)
+            return replying(message)
+
+        agent.handle_message = _recording
+        provider = _make_mock_provider(can_read_files=can_read_files, agent=agent)
+        with (
+            patch(f"{_P}.get_profile") as mock_get_profile,
+            patch(f"{_P}.get_provider", return_value=provider),
+            patch(f"{_P}.ensure_provider_loaded"),
+        ):
+            mock_get_profile.return_value = ProviderProfile(
+                name=ProfileName.SDK, provider=ProviderType.SDK, auth_type=AuthType.SESSION
+            )
+            await run_review_with_profile(
+                self._dedupe(),
+                {"findings": self._findings(cwd), "cwd": str(cwd)},
+                profile="sdk",
+                no_tools=True,
+                allowed_tools=[],
+                convention_root=str(cwd),
+            )
+        return provider, sent
+
+    @staticmethod
+    def _findings(cwd: Path) -> str:
+        # A findings text that is also a real file path: the file-content injection would
+        # read it on a provider that cannot read files.
+        path = cwd / "findings.md"
+        path.write_text("A1 [FAIL] t\n  location: x\n  d\n", encoding="utf-8")
+        return str(path)
+
+    @staticmethod
+    def _project(tmp_path: Path) -> Path:
+        (tmp_path / "project-documents").mkdir()
+        (tmp_path / "CLAUDE.md").write_text("# Conventions\n\nAlways x.\n", encoding="utf-8")
+        return tmp_path
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("can_read_files", [True, False])
+    @pytest.mark.usefixtures("conventions_injected")
+    async def test_provider_gets_the_system_text_and_built_prompt_unchanged(
+        self, tmp_path: Path, can_read_files: bool
+    ) -> None:
+        cwd = self._project(tmp_path)
+        provider, sent = await self._run(can_read_files, cwd)
+
+        dedupe = self._dedupe()
+        config = provider.create_agent.call_args[0][0]
+        assert config.instructions == dedupe.system_prompt
+        expected = dedupe.build_prompt({"findings": str(cwd / "findings.md"), "cwd": str(cwd)})
+        assert sent == [expected]

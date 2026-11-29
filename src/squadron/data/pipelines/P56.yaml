@@ -6,10 +6,13 @@ params:
   summary-model: sonnet
   tasks-model: opus-high
   model: sonnet
-  # review-model reviews the tasks document. code-review-model reviews the code: the
-  # haiku-line-pass recipe needs a diff, so it cannot review a document. P6.yaml explains
-  # the recipe.
+  # first-review-model and review-model review the tasks document. code-review-model
+  # reviews the code: the haiku-line-pass recipe needs a diff, so it cannot review a
+  # document. P6.yaml explains the recipe.
   review-model: haiku-xhigh
+  # first-review-model reviews the first draft of each design and task file; the revise
+  # loops review with review-model.
+  first-review-model: haiku-xhigh-x2
   code-review-model: haiku-line-pass
   max-revisions: "2"
   pass-threshold: review.pass
@@ -20,7 +23,7 @@ steps:
   - tasks:
       phase: 5
       model: "{tasks-model}"
-      review: { template: tasks, model: "{review-model}" }
+      review: { template: tasks, model: "{first-review-model}" }
       checkpoint: never
   - loop:
       name: revise-tasks

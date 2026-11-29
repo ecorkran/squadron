@@ -45,20 +45,26 @@ ToActionResult = Callable[[ReviewResult, str | None], ActionResult]
 def recipe_isolation_failure(
     recipe: Recipe, *, action_type: str, step_name: str
 ) -> ActionResult | None:
-    """The failed result for the first ``tools: false`` reviewer whose provider would still
-    bring tools of its own, else ``None``. The recipe path of the check a step's
+    """The failed result for the first ``tools: false`` reviewer, then the dedupe alias, whose
+    provider would still bring tools of its own, else ``None``. The recipe path of the check a step's
     ``allowed_tools: []`` gets (#306), made before any reviewer is called."""
-    for reviewer, options in recipe.reviewer_options.items():
-        if options.tools:
-            continue
-        member = stage_model(reviewer)
+    no_tools = [
+        (reviewer, f"reviewer_options.{reviewer}.tools: false")
+        for reviewer, options in recipe.reviewer_options.items()
+        if not options.tools
+    ]
+    # Slice 435 D3: the dedupe call has no tools either, so its provider is checked the same way.
+    if recipe.dedupe is not None:
+        no_tools.append((recipe.dedupe, f"dedupe: {recipe.dedupe}"))
+    for alias, declaration in no_tools:
+        member = stage_model(alias)
         refusal = tool_isolation_failure(
             action_type=action_type,
             step_name=step_name,
             model=member.model,
             profile_name=member.profile,
             route=DispatchRoute.AGENT,
-            declaration=f"reviewer_options.{reviewer}.tools: false",
+            declaration=declaration,
         )
         if refusal is not None:
             return refusal

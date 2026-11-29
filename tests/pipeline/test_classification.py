@@ -1241,7 +1241,7 @@ def test_recipe_no_longer_shipped_is_refused_at_the_pre_run_check(tmp_path: Path
         classify_pipeline(make_pipeline(steps), make_resolver(), cwd=str(tmp_path))
     message = str(excinfo.value)
     assert f"unknown model alias '{removed}'" in message
-    assert "Known recipes: haiku-line-pass, haiku-sol-luna, haiku-solr-luna." in message
+    assert "Known recipes: haiku-line-pass, haiku-sol-luna, haiku-solr-luna, haiku-xhigh-x2." in message
 
 
 def test_recipe_with_unknown_member_fails_naming_it(
@@ -1284,3 +1284,48 @@ def test_tool_less_recipe_step_is_refused_at_the_pre_run_check() -> None:
     steps = [make_step("review", "review-step", config)]
     with pytest.raises(ClassificationError, match="recipe 'haiku-sol-luna'.*tool-less review"):
         classify_pipeline(make_pipeline(steps), make_resolver(), cwd=".")
+
+
+# --- Slice 435: the dedupe alias at the pre-run check -------------------------------------
+
+_DEDUPE_RECIPE = "reviewers: [haiku-xhigh]\nreviewer_options:\n  haiku-xhigh: {repeat: 2}\n"
+
+
+def _dedupe_step() -> list[StepConfig]:
+    return [make_step("review", "review-step", {"template": "code", "model": "dd"})]
+
+
+def test_recipe_with_unknown_dedupe_alias_fails_naming_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project_recipe(tmp_path, "dd", f"{_DEDUPE_RECIPE}dedupe: no-such-dedupe\n")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ClassificationError, match="recipe 'dd': dedupe 'no-such-dedupe'"):
+        classify_pipeline(make_pipeline(_dedupe_step()), make_resolver(), cwd=".")
+
+
+def test_dedupe_alias_on_a_provider_that_keeps_its_tools_fails_the_pre_run_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock
+
+    from squadron.providers.base import ProviderCapabilities
+
+    _project_recipe(tmp_path, "dd", f"{_DEDUPE_RECIPE}dedupe: haiku\n")
+    monkeypatch.chdir(tmp_path)
+    provider = MagicMock()
+    provider.capabilities = ProviderCapabilities(can_read_files=True, honors_empty_tools=False)
+    with (
+        patch("squadron.pipeline.actions.tool_support.get_provider", return_value=provider),
+        pytest.raises(ClassificationError, match="dedupe: haiku"),
+    ):
+        classify_pipeline(make_pipeline(_dedupe_step()), make_resolver(), cwd=".")
+
+
+def test_dedupe_recipe_on_an_isolated_provider_passes_the_pre_run_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project_recipe(tmp_path, "dd", f"{_DEDUPE_RECIPE}dedupe: haiku\n")
+    monkeypatch.chdir(tmp_path)
+    result = classify_pipeline(make_pipeline(_dedupe_step()), make_resolver(), cwd=".")
+    assert result.steps[0].rationale.startswith("recipe dd")

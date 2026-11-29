@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Recipes can run one reviewer twice (`repeat: 2`) and have a cheap model merge the findings both runs raised (`dedupe: <alias>`). Each merged finding names the other run's title and location. The shipped `haiku-xhigh-x2` runs `haiku-xhigh` twice and merges with `haiku`.
+
+### Changed
+- In `P4`, `P5`, `P45`, `P456` and `P56`, the first review of a design or task file uses the new `first-review-model` param (default `haiku-xhigh-x2`), and `review-model` now covers only the revise-loop reviews. To use one reviewer for every review, set both.
+
 ## [0.24.40] - 20261129
 
 ### Removed

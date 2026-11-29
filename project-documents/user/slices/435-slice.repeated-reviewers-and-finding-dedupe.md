@@ -7,7 +7,7 @@ dependencies: [430, 434]
 interfaces: []
 dateCreated: 20261129
 dateUpdated: 20261129
-status: not_started
+status: complete
 ---
 
 # Slice Design: repeated-reviewers-and-finding-dedupe
@@ -281,9 +281,13 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 ### Integration Requirements
 
 - One live review of a real slice design with the shipped recipe, with the two runs' finding counts, the merged count and the cost recorded in this document.
+Live review, 20261129: `sq review slice 438 --model haiku-xhigh-x2 -v`. Run 1 raised 24 findings and run 2 raised 19; their 34 CONCERN and FAIL findings merged to 23 (11 groups, every group with an "Also raised in run" line), and the dedupe call did not fail. The review cost $1.62: $0.78 and $0.84 for the two runs and $0.005 for the dedupe. That is about 2.5 times the $0.33 per run that D10 and D11 assume, so a first review with this recipe can pass `pipeline.max_cost_usd` by about $1.62, not $0.66.
+
 - `sq run <pipeline> --validate --strict` passes for `P4`, `P5`, `P45`, `P456` and `P56`. Their design and tasks phase steps review with `first-review-model`, which defaults to `haiku-xhigh-x2`; their revise loops review with `review-model`, unchanged.
 
 ### Verification Walkthrough
+
+Run from the repository root. Step 1 calls models (about $1.60 and 15-20 minutes on 20261129); steps 2 and 3 call none.
 
 1. Review a design with the recipe:
 
@@ -291,7 +295,7 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
    sq review slice 438 --model haiku-xhigh-x2 -v
    ```
 
-   Expected: the output names three stages (two reviews, one dedupe). The review file's `## Recipe` table has those three rows, and `## Findings` has "Also raised in run" lines under the merged findings.
+   Expected: the output prints `Review via sdk (provider=sdk, model=claude-haiku-5-5)` once per run, then the findings, each ending in a `Reviewer: haiku-xhigh, run 1` or `run 2` line, and a `## Recipe` section with three rows: `review haiku-xhigh, 1 of 2`, `review haiku-xhigh, 2 of 2` and `dedupe haiku`. The dedupe row's Findings cell reads `<before> → <after> findings` (20261129: `34 → 23 findings`). The command exits 2 when the verdict is FAIL. The review file is `project-documents/user/reviews/438-review.slice.pause-a-review-loop-on-a-parent-conflict.md`, with `aiModel: haiku-xhigh-x2` in its frontmatter; `grep -c "Also raised in run"` on it gives the number merged away (20261129: 11). A review with no duplicates has no such lines and is not a failure. A failed dedupe shows `not merged` in its row and a `- Failed stage dedupe haiku: <reason>` line, and every finding is listed.
 
 2. Read what the runs said and what was merged:
 
@@ -299,15 +303,15 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
    sq benchmark recall report --real-work
    ```
 
-   Expected: a row for `haiku-xhigh-x2`. Its raw and kept counts are both runs together, "Merged/review" is what dedupe removed, and "Dedupe failed" is 0.
+   Expected: a `haiku-xhigh-x2 [<hash>]` row. Its "Raw findings/review" and "Kept/review" are both runs' CONCERN and FAIL findings together (20261129: 34.0), "Merged/review" is what dedupe removed (11.0), and "Dedupe failed" is 0. Recipes without a dedupe stage show `—` in both new columns.
 
-3. Validate a pipeline that uses the new parameter:
+3. Validate the pipelines that use the new parameter:
 
    ```bash
-   sq run P4 --validate --strict
+   for p in P4 P5 P45 P456 P56; do sq run $p --validate --strict; done
    ```
 
-   Expected: it validates and exits without starting a run.
+   Expected: each validates and exits 0 without starting a run.
 
 ## Risk Assessment
 

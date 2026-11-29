@@ -10,7 +10,7 @@ import typer
 
 from squadron.benchmark.recall.real_work import build_rows, render_real_work
 from squadron.benchmark.recall.recall_services import RecallServices, RecallServicesFactory
-from squadron.benchmark.recall.recipe_dirs import benchmark_recipe_dirs
+from squadron.benchmark.recall.recipe_dirs import load_benchmark_recipes
 from squadron.benchmark.recall.report_build import build_report
 from squadron.benchmark.recall.report_json import report_json
 from squadron.benchmark.recall.report_render import render_text
@@ -18,7 +18,6 @@ from squadron.benchmark.recall.scoring_select import StageIdentityResolver
 from squadron.cli.commands.benchmark_common import stderr_exit
 from squadron.cli.commands.benchmark_recall_common import REFUSED_ERRORS, open_services
 from squadron.recipes.recipe import RecipeError
-from squadron.recipes.recipe_search import load_recipes
 
 DEFAULT_RUNS = 1
 
@@ -33,7 +32,7 @@ def run_report(
 ) -> str:
     if runs < 1:
         raise ValueError("--runs must be at least 1")
-    recipes = load_recipes(recipe_refs, benchmark_recipe_dirs(services.repo_root))
+    recipes = load_benchmark_recipes(recipe_refs, services.repo_root)
     case_set = services.store.resolve_set(set_ref)
     data = build_report(services.store, recipes, case_set, list(range(1, runs + 1)), resolver)
     if as_json:

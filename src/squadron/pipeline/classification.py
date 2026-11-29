@@ -35,6 +35,7 @@ from squadron.models.aliases import (
     resolve_model_alias,
 )
 from squadron.pipeline.actions import ActionType
+from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
 from squadron.pipeline.actions.tool_support import ALLOWED_TOOLS_KEY
 from squadron.providers.profiles import is_sdk_profile
 from squadron.recipes.model_ref import (
@@ -477,7 +478,14 @@ def _review_recipe_row(
     if isinstance(ref, AliasRef):
         return ref
     recipe = ref.recipe
-    members = [*recipe.reviewers, *recipe.combs]
+    # The no-tools members (tools: false reviewers, the dedupe alias) are checked here too,
+    # so an unisolated provider is refused before the run starts (slice 435).
+    refusal = recipe_isolation_failure(recipe, action_type=ActionType.REVIEW, step_name=step.name)
+    if refusal is not None:
+        assert refusal.error is not None  # an isolation refusal always carries its error text
+        alias_errors.append(ReviewModelError(refusal.error))
+        return None
+    members = list(recipe.member_aliases)
     return _classify_alias_set(members, step, step_index, ActionType.REVIEW, f"recipe {recipe.name}")
 
 

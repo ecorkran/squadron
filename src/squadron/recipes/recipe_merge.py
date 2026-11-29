@@ -2,6 +2,9 @@
 
 Findings: reviewer 1's kept, reviewer 2's kept, then the NOTE/PASS findings in reviewer
 order; each names its reviewer (and a failed comb it passed through) in its description.
+A repeated reviewer's findings name their run (slice 435). With an OK dedupe stage, each
+group of duplicates is one finding, in its representative's place (D6); a failed dedupe
+leaves every finding unmerged (D7).
 Dropped findings appear nowhere. The reviser's feedback is built from the review
 action's findings (``ReviewResult.findings``), not read from the review file. Findings
 the category filter did not keep (437 D5, D6) are not in that list: they appear only in
@@ -19,6 +22,8 @@ from collections.abc import Iterable
 
 from squadron.core.tool_calls import ToolCallRecord
 from squadron.metrology.recall_run_models import CombVerdict, RecallFinding, StageKind, StageOutcome
+from squadron.metrology.recipe_review_models import DedupeMember
+from squadron.recipes.dedupe import merge_group, representative
 from squadron.recipes.recipe_outcome import (
     RecipeOutcome,
     RecipeStageResult,
@@ -44,6 +49,8 @@ INCOMPLETE_UNKNOWN_NOTE = (
     "The verdict is UNKNOWN because the recipe is incomplete (a stage failed) and no "
     "finding was kept; an incomplete recipe cannot pass."
 )
+#: A dedupe stage that made no call: one run failed, or too few findings to merge.
+DEDUPE_NO_CALL = "no call"
 #: The heading of the not-gating table, after the stage table (437 D6).
 NOT_GATING_HEADING = "### Not gating"
 _NOT_GATING_COLUMNS = ("Reviewer", "Category", "Severity", "Location", "Title")
@@ -60,17 +67,50 @@ def _marked(finding: ReviewFinding, reviewer: str, failed_comb: str | None) -> R
     return dataclasses.replace(finding, description=f"{finding.description}\n\n{mark}")
 
 
+def reviewer_name(reviewer: ReviewerOutcome) -> str:
+    """The reviewer, and its run when it ran more than once."""
+    if reviewer.repeat_count > 1:
+        return f"{reviewer.reviewer}, run {reviewer.repeat}"
+    return reviewer.reviewer
+
+
+def _mark(reviewer: ReviewerOutcome, finding_id: str, finding: ReviewFinding) -> ReviewFinding:
+    return _marked(finding, reviewer_name(reviewer), reviewer.not_combed.get(finding_id))
+
+
 def _from(reviewer: ReviewerOutcome, findings: Iterable[RecallFinding]) -> list[ReviewFinding]:
-    return [
-        _marked(reviewer.source[f.finding_id], reviewer.reviewer, reviewer.not_combed.get(f.finding_id))
-        for f in findings
-    ]
+    return [_mark(reviewer, f.finding_id, reviewer.source[f.finding_id]) for f in findings]
+
+
+def _dedupe_groups(outcome: RecipeOutcome) -> tuple[tuple[DedupeMember, ...], ...]:
+    """The groups of the OK dedupe stage; none when there is no stage or it failed."""
+    for stage in outcome.stages:
+        if stage.kind is StageKind.DEDUPE and stage.outcome is StageOutcome.OK:
+            return stage.groups
+    return ()
+
+
+def _kept(outcome: RecipeOutcome) -> list[ReviewFinding]:
+    """Kept findings in recipe order; each dedupe group once, in its representative's place."""
+    groups = _dedupe_groups(outcome)
+    sources = {r.repeat: r.source for r in outcome.reviewers}
+    group_of = {(m.repeat, m.finding_id): group for group in groups for m in group}
+    kept: list[ReviewFinding] = []
+    for reviewer in outcome.reviewers:
+        for finding in reviewer.kept:
+            group = group_of.get((reviewer.repeat, finding.finding_id))
+            if group is None:
+                kept.extend(_from(reviewer, (finding,)))
+            elif representative(group, sources) == DedupeMember(
+                repeat=reviewer.repeat, finding_id=finding.finding_id
+            ):
+                kept.append(_mark(reviewer, finding.finding_id, merge_group(group, sources)))
+    return kept
 
 
 def merged_findings(outcome: RecipeOutcome) -> list[ReviewFinding]:
-    """Kept findings per reviewer in recipe order, then NOTE/PASS in the same order."""
-    kept = [f for r in outcome.reviewers for f in _from(r, r.kept)]
-    return kept + [f for r in outcome.reviewers for f in _from(r, r.uncombed)]
+    """Kept findings per reviewer in recipe order (duplicates merged), then NOTE/PASS."""
+    return _kept(outcome) + [f for r in outcome.reviewers for f in _from(r, r.uncombed)]
 
 
 def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
@@ -84,6 +124,14 @@ def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
 def _counts(stage: RecipeStageResult) -> str:
     if stage.kind is StageKind.REVIEW:
         return f"{len(stage.findings)} findings"
+    if stage.kind is StageKind.DEDUPE:
+        if stage.outcome is not StageOutcome.OK:
+            return "not merged"
+        if not stage.made_call:
+            return DEDUPE_NO_CALL
+        before = len(stage.findings)
+        after = before - sum(len(group) - 1 for group in stage.groups)
+        return f"{before} → {after} findings"
     if stage.not_combed:
         return f"{len(stage.not_combed)} not combed"
     tally = Counter(d.verdict for d in stage.decisions.values())
@@ -124,7 +172,7 @@ def not_gating_count(outcome: RecipeOutcome) -> int:
 def _not_gating_table(outcome: RecipeOutcome) -> list[str]:
     rows = [
         (
-            reviewer.reviewer,
+            reviewer_name(reviewer),
             finding.category.value if finding.category is not None else None,
             finding.severity,
             finding.location,

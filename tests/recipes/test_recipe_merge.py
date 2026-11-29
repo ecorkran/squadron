@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from squadron.core.finding_categories import ReviewCategory
-from squadron.recipes.recipe import Recipe
+from squadron.recipes.recipe import Recipe, ReviewerOptions
 from squadron.recipes.recipe_merge import (
     INCOMPLETE_FAIL_NOTE,
     INCOMPLETE_UNKNOWN_NOTE,
@@ -221,3 +221,97 @@ def test_a_backslash_in_a_title_is_escaped_so_it_cannot_cancel_the_next_escape(
     )
     (row,) = _not_gating_rows(result)
     assert "a\\\\\\|b" in row  # backslash, escaped backslash, escaped pipe
+
+
+# --- Slice 435: two runs and the dedupe stage ---------------------------------------------
+
+RUN1 = [review_finding("shared-concern"), review_finding("only-one"), A_NOTE]
+RUN2 = [review_finding("shared-fail", Severity.FAIL), review_finding("only-two")]
+
+
+@pytest.fixture
+def deduped(recipe_aliases: object) -> Recipe:
+    options = {"rev-a": ReviewerOptions(repeat=2)}
+    return Recipe(name="x2", reviewers=("rev-a",), reviewer_options=options, dedupe="rev-b")
+
+
+def _deduped(
+    recipe: Recipe,
+    tmp_path: Path,
+    dedupe: Scripted,
+    run1: Scripted | None = None,
+    run2: Scripted | None = None,
+) -> ReviewResult:
+    first = run1 if run1 is not None else review_result(RUN1)
+    second = run2 if run2 is not None else review_result(RUN2, Verdict.FAIL)
+    scripted = ScriptedReviewCall({"rev-a": [first, second], "rev-b": [dedupe]})
+    outcome = run_scripted(recipe, scripted, tmp_path)
+    return merge_recipe(outcome, recipe.name, "slice", {})
+
+
+def _groups(text: str) -> Scripted:
+    return review_result([], Verdict.PASS, raw=text, cost=0.001)
+
+
+def test_each_group_once_with_its_also_raised_line(deduped: Recipe, tmp_path: Path) -> None:
+    result = _deduped(deduped, tmp_path, _groups('{"groups": [["A1", "B1"]]}'))
+
+    assert [f.title for f in result.findings] == ["only-one", "shared-fail", "only-two", "a-note"]
+    merged = result.findings[1]
+    assert 'Also raised in run 1: "shared-concern" (src/app.py:3)' in merged.description
+    assert merged.description.endswith("Reviewer: rev-a, run 2")
+    assert result.findings[0].description.endswith("Reviewer: rev-a, run 1")
+    rows = [
+        line for line in result.raw_output.splitlines() if line.startswith(("| review", "| dedupe"))
+    ]
+    assert len(rows) == 3
+    assert rows[2].startswith("| dedupe rev-b | dedupe | rev-b |")
+    assert "4 → 3 findings" in rows[2] and "$0.0010" in rows[2]
+
+
+def test_the_merged_verdict_equals_the_unmerged_verdict(deduped: Recipe, tmp_path: Path) -> None:
+    from squadron.review.parsers import verdict_from_findings
+
+    result = _deduped(deduped, tmp_path, _groups('{"groups": [["A1", "B1"]]}'))
+    assert result.verdict is verdict_from_findings([*RUN1, *RUN2])
+
+
+def test_a_failed_dedupe_lists_every_finding_and_the_failure(deduped: Recipe, tmp_path: Path) -> None:
+    result = _deduped(deduped, tmp_path, _groups("no json"))
+    assert [f.title for f in result.findings] == [
+        "shared-concern", "only-one", "shared-fail", "only-two", "a-note",
+    ]  # fmt: skip
+    assert "not merged" in result.raw_output
+    assert "- Failed stage dedupe rev-b: the reply holds no JSON object" in result.raw_output
+    assert result.recipe is not None and result.recipe.complete
+
+
+def test_a_pass_review_stays_pass_when_dedupe_fails(deduped: Recipe, tmp_path: Path) -> None:
+    passing = review_result([A_NOTE, review_finding("pass-1", Severity.PASS)], Verdict.PASS)
+    passing_two = review_result([review_finding("pass-2", Severity.PASS)], Verdict.PASS)
+    result = _deduped(deduped, tmp_path, provider_error(), run1=passing, run2=passing_two)
+    assert result.verdict is Verdict.PASS
+
+
+def test_one_failed_run_gives_the_other_runs_findings_complete(deduped: Recipe, tmp_path: Path) -> None:
+    result = _deduped(deduped, tmp_path, _groups("unused"), run2=provider_error("quota"))
+    assert [f.title for f in result.findings] == ["shared-concern", "only-one", "a-note"]
+    assert result.recipe is not None and result.recipe.complete
+    assert "| review rev-a, 2 of 2 | review | rev-a | — | harness_failure |" in result.raw_output
+
+
+def test_both_runs_failed_is_incomplete(deduped: Recipe, tmp_path: Path) -> None:
+    result = _deduped(
+        deduped, tmp_path, _groups("unused"), run1=provider_error(), run2=provider_error()
+    )
+    assert result.recipe is not None and not result.recipe.complete
+    assert result.verdict is Verdict.UNKNOWN
+    assert INCOMPLETE_UNKNOWN_NOTE in result.raw_output
+
+
+def test_a_dedupe_that_made_no_call_says_so(deduped: Recipe, tmp_path: Path) -> None:
+    from squadron.recipes.recipe_merge import DEDUPE_NO_CALL
+
+    result = _deduped(deduped, tmp_path, _groups("unused"), run2=provider_error())
+    (row,) = [line for line in result.raw_output.splitlines() if line.startswith("| dedupe")]
+    assert f"| ok | {DEDUPE_NO_CALL} | — |" in row

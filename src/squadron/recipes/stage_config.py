@@ -3,7 +3,9 @@
 ``config_key`` covers model, profile, template hash, ``tool_use``, ``max_output_tokens``
 and, for a reviewer with options, its tools setting and ``rules_hash``. A recipe review's
 review stages use the step's own template hash; comb stages use the built-in ``comb``
-template's. ``sq benchmark recall`` builds its live
+template's. A dedupe stage (slice 435, D3) uses the built-in ``dedupe`` template's, with
+tools withheld as for a ``tools: false`` reviewer; a repeat's config is its reviewer's.
+``sq benchmark recall`` builds its live
 stage identity through ``stage_config`` too, so both sides key stages the same way.
 """
 
@@ -32,6 +34,8 @@ from squadron.review.templates import ReviewTemplate, load_template
 
 #: The built-in template every comb stage sends.
 COMB_TEMPLATE_NAME = "comb"
+#: The built-in template the dedupe stage sends (slice 435, D5).
+DEDUPE_TEMPLATE_NAME = "dedupe"
 _TEMPLATES_SUBDIR = "templates"
 _TEMPLATE_SUFFIX = ".yaml"
 
@@ -101,21 +105,27 @@ def stage_model(alias: str) -> StageModel:
 
 
 def stage_alias(stage: RequiredStage) -> str:
-    """The alias a required stage calls: the reviewer, or the last comb of its chain."""
+    """The alias a required stage calls: the reviewer (the dedupe alias for a dedupe stage),
+    or the last comb of its chain."""
     return stage.chain[-1] if stage.kind is StageKind.COMB else stage.reviewer
 
 
 def planned_stages(recipe: Recipe, review_template_hash: str) -> list[StageConfig]:
     """One config per ``required_stages`` entry, in order, resolved before any call."""
     comb_hash = builtin_template_hash(COMB_TEMPLATE_NAME)
-    return [
-        alias_stage_config(stage_alias(stage), comb_hash)
-        if stage.kind is StageKind.COMB
-        else alias_stage_config(
-            stage_alias(stage), review_template_hash, recipe.reviewer_options.get(stage.reviewer)
-        )
-        for stage in required_stages(recipe)
-    ]
+    dedupe_hash = builtin_template_hash(DEDUPE_TEMPLATE_NAME) if recipe.dedupe is not None else None
+    configs: list[StageConfig] = []
+    for stage in required_stages(recipe):
+        alias = stage_alias(stage)
+        if stage.kind is StageKind.COMB:
+            configs.append(alias_stage_config(alias, comb_hash))
+        elif stage.kind is StageKind.DEDUPE:
+            assert dedupe_hash is not None  # a dedupe stage exists only when dedupe is set
+            configs.append(alias_stage_config(alias, dedupe_hash, ReviewerOptions(tools=False)))
+        else:
+            options = recipe.reviewer_options.get(stage.reviewer)
+            configs.append(alias_stage_config(alias, review_template_hash, options))
+    return configs
 
 
 @dataclass(frozen=True)
@@ -127,12 +137,15 @@ class RecipePlan:
     planned: tuple[StageConfig, ...]
     models: dict[str, StageModel]
     comb_template: ReviewTemplate
+    #: The ``dedupe`` template, loaded only for a recipe with ``dedupe`` (slice 435).
+    dedupe_template: ReviewTemplate | None = None
 
 
 def plan_recipe(recipe: Recipe, review_template: ReviewTemplate) -> RecipePlan:
     """The plan for *recipe* run in place of *review_template*'s single model."""
     return RecipePlan(
         planned=tuple(planned_stages(recipe, template_behavior_hash(review_template))),
-        models={alias: stage_model(alias) for alias in (*recipe.reviewers, *recipe.combs)},
+        models={alias: stage_model(alias) for alias in recipe.member_aliases},
         comb_template=builtin_template(COMB_TEMPLATE_NAME),
+        dedupe_template=(builtin_template(DEDUPE_TEMPLATE_NAME) if recipe.dedupe is not None else None),
     )

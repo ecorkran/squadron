@@ -8,6 +8,10 @@ stage for each prefix of its comb chain.
 
 Slice 437 adds two optional keys: ``reviewer_options`` (alias to ``tools`` / ``rules``,
 D1-D3) and ``keep_categories`` (the category filter, D5).
+
+Slice 435 adds ``repeat`` (a reviewer option, 1 or 2, D1) and ``dedupe`` (the alias that
+groups a repeated reviewer's duplicate findings, D3). A repeated reviewer needs one review
+stage per repeat; a recipe with ``dedupe`` needs one dedupe stage, last.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     ValidationError,
     field_validator,
     model_validator,
@@ -35,6 +40,8 @@ RECIPE_SUFFIX = ".yaml"
 #: Issue that tracks a recipe with both a category filter and combs.
 KEEP_CATEGORIES_COMBS_ISSUE = "#392"
 _LOADER_SET_OPTIONS = ("rules_path", "rules_content")
+#: The most runs of one reviewer a recipe may ask for: what was measured (435 D1).
+MAX_REPEAT = 2
 
 
 class RecipeError(Exception):
@@ -58,6 +65,8 @@ class ReviewerOptions(BaseModel):
 
     tools: bool = True
     rules: str | None = None
+    #: How many times the reviewer runs (435 D1).
+    repeat: StrictInt = Field(default=1, ge=1, le=MAX_REPEAT)
     rules_path: Path | None = None
     rules_content: str | None = None
 
@@ -88,6 +97,8 @@ class Recipe(BaseModel):
     combs: tuple[str, ...] = ()
     reviewer_options: Mapping[str, ReviewerOptions] = Field(default_factory=dict)
     keep_categories: tuple[ReviewCategory, ...] | None = None
+    #: The alias that groups duplicate findings of a reviewer run twice (435 D3).
+    dedupe: str | None = None
 
     def __hash__(self) -> int:
         # Explicit: the generated hash fails on the ``reviewer_options`` mapping.
@@ -99,17 +110,32 @@ class Recipe(BaseModel):
                 self.combs,
                 tuple(self.reviewer_options.items()),
                 self.keep_categories,
+                self.dedupe,
             )
         )
+
+    def repeats(self, reviewer: str) -> int:
+        """How many times *reviewer* runs: its ``repeat`` option, 1 when it has none."""
+        options = self.reviewer_options.get(reviewer)
+        return options.repeat if options is not None else 1
+
+    @property
+    def member_aliases(self) -> tuple[str, ...]:
+        """Every alias the recipe calls: reviewers, then combs, then the dedupe alias."""
+        dedupe = (self.dedupe,) if self.dedupe is not None else ()
+        return (*self.reviewers, *self.combs, *dedupe)
 
     def call_options(self, reviewer: str) -> ReviewerOptions | None:
         """The options that change how *reviewer* is called; ``None`` when it has none.
 
         All-default options change nothing and give the same stage identity as no options,
-        so they are ``None`` too.
+        so they are ``None`` too. ``repeat`` says how often the reviewer runs, not how it is
+        called, so options that set only ``repeat`` are ``None`` as well (435 D2).
         """
         options = self.reviewer_options.get(reviewer)
-        return None if options is None or options == ReviewerOptions() else options
+        if options is None or options.model_copy(update={"repeat": 1}) == ReviewerOptions():
+            return None
+        return options
 
     @field_validator("keep_categories", mode="before")
     @classmethod
@@ -140,16 +166,36 @@ class Recipe(BaseModel):
             raise ValueError(f"duplicate reviewers: {list(self.reviewers)}")
         if self.pool and len(self.reviewers) < 2:
             raise ValueError("pool: true needs at least two reviewers")
+        self._check_repeat_and_dedupe()
         return self
+
+    def _check_repeat_and_dedupe(self) -> None:
+        repeated = [alias for alias in self.reviewers if self.repeats(alias) > 1]
+        if repeated and self.combs:
+            raise ValueError(f"repeat: {MAX_REPEAT} with combs is not supported ({repeated})")
+        if self.dedupe is None:
+            return
+        if not self.dedupe:
+            raise ValueError("dedupe is empty; omit it for no dedupe")
+        if len(self.reviewers) != 1 or not repeated:
+            raise ValueError(
+                f"dedupe needs exactly one reviewer with repeat: {MAX_REPEAT} "
+                f"(reviewers: {list(self.reviewers)})"
+            )
 
 
 @dataclass(frozen=True)
 class RequiredStage:
-    """One stage a recipe needs per case run; ``chain`` is empty for a review."""
+    """One stage a recipe needs per case run; ``chain`` is empty for a review and a dedupe.
+
+    ``repeat`` tells the runs of a repeated reviewer apart (435 D2). A dedupe stage's
+    ``reviewer`` is the dedupe alias.
+    """
 
     kind: StageKind
     reviewer: str
     chain: tuple[str, ...]
+    repeat: int = 1
 
 
 def _error_reason(error: Any) -> str:
@@ -207,10 +253,14 @@ def _with_rules_read(path: Path, recipe: Recipe) -> Recipe:
 
 
 def required_stages(recipe: Recipe) -> tuple[RequiredStage, ...]:
-    """Per reviewer: its review stage, then one comb stage per chain prefix, in order."""
+    """Per reviewer and per repeat: its review stage, then one comb stage per chain prefix,
+    in order; then the dedupe stage when the recipe has one."""
     stages: list[RequiredStage] = []
     for reviewer in recipe.reviewers:
-        stages.append(RequiredStage(StageKind.REVIEW, reviewer, ()))
-        for depth in range(1, len(recipe.combs) + 1):
-            stages.append(RequiredStage(StageKind.COMB, reviewer, recipe.combs[:depth]))
+        for repeat in range(1, recipe.repeats(reviewer) + 1):
+            stages.append(RequiredStage(StageKind.REVIEW, reviewer, (), repeat))
+            for depth in range(1, len(recipe.combs) + 1):
+                stages.append(RequiredStage(StageKind.COMB, reviewer, recipe.combs[:depth], repeat))
+    if recipe.dedupe is not None:
+        stages.append(RequiredStage(StageKind.DEDUPE, recipe.dedupe, ()))
     return tuple(stages)

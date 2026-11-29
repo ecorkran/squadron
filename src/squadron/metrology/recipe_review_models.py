@@ -1,7 +1,8 @@
 """The ``recipe_review`` record: one per recipe review executed (slice 434, D8).
 
 Reuses 430's stage payload types (``StageKind``, ``StageConfig``, ``RecallFinding``,
-``CombDecision``, ``StageUsage``, ``StageOutcome``) and adds no enum. ``StageEntry`` is not
+``CombDecision``, ``StageUsage``, ``StageOutcome``). Slice 435 adds ``StageKind.DEDUPE``, a
+stage's repeat number and the dedupe groups (``DedupeMember``). ``StageEntry`` is not
 reused whole: it needs a case set and a leak verdict, which a real review has neither of.
 Raw stage output is in the ``REVIEWS`` content sidecar, keyed by ``raw_ref``.
 """
@@ -31,6 +32,15 @@ from squadron.review.models import Verdict
 RECIPE_REVIEW_ID_PREFIX = "rrev-"
 
 
+class DedupeMember(BaseModel):
+    """One finding in a dedupe group: its repeat and its id in that repeat's review stage."""
+
+    model_config = ConfigDict(frozen=True)
+
+    repeat: int
+    finding_id: str
+
+
 class RecipeStage(BaseModel):
     """One stage that ran, in execution order; stages that did not run are absent."""
 
@@ -39,6 +49,8 @@ class RecipeStage(BaseModel):
     kind: StageKind
     #: The alias heading the chain.
     reviewer: str
+    #: Which run of a repeated reviewer (slice 435, D2); 1 for a reviewer run once.
+    repeat: int = 1
     alias: str
     config: StageConfig
     #: The effort the provider applied; ``None`` when it applied none, never the configured one.
@@ -48,6 +60,8 @@ class RecipeStage(BaseModel):
     #: Comb stages: the decision per reviewer finding id.
     decisions: dict[str, CombDecision] = {}
     duplicate_decisions: int = 0
+    #: Dedupe stages: each group of duplicate findings (slice 435).
+    groups: list[list[DedupeMember]] = []
     unknown_ids: int = 0
     usage: StageUsage
     outcome: StageOutcome

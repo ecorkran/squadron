@@ -102,8 +102,12 @@ def _refuse(recipe: Recipe, reason: str) -> ReviewModelError:
 
 
 def check_recipe_members(recipe: Recipe) -> None:
-    """Every reviewer and comb alias must pass ``require_known_model``; else raise naming it."""
-    for role, members in (("reviewer", recipe.reviewers), ("comb", recipe.combs)):
+    """Every reviewer, comb and dedupe alias must pass ``require_known_model``; else raise
+    naming it with its role."""
+    roles: list[tuple[str, tuple[str, ...]]] = [("reviewer", recipe.reviewers), ("comb", recipe.combs)]
+    if recipe.dedupe is not None:
+        roles.append(("dedupe", (recipe.dedupe,)))
+    for role, members in roles:
         for alias in members:
             try:
                 require_known_model(alias, profile_source=False)

@@ -14,6 +14,7 @@ from squadron.metrology.identity import template_behavior_hash
 from squadron.metrology.recall_run_models import CombVerdict, StageKind, StageOutcome
 from squadron.project_rules.render import RULES_SEPARATOR
 from squadron.recipes.comb_call import COMB_ALLOWED_TOOLS, call_comb
+from squadron.recipes.dedupe import DedupeCall, call_dedupe
 from squadron.recipes.recipe import Recipe, ReviewerOptions
 from squadron.recipes.recipe_outcome import RecipeOutcome, RecipeProgress
 from squadron.recipes.recipe_runner import RecipeReviewCall, run_recipe
@@ -62,6 +63,7 @@ def _run(
     *,
     slow_after_s: float = 60,
     progress: RecipeProgress | None = None,
+    dedupe_call: DedupeCall | None = None,
 ) -> RecipeOutcome:
     call = RecipeReviewCall(
         template=builtin_template("code"),
@@ -69,6 +71,7 @@ def _run(
         options={"allowed_tools": ["read_file"], "rules_content": "rules"},
         review_call=scripted,
         comb_call=call_comb,
+        dedupe_call=dedupe_call,
     )
     return asyncio.run(
         run_recipe(
@@ -356,3 +359,147 @@ def test_scripted_review_call_rejects_a_keyword_the_real_call_does_not_take() ->
         asyncio.run(
             scripted(builtin_template("code"), {}, profile="p", alias="rev-a", no_such_option=1)
         )
+
+
+# --- Slice 435: repeats and the dedupe stage ----------------------------------------------
+
+
+@pytest.fixture
+def repeated(recipe_aliases: object) -> Recipe:
+    return Recipe(
+        name="x2", reviewers=("rev-a",), reviewer_options={"rev-a": ReviewerOptions(repeat=2)}
+    )
+
+
+def test_repeat_without_dedupe_runs_each_repeat_as_its_own_stage(
+    repeated: Recipe, tmp_path: Path
+) -> None:
+    from squadron.recipes.recipe_merge import merge_recipe
+
+    first = review_result([A1], raw="run one")
+    second = review_result([A2, review_finding("a3")], raw="run two", cost=0.02)
+    scripted = ScriptedReviewCall({"rev-a": [first, second]})
+
+    outcome = _run(repeated, scripted, tmp_path)
+
+    assert [s.label for s in outcome.stages] == ["review rev-a, 1 of 2", "review rev-a, 2 of 2"]
+    assert scripted.aliases() == ["rev-a", "rev-a"]
+    one, two = outcome.stages
+    assert [f.title for f in one.findings] == ["a1"] and one.raw_output == "run one"
+    assert [f.title for f in two.findings] == ["a2", "a3"] and two.raw_output == "run two"
+    assert (one.usage.cost_usd, two.usage.cost_usd) == (0.01, 0.02)
+    assert [(r.repeat, r.repeat_count) for r in outcome.reviewers] == [(1, 2), (2, 2)]
+    merged = merge_recipe(outcome, "x2", "code", {})
+    assert [f.title for f in merged.findings] == ["a1", "a2", "a3"]
+
+
+def test_a_failed_repeat_is_logged_and_the_review_stays_complete(
+    repeated: Recipe, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    scripted = ScriptedReviewCall({"rev-a": [provider_error("quota exceeded"), review_result([A1])]})
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        outcome = _run(repeated, scripted, tmp_path)
+    assert [s.outcome for s in outcome.stages] == [StageOutcome.HARNESS_FAILURE, StageOutcome.OK]
+    assert outcome.complete
+    assert any("review rev-a, 1 of 2" in w and "quota exceeded" in w for w in _warnings(caplog))
+
+
+DEDUPE_ALIAS = "rev-b"
+
+
+@pytest.fixture
+def deduped(repeated: Recipe) -> Recipe:
+    return repeated.model_copy(update={"dedupe": DEDUPE_ALIAS})
+
+
+def _groups(text: str) -> Scripted:
+    return review_result([], Verdict.PASS, raw=text)
+
+
+def _dedupe_script(dedupe: Scripted, *, second: Scripted | None = None) -> ScriptedReviewCall:
+    run_two = second if second is not None else review_result([review_finding("a1-again"), A2])
+    return ScriptedReviewCall({"rev-a": [review_result([A1, A_NOTE]), run_two], DEDUPE_ALIAS: [dedupe]})
+
+
+def test_dedupe_stage_runs_last_on_labeled_gating_findings(deduped: Recipe, tmp_path: Path) -> None:
+    scripted = _dedupe_script(_groups('{"groups": [["A1", "B1"]]}'))
+
+    outcome = _run(deduped, scripted, tmp_path, dedupe_call=call_dedupe)
+
+    assert [s.label for s in outcome.stages] == [
+        "review rev-a, 1 of 2",
+        "review rev-a, 2 of 2",
+        f"dedupe {DEDUPE_ALIAS}",
+    ]
+    sent = scripted.calls[-1]
+    assert sent.template == "dedupe" and sent.no_tools is True
+    findings = sent.inputs["findings"]
+    assert "A1 [CONCERN] a1" in findings and "B1 [CONCERN] a1-again" in findings
+    assert "B2 [CONCERN] a2" in findings and "a-note" not in findings
+    dedupe = outcome.stages[-1]
+    assert dedupe.outcome is StageOutcome.OK
+    assert [f.finding_id for f in dedupe.findings] == ["A1", "B1", "B2"]
+    assert [[(m.repeat, m.finding_id) for m in g] for g in dedupe.groups] == [[(1, "F1"), (2, "F1")]]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        provider_error("dedupe quota"),
+        _groups("no json"),
+        _groups('{"groups": [["A1", "B1"]'),
+        _groups('{"pairs": []}'),
+        _groups('{"groups": [["A1", "B9"]]}'),
+        _groups('{"groups": [["A1", "B1"], ["A1", "B2"]]}'),
+        _groups('{"groups": [["A1"]]}'),
+        _groups('{"groups": [["B1", "B2"]]}'),
+    ],
+    ids=[
+        "provider error",
+        "no json",
+        "unparsable",
+        "no groups key",
+        "unknown label",
+        "label twice",
+        "group of one",
+        "one run only",
+    ],
+)
+def test_a_failed_dedupe_passes_findings_through(
+    deduped: Recipe, tmp_path: Path, caplog: pytest.LogCaptureFixture, answer: Scripted
+) -> None:
+    scripted = _dedupe_script(answer)
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        outcome = _run(deduped, scripted, tmp_path, dedupe_call=call_dedupe)
+    dedupe = outcome.stages[-1]
+    assert dedupe.kind is StageKind.DEDUPE and dedupe.outcome is not StageOutcome.OK
+    assert dedupe.reason and dedupe.groups == ()
+    assert any(f"dedupe {DEDUPE_ALIAS}" in w for w in _warnings(caplog))
+    assert [len(r.kept) for r in outcome.reviewers] == [1, 2]
+    assert outcome.complete
+
+
+def test_no_dedupe_call_when_one_repeat_failed(deduped: Recipe, tmp_path: Path) -> None:
+    scripted = _dedupe_script(_groups("unused"), second=provider_error())
+    outcome = _run(deduped, scripted, tmp_path, dedupe_call=call_dedupe)
+    assert DEDUPE_ALIAS not in scripted.aliases()
+    dedupe = outcome.stages[-1]
+    assert (dedupe.outcome, dedupe.groups, dedupe.made_call) == (StageOutcome.OK, (), False)
+    assert outcome.complete
+
+
+def test_no_dedupe_call_with_fewer_than_two_gating_findings(deduped: Recipe, tmp_path: Path) -> None:
+    scripted = _dedupe_script(_groups("unused"), second=review_result([A_NOTE]))
+    scripted.script["rev-a"][0] = review_result([A1])
+    outcome = _run(deduped, scripted, tmp_path, dedupe_call=call_dedupe)
+    assert DEDUPE_ALIAS not in scripted.aliases()
+    assert outcome.stages[-1].outcome is StageOutcome.OK
+
+
+def test_a_dedupe_recipe_without_a_dedupe_call_raises_before_any_call(
+    deduped: Recipe, tmp_path: Path
+) -> None:
+    scripted = _dedupe_script(_groups("unused"))
+    with pytest.raises(ValueError, match="dedupe"):
+        _run(deduped, scripted, tmp_path)
+    assert scripted.calls == []

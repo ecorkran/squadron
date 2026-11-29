@@ -196,3 +196,34 @@ def test_call_options_are_none_for_options_that_change_nothing() -> None:
     assert recipe.call_options("a") is None
     assert recipe.call_options("b") == ReviewerOptions(tools=False)
     assert recipe.call_options("c") is None
+
+
+def test_recipes_differing_only_in_dedupe_are_not_equal() -> None:
+    options = {"a": ReviewerOptions(repeat=2)}
+    with_dedupe = Recipe(name="r", reviewers=("a",), reviewer_options=options, dedupe="haiku")
+    other = Recipe(name="r", reviewers=("a",), reviewer_options=options, dedupe="sonnet")
+    plain = Recipe(name="r", reviewers=("a",), reviewer_options=options)
+    assert with_dedupe != other and with_dedupe != plain
+    assert len({hash(with_dedupe), hash(other), hash(plain)}) == 3
+    assert with_dedupe.member_aliases == ("a", "haiku")
+    assert plain.member_aliases == ("a",)
+    assert with_dedupe.repeats("a") == 2
+
+
+def test_recipe_hash_changes_with_repeat_and_dedupe() -> None:
+    once = Recipe(name="r", reviewers=("a",), reviewer_options={"a": ReviewerOptions(repeat=1)})
+    twice = Recipe(name="r", reviewers=("a",), reviewer_options={"a": ReviewerOptions(repeat=2)})
+    deduped = twice.model_copy(update={"dedupe": "haiku"})
+    other = twice.model_copy(update={"dedupe": "sonnet"})
+    hashes = {recipe_hash(once), recipe_hash(twice), recipe_hash(deduped), recipe_hash(other)}
+    assert len(hashes) == 4
+
+
+def test_repeat_alone_does_not_change_how_the_reviewer_is_called() -> None:
+    recipe = Recipe(
+        name="r",
+        reviewers=("a", "b"),
+        reviewer_options={"a": ReviewerOptions(repeat=2), "b": ReviewerOptions(repeat=2, tools=False)},
+    )
+    assert recipe.call_options("a") is None
+    assert recipe.call_options("b") == ReviewerOptions(repeat=2, tools=False)

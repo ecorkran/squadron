@@ -2,14 +2,40 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
-from squadron.recipes.recipe_search import shipped_recipes_dir
+from squadron.benchmark.recall.refusal import RecallRefusal
+from squadron.recipes.recipe import MAX_REPEAT, Recipe
+from squadron.recipes.recipe_search import load_recipes, shipped_recipes_dir
 
 #: The benchmark's reference recipes, relative to the repository root.
 RECIPES_DIR = Path("project-documents/user/reference/review-recall-recipes")
+#: Slice 435 D9: stored single-run outputs cannot score a repeated reviewer or a dedupe.
+REPEAT_DEDUPE_REFUSAL = (
+    "recipe {recipe!r} sets {key}; the case-set benchmark cannot run or score it "
+    "(use `sq benchmark recall report --real-work` for its reviews)"
+)
 
 
 def benchmark_recipe_dirs(repo_root: Path) -> list[Path]:
     """Benchmark search order: the reference recipes, then the shipped ones."""
     return [repo_root / RECIPES_DIR, shipped_recipes_dir()]
+
+
+def _refused_key(recipe: Recipe) -> str | None:
+    if recipe.dedupe is not None:
+        return "dedupe"
+    if any(recipe.repeats(reviewer) == MAX_REPEAT for reviewer in recipe.reviewers):
+        return f"repeat: {MAX_REPEAT}"
+    return None
+
+
+def load_benchmark_recipes(refs: Sequence[str], repo_root: Path) -> list[Recipe]:
+    """The case-set benchmark's recipes; one with ``repeat: 2`` or ``dedupe`` is refused."""
+    recipes = load_recipes(refs, benchmark_recipe_dirs(repo_root))
+    for recipe in recipes:
+        key = _refused_key(recipe)
+        if key is not None:
+            raise RecallRefusal(REPEAT_DEDUPE_REFUSAL.format(recipe=recipe.name, key=key))
+    return recipes

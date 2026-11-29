@@ -6,6 +6,9 @@ params:
   summary-model: sonnet
   model: opus-high
   review-model: haiku-xhigh
+  # first-review-model reviews the first draft of each design and task file; the revise
+  # loops review with review-model.
+  first-review-model: haiku-xhigh-x2
   max-revisions: "2"
   pass-threshold: review.pass
   accept-threshold: review.concerns_or_better
@@ -14,7 +17,7 @@ steps:
   - tasks:
       phase: 5
       model: "{model}"
-      review: { template: tasks, model: "{review-model}" }
+      review: { template: tasks, model: "{first-review-model}" }
       checkpoint: never
   - loop:
       max: "{max-revisions}"

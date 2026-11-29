@@ -1,0 +1,33 @@
+# The dedupe prompt measured on 2026-11-29 (slice 435 D4, D5): SYSTEM and INSTRUCTIONS of
+# project-documents/user/reference/review-recall-results/20261129-dedupe/dedupe_spike.py,
+# copied unchanged. A changed prompt is measured again with that script before it ships.
+# Deliberately NO tool_exclude_patterns: the call has no tools and reads nothing; the
+# findings arrive in the prompt.
+name: dedupe
+description: "Dedupe — group the findings of two runs of one reviewer that report the same defect"
+
+system_prompt: |-
+  You compare review findings. You have everything you need in the prompt. Do not use tools. Answer with one JSON object and nothing else.
+
+allowed_tools: []
+permission_mode: bypassPermissions
+output: groups
+setting_sources: []
+
+inputs:
+  required:
+    - name: findings
+      description: "Both runs' CONCERN and FAIL findings, labeled A1... and B1..."
+
+prompt_template: |-
+  Two reviewers read the same document and each wrote findings. Findings from the first reviewer are numbered A1, A2, ...; from the second, B1, B2, ....
+
+  Group the findings that report the same defect. Two findings are the same defect only when one fix to the document would settle both. Findings about the same section, the same file or the same topic are NOT the same defect unless the fix is the same. When unsure, leave them apart.
+
+  Answer with JSON only, in this shape, listing only groups of two or more:
+  {{"groups": [["A1", "B3"], ["A4", "A6", "B2"]]}}
+  If nothing matches, answer {{"groups": []}}.
+
+  Findings:
+
+  {findings}

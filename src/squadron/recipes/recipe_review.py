@@ -27,6 +27,7 @@ from squadron.metrology.identity import derive_project_id, template_behavior_has
 from squadron.metrology.recall_run_models import StageConfig
 from squadron.metrology.recipe_review_models import new_recipe_review_id
 from squadron.recipes.comb_call import call_comb
+from squadron.recipes.dedupe import call_dedupe
 from squadron.recipes.recipe import Recipe
 from squadron.recipes.recipe_merge import merge_recipe
 from squadron.recipes.recipe_outcome import RecipeOutcome, RecipeProgress, RecipeStageResult
@@ -76,13 +77,15 @@ def recipe_review_request(
     slow_after_s: float,
 ) -> RecipeReviewRequest:
     """The request both entry points build: stages call ``run_review_with_profile``, combs
-    ``call_comb``. *options* are the caller's own review-call options (rules, tools, ...)."""
+    ``call_comb``, the dedupe stage ``call_dedupe``. *options* are the caller's own
+    review-call options (rules, tools, ...)."""
     call = RecipeReviewCall(
         template=template,
         inputs=inputs,
         options=options,
         review_call=run_review_with_profile,
         comb_call=call_comb,
+        dedupe_call=call_dedupe,
     )
     return RecipeReviewRequest(
         recipe=recipe,

@@ -94,15 +94,47 @@ def _review_configs(value: object) -> list[dict[str, object]]:
     return found
 
 
-@pytest.mark.parametrize("name", ["P56", "P456"])
-def test_document_and_code_reviews_use_separate_params(name: str) -> None:
-    """#390: the recipe default reaches the code reviews and no document review."""
-    assert load_pipeline(name).params[_DOCUMENT_REVIEWER_PARAM] == "haiku-xhigh"
-    reviews = _review_configs(_raw_steps(name))
-    code_models = {r["model"] for r in reviews if r["template"] == "code"}
-    document_models = {r["model"] for r in reviews if r["template"] != "code"}
-    assert code_models == {f"{{{_CODE_REVIEWER_PARAM[name]}}}"}
-    assert document_models == {f"{{{_DOCUMENT_REVIEWER_PARAM}}}"}
+_FIRST_REVIEWER_PARAM = "first-review-model"
+_FIRST_REVIEW_PIPELINES = ("P4", "P5", "P45", "P456", "P56")
+_UNCHANGED_PIPELINES = ("P2", "slices-plan", "tasks-plan", "P6", "implement", "implement-plan")
+_PHASE_STEPS = ("design", "tasks")
+
+
+def _phase_step_reviews(steps: list[dict[str, object]]) -> list[dict[str, object]]:
+    return [
+        step[key]["review"]  # type: ignore[index]
+        for step in steps
+        for key in _PHASE_STEPS
+        if key in step
+    ]
+
+
+def _loop_document_reviews(steps: list[dict[str, object]]) -> list[dict[str, object]]:
+    loops = [step["loop"] for step in steps if "loop" in step]
+    return [r for r in _review_configs(loops) if r["template"] != "code"]
+
+
+@pytest.mark.parametrize("name", _FIRST_REVIEW_PIPELINES)
+def test_first_review_loop_and_code_reviews_use_separate_params(name: str) -> None:
+    """Slice 435 D11 (replaces #390's rule that no document review uses a recipe): a design
+    or tasks step's own review uses first-review-model, a revise loop's document review uses
+    review-model, and the code reviews use code-review-model."""
+    params = load_pipeline(name).params
+    assert params[_FIRST_REVIEWER_PARAM] == "haiku-xhigh-x2"
+    assert params[_DOCUMENT_REVIEWER_PARAM] == "haiku-xhigh"
+    steps = _raw_steps(name)
+    first = _phase_step_reviews(steps)
+    assert first and {r["model"] for r in first} == {f"{{{_FIRST_REVIEWER_PARAM}}}"}
+    looped = _loop_document_reviews(steps)
+    assert looped and {r["model"] for r in looped} == {f"{{{_DOCUMENT_REVIEWER_PARAM}}}"}
+    if name in _CODE_REVIEWER_PARAM:
+        code = [r for r in _review_configs(steps) if r["template"] == "code"]
+        assert code and {r["model"] for r in code} == {f"{{{_CODE_REVIEWER_PARAM[name]}}}"}
+
+
+@pytest.mark.parametrize("name", _UNCHANGED_PIPELINES)
+def test_other_pipelines_declare_no_first_review_model(name: str) -> None:
+    assert _FIRST_REVIEWER_PARAM not in load_pipeline(name).params
 
 
 # ---------------------------------------------------------------------------

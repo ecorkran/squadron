@@ -14,11 +14,20 @@ from squadron.core.finding_categories import ReviewCategory
 from squadron.core.models import Effort
 from squadron.core.usage import CostBasis, RunTelemetry, TokenUsage
 from squadron.metrology.errors import MetrologyStoreError
-from squadron.metrology.recall_run_models import RecallFinding, content_key
+from squadron.metrology.recall_run_models import (
+    RecallFinding,
+    StageConfig,
+    StageKind,
+    StageOutcome,
+    StageUsage,
+    content_key,
+)
+from squadron.metrology.recipe_review_models import DedupeMember
 from squadron.providers.errors import ProviderError
 from squadron.recipes.comb_call import call_comb
+from squadron.recipes.dedupe import call_dedupe
 from squadron.recipes.recipe import Recipe
-from squadron.recipes.recipe_outcome import RecipeOutcome, RecipeProgress
+from squadron.recipes.recipe_outcome import RecipeOutcome, RecipeProgress, RecipeStageResult
 from squadron.recipes.recipe_runner import RecipeReviewCall, run_recipe
 from squadron.recipes.stage_config import builtin_template, plan_recipe
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
@@ -211,6 +220,7 @@ def run_scripted(
         options={},
         review_call=scripted,
         comb_call=call_comb,
+        dedupe_call=call_dedupe if recipe.dedupe is not None else None,
     )
     return asyncio.run(
         run_recipe(
@@ -222,4 +232,43 @@ def run_scripted(
             slow_after_s=60,
             progress=progress if progress is not None else RecipeProgress(),
         )
+    )
+
+
+STAGE_CONFIG = StageConfig(
+    model="vendor/x", profile="openrouter", template_hash="h", tool_use=True, max_output_tokens=None
+)
+
+
+def stage(
+    kind: StageKind,
+    reviewer: str,
+    *,
+    outcome: StageOutcome = StageOutcome.OK,
+    chain: tuple[str, ...] = (),
+    repeat: int = 1,
+    repeat_count: int = 1,
+    findings: tuple[RecallFinding, ...] = (),
+    groups: tuple[tuple[DedupeMember, ...], ...] = (),
+    raw: str = "",
+) -> RecipeStageResult:
+    """A finished stage built directly, for tests of outcome, merge and record code."""
+    return RecipeStageResult(
+        kind=kind,
+        reviewer=reviewer,
+        alias=chain[-1] if chain else reviewer,
+        chain=chain,
+        config=STAGE_CONFIG,
+        effort_sent=None,
+        findings=findings,
+        decisions={},
+        duplicate_decisions=0,
+        unknown_ids=0,
+        usage=StageUsage(cost_usd=0.01),
+        outcome=outcome,
+        reason=None if outcome is StageOutcome.OK else "it failed",
+        raw_output=raw,
+        repeat=repeat,
+        repeat_count=repeat_count,
+        groups=groups,
     )

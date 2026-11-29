@@ -48,6 +48,7 @@ from tests.pipeline.actions.line_pass_support import (
 )
 from tests.recipes.conftest import RECIPE_ALIASES
 from tests.recipes.support import (
+    COMBS,
     RECIPE_NAME,
     RECIPE_TEXT,
     REVIEWERS,
@@ -130,6 +131,13 @@ def _recipe_ref(repo: Path) -> RecipeRef:
 
 def _review_files(repo: Path) -> list[Path]:
     return sorted((repo / REVIEWS_DIR).glob("*.md"))
+
+
+def _read_review(result: ActionResult, repo: Path) -> str:
+    """The saved review file's text; it must be inside the test's repo."""
+    path = Path(str(result.outputs["review_file"]))
+    assert path.resolve().is_relative_to(repo.resolve())
+    return path.read_text(encoding="utf-8")
 
 
 def _recipe_metadata(result: ActionResult) -> dict[str, object]:
@@ -586,3 +594,45 @@ async def test_failed_line_pass_with_only_not_gating_findings_is_unknown(
     text = _review_files(line_repo)[0].read_text(encoding="utf-8")
     assert NO_GATING_FINDINGS_LINE.format(count=1) in text.split("## Findings", 1)[1]
     assert _record(sink).verdict is Verdict.UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_dedupe_alias_on_a_provider_that_keeps_its_tools_is_refused_before_any_call(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reviewer = REVIEWERS[0]
+    text = f"name: {RECIPE_NAME}\nreviewers: [{reviewer}]\n"
+    text += f"reviewer_options:\n  {reviewer}: {{repeat: 2}}\ndedupe: {COMBS[0]}\n"
+    (repo / PROJECT_RECIPES_DIR / f"{RECIPE_NAME}.yaml").write_text(text, encoding="utf-8")
+    scripted = _scripted(monkeypatch)
+    provider = MagicMock()
+    provider.capabilities = ProviderCapabilities(can_read_files=True, honors_empty_tools=False)
+    with patch("squadron.pipeline.actions.tool_support.get_provider", return_value=provider):
+        result = await _execute(_context(repo, FakeRecipeSink(), model=RECIPE_NAME))
+    assert not result.success
+    assert result.metadata[FAILURE_KIND_KEY] == FailureKind.TOOL_ISOLATION.value
+    assert f"dedupe: {COMBS[0]}" in (result.error or "")
+    assert scripted.calls == []
+
+
+@pytest.mark.asyncio
+async def test_x2_recipe_writes_the_shared_review_structure(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Interface parity with ``sq review slice --model haiku-xhigh-x2`` (slice 435, Task 16)."""
+    from tests.recipes import x2_support
+
+    scripted = ScriptedReviewCall(x2_support.x2_script())
+    monkeypatch.setattr(recipe_review, "run_review_with_profile", scripted)
+    x2_support.write_documents(repo)
+    monkeypatch.chdir(repo)  # a slice review saves under the process's working directory
+    context = _context(repo, FakeRecipeSink(), model=x2_support.X2, template="slice", slice="100")
+    context.params.pop("diff")
+    with patch(
+        "squadron.pipeline.actions.review.resolve_slice_info", return_value=x2_support.SLICE_INFO
+    ):
+        result = await _execute(context)
+    assert result.success, result.error
+    text = _read_review(result, repo)
+    assert x2_support.recipe_rows(text) == x2_support.RECIPE_ROWS
+    assert x2_support.finding_titles(text) == x2_support.FINDING_TITLES

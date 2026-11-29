@@ -26,10 +26,13 @@ class BuiltinReviewTemplate(StrEnum):
 
 class TemplateOutput(StrEnum):
     """What a template's reply must contain. A review needs a verdict and findings; a
-    decisions template (e.g. the comb) writes its own line format, so no review recovery."""
+    decisions template (e.g. the comb) writes its own line format, so no review recovery.
+    A groups template (the dedupe, slice 435 D5) answers with a JSON object; the review
+    path adds nothing to its system text or its prompt."""
 
     REVIEW = "review"
     DECISIONS = "decisions"
+    GROUPS = "groups"
 
 
 @dataclass

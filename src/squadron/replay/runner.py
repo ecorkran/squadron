@@ -262,6 +262,10 @@ def _replay_config(
         config.alias,
         "-p",
         f"review-model={request.reviewer.alias}",
+        # Slice 435 D11: the first review has its own param; a replay reviews every round
+        # with the one reviewer it names.
+        "-p",
+        f"first-review-model={request.reviewer.alias}",
         "-p",
         f"max-revisions={request.max_revisions}",
         "--replay",
