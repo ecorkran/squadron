@@ -161,7 +161,7 @@ The `sdk` profile (and the `haiku`/`sonnet`/`opus` aliases that route through it
 
 ## Your first review
 
-See [README.md § Reviews](../README.md#reviews) for running your first `sq review slice`, `sq review tasks`, and `sq review code`, and closing the loop with `sq review resolve` once you've fixed what a review found.
+See [README.md § Reviews](../README.md#reviews) for running your first `sq review slice`, `sq review tasks`, and `sq review code`.
 
 ## Your first pipeline run
 

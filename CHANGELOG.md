@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- `sq review resolve` and the `NNN-resolution.*` files it wrote. Nothing read them: `cf` gates on the review's own verdict. To clear a stale FAIL after fixes, run the review again.
+
 ## [0.24.39] - 20261129
 
 ### Added

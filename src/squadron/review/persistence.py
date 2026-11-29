@@ -199,10 +199,9 @@ def yaml_escape(text: str) -> str:
 def resolve_reviewed_sha(cwd: str) -> str | None:
     """HEAD at review-authoring time, or ``None`` when git cannot answer.
 
-    The stamp anchors ``sq review resolve``'s "what changed since the review"
-    diff (slice 306 Part A). Both persistence paths — CLI and pipeline action —
-    resolve it the same way, so a review carries the same anchor regardless of
-    which one authored it.
+    The stamp records which commit a review assessed (slice 306 Part A). Both
+    persistence paths — CLI and pipeline action — resolve it the same way, so a
+    review carries the same stamp regardless of which one authored it.
 
     ``None`` is returned, and a WARNING logged, when git is absent, the
     directory is not a repository, or HEAD does not resolve (an empty repo with
@@ -611,10 +610,9 @@ def format_review_markdown(
             Part B). Emitted only when supplied — a review authored outside
             a loop, or via the CLI, carries no such key.
         reviewed_sha: HEAD at the moment the review was authored (slice 306
-            Part A) — the anchor ``sq review resolve`` diffs against to ask
-            what changed since. Emitted only when supplied: a review authored
-            where git was unavailable carries no key rather than a fabricated
-            placeholder, and the resolve path falls back to file history.
+            Part A). Emitted only when supplied: a review authored where git
+            was unavailable carries no key rather than a fabricated
+            placeholder.
     """
     today = result.timestamp.strftime("%Y%m%d")
     recipe = result.recipe

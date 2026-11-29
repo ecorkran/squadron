@@ -148,12 +148,9 @@ class ScreenResult:
     deciding_screen: SettlingScreen | None = None
 
 
-#: What an empty diff means, said in the caller's own terms. The gate loop
-#: measures a round; the resolve path measures everything since a review was
-#: authored. The screen is the same; only the sentence a reader sees differs,
-#: so it is passed in rather than branched on inside.
+#: What an empty diff means for the gate loop, which measures a round. Passed
+#: in to the screen rather than written inside it.
 EMPTY_ROUND_NOTE = "round produced no changes"
-EMPTY_SINCE_REVIEW_NOTE = "nothing changed since the review was authored"
 
 
 def screen_byte_identical(prior_findings: list[FindingRecord], *, note: str) -> ScreenResult:

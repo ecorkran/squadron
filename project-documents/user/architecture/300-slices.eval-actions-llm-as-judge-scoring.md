@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 300-arch.eval-actions-llm-as-judge-scoring.md
 project: squadron
 dateCreated: 20260604
-dateUpdated: 20261014
+dateUpdated: 20261129
 status: in_progress
 ---
 
@@ -99,7 +99,7 @@ The architecture's "Anticipated Slices" section sketches four slices. This plan 
    - **Risk Level:** Medium (judge status quality on the genuinely unmeasurable residue; mitigated by fail-closed derivation and contradiction checks)
    - **Relative Effort:** 3/5
 
-7. [x] **(306) Review Resolution — Recording That Findings Were Addressed** — [Issue #51](https://github.com/ecorkran/squadron/issues/51). A FAIL review's findings get addressed, the fix lands, and the artifact still reads `verdict: FAIL` — so downstream gating stays closed on a verdict no longer true of the code, with no mechanism to say so. Belongs here because 305 already built the decision procedure; this slice is about making it reachable and recordable outside a pipeline loop.
+7. [x] **(306) Review Resolution — Recording That Findings Were Addressed** — ⏪ Removed 20261129 (PM): `sq review resolve` and the resolution files it wrote are deleted. Nothing read them; `cf` gates on the review's own verdict. The `reviewedSha` stamp and the overwrite guard that archives a replaced review remain. Original text: [Issue #51](https://github.com/ecorkran/squadron/issues/51). A FAIL review's findings get addressed, the fix lands, and the artifact still reads `verdict: FAIL` — so downstream gating stays closed on a verdict no longer true of the code, with no mechanism to say so. Belongs here because 305 already built the decision procedure; this slice is about making it reachable and recordable outside a pipeline loop.
 
    **The constraint that shapes the whole slice.** Agents were barred from editing `verdict:` because they did it too readily and invented status values when they did. That call stands: a verdict is a fact about a review run at a moment, and mutating it makes the artifact unfalsifiable — "reviewed clean" becomes indistinguishable from "reviewed FAIL, then edited." The missing thing is not a writable verdict; it is a *second assertion* — these findings have been addressed — which is a different claim from "this review passed" and has nowhere to live. Any design where one word an agent can write unprompted unblocks a gate has rebuilt the original problem under a new name.
 

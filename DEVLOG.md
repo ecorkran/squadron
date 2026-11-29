@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261129
 
+### Removed: `sq review resolve` and resolution files
+
+- **Why:** the PM asked for it. Slice 306's resolution files had no reader: `cf` gates on the review's verdict and never learned to read them, and three existed across all repositories.
+- **Removed:** the command, `review/resolution.py`, `resolution_artifact.py` and `resolution_evidence.py`, their tests, the `review-resolution` doc type, `records_from_frontmatter`, and the sections in README, `docs/COMMANDS.md`, the `/sq:review` command and the `sq-review` Codex skill.
+- **Kept:** the `reviewedSha` stamp (metrology ingest and PR bodies read it), the overwrite guard, and the findings-addressed gate in pipelines with its shared code in `review/addressed`.
+- **Still open:** a stale FAIL verdict after an accepted loop is #404.
+
 ### Release 0.24.39
 
 - **Contents:** slice 951 (dispatch context ceiling: session rotation at commits and a hard ceiling, #394); `sq review code` with no `--model` reviews a diff with `haiku-line-pass`; `sq benchmark recall run` runs reviewers that have recipe options (#393); `sq benchmark run --sample`; fixes: tasks reviews accept a stated test rule in place of a named test list (#402), `branch: merge` no longer squashes the slice branch, benchmark leak counting ignores code-host calls that cannot read the answer (#376).

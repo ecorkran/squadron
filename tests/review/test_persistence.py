@@ -492,12 +492,11 @@ class TestReviewedShaStamp:
         assert any("reviewedSha will not be stamped" in r.message for r in caplog.records)
 
     def test_findings_block_shape_is_unchanged_by_the_stamp(self) -> None:
-        """Bind the frontmatter findings shape ``records_from_frontmatter`` reads.
+        """Bind the shape of the findings block in a review file's frontmatter.
 
-        Part B parses this block out of real review artifacts. Nothing else
+        Other tools read this block out of real review files. Nothing else
         pins its shape, so a change to ``format_review_markdown`` could alter
-        it silently and only surface as a broken resolve against production
-        files. Rendered through the real formatter, with the new parameter set.
+        it silently. Rendered through the real formatter, with the stamp set.
         """
         result = ReviewResult(
             verdict=Verdict.FAIL,

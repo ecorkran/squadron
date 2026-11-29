@@ -16,7 +16,6 @@ from rich import print as rprint
 from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
-from rich.table import Table
 from rich.text import Text
 
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
@@ -55,7 +54,6 @@ from squadron.recipes.model_ref import (
     resolve_review_model_ref,
 )
 from squadron.recipes.recipe_search import production_recipe_dirs
-from squadron.review.addressed.judge import JUDGE_TEMPLATE_NAME
 from squadron.review.document_target import DocumentKind, slice_for_document
 from squadron.review.git_utils import (
     DiffRangeUnresolvedError,
@@ -79,8 +77,6 @@ from squadron.review.persistence import (
     save_review_result,
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
-from squadron.review.resolution import Resolution, ResolutionResult, resolve_review
-from squadron.review.resolution_evidence import ResolutionError
 from squadron.review.review_client import run_review_with_profile
 from squadron.review.rules import (
     ReviewRules,
@@ -118,12 +114,6 @@ _VERDICT_COLORS: dict[Verdict, str] = {
     Verdict.CONCERNS: "yellow",
     Verdict.FAIL: "red",
     Verdict.UNKNOWN: "dim",
-}
-
-_RESOLUTION_COLORS: dict[Resolution, str] = {
-    Resolution.ADDRESSED: "bright_green",
-    Resolution.UNADDRESSED: "red",
-    Resolution.UNKNOWN: "dim",
 }
 
 #: What ``sq review code`` reviews a diff with when no flag or config names a model: the
@@ -1620,112 +1610,3 @@ def review_list() -> None:
     max_name_len = max(len(t.name) for t in templates)
     for t in templates:
         rprint(f"  {escape(t.name.ljust(max_name_len))}  {escape(str(t.description))}")
-
-
-def _resolve_judge_model(
-    model_flag: str | None, profile_flag: str | None
-) -> tuple[str | None, str, Effort | None]:
-    """Resolve the resolve-path judge's model, profile and effort from the CLI flags.
-
-    Same cascade every other review command uses — flag → per-template config →
-    global config → template default, with alias expansion — so the judge is
-    selected the same way here as anywhere else. The effort is read from the alias
-    name before expansion collapses it (as ``review`` does for its own alias).
-    """
-    load_all_templates()
-    template = get_template(JUDGE_TEMPLATE_NAME)
-    alias_name = _resolve_model(model_flag, template, JUDGE_TEMPLATE_NAME)
-    model_id, profile = _resolve_model_and_profile(
-        model_flag, profile_flag, template, JUDGE_TEMPLATE_NAME
-    )
-    return model_id, profile, model_effort(alias_name)
-
-
-def _display_resolution(result: ResolutionResult, verbosity: int) -> None:
-    """Per-finding table, then where the artifact landed and what it concluded."""
-    console = Console()
-    color = _RESOLUTION_COLORS.get(result.resolution, "dim")
-
-    header = Text(f"Resolution: {result.review_path.name}", style="bold")
-    header.append("  ", style="dim")
-    header.append(result.resolution.value, style=f"bold {color}")
-    console.print(Panel(header, expand=False))
-
-    if result.outcomes:
-        table = Table(show_header=True, header_style="bold")
-        table.add_column("Finding")
-        table.add_column("Status")
-        table.add_column("Settled by")
-        if verbosity >= 1:
-            table.add_column("Note")
-        for outcome in result.outcomes:
-            row = [outcome.finding_id, outcome.status.value, outcome.screen.value]
-            if verbosity >= 1:
-                row.append(outcome.note or "")
-            table.add_row(*row)
-        console.print(table)
-    else:
-        console.print("  No CONCERN+ findings were in scope.", style="dim")
-
-    base = result.base or "unresolved"
-    source = result.base_source.value if result.base_source is not None else "not needed"
-    console.print(f"  measured against {escape(str(base))} ({escape(str(source))})", style="dim")
-    if result.judge_cost is not None:
-        console.print(f"  judge: {escape(result.judge_cost.summary_line())}", style="dim")
-    rprint(f"[green]Wrote resolution to {escape(str(result.artifact_path))}[/green]")
-    rprint(f"resolution: {escape(str(result.resolution.value))}")
-
-
-@review_app.command("resolve")
-def review_resolve(
-    index: int = typer.Argument(..., help="Slice number whose review to resolve (e.g. 305)"),
-    review_type: str | None = typer.Argument(
-        None, help="Review type (e.g. code, slice); inferred when only one review exists"
-    ),
-    cwd: str | None = typer.Option(None, "--cwd", help="Project directory (default: config or .)"),
-    model: str | None = typer.Option(None, "--model", help="Judge model override (e.g. opus)"),
-    profile: str | None = typer.Option(
-        None,
-        "--profile",
-        help="Provider profile (e.g. openrouter, openai, local, sdk)",
-    ),
-    no_judge: bool = typer.Option(
-        False, "--no-judge", help="Run the deterministic screens only; never consult the judge"
-    ),
-    since: str | None = typer.Option(
-        None, "--since", help="Git ref to measure from, overriding the review's reviewedSha"
-    ),
-    verbose: int = typer.Option(0, "--verbose", "-v", count=True, help="Verbosity level (-v, -vv)"),
-) -> None:
-    """Record whether a prior review's findings were addressed.
-
-    Writes a resolution artifact beside the review and never edits the review
-    itself. Exits 0 on ADDRESSED so the command composes in a shell; UNADDRESSED
-    and UNKNOWN both exit 1 — an answer that could not be reached is not a pass.
-    """
-    verbosity = _resolve_verbosity(verbose)
-    review_cwd, _, _ = _resolve_review_cwd(cwd, None)
-
-    model_id, resolved_profile, judge_effort = _resolve_judge_model(model, profile)
-
-    try:
-        result = asyncio.run(
-            resolve_review(
-                index,
-                review_type,
-                model_id=model_id,
-                profile=resolved_profile,
-                no_judge=no_judge,
-                since=since,
-                cwd=review_cwd,
-                effort=judge_effort,
-            )
-        )
-    except (ResolutionError, OSError) as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(code=1) from exc
-
-    _display_resolution(result, verbosity)
-
-    if result.resolution != Resolution.ADDRESSED:
-        raise typer.Exit(code=1)

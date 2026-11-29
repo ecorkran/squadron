@@ -7,9 +7,8 @@ template is a judge template, so a persisted file here would be swept into the
 calibration sample set — decider evidence counted as assessor evidence.
 
 Context-free by construction: the caller resolves the model and profile and
-passes them in, so the same transport serves the gate loop
-(``pipeline/actions/findings_addressed/judge.py``) and the interactive
-``sq review resolve`` path without either owning the other's machinery.
+passes them in; the gate loop
+(``pipeline/actions/findings_addressed/judge.py``) is the caller.
 """
 
 from __future__ import annotations

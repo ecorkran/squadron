@@ -9,7 +9,7 @@ sq review slice 120 -v --model {model-alias}
 
 ## What Squadron does
 
-**Structured reviews.** Point `sq` at an architecture doc, a slice design, a task plan, or a diff. You get back a verdict (PASS, CONCERNS, or FAIL) plus specific findings ranked by severity. Each review type runs from a purpose-built template, so the output has the same shape on every run and with any model. Once you've fixed the findings, `sq review resolve` checks them against the actual diff and records whether they were really addressed. → [Reviews](#reviews)
+**Structured reviews.** Point `sq` at an architecture doc, a slice design, a task plan, or a diff. You get back a verdict (PASS, CONCERNS, or FAIL) plus specific findings ranked by severity. Each review type runs from a purpose-built template, so the output has the same shape on every run and with any model. → [Reviews](#reviews)
 
 **Customizable pipelines.** A pipeline is a YAML file that chains steps into one command: design, review, revise, judge, implement, commit, summarize. Loops run until a review passes. Judges settle disagreements. Checkpoints stop for a human when a gate fails. Every step names its own model, so a cheap model can draft while a strong one reviews. Squadron ships pipelines for each phase of a project. Copy any of them and change it, or write your own. → [Pipelines](#pipelines-sq-run)
 
@@ -155,30 +155,6 @@ Templates are YAML files. Adding a review type means writing a new one. See [doc
 ### Re-running a review
 
 Re-running a review writes the new result to the same file. The previous version moves to `reviews/archive/`, so nothing is lost and the live directory holds only the current review for each slice and type.
-
-### Recording that findings were addressed
-
-A review is a fact about the code at one moment. After you fix what it found, the file still says `verdict: FAIL`, and it should. Editing it would make the record meaningless. So squadron writes a second record instead:
-
-```bash
-sq review resolve 120 -v --model {model-alias}
-```
-
-It looks at what changed since the review was written, settles every finding it can with deterministic checks, and asks a judge model only about the rest. A judge claiming it fixed a file the diff never touched gets overruled. Result:
-
-- `ADDRESSED`: every CONCERN-or-worse finding was settled and checked against the real diff (exit 0)
-- `UNADDRESSED`: at least one finding demonstrably wasn't fixed (exit 1)
-- `UNKNOWN`: the check couldn't run or couldn't be trusted. It never counts as a pass (exit 1)
-
-It writes `120-resolution.{type}.{slice}-r1.md` next to the review and never touches the review itself. Each later run writes the next revision (`-r2`, `-r3`, ...). Resolutions are an audit trail, so they're never overwritten or archived.
-
-```bash
-sq review resolve 120 code         # pick one when the slice has several reviews
-sq review resolve 120 --no-judge   # deterministic checks only, no model call
-sq review resolve 120 --since v1.4 # measure from a ref you choose
-```
-
-`sq review resolve` is the manual, after-the-fact check. Inside a pipeline loop, use the `findings-addressed` gate instead. It runs the same checks every round and writes one `{index}-gate.findings-addressed.{name}-r{n}.md` per round, so a three-round loop leaves three gate files and one current review. See the `findings-addressed-cycle` pipeline.
 
 ### Options
 
@@ -414,7 +390,7 @@ The skill's flows and other requirements are in [`commands/analysis/understand.m
 | 1 | Error, or a review that ran but couldn't be saved |
 | 2 | FAIL |
 
-CONCERNS exits 0, so CI can gate on FAIL without failing on warnings. A review whose file couldn't be written exits 1 even though you saw the output, because tools read the file. `sq review resolve` exits 0 for `ADDRESSED` and 1 otherwise.
+CONCERNS exits 0, so CI can gate on FAIL without failing on warnings. A review whose file couldn't be written exits 1 even though you saw the output, because tools read the file.
 
 ## Agent management (experimental)
 

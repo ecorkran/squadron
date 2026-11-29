@@ -54,10 +54,7 @@ class DocType(StrEnum):
 
 #: docType values squadron itself writes into the document tree that are not
 #: part of the spec above. These have no lifecycle and carry no ``status``.
-RESOLUTION_DOC_TYPE = "review-resolution"
 GATE_EVIDENCE_DOC_TYPE = "gate-evidence"
 DEVLOG_DOC_TYPE = "devlog"
 
-MACHINE_ARTIFACT_DOC_TYPES: frozenset[str] = frozenset(
-    {RESOLUTION_DOC_TYPE, GATE_EVIDENCE_DOC_TYPE, DEVLOG_DOC_TYPE}
-)
+MACHINE_ARTIFACT_DOC_TYPES: frozenset[str] = frozenset({GATE_EVIDENCE_DOC_TYPE, DEVLOG_DOC_TYPE})
