@@ -32,6 +32,7 @@ Included:
 - `dedupe` as a recipe key naming the model that groups duplicate findings, and the stage that runs it.
 - The merged finding, the review file's stage table, the recipe review record, and the real-work report's count of merged findings.
 - A shipped recipe, `haiku-xhigh-x2`.
+- A `first-review-model` parameter on `P4`, `P5`, `P45`, `P456` and `P56`, defaulting to the recipe (D11).
 - `docs/PIPELINES.md` (Recipe reviews) and a CHANGELOG bullet.
 
 Excluded:
@@ -40,7 +41,6 @@ Excluded:
 - `sq benchmark recall run` with a `repeat` or `dedupe` recipe. It refuses them with a message (D9).
 - The vote filter and the comparison report, cut from the plan entry on 20261123.
 - Merging NOTE and PASS findings. Only CONCERN and FAIL findings go to the dedupe stage.
-- Which pipelines use the recipe by default. That is D11, and it is the Project Manager's.
 
 ## Dependencies
 
@@ -73,6 +73,7 @@ Excluded:
 | `benchmark/recall/real_work.py` | A "Merged/review" column |
 | `benchmark/recall` run planning | Refuses a recipe with `repeat` or `dedupe` (D9) |
 | `data/recipes/haiku-xhigh-x2.yaml` (new) | The shipped recipe (D10) |
+| `data/pipelines/P4.yaml`, `P5.yaml`, `P45.yaml`, `P456.yaml`, `P56.yaml` | A `first-review-model` parameter, used by the design and tasks phase steps' own review (D11) |
 
 ### Data Flow
 
@@ -166,16 +167,14 @@ dedupe: haiku
 
 It is the configuration the measurements used. A second run costs about $0.33 a review; the grouping call is one small request on plain `haiku`.
 
-### D11 — Which reviews use the recipe by default
-Status: pending-pm
+### D11 — The recipe is the default for a document's first review only
+Status: decided
 
-The feature changes nothing until a pipeline names the recipe. Three options:
+Project Manager, 20261129. `P4`, `P5`, `P45`, `P456` and `P56` gain a `first-review-model` parameter, defaulting to `haiku-xhigh-x2`. The design and tasks phase steps' own review uses it. The revise loop's reviews stay on `review-model` (`haiku-xhigh`). This is #402's proposal ("review twice and merge on the first pass"): the first review is where a missed flaw costs a round. It costs about $0.33 more for each design and each task file.
 
-- **First review only (recommended).** `P4`, `P5`, `P45`, `P456` and `P56` gain a `first-review-model` parameter, defaulting to `haiku-xhigh-x2`, used by the design and tasks phase steps' own review. The revise loop's reviews stay on `review-model`. This is #402's proposal ("review twice and merge on the first pass"): the first review is where a missed flaw costs a round. About $0.33 more for each design and each task file.
-- **Every round.** `review-model` defaults to the recipe. About $0.33 more for each review, up to three per document.
-- **No default.** The recipe ships and is used with `-p review-model=haiku-xhigh-x2`.
+Someone who wants one reviewer for every review sets both parameters. Code review steps and the batch pipelines (`slices-plan`, `tasks-plan`) are unchanged.
 
-The slice's other parts do not depend on the answer. If the first option is chosen, the pipeline change is part of this slice.
+Rejected: the recipe on every round (about $0.33 more on each of up to three reviews a document, with no data that later rounds need it), and no default (the feature would change nothing until someone opted in).
 
 ## Implementation Details
 
@@ -236,7 +235,7 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 ### Integration Requirements
 
 - One live review of a real slice design with the shipped recipe, with the two runs' finding counts, the merged count and the cost recorded in this document.
-- If D11 is the first option: `P4`, `P5`, `P45`, `P456` and `P56` validate with `--strict`, and their first review names the recipe.
+- `P4`, `P5`, `P45`, `P456` and `P56` validate with `--strict`. Their design and tasks phase steps review with `first-review-model`, which defaults to `haiku-xhigh-x2`; their revise loops review with `review-model`, unchanged.
 
 ### Verification Walkthrough
 
@@ -271,7 +270,7 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 
 - A merged finding still names every member (D6), so a wrong merge loses no title or location.
 - The real-work report shows merged counts per review, and each run's own findings stay in the record, so a bad merge can be found afterwards.
-- D11's first option limits the recipe to the first review, where the data says the missed flaws are.
+- D11 limits the recipe to the first review, where the data says the missed flaws are.
 
 ## Implementation Notes
 
@@ -282,7 +281,7 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 3. The runner and the record: repeat stages, the dedupe stage, its failures.
 4. The review file and the real-work report.
 5. The benchmark refusal, the shipped recipe, docs.
-6. The live review, and the pipeline change if D11 is the first option.
+6. The pipeline parameter, then the live review.
 
 ### Special Considerations
 
