@@ -146,7 +146,7 @@ The prompt is the one in `20261129-dedupe/dedupe_spike.py`, moved whole into the
 
 The call has no tools and is not given the document. It needs no diff, so it runs on slice and tasks reviews, where combs are refused.
 
-The model must get the measured system text and nothing more. The review path adds text to every template's system prompt (`assemble_system_prompt` in `review/review_client.py`): the instructions for writing a review, the process-steps block and, with no tools, a notice that ends "Write the review now". The measured call had none of that. So the template has a new output kind, `groups`, and for that kind `assemble_system_prompt` sends the template's system text alone. The comb's prompt is unchanged. The kind also skips review recovery, as the comb's does.
+The model must get the measured system text and nothing more. The review path adds text to every template's system prompt (`assemble_system_prompt` in `review/review_client.py`): the instructions for writing a review, the process-steps block and, with no tools, a notice that ends "Write the review now". The measured call had none of that. `run_review_with_profile` then adds a docs-root note for a provider that reads files, and the conventions file when `review.inject_conventions` is on. So the template has a new output kind, `groups`, and for that kind the review path adds nothing: the provider gets the template's system text and the built prompt, unchanged. The comb's prompt is unchanged. The kind also skips review recovery, as the comb's does.
 
 The template follows `comb.yaml` where the template tests require it: `setting_sources: []`, the stated reason for having no `tool_exclude_patterns`, and an entry in the template-classification test.
 

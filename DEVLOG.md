@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261129
 
+### Slice 435: Repeated Reviewers and Finding Dedupe — Tasks Complete
+
+- **Delivered:** `user/tasks/435-tasks.repeated-reviewers-and-finding-dedupe.md`, 16 tasks with 14 commit markers. Order: record fields, recipe keys and hash, `dedupe` template and `groups` output kind, `recipes/dedupe.py`, which includes a parity test against `dedupe_spike.py` on the checked-in reading set, member checks and isolation, stage results and completeness, runner, merge, real-work columns, benchmark refusal, `haiku-xhigh-x2`, `first-review-model` on five pipelines, docs, and a live review of 438.
+- **Settled in the tasks file (left open by the design):** `RequiredStage.repeat`; `DedupeMember(repeat, finding_id)` as the group member; the dedupe stage records the findings it was sent under their `A`/`B` labels; one `Recipe.member_aliases` replaces the three hand-built member lists.
+- **Found in code:** `dedupe.yaml`'s prompt goes through `str.format`, so the instructions' JSON braces must be doubled to match the measured prompt. `haiku-line-pass` has `reviewer_options` but no identity pin, so Task 4 pins it before `recipe_hash` changes. The real-work row-string pins move with the new columns.
+- **Pending:** PM approval of the task breakdown; then Phase 6 on branch `435-slice.repeated-reviewers-and-finding-dedupe`.
+
 ### Release 0.24.40
 
 - **Contents:** `sq review resolve` and the resolution files it wrote are removed (b53a653d); ai-project-guide v0.22.22, which gives the task writer the tasks reviewer's checks (#402); planning documents for slices 438 (pause a review loop on a parent conflict) and 435 (repeated reviewers and finding dedupe), with the dedupe check on stored reviews.
