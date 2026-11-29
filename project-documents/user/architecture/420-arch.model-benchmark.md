@@ -7,7 +7,7 @@ project: squadron
 parent: ../project-guides/001-initiative-plan.squadron.md
 dependencies: [140, 300, 320, 400]
 dateCreated: 20261104
-dateUpdated: 20261123
+dateUpdated: 20261129
 status: not_started
 ---
 
@@ -48,6 +48,17 @@ Slice 434 lets production reviews use 430's recipes: the pipeline review step an
 
 The PM added slice 437 to the plan from a run of squadron's reviewers on a public code-review benchmark (`user/reference/review-recall-results/20261122-martian/RESULTS.md`). Results from a public benchmark may inform which review configuration ships: 437's recipe, its rules file and its test fixtures come from that run. The non-goal below still holds for this component's own case sets: cases for `sq benchmark` come from project history. The 20261122 comparison is two runs a side with no paired intervals, so it is weaker evidence than the comparison rule in the Overview asks for; 437's design says so.
 
+## Amendment (20261129)
+
+PM decision. The question "who writes better code" gets three slices, in this order: defect attribution from git history (427), task-group cases graded without hidden tests (428), and borrowed public cases (429). #376, the sonnet against opus-medium replay on nine slice cases, is closed: five cases ran in the sandbox, and fix-case qualification kept 1 of 108 candidates (`sq benchmark yield`, 20261129). Where this amendment and the text below disagree, this amendment holds.
+
+- **The hidden test is dropped.** No case needs one, and the fairness rule, the hidden set and the hidden-test qualification and grading code are removed (428). The rule kept 1 fix candidate in 108; 75 were rejected because the fix's own test patches project code. A fix case and a task-group case are graded as a slice case is: the start commit's suite minus the superseded set, the checks, and the pairwise judge with the reference as a contestant. Fix cases are now judged pairwise. "Objective before opinion" still orders the report, but the suite and the checks are the only objective signals left, so the judge carries the comparison, reported with its own noise floor as that goal already requires.
+- **Task-group cases.** A new case kind: the commit at a task file's `**Commit**:` marker. The start is its parent, the task is that group's text as it stood at the parent, and the reference is the commit.
+- **Attribution from git.** 427 reads git only: fix commits are traced by blame to the commit that wrote the lines, and that commit's `Co-Authored-By` trailer names the model. It is observational, as 176's stats are: each model saw different work, so difficulty is a confound, and its report says so.
+- **Public cases are allowed as a case kind.** 429 loads cases from a public set that is graded by each repository's own tests. The non-goal "No public or general-purpose benchmark" is withdrawn for that slice. Public cases are reported in their own table and never pooled with history cases. Squadron still publishes no benchmark.
+- **A replay may leave the review loop on.** 429 runs each configuration twice per case, the producer alone and with the fix pipeline's review steps, because the writer with its loop is the configuration being compared. Every other replay still stops at the producer's committed tree.
+- **The 20261115 rules are lifted for 428 and 429.** Both are new work on the replay stack, and 428 runs against the projects' own history. The cost rule is unchanged: every measured run prints its bound first and stops at a cap.
+
 ## Design Goals
 
 - **Compare configs on identical work.** Every config sees the same start commit, the same task text and the same environment. The case, not the config, is the unit of difficulty.
@@ -68,7 +79,7 @@ The PM added slice 437 to the plan from a run of squadron's reviewers on a publi
 
 - **A case is qualified mechanically before it counts.** No case needs a person to look at it. A case enters the set only if the original work passes its own grade in the sandbox environment, and, for a fix case, its hidden test passes the fairness rule below. A case that fails qualification is recorded with the reason and excluded, never quietly kept. A qualification record names the environment identity it ran under; a benchmark run re-qualifies a case whose environment identity differs, and drops it with that reason if it no longer qualifies. The rules are written once per language adapter; nothing is maintained per project.
 
-- **A hidden test must be fair to a different correct fix.** A fix test qualifies only if all three hold:
+- **A hidden test must be fair to a different correct fix.** (Withdrawn 20261129: no case needs a hidden test. See the amendment.) A fix test qualifies only if all three hold:
   1. **Test-first.** At the parent it fails, and the failure does not come from a missing or renamed project symbol: no collection error, no `ImportError`, no `AttributeError` on a project module, no patch target that is not found. Those mean it uses names the fix added. A failed assertion, or an exception raised by project code (the crash the fix cures), qualifies.
   2. **Packaging boundary only.** It reaches project code only through what the project's packaging metadata already declares, as it stood at the parent: entry points and public exports (`[project.scripts]` and `__all__` in Python; `bin`, `exports` and `main` in `package.json`). For a CLI tool that means driving the CLI.
   3. **No patching project code.** Patching what lies outside the project (network, subprocess, model SDK, clock) is allowed. Patching the project's own code ties the test to where the original fix put its logic.
@@ -161,7 +172,7 @@ Exploratory. The fix-case path is the keystone: it is the cheapest objective uni
 
 ## Non-Goals
 
-- **No public or general-purpose benchmark.** Cases come from the project's own history.
+- **No public or general-purpose benchmark.** Cases come from the project's own history. (Amended 20261129: slice 429 may load cases from a public set. Squadron still publishes none.)
 - **No curated input and expected-output datasets.** 300's non-goal stands. Real-bug cases (430, 432) are records of history, not curated expected outputs: the ground truth is a fix commit or issue.
 - **No slice tests as hidden tests.** They are coupled to the original implementation.
 - **No per-case human review, and no per-project boundary declaration.** Qualification is mechanical and reads only what projects already maintain.
