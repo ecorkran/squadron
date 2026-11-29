@@ -41,7 +41,7 @@ Excluded:
 - `repeat` above 2, and `repeat` together with `combs`. Each is refused when the recipe loads (D1).
 - Dedupe across two different reviewers. It is not measured, so `dedupe` is refused on any recipe but one reviewer run twice (D3). The 437 plan entry pointed that merge at this slice; the plan now says it is not planned.
 - Merging NOTE and PASS findings. Only CONCERN and FAIL findings go to the dedupe stage, so a NOTE both runs raised appears twice.
-- The case-set benchmark with a `repeat` or `dedupe` recipe. `sq benchmark recall run` and the case-set report refuse them with a message (D9).
+- The case-set benchmark with a `repeat` or `dedupe` recipe. Its commands refuse them with a message (D9).
 - The vote filter and the comparison report, cut from the plan entry on 20261123.
 - Carrying 438's `conflicts_with` through a merge. 438 adds the field and that rule (D6).
 - A timeout on recipe stage calls (D7).
@@ -74,6 +74,7 @@ Paths are under `src/squadron/`.
 | `recipes/recipe_record.py` | `repeat` and `dedupe` enter `recipe_hash` only when set (D9); `_record_stage` copies the repeat number and the groups |
 | `recipes/dedupe.py` (new) | Renders the findings for the prompt, parses the reply into groups, validates them, and merges each group into one finding. No provider code |
 | `data/templates/dedupe.yaml` (new) | The system text and the instructions of the measured prompt (D5) |
+| `review/review_client.py` and the template model | A `groups` output kind, for which the system prompt is the template's text alone (D5) |
 | `recipes/stage_config.py` | `planned_stages` gets a dedupe branch, and `plan_recipe` resolves the dedupe alias's model before the first call (D3) |
 | `recipes/model_ref.py` | `check_recipe_members` checks the dedupe alias; `repeat` and `dedupe` are accepted on any review that accepts a recipe |
 | `pipeline/classification.py`, `pipeline/actions/review_recipe.py` | The recipe's member list and the no-tools isolation check include the dedupe alias |
@@ -143,14 +144,18 @@ Status: decided
 
 The prompt is the one in `20261129-dedupe/dedupe_spike.py`, moved whole into the built-in template `dedupe.yaml`: its system text and its instructions, including "when unsure, leave them apart" and the JSON shape. The template's hash therefore covers every word of it. `recipes/dedupe.py` only renders the findings below the instructions, as the script does: the label, severity, title and location, then the description with its whitespace collapsed. Run 1's findings are labeled A1, A2 and so on, and run 2's B1, B2.
 
-The call has no tools and is not given the document. It needs no diff, so it runs on slice and tasks reviews, where combs are refused. The template follows `comb.yaml` where the template tests require it: `setting_sources: []`, the stated reason for having no `tool_exclude_patterns`, an `output` that skips review recovery, and an entry in the template-classification test.
+The call has no tools and is not given the document. It needs no diff, so it runs on slice and tasks reviews, where combs are refused.
+
+The model must get the measured system text and nothing more. The review path adds text to every template's system prompt (`assemble_system_prompt` in `review/review_client.py`): the instructions for writing a review, the process-steps block and, with no tools, a notice that ends "Write the review now". The measured call had none of that. So the template has a new output kind, `groups`, and for that kind `assemble_system_prompt` sends the template's system text alone. The comb's prompt is unchanged. The kind also skips review recovery, as the comb's does.
+
+The template follows `comb.yaml` where the template tests require it: `setting_sources: []`, the stated reason for having no `tool_exclude_patterns`, and an entry in the template-classification test.
 
 A changed prompt or a different default model is measured again with the stored script before it ships.
 
 ### D6 — A group becomes one finding that still names the other
 Status: decided
 
-The merged finding is the group's member with the highest severity; on a tie, the one from the lower run number. It keeps that member's title, description, location and category. Its "Reviewer:" line names its run ("Reviewer: haiku-xhigh, run 1"), as every finding of a repeated reviewer does. For each other member it appends one line:
+The merged finding is the group's member with the highest severity; on a tie, the one from the lower run number, and within one run the earlier finding. It keeps that member's title, description, location and category. Its "Reviewer:" line names its run ("Reviewer: haiku-xhigh, run 1"), as every finding of a repeated reviewer does. For each other member it appends one line:
 
 ```
 Also raised in run <n>: "<title>" (<location>)
@@ -179,7 +184,7 @@ The verdict is computed from the merged findings, and a merged finding has the h
 ### D9 — The case-set benchmark refuses these recipes; the real-work report counts merges
 Status: decided
 
-`sq benchmark recall run` plans one stored output per stage configuration and collapses identical stages, so it cannot hold two repeats of one reviewer in one run. The case-set report scores a recipe from those stored single-run outputs, so it would show single-run results under the recipe's name. One check, used by both, refuses a recipe with `repeat: 2` or with `dedupe`, naming the key. Their cases are code bugs, and this slice is for documents.
+`sq benchmark recall run` plans one stored output per stage configuration and collapses identical stages, so it cannot hold two repeats of one reviewer in one run. The case-set report scores a recipe from those stored single-run outputs, so it would show single-run results under the recipe's name. `sq benchmark recall label` scores through the same case-set code. One check, used by all three, refuses a recipe with `repeat: 2` or with `dedupe`, naming the key. Their cases are code bugs, and this slice is for documents.
 
 `sq benchmark recall report --real-work` gains two columns. "Merged/review" is the findings the dedupe stage removed, counted from the stage's groups and averaged over the reviews whose dedupe stage succeeded. "Dedupe failed" is the number of reviews whose dedupe stage failed, so a failure is never shown as zero merged. For a repeat recipe the existing columns (raw, not gating, kept, dropped, undecided) add both runs together, so they are counts before merging.
 
@@ -263,13 +268,13 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 - When one repeat fails, the review holds the other run's findings, is complete, and shows the failed run in the stage table. When both fail it is incomplete.
 - The verdict of a deduped review equals the verdict of its unmerged findings.
 - `sq review slice <n> --model haiku-xhigh-x2` and a pipeline review step with `review-model: haiku-xhigh-x2` run the same stages and write the same review file structure.
-- `sq benchmark recall run` and the case-set report refuse a recipe with `repeat: 2` or `dedupe`.
+- `sq benchmark recall run`, `sq benchmark recall label` and the case-set report refuse a recipe with `repeat: 2` or `dedupe`.
 - `sq benchmark recall report --real-work` shows "Merged/review" and "Dedupe failed" for a recipe with `dedupe`. A test runs it on a record whose dedupe stage failed.
 
 ### Technical Requirements
 
 - `ruff format`, `ruff check` and `pyright` are clean; the recipe, review and benchmark test suites pass.
-- From the stored replies in `review-recall-results/20261129-dedupe/replies/` and the reading set's findings, for a checked-in sample of the cases, the production rendering, parser and merge give the same prompt text, the same groups and the same count after merging as the check's script. No model call.
+- From the stored replies in `review-recall-results/20261129-dedupe/replies/` and the reading set's findings, for a checked-in sample of the cases, the production rendering, parser and merge give the same prompt text, the same groups and the same count after merging as the check's script. The system prompt sent for the dedupe call equals the script's system text, with nothing added. No model call.
 - `test_document_and_code_reviews_use_separate_params` changes with D11: a document's first review uses `first-review-model` and its loop reviews use `review-model`. That replaces #390's rule that no document review uses a recipe.
 - `docs/PIPELINES.md` (Recipe reviews) describes `repeat`, `dedupe`, the merged finding and the shipped recipe. CHANGELOG has a user-facing bullet.
 
