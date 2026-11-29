@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.39] - 20261129
+
 ### Added
 - Long implement steps no longer fail with "Prompt is too long". A dispatch's session is replaced with a fresh one, seeded with a summary, at the agent's next commit once its context passes `pipeline.context_rotate_tokens` (200000), or at the next tool call past `pipeline.context_ceiling_tokens` (500000), and the step continues there. Step metadata gets a `context` block (#394).
 - `sq benchmark recall run` runs recipes whose reviewers have `reviewer_options`: a `tools: false` reviewer is called with `--no-tools`, and its `rules` file is sent. `haiku-line-pass` can now be measured on your own case sets, and `sq benchmark recall report` scores it from those outputs (#393).

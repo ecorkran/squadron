@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261125
+dateUpdated: 20261129
 ---
 
 # Development Log
@@ -10,6 +10,13 @@ dateUpdated: 20261125
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261129
+
+### Release 0.24.39
+
+- **Contents:** slice 951 (dispatch context ceiling: session rotation at commits and a hard ceiling, #394); `sq review code` with no `--model` reviews a diff with `haiku-line-pass`; `sq benchmark recall run` runs reviewers that have recipe options (#393); `sq benchmark run --sample`; fixes: tasks reviews accept a stated test rule in place of a named test list (#402), `branch: merge` no longer squashes the slice branch, benchmark leak counting ignores code-host calls that cannot read the answer (#376).
+- **Plans:** the 200 plan is parked; slices 139, 154 and 183-190 are dropped (6075e3a4).
 
 ## 20261125
 
