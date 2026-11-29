@@ -14,7 +14,7 @@ status: not_started
 
 ## Overview
 
-One review of a design or task file finds only some of its flaws. In the labeling of [#402](https://github.com/ecorkran/squadron/issues/402), 32 of the 36 FAIL findings raised after a document's first review were already in the first draft: the first review missed them, a later round found them, and the loop ran out of rounds. On the stored reviews, two `haiku-xhigh` runs on a document together find 68 of 78 keyed flaws, against 57 to 62 for one run (`review-recall-results/RESULTS.md`, sections 22 and 23).
+One review of a design or task file finds only some of its flaws. In the labeling of [#402](https://github.com/ecorkran/squadron/issues/402), 32 of the 36 FAIL findings raised after a document's first review were already in the first draft: the first review missed them, a later round found them, and the loop ran out of rounds. On the stored reviews, two `haiku-xhigh` runs on a document together find 68 of 78 keyed flaws, against 57 to 62 for one run (`review-recall-results/RESULTS.md`, section 23).
 
 Running the reviewer twice on the first pass puts more of those flaws in front of the writer at once. Two runs also say many of the same things: about a third of their CONCERN and FAIL findings repeat a finding from the other run (D4).
 
@@ -22,7 +22,7 @@ This slice lets a recipe run one reviewer twice and merge the duplicate findings
 
 ## Value
 
-User-facing. A design or tasks review can run its reviewer twice and give the writer one list with each defect stated once, holding the flaws either run found. D4 has the counts.
+User-facing. A design or tasks review can run its reviewer twice and give the writer one list in which each CONCERN or FAIL defect is stated once, holding the flaws either run found.
 
 ## Technical Scope
 
@@ -38,11 +38,13 @@ Included:
 Excluded:
 
 - Running a recipe's reviewers at the same time ([#372](https://github.com/ecorkran/squadron/issues/372)). Two repeats run one after the other, so the review takes about twice as long.
-- `repeat` above 2, `repeat` together with `combs`, and `dedupe` over more than two review outputs. Each is refused when the recipe loads (D1, D3).
+- `repeat` above 2, and `repeat` together with `combs`. Each is refused when the recipe loads (D1).
+- Dedupe across two different reviewers. It is not measured, so `dedupe` is refused on any recipe but one reviewer run twice (D3). The 437 plan entry pointed that merge at this slice; the plan now says it is not planned.
+- Merging NOTE and PASS findings. Only CONCERN and FAIL findings go to the dedupe stage, so a NOTE both runs raised appears twice.
 - The case-set benchmark with a `repeat` or `dedupe` recipe. `sq benchmark recall run` and the case-set report refuse them with a message (D9).
 - The vote filter and the comparison report, cut from the plan entry on 20261123.
-- Merging NOTE and PASS findings. Only CONCERN and FAIL findings go to the dedupe stage.
 - Carrying 438's `conflicts_with` through a merge. 438 adds the field and that rule (D6).
+- A timeout on recipe stage calls (D7).
 
 ## Dependencies
 
@@ -53,10 +55,11 @@ Excluded:
 
 ### Interfaces Required
 
-- `Recipe`, `ReviewerOptions` and `required_stages` (`src/squadron/recipes/recipe.py`), and `recipe_hash` (`src/squadron/recipes/recipe_record.py`).
-- The stage loop in `src/squadron/recipes/recipe_runner.py`, the merge in `src/squadron/recipes/recipe_merge.py`, and `RecipeProgress.complete` (`src/squadron/recipes/recipe_outcome.py`).
+- `Recipe`, `ReviewerOptions`, `RequiredStage` and `required_stages` (`src/squadron/recipes/recipe.py`), and `recipe_hash` (`src/squadron/recipes/recipe_record.py`).
+- The stage loop and `RecipeReviewCall` (`src/squadron/recipes/recipe_runner.py`), the merge (`src/squadron/recipes/recipe_merge.py`), `RecipeStageResult` and `RecipeProgress.complete` (`src/squadron/recipes/recipe_outcome.py`), and `recipe_review_request` (`src/squadron/recipes/recipe_review.py`).
 - `StageKind`, `RecipeStage` and `RecipeReview` (`src/squadron/metrology/recall_run_models.py`, `recipe_review_models.py`).
 - The three places that list a recipe's member aliases: `check_recipe_members` (`src/squadron/recipes/model_ref.py`), `planned_stages` and `plan_recipe` (`src/squadron/recipes/stage_config.py`), and the review step's pre-run classification (`src/squadron/pipeline/classification.py`).
+- The no-tools isolation check, `recipe_isolation_failure` (`src/squadron/pipeline/actions/review_recipe.py`).
 - The real-work report (`src/squadron/benchmark/recall/real_work.py`) and the case-set scoring (`src/squadron/benchmark/recall/scoring.py`).
 
 ## Architecture
@@ -67,14 +70,15 @@ Paths are under `src/squadron/`.
 
 | Component | Change |
 |---|---|
-| `recipes/recipe.py` | `ReviewerOptions.repeat`; `Recipe.dedupe`; validation (D1, D3); `required_stages` yields one review stage per repeat and one dedupe stage |
-| `recipes/recipe_record.py` | `repeat` and `dedupe` enter `recipe_hash` only when set (D9) |
-| `recipes/dedupe.py` (new) | Builds the grouping prompt, parses the reply into groups, validates them, and merges each group into one finding. No provider code |
-| `recipes/stage_config.py` | The dedupe stage gets its own config, and `plan_recipe` resolves the dedupe alias's model before the first call (D3) |
+| `recipes/recipe.py` | `ReviewerOptions.repeat`; `Recipe.dedupe`, also in `Recipe.__hash__`; validation (D1, D3); `RequiredStage` gains a repeat number that defaults to 1; `required_stages` yields one review stage per repeat and one dedupe stage |
+| `recipes/recipe_record.py` | `repeat` and `dedupe` enter `recipe_hash` only when set (D9); `_record_stage` copies the repeat number and the groups |
+| `recipes/dedupe.py` (new) | Renders the findings for the prompt, parses the reply into groups, validates them, and merges each group into one finding. No provider code |
+| `data/templates/dedupe.yaml` (new) | The system text and the instructions of the measured prompt (D5) |
+| `recipes/stage_config.py` | `planned_stages` gets a dedupe branch, and `plan_recipe` resolves the dedupe alias's model before the first call (D3) |
 | `recipes/model_ref.py` | `check_recipe_members` checks the dedupe alias; `repeat` and `dedupe` are accepted on any review that accepts a recipe |
-| `pipeline/classification.py` | The recipe's member list includes the dedupe alias |
-| `recipes/recipe_runner.py` | Runs each repeat as its own stage, then the dedupe stage over the kept findings of both outputs |
-| `recipes/recipe_outcome.py` | `complete` follows D7 |
+| `pipeline/classification.py`, `pipeline/actions/review_recipe.py` | The recipe's member list and the no-tools isolation check include the dedupe alias |
+| `recipes/recipe_runner.py`, `recipes/recipe_review.py` | `RecipeReviewCall` gains an optional `dedupe_call`, built once in `recipe_review_request`; the runner runs each repeat as its own stage, then the dedupe stage |
+| `recipes/recipe_outcome.py` | `RecipeStageResult` carries the repeat number and the groups, and its label names the run; `complete` follows D7 |
 | `recipes/recipe_merge.py` | The stage table shows each repeat and the dedupe stage, with a dedupe branch in `_counts`; the findings list holds the merged findings |
 | `metrology/recall_run_models.py`, `recipe_review_models.py` | `StageKind.DEDUPE`; a repeat number and the groups on `RecipeStage` |
 | `benchmark/recall/real_work.py` | "Merged/review" and "Dedupe failed" columns (D9) |
@@ -85,75 +89,71 @@ Paths are under `src/squadron/`.
 ### Data Flow
 
 1. The recipe loads. A reviewer with `repeat: 2` becomes two review stages with the same configuration and repeat numbers 1 and 2.
-2. Each repeat runs as a review does today: its own call, its own stored raw output, and the recipe's category filter if it has one.
-3. The CONCERN and FAIL findings the two outputs kept are labeled and sent to the dedupe model in one call with no tools.
+2. Each repeat runs as a review does today: its own call, its own findings and raw output in the record, and the recipe's category filter if it has one.
+3. The CONCERN and FAIL findings the two runs kept are labeled and sent to the dedupe model in one call with no tools.
 4. The reply is parsed into groups. Each group becomes one finding (D6). Findings in no group pass through unchanged.
 5. The review file, its frontmatter and the verdict are built from the merged findings. The record keeps every stage's own findings and the groups, so what each run said is not lost.
 
 ### State Management
 
-No new store. The recipe review record gains fields on its stages (a repeat number, the dedupe groups), all optional, so records written before this slice load unchanged.
+No new store. The recipe review record gains fields on its stages (a repeat number, the dedupe groups), all optional, so records written before this slice load unchanged. As today, the record and its raw outputs are written when the review finishes, so a review killed part-way leaves none.
+
+A build older than this slice cannot read a record that has a `dedupe` stage; its real-work report skips that record with a warning. Accepted, with no schema bump.
 
 ## Technical Decisions
 
 ### D1 — `repeat` is a reviewer option, 1 or 2
 Status: decided
 
-`reviewer_options: { haiku-xhigh: { repeat: 2 } }`. It defaults to 1. It is a strict integer: `true` and `"2"` are refused, as are 0 and anything above 2. The reviewer list keeps its rule that an alias appears once; a repeated reviewer is one alias run twice, with the same options each time.
+`reviewer_options: { haiku-xhigh: { repeat: 2 } }`. It defaults to 1. The field is a pydantic `StrictInt`, so `true` and `"2"` are refused, as are 0 and anything above 2. The reviewer list keeps its rule that an alias appears once; a repeated reviewer is one alias run twice, with the same options each time.
 
 The limit is 2 because that is what was measured: the grouping prompt is written for two outputs (D5). A recipe with `repeat: 2` and `combs` is refused when it loads. The real-work report pairs a comb stage with a review by reviewer name, so two repeats with combs would each be counted against both, and document reviews already refuse combs.
 
-Rejected: listing an alias twice in `reviewers`. Every part of a recipe is keyed by alias (options, models, stage labels), and two entries for one alias would need all of them changed.
+Rejected: listing an alias twice in `reviewers`, because every part of a recipe is keyed by alias.
 
 ### D2 — Each repeat is its own stage, told apart by a repeat number
 Status: decided
 
 `RequiredStage` and `RecipeStage` gain a repeat number, 1 for a reviewer that is not repeated. The number is part of what identifies a stage within a recipe review and part of its label ("review haiku-xhigh, 2 of 2"). It is not part of the stage's `config_key` or `entry_key`: two repeats have the same configuration by definition, and changing those keys would orphan every stored benchmark output.
 
-### D3 — `dedupe` is a recipe key and runs once, over exactly two review outputs
+### D3 — `dedupe` is a recipe key, accepted only with one reviewer run twice
 Status: decided
 
-`dedupe: haiku` names the model that groups duplicates. The recipe must have exactly two review outputs: one reviewer with `repeat: 2`, or two reviewers. Any other count is refused when the recipe loads. The stage runs once, after both outputs and their category filter, on the CONCERN and FAIL findings they kept. Two different reviewers are allowed because the plan left that merge to this slice (437, "Not in this slice"); D4 says what is measured.
+`dedupe: haiku` names the model that groups duplicates. It is accepted only on a recipe with one reviewer and `repeat: 2`, which is the case that was measured. Any other recipe with `dedupe` is refused when it loads. The stage runs once, after both runs and their category filter, on the CONCERN and FAIL findings they kept.
 
 A recipe may use `repeat` with no `dedupe`; the review is then the plain union.
 
-The dedupe alias is a member of the recipe. `check_recipe_members`, the pipeline's pre-run classification and `plan_recipe` each include it, so a misspelled or unknown alias is refused before any review call is made.
+The dedupe alias is a member of the recipe. `check_recipe_members`, the pipeline's pre-run classification and `plan_recipe` each include it, so a misspelled or unknown alias is refused before any review call is made. It also goes through the isolation check a `tools: false` reviewer does, so an alias whose provider does not honor an empty tool list is refused the same way.
 
-The stage has its own configuration, recorded as any stage's is: a built-in `dedupe` template whose hash is its prompt identity, `tool_use: false`, the dedupe alias's `max_output_tokens`, and the effort the alias sends. In the record its `reviewer` is the dedupe alias and its `chain` is empty, so its label reads "dedupe haiku".
+The stage has its own configuration, recorded as a `tools: false` reviewer's is: the `dedupe` template's hash as its prompt identity, the alias's `tool_use` with tools withheld, its `max_output_tokens`, and the effort it sends. In the record its `reviewer` is the dedupe alias and its `chain` is empty, so its label reads "dedupe haiku".
 
-When the two outputs hold fewer than two CONCERN and FAIL findings between them, the stage makes no call and is recorded as OK with no groups, as a comb with no findings is today.
+The stage makes no call, and is recorded as OK with no groups, when only one run succeeded (D7) or when the two runs hold fewer than two CONCERN and FAIL findings between them. A comb with no findings does the same today.
 
 ### D4 — A cheap model groups the findings
 Status: decided
 
-Measured on 2026-11-29 on stored data: `haiku-xhigh` runs 1 and 2 on 43 documents, 1,505 findings, plain `haiku` asked to group findings one fix would settle.
-
-| | Result |
-|---|---|
-| Pairs that hit the same keyed flaw, merged | 46 of 56 (82%) |
-| Pairs that hit different keyed flaws, merged | 0 of 81 |
-| Findings a document | 35.0 before, 23.5 after |
+Measured on 2026-11-29 on stored data (`20261129-dedupe/README.md`): plain `haiku` grouped the findings of `haiku-xhigh` runs 1 and 2 on 43 documents. It merged 46 of 56 pairs that hit the same keyed flaw and 0 of 81 pairs that hit different ones, and took the findings a document from 35.0 to 23.5.
 
 Only 137 pairs could be scored, since most findings hit no keyed flaw. D6 is written so that a wrong merge between two unlabeled findings still loses nothing.
 
-Not measured: two different reviewers, and code reviews. No shipped recipe uses either, and D5's rule applies before one does.
+Rejected: matching by file and nearby line (it merged 31% of true duplicates, `20261122-recut/README.md`), and sentence embeddings (no similarity dependency in the repository, and the OpenAI embeddings endpoint needs an API key this project does not use).
 
-Rejected: matching by file and nearby line, which merged 31% of true duplicates in documents (`20261122-recut/README.md`). Rejected: sentence embeddings. The repository has no similarity dependency, and the OpenAI embeddings endpoint needs an API key, which this project does not use.
-
-### D5 — The dedupe call sees finding text only
+### D5 — The dedupe call is the measured prompt, in a template
 Status: decided
 
-The prompt is the one measured: each finding's label, severity, title, location and whole description, and the instruction that two findings are the same defect only when one fix settles both. Findings of the first output are labeled A1, A2 and so on, and those of the second B1, B2; the first output is the earlier in recipe order, then the lower repeat number. The call has no tools and is not given the document. It needs no diff, so it runs on slice and tasks reviews, where combs are refused.
+The prompt is the one in `20261129-dedupe/dedupe_spike.py`, moved whole into the built-in template `dedupe.yaml`: its system text and its instructions, including "when unsure, leave them apart" and the JSON shape. The template's hash therefore covers every word of it. `recipes/dedupe.py` only renders the findings below the instructions, as the script does: the label, severity, title and location, then the description with its whitespace collapsed. Run 1's findings are labeled A1, A2 and so on, and run 2's B1, B2.
 
-A changed prompt, a different default model, or a recipe that dedupes across two different reviewers or on code is measured with the stored script before it ships.
+The call has no tools and is not given the document. It needs no diff, so it runs on slice and tasks reviews, where combs are refused. The template follows `comb.yaml` where the template tests require it: `setting_sources: []`, the stated reason for having no `tool_exclude_patterns`, an `output` that skips review recovery, and an entry in the template-classification test.
 
-### D6 — A group becomes one finding that still names the others
+A changed prompt or a different default model is measured again with the stored script before it ships.
+
+### D6 — A group becomes one finding that still names the other
 Status: decided
 
-The merged finding is the group's member with the highest severity; on a tie, the earliest in recipe order and then the lowest repeat number. It keeps that member's title, description, location and category. For each other member it appends one line:
+The merged finding is the group's member with the highest severity; on a tie, the one from the lower run number. It keeps that member's title, description, location and category. Its "Reviewer:" line names its run ("Reviewer: haiku-xhigh, run 1"), as every finding of a repeated reviewer does. For each other member it appends one line:
 
 ```
-Also raised: <reviewer> run <n>, "<title>" (<location>)
+Also raised in run <n>: "<title>" (<location>)
 ```
 
 So a wrong merge cannot hide a finding: its title and location are still in the review the writer reads, and its full text is in the record.
@@ -163,11 +163,13 @@ No field of another member is copied onto the merged finding. Slice 438 adds `co
 ### D7 — A failed dedupe passes the findings through, and one failed repeat does not make the review incomplete
 Status: decided
 
-**Dedupe.** A provider error, a timeout, a reply with no parseable groups, a label that names no finding, or a finding named in two groups each fail the stage. The findings then reach the review unmerged, the stage table shows the failure and its reason, the record marks the stage failed with that reason, and a WARNING is logged. A failed dedupe stage does not count toward `complete`, because every finding is present: `complete` is computed over review and comb stages only. A review whose findings give PASS stays PASS.
+**Complete.** A recipe review is complete when every reviewer has at least one OK review stage and every comb stage is OK. Dedupe stages are not counted. `RecipeProgress.complete` computes this, so the runner, the verdict and the record all read the one value.
 
-The dedupe call has a timeout, read from config. Any exception other than a provider error or the parse and validation failures above is a bug: it propagates and the review aborts, as it does for any stage.
+**Dedupe.** The stage fails on a provider error, a reply with no JSON object, a label that names no finding, a label in two groups or twice in one, a group of fewer than two labels, or a group whose labels all come from one run. The findings then reach the review unmerged, the stage table shows the failure and its reason, the record marks the stage failed with that reason, and a WARNING is logged. Every finding is present, so a review whose findings give PASS stays PASS. Any other exception is a bug: it propagates and the review aborts, as it does for any stage.
 
-**Repeats.** A reviewer is complete when at least one of its repeats succeeded. One failed repeat is recorded, shown as failed in the stage table and logged at WARNING, and the review is built from the run that succeeded, which is what a single review gives today. When both repeats fail the review is incomplete, as a failed review is today. A repeat call is a review call and is unchanged otherwise: past `slow_after_s` it logs a WARNING and is not stopped.
+**Repeats.** One failed repeat is recorded, shown as failed in the stage table and logged at WARNING. The review is built from the run that succeeded, which is what a single review gives today, and the dedupe stage makes no call. When both repeats fail the review is incomplete, as a failed review is today.
+
+**Hangs.** No recipe stage has a timeout today, and this slice adds none. A repeat or a dedupe call that runs long logs the existing WARNING after `review.recipe_stage_slow_s` and is not stopped.
 
 ### D8 — Dedupe cannot change the verdict
 Status: decided
@@ -179,7 +181,7 @@ Status: decided
 
 `sq benchmark recall run` plans one stored output per stage configuration and collapses identical stages, so it cannot hold two repeats of one reviewer in one run. The case-set report scores a recipe from those stored single-run outputs, so it would show single-run results under the recipe's name. One check, used by both, refuses a recipe with `repeat: 2` or with `dedupe`, naming the key. Their cases are code bugs, and this slice is for documents.
 
-`sq benchmark recall report --real-work` gains two columns. "Merged/review" is the findings the dedupe stage removed, counted from the stage's groups and averaged over the reviews whose dedupe stage succeeded. "Dedupe failed" is the number of reviews whose dedupe stage failed, so a failure is never shown as zero merged.
+`sq benchmark recall report --real-work` gains two columns. "Merged/review" is the findings the dedupe stage removed, counted from the stage's groups and averaged over the reviews whose dedupe stage succeeded. "Dedupe failed" is the number of reviews whose dedupe stage failed, so a failure is never shown as zero merged. For a repeat recipe the existing columns (raw, not gating, kept, dropped, undecided) add both runs together, so they are counts before merging.
 
 `recipe_hash` gains two keys, each present only when set: `repeat` in a reviewer's block when it is 2, and `dedupe`. A recipe without them hashes as before, and recipes that differ only in `repeat` or `dedupe` hash differently.
 
@@ -196,20 +198,20 @@ dedupe: haiku
 
 It is the configuration the measurements used. A second run costs about $0.33 a review; the grouping call is one small request on plain `haiku`.
 
-Rejected: a second, different reviewer. On the same 78 flaws `haiku-xhigh` with `sonnet-high` found 67 for $0.78, against 68 for $0.66 for `haiku-xhigh` twice (`RESULTS.md`, section 23).
+Rejected: a second, different reviewer. On the 78 flaws `haiku-xhigh` with `sonnet-high` found 67 for $0.78, against 68 for $0.66 for `haiku-xhigh` twice (`RESULTS.md`, section 23). Section 22 found that four different cheap reviewers beat three runs of one (32 of 39 material flaws against 28). That recipe needs nothing from this slice; this slice ships the repeat the plan entry asks for, which is the cheapest of the sets section 23 measured.
 
 ### D11 — The recipe is the default for a document's first review only
 Status: decided
 
 Project Manager, 20261129. `P4`, `P5`, `P45`, `P456` and `P56` gain a `first-review-model` parameter, defaulting to `haiku-xhigh-x2`. The design and tasks phase steps' own review uses it. The revise loop's reviews stay on `review-model` (`haiku-xhigh`). This is #402's proposal ("review twice and merge on the first pass"): the first review is where a missed flaw costs a round. It costs about $0.33 more for each design and each task file.
 
-Someone who wants one reviewer for every review sets both parameters. Code review steps and the batch pipelines (`slices-plan`, `tasks-plan`) are unchanged.
+Someone who wants one reviewer for every review sets both parameters. Unchanged: code review steps, the batch pipelines (`slices-plan`, `tasks-plan`), `P2`'s architecture review, and `sq review <doc> --max`, whose first review comes from its revise loop's review configuration. The ruling covers design and task files in the five pipelines, and #402's loop evidence is from design and task loops.
 
 `pipeline.max_cost_usd` is checked after each action, so a review can pass the cap by up to one review's cost, as it can today. With the recipe that is about $0.66 and the grouping call, where one review is about $0.33. Accepted; the review action is not given a remaining budget.
 
 This changes production reviews beyond what 420's 20261118 amendment listed. The architecture's Amendment (20261129) records it.
 
-Rejected: the recipe on every round (about $0.33 more on each of up to three reviews a document, with no data that later rounds need it), and no default (the feature would change nothing until someone opted in).
+Rejected: the recipe on every round (no data that later rounds need it), and no default (the feature would change nothing until someone opted in).
 
 ## Implementation Details
 
@@ -223,13 +225,13 @@ reviewer_options:
 dedupe: <alias>
 ```
 
-The dedupe model's reply, parsed leniently (JSON anywhere in the reply, any whitespace):
+The dedupe model's reply. As in the measured script, the text from the first `{` to the last `}` is parsed as JSON:
 
 ```json
 {"groups": [["A1", "B3"], ["A4", "A6", "B2"]]}
 ```
 
-Labels are assigned by squadron for the call (D5) and mapped back to findings; they do not appear in the review file.
+A valid group has two or more different labels, each naming a finding sent, with at least one from each run, and no label is in two groups (D7). None of the 43 stored replies breaks these rules (checked 20261129). Labels are assigned by squadron for the call and do not appear in the review file.
 
 ### Database / Storage Schema
 
@@ -239,7 +241,7 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 
 ### Provides to Other Slices
 
-- A recipe with exactly two review outputs can set `dedupe`. Only two runs of one reviewer on documents is measured (D4). `haiku-line-pass` is not changed.
+- A recipe with one reviewer run twice can set `dedupe`. `haiku-line-pass` is not changed.
 - The real-work report shows how many findings a review's dedupe removed, and how many dedupes failed.
 - 438 extends the merge in `recipes/dedupe.py` to carry `conflicts_with` (D6). This slice is implemented first.
 
@@ -252,12 +254,12 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 ### Functional Requirements
 
 - A recipe with `repeat: 2` on a reviewer runs that reviewer twice. The review file's stage table has a row for each run, and the record has a stage for each with its own findings, usage and raw output.
-- A recipe with `dedupe` runs one dedupe stage after both outputs. The review file's findings list has each group once, with an "Also raised:" line for each other member, and the stage table shows the stage, its model, its cost and the count before and after.
+- A recipe with `dedupe` runs one dedupe stage after both runs. The review file's findings list has each group once, with an "Also raised in run" line for each other member, and the stage table shows the stage, its model, its cost and the count before and after.
 - A recipe written before this slice loads unchanged and has the same `recipe_hash`. Recipes that differ only in `repeat` or `dedupe` have different hashes.
-- Each of these is refused when the recipe loads, with a message naming the key: `repeat` of 0, 3, `true` or `"2"`; `repeat: 2` with `combs`; `dedupe` on a recipe that does not have exactly two review outputs.
-- An unknown `dedupe` alias is refused before any review call, by `sq review` and by the pipeline's pre-run check.
-- A dedupe stage that fails (provider error, timeout, unparseable reply, unknown label, a finding in two groups) leaves the findings unmerged, shows in the stage table and the record, and logs a WARNING. One test per case, and one that a review whose findings give PASS stays PASS.
-- With fewer than two CONCERN and FAIL findings, the dedupe stage makes no call and is recorded as OK.
+- Each of these is refused when the recipe loads, with a message naming the key: `repeat` of 0, 3, `true` or `"2"`; `repeat: 2` with `combs`; `dedupe` on a recipe that is not one reviewer with `repeat: 2`.
+- A `dedupe` alias that is unknown, or whose provider does not honor an empty tool list, is refused before any review call, by `sq review` and by the pipeline's pre-run check.
+- A dedupe stage that fails leaves the findings unmerged, shows in the stage table and the record, and logs a WARNING. One test for each failure D7 lists, and one that a review whose findings give PASS stays PASS.
+- The dedupe stage makes no call and is recorded as OK when the runs hold fewer than two CONCERN and FAIL findings, and when one repeat failed.
 - When one repeat fails, the review holds the other run's findings, is complete, and shows the failed run in the stage table. When both fail it is incomplete.
 - The verdict of a deduped review equals the verdict of its unmerged findings.
 - `sq review slice <n> --model haiku-xhigh-x2` and a pipeline review step with `review-model: haiku-xhigh-x2` run the same stages and write the same review file structure.
@@ -267,7 +269,8 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 ### Technical Requirements
 
 - `ruff format`, `ruff check` and `pyright` are clean; the recipe, review and benchmark test suites pass.
-- From the stored replies in `review-recall-results/20261129-dedupe/replies/` and the reading set's findings, for a checked-in sample of the cases, the production parser and merge give the same groups and the same count after merging as the check's script. No model call.
+- From the stored replies in `review-recall-results/20261129-dedupe/replies/` and the reading set's findings, for a checked-in sample of the cases, the production rendering, parser and merge give the same prompt text, the same groups and the same count after merging as the check's script. No model call.
+- `test_document_and_code_reviews_use_separate_params` changes with D11: a document's first review uses `first-review-model` and its loop reviews use `review-model`. That replaces #390's rule that no document review uses a recipe.
 - `docs/PIPELINES.md` (Recipe reviews) describes `repeat`, `dedupe`, the merged finding and the shipped recipe. CHANGELOG has a user-facing bullet.
 
 ### Integration Requirements
@@ -283,15 +286,15 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
    sq review slice 438 --model haiku-xhigh-x2 -v
    ```
 
-   Expected: the output names three stages (two reviews, one dedupe). The review file's `## Recipe` table has those three rows, and `## Findings` has "Also raised:" lines under the merged findings.
+   Expected: the output names three stages (two reviews, one dedupe). The review file's `## Recipe` table has those three rows, and `## Findings` has "Also raised in run" lines under the merged findings.
 
-2. Read what each run said and what was merged:
+2. Read what the runs said and what was merged:
 
    ```bash
    sq benchmark recall report --real-work
    ```
 
-   Expected: a row for `haiku-xhigh-x2` with raw findings a review, merged a review, dedupes failed and cost.
+   Expected: a row for `haiku-xhigh-x2`. Its raw and kept counts are both runs together, "Merged/review" is what dedupe removed, and "Dedupe failed" is 0.
 
 3. Validate a pipeline that uses the new parameter:
 
@@ -301,22 +304,15 @@ Recipe review record (`rrev-…`): `RecipeStage` gains the repeat number and, fo
 
    Expected: it validates and exits without starting a run.
 
-4. The failed-dedupe and failed-repeat paths have no live command. Their tests (Functional Requirements) show the review with every finding unmerged and the failed row in the stage table.
-
 ## Risk Assessment
 
 ### Technical Risks
 
 - Wrong merges between findings the labels cannot score. Measured wrong merges are 0 of 81, but the scored pairs are a small share of the findings (D4).
-- The writer gets about a third more findings on the first pass than today (23.5 against 17.6). Whether that shortens loops is not measured.
+- The writer gets about a third more findings on the first pass than today (23.5 against 17.6), most of them CONCERNs. The plan's precondition was met for FAIL findings only: the share of CONCERN findings that are real is still not measured. Nothing in this slice waits on it, and whether the extra findings shorten loops is not measured either.
 
 ### Mitigation Strategies
 
 - A merged finding still names every member (D6), so a wrong merge loses no title or location.
 - The real-work report shows merged counts per review, and each run's own findings stay in the record, so a bad merge can be found afterwards.
 - D11 limits the recipe to the first review, where the data says the missed flaws are.
-
-## Implementation Notes
-
-- The dedupe prompt is evidence. It is copied from the stored script, and a change to it is measured again before it ships (D5).
-- A parser test uses real replies from `20261129-dedupe/replies/`, not a hand-written one.
