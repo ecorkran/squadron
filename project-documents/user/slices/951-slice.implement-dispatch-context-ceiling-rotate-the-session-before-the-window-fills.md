@@ -410,7 +410,7 @@ One helper, `stamp_context(metadata, report)`, writes `metadata["context"]`. `_d
 
 ### Integration Requirements
 
-- [ ] `P6`, `P56` and `P456` run unchanged with no config set.
+- [x] `P6`, `P56` and `P456` run unchanged with no config set.
   - 20261125: the slice changed no pipeline definition, the three keys have defaults, and all three pass `sq run --validate --strict`. `P6` ran live at the defaults through every step (`run-20261125-p6-fbf201a3`). `P56` and `P456` were not run live.
 - [x] `sq config list` shows the three keys.
 

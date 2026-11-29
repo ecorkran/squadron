@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 140-arch.pipeline-foundation.md
 project: squadron
 dateCreated: 20260327
-dateUpdated: 20261016
+dateUpdated: 20261129
 status: in_progress
 ---
 
@@ -137,7 +137,7 @@ Dependencies: [context-forge#72, context-forge#73]. Risk: Low. Effort: 1/5. **De
 
 2. [ ] **Context Forge as Agent Tools** — Expose CF commands as tools available to non-SDK agents during dispatch. Migrated from 100-band future work. Dependencies: [144, 200-series MCP Server]. Effort: 2/5
 
-3. [ ] **(154) Prompt-Only Loops** — Extend prompt-only mode with `each`/collection loop support (executor returns successive iteration instructions via `--next`, caller doesn't need to know it's a loop). Deprioritized: the `/sq:summary --restore` workflow (slices 162-163) now covers the CLI↔IDE context handoff that prompt-only loops were meant to bridge. Dependencies: [153]. Effort: 2/5. **Design Complete: [154-slice.prompt-only-loops.md](../slices/154-slice.prompt-only-loops.md)**
+3. [x] **(154) Prompt-Only Loops** — ⏪ Dropped 20261129 (PM). Original text: Extend prompt-only mode with `each`/collection loop support (executor returns successive iteration instructions via `--next`, caller doesn't need to know it's a loop). Deprioritized: the `/sq:summary --restore` workflow (slices 162-163) now covers the CLI↔IDE context handoff that prompt-only loops were meant to bridge. Dependencies: [153]. Effort: 2/5. **Design Complete: [154-slice.prompt-only-loops.md](../slices/154-slice.prompt-only-loops.md)**
 
 4. [ ] **(165) Agent-Context Interactive Checkpoints** — Interactive checkpoint resolution is currently CLI-only; when a pipeline runs via `/sq:run` or any agent-turn executor, `_is_interactive()` returns false and the checkpoint falls through to immediate PAUSED. Requires a tool-call-based protocol: executor suspends, surfaces a structured decision request to the orchestrating agent turn, agent presents options to the user, and on reply injects `override_instructions` into the resumed run state via `--resume`. Distinct from stdin-based resolution — requires coordination between executor, run-state schema, and the `/sq:run` skill layer. Dependencies: [160, 151]. Effort: 3/5
 

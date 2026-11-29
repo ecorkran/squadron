@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 100-arch.orchestration-v2.md
 project: squadron
 dateCreated: 20260217
-dateUpdated: 20260326
+dateUpdated: 20261129
 status: complete
 ---
 
@@ -82,7 +82,7 @@ Multi-agent milestones (M2, M3) have been moved to `200-slices.multi-agent-commu
 
 ## Future Work
 
-2. [ ] **(139) SDK Client Warm Pool** — Deferred during design. SDK architecture incompatible with original pool concept. To be revisited as a session cache. When revisited, it should be redesigned as a session cache with agent profile management.  See `104-slice.sdk-client-warm-pool.md`. Dependencies: [CLI Foundation]. Risk: Medium. Effort: 3/5
+2. [x] **(139) SDK Client Warm Pool** — ⏪ Dropped 20261129 (PM). Original text: Deferred during design. SDK architecture incompatible with original pool concept. To be revisited as a session cache. When revisited, it should be redesigned as a session cache with agent profile management.  See `104-slice.sdk-client-warm-pool.md`. Dependencies: [CLI Foundation]. Risk: Medium. Effort: 3/5
 
 ---
 

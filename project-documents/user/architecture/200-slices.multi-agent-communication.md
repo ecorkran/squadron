@@ -3,11 +3,13 @@ docType: slice-plan
 parent: 200-arch.multi-agent-communication.md
 project: squadron
 dateCreated: 20260322
-dateUpdated: 20260514
-status: not_started
+dateUpdated: 20261129
+status: deferred
 ---
 
 # Slice Plan: Multi-Agent Communication
+
+**Parked 20261129 (PM).** The whole plan is deferred. No slice in it is scheduled.
 
 ## Parent Document
 `200-arch.multi-agent-communication.md` — High-Level Design: Multi-Agent Communication
