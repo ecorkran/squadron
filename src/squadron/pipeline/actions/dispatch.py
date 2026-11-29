@@ -453,12 +453,21 @@ class DispatchFeedbackError(ValueError):
 
 # Appended to every findings list so revise rounds can cut, not only add (slice 943).
 REVISE_GUIDANCE = (
-    "Resolve each finding with the smallest change that satisfies it. Removing "
-    "or simplifying is as valid as adding. Defer only scope the artifact's plan "
-    "does not require, and record each deferral as a GitHub issue named in the "
-    "artifact. If you cannot create the issue, write `issue not filed` where its "
-    "number would go and say so in your reply; never write an issue number GitHub "
-    "did not return to you. Do not add material no finding asks for."
+    "Resolve each finding in one of three ways, with the smallest change that "
+    "satisfies it.\n"
+    "- Decide: the finding shows a design choice the artifact gets wrong or leaves "
+    "open. Change the design. Removing or simplifying is as valid as adding.\n"
+    "- Test: the finding is an edge case of behavior the artifact already decides "
+    "(an input form, a missing or damaged file, a step that fails partway). In a "
+    "design, add one line to its `## Test Cases` section: the case and the expected "
+    "result, which the task breakdown turns into a test. In a task file, add the case "
+    "to the test task that covers it. Do not write the case into the design's prose.\n"
+    "- Cut: the finding is about scope the artifact's plan does not require. Remove "
+    "it, or defer it and record the deferral as a GitHub issue named in the artifact. "
+    "If you cannot create the issue, write `issue not filed` where its number would "
+    "go and say so in your reply; never write an issue number GitHub did not return "
+    "to you.\n"
+    "Do not add material no finding asks for."
 )
 
 

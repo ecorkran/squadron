@@ -712,6 +712,11 @@ class TestFeedbackReview:
             "- [concern] Plan argument is ignored (sources.py:12)\n\n" + REVISE_GUIDANCE
         )
 
+    def test_revise_guidance_offers_decide_test_and_cut(self) -> None:
+        # Edge cases go to a one-line Test Cases entry, not design prose.
+        for resolution in ("- Decide:", "- Test:", "- Cut:", "`## Test Cases`"):
+            assert resolution in REVISE_GUIDANCE
+
     def test_no_findings_prompt_omits_revise_guidance(self, action: DispatchAction) -> None:
         review = ActionResult(
             success=True, action_type="review", outputs={}, verdict="PASS", findings=[]

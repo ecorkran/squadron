@@ -28,6 +28,7 @@ system_prompt: |
   - If the parent slice restates an NFR, a load test task exists in `tests/load/` covering that NFR (or this task breakdown adds one)
   - If a load test task exists, a CI wiring task exists to gate on it; CI gating is not left implicit
   - Raise a missing-item finding only when you can name the requirement the gap leaves unmet. Absence of an item this artifact does not need is not a finding.
+  - Every line in the slice design's `## Test Cases` section is covered by a test task. A listed case no task tests is a CONCERN.
 
 
   CRITICAL: Your verdict and findings MUST be consistent.

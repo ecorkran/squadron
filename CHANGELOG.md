@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Revise rounds resolve each review finding one of three ways: change the design, add a one-line entry to the design's `## Test Cases` section for an edge case, or cut the scope. Slice reviews ask for a Test Cases line instead of more prose, and task reviews check every listed case has a test, so designs stop growing with each round.
+
 ## [0.24.41] - 20261129
 
 ### Added
