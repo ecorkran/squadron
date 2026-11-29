@@ -223,18 +223,18 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
    - **Risk Level:** Med (the filter trusts the category each reviewer gives its own finding; a real defect filed under the wrong category does not set the verdict)
    - **Relative Effort:** 3/5
 
-19. [ ] **(438) Pause a Review Loop on a Parent Conflict** — Added 20261129 (PM), change 3 of [#402](https://github.com/ecorkran/squadron/issues/402). A design or task review loop pauses with a question for the Project Manager when a FAIL finding says the document contradicts its parent (the architecture, the slice plan, the slice design) or a project rule. Today the loop sends that finding to the writer, who cannot settle it, and the rounds are spent: in #402's labeling the parent conflicts were the only findings that came back unfixed in a later round, three out of three. The slice adds:
-   - A finding tag, `conflicts-with: <file>`, that the slice and tasks review templates ask for, carried in the finding record and the review file.
-   - A loop key, `on_parent_conflict: checkpoint`, set on the design and tasks loops of `P4`, `P5`, `P45`, `P456` and `P56`. A loop without the key behaves as today.
+19. [ ] **(438) Pause a Review Loop on a Parent Conflict** — Added 20261129 (PM), change 3 of [#402](https://github.com/ecorkran/squadron/issues/402). A slice design review loop pauses with a question for the Project Manager when a FAIL finding says the design contradicts its parent (the architecture or the slice plan) or a project rule. Today the loop sends that finding to the writer, who cannot settle it, and the rounds are spent: in #402's labeling the parent conflicts were the only findings that came back unfixed in a later round, three out of three. The slice adds:
+   - A finding tag, `conflicts-with: <file>`, that the slice review template asks for, carried in the finding record and the review file.
+   - A loop key, `on_parent_conflict: checkpoint`, set on the design loops of `P4`, `P45` and `P456`. A loop without the key behaves as today.
    - A pause kind of its own in the run outcome, with a question built from the tagged findings and no model call.
    - A resume that carries the ruling to the writer and to the reviews that follow in that run.
    - **Value:** User-facing. A planning run stops on the one kind of finding only the Project Manager can settle, with the question stated, instead of pausing two rounds later at FAIL with no question.
    - **Success Criteria:**
-     - A slice or tasks review finding can carry `conflicts-with`; it is parsed leniently, stored in the finding record and the review frontmatter, and counts only when the named file exists in the project.
+     - A slice review finding can carry `conflicts-with`; it is parsed leniently, stored in the finding record and the review frontmatter, and counts only when the named file exists in the project.
      - A loop with `on_parent_conflict: checkpoint` pauses before the revise round for a review that has a FAIL finding with the tag, and at exhaustion for a final review that has one. The run outcome reports the kind, the question and the review file.
      - `sq run --resume <id> --instructions "<ruling>"` runs the revise round with the ruling, and the reviews after it in that run are given the ruling. A resume with no instructions runs the round as today. Neither pauses again on the same review.
      - Loops without the key, code review loops and the batch pipelines are unchanged.
-   - **Not in this slice:** deciding which side is right, changing the parent document, the batch pipelines (`slices-plan`, `tasks-plan`), architecture reviews, and Amoeba answering the new pause kind (Amoeba's own work; until then the pause waits for the Project Manager).
+   - **Not in this slice:** task breakdown reviews and the tasks loops (every labeled conflict was in a design, and a task file that contradicts its design is the task writer's to fix), deciding which side is right, changing the parent document, the batch pipelines (`slices-plan`, `tasks-plan`), architecture reviews, and Amoeba answering the new pause kind (Amoeba's own work; until then the pause waits for the Project Manager).
    - **Dependencies:** none in this plan; it builds on the loop step, `--resume --instructions` (#249) and the run outcome document.
    - **Interfaces:** the `conflicts-with` field must survive 435's dedupe. Amoeba reads the run outcome's checkpoint kind and already keeps an unknown kind verbatim.
    - **Risk Level:** Med (a reviewer that tags too freely pauses runs that would have finished; one that never tags leaves today's behavior)
