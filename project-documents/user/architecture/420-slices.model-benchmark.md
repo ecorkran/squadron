@@ -254,7 +254,7 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
      - Grading runs the start commit's tests on the result and judges pairs blind. No step needs a test from the reference commit.
      - Fix cases qualify and are graded without a hidden test, and the hidden-test stages are gone from the code.
    - **Not in this slice:** whole-slice replays, concurrent replays (Future Work 3), projects that are not Python (Future Work 1), the public set (429).
-   - **Open for design:** what to do with a start-commit test that the reference commit itself changed or removed; how judge agreement is measured and reported; what happens to stored records that carry hidden-test verdicts.
+   - **Open for design:** how the judge's noise floor is measured and reported; what happens to stored records that carry hidden-test verdicts. (A start-commit test that the reference changed or removed is already left out by the architecture's superseded set.)
    - **Departs from:** the architecture's fairness rule (a case needs a hidden test that reaches the project only through its packaging boundary) and this section's rule that no task runs against a project's own history. PM decision 20261129.
    - **Dependencies:** [421, 424, 425, 426]
    - **Risk Level:** High (a judge replaces a mechanical grade, and every replay costs model dollars)
@@ -308,7 +308,7 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
   - 427 Reviewer Recall, superseded by 430. It planted mutations in real commits and proved each with a test, which measures synthetic defects in a no-tools review and needed a mutation engine. Never implemented. Its design and task file are in `user/archive/`, and its review files are still in `user/reviews/`.
   - 428 Design Review Recall and 429 Task Breakdown Review Recall, both superseded by 432. Neither had files.
 - The hidden-test requirement is dropped (428).
-- 428 and 429 are new work on the replay stack, and 428 runs on project history. The 20261115 rules against both are lifted for these two slices. 429 departs from the architecture's non-goal on public benchmarks. The architecture document is not yet amended.
+- 428 and 429 are new work on the replay stack, and 428 runs on project history. The 20261115 rules against both are lifted for these two slices. 429 departs from the architecture's non-goal on public benchmarks. The architecture records all of this as its Amendment (20261129).
 
 **Open for slice design:**
 - The producer-only mode's flag name and how it reports the stop (424).
