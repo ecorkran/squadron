@@ -229,8 +229,8 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
      - `sq run --resume <id> --instructions "<ruling>"` runs the revise round with the ruling, and the reviews after it in that run are given the ruling. A resume with no instructions runs the round as today. Neither pauses again on the same review.
      - Loops without the key, code review loops and the batch pipelines are unchanged.
    - **Not in this slice:** task breakdown reviews and the tasks loops (every labeled conflict was in a design, and a task file that contradicts its design is the task writer's to fix), deciding which side is right, changing the parent document, the batch pipelines (`slices-plan`, `tasks-plan`), architecture reviews, and Amoeba answering the new pause kind (Amoeba's own work; until then the pause waits for the Project Manager).
-   - **Dependencies:** none in this plan; it builds on the loop step, `--resume --instructions` (#249) and the run outcome document.
-   - **Interfaces:** the `conflicts-with` field must survive 435's dedupe. Amoeba reads the run outcome's checkpoint kind and already keeps an unknown kind verbatim.
+   - **Dependencies:** [435], for the dedupe merge this slice extends; it also builds on the loop step, `--resume --instructions` (#249) and the run outcome document.
+   - **Interfaces:** this slice adds the `conflicts-with` field and the rule that carries it through 435's dedupe: a merged finding takes the tag only from a FAIL member, so dedupe cannot change whether a loop pauses. Amoeba reads the run outcome's checkpoint kind and already keeps an unknown kind verbatim.
    - **Risk Level:** Med (a reviewer that tags too freely pauses runs that would have finished; one that never tags leaves today's behavior)
    - **Relative Effort:** 3/5
 
