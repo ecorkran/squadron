@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 420-arch.model-benchmark.md
 project: squadron
 dateCreated: 20261104
-dateUpdated: 20261123
+dateUpdated: 20261129
 status: not_started
 ---
 
@@ -190,7 +190,7 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
 
 16. [ ] **(435) Repeated Reviewers and Finding Dedupe** — Reduced 20261123 (PM). A recipe can run the same reviewer more than once on one review (`repeat: 2`), and duplicate findings across the repeats are merged into one before the review is written. The measuring this slice was added for is done from stored data (`review-recall-results/RESULTS.md` sections 22 and 23): a second haiku-xhigh run on a document finds 68 of 78 flaws against 57 to 62 for one, different reviewers beat repeats of one, and votes rank findings but do not filter them. On code the line-pass pair (437) took the gain. What is left is the feature, for the document review gate.
    - **Value:** User-facing. The document review gate can run haiku-xhigh twice, for about $0.33 more a review, without sending the reviser the same finding twice.
-   - **Precondition:** the share of document-review findings that are real is measured (SUMMARY.md, "What we cannot say"). Design starts only after that number exists, because a second run is worth building only if the findings it adds are real.
+   - **Precondition (met 20261129, PM directed the slice):** the share of document-review findings that are real. The labeling pass in [#402](https://github.com/ecorkran/squadron/issues/402) answers it for the findings that gate: of 51 FAIL findings from nine design and task loops that paused at FAIL, 43 were true, 8 partly true and none false, and 32 of the 36 raised after a document's first review were already in the first draft. The labels come from one Sonnet pass and cover FAIL findings only; the real share of CONCERN findings is still not measured (SUMMARY.md, "What we cannot say").
    - **Success Criteria:**
      - A recipe declares a repeat count per reviewer, and each repeat is stored as its own stage output.
      - Repeat outputs pass through a dedupe step that merges findings naming the same issue, so a duplicate reaches the review once. The report gives findings per review before and after dedupe.
@@ -221,6 +221,23 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
    - **Dependencies:** [430, 434].
    - **Interfaces:** Extends 430's recipe file, stage identities and report, and 434's recipe review. Provides the per-reviewer rules file and tools option, which 436's focused reviewers use.
    - **Risk Level:** Med (the filter trusts the category each reviewer gives its own finding; a real defect filed under the wrong category does not set the verdict)
+   - **Relative Effort:** 3/5
+
+19. [ ] **(438) Pause a Review Loop on a Parent Conflict** — Added 20261129 (PM), change 3 of [#402](https://github.com/ecorkran/squadron/issues/402). A design or task review loop pauses with a question for the Project Manager when a FAIL finding says the document contradicts its parent (the architecture, the slice plan, the slice design) or a project rule. Today the loop sends that finding to the writer, who cannot settle it, and the rounds are spent: in #402's labeling the parent conflicts were the only findings that came back unfixed in a later round, three out of three. The slice adds:
+   - A finding tag, `conflicts-with: <file>`, that the slice and tasks review templates ask for, carried in the finding record and the review file.
+   - A loop key, `on_parent_conflict: checkpoint`, set on the design and tasks loops of `P4`, `P5`, `P45`, `P456` and `P56`. A loop without the key behaves as today.
+   - A pause kind of its own in the run outcome, with a question built from the tagged findings and no model call.
+   - A resume that carries the ruling to the writer and to the reviews that follow in that run.
+   - **Value:** User-facing. A planning run stops on the one kind of finding only the Project Manager can settle, with the question stated, instead of pausing two rounds later at FAIL with no question.
+   - **Success Criteria:**
+     - A slice or tasks review finding can carry `conflicts-with`; it is parsed leniently, stored in the finding record and the review frontmatter, and counts only when the named file exists in the project.
+     - A loop with `on_parent_conflict: checkpoint` pauses before the revise round for a review that has a FAIL finding with the tag, and at exhaustion for a final review that has one. The run outcome reports the kind, the question and the review file.
+     - `sq run --resume <id> --instructions "<ruling>"` runs the revise round with the ruling, and the reviews after it in that run are given the ruling. A resume with no instructions runs the round as today. Neither pauses again on the same review.
+     - Loops without the key, code review loops and the batch pipelines are unchanged.
+   - **Not in this slice:** deciding which side is right, changing the parent document, the batch pipelines (`slices-plan`, `tasks-plan`), architecture reviews, and Amoeba answering the new pause kind (Amoeba's own work; until then the pause waits for the Project Manager).
+   - **Dependencies:** none in this plan; it builds on the loop step, `--resume --instructions` (#249) and the run outcome document.
+   - **Interfaces:** the `conflicts-with` field must survive 435's dedupe. Amoeba reads the run outcome's checkpoint kind and already keeps an unknown kind verbatim.
+   - **Risk Level:** Med (a reviewer that tags too freely pauses runs that would have finished; one that never tags leaves today's behavior)
    - **Relative Effort:** 3/5
 
 ---
