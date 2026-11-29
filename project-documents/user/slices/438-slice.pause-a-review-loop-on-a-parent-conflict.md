@@ -3,7 +3,7 @@ docType: slice-design
 slice: pause-a-review-loop-on-a-parent-conflict
 project: squadron
 parent: user/architecture/420-slices.model-benchmark.md
-dependencies: []
+dependencies: [435]
 interfaces: [435]
 dateCreated: 20261129
 dateUpdated: 20261129
@@ -51,7 +51,7 @@ Excluded:
 
 ### Prerequisites
 
-None to build. Everything this slice extends is on main: the loop step, `sq run --resume --instructions` (#249), and the run outcome document.
+Slice 435, for the dedupe merge that D11 extends. 435 is implemented first. Everything else this slice extends is on main: the loop step, `sq run --resume --instructions` (#249), and the run outcome document.
 
 ### Interfaces Required
 
@@ -70,6 +70,7 @@ None to build. Everything this slice extends is on main: the loop step, `sq run 
 | `data/templates/slice.yaml` | Tells the reviewer when to add `conflicts-with:` and what to name (D1, D2) |
 | `review/parsers.py`, `review/models.py`, `review/persistence.py` | Parse the tag; carry `conflicts_with` on both finding types; write `conflictsWith` to frontmatter |
 | `recipes/recipe_merge.py` | A merged recipe review keeps the field on each finding |
+| `recipes/dedupe.py` (from 435) | A finding merged from a group takes the tag by D11's rule |
 | `pipeline/loop_config.py`, `pipeline/steps/loop.py` | The `on_parent_conflict` key and its one value |
 | `pipeline/parent_conflict.py` (new) | Picks the pausing findings from a review result and builds the question. No I/O beyond a file-exists check |
 | `pipeline/executor.py` | Calls the check before a round's body and at exhaustion; returns PAUSED |
@@ -172,6 +173,15 @@ When a revise round runs with a ruling and the review has tagged findings, the d
 
 Rejected: a rulings store in run state read by every later review. It adds a format and a lookup for a case nobody has hit yet. Rejected: telling reviewers to skip any conflict the document attributes to a Project Manager ruling. A writer could then silence a finding by claiming a ruling.
 
+### D11 — A merged finding takes the tag only from a FAIL member
+Status: decided
+
+435's dedupe turns a group of findings into one, with the highest severity in the group, and copies no other member's fields. This slice adds one rule to that merge: the merged finding has `conflicts_with` when a member whose own severity is FAIL has it. The value is that of the first such member in 435's order (recipe order, then repeat number). A tag on a CONCERN member is not copied; it stays on that member's own finding in the record.
+
+So dedupe cannot change whether a loop pauses: a merged finding pauses exactly when one of its members would have paused alone (D4). When FAIL members name different files, the question names the first; the others are in the record.
+
+Rejected: the tag if any member had it. A CONCERN with the tag merged into an untagged FAIL would then pause a loop that neither finding pauses alone.
+
 ## Implementation Details
 
 ### API Contracts
@@ -210,12 +220,13 @@ Run outcome, the `checkpoint` object of a paused run (other keys unchanged):
 
 ### Provides to Other Slices
 
-- 435 (repeat and dedupe): `conflicts_with` is a finding field its merge must keep. Two findings merged into one keep the tag if either had it.
+- 435 (repeat and dedupe): this slice adds `conflicts_with` to the finding and extends 435's merge in `recipes/dedupe.py` to carry it by D11's rule. 435 itself does not handle the field.
 - Amoeba: a new checkpoint kind with `question` filled. Amoeba can answer it from a project's rules and earlier rulings once it handles the kind.
 - Any pipeline author: `on_parent_conflict: checkpoint` works on any loop whose review template asks for the tag.
 
 ### Consumes from Other Slices
 
+- 435's dedupe merge (`recipes/dedupe.py`), extended by D11.
 - #249's resume with instructions, unchanged.
 - The loop collapse and `resolve` step (#287) are untouched: a paused loop has not completed, so neither runs.
 
@@ -225,6 +236,7 @@ Run outcome, the `checkpoint` object of a paused run (other keys unchanged):
 
 - A slice review finding with `conflicts-with:` is parsed into `conflicts_with`, in each accepted spelling, and written to the review frontmatter. A parser test uses a review file in the format reviewers produce today.
 - A recipe review of a design keeps the field on its merged findings.
+- A finding that 435's dedupe merges from a group has the tag when a FAIL member has it, with the first such member's value, and does not have it when only a CONCERN member does. One test for each, and one where two FAIL members name different files.
 - A loop with `on_parent_conflict: checkpoint` returns PAUSED before the first round when the review before the loop has a pausing finding, and before a later round when the previous round's review has one. No dispatch runs in the paused round.
 - A loop whose final review has a pausing finding pauses as `parent_conflict` with `exhausted` set.
 - A FAIL finding whose named file does not exist does not pause the loop, and a WARNING names the finding and the value. A CONCERN finding with the tag does not pause the loop.
@@ -300,7 +312,7 @@ Run outcome, the `checkpoint` object of a paused run (other keys unchanged):
 
 ### Development Approach
 
-1. The finding field: template text, parser, models, frontmatter, recipe merge, with tests.
+1. The finding field: template text, parser, models, frontmatter, recipe merge and the dedupe merge (D11), with tests.
 2. The loop key and the check module, with unit tests on finding sets.
 3. The pause: executor, step state, run outcome, CLI output.
 4. The resume: the control param, the findings block, the ruling in review prompts.
