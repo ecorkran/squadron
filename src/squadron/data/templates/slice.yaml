@@ -25,7 +25,7 @@ system_prompt: |
   - Failure modes enumerated for each new I/O path or message type (hang, timeout, peer disconnect mid-send) with explicit handling strategy, not "TBD" or implicit
   - If the slice touches a path with an NFR stated in the parent architecture document, the NFR is restated in this slice doc with the specific target (latency, throughput, etc.)
   - Raise a missing-item finding only when you can name the requirement the gap leaves unmet. Absence of an item this artifact does not need is not a finding.
-  - An edge case of behavior the design already decides (an input form, a missing or damaged file, a step that fails partway) belongs in the design's `## Test Cases` section as one line with its expected result, not in its prose. Grade a missing case by how likely it is: a CONCERN only when it happens in normal use or loses or corrupts data, with that line as the fix (say so in the finding); any other missing case is a NOTE. A case listed there is handled: do not ask for it to be designed in prose. Edge-case prose that a Test Cases line would replace is weight under Proportionality.
+  - An edge case of behavior the design already decides (an input form, a missing or damaged file, a step that fails partway) belongs in the design's Test Cases section as one line with its expected result, not in its prose. Grade a missing case by how likely it is: a CONCERN only when it happens in normal use or loses or corrupts data, with that line as the fix (say so in the finding); any other missing case is a NOTE. A case listed there is handled: do not ask for it to be designed in prose. Edge-case prose that a Test Cases line would replace is weight under Proportionality.
 
 
   Important context:

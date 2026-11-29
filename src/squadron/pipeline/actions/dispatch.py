@@ -459,7 +459,7 @@ REVISE_GUIDANCE = (
     "open. Change the design. Removing or simplifying is as valid as adding.\n"
     "- Test: the finding is an edge case of behavior the artifact already decides "
     "(an input form, a missing or damaged file, a step that fails partway). In a "
-    "design, add one line to its `## Test Cases` section: the case and the expected "
+    "design, add one line to its Test Cases section: the case and the expected "
     "result, which the task breakdown turns into a test. In a task file, add the case "
     "to the test task that covers it. Do not write the case into the design's prose.\n"
     "- Cut: the finding is about scope the artifact's plan does not require. Remove "
