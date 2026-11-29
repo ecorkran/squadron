@@ -211,7 +211,7 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
      - `sq review code --model <recipe>` and a pipeline `review-model` give the same review. A line pass that fails is reported in the review and the run record (434's rule), never left out silently.
      - The shipped code-review defaults (`P6`, `implement`, `implement-plan`, `review.yaml`) name the pair recipe.
      - One full benchmark run of the built recipe is the PM's to start after the slice (50 reviews, about $6.50 on the plan, and about $3.60 of judging on OpenRouter). No task runs it.
-   - **Not in this slice:** merging duplicate findings between the two reviewers (435), and reviewers that read earlier findings (436).
+   - **Not in this slice:** merging duplicate findings between the two reviewers (not planned: 435 merges two runs of one reviewer only, the case that was measured), and reviewers that read earlier findings (436).
    - **Dependencies:** [430, 434].
    - **Interfaces:** Extends 430's recipe file, stage identities and report, and 434's recipe review. Provides the per-reviewer rules file and tools option, which 436's focused reviewers use.
    - **Risk Level:** Med (the filter trusts the category each reviewer gives its own finding; a real defect filed under the wrong category does not set the verdict)
