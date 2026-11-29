@@ -1,18 +1,21 @@
-"""Run a recipe's stages in order, one call at a time (slice 434, D3-D5).
+"""Run a recipe's stages (slice 434, D3-D5; chains concurrent since #372).
 
-Per reviewer, in recipe order: its review stage (the step's own template, inputs and
+Each reviewer run is one chain: its review stage (the step's own template, inputs and
 rules, the reviewer's own ``reviewer_options`` (tools, rules file; 437) and its alias), then
-its comb chain. A ``ProviderError`` or an
-unusable answer fails the stage (D5's first table); anything else propagates, with the
-finished stages already in the caller's ``RecipeProgress``. The runner runs no ``git``
+its comb chain. The chains run at once, since none reads another's result; their stages
+reach the caller's ``RecipeProgress`` in recipe order, as a serial run's did. A dedupe
+stage runs after every chain. A ``ProviderError`` or an unusable answer fails the stage
+(D5's first table); anything else cancels the other chains and propagates, with every
+finished stage already in the caller's ``RecipeProgress``. The runner runs no ``git``
 of its own: ``changed_files`` comes from the caller's scope check.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -88,11 +91,12 @@ async def run_recipe(
         slow_after_s=slow_after_s,
         progress=progress,
     )
-    reviewers = [
-        await _run_reviewer(run, RequiredStage(StageKind.REVIEW, reviewer, (), repeat))
+    chains = [
+        RequiredStage(StageKind.REVIEW, reviewer, (), repeat)
         for reviewer in recipe.reviewers
         for repeat in range(1, recipe.repeats(reviewer) + 1)
     ]
+    reviewers = await _run_chains(run, chains)
     if recipe.dedupe is not None:
         await run_dedupe_stage(run, recipe.dedupe, plan, reviewers)
     return RecipeOutcome(
@@ -101,6 +105,27 @@ async def run_recipe(
         complete=progress.complete,
         planned=plan.planned,
     )
+
+
+async def _run_chains(run: StageRun, chains: Sequence[RequiredStage]) -> list[ReviewerOutcome]:
+    """Run every chain at once, each recording into its own progress; the caller's gets
+    them in *chains* order, finished stages included when a chain raises."""
+    own = [replace(run, progress=RecipeProgress()) for _ in chains]
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [
+                group.create_task(_run_reviewer(chain_run, chain))
+                for chain_run, chain in zip(own, chains, strict=True)
+            ]
+    except ExceptionGroup as failed:
+        for extra in failed.exceptions[1:]:
+            _logger.error("recipe %s: another chain also raised: %r", run.recipe.name, extra)
+        # The first error alone, as a serial run raised it; callers catch it by its type.
+        raise failed.exceptions[0] from None
+    finally:
+        for chain_run in own:
+            run.progress.stages.extend(chain_run.progress.stages)
+    return [task.result() for task in tasks]
 
 
 def _no_findings(run: StageRun, required: RequiredStage) -> ReviewerOutcome:

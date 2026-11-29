@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - In `P4`, `P5`, `P45`, `P456` and `P56`, the first review of a design or task file uses the new `first-review-model` param (default `haiku-xhigh-x2`), and `review-model` now covers only the revise-loop reviews. To use one reviewer for every review, set both.
+- A recipe review runs its reviewers, and both runs of a repeated reviewer, at the same time, so `haiku-xhigh-x2` takes about as long as one `haiku-xhigh` review.
 
 ## [0.24.40] - 20261129
 

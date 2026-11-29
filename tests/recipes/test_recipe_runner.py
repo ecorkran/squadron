@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,13 +14,14 @@ from squadron.core.models import Effort
 from squadron.metrology.identity import template_behavior_hash
 from squadron.metrology.recall_run_models import CombVerdict, StageKind, StageOutcome
 from squadron.project_rules.render import RULES_SEPARATOR
-from squadron.recipes.comb_call import COMB_ALLOWED_TOOLS, call_comb
+from squadron.recipes.comb_call import COMB_ALLOWED_TOOLS, ReviewCall, call_comb
 from squadron.recipes.dedupe import DedupeCall, call_dedupe
 from squadron.recipes.recipe import Recipe, ReviewerOptions
 from squadron.recipes.recipe_outcome import RecipeOutcome, RecipeProgress
 from squadron.recipes.recipe_runner import RecipeReviewCall, run_recipe
 from squadron.recipes.stage_config import builtin_template, plan_recipe, planned_stages
-from squadron.review.models import Severity, Verdict
+from squadron.review.models import ReviewResult, Severity, Verdict
+from squadron.review.templates import ReviewTemplate
 from tests.recipes.conftest import RECIPE_ALIASES
 from tests.recipes.support import (
     Scripted,
@@ -58,7 +60,7 @@ def _script(**overrides: list[Scripted]) -> dict[str, list[Scripted]]:
 
 def _run(
     recipe: Recipe,
-    scripted: ScriptedReviewCall,
+    scripted: ReviewCall,
     tmp_path: Path,
     *,
     slow_after_s: float = 60,
@@ -232,6 +234,35 @@ def test_unexpected_exception_propagates_with_finished_stages_in_progress(
     with pytest.raises(RuntimeError, match="parse bug"):
         _run(recipe, scripted, tmp_path, progress=progress)
     assert [s.alias for s in progress.stages] == ["rev-a", "comb-1", "comb-2"]
+
+
+def test_reviewer_chains_run_at_once_and_record_in_recipe_order(recipe: Recipe, tmp_path: Path) -> None:
+    # #372: each review waits until both have started, so a serial run times out here.
+    # rev-a then lags, so rev-b's chain finishes first; the stages still read in recipe order.
+    scripted = ScriptedReviewCall(_script())
+    both_started = asyncio.Barrier(2)
+
+    async def gated(template: ReviewTemplate, inputs: dict[str, str], **kwargs: Any) -> ReviewResult:
+        alias = kwargs["alias"]
+        if alias in ("rev-a", "rev-b"):
+            await asyncio.wait_for(both_started.wait(), timeout=2)
+        if alias == "rev-a":
+            await asyncio.sleep(0.05)
+        return await scripted(template, inputs, **kwargs)
+
+    outcome = _run(recipe, gated, tmp_path)
+
+    assert scripted.aliases()[-3:] == ["rev-a", "comb-1", "comb-2"]
+    assert [(s.kind, s.reviewer) for s in outcome.stages] == [
+        (StageKind.REVIEW, "rev-a"),
+        (StageKind.COMB, "rev-a"),
+        (StageKind.COMB, "rev-a"),
+        (StageKind.REVIEW, "rev-b"),
+        (StageKind.COMB, "rev-b"),
+        (StageKind.COMB, "rev-b"),
+    ]
+    assert [r.reviewer for r in outcome.reviewers] == ["rev-a", "rev-b"]
+    assert outcome.complete
 
 
 def test_slow_stage_logs_one_warning_and_finishes(
