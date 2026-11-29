@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261129
 
+### Release 0.24.41
+
+- **Contents:** slice 435 (repeated reviewers and finding dedupe; `haiku-xhigh-x2` as `first-review-model`), reviewer chains run concurrently (#372).
+
 ### Slice 435: Repeated Reviewers and Finding Dedupe — Implementation Complete
 
 - **Delivered (branch `435-slice.repeated-reviewers-and-finding-dedupe`, 10 commits):** `repeat` (1 or 2) as a reviewer option and `dedupe: <alias>` as a recipe key; `StageKind.DEDUPE`, `DedupeMember` and the stage's repeat number and groups in the `recipe_review` record; the `dedupe` template (the measured prompt, unchanged) with a `groups` output kind that gets nothing added by the review path; `recipes/dedupe.py` (label, render, parse, merge) and `recipes/dedupe_stage.py`; `recipes/stage_run.py` split out of the runner; "Merged/review" and "Dedupe failed" in the real-work report; the case-set benchmark refuses these recipes; `haiku-xhigh-x2` ships and is `first-review-model` in `P4`, `P5`, `P45`, `P456` and `P56`.

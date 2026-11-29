@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.41] - 20261129
+
 ### Added
 - Recipes can run one reviewer twice (`repeat: 2`) and have a cheap model merge the findings both runs raised (`dedupe: <alias>`). Each merged finding names the other run's title and location. The shipped `haiku-xhigh-x2` runs `haiku-xhigh` twice and merges with `haiku`.
 
