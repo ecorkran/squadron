@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261129
+dateUpdated: 20261130
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261129
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261130
+
+### Release 0.24.42
+
+- **Contents:** review-loop changes: revise resolves findings by decide, test case or cut; NOTEs never add material; unlikely edge cases graded NOTE in slice and task reviews; design and tasks loops stop at CONCERNS (`document-pass-threshold`); guide v0.22.23 (Test Cases section); slice 438 design and tasks (not implemented).
 
 ## 20261129
 

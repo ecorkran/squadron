@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.42] - 20261130
+
 ### Changed
 - Design and tasks review loops in `P4`, `P5`, `P45`, `P456` and `P56` stop revising once the review is CONCERNS or better, then apply the remaining findings once with no further review. Set `-p document-pass-threshold=review.pass` to keep revising until PASS. Code review loops are unchanged.
 - Revise rounds resolve each review finding one of three ways: change the design, add a one-line entry to the design's Test Cases section for an edge case, or cut the scope. Slice reviews ask for a Test Cases line instead of more prose, and task reviews check every listed case has a test, so designs stop growing with each round.
