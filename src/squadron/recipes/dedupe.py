@@ -147,20 +147,25 @@ def merge_group(
     return replace(
         kept,
         description="\n\n".join([kept.description, "\n".join(also)]),
-        conflicts_with=_fail_member_conflict(group, sources),
+        conflicts_with=_merged_conflict(group, sources, merged_is_fail=kept.severity is Severity.FAIL),
     )
 
 
-def _fail_member_conflict(
-    group: Sequence[DedupeMember], sources: Mapping[int, Mapping[str, ReviewFinding]]
+def _merged_conflict(
+    group: Sequence[DedupeMember],
+    sources: Mapping[int, Mapping[str, ReviewFinding]],
+    *,
+    merged_is_fail: bool,
 ) -> str | None:
-    """The merged finding's tag (slice 438 D6): the first tagged FAIL member's, else None.
+    """The merged finding's tag (slice 438 D6): the first tagged member's, in label order.
 
-    A group therefore pauses a loop exactly when one of its members would alone.
+    A FAIL group takes it only from a FAIL member, so a group pauses a loop exactly
+    when one of its members would alone. A non-FAIL group keeps any member's tag.
     """
     for member in sorted(group, key=lambda m: _label_order(m, sources)):
         finding = sources[member.repeat][member.finding_id]
-        if finding.severity is Severity.FAIL and finding.conflicts_with:
+        eligible = finding.severity is Severity.FAIL or not merged_is_fail
+        if eligible and finding.conflicts_with:
             return finding.conflicts_with
     return None
 

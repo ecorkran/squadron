@@ -143,12 +143,13 @@ def _tagged_sources(*tagged: str, fail: tuple[str, ...]) -> dict[int, dict[str, 
             ("B1",), ("A1", "B1"), ("A1", "B1"), "B1.md", id="member-tag-on-untagged-representative"
         ),
         pytest.param(("B1",), ("A1",), ("A1", "B1"), None, id="only-a-concern-member-tagged"),
-        pytest.param(("A1",), (), ("A1", "B1"), None, id="tagged-concern-representative"),
+        pytest.param(("A1",), (), ("A1", "B1"), "A1.md", id="tagged-concern-representative"),
+        pytest.param(("B1",), (), ("A1", "B1"), "B1.md", id="concern-group-keeps-member-tag"),
         pytest.param(("B2", "A1"), ("A1", "B2"), ("B2", "A1"), "A1.md", id="first-in-label-order"),
         pytest.param(("A1", "B1"), ("A2", "B1"), ("A1", "A2", "B1"), "B1.md", id="concern-tag-skipped"),
     ],
 )
-def test_a_merged_finding_takes_the_tag_from_a_fail_member(
+def test_a_merged_finding_takes_the_tag_by_d6(
     tagged: tuple[str, ...],
     fail: tuple[str, ...],
     group: tuple[str, ...],
