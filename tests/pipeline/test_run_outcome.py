@@ -346,7 +346,7 @@ def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
     assert checkpoint["verdict"] == "FAIL"
 
 
-def test_a_pause_with_no_record_and_no_markers_is_other(tmp_path: Path) -> None:
+def test_a_pause_with_no_conflict_record_and_no_markers_is_other(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
     run_id = sm.init_run("outcome", {})
     sm.record_step_completed(

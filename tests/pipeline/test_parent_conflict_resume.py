@@ -129,15 +129,14 @@ async def test_a_ruling_runs_the_paused_round_from_the_review_that_paused(
     assert PARENT_CONFLICT_RULING not in later and OVERRIDE_INSTRUCTIONS not in later
 
 
-@pytest.mark.parametrize("implicit", [False, True], ids=["--resume", "implicit"])
 @pytest.mark.asyncio
 async def test_a_resume_without_instructions_runs_the_round_without_pausing_again(
-    run: _Run, implicit: bool
+    run: _Run,
 ) -> None:
     await run.pause(_tagged("pre.md"))
     registry = _resumed(_passing())
 
-    result = await run.resume(registry, implicit=implicit)
+    result = await run.resume(registry)
 
     assert result.status == ExecutionStatus.COMPLETED
     [revise] = contexts(registry, ActionType.DISPATCH)

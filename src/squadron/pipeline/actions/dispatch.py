@@ -78,7 +78,11 @@ from squadron.pipeline.failure_kind import (
 )
 from squadron.pipeline.git_ops import GitEnvironmentError
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
-from squadron.pipeline.parent_conflict import conflicting_files, parent_conflict_ruling
+from squadron.pipeline.parent_conflict import (
+    conflicting_files,
+    parent_conflict_ruling,
+    pausing_findings,
+)
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError
 from squadron.pipeline.usage_capture import (
@@ -1034,7 +1038,8 @@ class DispatchAction:
         if ruling is None:
             return prompt
         review = latest_review(list(context.prior_outputs.values()))
-        files = conflicting_files(review.findings) if review is not None else ()
+        pausing = pausing_findings(review, Path(context.cwd)) if review is not None else []
+        files = conflicting_files(pausing)
         lines = ["--- Project Manager's ruling on a parent conflict ---", ruling, ""]
         if files:
             lines.append(f"Conflicting file(s): {', '.join(files)}")

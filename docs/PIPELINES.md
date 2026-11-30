@@ -442,7 +442,7 @@ Answer it one of three ways:
 | `sq run --resume <id>` | The round runs as usual, leaving the conflict to the writer |
 | `sq run --resume <id> --decision accept` | The loop completes as accepted, with no round run |
 
-The review that paused does not pause the resumed round again, but a later review can. If a resumed run is killed during that round, resume it the same way, giving the instructions again.
+The review that paused does not pause the resumed round again, but a later review can. If a resumed run is killed during that round, resume it the same way, giving the instructions again. A plain `sq run` that matches a run paused this way does not offer to resume it: it prints the question and the answering command, and starts a new run only if you say yes.
 
 The ruling reaches that loop's revise dispatch and reviews, and nothing after the loop. The reviews treat what it decides as not a finding. The revise prompt asks the writer to record it in the document as a decision naming the file and date. That entry is the only lasting record: squadron stores no rulings, so a review in a later run is not told and may raise the conflict again.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -35,10 +36,20 @@ def _review(conflicts_with: str | None = _PARENT) -> ActionResult:
     )
 
 
+@pytest.fixture(autouse=True)
+def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The dispatch runs in a project holding the parent file and one other file."""
+    (tmp_path / "docs").mkdir()
+    for name in (_PARENT, "docs/other.md"):
+        (tmp_path / name).write_text("# Doc\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+
 def _prompt(review: ActionResult | None = None, **params: object) -> str:
     context = make_context(
         params={"feedback": "review", **params},
         prior_outputs={"r:review-0": review or _review()},
+        cwd=str(Path.cwd()),
     )
     return DispatchAction()._resolve_prompt(context).text  # pyright: ignore[reportPrivateUsage]
 
@@ -78,6 +89,18 @@ def test_a_review_naming_no_file_lists_none() -> None:
 
     assert prompt.startswith(_HEADING)
     assert "Conflicting file(s):" not in prompt
+
+
+def test_a_ruling_names_only_the_files_of_pausing_findings() -> None:
+    review = _review()
+    review.findings += [
+        {"severity": "concern", "summary": "Aside", "conflicts_with": "docs/other.md"},
+        {"severity": "fail", "summary": "Typo", "conflicts_with": "docs/gone.md"},
+    ]
+
+    prompt = _prompt(review, **{PARENT_CONFLICT_RULING: _RULING})
+
+    assert f"Conflicting file(s): {_PARENT}\n" in prompt
 
 
 @pytest.mark.parametrize("params", [{}, {PARENT_CONFLICT_RULING: ""}], ids=["absent", "empty"])

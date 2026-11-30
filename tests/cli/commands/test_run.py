@@ -36,9 +36,11 @@ from squadron.pipeline.classification import (
     StepClass,
     StepClassification,
 )
+from squadron.pipeline.executor import ExecutionStatus, StepResult
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
+from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
-from squadron.pipeline.state import CheckpointState, RunState
+from squadron.pipeline.state import CheckpointState, RunState, StateManager
 
 runner = CliRunner()
 
@@ -684,6 +686,59 @@ class TestImplicitResume:
             mock_asyncio.run.return_value = mock_result
             runner.invoke(app, ["run", "test-pipeline", "191"])
         mock_typer.confirm.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("answer", "starts_new_run"), [("\n", False), ("y\n", True)], ids=["default", "yes"]
+    )
+    def test_a_parent_conflict_pause_is_not_resumed_implicitly(
+        self, tmp_path: Path, answer: str, starts_new_run: bool
+    ) -> None:
+        """Slice 438 D5: the question is shown; only a new run can start from here."""
+        runs = StateManager(runs_dir=tmp_path)
+        run_id = runs.init_run("test-pipeline", {"slice": "191"})
+        pause = ParentConflictPause(
+            question="Which wins?", review_file="paused.md", resume_round=1, verdict="FAIL"
+        )
+        runs.record_step_completed(
+            run_id,
+            StepResult(
+                step_name="design",
+                step_type="loop",
+                status=ExecutionStatus.PAUSED,
+                action_results=[],
+                parent_conflict=pause,
+            ),
+        )
+        defn = _make_definition(
+            params={"slice": "required"},
+            steps=[StepConfig(step_type="phase", name="design", config={})],
+        )
+        with (
+            patch("squadron.cli.commands.run.load_pipeline", return_value=defn),
+            patch("squadron.cli.commands.run.StateManager") as mock_cls,
+            patch("squadron.cli.commands.run._check_cf"),
+            patch("squadron.cli.commands.run.sys") as mock_sys,
+            patch("squadron.cli.commands.run.asyncio") as mock_asyncio,
+        ):
+            mock_sys.stdin.isatty.return_value = True
+            mock_mgr = MagicMock()
+            mock_mgr.find_matching_run.return_value = runs.load(run_id)
+            mock_mgr.first_unfinished_step.return_value = "design"
+            mock_cls.return_value = mock_mgr
+            mock_result = MagicMock()
+            mock_result.status.value = "completed"
+            mock_result.pipeline_name = "test-pipeline"
+            mock_result.step_results = []
+            mock_asyncio.run.return_value = mock_result
+            result = runner.invoke(app, ["run", "test-pipeline", "191"], input=answer)
+
+        assert "Which wins?" in result.output
+        assert "Review: paused.md" in result.output
+        assert f"sq run --resume {run_id} --instructions" in result.output
+        assert "Resume?" not in result.output
+        assert mock_asyncio.run.called is starts_new_run
+        # A new run never reuses the paused one.
+        mock_mgr.first_unfinished_step.assert_called_once()
 
     def test_no_matching_run_proceeds_fresh(self) -> None:
         defn = _make_definition(params={"slice": "required"})

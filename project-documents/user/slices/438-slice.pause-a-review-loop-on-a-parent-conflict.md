@@ -98,13 +98,15 @@ Status: decided
 
 The run's existing pause record, `RunState.checkpoint` (`CheckpointState`), gains three optional fields: question, review file, and the round to run on resume. They default to none, so existing state files load. `checkpoint_document` takes the kind, question and review file from them, not from action results. `_checkpoint_kind` checks it immediately before `loop_exhausted`. `StepResult` carries the record so `_display_recovery` prints the question, the review file and `sq run --resume <id> --instructions "<answer>"`.
 
-Resuming a `parent_conflict` pause sets one control param, `PARENT_CONFLICT_RULING`, listed in `RESERVED_PARAMS` and detected in `_paused_unfinished`. Its value is the `--instructions` text, or empty with none; `_resume_params` writes the text there instead of to `OVERRIDE_INSTRUCTIONS`, so `_apply_override` never sees it and no later step gets it. The executor pops the param when the loop step ends. Its presence skips the check on the resumed round only, so a later review in the same resume can pause again. Interactive checkpoint overrides keep using `OVERRIDE_INSTRUCTIONS`, unchanged. Then:
+Resuming a `parent_conflict` pause sets one control param, `PARENT_CONFLICT_RULING`, listed in `RESERVED_PARAMS` and detected in `_paused_on_parent_conflict`. Its value is the `--instructions` text, or empty with none; `_resume_params` writes the text there instead of to `OVERRIDE_INSTRUCTIONS`, so `_apply_override` never sees it and no later step gets it. The executor pops the param when the loop step ends. Its presence skips the check on the resumed round only, so a later review in the same resume can pause again. Interactive checkpoint overrides keep using `OVERRIDE_INSTRUCTIONS`, unchanged. Then:
 
 - `--instructions`: the round runs with the ruling.
 - No instructions: the round runs as today; the Project Manager has chosen to let the writer handle it.
 - `--decision accept`: the loop completes as accepted.
 
 A run killed during the resumed round is resumed the same way, with the instructions given again.
+
+These resumes are `sq run --resume` only. A plain `sq run` that matches a run paused this way does not offer to resume it, since Enter would decide with the question off screen. It prints the question, review file and resume command, and starts a new run only if asked (default no).
 
 ### D6 — A merged FAIL takes the tag only from a FAIL member
 Status: decided (amended 20261130 during implementation)
@@ -118,7 +120,7 @@ Status: decided
 
 While `PARENT_CONFLICT_RULING` is non-empty, the loop's revise dispatch puts the ruling ahead of its prompt, and the loop's reviews pass it to `assemble_system_prompt`, which adds it after the rules block under a heading saying it is the Project Manager's ruling for this revision and what it decides is not a finding. Popping the param at loop end keeps it from the tasks loop and every later step.
 
-The revise prompt also asks the writer to record the ruling in the document as a decision naming the file and date. That is the durable record; squadron stores no rulings. A later invocation's review is not told and may raise the conflict again.
+The revise prompt also asks the writer to record the ruling in the document as a decision naming the conflicting files and the date. The files are those the paused review's pausing findings name (D4), no other tagged finding's. That is the durable record; squadron stores no rulings. A later invocation's review is not told and may raise the conflict again.
 
 Rejected: a rulings store, and telling reviewers to skip conflicts the document attributes to a ruling (a writer could silence a finding by claiming one).
 

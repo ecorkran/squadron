@@ -168,21 +168,14 @@ async def resume_recorded(
     *,
     instructions: str | None = None,
     decision: ItemDecision | None = None,
-    implicit: bool = False,
     cf_client: MagicMock | None = None,
 ) -> PipelineResult:
-    """Resume *run_id* as ``sq run --resume`` does, or as the implicit paused-run resume.
-
-    The implicit resume reuses the run's params and never calls ``_resume_params``.
-    """
+    """Resume *run_id* as ``sq run --resume`` does."""
     sm = StateManager(runs_dir=runs_dir)
     state = sm.load(run_id)
     start_from = sm.first_unfinished_step(run_id, definition)
     assert start_from is not None
-    if implicit:
-        params = dict(state.params)
-    else:
-        params = _resume_params(state, definition, start_from, decision, instructions)
+    params = _resume_params(state, definition, start_from, decision, instructions)
     result = await execute_pipeline(
         definition,
         params,
