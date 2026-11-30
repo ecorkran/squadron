@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `/sq:monitor` clears a paused run itself and resumes it, unless the pause is an irreversible action, a release, merge or push to main, something outside this machine, or a scope or cross-slice contract change. It no longer trusts every `BLOCKED:` line.
+
 ## [0.24.43] - 20261130
 
 ### Changed

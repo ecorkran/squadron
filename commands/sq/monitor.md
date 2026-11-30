@@ -44,10 +44,18 @@ The exit code says how the run ended. The JSON on stdout carries `checkpoint` (p
 - **0, completed:** go to Step 4.
 - **3, paused:** read `checkpoint`.
   - `resets_at` is set: a usage limit stopped the run. Report the reset time in local time and the resume command (`sq run --resume <run-id>`), then go to Step 7.
-  - `kind` is `awaits_human`: the implementing agent stopped on something only the Project Manager can decide. Find each `BLOCKED:` line in the slice's task file (the slice index is in the run's `params`). For each, state the decision needed and your recommendation, then go to Step 7. Do not resume the run.
-  - `review_file` is set: a review held the run. Evaluate that review as in Step 4 and respond as in Step 5, then report and ask whether to resume. Do not resume on your own.
+  - `kind` is `awaits_human`: the implementing agent wrote one or more `BLOCKED:` lines in the slice's task file (the slice index is in the run's `params`). Do not trust the label: agents mark many things BLOCKED that do not need the Project Manager. Check each against the hold list below. If none is on it, make the fix you would recommend, replace the `BLOCKED:` line with one line saying what was decided and why, commit any code change to the slice branch, run `sq run --resume <run-id>` and go back to Step 2. If one is on the list, state the decision, your recommendation and which list item it hit, then go to Step 7 without resuming.
+  - `review_file` is set: a review held the run. Evaluate that review as in Step 4 and respond as in Step 5. If no finding you acted on, and no change you made, is on the hold list, run `sq run --resume <run-id>` and go back to Step 2. Otherwise report which list item it hit, then go to Step 7 without resuming.
 - **1, failed:** read `failure`. Get the actual error before saying anything about the cause; never guess one. Report it and go to Step 7.
 - **Any other exit code:** report the line `sq runs wait` printed on stderr and stop.
+
+**Hold list.** Only these wait for the Project Manager:
+- an action that cannot be undone
+- a deploy, a release, or a merge or push to `main`
+- anything that reaches outside this machine (a remote, a registry, another service)
+- a change to the slice's scope, or to a contract another slice or repo depends on
+
+Anything else, including a correction to the slice's own design that its own tests or text call for, is yours to fix: do it, record it in the design or task file in one line, and say so in the report.
 
 ## Step 4: Evaluate the reviews
 
@@ -79,6 +87,7 @@ Run `/sq:summary` (in Codex, `$sq-summary`).
 
 Keep it short:
 - How the run ended.
+- Each pause you cleared and resumed: what was decided and why.
 - Each finding acted on, with its commit or issue.
 - Each dropped finding, one line each.
 - What needs the Project Manager, if anything.
