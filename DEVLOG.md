@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261129
 
+### Slice 438: Pause a Review Loop on a Parent Conflict — Tasks Complete
+
+- **Delivered:** `user/tasks/438-tasks.pause-a-review-loop-on-a-parent-conflict.md`, 18 tasks with 14 commit markers. Order: finding field (parse, carry, frontmatter), dedupe tag (D6), template text, shared `latest_review`, loop key and load rules, `pipeline/parent_conflict.py`, pause record and kind, the loop pause, resume, ruling in revise and reviews, `sq review --max` strip, pipelines with the end-to-end fixture, docs, the four-design live check.
+- **Settled in the tasks file (left open by the design):** `ParentConflictPause` on `StepResult`; `CheckpointState.parent_conflict` keyed on `question`; a pause before round N records `iteration=N` with round N-1's results, so the existing resume round and seeding apply; resume detection is a sibling of `_paused_unfinished` (which would also set `RESUMED_FROM_HANDOFF`) and sets the ruling param to empty when absent, covering the implicit resume; the param is popped before `_resolve_final_notes`; at exhaustion the check runs before `accept_if`.
+- **Found in code:** sub-field loop keys are never validated at load today, so the rejection is a new walk in `validate_pipeline`. `loop_resolve.py` has a second copy of `_latest_review`; both are folded into the shared helper. The implicit paused-run resume never calls `_resume_params`. The design's Architecture table cites D8 for the ruling in reviews; the decision is D7.
+- **Pending:** PM approval of the task breakdown; then Phase 6 on branch `438-slice.pause-a-review-loop-on-a-parent-conflict`.
+
 ### Release 0.24.41
 
 - **Contents:** slice 435 (repeated reviewers and finding dedupe; `haiku-xhigh-x2` as `first-review-model`), reviewer chains run concurrently (#372).
