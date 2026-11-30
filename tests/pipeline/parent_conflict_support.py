@@ -46,7 +46,10 @@ def conflict_finding(
 
 
 def review_result(
-    *findings: ReviewFinding, verdict: Verdict = Verdict.FAIL, review_file: str = REVIEW_FILE
+    *findings: ReviewFinding,
+    verdict: Verdict = Verdict.FAIL,
+    review_file: str = REVIEW_FILE,
+    input_file: str = DESIGN,
 ) -> ActionResult:
     """A review action result carrying the finding dicts the review action writes."""
     result = ReviewResult(
@@ -59,7 +62,7 @@ def review_result(
     return ActionResult(
         success=True,
         action_type=ActionType.REVIEW,
-        outputs={"input_file": DESIGN, "review_file": review_file},
+        outputs={"input_file": input_file, "review_file": review_file},
         verdict=result.verdict.value,
         findings=[sf.__dict__ for sf in result.structured_findings],
     )
@@ -134,16 +137,21 @@ async def run_recorded(
     definition: PipelineDefinition,
     registry: dict[str, object],
     root: Path,
+    *,
+    params: dict[str, object] | None = None,
+    cf_client: MagicMock | None = None,
 ) -> tuple[str, PipelineResult]:
     """Run *definition* in *root*, recording it as ``sq run`` does."""
-    run_id = sm.init_run(definition.name, {})
+    run_params = dict(params or {})
+    run_id = sm.init_run(definition.name, run_params)
     result = await execute_pipeline(
         definition,
-        {},
+        run_params,
         resolver=MagicMock(),
-        cf_client=MagicMock(),
+        cf_client=cf_client or MagicMock(),
         cwd=str(root),
         run_id=run_id,
+        runs_dir=sm.runs_dir,
         observer=sm.observer(run_id),
         _action_registry=registry,
     )
@@ -161,6 +169,7 @@ async def resume_recorded(
     instructions: str | None = None,
     decision: ItemDecision | None = None,
     implicit: bool = False,
+    cf_client: MagicMock | None = None,
 ) -> PipelineResult:
     """Resume *run_id* as ``sq run --resume`` does, or as the implicit paused-run resume.
 
@@ -178,7 +187,7 @@ async def resume_recorded(
         definition,
         params,
         resolver=MagicMock(),
-        cf_client=MagicMock(),
+        cf_client=cf_client or MagicMock(),
         cwd=str(root),
         run_id=run_id,
         runs_dir=runs_dir,

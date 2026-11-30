@@ -238,15 +238,15 @@ Note: the ruling stays set for the loop's later rounds too. When the latest revi
 **Commit**: `feat: pause P4, P45 and P456 design loops on a parent conflict`
 
 ### Task 14: End-to-end fixture
-- [ ] New `tests/pipeline/test_parent_conflict_e2e.py`. Borrow only the throwaway-repo and git setup from `test_review_revise_integration.py`; do not use the composed `build_review_revise_definition` it runs. Step by step:
-  - [ ] Real: the loop, state, `commit` action, and the phase steps' `checkpoint` action (trigger `never`)
-  - [ ] Fake, each recording the `ActionContext` it receives: `review`, `dispatch`, `cf-op` and `summary`
-- [ ] P4 (`load_pipeline("P4")`, all steps):
-  - [ ] The scripted reviewer's first review has a tagged FAIL naming an existing architecture file. The run pauses before the revise dispatch, and `checkpoint_document` shows `"kind": "parent_conflict"` and the question
-  - [ ] Resume with `--instructions "<ruling>"`. One revise round runs; the dispatch fake's context has the ruling in `params[PARENT_CONFLICT_RULING]` and the paused review as its latest review, and the next review fake's context has the ruling
-  - [ ] The summary fake's context has no `PARENT_CONFLICT_RULING`
-- [ ] P45 (all steps) and P456 (its steps up to and including the `revise-tasks` loop), each paused on a conflict at the design loop and resumed with a ruling: the ruling is in the design loop's revise and review contexts, and in no context of the tasks phase or the `revise-tasks` loop (design Test Case). Implement and every later P456 step read the same `merged_params` as the tasks phase, so the cut definition covers them
-- [ ] Success: `pytest tests/pipeline/test_parent_conflict_e2e.py` passes
+- [x] New `tests/pipeline/test_parent_conflict_e2e.py`. Borrow only the throwaway-repo and git setup from `test_review_revise_integration.py`; do not use the composed `build_review_revise_definition` it runs. Step by step:
+  - [x] Real: the loop, state, `commit` action, and the phase steps' `checkpoint` action (trigger `never`)
+  - [x] Fake, each recording the `ActionContext` it receives: `review`, `dispatch`, `cf-op` and `summary`
+- [x] P4 (`load_pipeline("P4")`, all steps):
+  - [x] The scripted reviewer's first review has a tagged FAIL naming an existing architecture file. The run pauses before the revise dispatch, and `checkpoint_document` shows `"kind": "parent_conflict"` and the question
+  - [x] Resume with `--instructions "<ruling>"`. One revise round runs; the dispatch fake's context has the ruling in `params[PARENT_CONFLICT_RULING]` and the paused review as its latest review, and the next review fake's context has the ruling
+  - [x] The summary fake's context has no `PARENT_CONFLICT_RULING`
+- [x] P45 (all steps) and P456 (its steps up to and including the `revise-tasks` loop), each paused on a conflict at the design loop and resumed with a ruling: the ruling is in the design loop's revise and review contexts, and in no context of the tasks phase or the `revise-tasks` loop (design Test Case). Implement and every later P456 step read the same `merged_params` as the tasks phase, so the cut definition covers them
+- [x] Success: `pytest tests/pipeline/test_parent_conflict_e2e.py` passes
 
 **Commit**: `test: run P4, P45 and P456 through a parent-conflict pause and resume`
 
