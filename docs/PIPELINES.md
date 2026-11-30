@@ -382,6 +382,7 @@ Named steps must appear **earlier** than the `gate` step. At the top level the l
 | `accept_if` | string | no | A second, lower threshold (same values as `until`, except `action.success`), applied only when `max` is reached without `until` passing. If the final round's results meet it, the step completes and is marked *accepted*; otherwise `on_exhaust` applies. Requires `until` |
 | `skip_if_met` | bool | no | Before round 1, check `until` against the most recent verdict already in scope (e.g. the review a preceding phase step ran). If it passes, the loop runs zero rounds. Requires `until`. Default `false` |
 | `on_exhaust` | string | no | What happens if `max` is reached without `until` (or `accept_if`) passing: `fail` (mark the step FAILED, default), `checkpoint` (pause for a human), `skip` |
+| `on_parent_conflict` | string | no | `checkpoint`: pause for the Project Manager when the latest review says the document contradicts a file. Unset means no check. Accepted only on a top-level `loop:` step. See [Pausing on a parent conflict](#pausing-on-a-parent-conflict) |
 | `commit_each_iteration` | bool | no | Commit after each iteration's body completes, before `until:` is evaluated. Default `false`. Rejected at validation time if the body already commits — see [`commit_each_iteration` and per-round history](#commit_each_iteration-and-per-round-history) |
 | `resolve` | mapping | no | Dispatch keys (e.g. `{ model: "{model}" }`) for one resolve step that runs when the loop completes and its final review still has findings: it applies them and appends a `## Resolution` section to the review file, then commits. Requires `commit_each_iteration: true`; `prompt` and `feedback` are set by the loop. See [Resolving review notes](#resolving-review-notes) |
 | `steps` | list | yes | Body — an ordered list of step definitions, using any registered step type except `loop` and `each` |
@@ -423,9 +424,29 @@ Give each model role its own named `params` entry (as above) rather than leaving
 - **A `FAILED` step resumes the same way a `PAUSED` one does** — no checkpoint required. Resume returns to a failed step rather than treating it as done.
 - **Resuming an exhausted loop is one more round.** A loop that ran out of rounds with `on_exhaust: checkpoint` resumes at its final round and runs it once more (`skip_if_met` does not apply). If that round meets `until` or `accept_if`, the run continues past the loop; otherwise it pauses again. Resume never accepts or skips the loop on its own, so each resume of an exhausted loop is a paid retry. Callers that launch runs rely on this.
 - **A non-interactive resume can't answer a checkpoint prompt.** When stdin is not a TTY (or `SQUADRON_NO_INTERACTIVE` is set), an interactive `checkpoint:` takes *exit* and the run pauses again. Pass the decision on the command line instead (below).
-- **Deciding on resume.** `sq run --resume <id> --decision accept` takes the paused loop's last review and continues past the loop with no round run. It applies only to the loop the run paused at: a later loop in the same run still has to pass, and a run paused at any other kind of step refuses it (exit 2). `--decision retry` is the plain resume. `--instructions "..."` prepends text to every dispatch the resumed run makes. With `--item N` the same flags act on one batch item.
+- **Deciding on resume.** `sq run --resume <id> --decision accept` takes the paused loop's last review and continues past the loop with no round run. It applies only to the loop the run paused at: a later loop in the same run still has to pass, and a run paused at any other kind of step refuses it (exit 2). `--decision retry` is the plain resume. `--instructions "..."` prepends text to every dispatch the resumed run makes, except on a `parent_conflict` pause, where the text is the ruling for [that loop only](#pausing-on-a-parent-conflict). With `--item N` the same flags act on one batch item.
 
 **`each` resumes past finished items; `fan_out` restarts.** A run that resumes into an `each` step reads that step's batch report: items it records as passed or accepted keep their records and do not run again, and flagged, not-run and unreached items run. `fan_out:` records no per-branch outcome, so a resume re-runs all its branches from the start.
+
+#### Pausing on a parent conflict
+
+A writer cannot settle a design that contradicts the file it was written from. The built-in `slice` review template asks the reviewer to tag such a finding with a line of its own, `conflicts-with: <path>`, naming that file relative to the project root. The tag is for a contradiction, never for something the design leaves out. A recipe review keeps it, and a finding merged from duplicates takes it only from a FAIL one. The tag comes from the template: a `slice.yaml` of your own in `~/.config/squadron/templates/` replaces the built-in one and lacks the tag text, so its reviews tag nothing unless you add it.
+
+The design loops of `P4`, `P45` and `P456` set `on_parent_conflict: checkpoint`. Such a loop reads its latest review before each revise round, and again when it reaches `max` (before `accept_if` and `on_exhaust`). A FAIL finding whose tag names a file that exists under the project root pauses the run as `parent_conflict`, with no revise round spent. A tag on a lower severity, or one naming no such file, is logged as a warning and the finding is treated like any other. The run prints a question listing the document, each conflicting finding and the review file; `sq runs wait --json` reports the same in `checkpoint.question` and `checkpoint.review_file`.
+
+Answer it one of three ways:
+
+| Command | What happens |
+|---|---|
+| `sq run --resume <id> --instructions "<ruling>"` | The round runs with your ruling |
+| `sq run --resume <id>` | The round runs as usual, leaving the conflict to the writer |
+| `sq run --resume <id> --decision accept` | The loop completes as accepted, with no round run |
+
+The review that paused does not pause the resumed round again, but a later review can. If a resumed run is killed during that round, resume it the same way, giving the instructions again.
+
+The ruling reaches that loop's revise dispatch and reviews, and nothing after the loop. The reviews treat what it decides as not a finding. The revise prompt asks the writer to record it in the document as a decision naming the file and date. That entry is the only lasting record: squadron stores no rulings, so a review in a later run is not told and may raise the conflict again.
+
+`sq review slice <n> --max <rounds>` never pauses on a conflict.
 
 ---
 
@@ -1090,7 +1111,8 @@ The end of every run prints the command for its state. By what stopped it:
 |---|---|---|
 | Usage limit used up | `paused` (`checkpoint.kind: usage_limit`) | after `resets_at`: `sq run --resume <run_id>` |
 | Agent ended on a question | `paused` (`checkpoint.kind: agent_question`) | `sq run --resume <run_id> --instructions "<answer>"` |
-| Checkpoint, hand-off or interrupt (Ctrl-C) | `paused` or `failed` | `sq run --resume <run_id>` |
+| A document contradicts a parent file ([how](#pausing-on-a-parent-conflict)) | `paused` (`checkpoint.kind: parent_conflict`) | `sq run --resume <run_id> --instructions "<ruling>"` |
+| Any other checkpoint, hand-off or interrupt (Ctrl-C) | `paused` or `failed` | `sq run --resume <run_id>` |
 | Items flagged, run completed | `completed` | `sq run --resume <run_id> --flagged`, or one item with `--item N --decision retry\|accept` |
 
 A plain resume re-enters the batch where it stopped: passed and accepted items keep their records, and flagged, not-run and unreached items run. `--flagged` and `--item` act on a completed run's flagged items. Uncommitted edits an interrupted item left in its own documents on the target are committed before either one starts.

@@ -251,16 +251,18 @@ Note: the ruling stays set for the loop's later rounds too. When the latest revi
 **Commit**: `test: run P4, P45 and P456 through a parent-conflict pause and resume`
 
 ### Task 15: Docs and CHANGELOG
-- [ ] `docs/PIPELINES.md`:
-  - [ ] Add `on_parent_conflict` to the loop keys table near line 384, saying it is accepted only on a top-level `loop:` step
-  - [ ] Add a short section on the `conflicts-with:` tag, the pause, its question, and the three resumes (D5). Say that the ruling reaches only that loop's revise and reviews, that the writer records it in the document, and that a later invocation's review is not told
-  - [ ] Note that a project's own `slice.yaml` override lacks the tag text
-  - [ ] Line 426: the `--instructions` sentence says that on a parent-conflict pause the text is the ruling for that loop only
-  - [ ] The resume table near line 1087: add a `paused` (`checkpoint.kind: parent_conflict`) row whose command is `sq run --resume <run_id> --instructions "<ruling>"`, and narrow the "Checkpoint, hand-off or interrupt" row so it does not cover that kind
-- [ ] `docs/COMMANDS.md:685`: add `parent_conflict` to the `kind` values, and say that `question` and `review_file` are filled for it
-- [ ] `CHANGELOG.md`: one user-facing bullet under Unreleased: a P4, P45 or P456 design loop pauses on a design that contradicts its parent and asks the Project Manager
-- [ ] Run the docs tests (`pytest tests/docs`)
-- [ ] Success: docs tests pass; `grep -n` finds `on_parent_conflict` and `conflicts-with:` in `docs/PIPELINES.md`, `checkpoint.kind: parent_conflict` in its resume table, `parent_conflict` in `docs/COMMANDS.md`, and the new bullet in `CHANGELOG.md`
+- [x] `docs/PIPELINES.md`:
+  - [x] Add `on_parent_conflict` to the loop keys table near line 384, saying it is accepted only on a top-level `loop:` step
+  - [x] Add a short section on the `conflicts-with:` tag, the pause, its question, and the three resumes (D5). Say that the ruling reaches only that loop's revise and reviews, that the writer records it in the document, and that a later invocation's review is not told
+  - [x] Note that a project's own `slice.yaml` override lacks the tag text
+  - [x] Line 426: the `--instructions` sentence says that on a parent-conflict pause the text is the ruling for that loop only
+  - [x] The resume table near line 1087: add a `paused` (`checkpoint.kind: parent_conflict`) row whose command is `sq run --resume <run_id> --instructions "<ruling>"`, and narrow the "Checkpoint, hand-off or interrupt" row so it does not cover that kind
+- [x] `docs/COMMANDS.md:685`: add `parent_conflict` to the `kind` values, and say that `question` and `review_file` are filled for it
+- [x] `CHANGELOG.md`: one user-facing bullet under Unreleased: a P4, P45 or P456 design loop pauses on a design that contradicts its parent and asks the Project Manager
+- [x] Run the docs tests (`pytest tests/docs`)
+- [x] Success: docs tests pass; `grep -n` finds `on_parent_conflict` and `conflicts-with:` in `docs/PIPELINES.md`, `checkpoint.kind: parent_conflict` in its resume table, `parent_conflict` in `docs/COMMANDS.md`, and the new bullet in `CHANGELOG.md`
+
+Note: the override note says a user's own `slice.yaml` in `~/.config/squadron/templates/` (as the design words it); review templates have no project-level override.
 
 **Commit**: `docs: document the parent-conflict pause`
 
