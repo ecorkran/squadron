@@ -27,6 +27,10 @@ RUN_START_HEAD = "run_start_head"
 # Set by ``sq run --producer-only`` (slice 424). Kept in the run's params so a resume
 # re-applies the producer-only transform and never grows the other steps back.
 RUN_PRODUCER_ONLY = "run_producer_only"
+# Set only while a loop resumed from a parent-conflict pause runs (slice 438): the Project
+# Manager's ruling, or empty when the resume gave none. Its presence skips the conflict
+# check on the resumed round; the executor pops it when the loop's rounds end.
+PARENT_CONFLICT_RULING = "parent_conflict_ruling"
 
 # Each reserved key and the CLI flag that sets it, for the rejection message.
 RESERVED_PARAMS: dict[str, str] = {
@@ -37,6 +41,7 @@ RESERVED_PARAMS: dict[str, str] = {
     RUN_IO_DIR: "--io-dir",
     RUN_START_HEAD: "nothing (sq run records it when the run starts)",
     RUN_PRODUCER_ONLY: "--producer-only",
+    PARENT_CONFLICT_RULING: "--instructions (on a parent-conflict pause)",
 }
 
 

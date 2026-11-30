@@ -7,6 +7,7 @@ passes with a CLI model override fails for every user who omits it.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -15,6 +16,7 @@ from squadron.data import data_dir
 from squadron.pipeline.classification import classify_pipeline
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.loader import load_pipeline, validate_pipeline
+from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY, ParentConflictBehavior
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.resolver import ModelResolver
 
@@ -252,3 +254,42 @@ def test_a_pipeline_with_a_squash_step_is_told_to_delete_it() -> None:
     )
     messages = [e.message for e in validate_pipeline(definition, cwd=".")]
     assert any("removed in 0.24.12" in m and "delete it" in m for m in messages)
+
+
+# ---------------------------------------------------------------------------
+# Parent-conflict pause: design loops only (slice 438 D3, D4)
+# ---------------------------------------------------------------------------
+
+
+def _loops_asking_about_parent_conflicts(name: str) -> list[tuple[object, object]]:
+    """(loop name, revised artifact) of each loop in *name* that sets the key."""
+    found: list[tuple[object, object]] = []
+
+    def walk(value: object) -> None:
+        if isinstance(value, dict):
+            node = cast(dict[str, object], value)
+            if PARENT_CONFLICT_KEY in node:
+                assert node[PARENT_CONFLICT_KEY] == ParentConflictBehavior.CHECKPOINT
+                body = cast(list[dict[str, dict[str, object]]], node["steps"])
+                (revise,) = [step["dispatch"] for step in body if "dispatch" in step]
+                found.append((node.get("name"), revise.get("artifact")))
+            for child in node.values():
+                walk(child)
+        elif isinstance(value, list):
+            for child in cast(list[object], value):
+                walk(child)
+
+    walk(_raw_steps(name))
+    return found
+
+
+def test_only_the_design_loops_of_p4_p45_and_p456_pause_on_a_parent_conflict() -> None:
+    names = sorted(path.stem for path in (data_dir() / "pipelines").glob("*.yaml"))
+
+    asking = {name: found for name in names if (found := _loops_asking_about_parent_conflicts(name))}
+
+    assert asking == {
+        "P4": [(None, "design")],
+        "P45": [("revise-design", "design")],
+        "P456": [("revise-design", "design")],
+    }

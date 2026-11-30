@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 420-arch.model-benchmark.md
 project: squadron
 dateCreated: 20261104
-dateUpdated: 20261129
+dateUpdated: 20261130
 status: not_started
 ---
 
@@ -217,7 +217,7 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
    - **Risk Level:** Med (the filter trusts the category each reviewer gives its own finding; a real defect filed under the wrong category does not set the verdict)
    - **Relative Effort:** 3/5
 
-19. [ ] **(438) Pause a Review Loop on a Parent Conflict** — Added 20261129 (PM), change 3 of [#402](https://github.com/ecorkran/squadron/issues/402). A slice design review loop pauses with a question for the Project Manager when a FAIL finding says the design contradicts its parent (the architecture or the slice plan) or a project rule. Today the loop sends that finding to the writer, who cannot settle it, and the rounds are spent: in #402's labeling the parent conflicts were the only findings that came back unfixed in a later round, three out of three. The slice adds:
+19. [x] **(438) Pause a Review Loop on a Parent Conflict** — Added 20261129 (PM), change 3 of [#402](https://github.com/ecorkran/squadron/issues/402). A slice design review loop pauses with a question for the Project Manager when a FAIL finding says the design contradicts its parent (the architecture or the slice plan) or a project rule. Today the loop sends that finding to the writer, who cannot settle it, and the rounds are spent: in #402's labeling the parent conflicts were the only findings that came back unfixed in a later round, three out of three. The slice adds:
    - A finding tag, `conflicts-with: <file>`, that the slice review template asks for, carried in the finding record and the review file.
    - A loop key, `on_parent_conflict: checkpoint`, set on the design loops of `P4`, `P45` and `P456`. A loop without the key behaves as today.
    - A pause kind of its own in the run outcome, with a question built from the tagged findings and no model call.

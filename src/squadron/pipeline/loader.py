@@ -21,6 +21,7 @@ from squadron.data import data_dir
 from squadron.pipeline.actions.gate import policy_contract
 from squadron.pipeline.branch_rules import implement_branch_errors
 from squadron.pipeline.dispatch_keys import REPLY_FROM_KEY
+from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.schema import PipelineSchema
 from squadron.pipeline.steps import StepTypeName
@@ -346,6 +347,45 @@ def _body_steps(step_impl: object, step: StepConfig) -> list[StepConfig]:
     return body_steps_fn(step) if body_steps_fn is not None else []
 
 
+def parent_conflict_key_errors(
+    steps: Sequence[StepConfig], *, nested: bool = False
+) -> list[ValidationError]:
+    """``on_parent_conflict`` anywhere but a top-level ``loop:`` step (slice 438 D4).
+
+    A sub-field loop runs no check. A loop inside an ``each`` or ``fan_out`` body would
+    lose its pause record and its ruling, because the container builds its own result.
+    """
+    from squadron.pipeline.steps import bootstrap_step_types, get_step_type, list_step_types
+
+    bootstrap_step_types()
+    registered = list_step_types()
+    needs_top_level = f"'{PARENT_CONFLICT_KEY}' needs a top-level 'loop:' step"
+    errors: list[ValidationError] = []
+    for step in steps:
+        loop_raw = step.config.get("loop")
+        is_loop = step.step_type == StepTypeName.LOOP
+        if not is_loop and isinstance(loop_raw, dict) and PARENT_CONFLICT_KEY in loop_raw:
+            errors.append(
+                ValidationError(
+                    field=f"steps[{step.name}].loop.{PARENT_CONFLICT_KEY}",
+                    message=f"{needs_top_level}; step '{step.name}' uses the 'loop:' sub-field",
+                    action_type=step.step_type,
+                )
+            )
+        if is_loop and nested and PARENT_CONFLICT_KEY in step.config:
+            errors.append(
+                ValidationError(
+                    field=f"steps[{step.name}].{PARENT_CONFLICT_KEY}",
+                    message=f"{needs_top_level}; loop step '{step.name}' is inside another step",
+                    action_type=step.step_type,
+                )
+            )
+        if step.step_type in registered:
+            body = _body_steps(get_step_type(step.step_type), step)
+            errors.extend(parent_conflict_key_errors(body, nested=True))
+    return errors
+
+
 def validate_pipeline(
     definition: PipelineDefinition,
     *,
@@ -440,6 +480,7 @@ def validate_pipeline(
         prior_step_types[step.name] = step.step_type
 
     errors.extend(implement_branch_errors(definition.steps))
+    errors.extend(parent_conflict_key_errors(definition.steps))
     if strict:
         from squadron.pipeline.isolation_validation import no_tools_isolation_errors
 

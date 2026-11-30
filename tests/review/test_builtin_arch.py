@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from squadron.review.templates import load_template
 
 
@@ -57,3 +59,16 @@ class TestArchTemplate:
         )
         assert "slice.md" in prompt
         assert "arch.md" in prompt
+
+
+def test_slice_template_asks_for_the_conflict_tag() -> None:
+    """Slice 438 D1: the design review names the file a finding contradicts."""
+    assert "conflicts-with:" in load_template(_slice_yaml()).system_prompt
+
+
+@pytest.mark.parametrize("name", ["tasks", "arch", "code"])
+def test_other_templates_do_not_ask_for_the_conflict_tag(name: str) -> None:
+    """Slice 438 D3: only design reviews tag parent conflicts."""
+    template = load_template(_slice_yaml().with_name(f"{name}.yaml"))
+
+    assert "conflicts-with" not in template.system_prompt

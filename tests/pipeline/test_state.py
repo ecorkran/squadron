@@ -20,6 +20,7 @@ import pytest
 
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.state import (
     RUNNING_STATUS,
     ActiveItem,
@@ -1558,3 +1559,110 @@ class TestScanRuns:
         assert "JSONDecodeError" in by_id["run-junk"].reason
         assert "SchemaVersionError" in by_id["run-old"].reason
         assert all(u.mtime is not None for u in scan.unreadable)
+
+
+# ---------------------------------------------------------------------------
+# Slice 438: the parent-conflict pause record
+# ---------------------------------------------------------------------------
+
+
+def _conflict_pause(step_name: str = "revise-design") -> StepResult:
+    return StepResult(
+        step_name=step_name,
+        step_type="loop",
+        status=ExecutionStatus.PAUSED,
+        action_results=[],
+        iteration=2,
+        parent_conflict=ParentConflictPause(
+            question="Which wins?", review_file="r.md", resume_round=2, verdict="FAIL"
+        ),
+    )
+
+
+def test_a_state_file_without_the_conflict_keys_loads(tmp_path: Path) -> None:
+    stored = {
+        "schema_version": 5,
+        "run_id": "run-old",
+        "pipeline": "p",
+        "params": {},
+        "started_at": "2026-11-01T00:00:00Z",
+        "updated_at": "2026-11-01T00:00:00Z",
+        "status": "paused",
+        "checkpoint": {
+            "reason": "checkpoint",
+            "step": "design",
+            "verdict": "FAIL",
+            "paused_at": "2026-11-01T00:00:00Z",
+        },
+    }
+    (tmp_path / "run-old.json").write_text(json.dumps(stored))
+
+    checkpoint = StateManager(runs_dir=tmp_path).load("run-old").checkpoint
+
+    assert checkpoint is not None
+    assert (checkpoint.question, checkpoint.review_file, checkpoint.resume_round) == (
+        None,
+        None,
+        None,
+    )
+    assert not checkpoint.parent_conflict
+
+
+def test_a_pause_before_a_round_records_the_paused_reviews_verdict(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+
+    mgr.record_step_completed(run_id, _conflict_pause())
+
+    checkpoint = mgr.load(run_id).checkpoint
+    assert checkpoint is not None and checkpoint.parent_conflict
+    assert checkpoint.verdict == "FAIL"
+    assert (checkpoint.question, checkpoint.review_file, checkpoint.resume_round) == (
+        "Which wins?",
+        "r.md",
+        2,
+    )
+
+
+def test_paused_on_parent_conflict_names_only_the_paused_step(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+    mgr.record_step_completed(run_id, _conflict_pause())
+
+    state = mgr.load(run_id)
+
+    assert state.paused_on_parent_conflict("revise-design")
+    assert not state.paused_on_parent_conflict("revise-tasks")
+
+
+@pytest.mark.parametrize("status", [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+def test_a_newer_record_ends_the_parent_conflict_pause(tmp_path: Path, status: ExecutionStatus) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+    mgr.record_step_completed(run_id, _conflict_pause())
+    mgr.record_step_completed(
+        run_id,
+        StepResult(step_name="revise-design", step_type="loop", status=status, action_results=[]),
+    )
+
+    assert not mgr.load(run_id).paused_on_parent_conflict("revise-design")
+
+
+def test_a_later_pause_of_another_kind_ends_the_parent_conflict_pause(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p", {})
+    mgr.record_step_completed(run_id, _conflict_pause())
+    mgr.record_step_completed(
+        run_id,
+        StepResult(
+            step_name="revise-design",
+            step_type="loop",
+            status=ExecutionStatus.PAUSED,
+            action_results=[],
+        ),
+    )
+
+    state = mgr.load(run_id)
+
+    assert not state.paused_on_parent_conflict("revise-design")
+    assert state.checkpoint is not None and state.checkpoint.question is None

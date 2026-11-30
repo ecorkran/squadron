@@ -6,8 +6,8 @@ parent: user/architecture/420-slices.model-benchmark.md
 dependencies: [435]
 interfaces: [435]
 dateCreated: 20261129
-dateUpdated: 20261129
-status: not_started
+dateUpdated: 20261130
+status: complete
 ---
 
 # Slice Design: pause-a-review-loop-on-a-parent-conflict
@@ -98,7 +98,7 @@ Status: decided
 
 The run's existing pause record, `RunState.checkpoint` (`CheckpointState`), gains three optional fields: question, review file, and the round to run on resume. They default to none, so existing state files load. `checkpoint_document` takes the kind, question and review file from them, not from action results. `_checkpoint_kind` checks it immediately before `loop_exhausted`. `StepResult` carries the record so `_display_recovery` prints the question, the review file and `sq run --resume <id> --instructions "<answer>"`.
 
-Resuming a `parent_conflict` pause sets one control param, `PARENT_CONFLICT_RULING`, listed in `RESERVED_PARAMS` and detected in `_paused_unfinished`. Its value is the `--instructions` text, or empty with none; `_resume_params` writes the text there instead of to `OVERRIDE_INSTRUCTIONS`, so `_apply_override` never sees it and no later step gets it. The executor pops the param when the loop step ends. Its presence skips the check on the resumed round only, so a later review in the same resume can pause again. Interactive checkpoint overrides keep using `OVERRIDE_INSTRUCTIONS`, unchanged. Then:
+Resuming a `parent_conflict` pause sets one control param, `PARENT_CONFLICT_RULING`, listed in `RESERVED_PARAMS` and detected in `_paused_on_parent_conflict`. Its value is the `--instructions` text, or empty with none; `_resume_params` writes the text there instead of to `OVERRIDE_INSTRUCTIONS`, so `_apply_override` never sees it and no later step gets it. The executor pops the param when the loop step ends. Its presence skips the check on the resumed round only, so a later review in the same resume can pause again. Interactive checkpoint overrides keep using `OVERRIDE_INSTRUCTIONS`, unchanged. Then:
 
 - `--instructions`: the round runs with the ruling.
 - No instructions: the round runs as today; the Project Manager has chosen to let the writer handle it.
@@ -106,17 +106,21 @@ Resuming a `parent_conflict` pause sets one control param, `PARENT_CONFLICT_RULI
 
 A run killed during the resumed round is resumed the same way, with the instructions given again.
 
-### D6 — A merged finding takes the tag only from a FAIL member
-Status: decided
+These resumes are `sq run --resume` only. A plain `sq run` that matches a run paused this way does not offer to resume it, since Enter would decide with the question off screen. It prints the question, review file and resume command, and starts a new run only if asked (default no).
 
-435's `merge_group` copies the representative's fields. It now sets `conflicts_with` explicitly: the value of the first FAIL member, in label order, that has one, else none. A tag on a CONCERN member stays on that member's finding in the record. So a merged finding pauses exactly when one of its members would alone.
+### D6 — A merged FAIL takes the tag only from a FAIL member
+Status: decided (amended 20261130 during implementation)
+
+435's `merge_group` copies the representative's fields. It now sets `conflicts_with` explicitly: the value of the first member, in label order, that has one, else none. When the merged finding is a FAIL, only FAIL members count. So a merged finding pauses exactly when one of its members would alone, and a merged CONCERN still shows the tag.
+
+Amendment: the first version took the tag only from FAIL members and said a CONCERN member's tag stayed on that member's finding in the record. The record has no field for it, and the four-design check lost the 434 conflict that way (both replies tagged it and graded it CONCERN). When a run pauses is unchanged.
 
 ### D7 — The ruling reaches the paused loop's reviews, and the document records it
 Status: decided
 
 While `PARENT_CONFLICT_RULING` is non-empty, the loop's revise dispatch puts the ruling ahead of its prompt, and the loop's reviews pass it to `assemble_system_prompt`, which adds it after the rules block under a heading saying it is the Project Manager's ruling for this revision and what it decides is not a finding. Popping the param at loop end keeps it from the tasks loop and every later step.
 
-The revise prompt also asks the writer to record the ruling in the document as a decision naming the file and date. That is the durable record; squadron stores no rulings. A later invocation's review is not told and may raise the conflict again.
+The revise prompt also asks the writer to record the ruling in the document as a decision naming the conflicting files and the date. The files are those the paused review's pausing findings name (D4), no other tagged finding's. That is the durable record; squadron stores no rulings. A later invocation's review is not told and may raise the conflict again.
 
 Rejected: a rulings store, and telling reviewers to skip conflicts the document attributes to a ruling (a writer could silence a finding by claiming one).
 
@@ -167,10 +171,101 @@ The question lists the reviewed document, then per pausing finding its title, co
 
 The 434 and 432 designs at their first-review commits, reviewed with `haiku-xhigh-x2` (P4's first-review recipe): the known conflict carries the tag. The 437 and 951 designs at their first-review commits: each tag read by hand; a wrong tag is fixed in the template and the four reviews rerun. Results recorded here.
 
+#### Results (20261130): passed
+
+Run from the slice branch with `sq review slice <design> --against <architecture> --cwd <worktree> --model haiku-xhigh-x2 -v`, each design in a detached worktree. `--against` is required when the input is a path. The first-review commit is `git log --all --diff-filter=A --format=%h -- "project-documents/user/reviews/<n>-review.slice.*" | tail -1`. Without `--all` it names the collapsed loop commit for 434 (`70609e29`) and 437 (`f2088146`), where the design is already revised. A first pass at those two commits is not counted. No template change was made. The 434 rows come from a rerun after the D6 amendment; the others from the runs before it.
+
+Tags in the saved reviews (files are under `project-documents/user/architecture/`, shortened to their names):
+
+| Design, commit | Finding | `conflictsWith` | Right? |
+|---|---|---|---|
+| 434 `58773eb3` | CONCERN "Real reviews are called measurements, but the cost cap is per step and can be crossed" | `420-arch.model-benchmark.md` | Yes (the known D9 conflict) |
+| 434 `58773eb3` | CONCERN "The real-work table averages harness-caused zeros into its means" | `420-arch.model-benchmark.md` | Yes |
+| 434 `58773eb3` | CONCERN "The row key does not identify the resolved configuration" | `420-arch.model-benchmark.md` | Yes |
+| 434 `58773eb3` | CONCERN "The plan's MCP result-shape requirement is deferred without a recorded decision" | `420-slices.model-benchmark.md` | Yes: a stated deferral, though close to an omission |
+| 434 `58773eb3` | FAIL "Recipe names that match shipped aliases break squadron's default review model in its own checkout" | `420-slices.model-benchmark.md` | Doubtful: the writer can fix it by renaming, and as a FAIL it would pause |
+| 434 `58773eb3` | NOTE "D5 merges uncombed NOTE and PASS findings, which the plan's \"kept findings\" does not list" | `420-slices.model-benchmark.md` | Yes |
+| 432 `325c5e7b` | FAIL "Flaws may count with no later commit or issue, against the parent's ground-truth rule" | `420-arch.model-benchmark.md` | Yes (the known conflict) |
+| 432 `325c5e7b` | NOTE "Integration Points names a dropped slice as a consumer" | `420-slices.model-benchmark.md` | Yes |
+| 437 `5c4400c1` | CONCERN "Reviewer entry shapes go beyond the slice plan" | `420-slices.model-benchmark.md` | Yes |
+| 437 `5c4400c1` | NOTE "The slice plan says \"stage\" for the filter; D5 says it is not a stage" | `420-slices.model-benchmark.md` | Yes |
+| 437 `5c4400c1` | NOTE "Category filter as a field, not a stage: a deliberate departure from the slice plan's wording" | `420-slices.model-benchmark.md` | Yes |
+| 951 `00effa16` | CONCERN "Excluding SDK one-shot dispatch narrows the plan's scope, and the stated reason does not hold" | `900-slices.maintenance-and-refactoring.md` | Yes: a stated exclusion, though close to an omission |
+| 951 `00effa16` | NOTE "The plan says rotation \"finishes its turn\"; the design stops at the next tool boundary" | `900-slices.maintenance-and-refactoring.md` | Yes |
+
+951 was written with `--output file` (JSON, `conflicts_with`): this checkout's slice plan does not list 951, so no review file could be named.
+
+Both known conflicts carry the tag. Limits seen:
+
+1. **The 434 known conflict is tagged but would not pause.** The reviewer graded it CONCERN (D4). The first run lost its tag as well, because D6 then dropped a CONCERN member's tag; D6 is amended.
+2. **Some replies tag files that are not parents.** Across the two 951 runs, CONCERN replies named the 175 slice design (three times) and `src/squadron/core/usage.py` (once). A merged CONCERN now shows such a tag, and a FAIL one would pause the loop. Accepted: a wrong FAIL tag costs one answer (Risk Assessment).
+
 ### Verification Walkthrough
 
-1. Integration Requirements above, run with `sq review slice <n> --model haiku-xhigh-x2 -v` on each checkout; `grep conflictsWith` on the review file shows the tag.
-2. The end-to-end fixture test runs P4 with a scripted reviewer that tags a FAIL finding: the run pauses before the revise dispatch, `sq runs list --json` shows `"kind": "parent_conflict"` with the question, and `sq run --resume <id> --instructions "<ruling>"` runs one revise round whose prompt and next review carry the ruling.
+Run from the root of a checkout that has this slice. Steps 1 to 4 call no model; verified 20261130.
+
+1. The shipped pipelines validate:
+
+   ```bash
+   for p in P4 P45 P456; do uv run sq run $p --validate --strict; done
+   ```
+
+   Each prints `Pipeline '<name>' is valid.` and exits 0.
+
+2. The end-to-end fixture, with fake review, dispatch, cf-op and summary actions:
+
+   ```bash
+   uv run pytest tests/pipeline/test_parent_conflict_e2e.py -v
+   ```
+
+   3 passed. P4 pauses before the revise dispatch; the run's checkpoint document has `kind: parent_conflict` and the question; a resume with a ruling runs the revise round, and the ruling reaches that dispatch and the next review but not the summary. P45 and P456 keep the ruling inside the design loop.
+
+3. The pause, the resumes, the dedupe tag and `sq review --max`:
+
+   ```bash
+   uv run pytest tests/pipeline/test_parent_conflict.py tests/pipeline/test_parent_conflict_loop.py \
+     tests/pipeline/test_parent_conflict_resume.py tests/pipeline/test_parent_conflict_e2e.py \
+     tests/review/test_parent_conflict_ruling.py tests/pipeline/actions/test_dispatch_ruling.py \
+     tests/pipeline/test_review_revise.py tests/pipeline/test_review_revise_integration.py \
+     tests/recipes/test_dedupe.py -q
+   ```
+
+   89 passed.
+
+4. The ruling cannot be set as a param:
+
+   ```bash
+   uv run sq run P4 438 --dry-run -p parent_conflict_ruling=x
+   ```
+
+   Exit 2: `'parent_conflict_ruling' is reserved; use --instructions (on a parent-conflict pause)`.
+
+5. The live tag check (Integration Requirements). Calls models; the 434 run cost $1.51 and took more than 10 minutes.
+
+   ```bash
+   git worktree add --detach ../squadron-438-check-434 58773eb3
+   WT="$(cd ../squadron-438-check-434 && pwd)"
+   uv run sq review slice "$WT/project-documents/user/slices/434-slice.recipe-reviews-in-pipelines.md" \
+     --against "$WT/project-documents/user/architecture/420-arch.model-benchmark.md" \
+     --cwd "$WT" --model haiku-xhigh-x2 -v
+   grep conflictsWith project-documents/user/reviews/434-review.slice.recipe-reviews-in-pipelines.md
+   ```
+
+   Exit 2 (verdict FAIL). A `conflictsWith` naming `420-arch.model-benchmark.md` sits on the cost-cap finding. The other designs run the same way: 432 at `325c5e7b` and 437 at `5c4400c1` against the same file; 951 at `00effa16` against `900-arch.maintenance-and-refactoring.md`, with `--output file --output-path <file>` (grep `conflicts_with`).
+
+   Caveats:
+   - The review is saved into the checkout running the command, over the design's existing review, with new files under `reviews/archive/`. Restore the changed files with `git checkout --`, delete the new ones, then `git worktree remove --force ../squadron-438-check-434`.
+   - Replies differ between runs: titles, severities and which findings are tagged will not repeat exactly.
+
+Observed pause, from `sq runs list --json` after a one-off P4 run with the fixture's fakes (throwaway `HOME` and repo), `checkpoint` shortened:
+
+```json
+{"kind": "parent_conflict", "step": "loop-1", "round": 1, "verdict": "FAIL",
+ "review_file": "project-documents/user/reviews/105-review.slice.stub.md",
+ "question": "The review of project-documents/user/slices/105-slice.stub.md found a conflict with a parent file. ..."}
+```
+
+Known limit: in a loop with `max: 1`, if the resumed round of an exhaustion pause stops for another reason (a usage limit), the next resume reads the pre-loop review. The shipped design loops default to more rounds.
 
 ### Test Cases
 
@@ -180,7 +275,7 @@ The 434 and 432 designs at their first-review commits, reviewed with `haiku-xhig
 - Tagged CONCERN: no pause.
 - Pause before round 1 (pre-loop review) and before round N ≥ 2: the record's round and review file name the review that paused; resume revises from that review.
 - Resume skip applies to the resumed round only: a tagged FAIL in that round's review pauses again.
-- Dedupe group: tagged FAIL member with an untagged FAIL representative gets the tag; only a tagged CONCERN gets none; two tagged FAIL members get the first's value.
+- Dedupe group: tagged FAIL member with an untagged FAIL representative gets the tag; a FAIL group whose only tag is on a CONCERN member gets none; a CONCERN group keeps a member's tag; two tagged FAIL members get the first's value.
 - `on_parent_conflict` on a sub-field loop: load error. Any value other than `checkpoint`: validation error.
 - `-p PARENT_CONFLICT_RULING=…`: rejected as reserved.
 - P45 and P456 resumed with a ruling: the ruling is in the design loop's revise and reviews, and in no prompt of the tasks loop, implement or later steps.

@@ -115,6 +115,9 @@ _FINDING_RE = re.compile(
 # tag would otherwise pick up "Some detail." on the following line).
 _CATEGORY_RE = re.compile(r"^category:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
 _LOCATION_RE = re.compile(r"^location:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+_CONFLICTS_WITH_RE = re.compile(r"^conflicts-with:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+# conflicts-with: values that name no file (slice 438 D1), compared lowercased.
+_NO_CONFLICT_VALUES = frozenset({"", "-", "none"})
 # Existing file_ref pattern: -> path/to/file.py:123
 _FILE_REF_RE = re.compile(r"^->\s*(.+)$", re.MULTILINE)
 
@@ -553,10 +556,10 @@ _SECTION_HEADING_FUSION_RE = re.compile(r"#{1,6}[ \t]+(Summary|Findings)(?=\S)",
 # misdirecting a match into a later finding's severity word.
 _VERDICT_FUSION_RE = re.compile(r"\b(PASS|CONCERNS|FAIL)(?=[A-Za-z])", re.IGNORECASE)
 
-# A category:/location: tag fused to the preceding prose (no line break
-# separating a finding's title from its tags). _CATEGORY_RE/_LOCATION_RE are
-# '^...$' MULTILINE and need this break to find the tag at all.
-_TAG_FUSION_RE = re.compile(r"(?<=\S)(category:|location:)", re.IGNORECASE)
+# A category:/location:/conflicts-with: tag fused to the preceding prose (no line
+# break separating a finding's title from its tags). The tag regexes are '^...$'
+# MULTILINE and need this break to find the tag at all.
+_TAG_FUSION_RE = re.compile(r"(?<=\S)(category:|location:|conflicts-with:)", re.IGNORECASE)
 
 # Trap 3's companion: once an anchor '#' is correctly left alone (not treated
 # as a heading), the anchor's kebab-case slug still runs directly into the
@@ -780,6 +783,25 @@ def _locate_section(text: str, name: str) -> tuple[int, int] | None:
     return None
 
 
+def _conflict_path(raw: str, *, finding_title: str) -> str | None:
+    """The file a ``conflicts-with:`` value names, without any line or anchor.
+
+    Returns None for an empty or "no conflict" value, and (with a WARNING) for a
+    value that does not read as a path.
+    """
+    value = raw.strip()
+    if value.lower() in _NO_CONFLICT_VALUES:
+        return None
+    path = location_path(value)
+    if path is None:
+        logger.warning(
+            "Finding %r has an unreadable conflicts-with value %r; ignoring the tag.",
+            finding_title,
+            raw,
+        )
+    return path
+
+
 def _extract_findings(
     text: str,
     *,
@@ -848,6 +870,13 @@ def _extract_findings(
             raw_location = loc_match.group(1).strip()
             body = _LOCATION_RE.sub("", body).strip()
 
+        # Extract conflicts-with tag and strip from description
+        conflicts_with: str | None = None
+        conflict_match = _CONFLICTS_WITH_RE.search(body)
+        if conflict_match:
+            conflicts_with = _conflict_path(conflict_match.group(1), finding_title=title)
+            body = _CONFLICTS_WITH_RE.sub("", body).strip()
+
         # Extract file_ref from -> pattern
         file_ref: str | None = None
         ref_match = _FILE_REF_RE.search(body)
@@ -877,6 +906,7 @@ def _extract_findings(
                 file_ref=file_ref,
                 category=category,
                 location=location,
+                conflicts_with=conflicts_with,
             )
         )
     counts = FindingScanCounts(

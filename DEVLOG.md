@@ -13,6 +13,31 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261130
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: PASS)
+- revise-code:commit-2: PASS
+
+### Slice 438: Pause a Review Loop on a Parent Conflict — Implementation Complete
+
+- **Delivered (branch `438-slice.pause-a-review-loop-on-a-parent-conflict`, `0c46a312`..`a61710b9`):** the `conflicts-with:` tag in the slice template, parser, frontmatter and dedupe merge; the `on_parent_conflict: checkpoint` loop key and `pipeline/parent_conflict.py`; the `parent_conflict` pause kind; resume with `--instructions` as a ruling that reaches only that loop's revise and reviews; the key on the design loops of `P4`, `P45` and `P456`; docs and CHANGELOG. `ruff` and `pyright` clean; pipeline, review, recipes, cli and docs tests: 6568 passed, 6 skipped.
+- **D6 amended:** a merged CONCERN now keeps a member's tag. The first live check lost the 434 conflict because both replies graded it CONCERN. When a run pauses is unchanged.
+- **Four-design check:** both known conflicts are tagged. The 434 one is graded CONCERN, so it would not pause. 434 also has a doubtful FAIL tag (recipe names matching aliases) that would pause, and some CONCERN replies tag files that are not parents.
+- **Found in implementation:** resume seeding needed two fixes so the revise reads the paused review. The key is also rejected on loops inside `each` and `fan_out`. The param key is `parent_conflict_ruling`.
+- **Limit:** with `max: 1`, if the ruled round of an exhaustion pause stops for another reason (usage limit), the next resume reads the pre-loop review.
+- **Pending:** Phase 7 (code review, merge). `main` gained `a670cc24` after the branch point: `/sq:monitor` resumes a pause with a `review_file` unless it hits its hold list, and a `parent_conflict` pause has one. The design expects that pause to wait for the Project Manager; this needs a decision.
+
 ### Release 0.24.43
 
 - **0.24.42 never published:** its tag CI failed on Python 3.13 in `test_a_later_comment_does_not_change_the_case_id`, a test whose two issue snapshots read the clock separately and differed when a minute boundary fell between them. The fixture now reads the clock once. 0.24.43 carries 0.24.42's contents.

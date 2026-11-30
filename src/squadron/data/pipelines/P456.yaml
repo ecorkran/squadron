@@ -37,6 +37,7 @@ steps:
       commit_each_iteration: true
       resolve: { model: "{design-model}" }
       on_exhaust: checkpoint
+      on_parent_conflict: checkpoint
       steps:
         - dispatch: { name: revise, model: "{design-model}", feedback: review, artifact: design }
         - review: { template: slice, model: "{review-model}", slice: "{slice}" }

@@ -10,8 +10,14 @@ import typer
 from squadron.cli.commands.run import _resume_params  # pyright: ignore[reportPrivateUsage]
 from squadron.cli.commands.run_item import USAGE_EXIT
 from squadron.pipeline.batch_report import ItemDecision
-from squadron.pipeline.control_params import ACCEPT_DECISION, OVERRIDE_INSTRUCTIONS
+from squadron.pipeline.control_params import (
+    ACCEPT_DECISION,
+    OVERRIDE_INSTRUCTIONS,
+    PARENT_CONFLICT_RULING,
+)
+from squadron.pipeline.executor import ExecutionStatus, StepResult
 from squadron.pipeline.models import PipelineDefinition, StepConfig
+from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.state import RunState, StateManager
 
 
@@ -60,3 +66,54 @@ def test_accept_at_a_non_loop_step_is_a_usage_error(
 def test_instructions_reach_the_dispatches(tmp_path: Path) -> None:
     params = _resume_params(_state(tmp_path), _definition(), "revise-code", None, "fix the tests")
     assert params[OVERRIDE_INSTRUCTIONS] == "fix the tests"
+
+
+def _recorded_state(tmp_path: Path, *records: StepResult) -> RunState:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = sm.init_run("p6", {})
+    for record in records:
+        sm.record_step_completed(run_id, record)
+    return sm.load(run_id)
+
+
+def _record(name: str, status: ExecutionStatus, *, conflict: bool = False) -> StepResult:
+    pause = ParentConflictPause(question="Which?", review_file=None, resume_round=1, verdict="FAIL")
+    return StepResult(
+        step_name=name,
+        step_type="loop",
+        status=status,
+        action_results=[],
+        parent_conflict=pause if conflict else None,
+    )
+
+
+def test_instructions_on_a_parent_conflict_pause_are_the_ruling(tmp_path: Path) -> None:
+    state = _recorded_state(tmp_path, _record("revise-code", ExecutionStatus.PAUSED, conflict=True))
+
+    params = _resume_params(state, _definition(), "revise-code", None, "the parent wins")
+
+    assert params[PARENT_CONFLICT_RULING] == "the parent wins"
+    assert OVERRIDE_INSTRUCTIONS not in params
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        [_record("revise-code", ExecutionStatus.PAUSED)],
+        [
+            _record("revise-code", ExecutionStatus.PAUSED, conflict=True),
+            _record("revise-code", ExecutionStatus.COMPLETED),
+            _record("later", ExecutionStatus.FAILED),
+        ],
+    ],
+    ids=["another-pause", "after-the-ruled-loop-finished"],
+)
+def test_instructions_on_any_other_resume_reach_the_dispatches(
+    tmp_path: Path, records: list[StepResult]
+) -> None:
+    state = _recorded_state(tmp_path, *records)
+
+    params = _resume_params(state, _definition(), records[-1].step_name, None, "fix it")
+
+    assert params[OVERRIDE_INSTRUCTIONS] == "fix it"
+    assert PARENT_CONFLICT_RULING not in params

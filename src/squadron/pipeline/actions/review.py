@@ -29,6 +29,7 @@ from squadron.pipeline.actions.tool_support import (
     tool_isolation_failure,
 )
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.parent_conflict import parent_conflict_ruling
 from squadron.pipeline.resolver import (
     POOL_PREFIX,
     ModelPoolNotImplemented,
@@ -181,6 +182,8 @@ class _PartSettings:
     changed_files: list[str]
     # A recipe's stages from every part run so far, so an abort stamps them all (434 D9).
     recipe_spent: list[RecipeStageResult] = field(default_factory=list[RecipeStageResult])
+    # The ruling on a parent conflict, for a review made during that revision (438 D7).
+    ruling: str | None = None
 
 
 class ReviewAction:
@@ -359,6 +362,7 @@ class ReviewAction:
             slice_info=slice_info,
             arch_index=arch_index,
             changed_files=changed_files,
+            ruling=parent_conflict_ruling(context.params),
         )
         # One part keeps its unsuffixed name; two or more are always keyed by
         # "input" (the fan-out key), and review_parts names them part-1..N.
@@ -584,6 +588,7 @@ class ReviewAction:
                 effort=model.resolved.effort,
                 alias=model.resolved.alias,
                 pricing_warned=capture.warned,
+                ruling=settings.ruling,
             )
         except ProviderError as exc:
             # For a pipeline run the artifact is the whole durable record, so a
@@ -676,6 +681,7 @@ class ReviewAction:
             allowed_tools=settings.allowed_tools,
             changed_files=settings.changed_files,
             spent=settings.recipe_spent,
+            ruling=settings.ruling,
         )
         return await run_recipe_part(
             part,

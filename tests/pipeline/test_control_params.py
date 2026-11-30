@@ -18,18 +18,30 @@ runner = CliRunner()
     [
         ("accept_decision", "'accept_decision' is reserved; use --decision accept"),
         ("override_instructions", "'override_instructions' is reserved; use --instructions"),
+        (
+            "parent_conflict_ruling",
+            "'parent_conflict_ruling' is reserved; use --instructions (on a parent-conflict pause)",
+        ),
     ],
 )
 def test_a_reserved_p_key_is_rejected_before_anything_runs(key: str, message: str) -> None:
     result = runner.invoke(app, ["run", "P6", "105", "-p", f"{key}=x", "--model", "haiku"])
 
     assert result.exit_code == 2
-    # Typer forces colour when GITHUB_ACTIONS is set, so strip styling before matching.
-    assert message in " ".join(click.unstyle(result.output).split())
+    # Typer forces colour when GITHUB_ACTIONS is set, so strip styling before matching;
+    # a long message also wraps inside the error panel, so drop its side borders.
+    assert message in " ".join(click.unstyle(result.output).replace("│", " ").split())
 
 
-@pytest.mark.parametrize("key", ["accept_decision", "override_instructions"])
-def test_a_reserved_key_in_a_pipeline_params_block_is_rejected(key: str) -> None:
+@pytest.mark.parametrize(
+    ("key", "flag"),
+    [
+        ("accept_decision", "--decision accept"),
+        ("override_instructions", "--instructions"),
+        ("parent_conflict_ruling", "--instructions (on a parent-conflict pause)"),
+    ],
+)
+def test_a_reserved_key_in_a_pipeline_params_block_is_rejected(key: str, flag: str) -> None:
     definition = PipelineDefinition(
         name="p",
         description="",
@@ -40,9 +52,5 @@ def test_a_reserved_key_in_a_pipeline_params_block_is_rejected(key: str) -> None
     errors = validate_pipeline(definition, cwd=".")
 
     assert [(e.field, e.message) for e in errors if e.field.startswith("params.")] == [
-        (
-            f"params.{key}",
-            f"'{key}' is reserved; use "
-            + ("--decision accept" if key == "accept_decision" else "--instructions"),
-        )
+        (f"params.{key}", f"'{key}' is reserved; use {flag}")
     ]

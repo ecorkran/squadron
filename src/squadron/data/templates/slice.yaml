@@ -54,6 +54,13 @@ system_prompt: |
      authoritative; the parser will normalize missing/blank/`-`/`global`
      to `unverified` automatically.
 
+  Add a `conflicts-with:` tag, on its own line after `location:`, when a finding
+  is that the design contradicts a file: the design states a decision, requirement
+  or rule, and the architecture document or slice plan it was written from says
+  otherwise. The value is that file's path relative to the project root. Never tag
+  an omission: something the parent requires that the design leaves out is the
+  writer's to add. Leave the tag off every other finding.
+
   Report your findings using severity levels:
 
   Use exactly this structure; do not repeat this block in your response.
@@ -66,6 +73,7 @@ system_prompt: |
 
   ### [PASS|CONCERN|FAIL] Finding title
   location: <path:line | path:start-end | path#section-heading | path | unverified>
+  conflicts-with: <path>  (only for a contradiction of a named file)
   Description with specific references.
   ```
 

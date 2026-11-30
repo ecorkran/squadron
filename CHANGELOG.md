@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `P4`, `P45` and `P456` pause their design loop when a FAIL finding in the slice review says the design contradicts a file it was written from, such as the architecture document, and ask the Project Manager for a ruling. Answer with `sq run --resume <id> --instructions "<ruling>"`.
+
 ### Changed
 - An implementer's `BLOCKED:` line pauses a run only when its reason is one of the guide's five: unauthorized spending, missing credentials or access, an unauthorized deploy, release or merge to main, an action that cannot be undone, or a scope or contract change. Anything else sends the agent back to the task instead of waiting on you, and the implement prompt now says what BLOCKED is for.
 - `/sq:monitor` clears a paused run itself and resumes it, unless the pause is an irreversible action, a release, merge or push to main, something outside this machine, or a scope or cross-slice contract change. It no longer trusts every `BLOCKED:` line.

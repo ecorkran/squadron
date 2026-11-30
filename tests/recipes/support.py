@@ -110,6 +110,7 @@ class CallRecord:
     inputs: dict[str, str]
     no_tools: bool | None = None
     rules_content: str | None = None
+    ruling: str | None = None
 
 
 @dataclass
@@ -137,6 +138,7 @@ class ScriptedReviewCall:
                 dict(inputs),
                 no_tools=kwargs.get("no_tools"),
                 rules_content=kwargs.get("rules_content"),
+                ruling=kwargs.get("ruling"),
             )
         )
         if self.delay_s:

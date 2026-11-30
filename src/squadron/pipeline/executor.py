@@ -48,6 +48,7 @@ from squadron.pipeline.commit_plan import SUBJECT_PARAM, UnmappedTemplateError
 from squadron.pipeline.control_params import (
     ACCEPT_DECISION,
     OVERRIDE_INSTRUCTIONS,
+    PARENT_CONFLICT_RULING,
     RESUMED_FROM_HANDOFF,
     RUN_MAX_COST,
     RUN_START_HEAD,
@@ -81,6 +82,7 @@ from squadron.pipeline.models import (
     local_output_key,
     prior_output_key,
 )
+from squadron.pipeline.parent_conflict import ParentConflictPause, check_parent_conflict
 from squadron.pipeline.resolver import POOL_PREFIX
 from squadron.pipeline.run_services import RunServices, capture_of, sink_of
 from squadron.pipeline.run_spend import RunSpend, read_cost_cap, remaining_budget
@@ -258,6 +260,8 @@ class StepResult:
     # The commits a planning loop made, so a pause carries them across a resume and
     # completion can collapse them into one (slice 202); None for any other step.
     loop_commits: LoopCommitLedger | None = None
+    # Set when a loop paused because its review contradicts a parent file (slice 438).
+    parent_conflict: ParentConflictPause | None = None
 
 
 @dataclass
@@ -644,6 +648,10 @@ async def execute_pipeline(
     resumed_handoff = start_from is not None and _paused_unfinished(
         runs_dir, effective_run_id, start_from
     )
+    # Resuming a parent-conflict pause marks the resumed round as answered, even with no
+    # ruling given (slice 438 D5). The loop pops the param when its rounds end.
+    if start_from is not None and _paused_on_parent_conflict(runs_dir, effective_run_id, start_from):
+        merged_params.setdefault(PARENT_CONFLICT_RULING, "")
     # On resume, ``--decision accept`` reaches only the restarted step (#246), so a
     # later loop in the same run still has to pass on its own.
     resume_accept = start_from is not None and merged_params.pop(ACCEPT_DECISION, None) is True
@@ -913,25 +921,33 @@ def _seed_resume_outputs(
     steps skipped by the resume would otherwise leave it empty. A loop resumed above
     round 1 also restores its own earlier rounds. At round 1 it does not: those results
     belong to the attempt being redone, and a stale verdict could satisfy ``skip_if_met``.
+    A parent-conflict pause restores them at any round: the resumed round revises from the
+    review that paused (slice 438 D5).
     """
     from squadron.pipeline.state import StateManager, restored_action_results
 
     names = [step.name for step in definition.steps]
     start_idx = names.index(start_from)
     wanted = set(names[:start_idx])
-    if start_from_iteration > 1 and definition.steps[start_idx].step_type == StepTypeName.LOOP:
-        wanted.add(start_from)
     try:
-        completed = StateManager(runs_dir=runs_dir).load(run_id).completed_steps
+        state = StateManager(runs_dir=runs_dir).load(run_id)
     except FileNotFoundError:
         _logger.warning("resume: no state file for run %s; earlier results are not restored", run_id)
         return
-    for step_state in completed:
+    resumed_above_round_1 = (
+        start_from_iteration > 1 and definition.steps[start_idx].step_type == StepTypeName.LOOP
+    )
+    if resumed_above_round_1 or state.paused_on_parent_conflict(start_from):
+        wanted.add(start_from)
+    for step_state in state.completed_steps:
         if step_state.step_name not in wanted:
             continue
         restored = restored_action_results(step_state)
         for idx, action_result in restored:
             key = prior_output_key(step_state.step_name, action_result.action_type, idx)
+            # A step paused twice has two records with the same keys. Re-inserting keeps
+            # the later record's results last, where "the latest review" is looked up.
+            prior_outputs.pop(key, None)
             prior_outputs[key] = action_result
         verdict_result = last_with_verdict([action_result for _, action_result in restored])
         if verdict_result is not None:
@@ -961,6 +977,22 @@ def _paused_unfinished(runs_dir: Path | None, run_id: str, step_name: str) -> bo
         action.get("awaits_human") is True or pauses_run(_action_metadata(action))
         for action in latest.action_results
     )
+
+
+def _paused_on_parent_conflict(runs_dir: Path | None, run_id: str, step_name: str) -> bool:
+    """Whether *step_name* waits for an answer to a parent-conflict pause (slice 438 D5).
+
+    Separate from :func:`_paused_unfinished`: that one also marks the resume as a
+    hand-off, which this is not.
+    """
+    from squadron.pipeline.state import StateManager
+
+    try:
+        state = StateManager(runs_dir=runs_dir).load(run_id)
+    except FileNotFoundError:
+        # As in `_paused_unfinished`: nothing recorded, so the step resumes as it always has.
+        return False
+    return state.paused_on_parent_conflict(step_name)
 
 
 def _action_metadata(action: dict[str, object]) -> dict[str, object]:
@@ -1388,6 +1420,32 @@ def _loop_exhaust_result(
     )
 
 
+def _parent_conflict_result(
+    *,
+    step: Any,
+    pause: ParentConflictPause,
+    iteration: int,
+    action_results: list[ActionResult],
+    prior_rounds: list[list[ActionResult]],
+    exhausted: bool = False,
+) -> StepResult:
+    """The PAUSED result of a loop whose review contradicts a parent file (slice 438 D4)."""
+    when = "exhausted at" if exhausted else "paused before"
+    error = f"loop {step.name} {when} round {iteration}: parent conflict with " + ", ".join(pause.files)
+    _logger.warning("%s", error)
+    return StepResult(
+        step_name=step.name,
+        step_type=step.step_type,
+        status=ExecutionStatus.PAUSED,
+        action_results=action_results,
+        prior_rounds=prior_rounds,
+        iteration=iteration,
+        error=error,
+        exhausted=exhausted,
+        parent_conflict=pause,
+    )
+
+
 def _warn_loop_abandoned_on_pause(
     *, pipeline_name: str, step_name: str, iteration: int, loop_max: int
 ) -> None:
@@ -1660,6 +1718,8 @@ async def _execute_loop_body(
         observer=observer,
         ledger=ledger,
     )
+    # A ruling covers this loop's rounds only: not the resolve dispatch, not later steps.
+    merged_params.pop(PARENT_CONFLICT_RULING, None)
     if (
         loop_config.resolve is not None
         and commit_params is not None
@@ -1893,6 +1953,18 @@ async def _run_loop_rounds(
     for iteration in range(start_iteration, loop_config.max + 1):
         if iteration > start_iteration:
             earlier_rounds.append(iteration_action_results)
+        # A resume from a parent-conflict pause runs its round on the review that paused.
+        ruled = iteration == start_iteration and PARENT_CONFLICT_RULING in merged_params
+        if loop_config.on_parent_conflict is not None and not ruled:
+            reviews = list(running_prior.values())
+            if pause := check_parent_conflict(reviews, Path(cwd), iteration):
+                return _parent_conflict_result(
+                    step=step,
+                    pause=pause,
+                    iteration=iteration,
+                    action_results=[],
+                    prior_rounds=list(earlier_rounds),
+                )
         iteration_action_results = []
         iteration_step_outputs: dict[str, ActionResult] = {}
         # What the body's actions resolve step names against this round:
@@ -2091,7 +2163,18 @@ async def _run_loop_rounds(
                 iteration=iteration,
             )
 
-    # Max iterations exhausted
+    # Max iterations exhausted. A parent conflict is asked about before ``accept_if``.
+    if loop_config.on_parent_conflict is not None:
+        reviews = list(running_prior.values())
+        if pause := check_parent_conflict(reviews, Path(cwd), loop_config.max):
+            return _parent_conflict_result(
+                step=step,
+                pause=pause,
+                iteration=loop_config.max,
+                action_results=iteration_action_results,
+                prior_rounds=earlier_rounds,
+                exhausted=True,
+            )
     return _loop_exhaust_result(
         step=step,
         loop_config=loop_config,

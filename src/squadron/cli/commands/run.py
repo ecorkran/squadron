@@ -66,6 +66,7 @@ from squadron.pipeline.classification import (
 from squadron.pipeline.control_params import (
     ACCEPT_DECISION,
     OVERRIDE_INSTRUCTIONS,
+    PARENT_CONFLICT_RULING,
     RUN_IO_DIR,
     RUN_MAX_COST,
     reserved_param_error,
@@ -89,6 +90,7 @@ from squadron.pipeline.loader import (
     validate_pipeline,
 )
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.pause_hook import start_pause_command
 from squadron.pipeline.producer_only import ProducerOnlyError
 from squadron.pipeline.prompt_renderer import (
@@ -317,7 +319,9 @@ def _resume_params(
     """
     params = dict(state.params)
     if instructions is not None:
-        params[OVERRIDE_INSTRUCTIONS] = instructions
+        # An answer to a parent conflict rules that loop only, never every later dispatch.
+        conflict = state.paused_on_parent_conflict(resume_from)
+        params[PARENT_CONFLICT_RULING if conflict else OVERRIDE_INSTRUCTIONS] = instructions
     if decision is ItemDecision.ACCEPT:
         step = next(s for s in definition.steps if s.name == resume_from)
         if step.step_type != StepTypeName.LOOP:
@@ -780,6 +784,9 @@ def _display_recovery(result: PipelineResult) -> None:
         return
     run_id = escape(result.run_id)
     if result.status in (ExecutionStatus.PAUSED, ExecutionStatus.FAILED):
+        if (conflict := _parent_conflict(result)) is not None:
+            _print_parent_conflict(result.run_id, conflict.question, conflict.review_file)
+            return
         if (question := _agent_question(result)) is not None:
             rprint(f"Agent is waiting for an answer: {escape(question)}")
             rprint(f'Answer with: [bold]sq run --resume {run_id} --instructions "<answer>"[/bold]')
@@ -793,6 +800,33 @@ def _display_recovery(result: PipelineResult) -> None:
         for record in sr.batch_report.records
     ):
         rprint(f"Retry flagged items: [bold]sq run --resume {run_id} --flagged[/bold]")
+
+
+def _print_parent_conflict(run_id: str, question: str, review_file: str | None) -> None:
+    """A parent-conflict pause's question and the command that answers it (slice 438)."""
+    rprint(escape(question))
+    if review_file is not None:
+        rprint(f"Review: {escape(review_file)}")
+    rprint(f'Answer with: [bold]sq run --resume {escape(run_id)} --instructions "<answer>"[/bold]')
+
+
+def _confirm_new_run_over_conflict(run: RunState) -> None:
+    """Show a parent-conflict pause instead of offering to resume it (slice 438 D5).
+
+    Returns when a new run is wanted; otherwise exits with nothing run.
+    """
+    checkpoint = run.checkpoint
+    assert checkpoint is not None and checkpoint.question is not None
+    _print_parent_conflict(run.run_id, checkpoint.question, checkpoint.review_file)
+    if not typer.confirm("Start a new run instead?", default=False):
+        raise typer.Exit(0)
+
+
+def _parent_conflict(result: PipelineResult) -> ParentConflictPause | None:
+    """The question of a loop that paused on a parent conflict (slice 438)."""
+    return next(
+        (sr.parent_conflict for sr in result.step_results if sr.parent_conflict is not None), None
+    )
 
 
 def _agent_question(result: PipelineResult) -> str | None:
@@ -1252,7 +1286,8 @@ def run(
     instructions: str | None = typer.Option(
         None,
         "--instructions",
-        help="With --resume: instructions prepended to the dispatches that run.",
+        help="With --resume: instructions prepended to the dispatches that run. "
+        "On a parent-conflict pause: the ruling, for that loop only.",
     ),
     new_run_id: str | None = typer.Option(
         None,
@@ -1590,8 +1625,10 @@ def run(
     if sys.stdin.isatty():
         match = state_mgr.find_matching_run(_run_record_identity(pipeline)[0], params, status="paused")
         if match is not None:
-            if typer.confirm(f"Found a paused run ({match.run_id}). Resume?", default=True):
-                implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
+            implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
+            if implicit_from is not None and match.paused_on_parent_conflict(implicit_from):
+                _confirm_new_run_over_conflict(match)
+            elif typer.confirm(f"Found a paused run ({match.run_id}). Resume?", default=True):
                 implicit_params = dict(match.params)
                 _set_run_options(implicit_params, max_cost, io_dir)
                 if implicit_from is not None:
