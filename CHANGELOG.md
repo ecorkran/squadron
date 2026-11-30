@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.45] - 20261130
+
 ### Changed
 - `sq review pr` runs recipe reviews, so `--model haiku-line-pass` works on pull requests as it does on `sq review code`.
 

@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261130
 
+### Release 0.24.45
+
+- **Contents:** `sq review pr` runs recipe reviews (e.g. `--model haiku-line-pass`), saving the review like `sq review code`.
+
 ### Release 0.24.44
 
 - **Contents:** slice 438 (pause a review loop on a parent conflict; design loops in P4/P45/P456 pause on a FAIL tagged `conflicts-with:` and resume with the PM's ruling); `BLOCKED:` pauses a run only for one of the guide's five PM reasons, and the implement prompt says what BLOCKED is for (asked for on deleted #410); `/sq:monitor` clears and resumes pauses outside its hold list and never resumes a parent-conflict pause.
