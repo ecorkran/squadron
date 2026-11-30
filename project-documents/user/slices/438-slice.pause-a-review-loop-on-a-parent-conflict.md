@@ -6,8 +6,8 @@ parent: user/architecture/420-slices.model-benchmark.md
 dependencies: [435]
 interfaces: [435]
 dateCreated: 20261129
-dateUpdated: 20261129
-status: not_started
+dateUpdated: 20261130
+status: complete
 ---
 
 # Slice Design: pause-a-review-loop-on-a-parent-conflict
@@ -200,8 +200,70 @@ Both known conflicts carry the tag. Limits seen:
 
 ### Verification Walkthrough
 
-1. Integration Requirements above, run with `sq review slice <n> --model haiku-xhigh-x2 -v` on each checkout; `grep conflictsWith` on the review file shows the tag.
-2. The end-to-end fixture test runs P4 with a scripted reviewer that tags a FAIL finding: the run pauses before the revise dispatch, `sq runs list --json` shows `"kind": "parent_conflict"` with the question, and `sq run --resume <id> --instructions "<ruling>"` runs one revise round whose prompt and next review carry the ruling.
+Run from the root of a checkout that has this slice. Steps 1 to 4 call no model; verified 20261130.
+
+1. The shipped pipelines validate:
+
+   ```bash
+   for p in P4 P45 P456; do uv run sq run $p --validate --strict; done
+   ```
+
+   Each prints `Pipeline '<name>' is valid.` and exits 0.
+
+2. The end-to-end fixture, with fake review, dispatch, cf-op and summary actions:
+
+   ```bash
+   uv run pytest tests/pipeline/test_parent_conflict_e2e.py -v
+   ```
+
+   3 passed. P4 pauses before the revise dispatch; the run's checkpoint document has `kind: parent_conflict` and the question; a resume with a ruling runs the revise round, and the ruling reaches that dispatch and the next review but not the summary. P45 and P456 keep the ruling inside the design loop.
+
+3. The pause, the resumes, the dedupe tag and `sq review --max`:
+
+   ```bash
+   uv run pytest tests/pipeline/test_parent_conflict.py tests/pipeline/test_parent_conflict_loop.py \
+     tests/pipeline/test_parent_conflict_resume.py tests/pipeline/test_parent_conflict_e2e.py \
+     tests/review/test_parent_conflict_ruling.py tests/pipeline/actions/test_dispatch_ruling.py \
+     tests/pipeline/test_review_revise.py tests/pipeline/test_review_revise_integration.py \
+     tests/recipes/test_dedupe.py -q
+   ```
+
+   89 passed.
+
+4. The ruling cannot be set as a param:
+
+   ```bash
+   uv run sq run P4 438 --dry-run -p parent_conflict_ruling=x
+   ```
+
+   Exit 2: `'parent_conflict_ruling' is reserved; use --instructions (on a parent-conflict pause)`.
+
+5. The live tag check (Integration Requirements). Calls models; the 434 run cost $1.51 and took more than 10 minutes.
+
+   ```bash
+   git worktree add --detach ../squadron-438-check-434 58773eb3
+   WT="$(cd ../squadron-438-check-434 && pwd)"
+   uv run sq review slice "$WT/project-documents/user/slices/434-slice.recipe-reviews-in-pipelines.md" \
+     --against "$WT/project-documents/user/architecture/420-arch.model-benchmark.md" \
+     --cwd "$WT" --model haiku-xhigh-x2 -v
+   grep conflictsWith project-documents/user/reviews/434-review.slice.recipe-reviews-in-pipelines.md
+   ```
+
+   Exit 2 (verdict FAIL). A `conflictsWith` naming `420-arch.model-benchmark.md` sits on the cost-cap finding. The other designs run the same way: 432 at `325c5e7b` and 437 at `5c4400c1` against the same file; 951 at `00effa16` against `900-arch.maintenance-and-refactoring.md`, with `--output file --output-path <file>` (grep `conflicts_with`).
+
+   Caveats:
+   - The review is saved into the checkout running the command, over the design's existing review, with new files under `reviews/archive/`. Restore the changed files with `git checkout --`, delete the new ones, then `git worktree remove --force ../squadron-438-check-434`.
+   - Replies differ between runs: titles, severities and which findings are tagged will not repeat exactly.
+
+Observed pause, from `sq runs list --json` after a one-off P4 run with the fixture's fakes (throwaway `HOME` and repo), `checkpoint` shortened:
+
+```json
+{"kind": "parent_conflict", "step": "loop-1", "round": 1, "verdict": "FAIL",
+ "review_file": "project-documents/user/reviews/105-review.slice.stub.md",
+ "question": "The review of project-documents/user/slices/105-slice.stub.md found a conflict with a parent file. ..."}
+```
+
+Known limit: in a loop with `max: 1`, if the resumed round of an exhaustion pause stops for another reason (a usage limit), the next resume reads the pre-loop review. The shipped design loops default to more rounds.
 
 ### Test Cases
 
