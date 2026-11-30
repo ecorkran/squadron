@@ -148,32 +148,34 @@ Note: `ParentConflictPause` also carries `files: tuple[str, ...] = ()`, so the l
 **Commit**: `feat: pick the findings that pause a loop on a parent conflict`
 
 ### Task 9: The pause record (D5)
-- [ ] `pipeline/state.py`: add `question`, `review_file` and `resume_round` to `CheckpointState` (all `None` by default) and the `parent_conflict` property. `_append_step` (called by `record_step_completed`) copies them from `step_result.parent_conflict` when it builds the `CheckpointState` of a PAUSED step, and takes `CheckpointState.verdict` from `parent_conflict.verdict`, since a pause before a round has no action results to read a verdict from. Add `RunState.paused_on_parent_conflict(step_name)` (Context Summary, Resume detection)
-- [ ] `pipeline/executor.py`: add `parent_conflict: ParentConflictPause | None = None` to `StepResult`
-- [ ] `pipeline/run_outcome.py`: add `CheckpointKind.PARENT_CONFLICT = "parent_conflict"`. Change `_checkpoint_kind(step)` to `_checkpoint_kind(step, recorded)`. It returns `PARENT_CONFLICT` when `recorded is not None and recorded.parent_conflict`, checked immediately before the `step.exhausted` test. In `checkpoint_document`, when `recorded.parent_conflict`, take `question`, `review_file` and `round` from the record instead of from action results
-- [ ] Tests in `tests/pipeline/` (the existing run-outcome and state tests):
-  - [ ] A state file written before this slice (a stored JSON with no new keys) loads, with the three fields `None` (design Test Case)
-  - [ ] A PAUSED `StepResult` with `parent_conflict` set records the three fields; `checkpoint_document` reports `kind: parent_conflict` with question, review file and round
-  - [ ] An exhausted step with a parent-conflict record reports `parent_conflict`, not `loop_exhausted`
-  - [ ] A pause before a round (empty `action_results`) records the paused review's verdict in `checkpoint.verdict`
-  - [ ] `paused_on_parent_conflict`: true for the paused step; false for another step name; false once a newer COMPLETED or FAILED record of that step follows the pause
-  - [ ] Every other kind is unchanged
-- [ ] Success: `pytest tests/pipeline` passes
+- [x] `pipeline/state.py`: add `question`, `review_file` and `resume_round` to `CheckpointState` (all `None` by default) and the `parent_conflict` property. `_append_step` (called by `record_step_completed`) copies them from `step_result.parent_conflict` when it builds the `CheckpointState` of a PAUSED step, and takes `CheckpointState.verdict` from `parent_conflict.verdict`, since a pause before a round has no action results to read a verdict from. Add `RunState.paused_on_parent_conflict(step_name)` (Context Summary, Resume detection)
+- [x] `pipeline/executor.py`: add `parent_conflict: ParentConflictPause | None = None` to `StepResult`
+- [x] `pipeline/run_outcome.py`: add `CheckpointKind.PARENT_CONFLICT = "parent_conflict"`. Change `_checkpoint_kind(step)` to `_checkpoint_kind(step, recorded)`. It returns `PARENT_CONFLICT` when `recorded is not None and recorded.parent_conflict`, checked immediately before the `step.exhausted` test. In `checkpoint_document`, when `recorded.parent_conflict`, take `question`, `review_file` and `round` from the record instead of from action results
+- [x] Tests in `tests/pipeline/` (the existing run-outcome and state tests):
+  - [x] A state file written before this slice (a stored JSON with no new keys) loads, with the three fields `None` (design Test Case)
+  - [x] A PAUSED `StepResult` with `parent_conflict` set records the three fields; `checkpoint_document` reports `kind: parent_conflict` with question, review file and round
+  - [x] An exhausted step with a parent-conflict record reports `parent_conflict`, not `loop_exhausted`
+  - [x] A pause before a round (empty `action_results`) records the paused review's verdict in `checkpoint.verdict`
+  - [x] `paused_on_parent_conflict`: true for the paused step; false for another step name; false once a newer COMPLETED or FAILED record of that step follows the pause
+  - [x] Every other kind is unchanged
+- [x] Success: `pytest tests/pipeline` passes
 
 ### Task 10: The loop pauses (D4, D5)
-- [ ] `pipeline/executor.py` `_run_loop_rounds`, only when `loop_config.on_parent_conflict` is set:
-  - [ ] At the top of each iteration, after `earlier_rounds.append`, call `check_parent_conflict(list(running_prior.values()), Path(cwd), iteration)`. Skip this call when `iteration == start_iteration` and `PARENT_CONFLICT_RULING in merged_params`. Add that constant to `pipeline/control_params.py` here, with its comment, and register it in `RESERVED_PARAMS` with the flag text `--instructions (on a parent-conflict pause)`
-  - [ ] On a pause, return PAUSED with no inner step run, using the round numbering in Context Summary (`action_results=[]`, `prior_rounds=list(earlier_rounds)`), `error` naming the conflicting files, and `parent_conflict` set. Log the pause at WARNING with the step, round and files
-  - [ ] After the loop, before `_loop_exhaust_result`, run the same check (never skipped) with `resume_round=loop_config.max`. On a pause return PAUSED with `exhausted=True`
-- [ ] The accept-decision and `skip_if_met` returns stay ahead of the check
-- [ ] Tests in `tests/pipeline/test_executor_loop_body.py` or a new `tests/pipeline/test_parent_conflict_loop.py`, with fake review results carrying finding dicts:
-  - [ ] Pre-loop review with a pausing finding: PAUSED before round 1, the dispatch fake never called, `iteration == 1`, record names the pre-loop review file
-  - [ ] Round 1 review with a pausing finding, `max` 3: PAUSED before round 2, no dispatch in round 2, `iteration == 2`, `action_results == []`, `prior_rounds` holds round 1. Through `StateManager`, `run_outcome`'s `reviews` lists round 1's review with `round: 1`
-  - [ ] Final round's review with a pausing finding: PAUSED with `exhausted`, `iteration == max`
-  - [ ] Tagged CONCERN, and a tagged FAIL naming a missing file: the loop runs as before
-  - [ ] The same reviews with no `on_parent_conflict`: the loop runs exactly as before
-  - [ ] Through `StateManager`, `sq runs list --json`'s `checkpoint_document` shows `"kind": "parent_conflict"` with the question
-- [ ] Success: `pytest tests/pipeline` passes
+- [x] `pipeline/executor.py` `_run_loop_rounds`, only when `loop_config.on_parent_conflict` is set:
+  - [x] At the top of each iteration, after `earlier_rounds.append`, call `check_parent_conflict(list(running_prior.values()), Path(cwd), iteration)`. Skip this call when `iteration == start_iteration` and `PARENT_CONFLICT_RULING in merged_params`. Add that constant to `pipeline/control_params.py` here, with its comment, and register it in `RESERVED_PARAMS` with the flag text `--instructions (on a parent-conflict pause)`
+  - [x] On a pause, return PAUSED with no inner step run, using the round numbering in Context Summary (`action_results=[]`, `prior_rounds=list(earlier_rounds)`), `error` naming the conflicting files, and `parent_conflict` set. Log the pause at WARNING with the step, round and files
+  - [x] After the loop, before `_loop_exhaust_result`, run the same check (never skipped) with `resume_round=loop_config.max`. On a pause return PAUSED with `exhausted=True`
+- [x] The accept-decision and `skip_if_met` returns stay ahead of the check
+- [x] Tests in `tests/pipeline/test_executor_loop_body.py` or a new `tests/pipeline/test_parent_conflict_loop.py`, with fake review results carrying finding dicts:
+  - [x] Pre-loop review with a pausing finding: PAUSED before round 1, the dispatch fake never called, `iteration == 1`, record names the pre-loop review file
+  - [x] Round 1 review with a pausing finding, `max` 3: PAUSED before round 2, no dispatch in round 2, `iteration == 2`, `action_results == []`, `prior_rounds` holds round 1. Through `StateManager`, `run_outcome`'s `reviews` lists round 1's review with `round: 1`
+  - [x] Final round's review with a pausing finding: PAUSED with `exhausted`, `iteration == max`
+  - [x] Tagged CONCERN, and a tagged FAIL naming a missing file: the loop runs as before
+  - [x] The same reviews with no `on_parent_conflict`: the loop runs exactly as before
+  - [x] Through `StateManager`, `sq runs list --json`'s `checkpoint_document` shows `"kind": "parent_conflict"` with the question
+- [x] Success: `pytest tests/pipeline` passes
+
+Note: `PARENT_CONFLICT_RULING`'s param key is `parent_conflict_ruling`, following the module's naming; `-p parent_conflict_ruling=x` is what is rejected.
 
 **Commit**: `feat: pause a design loop on a parent conflict`
 

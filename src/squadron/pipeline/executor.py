@@ -48,6 +48,7 @@ from squadron.pipeline.commit_plan import SUBJECT_PARAM, UnmappedTemplateError
 from squadron.pipeline.control_params import (
     ACCEPT_DECISION,
     OVERRIDE_INSTRUCTIONS,
+    PARENT_CONFLICT_RULING,
     RESUMED_FROM_HANDOFF,
     RUN_MAX_COST,
     RUN_START_HEAD,
@@ -81,6 +82,7 @@ from squadron.pipeline.models import (
     local_output_key,
     prior_output_key,
 )
+from squadron.pipeline.parent_conflict import ParentConflictPause, check_parent_conflict
 from squadron.pipeline.resolver import POOL_PREFIX
 from squadron.pipeline.run_services import RunServices, capture_of, sink_of
 from squadron.pipeline.run_spend import RunSpend, read_cost_cap, remaining_budget
@@ -258,6 +260,8 @@ class StepResult:
     # The commits a planning loop made, so a pause carries them across a resume and
     # completion can collapse them into one (slice 202); None for any other step.
     loop_commits: LoopCommitLedger | None = None
+    # Set when a loop paused because its review contradicts a parent file (slice 438).
+    parent_conflict: ParentConflictPause | None = None
 
 
 @dataclass
@@ -1388,6 +1392,32 @@ def _loop_exhaust_result(
     )
 
 
+def _parent_conflict_result(
+    *,
+    step: Any,
+    pause: ParentConflictPause,
+    iteration: int,
+    action_results: list[ActionResult],
+    prior_rounds: list[list[ActionResult]],
+    exhausted: bool = False,
+) -> StepResult:
+    """The PAUSED result of a loop whose review contradicts a parent file (slice 438 D4)."""
+    when = "exhausted at" if exhausted else "paused before"
+    error = f"loop {step.name} {when} round {iteration}: parent conflict with " + ", ".join(pause.files)
+    _logger.warning("%s", error)
+    return StepResult(
+        step_name=step.name,
+        step_type=step.step_type,
+        status=ExecutionStatus.PAUSED,
+        action_results=action_results,
+        prior_rounds=prior_rounds,
+        iteration=iteration,
+        error=error,
+        exhausted=exhausted,
+        parent_conflict=pause,
+    )
+
+
 def _warn_loop_abandoned_on_pause(
     *, pipeline_name: str, step_name: str, iteration: int, loop_max: int
 ) -> None:
@@ -1893,6 +1923,18 @@ async def _run_loop_rounds(
     for iteration in range(start_iteration, loop_config.max + 1):
         if iteration > start_iteration:
             earlier_rounds.append(iteration_action_results)
+        # A resume from a parent-conflict pause runs its round on the review that paused.
+        ruled = iteration == start_iteration and PARENT_CONFLICT_RULING in merged_params
+        if loop_config.on_parent_conflict is not None and not ruled:
+            reviews = list(running_prior.values())
+            if pause := check_parent_conflict(reviews, Path(cwd), iteration):
+                return _parent_conflict_result(
+                    step=step,
+                    pause=pause,
+                    iteration=iteration,
+                    action_results=[],
+                    prior_rounds=list(earlier_rounds),
+                )
         iteration_action_results = []
         iteration_step_outputs: dict[str, ActionResult] = {}
         # What the body's actions resolve step names against this round:
@@ -2091,7 +2133,18 @@ async def _run_loop_rounds(
                 iteration=iteration,
             )
 
-    # Max iterations exhausted
+    # Max iterations exhausted. A parent conflict is asked about before ``accept_if``.
+    if loop_config.on_parent_conflict is not None:
+        reviews = list(running_prior.values())
+        if pause := check_parent_conflict(reviews, Path(cwd), loop_config.max):
+            return _parent_conflict_result(
+                step=step,
+                pause=pause,
+                iteration=loop_config.max,
+                action_results=iteration_action_results,
+                prior_rounds=earlier_rounds,
+                exhausted=True,
+            )
     return _loop_exhaust_result(
         step=step,
         loop_config=loop_config,

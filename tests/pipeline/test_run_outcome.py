@@ -11,9 +11,10 @@ from typer.testing import CliRunner
 
 import squadron.pipeline.steps.loop  # noqa: F401 — trigger LoopStepType registration
 from squadron.cli.app import app
-from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
+from squadron.pipeline.executor import ExecutionStatus, StepResult, execute_pipeline
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.run_outcome import run_outcome
 from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.state import StateManager
@@ -309,3 +310,57 @@ async def test_an_agent_question_pause_reports_kind_and_question(tmp_path: Path)
     assert checkpoint["kind"] == "agent_question"
     assert checkpoint["question"] == "Which option do you want?"
     assert checkpoint["resets_at"] is None
+
+
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
+    tmp_path: Path, exhausted: bool
+) -> None:
+    """The record wins over action results, and over ``loop_exhausted`` (slice 438 D5)."""
+    definition = _loop_definition()
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = sm.init_run("outcome", {})
+    sm.record_step_completed(
+        run_id,
+        StepResult(
+            step_name="revise-code",
+            step_type="loop",
+            status=ExecutionStatus.PAUSED,
+            action_results=[_review("FAIL")] if exhausted else [],
+            iteration=2,
+            exhausted=exhausted,
+            parent_conflict=ParentConflictPause(
+                question="Which wins?", review_file="paused.md", resume_round=2, verdict="FAIL"
+            ),
+        ),
+    )
+
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)[
+        "checkpoint"
+    ]
+
+    assert isinstance(checkpoint, dict)
+    assert checkpoint["kind"] == "parent_conflict"
+    assert (checkpoint["question"], checkpoint["review_file"]) == ("Which wins?", "paused.md")
+    assert (checkpoint["round"], checkpoint["max_rounds"]) == (2, 2)
+    assert checkpoint["verdict"] == "FAIL"
+
+
+def test_a_pause_with_no_record_and_no_markers_is_other(tmp_path: Path) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = sm.init_run("outcome", {})
+    sm.record_step_completed(
+        run_id,
+        StepResult(
+            step_name="design", step_type="phase", status=ExecutionStatus.PAUSED, action_results=[]
+        ),
+    )
+
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id))["checkpoint"]
+
+    assert isinstance(checkpoint, dict)
+    assert (checkpoint["kind"], checkpoint["question"], checkpoint["review_file"]) == (
+        "other",
+        None,
+        None,
+    )

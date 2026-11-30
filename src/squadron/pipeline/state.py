@@ -172,6 +172,16 @@ class CheckpointState(BaseModel):
     step: str
     verdict: str | None = None
     paused_at: datetime
+    # Set only by a parent-conflict pause (slice 438 D5): what the Project Manager is
+    # asked, the review that raised it, and the round a resume runs. Absent in older files.
+    question: str | None = None
+    review_file: str | None = None
+    resume_round: int | None = None
+
+    @property
+    def parent_conflict(self) -> bool:
+        """True for a parent-conflict pause, the only kind that records a question."""
+        return self.question is not None
 
 
 class CompactSummary(BaseModel):
@@ -272,6 +282,18 @@ class RunState(BaseModel):
         The recorded source path when there is one (never lowercased), else the name.
         """
         return self.pipeline_path or self.pipeline
+
+    def paused_on_parent_conflict(self, step_name: str) -> bool:
+        """True while *step_name*'s latest record is its parent-conflict pause (438 D5).
+
+        A step that finished, failed or paused again has a newer record or checkpoint.
+        A run killed during the ruled round writes neither, so it resumes the same way.
+        """
+        checkpoint = self.checkpoint
+        if checkpoint is None or not checkpoint.parent_conflict or checkpoint.step != step_name:
+            return False
+        latest = next((s for s in reversed(self.completed_steps) if s.step_name == step_name), None)
+        return latest is not None and latest.status == ExecutionStatus.PAUSED.value
 
     def active_compact_summary_for_resume(self, resume_step_index: int) -> CompactSummary | None:
         """Return the most recent applicable compact summary for resume.
@@ -630,11 +652,16 @@ class StateManager:
 
         if step_result.status == ExecutionStatus.PAUSED:
             state.status = ExecutionStatus.PAUSED.value
+            pause = step_result.parent_conflict
             state.checkpoint = CheckpointState(
                 reason=step_result.error or "checkpoint",
                 step=step_result.step_name,
-                verdict=verdict,
+                # A pause before a round has no action results to read a verdict from.
+                verdict=pause.verdict if pause else verdict,
                 paused_at=now,
+                question=pause.question if pause else None,
+                review_file=pause.review_file if pause else None,
+                resume_round=pause.resume_round if pause else None,
             )
 
         self._save(state)
