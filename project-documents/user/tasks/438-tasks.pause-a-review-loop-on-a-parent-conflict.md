@@ -103,10 +103,10 @@ revision_number: 2
 **Commit**: `feat: merged dedupe findings take the conflict tag from a FAIL member`
 
 ### Task 6: Shared latest-review lookup (D4)
-- [ ] Add `latest_review(results: Sequence[ActionResult]) -> ActionResult | None` to `pipeline/actions/review_outputs.py`. It returns the last result whose `action_type` is `ActionType.REVIEW`. If importing `ActionType` from `pipeline/actions` would create an import cycle, compare against the review action-type value defined once in that module
-- [ ] Replace `DispatchAction._latest_review` (callers pass `list(context.prior_outputs.values())`) and `loop_resolve._latest_review` with it, and delete both
-- [ ] Add a unit test of `latest_review`: the last of several reviews, none, and a review followed by a dispatch
-- [ ] Success: `pytest tests/pipeline` passes with no other test changed
+- [x] Add `latest_review(results: Sequence[ActionResult]) -> ActionResult | None` to `pipeline/actions/review_outputs.py`. It returns the last result whose `action_type` is `ActionType.REVIEW`. If importing `ActionType` from `pipeline/actions` would create an import cycle, compare against the review action-type value defined once in that module
+- [x] Replace `DispatchAction._latest_review` (callers pass `list(context.prior_outputs.values())`) and `loop_resolve._latest_review` with it, and delete both
+- [x] Add a unit test of `latest_review`: the last of several reviews, none, and a review followed by a dispatch
+- [x] Success: `pytest tests/pipeline` passes with no other test changed
 
 **Commit**: `refactor: share the latest-review lookup between dispatch and loops`
 

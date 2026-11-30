@@ -10,9 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.dispatch import DispatchFeedback
-from squadron.pipeline.actions.review_outputs import review_file
+from squadron.pipeline.actions.review_outputs import latest_review, review_file
 from squadron.pipeline.models import ActionResult, StepConfig
 from squadron.pipeline.steps import StepTypeName
 
@@ -36,13 +35,6 @@ class ResolveError(ValueError):
     """The loop's final review has notes but cannot be resolved as configured."""
 
 
-def _latest_review(results: Sequence[ActionResult]) -> ActionResult | None:
-    for result in reversed(results):
-        if result.action_type == ActionType.REVIEW:
-            return result
-    return None
-
-
 def final_review(
     round_results: Sequence[ActionResult],
     prior_outputs: Mapping[str, ActionResult],
@@ -55,8 +47,8 @@ def final_review(
     (``skip_if_met``) completed on the review already in scope before it.
     """
     if rounds_run:
-        return _latest_review(round_results)
-    return _latest_review(list(prior_outputs.values()))
+        return latest_review(round_results)
+    return latest_review(list(prior_outputs.values()))
 
 
 def has_notes(review: ActionResult) -> bool:

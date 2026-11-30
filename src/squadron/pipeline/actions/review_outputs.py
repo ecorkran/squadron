@@ -9,9 +9,11 @@ bug in the writer, never an absent value.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import cast
 
+from squadron.pipeline.actions import ActionType
 from squadron.pipeline.models import ActionResult
 
 
@@ -53,6 +55,14 @@ def _optional_str(mapping: dict[str, object], key: str) -> str | None:
     if not isinstance(value, str):
         raise TypeError(f"review output '{key}' must be a str, got {type(value).__name__}")
     return value
+
+
+def latest_review(results: Sequence[ActionResult]) -> ActionResult | None:
+    """The last ``review`` action result in *results*, or ``None``."""
+    for result in reversed(results):
+        if result.action_type == ActionType.REVIEW:
+            return result
+    return None
 
 
 def review_response(result: ActionResult) -> str:

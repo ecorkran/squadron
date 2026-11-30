@@ -50,7 +50,11 @@ from squadron.pipeline.actions.prompt_identity import (
     PromptSource,
     ResolvedPrompt,
 )
-from squadron.pipeline.actions.review_outputs import finding_input_file, review_input_files
+from squadron.pipeline.actions.review_outputs import (
+    finding_input_file,
+    latest_review,
+    review_input_files,
+)
 from squadron.pipeline.actions.tool_support import (
     DispatchRoute,
     declares_no_tools,
@@ -932,15 +936,6 @@ class DispatchAction:
         return ResolvedPrompt(delivered, source, cf_version, guide_version)
 
     @staticmethod
-    def _latest_review(context: ActionContext) -> ActionResult | None:
-        """The most recent ``review`` action result in scope, if any."""
-        for key in reversed(list(context.prior_outputs)):
-            result = context.prior_outputs[key]
-            if result.action_type == ActionType.REVIEW:
-                return result
-        return None
-
-    @staticmethod
     def _findings_block(review: ActionResult) -> str:
         """A fix prompt listing *review*'s findings.
 
@@ -975,7 +970,7 @@ class DispatchAction:
     def _resolve_prompt_from_prior_review(cls, context: ActionContext) -> str | None:
         """Build a fix prompt from the most recent prior ``review`` action,
         or None if there is none."""
-        review = cls._latest_review(context)
+        review = latest_review(list(context.prior_outputs.values()))
         return cls._findings_block(review) if review is not None else None
 
     @classmethod
@@ -991,7 +986,7 @@ class DispatchAction:
             DispatchFeedbackError: when no review result is in scope.
         """
         DispatchFeedback(str(context.params["feedback"]))
-        review = cls._latest_review(context)
+        review = latest_review(list(context.prior_outputs.values()))
         if review is None:
             raise DispatchFeedbackError("feedback: review but no prior review in scope")
         parts = [str(explicit)] if explicit is not None else []
