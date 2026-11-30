@@ -170,7 +170,7 @@ The default output shows the verdict and finding headings. `-v` adds full findin
 
 ```bash
 sq pipelines list                              # every pipeline, grouped by source
-sq run P4 152                                  # design slice 152, revise until the review passes
+sq run P4 152                                  # design slice 152, revise until the review is CONCERNS or better
 sq run P456 152 --model {model-alias}          # design → tasks → implement → devlog
 sq run P4 152 -p review-model={model-alias}    # override any param (review-model: the revise-loop reviews)
 sq run P4 152 --dry-run                        # show the plan without running it
@@ -185,7 +185,7 @@ A pipeline is plain YAML. Here's the built-in `P4`, lightly trimmed:
 
 ```yaml
 name: P4
-description: Design a slice (phase 4), then revise until the review passes; checkpoint if it never does
+description: Design a slice (phase 4), then revise until the review is CONCERNS or better; checkpoint if it never does
 
 params:
   slice: required

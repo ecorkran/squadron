@@ -59,7 +59,13 @@ async def _run(repo: Path, verdicts: list[str]) -> tuple[PipelineResult, Recordi
     definition = build_review_revise_definition(BuiltinReviewTemplate.SLICE)
     params: dict[str, object] = {
         key: value for key, value in definition.params.items() if value != "required"
-    } | {"slice": str(SLICE), "review-model": "fake-reviewer", "max-revisions": "3"}
+    } | {
+        "slice": str(SLICE),
+        "review-model": "fake-reviewer",
+        "max-revisions": "3",
+        # The P4 loop stops at CONCERNS by default; these tests drive rounds to PASS.
+        "document-pass-threshold": "review.pass",
+    }
     cf_client = phase_artifact_cf_client(SLICE, DESIGN, "105-tasks.stub.md")
     cf_client.get_config.return_value = ""
     observer = RecordingObserver()

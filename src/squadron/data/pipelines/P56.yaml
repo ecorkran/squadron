@@ -1,5 +1,5 @@
 name: P56
-description: Tasks through implementation (phases 5-6) — tasks revised until review passes, then implement
+description: Tasks through implementation (phases 5-6) — tasks revised until the review is CONCERNS or better, then implement
 
 params:
   slice: required
@@ -15,6 +15,8 @@ params:
   first-review-model: haiku-xhigh-x2
   code-review-model: haiku-line-pass
   max-revisions: "2"
+  # Design and tasks loops stop at CONCERNS; their resolve step applies what is left.
+  document-pass-threshold: review.concerns_or_better
   pass-threshold: review.pass
   accept-threshold: review.concerns_or_better
   merge: "true"
@@ -28,7 +30,7 @@ steps:
   - loop:
       name: revise-tasks
       max: "{max-revisions}"
-      until: "{pass-threshold}"
+      until: "{document-pass-threshold}"
       accept_if: "{accept-threshold}"
       skip_if_met: true
       commit_each_iteration: true

@@ -1,5 +1,5 @@
 name: P4
-description: Design a slice (phase 4), then revise until the review passes; checkpoint if it never does
+description: Design a slice (phase 4), then revise until the review is CONCERNS or better; checkpoint if it never does
 
 params:
   slice: required
@@ -10,7 +10,8 @@ params:
   # loops review with review-model.
   first-review-model: haiku-xhigh-x2
   max-revisions: "2"
-  pass-threshold: review.pass
+  # Stop revising at CONCERNS; the loop's resolve step applies what is left.
+  document-pass-threshold: review.concerns_or_better
   accept-threshold: review.concerns_or_better
 
 steps:
@@ -21,7 +22,7 @@ steps:
       checkpoint: never
   - loop:
       max: "{max-revisions}"
-      until: "{pass-threshold}"
+      until: "{document-pass-threshold}"
       accept_if: "{accept-threshold}"
       skip_if_met: true
       commit_each_iteration: true

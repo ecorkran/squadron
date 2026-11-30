@@ -132,6 +132,30 @@ def test_first_review_loop_and_code_reviews_use_separate_params(name: str) -> No
         assert code and {r["model"] for r in code} == {f"{{{_CODE_REVIEWER_PARAM[name]}}}"}
 
 
+_DOCUMENT_PASS_PARAM = "document-pass-threshold"
+
+
+def _is_code_loop(loop: dict[str, object]) -> bool:
+    return any(r["template"] == "code" for r in _review_configs(loop))
+
+
+@pytest.mark.parametrize("name", _FIRST_REVIEW_PIPELINES)
+def test_document_loops_stop_at_concerns_and_code_loops_at_pass(name: str) -> None:
+    """A design or tasks loop stops once its review is CONCERNS or better, and its resolve
+    step applies what is left; a code loop still revises until PASS."""
+    params = load_pipeline(name).params
+    assert params[_DOCUMENT_PASS_PARAM] == "review.concerns_or_better"
+    loops = [step["loop"] for step in _raw_steps(name) if "loop" in step]
+    for loop in loops:
+        assert isinstance(loop, dict)
+        expected = "{pass-threshold}" if _is_code_loop(loop) else f"{{{_DOCUMENT_PASS_PARAM}}}"  # type: ignore[arg-type]
+        assert loop["until"] == expected
+    if not any(_is_code_loop(loop) for loop in loops):  # type: ignore[arg-type]
+        assert "pass-threshold" not in params
+    else:
+        assert params["pass-threshold"] == "review.pass"
+
+
 @pytest.mark.parametrize("name", _UNCHANGED_PIPELINES)
 def test_other_pipelines_declare_no_first_review_model(name: str) -> None:
     assert _FIRST_REVIEWER_PARAM not in load_pipeline(name).params

@@ -1,5 +1,5 @@
 name: P45
-description: Design and tasks (phases 4-5) — each revised until its review passes; checkpoint if it never does
+description: Design and tasks (phases 4-5) — each revised until its review is CONCERNS or better; checkpoint if it never does
 
 params:
   slice: required
@@ -11,7 +11,8 @@ params:
   # loops review with review-model.
   first-review-model: haiku-xhigh-x2
   max-revisions: "2"
-  pass-threshold: review.pass
+  # Stop revising at CONCERNS; the loop's resolve step applies what is left.
+  document-pass-threshold: review.concerns_or_better
   accept-threshold: review.concerns_or_better
 
 steps:
@@ -23,7 +24,7 @@ steps:
   - loop:
       name: revise-design
       max: "{max-revisions}"
-      until: "{pass-threshold}"
+      until: "{document-pass-threshold}"
       accept_if: "{accept-threshold}"
       skip_if_met: true
       commit_each_iteration: true
@@ -41,7 +42,7 @@ steps:
   - loop:
       name: revise-tasks
       max: "{max-revisions}"
-      until: "{pass-threshold}"
+      until: "{document-pass-threshold}"
       accept_if: "{accept-threshold}"
       skip_if_met: true
       commit_each_iteration: true

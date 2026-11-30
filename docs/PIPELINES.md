@@ -998,12 +998,12 @@ sq pipelines list    # shows all available pipelines with descriptions
 | Name | Description | Key params |
 |---|---|---|
 | `P2` | Phase 2 (architecture) for an initiative, with arch review | `plan`, `model`, `review-model`, `summary-model` |
-| `P4` | Phase 4 (slice design), revised until the review passes; checkpoints if it never does | `slice`, `model`, `first-review-model`, `review-model`, `max-revisions`, `summary-model` |
-| `P5` | Phase 5 (tasks), revised until the review passes; checkpoints if it never does | `slice`, `model`, `first-review-model`, `review-model`, `max-revisions`, `summary-model` |
-| `P45` | Design and tasks (each revised like `P4`/`P5`) → summary; stops before implementation | `slice`, `design-model`, `model`, `first-review-model`, `review-model`, `max-revisions`, `summary-model` |
+| `P4` | Phase 4 (slice design), revised until the review is CONCERNS or better; checkpoints if it never does | `slice`, `model`, `first-review-model`, `review-model`, `max-revisions`, `document-pass-threshold`, `summary-model` |
+| `P5` | Phase 5 (tasks), revised until the review is CONCERNS or better; checkpoints if it never does | `slice`, `model`, `first-review-model`, `review-model`, `max-revisions`, `document-pass-threshold`, `summary-model` |
+| `P45` | Design and tasks (each revised like `P4`/`P5`) → summary; stops before implementation | `slice`, `design-model`, `model`, `first-review-model`, `review-model`, `max-revisions`, `document-pass-threshold`, `summary-model` |
 | `P6` | Phase 6: `branch enter` → implement with code review → `revise-code` loop → devlog → `branch merge` → summary | `slice`, `model`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold`, `summary-model`, `merge` |
-| `P456` | Full slice lifecycle: design and tasks (each revised like `P4`/`P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `design-model`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `summary-model`, `merge` |
-| `P56` | Tasks (revised like `P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `summary-model`, `merge` |
+| `P456` | Full slice lifecycle: design and tasks (each revised like `P4`/`P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `design-model`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `document-pass-threshold`, `summary-model`, `merge` |
+| `P56` | Tasks (revised like `P5`) → compact → `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `tasks-model`, `model`, `first-review-model`, `review-model`, `code-review-model`, `max-revisions`, `document-pass-threshold`, `summary-model`, `merge` |
 | `slices-plan` | Design and review every undesigned slice in a plan; flags failures and writes a batch report — see [Plan batch pipelines](#plan-batch-pipelines) | `plan`, `model`, `review-model`, `max-revisions` |
 | `tasks-plan` | Task breakdown for every designed slice in a plan whose design review is acceptable, and a re-review of slices whose tasks review is missing or below the threshold — see [Plan batch pipelines](#plan-batch-pipelines) | `plan`, `model`, `review-model`, `max-revisions` |
 | `implement` | Implementation only (design and tasks already exist): `branch enter` → implement → `revise-code` loop → devlog → `branch merge` | `slice`, `model`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold`, `merge` |
@@ -1016,6 +1016,8 @@ sq pipelines list    # shows all available pipelines with descriptions
 | `example` | Annotated reference — all available options | `slice` |
 
 The `example` pipeline (`src/squadron/data/pipelines/example.yaml`) is the primary authoring reference. It includes inline comments explaining every field and option. Read it before writing a custom pipeline.
+
+In `P4`, `P5`, `P45`, `P456` and `P56`, a design or tasks loop stops revising once its review is CONCERNS or better (`document-pass-threshold`, default `review.concerns_or_better`); the loop's resolve step then applies the remaining findings once, with no further review. Code loops still revise until `pass-threshold` (`review.pass`). Set `-p document-pass-threshold=review.pass` to keep revising documents until PASS.
 
 > **Note on naming:** Phase pipelines are named for the phases they run: `P4` is phase 4, `P456` runs phases 4 through 6. The full slice lifecycle was previously named `slice`, and tasks-through-implementation was `tasks`.
 
