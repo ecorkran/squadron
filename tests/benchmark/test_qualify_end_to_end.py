@@ -53,8 +53,13 @@ class ScriptedHost(GitHubCli):
         return self.snapshot
 
 
+# One clock reading for the module: two snapshots built a minute apart would otherwise
+# render different comment times into the task text and so different case ids.
+_NOW = datetime.now(UTC)
+
+
 def issue(*, later_comment: bool = False, edited_later: bool = False) -> IssueSnapshot:
-    now = datetime.now(UTC)
+    now = _NOW
     comments = [IssueComment("ann", "It crashes on None.", now - timedelta(days=1), None)]
     if later_comment:
         comments.append(IssueComment("bob", "Thanks for the fix!", now + timedelta(days=1), None))
