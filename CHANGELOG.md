@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.44] - 20261130
+
 ### Added
 - `P4`, `P45` and `P456` pause their design loop when a FAIL finding in the slice review says the design contradicts a file it was written from, such as the architecture document, and ask the Project Manager for a ruling. Answer with `sq run --resume <id> --instructions "<ruling>"`.
 
