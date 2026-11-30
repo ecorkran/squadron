@@ -66,6 +66,7 @@ from squadron.pipeline.classification import (
 from squadron.pipeline.control_params import (
     ACCEPT_DECISION,
     OVERRIDE_INSTRUCTIONS,
+    PARENT_CONFLICT_RULING,
     RUN_IO_DIR,
     RUN_MAX_COST,
     reserved_param_error,
@@ -89,6 +90,7 @@ from squadron.pipeline.loader import (
     validate_pipeline,
 )
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
+from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.pause_hook import start_pause_command
 from squadron.pipeline.producer_only import ProducerOnlyError
 from squadron.pipeline.prompt_renderer import (
@@ -317,7 +319,9 @@ def _resume_params(
     """
     params = dict(state.params)
     if instructions is not None:
-        params[OVERRIDE_INSTRUCTIONS] = instructions
+        # An answer to a parent conflict rules that loop only, never every later dispatch.
+        conflict = state.paused_on_parent_conflict(resume_from)
+        params[PARENT_CONFLICT_RULING if conflict else OVERRIDE_INSTRUCTIONS] = instructions
     if decision is ItemDecision.ACCEPT:
         step = next(s for s in definition.steps if s.name == resume_from)
         if step.step_type != StepTypeName.LOOP:
@@ -780,6 +784,12 @@ def _display_recovery(result: PipelineResult) -> None:
         return
     run_id = escape(result.run_id)
     if result.status in (ExecutionStatus.PAUSED, ExecutionStatus.FAILED):
+        if (conflict := _parent_conflict(result)) is not None:
+            rprint(escape(conflict.question))
+            if conflict.review_file is not None:
+                rprint(f"Review: {escape(conflict.review_file)}")
+            rprint(f'Answer with: [bold]sq run --resume {run_id} --instructions "<answer>"[/bold]')
+            return
         if (question := _agent_question(result)) is not None:
             rprint(f"Agent is waiting for an answer: {escape(question)}")
             rprint(f'Answer with: [bold]sq run --resume {run_id} --instructions "<answer>"[/bold]')
@@ -793,6 +803,13 @@ def _display_recovery(result: PipelineResult) -> None:
         for record in sr.batch_report.records
     ):
         rprint(f"Retry flagged items: [bold]sq run --resume {run_id} --flagged[/bold]")
+
+
+def _parent_conflict(result: PipelineResult) -> ParentConflictPause | None:
+    """The question of a loop that paused on a parent conflict (slice 438)."""
+    return next(
+        (sr.parent_conflict for sr in result.step_results if sr.parent_conflict is not None), None
+    )
 
 
 def _agent_question(result: PipelineResult) -> str | None:
@@ -1252,7 +1269,8 @@ def run(
     instructions: str | None = typer.Option(
         None,
         "--instructions",
-        help="With --resume: instructions prepended to the dispatches that run.",
+        help="With --resume: instructions prepended to the dispatches that run. "
+        "On a parent-conflict pause: the ruling, for that loop only.",
     ),
     new_run_id: str | None = typer.Option(
         None,

@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import logging
 import time
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -77,6 +78,7 @@ from squadron.pipeline.failure_kind import (
 )
 from squadron.pipeline.git_ops import GitEnvironmentError
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.parent_conflict import conflicting_files, parent_conflict_ruling
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError
 from squadron.pipeline.usage_capture import (
@@ -115,6 +117,11 @@ _logger = logging.getLogger(__name__)
 # The Claude CLI surfaces API-level errors as assistant text with this prefix.
 # e.g. "API Error: 500 {"type":"error","error":{...}}"
 _CLI_ERROR_PREFIX = "API Error:"
+
+
+def _utc_today() -> date:
+    """The date a ruling is recorded under; a seam for tests."""
+    return datetime.now(UTC).date()
 
 
 def _optional_str(value: object) -> str | None:
@@ -888,7 +895,8 @@ class DispatchAction:
 
         If ``context.params[OVERRIDE_INSTRUCTIONS]`` is set (injected by
         the interactive checkpoint handler), prepends a delimited block to
-        the resolved prompt so the model treats it as a directive.
+        the resolved prompt so the model treats it as a directive. A ruling on
+        a parent conflict (``PARENT_CONFLICT_RULING``) goes ahead of that.
         """
         explicit = context.params.get("prompt")
         source = PromptSource.EXPLICIT
@@ -932,7 +940,8 @@ class DispatchAction:
                 )
                 raise KeyError(msg)
 
-        delivered = self._apply_pre_emption_fragment(context, self._apply_override(context, prompt))
+        directed = self._apply_ruling(context, self._apply_override(context, prompt))
+        delivered = self._apply_pre_emption_fragment(context, directed)
         return ResolvedPrompt(delivered, source, cf_version, guide_version)
 
     @staticmethod
@@ -962,7 +971,9 @@ class DispatchAction:
             # A split review tags each finding with the part file it came from.
             part_file = finding_input_file(finding)
             file_suffix = f" — {part_file}" if part_file else ""
-            lines.append(f"- [{severity}] {summary}{loc_suffix}{file_suffix}")
+            conflict = finding.get("conflicts_with")
+            conflict_suffix = f" — conflicts with {conflict}" if conflict else ""
+            lines.append(f"- [{severity}] {summary}{loc_suffix}{file_suffix}{conflict_suffix}")
         lines.extend(["", REVISE_GUIDANCE])
         return "\n".join(lines)
 
@@ -1011,6 +1022,32 @@ class DispatchAction:
             )
             return prefix + prompt
         return prompt
+
+    @staticmethod
+    def _apply_ruling(context: ActionContext, prompt: str) -> str:
+        """Prepend the Project Manager's ruling on a parent conflict, if one is set.
+
+        The writer records it in the document: that is the only durable record of a
+        ruling (slice 438 D7).
+        """
+        ruling = parent_conflict_ruling(context.params)
+        if ruling is None:
+            return prompt
+        review = latest_review(list(context.prior_outputs.values()))
+        files = conflicting_files(review.findings) if review is not None else ()
+        lines = ["--- Project Manager's ruling on a parent conflict ---", ruling, ""]
+        if files:
+            lines.append(f"Conflicting file(s): {', '.join(files)}")
+        lines.extend(
+            [
+                f"Date: {_utc_today():%Y%m%d}",
+                "",
+                "Record this ruling in the document as a decision that names the conflicting "
+                "file(s) and the date, unless the document already records it.",
+                "--- End ruling ---",
+            ]
+        )
+        return "\n".join(lines) + f"\n\n{prompt}"
 
     @staticmethod
     def _apply_pre_emption_fragment(context: ActionContext, prompt: str) -> str:

@@ -6,7 +6,9 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import squadron.pipeline.steps.loop  # noqa: F401 — trigger LoopStepType registration
+from squadron.cli.commands.run import _resume_params  # pyright: ignore[reportPrivateUsage]
 from squadron.pipeline.actions import ActionType
+from squadron.pipeline.batch_report import ItemDecision
 from squadron.pipeline.executor import PipelineResult, execute_pipeline
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.state import StateManager
@@ -147,3 +149,43 @@ async def run_recorded(
     )
     sm.finalize(run_id, result)
     return run_id, result
+
+
+async def resume_recorded(
+    runs_dir: Path,
+    run_id: str,
+    definition: PipelineDefinition,
+    registry: dict[str, object],
+    root: Path,
+    *,
+    instructions: str | None = None,
+    decision: ItemDecision | None = None,
+    implicit: bool = False,
+) -> PipelineResult:
+    """Resume *run_id* as ``sq run --resume`` does, or as the implicit paused-run resume.
+
+    The implicit resume reuses the run's params and never calls ``_resume_params``.
+    """
+    sm = StateManager(runs_dir=runs_dir)
+    state = sm.load(run_id)
+    start_from = sm.first_unfinished_step(run_id, definition)
+    assert start_from is not None
+    if implicit:
+        params = dict(state.params)
+    else:
+        params = _resume_params(state, definition, start_from, decision, instructions)
+    result = await execute_pipeline(
+        definition,
+        params,
+        resolver=MagicMock(),
+        cf_client=MagicMock(),
+        cwd=str(root),
+        run_id=run_id,
+        runs_dir=runs_dir,
+        start_from=start_from,
+        start_from_iteration=sm.resume_iteration_for(run_id, start_from),
+        observer=sm.observer(run_id),
+        _action_registry=registry,
+    )
+    sm.finalize(run_id, result)
+    return result

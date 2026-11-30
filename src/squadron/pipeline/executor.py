@@ -648,6 +648,10 @@ async def execute_pipeline(
     resumed_handoff = start_from is not None and _paused_unfinished(
         runs_dir, effective_run_id, start_from
     )
+    # Resuming a parent-conflict pause marks the resumed round as answered, even with no
+    # ruling given (slice 438 D5). The loop pops the param when its rounds end.
+    if start_from is not None and _paused_on_parent_conflict(runs_dir, effective_run_id, start_from):
+        merged_params.setdefault(PARENT_CONFLICT_RULING, "")
     # On resume, ``--decision accept`` reaches only the restarted step (#246), so a
     # later loop in the same run still has to pass on its own.
     resume_accept = start_from is not None and merged_params.pop(ACCEPT_DECISION, None) is True
@@ -917,25 +921,33 @@ def _seed_resume_outputs(
     steps skipped by the resume would otherwise leave it empty. A loop resumed above
     round 1 also restores its own earlier rounds. At round 1 it does not: those results
     belong to the attempt being redone, and a stale verdict could satisfy ``skip_if_met``.
+    A parent-conflict pause restores them at any round: the resumed round revises from the
+    review that paused (slice 438 D5).
     """
     from squadron.pipeline.state import StateManager, restored_action_results
 
     names = [step.name for step in definition.steps]
     start_idx = names.index(start_from)
     wanted = set(names[:start_idx])
-    if start_from_iteration > 1 and definition.steps[start_idx].step_type == StepTypeName.LOOP:
-        wanted.add(start_from)
     try:
-        completed = StateManager(runs_dir=runs_dir).load(run_id).completed_steps
+        state = StateManager(runs_dir=runs_dir).load(run_id)
     except FileNotFoundError:
         _logger.warning("resume: no state file for run %s; earlier results are not restored", run_id)
         return
-    for step_state in completed:
+    resumed_above_round_1 = (
+        start_from_iteration > 1 and definition.steps[start_idx].step_type == StepTypeName.LOOP
+    )
+    if resumed_above_round_1 or state.paused_on_parent_conflict(start_from):
+        wanted.add(start_from)
+    for step_state in state.completed_steps:
         if step_state.step_name not in wanted:
             continue
         restored = restored_action_results(step_state)
         for idx, action_result in restored:
             key = prior_output_key(step_state.step_name, action_result.action_type, idx)
+            # A step paused twice has two records with the same keys. Re-inserting keeps
+            # the later record's results last, where "the latest review" is looked up.
+            prior_outputs.pop(key, None)
             prior_outputs[key] = action_result
         verdict_result = last_with_verdict([action_result for _, action_result in restored])
         if verdict_result is not None:
@@ -965,6 +977,22 @@ def _paused_unfinished(runs_dir: Path | None, run_id: str, step_name: str) -> bo
         action.get("awaits_human") is True or pauses_run(_action_metadata(action))
         for action in latest.action_results
     )
+
+
+def _paused_on_parent_conflict(runs_dir: Path | None, run_id: str, step_name: str) -> bool:
+    """Whether *step_name* waits for an answer to a parent-conflict pause (slice 438 D5).
+
+    Separate from :func:`_paused_unfinished`: that one also marks the resume as a
+    hand-off, which this is not.
+    """
+    from squadron.pipeline.state import StateManager
+
+    try:
+        state = StateManager(runs_dir=runs_dir).load(run_id)
+    except FileNotFoundError:
+        # As in `_paused_unfinished`: nothing recorded, so the step resumes as it always has.
+        return False
+    return state.paused_on_parent_conflict(step_name)
 
 
 def _action_metadata(action: dict[str, object]) -> dict[str, object]:
@@ -1690,6 +1718,8 @@ async def _execute_loop_body(
         observer=observer,
         ledger=ledger,
     )
+    # A ruling covers this loop's rounds only: not the resolve dispatch, not later steps.
+    merged_params.pop(PARENT_CONFLICT_RULING, None)
     if (
         loop_config.resolve is not None
         and commit_params is not None

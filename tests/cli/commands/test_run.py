@@ -1869,6 +1869,32 @@ def test_a_run_paused_on_an_agent_question_prints_it_and_the_answer_command(
     assert 'Answer with: sq run --resume r1 --instructions "<answer>"' in out
 
 
+def test_a_run_paused_on_a_parent_conflict_prints_the_question_and_the_answer_command(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Slice 438: the end of the run shows what to decide, where, and how to answer."""
+    from squadron.cli.commands.run import _display_result
+    from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
+    from squadron.pipeline.parent_conflict import ParentConflictPause
+
+    pause = ParentConflictPause(
+        question="The design [D9] contradicts docs/arch.md.",
+        review_file="reviews/1-review.md",
+        resume_round=1,
+        verdict="FAIL",
+    )
+    step = StepResult("revise-design", "loop", ExecutionStatus.PAUSED, [], parent_conflict=pause)
+    result = PipelineResult("p4", ExecutionStatus.PAUSED, [step], run_id="r1")
+
+    _display_result(result)
+
+    out = " ".join(capsys.readouterr().out.split())
+    assert "The design [D9] contradicts docs/arch.md." in out
+    assert "Review: reviews/1-review.md" in out
+    assert 'Answer with: sq run --resume r1 --instructions "<answer>"' in out
+    assert "Resume with:" not in out
+
+
 class TestUnknownAliasRejectedPreRun:
     """#175 / design criterion 11: a mistyped alias fails before any step writes anything."""
 

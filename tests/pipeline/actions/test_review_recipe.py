@@ -24,6 +24,7 @@ from squadron.pipeline.actions.review_recipe import (
     recipe_usage_record,
     run_recipe_part,
 )
+from squadron.pipeline.control_params import PARENT_CONFLICT_RULING
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition, StepConfig
@@ -236,6 +237,21 @@ async def test_recipe_name_runs_the_recipe(
     assert f"aiModel: {RECIPE_NAME}" in text and "aiRecipe: true" in text and "## Recipe" in text
     comb_calls = [c for c in scripted.calls if c.alias.startswith("comb")]
     assert all(c.inputs["changed_files"] == "src/app.py" for c in comb_calls)
+
+
+@pytest.mark.parametrize("ruling", ["The parent wins.", None])
+@pytest.mark.asyncio
+async def test_every_reviewer_stage_gets_the_parent_conflict_ruling(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, ruling: str | None
+) -> None:
+    scripted = _scripted(monkeypatch)
+    params = {} if ruling is None else {PARENT_CONFLICT_RULING: ruling}
+
+    await _execute(_context(repo, FakeRecipeSink(), model=RECIPE_NAME, **params))
+
+    reviewer_calls = [c for c in scripted.calls if c.alias in REVIEWERS]
+    assert len(reviewer_calls) == len(REVIEWERS)
+    assert [c.ruling for c in reviewer_calls] == [ruling] * len(REVIEWERS)
 
 
 @pytest.mark.asyncio

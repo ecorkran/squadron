@@ -180,45 +180,49 @@ Note: `PARENT_CONFLICT_RULING`'s param key is `parent_conflict_ruling`, followin
 **Commit**: `feat: pause a design loop on a parent conflict`
 
 ### Task 11: Resume (D5)
-- [ ] `pipeline/executor.py`:
-  - [ ] Add `_paused_on_parent_conflict(runs_dir, run_id, step_name) -> bool` beside `_paused_unfinished`. It loads the state and returns `state.paused_on_parent_conflict(step_name)`. A missing state file returns false, as in `_paused_unfinished`
-  - [ ] In `execute_pipeline`, when resuming and that is true, `merged_params.setdefault(PARENT_CONFLICT_RULING, "")` before the restarted step runs
-  - [ ] In `_execute_loop_body`, pop `PARENT_CONFLICT_RULING` right after `_run_loop_rounds` returns (Context Summary, Pop point)
-- [ ] `cli/commands/run.py`:
-  - [ ] `_resume_params`: when `state.paused_on_parent_conflict(resume_from)` is true and `instructions` is given, write it to `PARENT_CONFLICT_RULING` instead of `OVERRIDE_INSTRUCTIONS`. All other resumes are unchanged
-  - [ ] `--instructions` help: say that on a parent-conflict pause the text is the ruling for that loop only, and otherwise it is prepended to the dispatches that run
-  - [ ] `_display_recovery`: when the paused step's `StepResult.parent_conflict` is set, print the question, the review file, and `sq run --resume <id> --instructions "<answer>"`, then return. This mirrors the `agent_question` branch
-- [ ] Tests (`tests/pipeline/test_resume_paused_loop_contract.py` style, and `tests/cli/commands/test_run.py`):
-  - [ ] `--instructions "<ruling>"`: the resumed round runs, no pause on the same review, the param is set during the round and absent after the loop
-  - [ ] The resumed revise's context has the review that paused as `latest_review(list(ctx.prior_outputs.values()))`, for a pause before round 1 (the pre-loop review) and a pause before round 2 (round 1's review) (design Test Case). That review is what `feedback: review` builds the prompt from
-  - [ ] No instructions, through `--resume` and through the implicit resume: the round runs with the param empty, no pause on the same review
-  - [ ] `--decision accept`: the loop completes as accepted, no rounds run
-  - [ ] Skip applies to the resumed round only: when the resumed round's own review has a pausing finding, the run pauses again before the next round, or at exhaustion
-  - [ ] Resume of an exhaustion pause runs round `max` once more and pauses again only on its new review
-  - [ ] The ruled round pauses for another reason (a usage-limit dispatch): the next resume without instructions pauses again on the conflict before any dispatch, and resuming with the instructions again runs the round with the ruling (D5, as for a killed run)
-  - [ ] After the parent-conflict loop completes, a later step fails or pauses for another reason: `--resume --instructions` writes `OVERRIDE_INSTRUCTIONS`, not the ruling
-  - [ ] A resume of a non-conflict pause with `--instructions` still writes `OVERRIDE_INSTRUCTIONS`
-  - [ ] `-p PARENT_CONFLICT_RULING=x` on `sq run`: rejected as reserved (design Test Case)
-  - [ ] `_display_recovery` prints the question, the review file and the resume command
-- [ ] Success: `pytest tests/pipeline tests/cli` passes
+- [x] `pipeline/executor.py`:
+  - [x] Add `_paused_on_parent_conflict(runs_dir, run_id, step_name) -> bool` beside `_paused_unfinished`. It loads the state and returns `state.paused_on_parent_conflict(step_name)`. A missing state file returns false, as in `_paused_unfinished`
+  - [x] In `execute_pipeline`, when resuming and that is true, `merged_params.setdefault(PARENT_CONFLICT_RULING, "")` before the restarted step runs
+  - [x] In `_execute_loop_body`, pop `PARENT_CONFLICT_RULING` right after `_run_loop_rounds` returns (Context Summary, Pop point)
+- [x] `cli/commands/run.py`:
+  - [x] `_resume_params`: when `state.paused_on_parent_conflict(resume_from)` is true and `instructions` is given, write it to `PARENT_CONFLICT_RULING` instead of `OVERRIDE_INSTRUCTIONS`. All other resumes are unchanged
+  - [x] `--instructions` help: say that on a parent-conflict pause the text is the ruling for that loop only, and otherwise it is prepended to the dispatches that run
+  - [x] `_display_recovery`: when the paused step's `StepResult.parent_conflict` is set, print the question, the review file, and `sq run --resume <id> --instructions "<answer>"`, then return. This mirrors the `agent_question` branch
+- [x] Tests (`tests/pipeline/test_resume_paused_loop_contract.py` style, and `tests/cli/commands/test_run.py`):
+  - [x] `--instructions "<ruling>"`: the resumed round runs, no pause on the same review, the param is set during the round and absent after the loop
+  - [x] The resumed revise's context has the review that paused as `latest_review(list(ctx.prior_outputs.values()))`, for a pause before round 1 (the pre-loop review) and a pause before round 2 (round 1's review) (design Test Case). That review is what `feedback: review` builds the prompt from
+  - [x] No instructions, through `--resume` and through the implicit resume: the round runs with the param empty, no pause on the same review
+  - [x] `--decision accept`: the loop completes as accepted, no rounds run
+  - [x] Skip applies to the resumed round only: when the resumed round's own review has a pausing finding, the run pauses again before the next round, or at exhaustion
+  - [x] Resume of an exhaustion pause runs round `max` once more and pauses again only on its new review
+  - [x] The ruled round pauses for another reason (a usage-limit dispatch): the next resume without instructions pauses again on the conflict before any dispatch, and resuming with the instructions again runs the round with the ruling (D5, as for a killed run)
+  - [x] After the parent-conflict loop completes, a later step fails or pauses for another reason: `--resume --instructions` writes `OVERRIDE_INSTRUCTIONS`, not the ruling
+  - [x] A resume of a non-conflict pause with `--instructions` still writes `OVERRIDE_INSTRUCTIONS`
+  - [x] `-p PARENT_CONFLICT_RULING=x` on `sq run`: rejected as reserved (design Test Case)
+  - [x] `_display_recovery` prints the question, the review file and the resume command
+- [x] Success: `pytest tests/pipeline tests/cli` passes
+
+Note: `_seed_resume_outputs` needed two fixes for "resume revises from the paused review" (D5), each with a test that failed first: a parent-conflict pause now restores the loop's own results even at round 1 (an exhaustion pause with `max: 1`), and a step recorded twice now restores the later record's results after the earlier one's, so the latest review is the newest. One limit remains: with `max: 1`, if the ruled round of an exhaustion pause stops for another reason (usage limit), the next resume reads the pre-loop review.
 
 ### Task 12: The ruling reaches the loop's revise and reviews (D7)
-- [ ] `pipeline/actions/dispatch.py`:
-  - [ ] `_findings_block`: a finding with `conflicts_with` gets ` — conflicts with <file>` on its line
-  - [ ] Add `_apply_ruling(context, prompt)`, called in `_resolve_prompt` right after `_apply_override`. When `PARENT_CONFLICT_RULING` is non-empty, it prepends a delimited block headed as the Project Manager's ruling on a parent conflict. The block holds the ruling text, the conflicting files, and today's UTC date as `YYYYMMDD`, and asks the writer to record the ruling in the document as a decision that names those files and that date. The date comes from a module-level clock function that tests patch. The conflicting files are the `conflicts_with` values of `latest_review(list(context.prior_outputs.values()))`
-- [ ] `review/review_client.py`: `assemble_system_prompt` gains `ruling: str | None = None`. When set, it appends after the rules block a heading saying this is the Project Manager's ruling for this revision, then the ruling, then a line saying that what it decides is not a finding. `run_review_with_profile` gains `ruling: str | None = None` and passes it through. `GROUPS` templates are unchanged
-- [ ] `pipeline/actions/review.py` and `pipeline/actions/review_recipe.py`. Both new fields default to `None` and go after the existing defaulted fields:
-  - [ ] `_PartSettings` gets `ruling: str | None = None`. The `_PartSettings(...)` construction (`review.py:352`) sets it from a non-empty `context.params[PARENT_CONFLICT_RULING]`
-  - [ ] `_run_part` passes `ruling=settings.ruling` to `run_review_with_profile`
-  - [ ] `RecipePart` gets `ruling: str | None = None`. The `RecipePart(...)` construction in `_run_recipe_part` (`review.py:671`) passes `ruling=settings.ruling`
-  - [ ] `run_recipe_part` adds `"ruling": part.ruling` to the call options, so every reviewer stage gets it through `reviewer_call_options`
-- [ ] `tests/recipes/support.py`: `CallRecord` gets `ruling: str | None = None`, and `ScriptedReviewCall` records `kwargs.get("ruling")` into it
-- [ ] Tests:
-  - [ ] `_findings_block` names the conflicting file
-  - [ ] A dispatch with the param set and the clock patched: prompt starts with the ruling block, which names the file and the patched date and asks for the decision; with the param empty or absent the prompt is unchanged
-  - [ ] `assemble_system_prompt` with a ruling: the heading and text come after the rules block; without one the output is byte-identical to before
-  - [ ] A review action with the param set passes the ruling to the review call, single-model and recipe (the recipe case asserts `CallRecord.ruling` on every reviewer stage call)
-- [ ] Success: `pytest tests/pipeline tests/review tests/recipes` passes
+- [x] `pipeline/actions/dispatch.py`:
+  - [x] `_findings_block`: a finding with `conflicts_with` gets ` — conflicts with <file>` on its line
+  - [x] Add `_apply_ruling(context, prompt)`, called in `_resolve_prompt` right after `_apply_override`. When `PARENT_CONFLICT_RULING` is non-empty, it prepends a delimited block headed as the Project Manager's ruling on a parent conflict. The block holds the ruling text, the conflicting files, and today's UTC date as `YYYYMMDD`, and asks the writer to record the ruling in the document as a decision that names those files and that date. The date comes from a module-level clock function that tests patch. The conflicting files are the `conflicts_with` values of `latest_review(list(context.prior_outputs.values()))`
+- [x] `review/review_client.py`: `assemble_system_prompt` gains `ruling: str | None = None`. When set, it appends after the rules block a heading saying this is the Project Manager's ruling for this revision, then the ruling, then a line saying that what it decides is not a finding. `run_review_with_profile` gains `ruling: str | None = None` and passes it through. `GROUPS` templates are unchanged
+- [x] `pipeline/actions/review.py` and `pipeline/actions/review_recipe.py`. Both new fields default to `None` and go after the existing defaulted fields:
+  - [x] `_PartSettings` gets `ruling: str | None = None`. The `_PartSettings(...)` construction (`review.py:352`) sets it from a non-empty `context.params[PARENT_CONFLICT_RULING]`
+  - [x] `_run_part` passes `ruling=settings.ruling` to `run_review_with_profile`
+  - [x] `RecipePart` gets `ruling: str | None = None`. The `RecipePart(...)` construction in `_run_recipe_part` (`review.py:671`) passes `ruling=settings.ruling`
+  - [x] `run_recipe_part` adds `"ruling": part.ruling` to the call options, so every reviewer stage gets it through `reviewer_call_options`
+- [x] `tests/recipes/support.py`: `CallRecord` gets `ruling: str | None = None`, and `ScriptedReviewCall` records `kwargs.get("ruling")` into it
+- [x] Tests:
+  - [x] `_findings_block` names the conflicting file
+  - [x] A dispatch with the param set and the clock patched: prompt starts with the ruling block, which names the file and the patched date and asks for the decision; with the param empty or absent the prompt is unchanged
+  - [x] `assemble_system_prompt` with a ruling: the heading and text come after the rules block; without one the output is byte-identical to before
+  - [x] A review action with the param set passes the ruling to the review call, single-model and recipe (the recipe case asserts `CallRecord.ruling` on every reviewer stage call)
+- [x] Success: `pytest tests/pipeline tests/review tests/recipes` passes
+
+Note: the ruling stays set for the loop's later rounds too. When the latest review there names no conflicting file, the ruling block lists none; its record request says "unless the document already records it."
 
 **Commit**: `feat: resume a parent-conflict pause with the Project Manager's ruling`
 

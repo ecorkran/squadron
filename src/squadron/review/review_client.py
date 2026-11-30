@@ -131,7 +131,11 @@ contains the diff and the file contents you will get. Write the review now, from
 
 
 def assemble_system_prompt(
-    template: ReviewTemplate, rules_content: str | None, *, no_tools: bool = False
+    template: ReviewTemplate,
+    rules_content: str | None,
+    *,
+    no_tools: bool = False,
+    ruling: str | None = None,
 ) -> str:
     """The one place a review's system prompt is built, for every non-judge and judge alike.
 
@@ -144,6 +148,11 @@ def assemble_system_prompt(
         system_prompt += NO_INVENTED_GATES_CRITERION
     if rules_content:
         system_prompt += f"\n\n## Additional Review Rules\n\n{rules_content}"
+    if ruling:
+        system_prompt += (
+            f"\n\n## Project Manager's Ruling for This Revision\n\n{ruling}\n\n"
+            "What this ruling decides is not a finding."
+        )
     if no_tools:
         system_prompt += NO_TOOLS_NOTICE
     return system_prompt
@@ -166,6 +175,7 @@ async def run_review_with_profile(
     effort: Effort | None = None,
     alias: str | None = None,
     pricing_warned: set[str] | None = None,
+    ruling: str | None = None,
 ) -> ReviewResult:
     """Execute a review through the specified provider profile.
 
@@ -173,6 +183,8 @@ async def run_review_with_profile(
     the provider reports no cost (slice 175 D3); ``None`` prices nothing.
     ``pricing_warned`` is the caller's once-per-alias pricing WARNING set (a pipeline
     run passes its run-wide set); ``None`` makes this call its own dedupe scope.
+    ``ruling`` is the Project Manager's ruling on a parent conflict, added to the system
+    prompt of a review made during that revision (slice 438 D7).
 
     All reviews go through the same path:
     1. Look up profile → get provider from registry
@@ -225,7 +237,7 @@ async def run_review_with_profile(
 
     # Build prompts
     prompt = template.build_prompt(inputs)
-    system_prompt = assemble_system_prompt(template, rules_content, no_tools=no_tools)
+    system_prompt = assemble_system_prompt(template, rules_content, no_tools=no_tools, ruling=ruling)
 
     resolved_model = model if model is not None else template.model
 

@@ -97,6 +97,8 @@ class RecipePart:
     #: Every stage the step's earlier parts ran; shared by the parts of one review step, so an
     #: aborted part stamps the spend of all of them (D9).
     spent: list[RecipeStageResult]
+    #: The ruling on a parent conflict, passed to every reviewer stage (slice 438 D7).
+    ruling: str | None = None
 
 
 def recipe_usage_record(recipe_name: str, stages: Sequence[RecipeStageResult]) -> UsageRecord:
@@ -157,6 +159,7 @@ async def run_recipe_part(
             "rules_content": part.rules_content,
             "allowed_tools": part.allowed_tools,
             "pricing_warned": pricing_warned,
+            "ruling": part.ruling,
         },
         changed_files=part.changed_files,
         cwd=Path(context.cwd),

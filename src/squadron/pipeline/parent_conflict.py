@@ -9,12 +9,13 @@ checked.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 from squadron.pipeline.actions.review_outputs import latest_review, review_file, review_input_files
+from squadron.pipeline.control_params import PARENT_CONFLICT_RULING
 from squadron.pipeline.models import ActionResult
 from squadron.review.models import Severity
 
@@ -36,6 +37,11 @@ class ParentConflictPause:
 
 def _findings(review: ActionResult) -> list[dict[str, object]]:
     return [cast(dict[str, object], f) for f in review.findings if isinstance(f, dict)]
+
+
+def parent_conflict_ruling(params: Mapping[str, object]) -> str | None:
+    """The ruling the running loop was resumed with, or None when it has none (D7)."""
+    return str(params.get(PARENT_CONFLICT_RULING, "")).strip() or None
 
 
 def conflicting_files(findings: Iterable[object]) -> tuple[str, ...]:
