@@ -794,7 +794,7 @@ def _require_persist(
     if persist is None:
         rprint(
             f"[red]Error: recipe '{escape(ref.recipe.name)}' is not supported here; recipe "
-            "reviews run from sq review code, slice, tasks and arch.[/red]"
+            "reviews run from sq review code, pr, slice, tasks and arch.[/red]"
         )
         raise typer.Exit(code=1)
     return persist

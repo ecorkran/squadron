@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands.review_pr import assemble_pr_metadata
+from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.github_cli import GitHubCli
 from squadron.codehost.models import PullRequestState, ResolvedPullRequest
 from squadron.codehost.worktree import ScratchWorktree, WorktreeCreationError
@@ -582,3 +583,39 @@ def test_a_fetch_timeout_is_rendered_not_a_traceback(patched_host: dict[str, obj
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert "Traceback" not in result.stderr
     assert result.stderr.count("host command exceeded 300.0s") == 1
+
+
+def test_a_recipe_review_saves_once_through_the_persist_step(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`sq review pr --model <recipe>` hands the review its save step, as `sq review code` does.
+
+    The recipe flow runs the save before writing its record; the command's own
+    ``persist.run`` afterwards must not save a second time.
+    """
+
+    class _Result:
+        verdict = "PASS"
+
+    calls: list[dict[str, object]] = []
+
+    def _fake_recipe_run(*args: object, **kwargs: object) -> _Result:
+        calls.append(kwargs)
+        result = _Result()
+        persist = kwargs["persist"]
+        assert isinstance(persist, CliPersist)
+        persist.run(result)  # type: ignore[arg-type]
+        return result
+
+    monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake_recipe_run)
+    _arm(patched_host)
+    with patch("squadron.cli.commands.review_pr.save_review_result") as save:
+        save.return_value = Path("/tmp/pr-83-review.code.md")
+        result = cli_runner.invoke(app, [*_PARITY_BASE, "--model", "haiku-line-pass"])
+
+    assert calls, f"review was never invoked: {result.output}"
+    assert calls[0]["model_flag"] == "haiku-line-pass"
+    assert calls[0]["changed_files"], "the recipe needs the PR's changed files"
+    assert save.call_count == 1

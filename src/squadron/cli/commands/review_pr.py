@@ -25,6 +25,7 @@ from squadron.cli.commands.pr import (
     resolve_and_fetch_pull_request,
 )
 from squadron.cli.commands.review import (
+    SaveOutcome,
     _exit_on,  # pyright: ignore[reportPrivateUsage]
     _resolve_save_outcome,  # pyright: ignore[reportPrivateUsage]
     _resolve_verbosity,  # pyright: ignore[reportPrivateUsage]
@@ -32,6 +33,7 @@ from squadron.cli.commands.review import (
     load_review_rules_or_exit,
     review_app,
 )
+from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import PullRequestRecord, RepositoryLocator, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
@@ -414,6 +416,65 @@ def review_pr(
     inputs["pr"] = pr_metadata
     inputs["pr_max_bytes"] = str(_resolve_pr_max_bytes(checkout_cwd))
 
+    # Resolved before the target is built: the rule decides whether the artifact
+    # name carries an owner/repo qualifier (slice 926, D1). Side-effect free —
+    # it reads config and checks is_dir(), so a --no-save run is unaffected.
+    reviews_dir, rule = resolve_reviews_dir(
+        flag=reviews_dir_flag,
+        cwd=checkout_cwd,
+        host=resolved.record.host,
+        owner=resolved.record.owner,
+        repository=resolved.record.repository,
+    )
+
+    def _save_pr(result: ReviewResult, paths: list[Path], target: PrTarget) -> bool:
+        """Persist the review, reporting where it landed and which rule chose there.
+
+        The location is printed whether or not the write succeeds: an operator
+        who does not know where their review went has been failed either way
+        (D5), and a failed write names the path they would have to fix.
+        """
+        console = Console(stderr=True)
+        try:
+            path = save_review_result(
+                result,
+                "code",
+                as_json=use_json,
+                reviews_dir=reviews_dir,
+                input_file=resolved.record.url,
+                target=target,
+                project_name=cf_project_name(),
+            )
+        except OSError as exc:
+            # Never a fall-through to the next precedence rule: writing
+            # somewhere the operator did not ask for, and reporting success,
+            # is the failure this names the path to avoid (D5).
+            console.print(
+                f"[red]Review not saved to {escape(str(reviews_dir))} "
+                f"({escape(str(rule))}): {escape(str(exc))}[/red]"
+            )
+            return False
+        paths.append(path)
+        console.print(
+            f"[green]Saved review to {escape(str(path))}[/green] [dim]({escape(str(rule))})[/dim]"
+        )
+        return True
+
+    def _persist(result: ReviewResult, paths: list[Path]) -> SaveOutcome:
+        # The recipe flow saves before it writes its record; a single-model review
+        # saves after it returns. Either way the save runs once.
+        return _resolve_save_outcome(
+            no_save=no_save,
+            # A PR review always has a target, so NOT_PERSISTABLE is unreachable
+            # here — it survives for the case it actually describes, a slice-less
+            # `sq review code` with nothing to name an artifact under (D8).
+            target=PrTarget(resolved.record, rules_source, qualify=not rule.repository_scoped),
+            save=lambda target: _save_pr(result, paths, target),
+            review_type="pr",
+        )
+
+    persist = CliPersist(_persist)
+
     worktree_path: Path | None = None
 
     def _run(review_cwd: str, convention_root: str | None):
@@ -436,6 +497,8 @@ def review_pr(
             convention_root=convention_root,
             setting_sources_override=[],
             language_rules=tuple(loaded_rules.language_rules),
+            persist=persist,
+            changed_files=tuple(fetched.changed_paths),
         )
 
     if no_tools:
@@ -467,58 +530,7 @@ def review_pr(
     roots += "[/dim]"
     Console(stderr=True).print(roots)
 
-    # Resolved before the target is built: the rule decides whether the artifact
-    # name carries an owner/repo qualifier (slice 926, D1). Side-effect free —
-    # it reads config and checks is_dir(), so a --no-save run is unaffected.
-    reviews_dir, rule = resolve_reviews_dir(
-        flag=reviews_dir_flag,
-        cwd=checkout_cwd,
-        host=resolved.record.host,
-        owner=resolved.record.owner,
-        repository=resolved.record.repository,
-    )
-
-    def _save_pr(target: PrTarget) -> bool:
-        """Persist the review, reporting where it landed and which rule chose there.
-
-        The location is printed whether or not the write succeeds: an operator
-        who does not know where their review went has been failed either way
-        (D5), and a failed write names the path they would have to fix.
-        """
-        console = Console(stderr=True)
-        try:
-            path = save_review_result(
-                result,
-                "code",
-                as_json=use_json,
-                reviews_dir=reviews_dir,
-                input_file=resolved.record.url,
-                target=target,
-                project_name=cf_project_name(),
-            )
-        except OSError as exc:
-            # Never a fall-through to the next precedence rule: writing
-            # somewhere the operator did not ask for, and reporting success,
-            # is the failure this names the path to avoid (D5).
-            console.print(
-                f"[red]Review not saved to {escape(str(reviews_dir))} "
-                f"({escape(str(rule))}): {escape(str(exc))}[/red]"
-            )
-            return False
-        console.print(
-            f"[green]Saved review to {escape(str(path))}[/green] [dim]({escape(str(rule))})[/dim]"
-        )
-        return True
-
-    outcome = _resolve_save_outcome(
-        no_save=no_save,
-        # A PR review always has a target, so NOT_PERSISTABLE is unreachable
-        # here — it survives for the case it actually describes, a slice-less
-        # `sq review code` with nothing to name an artifact under (D8).
-        target=PrTarget(resolved.record, rules_source, qualify=not rule.repository_scoped),
-        save=_save_pr,
-        review_type="pr",
-    )
+    outcome = persist.run(result)
 
     if post:
         # Independent of the save outcome, and after it (D6): the review
