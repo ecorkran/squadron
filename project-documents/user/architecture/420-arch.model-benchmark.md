@@ -42,7 +42,7 @@ Slice 434 lets production reviews use 430's recipes: the pipeline review step an
 - **Code boundary.** Recipe code that both production and the benchmark use lives in `squadron/recipes/`. It imports `review/` and `metrology/`; `pipeline/`, `cli/` and `benchmark/` import it; it never imports `benchmark/`.
 - **Cost rule.** A production recipe review is not a measured run. It prints no bound of its own. In a pipeline it is bounded as any review action is, by `pipeline.max_cost_usd` (947); a standalone `sq review` is uncapped, as it is for a single model. The rule that a measured run prints its bound and stops at its own cap still applies to every benchmark command.
 - **Records.** Each recipe review writes one coarse record to the metrology store as a by-product, which 430's report, 431 and 433 read. "Measure, never gate" holds: nothing reads a benchmark result to choose a recipe.
-- **Serial stages.** "Several in parallel" in the Overview describes a recipe's shape. In 430 and 434 its stages run one after another ([#372](https://github.com/ecorkran/squadron/issues/372)), so recorded durations are serial.
+- **Stage order.** In 430 and 434 a recipe's stages ran one after another, so durations recorded before [#372](https://github.com/ecorkran/squadron/issues/372) (0.24.41) are serial. Since then a recipe's reviewer chains run concurrently.
 
 ## Amendment (20261123)
 
@@ -58,6 +58,7 @@ PM decision. The question "who writes better code" gets three slices, in this or
 - **Public cases are allowed as a case kind.** 429 loads cases from a public set that is graded by each repository's own tests. The non-goal "No public or general-purpose benchmark" is withdrawn for that slice. Public cases are reported in their own table and never pooled with history cases. Squadron still publishes no benchmark.
 - **A replay may leave the review loop on.** 429 runs each configuration twice per case, the producer alone and with the fix pipeline's review steps, because the writer with its loop is the configuration being compared. Every other replay still stops at the producer's committed tree.
 - **435 widens the 20261118 limit on production reviews.** Beyond the review action, its pre-run check, `sq review` and the review file's frontmatter, slice 435 changes the review file's findings list and stage table, merges duplicate findings before the reviser receives them, adds one dedupe call to a review that uses it, and makes a recipe the default for a document's first review in `P4`, `P5`, `P45`, `P456` and `P56`. The production change stays on the review path. On the benchmark side it adds two columns to the real-work report and refuses these recipes in the case-set run and report.
+- **438 is a pipeline change housed here.** Slice 438 (pause a design loop on a parent conflict) is in this plan for its index; the 140 and 180 bands are full. It changes the planning loop, not the benchmark: a loop key, a pause kind, run state and outcome, the CLI's pause output, and a ruling given to the reviews of the paused loop. The review-path limit above does not apply to it.
 - **The 20261115 rules are lifted for 428 and 429.** Both are new work on the replay stack, and 428 runs against the projects' own history. The cost rule is unchanged: every measured run prints its bound first and stops at a cap.
 
 ## Design Goals
