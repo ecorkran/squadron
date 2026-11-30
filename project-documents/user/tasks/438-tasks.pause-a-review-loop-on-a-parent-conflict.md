@@ -92,13 +92,13 @@ revision_number: 2
 **Commit**: `feat: tag review findings that contradict a parent file`
 
 ### Task 5: A merged finding's tag (D6)
-- [ ] `recipes/dedupe.py` `merge_group`: set `conflicts_with` explicitly in the `replace(...)` call. Use the value of the first FAIL member that has one, in label order, else `None`. Label order means run 1 before run 2, then position in the run, the same order `_rank` uses after severity. The representative's own value is not used unless it is that member
-- [ ] In `tests/recipes/` (beside the existing `merge_group` tests), cover the design's Test Cases:
-  - [ ] A tagged FAIL member with an untagged FAIL representative: the merged finding gets the member's value
-  - [ ] Only a CONCERN member tagged: `None`, even when the CONCERN is in the group
-  - [ ] Two tagged FAIL members: the first in label order wins (B2 tagged, A1 tagged: A1's value)
-- [ ] A recipe review through `run_recipe` with `ScriptedReviewCall` (`tests/recipes/support.py`), whose reviewer output has a tagged FAIL finding, returns a merged result whose finding keeps `conflicts_with` (design Functional Requirement 1)
-- [ ] Success: `pyright` clean; `pytest tests/recipes` passes
+- [x] `recipes/dedupe.py` `merge_group`: set `conflicts_with` explicitly in the `replace(...)` call. Use the value of the first FAIL member that has one, in label order, else `None`. Label order means run 1 before run 2, then position in the run, the same order `_rank` uses after severity. The representative's own value is not used unless it is that member
+- [x] In `tests/recipes/` (beside the existing `merge_group` tests), cover the design's Test Cases:
+  - [x] A tagged FAIL member with an untagged FAIL representative: the merged finding gets the member's value
+  - [x] Only a CONCERN member tagged: `None`, even when the CONCERN is in the group
+  - [x] Two tagged FAIL members: the first in label order wins (B2 tagged, A1 tagged: A1's value)
+- [x] A recipe review through `run_recipe` with `ScriptedReviewCall` (`tests/recipes/support.py`), whose reviewer output has a tagged FAIL finding, returns a merged result whose finding keeps `conflicts_with` (design Functional Requirement 1)
+- [x] Success: `pyright` clean; `pytest tests/recipes` passes
 
 **Commit**: `feat: merged dedupe findings take the conflict tag from a FAIL member`
 

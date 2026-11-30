@@ -473,6 +473,28 @@ def test_dedupe_stage_runs_last_on_labeled_gating_findings(deduped: Recipe, tmp_
     assert [[(m.repeat, m.finding_id) for m in g] for g in dedupe.groups] == [[(1, "F1"), (2, "F1")]]
 
 
+def test_a_merged_recipe_result_keeps_the_conflict_tag(deduped: Recipe, tmp_path: Path) -> None:
+    """Slice 438: a tagged FAIL finding keeps its tag through the recipe and its dedupe."""
+    from squadron.recipes.recipe_merge import merge_recipe
+
+    tagged = review_finding("cost cap", Severity.FAIL)
+    tagged.conflicts_with = "docs/arch.md"
+    scripted = ScriptedReviewCall(
+        {
+            "rev-a": [
+                review_result([review_finding("cost", Severity.FAIL)], Verdict.FAIL),
+                review_result([tagged], Verdict.FAIL),
+            ],
+            DEDUPE_ALIAS: [_groups('{"groups": [["A1", "B1"]]}')],
+        }
+    )
+
+    outcome = _run(deduped, scripted, tmp_path, dedupe_call=call_dedupe)
+    merged = merge_recipe(outcome, "x2", "code", {})
+
+    assert [(f.title, f.conflicts_with) for f in merged.findings] == [("cost", "docs/arch.md")]
+
+
 @pytest.mark.parametrize(
     "answer",
     [

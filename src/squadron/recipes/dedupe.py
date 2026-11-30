@@ -112,12 +112,18 @@ def _checked_group(
     return group
 
 
+def _label_order(
+    member: DedupeMember, sources: Mapping[int, Mapping[str, ReviewFinding]]
+) -> tuple[int, int]:
+    """Where *member*'s label falls: run 1 before run 2, then position in the run."""
+    return (member.repeat, list(sources[member.repeat]).index(member.finding_id))
+
+
 def _rank(
     member: DedupeMember, sources: Mapping[int, Mapping[str, ReviewFinding]]
 ) -> tuple[int, int, int]:
-    run = sources[member.repeat]
-    severity = _SEVERITY_RANK[run[member.finding_id].severity]
-    return (severity, member.repeat, list(run).index(member.finding_id))
+    severity = _SEVERITY_RANK[sources[member.repeat][member.finding_id].severity]
+    return (severity, *_label_order(member, sources))
 
 
 def representative(
@@ -138,7 +144,25 @@ def merge_group(
         for member in group
         if member != chosen
     ]
-    return replace(kept, description="\n\n".join([kept.description, "\n".join(also)]))
+    return replace(
+        kept,
+        description="\n\n".join([kept.description, "\n".join(also)]),
+        conflicts_with=_fail_member_conflict(group, sources),
+    )
+
+
+def _fail_member_conflict(
+    group: Sequence[DedupeMember], sources: Mapping[int, Mapping[str, ReviewFinding]]
+) -> str | None:
+    """The merged finding's tag (slice 438 D6): the first tagged FAIL member's, else None.
+
+    A group therefore pauses a loop exactly when one of its members would alone.
+    """
+    for member in sorted(group, key=lambda m: _label_order(m, sources)):
+        finding = sources[member.repeat][member.finding_id]
+        if finding.severity is Severity.FAIL and finding.conflicts_with:
+            return finding.conflicts_with
+    return None
 
 
 def _also_raised(member: DedupeMember, finding: ReviewFinding) -> str:

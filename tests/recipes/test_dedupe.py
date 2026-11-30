@@ -125,6 +125,42 @@ def test_within_one_run_the_earlier_finding_wins_and_lines_follow_member_order()
     )
 
 
+def _tagged_sources(*tagged: str, fail: tuple[str, ...]) -> dict[int, dict[str, ReviewFinding]]:
+    """The four labeled findings; *fail* are FAIL, *tagged* name ``<label>.md``."""
+    sources: dict[int, dict[str, ReviewFinding]] = {1: {}, 2: {}}
+    for label, member in LABELS.items():
+        severity = Severity.FAIL if label in fail else Severity.CONCERN
+        finding = _finding(label, severity, "a.md:1")
+        finding.conflicts_with = f"{label}.md" if label in tagged else None
+        sources[member.repeat][member.finding_id] = finding
+    return sources
+
+
+@pytest.mark.parametrize(
+    ("tagged", "fail", "group", "expected"),
+    [
+        pytest.param(
+            ("B1",), ("A1", "B1"), ("A1", "B1"), "B1.md", id="member-tag-on-untagged-representative"
+        ),
+        pytest.param(("B1",), ("A1",), ("A1", "B1"), None, id="only-a-concern-member-tagged"),
+        pytest.param(("A1",), (), ("A1", "B1"), None, id="tagged-concern-representative"),
+        pytest.param(("B2", "A1"), ("A1", "B2"), ("B2", "A1"), "A1.md", id="first-in-label-order"),
+        pytest.param(("A1", "B1"), ("A2", "B1"), ("A1", "A2", "B1"), "B1.md", id="concern-tag-skipped"),
+    ],
+)
+def test_a_merged_finding_takes_the_tag_from_a_fail_member(
+    tagged: tuple[str, ...],
+    fail: tuple[str, ...],
+    group: tuple[str, ...],
+    expected: str | None,
+) -> None:
+    sources = _tagged_sources(*tagged, fail=fail)
+
+    merged = merge_group([LABELS[label] for label in group], sources)
+
+    assert merged.conflicts_with == expected
+
+
 def test_call_dedupe_sends_no_tools() -> None:
     template = load_template(DEDUPE_TEMPLATE)
     model = StageModel("haiku", "claude-haiku", "sdk", None, None, True)
