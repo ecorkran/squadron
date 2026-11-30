@@ -48,7 +48,7 @@ Excluded:
 
 Slice 435 (complete, on main), whose dedupe merge D6 extends. Also on main: the loop step, `sq run --resume --instructions` (#249), the run outcome document.
 
-Interfaces used: `LoopConfig` and `parse_loop_config` (`pipeline/loop_config.py`); the loop step and sub-field loop loader (`pipeline/steps/loop.py`, `pipeline/loader.py`); `_run_loop_rounds` and `_paused_unfinished` (`pipeline/executor.py`); `ReviewFinding`, `StructuredFinding` (`review/models.py`); the tag regexes and `_TAG_FUSION_RE` (`review/parsers.py`); the frontmatter writer (`review/persistence.py`); `assemble_system_prompt` (`review/review_client.py`); `CheckpointKind`, `_checkpoint_kind`, `checkpoint_document` (`pipeline/run_outcome.py`); `StepState`, `StepResult`; `RESERVED_PARAMS` (`pipeline/control_params.py`); `_latest_review` and `_findings_block` (`pipeline/actions/dispatch.py`); `_display_recovery` (`cli/commands/run.py`).
+Interfaces used: `LoopConfig` and `parse_loop_config` (`pipeline/loop_config.py`); the loop step and sub-field loop loader (`pipeline/steps/loop.py`, `pipeline/loader.py`); `_run_loop_rounds` and `_paused_unfinished` (`pipeline/executor.py`); `ReviewFinding`, `StructuredFinding` (`review/models.py`); the tag regexes and `_TAG_FUSION_RE` (`review/parsers.py`); the frontmatter writer (`review/persistence.py`); `assemble_system_prompt` (`review/review_client.py`); `CheckpointKind`, `_checkpoint_kind`, `checkpoint_document` (`pipeline/run_outcome.py`); `CheckpointState` and `StepResult`; `build_review_revise_definition` (`pipeline/review_revise.py`); `_resume_params` (`cli/commands/run.py`); `RESERVED_PARAMS` (`pipeline/control_params.py`); `_latest_review` and `_findings_block` (`pipeline/actions/dispatch.py`); `_display_recovery` (`cli/commands/run.py`).
 
 ## Architecture
 
@@ -59,14 +59,13 @@ Interfaces used: `LoopConfig` and `parse_loop_config` (`pipeline/loop_config.py`
 | `recipes/dedupe.py` | A merged finding's tag by D6's rule |
 | `pipeline/loop_config.py`, `pipeline/loader.py` | The key; rejected on a sub-field loop |
 | `pipeline/parent_conflict.py` (new) | Picks the pausing findings and builds the question; the only file check |
-| `pipeline/executor.py` | Runs the check; returns PAUSED; the skip on resume |
-| `pipeline/state.py`, `pipeline/run_outcome.py` | The pause record; kind and question |
+| `pipeline/executor.py` | Runs the check; returns PAUSED; the skip on resume; pops the resume param when the loop ends |
+| `pipeline/state.py`, `pipeline/run_outcome.py` | Three optional fields on `CheckpointState`; kind and question |
+| `pipeline/review_revise.py` | Strips `on_parent_conflict` from the copied loop, as it already forces `on_exhaust` |
 | `pipeline/actions/dispatch.py` | Findings block names the conflicting file; asks for the ruling to be recorded |
 | `pipeline/actions/review.py`, `review/review_client.py` | A review in the paused loop gets the ruling (D8) |
-| `cli/commands/run.py` | Prints the question, review file and resume command |
+| `cli/commands/run.py` | Prints the question, review file and resume command; routes a parent-conflict resume's instructions to the resume param |
 | `data/pipelines/P4.yaml`, `P45.yaml`, `P456.yaml` | The key on the design loop |
-
-Flow: the reviewer tags a FAIL finding. Before a revise round, the loop runs the check on the review that round revises from. A pausing finding makes the loop return PAUSED with a pause record. `sq run` prints the question. `sq run --resume <id> --instructions "<ruling>"` runs that revise round with the ruling, and the loop's later reviews are given it.
 
 ## Technical Decisions
 
@@ -92,14 +91,14 @@ Status: decided
 
 A finding pauses the loop when its severity is FAIL (compared through the `Severity` enum, so the lowercase form in finding dicts matches), it has `conflicts_with`, and that path resolves to a file under the project root (`is_file()`). Any other tagged finding is logged at WARNING with its value and treated as an ordinary finding. CONCERN does not pause: the shipped loops accept CONCERNS.
 
-The check reads the review the revise reads: the same `_latest_review` lookup `feedback: review` uses, moved to a shared helper. The loop runs it before each revise round and at exhaustion; at exhaustion the loop pauses as `parent_conflict` with `exhausted` set. `on_parent_conflict` is a loop key beside `on_exhaust` with one value, `checkpoint`; without it no check runs. It is rejected at load on a sub-field loop, which has no check.
+The check reads the review the revise reads: the same `_latest_review` lookup `feedback: review` uses, moved to a shared helper. The loop runs it before each revise round and at exhaustion; at exhaustion the loop pauses as `parent_conflict` with `exhausted` set. `on_parent_conflict` is a loop key beside `on_exhaust` with one value, `checkpoint`; without it no check runs. It is rejected at load on a sub-field loop, which has no check. `sq review --max` copies P4's loop into a run whose state is deleted when the command returns, so `build_review_revise_definition` removes the key from its copy; that command never pauses on a conflict.
 
 ### D5 — The pause record and resume
 Status: decided
 
-`StepState` gains an optional pause record: question, review file, and the round to run on resume. It defaults to none, so existing state files load. `checkpoint_document` takes the kind, question and review file from it, not from action results. `_checkpoint_kind` checks it immediately before `loop_exhausted`. `StepResult` carries the record so `_display_recovery` prints the question, the review file and `sq run --resume <id> --instructions "<answer>"`.
+The run's existing pause record, `RunState.checkpoint` (`CheckpointState`), gains three optional fields: question, review file, and the round to run on resume. They default to none, so existing state files load. `checkpoint_document` takes the kind, question and review file from them, not from action results. `_checkpoint_kind` checks it immediately before `loop_exhausted`. `StepResult` carries the record so `_display_recovery` prints the question, the review file and `sq run --resume <id> --instructions "<answer>"`.
 
-Resume sets a control param, `RESUMED_FROM_PARENT_CONFLICT`, listed in `RESERVED_PARAMS` and detected in `_paused_unfinished`. It skips the check on the resumed round only, so a later review in the same resume can pause again. Then:
+Resuming a `parent_conflict` pause sets one control param, `PARENT_CONFLICT_RULING`, listed in `RESERVED_PARAMS` and detected in `_paused_unfinished`. Its value is the `--instructions` text, or empty with none; `_resume_params` writes the text there instead of to `OVERRIDE_INSTRUCTIONS`, so `_apply_override` never sees it and no later step gets it. The executor pops the param when the loop step ends. Its presence skips the check on the resumed round only, so a later review in the same resume can pause again. Interactive checkpoint overrides keep using `OVERRIDE_INSTRUCTIONS`, unchanged. Then:
 
 - `--instructions`: the round runs with the ruling.
 - No instructions: the round runs as today; the Project Manager has chosen to let the writer handle it.
@@ -115,9 +114,9 @@ Status: decided
 ### D7 — The ruling reaches the paused loop's reviews, and the document records it
 Status: decided
 
-While `RESUMED_FROM_PARENT_CONFLICT` is set, the review action passes the resume instructions to `assemble_system_prompt`, which adds them after the rules block under a heading saying they are the Project Manager's ruling for this revision and what they decide is not a finding. The param is popped when the loop step ends, so the tasks loop and later steps never see it. The review file records the instructions it was given.
+While `PARENT_CONFLICT_RULING` is non-empty, the loop's revise dispatch puts the ruling ahead of its prompt, and the loop's reviews pass it to `assemble_system_prompt`, which adds it after the rules block under a heading saying it is the Project Manager's ruling for this revision and what it decides is not a finding. Popping the param at loop end keeps it from the tasks loop and every later step.
 
-The revise prompt adds one sentence when it runs with a ruling: record the ruling in the document as a decision naming the file and date. That is the durable record; squadron stores no rulings. A later invocation's review is not told and may raise the conflict again.
+The revise prompt also asks the writer to record the ruling in the document as a decision naming the file and date. That is the durable record; squadron stores no rulings. A later invocation's review is not told and may raise the conflict again.
 
 Rejected: a rulings store, and telling reviewers to skip conflicts the document attributes to a ruling (a writer could silence a finding by claiming one).
 
@@ -141,7 +140,7 @@ Loop key:
     on_parent_conflict: checkpoint
 ```
 
-Run outcome `checkpoint` (other keys unchanged): `kind: parent_conflict`, `is_loop`, `round`, `review_file`, `question`. The question lists the reviewed document, then per pausing finding its title, conflicting file and location, then the review file, then the two usual answers (the document changes to agree, or the departure stands).
+The question lists the reviewed document, then per pausing finding its title, conflicting file and location, then the review file, then the two usual answers (the document changes to agree, or the departure stands).
 
 ## Integration Points
 
@@ -170,12 +169,7 @@ The 434 and 432 designs at their first-review commits, reviewed with `haiku-xhig
 
 ### Verification Walkthrough
 
-1. On a checkout of 434's first-review commit:
-   ```bash
-   sq review slice 434 --model haiku-xhigh-x2 -v
-   grep -n "conflictsWith" project-documents/user/reviews/434-review.slice.*.md
-   ```
-   Expected: a finding with `conflictsWith` naming the 420 architecture.
+1. Integration Requirements above, run with `sq review slice <n> --model haiku-xhigh-x2 -v` on each checkout; `grep conflictsWith` on the review file shows the tag.
 2. The end-to-end fixture test runs P4 with a scripted reviewer that tags a FAIL finding: the run pauses before the revise dispatch, `sq runs list --json` shows `"kind": "parent_conflict"` with the question, and `sq run --resume <id> --instructions "<ruling>"` runs one revise round whose prompt and next review carry the ruling.
 
 ### Test Cases
@@ -188,9 +182,10 @@ The 434 and 432 designs at their first-review commits, reviewed with `haiku-xhig
 - Resume skip applies to the resumed round only: a tagged FAIL in that round's review pauses again.
 - Dedupe group: tagged FAIL member with an untagged FAIL representative gets the tag; only a tagged CONCERN gets none; two tagged FAIL members get the first's value.
 - `on_parent_conflict` on a sub-field loop: load error. Any value other than `checkpoint`: validation error.
-- `-p RESUMED_FROM_PARENT_CONFLICT=…`: rejected as reserved.
-- P45 resumed with a ruling: the tasks loop's dispatches and reviews do not get the ruling text from this slice.
-- State file written before this slice: loads with no pause record.
+- `-p PARENT_CONFLICT_RULING=…`: rejected as reserved.
+- P45 and P456 resumed with a ruling: the ruling is in the design loop's revise and reviews, and in no prompt of the tasks loop, implement or later steps.
+- `sq review slice N --max` with a tagged FAIL: runs to its ordinary exit, no pause.
+- State file written before this slice: loads, new checkpoint fields none.
 
 ## Risk Assessment
 
@@ -201,7 +196,7 @@ The 434 and 432 designs at their first-review commits, reviewed with `haiku-xhig
 1. The finding field: template, parser, models, frontmatter, dedupe (D6).
 2. The key, its load rules and the check module.
 3. The pause: executor, state, run outcome, CLI.
-4. The resume: control param, findings block, ruling in the loop's reviews.
+4. The resume: the ruling param, findings block, ruling in the loop's revise and reviews; `review_revise.py` strips the key.
 5. The pipelines, the fixture test, docs.
 6. The four-design check.
 
