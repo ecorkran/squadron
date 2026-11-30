@@ -6,10 +6,16 @@ _execute_loop_body, mirroring the each and fan_out step patterns.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import cast
 
 from squadron.pipeline.actions.gate import GatePolicy, policy_contract
-from squadron.pipeline.loop_config import ExhaustBehavior, LoopCondition
+from squadron.pipeline.loop_config import (
+    PARENT_CONFLICT_KEY,
+    ExhaustBehavior,
+    LoopCondition,
+    ParentConflictBehavior,
+)
 from squadron.pipeline.loop_resolve import RESOLVE_KEY, RESOLVE_STEP_NAME
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.steps import StepTypeName, get_step_type, register_step_type
@@ -24,6 +30,7 @@ _KNOWN_KEYS = frozenset(
         "accept_if",
         "skip_if_met",
         "on_exhaust",
+        PARENT_CONFLICT_KEY,
         "strategy",
         "commit_each_iteration",
         RESOLVE_KEY,
@@ -44,6 +51,24 @@ def _validate_condition_field(value: object, field: str, step_type: str) -> list
     if value is None or _is_placeholder(value):
         return []
     valid = [c.value for c in LoopCondition]
+    if value in valid:
+        return []
+    return [
+        ValidationError(
+            field=field,
+            message=f"'{field}' must be one of {valid}, got: {value!r}",
+            action_type=step_type,
+        )
+    ]
+
+
+def _validate_choice(
+    value: object, field: str, choices: type[StrEnum], step_type: str
+) -> list[ValidationError]:
+    """An optional key whose value must be one of *choices*."""
+    if value is None:
+        return []
+    valid = [choice.value for choice in choices]
     if value in valid:
         return []
     return [
@@ -117,20 +142,12 @@ class LoopStepType:
                 )
             )
 
-        # on_exhaust: optional, must be a valid ExhaustBehavior value
-        on_exhaust_val = cfg.get("on_exhaust")
-        if on_exhaust_val is not None:
-            valid_exhaust = [b.value for b in ExhaustBehavior]
-            if on_exhaust_val not in valid_exhaust:
-                errors.append(
-                    ValidationError(
-                        field="on_exhaust",
-                        message=(
-                            f"'on_exhaust' must be one of {valid_exhaust}, got: {on_exhaust_val!r}"
-                        ),
-                        action_type=step_type,
-                    )
-                )
+        # on_exhaust / on_parent_conflict: optional, closed sets of values
+        for field, choices in (
+            ("on_exhaust", ExhaustBehavior),
+            (PARENT_CONFLICT_KEY, ParentConflictBehavior),
+        ):
+            errors.extend(_validate_choice(cfg.get(field), field, choices, step_type))
 
         # strategy: optional, must be a string (strategies implemented in slice 184)
         strategy_val = cfg.get("strategy")

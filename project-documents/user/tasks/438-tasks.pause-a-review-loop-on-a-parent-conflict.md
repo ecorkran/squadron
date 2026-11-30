@@ -111,18 +111,20 @@ revision_number: 2
 **Commit**: `refactor: share the latest-review lookup between dispatch and loops`
 
 ### Task 7: The loop key and its load rules (D4)
-- [ ] `pipeline/loop_config.py`: add `ParentConflictBehavior` and `LoopConfig.on_parent_conflict` (Context Summary). `parse_loop_config` reads `on_parent_conflict`: absent means `None`, and any other value than `checkpoint` raises `ValueError` naming the valid values, like `on_exhaust`
-- [ ] `pipeline/steps/loop.py`: add `on_parent_conflict` to `_KNOWN_KEYS`. `validate` rejects any value other than `checkpoint` with a `ValidationError` on field `on_parent_conflict`, like the `on_exhaust` check
-- [ ] `pipeline/loader.py`: in `validate_pipeline`, reject `on_parent_conflict` everywhere except a top-level `loop:` step (Context Summary, Loop key):
-  - [ ] A sub-field loop: a non-loop step whose config has a `loop:` mapping, the shape `_execute_step` routes to `_execute_loop_step`. The error is on `steps[<name>].loop.on_parent_conflict` and says the key needs a top-level `loop:` step
-  - [ ] A `loop:` step inside an `each` or `fan_out` body, found by walking container bodies through `_body_steps`, as `unknown_key_errors` does. The error names the loop step and says the key needs a top-level `loop:` step
-- [ ] Tests in `tests/pipeline/test_loop_validation.py` and `tests/pipeline/test_loader.py`:
-  - [ ] `on_parent_conflict: checkpoint` on a top-level loop validates and parses
-  - [ ] `on_parent_conflict: fail` (or any other value): validation error and `ValueError` from `parse_loop_config`
-  - [ ] On a sub-field loop: load error naming the step
-  - [ ] On a loop inside `each`, and inside `fan_out`: load error naming the loop step
-  - [ ] A loop without the key parses with `on_parent_conflict is None`
-- [ ] Success: `pytest tests/pipeline` passes
+- [x] `pipeline/loop_config.py`: add `ParentConflictBehavior` and `LoopConfig.on_parent_conflict` (Context Summary). `parse_loop_config` reads `on_parent_conflict`: absent means `None`, and any other value than `checkpoint` raises `ValueError` naming the valid values, like `on_exhaust`
+- [x] `pipeline/steps/loop.py`: add `on_parent_conflict` to `_KNOWN_KEYS`. `validate` rejects any value other than `checkpoint` with a `ValidationError` on field `on_parent_conflict`, like the `on_exhaust` check
+- [x] `pipeline/loader.py`: in `validate_pipeline`, reject `on_parent_conflict` everywhere except a top-level `loop:` step (Context Summary, Loop key):
+  - [x] A sub-field loop: a non-loop step whose config has a `loop:` mapping, the shape `_execute_step` routes to `_execute_loop_step`. The error is on `steps[<name>].loop.on_parent_conflict` and says the key needs a top-level `loop:` step
+  - [x] A `loop:` step inside an `each` or `fan_out` body, found by walking container bodies through `_body_steps`, as `unknown_key_errors` does. The error names the loop step and says the key needs a top-level `loop:` step
+- [x] Tests in `tests/pipeline/test_loop_validation.py` and `tests/pipeline/test_loader.py`:
+  - [x] `on_parent_conflict: checkpoint` on a top-level loop validates and parses
+  - [x] `on_parent_conflict: fail` (or any other value): validation error and `ValueError` from `parse_loop_config`
+  - [x] On a sub-field loop: load error naming the step
+  - [x] On a loop inside `each`, and inside `fan_out`: load error naming the loop step
+  - [x] A loop without the key parses with `on_parent_conflict is None`
+- [x] Success: `pytest tests/pipeline` passes
+
+Note: all the cases above that are listed under `tests/pipeline/test_loader.py` are in `tests/pipeline/test_loop_validation.py`; no test was added to `test_loader.py`.
 
 **Commit**: `feat: add the on_parent_conflict loop key`
 

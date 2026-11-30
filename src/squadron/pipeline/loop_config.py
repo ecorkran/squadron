@@ -14,6 +14,9 @@ from typing import cast
 from squadron.pipeline.models import ActionResult
 from squadron.review.models import Verdict
 
+#: The loop key that turns the parent-conflict check on (slice 438 D4).
+PARENT_CONFLICT_KEY = "on_parent_conflict"
+
 
 class LoopCondition(StrEnum):
     """Closed set of loop exit conditions."""
@@ -82,6 +85,12 @@ class ExhaustBehavior(StrEnum):
     SKIP = "skip"
 
 
+class ParentConflictBehavior(StrEnum):
+    """What a loop does when its review reports a parent conflict (slice 438 D4)."""
+
+    CHECKPOINT = "checkpoint"
+
+
 @dataclass
 class LoopConfig:
     """Parsed loop configuration from a step config dict."""
@@ -97,13 +106,15 @@ class LoopConfig:
     skip_if_met: bool = False
     # Dispatch config of the step that resolves the final review's notes (#287).
     resolve: dict[str, object] | None = None
+    # None runs no parent-conflict check (slice 438 D4).
+    on_parent_conflict: ParentConflictBehavior | None = None
 
 
 def parse_loop_config(loop_dict: dict[str, object]) -> LoopConfig:
     """Parse a raw loop dict into a LoopConfig.
 
-    Raises ValueError for invalid ``max``, ``until``, ``accept_if`` or
-    ``on_exhaust`` values, naming the field.
+    Raises ValueError for invalid ``max``, ``until``, ``accept_if``,
+    ``on_exhaust`` or ``on_parent_conflict`` values, naming the field.
     """
     # A param-sourced max arrives as the placeholder's string (D6).
     max_raw = loop_dict.get("max")
@@ -129,7 +140,18 @@ def parse_loop_config(loop_dict: dict[str, object]) -> LoopConfig:
         accept_if=_parse_loop_condition(loop_dict, "accept_if"),
         skip_if_met=loop_dict.get("skip_if_met") is True,
         resolve=_parse_resolve(loop_dict.get("resolve")),
+        on_parent_conflict=_parse_parent_conflict(loop_dict.get(PARENT_CONFLICT_KEY)),
     )
+
+
+def _parse_parent_conflict(raw: object) -> ParentConflictBehavior | None:
+    if raw is None:
+        return None
+    try:
+        return ParentConflictBehavior(raw)
+    except ValueError:
+        valid = [b.value for b in ParentConflictBehavior]
+        raise ValueError(f"Invalid {PARENT_CONFLICT_KEY} value {raw!r}. Valid: {valid}") from None
 
 
 def _parse_resolve(raw: object) -> dict[str, object] | None:

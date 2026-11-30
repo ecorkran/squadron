@@ -6,8 +6,11 @@ validate_pipeline(cwd=".") path, not just through LoopStepType.validate() direct
 
 from __future__ import annotations
 
+import pytest
+
 import squadron.pipeline.steps.loop  # noqa: F401 — trigger registration
 from squadron.pipeline.loader import validate_pipeline
+from squadron.pipeline.loop_config import ParentConflictBehavior, parse_loop_config
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 
 
@@ -395,3 +398,79 @@ def test_resolve_reports_bad_dispatch_keys() -> None:
 def test_resolve_rejects_an_unknown_key() -> None:
     [message] = _resolve_messages({"modle": "sonnet"})
     assert "'modle'" in message
+
+
+# ---------------------------------------------------------------------------
+# Slice 438 — on_parent_conflict
+# ---------------------------------------------------------------------------
+
+_REVIEW_BODY: list[object] = [{"review": {"template": "slice"}}]
+
+
+def test_on_parent_conflict_on_a_top_level_loop_validates_and_parses() -> None:
+    assert _loop_errors(until="review.pass", on_parent_conflict="checkpoint") == []
+
+    config = parse_loop_config({"max": 2, "on_parent_conflict": "checkpoint"})
+
+    assert config.on_parent_conflict is ParentConflictBehavior.CHECKPOINT
+
+
+def test_a_loop_without_on_parent_conflict_parses_as_none() -> None:
+    assert parse_loop_config({"max": 2}).on_parent_conflict is None
+
+
+@pytest.mark.parametrize("value", ["fail", "skip", "{behavior}", True])
+def test_any_other_on_parent_conflict_value_rejects(value: object) -> None:
+    assert "on_parent_conflict" in _loop_errors(on_parent_conflict=value)
+    with pytest.raises(ValueError, match="Invalid on_parent_conflict value.*checkpoint"):
+        parse_loop_config({"max": 2, "on_parent_conflict": value})
+
+
+def _definition(step_type: str, name: str, config: dict[str, object]) -> PipelineDefinition:
+    return PipelineDefinition(
+        name="test",
+        description="test",
+        params={},
+        steps=[StepConfig(step_type=step_type, name=name, config=config)],
+    )
+
+
+def test_on_parent_conflict_on_a_sub_field_loop_rejects_naming_the_step() -> None:
+    definition = _definition(
+        "review",
+        "design-review",
+        {"template": "slice", "loop": {"max": 2, "on_parent_conflict": "checkpoint"}},
+    )
+
+    errors = validate_pipeline(definition, cwd=".")
+
+    [error] = [e for e in errors if e.field.endswith("on_parent_conflict")]
+    assert error.field == "steps[design-review].loop.on_parent_conflict"
+    assert "needs a top-level 'loop:' step" in error.message
+
+
+_NESTED_LOOP: dict[str, object] = {
+    "loop": {
+        "name": "inner-loop",
+        "max": 2,
+        "on_parent_conflict": "checkpoint",
+        "steps": _REVIEW_BODY,
+    }
+}
+
+
+@pytest.mark.parametrize(
+    ("step_type", "config"),
+    [
+        ("each", {"source": 'cf.unfinished_slices("1")', "as": "slice", "steps": [_NESTED_LOOP]}),
+        ("fan_out", {"models": ["opus", "sonnet"], "inner": _NESTED_LOOP}),
+    ],
+)
+def test_on_parent_conflict_on_a_loop_inside_a_container_rejects(
+    step_type: str, config: dict[str, object]
+) -> None:
+    errors = validate_pipeline(_definition(step_type, "outer", config), cwd=".")
+
+    [error] = [e for e in errors if e.field.endswith("on_parent_conflict")]
+    assert error.field == "steps[inner-loop].on_parent_conflict"
+    assert "needs a top-level 'loop:' step" in error.message
