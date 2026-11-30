@@ -929,7 +929,18 @@ class DispatchAction:
                 raise KeyError(msg)
 
         delivered = self._apply_pre_emption_fragment(context, self._apply_override(context, prompt))
-        return ResolvedPrompt(delivered, source, cf_version, guide_version)
+        return ResolvedPrompt(
+            self._apply_blocked_rules(context, delivered), source, cf_version, guide_version
+        )
+
+    @staticmethod
+    def _apply_blocked_rules(context: ActionContext, prompt: str) -> str:
+        """End an implement prompt with when a ``BLOCKED:`` line may pause the run (#410)."""
+        from squadron.pipeline.implement_progress import BLOCKED_RULES, implement_slice_index
+
+        if implement_slice_index(context.params) is None:
+            return prompt
+        return f"{prompt}\n\n{BLOCKED_RULES}"
 
     @staticmethod
     def _latest_review(context: ActionContext) -> ActionResult | None:

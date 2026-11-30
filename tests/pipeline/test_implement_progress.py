@@ -15,6 +15,7 @@ from squadron.pipeline.actions.dispatch import DispatchAction
 from squadron.pipeline.context_ceiling import ContextGauge, ContextLimits, RotationCause
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.implement_progress import (
+    BLOCKED_RULES,
     CONTINUATION_RULES,
     MAX_STALLED_CONTINUATIONS,
     TaskProgress,
@@ -89,13 +90,24 @@ def _first_reply() -> SessionReply:
 
 
 def test_progress_lists_unchecked_items_and_blocked_markers(tmp_path: Path) -> None:
-    _write(tmp_path, "- [x] 1.1 done", "- [ ] 1.2 open", "> BLOCKED: needs the PM")
+    _write(tmp_path, "- [x] 1.1 done", "- [ ] 1.2 open", "> BLOCKED: spend: needs the PM")
 
     progress = read_task_progress(_cf(), SLICE, str(tmp_path))
 
     assert progress.unchecked == ("1.2 open",)
-    assert progress.blocked == ("needs the PM",)
+    assert progress.blocked == ("spend: needs the PM",)
     assert progress.needs_continuation is False
+
+
+def test_a_marker_naming_no_pm_reason_is_unfounded_and_continues(tmp_path: Path) -> None:
+    _write(tmp_path, "- [x] 1.1 done", "> BLOCKED: the branch ref looks odd")
+
+    progress = read_task_progress(_cf(), SLICE, str(tmp_path))
+
+    assert progress.blocked == ()
+    assert progress.unfounded == ("the branch ref looks odd",)
+    assert progress.needs_continuation is True
+    assert "the branch ref looks odd" in continuation_prompt(progress)
 
 
 def test_progress_of_a_finished_file_needs_nothing(tmp_path: Path) -> None:
@@ -188,7 +200,7 @@ async def test_a_session_that_checks_nothing_off_stops_after_the_stall_bound(
 
 @pytest.mark.asyncio
 async def test_a_blocked_marker_ends_the_loop_without_a_continuation(tmp_path: Path) -> None:
-    _write(tmp_path, "- [ ] 1.1 open", "BLOCKED: waiting on the PM")
+    _write(tmp_path, "- [ ] 1.1 open", "BLOCKED: credentials: waiting on the PM")
     session = _session(lambda: None)
 
     _, progress = await continue_until_finished(
@@ -196,7 +208,7 @@ async def test_a_blocked_marker_ends_the_loop_without_a_continuation(tmp_path: P
     )
 
     session.dispatch.assert_not_awaited()
-    assert progress.blocked == ("waiting on the PM",)
+    assert progress.blocked == ("credentials: waiting on the PM",)
 
 
 @pytest.mark.asyncio
@@ -297,7 +309,7 @@ async def test_implement_dispatch_fails_when_items_stay_unchecked(
 async def test_implement_dispatch_with_a_blocked_marker_is_left_to_the_hand_off(
     tmp_path: Path,
 ) -> None:
-    _write(tmp_path, "- [ ] 1.1 open", "BLOCKED: waiting on the PM")
+    _write(tmp_path, "- [ ] 1.1 open", "BLOCKED: credentials: waiting on the PM")
     session = _session(lambda: None)
 
     result = await DispatchAction().execute(_implement_context(session, tmp_path))
@@ -372,3 +384,16 @@ async def test_a_rotation_during_a_continuation_sends_it_to_the_fresh_session(
     assert "unchecked item(s)" not in rotated
     assert "1.1 open" not in rotated
     assert result.metadata["context"]["rotations"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_implement_prompt_ends_with_the_blocked_rules(tmp_path: Path) -> None:
+    """#410 ask 1: the agent is told what BLOCKED is for before it starts."""
+    _write(tmp_path, "- [x] 1.1 done")
+    session = _session(lambda: None)
+
+    await DispatchAction().execute(_implement_context(session, tmp_path))
+
+    sent = str(session.dispatch.await_args_list[0].args[0])
+    assert sent.startswith("implement it")
+    assert sent.endswith(BLOCKED_RULES)

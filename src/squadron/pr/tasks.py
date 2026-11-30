@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 
 # Any indent, any bullet (-, *, +), a checkbox marker, then the item text.
 # Leniently matches the project's real task-file formatting rather than one
@@ -71,3 +72,30 @@ def parse_blocked_markers(text: str) -> tuple[str, ...]:
     """
     matches = (_BLOCKED_RE.match(line) for line in text.splitlines())
     return tuple(match.group(1) or NO_REASON_GIVEN for match in matches if match is not None)
+
+
+class BlockReason(StrEnum):
+    """Why only the Project Manager can unblock a task: the first word of a marker's text.
+
+    A marker that names none of these does not pause a run (issue #410's asks 1-2).
+    """
+
+    SPEND = "spend"  # money beyond what the run is allowed
+    CREDENTIALS = "credentials"  # a secret, login or access the agent does not have
+    DEPLOY = "deploy"  # a production deploy or a release
+    POLICY = "policy"  # a project-wide rule, the slice's scope, or another slice's contract
+
+
+# The reason word, then a separator or the end; case and emphasis do not matter.
+_REASON_RE = re.compile(r"^[*_`]*([A-Za-z]+)[*_`]*(?:[\s:;,.—–-]|$)")
+
+
+def block_reason(marker_text: str) -> BlockReason | None:
+    """The reason a marker's text starts with, or ``None`` when it names none."""
+    match = _REASON_RE.match(marker_text.strip())
+    if match is None:
+        return None
+    try:
+        return BlockReason(match.group(1).lower())
+    except ValueError:  # any other first word: not a Project Manager reason
+        return None

@@ -21,7 +21,13 @@ from squadron.pipeline.git_ops import parse_slice_index
 from squadron.pipeline.sdk_turns import SessionReply
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM
-from squadron.pr.tasks import BLOCKED_MARKER, parse_blocked_markers, parse_task_items
+from squadron.pr.tasks import (
+    BLOCKED_MARKER,
+    BlockReason,
+    block_reason,
+    parse_blocked_markers,
+    parse_task_items,
+)
 from squadron.providers.errors import ProviderError
 
 if TYPE_CHECKING:
@@ -37,15 +43,25 @@ _ITEMS_NAMED = 3  # unchecked items quoted in a prompt or failure message
 
 @dataclass(frozen=True)
 class TaskProgress:
-    """The unchecked items and ``BLOCKED`` markers across a slice's task files."""
+    """The unchecked items and ``BLOCKED`` markers across a slice's task files.
+
+    ``blocked`` markers name a ``BlockReason`` and hand off to the Project Manager;
+    ``unfounded`` ones name none, so the agent is sent back to do the work.
+    """
 
     unchecked: tuple[str, ...]
     blocked: tuple[str, ...]
+    unfounded: tuple[str, ...] = ()
 
     @property
     def needs_continuation(self) -> bool:
-        """Items remain and nothing has been handed to the Project Manager."""
-        return bool(self.unchecked) and not self.blocked
+        """Work remains and nothing has been handed to the Project Manager."""
+        return bool(self.unchecked or self.unfounded) and not self.blocked
+
+    @property
+    def open_work(self) -> int:
+        """Unchecked items plus unfounded markers: what a continuation must bring down."""
+        return len(self.unchecked) + len(self.unfounded)
 
     def preview(self) -> str:
         """The first few unchecked items, for a prompt or message."""
@@ -63,11 +79,32 @@ def read_task_progress(cf_client: CfClientProtocol, slice_index: int, cwd: str) 
     """Read the slice's task files; a cf error or unreadable file propagates."""
     unchecked: list[str] = []
     blocked: list[str] = []
+    unfounded: list[str] = []
     for path in slice_task_paths(cf_client, slice_index, cwd):
         text = path.read_text(encoding="utf-8")
         unchecked.extend(parse_task_items(text).unchecked)
-        blocked.extend(parse_blocked_markers(text))
-    return TaskProgress(unchecked=tuple(unchecked), blocked=tuple(blocked))
+        for marker in parse_blocked_markers(text):
+            (blocked if block_reason(marker) else unfounded).append(marker)
+    return TaskProgress(unchecked=tuple(unchecked), blocked=tuple(blocked), unfounded=tuple(unfounded))
+
+
+_REASONS = ", ".join(f"`{reason.value}`" for reason in BlockReason)
+
+#: When an implementer may hand a task to the Project Manager. Sent with every
+#: implement dispatch and every continuation.
+BLOCKED_RULES: Final = (
+    f"A `{BLOCKED_MARKER}:` line under a task pauses the whole run until the Project "
+    "Manager answers, so write one only when the next step needs a decision only the "
+    "Project Manager can make, and start its reason with one of these words: "
+    f"{_REASONS}. Those mean money beyond the run's budget, a secret or access you do "
+    "not have, a production deploy or release, and a project-wide rule, the slice's "
+    "scope or another slice's contract. Anything else is yours: git topology, branch "
+    "refs, checkout location, a correction the slice's own design or tests call for, "
+    "and anything a reversible local command fixes. Do it, write one line under the "
+    f"task saying what you decided and why, and keep going. A `{BLOCKED_MARKER}:` line "
+    "that starts with none of those words does not pause the run; you will be sent "
+    "back to the task."
+)
 
 
 #: What a stopped implementer must do. It follows the count of unchecked items in a
@@ -78,17 +115,23 @@ CONTINUATION_RULES: Final = (
     "Run the task-checker agent in the foreground, never in the background, or edit "
     "the checkboxes directly: this session never delivers a background agent's "
     "notification, so do not end your turn to wait for one. Keep going until every "
-    "item is checked. If you cannot continue without the Project Manager, write a "
-    f"line starting with `{BLOCKED_MARKER}:` and the reason under the task and stop. "
-    "Do not end your turn for any other reason."
+    "item is checked. Do not end your turn for any other reason. "
+    f"{BLOCKED_RULES}"
 )
 
 
 def continuation_prompt(progress: TaskProgress) -> str:
     """The follow-up that sends a stopped implementer back to its unchecked items."""
+    unfounded = ""
+    if progress.unfounded:
+        shown = "; ".join(progress.unfounded[:_ITEMS_NAMED])
+        unfounded = (
+            f"Your {BLOCKED_MARKER} line(s) name no reason that needs the Project Manager "
+            f"({shown}). Remove them and do that work yourself. "
+        )
     return (
-        f"The task file(s) for this slice still have {len(progress.unchecked)} unchecked "
-        f"item(s); first: {progress.preview()}. {CONTINUATION_RULES}"
+        f"{unfounded}The task file(s) for this slice still have {len(progress.unchecked)} "
+        f"unchecked item(s); first: {progress.preview()}. {CONTINUATION_RULES}"
     )
 
 
@@ -120,7 +163,7 @@ async def continue_until_finished(
     progress = await asyncio.to_thread(read_progress)
     stalled = 0
     while progress.needs_continuation and stalled < MAX_STALLED_CONTINUATIONS:
-        before = len(progress.unchecked)
+        before = progress.open_work
         _logger.warning(
             "implement: %d unchecked task item(s) after the dispatch ended; continuing "
             "the session (first: %s)",
@@ -139,5 +182,5 @@ async def continue_until_finished(
             text=f"{reply.text}\n\n{more.text}", telemetry=reply.telemetry.plus(more.telemetry)
         )
         progress = await asyncio.to_thread(read_progress)
-        stalled = stalled + 1 if len(progress.unchecked) >= before else 0
+        stalled = stalled + 1 if progress.open_work >= before else 0
     return reply, progress

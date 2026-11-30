@@ -16,7 +16,7 @@ from squadron.pipeline.actions.dispatch import SKIPPED_KEY
 from squadron.pipeline.models import ActionResult
 
 _MODULE = "squadron.events.builtin.blocked_tasks"
-_REAL_BLOCKED_LINE = "> BLOCKED: no judge-template review artifact ... PM asked"
+_REAL_BLOCKED_LINE = "> BLOCKED: policy: no judge-template review artifact ... PM asked"
 
 
 @pytest.fixture(autouse=True)
@@ -94,7 +94,7 @@ async def test_markers_pause_the_run_with_the_blocker_text_and_resume_command(
     assert not result.success
     assert result.awaits_human
     assert result.error == (
-        "1 blocked task(s) need the Project Manager: no judge-template review artifact ... "
+        "1 blocked task(s) need the Project Manager: policy: no judge-template review artifact ... "
         "PM asked. Resolve them, remove the BLOCKED lines, then resume: sq run --resume run-42"
     )
     assert any(r.levelno == logging.WARNING for r in caplog.records)
@@ -105,14 +105,16 @@ async def test_markers_are_gathered_across_task_files_and_capped_in_the_message(
 ) -> None:
     first = tmp_path / "a.md"
     second = tmp_path / "b.md"
-    first.write_text("BLOCKED: one\nBLOCKED: two\n")
-    second.write_text("BLOCKED: three\nBLOCKED: four\n")
+    first.write_text("BLOCKED: spend one\nBLOCKED: spend two\n")
+    second.write_text("BLOCKED: spend three\nBLOCKED: spend four\n")
 
     with patch(f"{_MODULE}.slice_task_paths", return_value=[first, second]):
         result = await BlockedTasksAction().execute(_context())
 
     assert result.error is not None
-    assert result.error.startswith("4 blocked task(s) need the Project Manager: one; two; three.")
+    assert result.error.startswith(
+        "4 blocked task(s) need the Project Manager: spend one; spend two; spend three."
+    )
     assert "four" not in result.error
 
 
@@ -157,10 +159,28 @@ async def test_non_numeric_slice_param_fails_rather_than_passes() -> None:
 
 
 async def test_a_marker_ending_in_a_period_does_not_double_it(tmp_path: Path) -> None:
-    files = _task_file(tmp_path, "BLOCKED: needs the PM.\n")
+    files = _task_file(tmp_path, "BLOCKED: deploy needs the PM.\n")
 
     with patch(f"{_MODULE}.slice_task_paths", return_value=files):
         result = await BlockedTasksAction().execute(_context())
 
     assert result.error is not None
-    assert result.error.startswith("1 blocked task(s) need the Project Manager: needs the PM. Resolve")
+    assert result.error.startswith(
+        "1 blocked task(s) need the Project Manager: deploy needs the PM. Resolve"
+    )
+
+
+async def test_a_marker_naming_no_pm_reason_is_logged_and_does_not_pause(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    files = _task_file(tmp_path, "- [x] done\n> BLOCKED: the branch ref looks odd\n")
+
+    with (
+        patch(f"{_MODULE}.slice_task_paths", return_value=files),
+        caplog.at_level(logging.WARNING, logger=_MODULE),
+    ):
+        result = await BlockedTasksAction().execute(_context())
+
+    assert result.success
+    assert not result.awaits_human
+    assert any("the branch ref looks odd" in r.getMessage() for r in caplog.records)

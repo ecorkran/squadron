@@ -2,11 +2,14 @@
 ``BLOCKED:`` task markers (slice 947 D7).
 
 An agent that cannot finish a task without the Project Manager writes a
-``BLOCKED:`` line under it and stops. This pauses the run at that step, printing
-the blocker text, so the review and close-out that follow never run on an
-incomplete slice. It is bound before squadron.dispatch-branch-work: a blocked
-agent often commits nothing, and the hand-off has to win over the "no commits"
-failure.
+``BLOCKED:`` line under it and stops. A marker whose text starts with a
+``BlockReason`` pauses the run at that step, printing the blocker text, so the
+review and close-out that follow never run on an incomplete slice. It is bound
+before squadron.dispatch-branch-work: a blocked agent often commits nothing, and
+the hand-off has to win over the "no commits" failure.
+
+A marker naming no reason is not a hand-off: it is logged at WARNING and ignored,
+so an agent marking anything unusual as BLOCKED cannot stop an unattended run.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from squadron.pipeline.branch_ops import slice_task_paths
 from squadron.pipeline.git_ops import parse_slice_index
 from squadron.pipeline.models import ActionResult, ValidationError
 from squadron.pipeline.steps import StepTypeName
-from squadron.pr.tasks import BLOCKED_MARKER, parse_blocked_markers
+from squadron.pr.tasks import BLOCKED_MARKER, block_reason, parse_blocked_markers
 
 _logger = logging.getLogger(__name__)
 
@@ -68,6 +71,15 @@ class BlockedTasksAction:
             _logger.error("blocked-tasks: %s", msg)
             return ActionResult(success=False, action_type=self.name, outputs={}, error=msg)
 
+        unfounded = [marker for marker in markers if block_reason(marker) is None]
+        if unfounded:
+            _logger.warning(
+                "blocked-tasks: ignoring %d %s line(s) that name no Project Manager reason: %s",
+                len(unfounded),
+                BLOCKED_MARKER,
+                "; ".join(unfounded[:_MARKERS_NAMED]),
+            )
+        markers = tuple(marker for marker in markers if block_reason(marker) is not None)
         if not markers:
             return ActionResult(success=True, action_type=self.name, outputs={})
 

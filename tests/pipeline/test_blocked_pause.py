@@ -18,7 +18,7 @@ from tests.pipeline.conftest import phase_artifact_cf_client
 
 SLICE = 107
 TASK_FILE = "107-tasks.stub.md"
-BLOCKED_LINE = "> BLOCKED: no judge-template review artifact ... PM asked"
+BLOCKED_LINE = "> BLOCKED: policy: no judge-template review artifact ... PM asked"
 _names = count()
 
 
@@ -181,3 +181,20 @@ async def test_resuming_a_plain_failure_is_not_a_hand_off(tmp_path: Path) -> Non
     await _run(tmp_path, definition, actions, run_id, start_from="implement-0")
 
     assert seen == [None, None]
+
+
+@pytest.mark.asyncio
+async def test_a_marker_naming_no_pm_reason_does_not_pause(tmp_path: Path) -> None:
+    """#410: "BLOCKED" on anything unusual must not stop an unattended run."""
+    _write_tasks(tmp_path, "- [x] 7.2 Capture the artifact\n  > BLOCKED: branch looks odd\n")
+    run_id = StateManager(runs_dir=tmp_path / "runs").init_run("p6", {})
+    actions = _actions()
+
+    with patch(
+        "squadron.events.builtin.dispatch_branch_work.DispatchBranchWorkAction._count_work",
+        return_value=("107-slice.stub", 2, "main"),
+    ):
+        result = await _run(tmp_path, _pipeline(), actions, run_id)
+
+    assert result.status is ExecutionStatus.COMPLETED
+    actions["after"].execute.assert_awaited_once()

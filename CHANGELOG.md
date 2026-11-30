@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- An implementer's `BLOCKED:` line pauses a run only when its reason starts with `spend`, `credentials`, `deploy` or `policy`. Anything else sends the agent back to the task instead of waiting on you, and the implement prompt now says what BLOCKED is for.
 - `/sq:monitor` clears a paused run itself and resumes it, unless the pause is an irreversible action, a release, merge or push to main, something outside this machine, or a scope or cross-slice contract change. It no longer trusts every `BLOCKED:` line.
 
 ## [0.24.43] - 20261130

@@ -11,6 +11,7 @@ import pytest
 from squadron.pipeline.actions.dispatch import DispatchAction
 from squadron.pipeline.commit_plan import REVIEW_TEMPLATE_PARAM
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
+from squadron.pipeline.implement_progress import BLOCKED_RULES
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition
 from squadron.pipeline.producer_only import producer_only_definition
@@ -97,7 +98,11 @@ async def test_the_dispatch_gets_the_same_prompt_as_in_a_full_run(tmp_path: Path
     only_recorder = _Recorder()
     await _run(_producer_only_p6(), tmp_path / "only", only_recorder)
 
-    assert only_recorder.implement_prompts == full_recorder.implement_prompts == [BUILD_CONTEXT_TEXT]
+    assert (
+        only_recorder.implement_prompts
+        == full_recorder.implement_prompts
+        == [f"{BUILD_CONTEXT_TEXT}\n\n{BLOCKED_RULES}"]
+    )
     only_hash = hashlib.sha256(only_recorder.implement_prompts[0].encode()).hexdigest()
     full_hash = hashlib.sha256(full_recorder.implement_prompts[0].encode()).hexdigest()
     assert only_hash == full_hash

@@ -1301,10 +1301,10 @@ A cap that is set but is not a positive number fails the run before any step run
 
 ### BLOCKED tasks
 
-An agent that cannot finish a task without you writes a line starting with `BLOCKED:` and the reason under the task, leaves the task unchecked, and stops. After an `implement` dispatch, the `squadron.blocked-tasks` event action (see the [Events Guide](EVENTS.md)) reads the slice's task files. If it finds any such line, the run **pauses** at `implement` and prints the blocker text with the command to resume; no review, close-out or later step runs. This holds even when the agent made no commits.
+An agent that cannot finish a task without you writes a line starting with `BLOCKED:` under the task, leaves the task unchecked, and stops. The reason must start with one of `spend`, `credentials`, `deploy` or `policy` (money beyond the run's budget, a secret or access it lacks, a production deploy or release, a project-wide rule or a scope or cross-slice contract change); the implement prompt says so. After an `implement` dispatch, the `squadron.blocked-tasks` event action (see the [Events Guide](EVENTS.md)) reads the slice's task files. A line naming none of those reasons does not pause anything: on the SDK path the agent is sent back to do the work, and otherwise the line is logged as a warning and ignored. If it finds a line with a reason, the run **pauses** at `implement` and prints the blocker text with the command to resume; no review, close-out or later step runs. This holds even when the agent made no commits.
 
 ```
-1 blocked task(s) need the Project Manager: no judge-template review artifact ... PM asked. Resolve them, remove the BLOCKED lines, then resume: sq run --resume <run-id>
+1 blocked task(s) need the Project Manager: policy: no judge-template review artifact ... PM asked. Resolve them, remove the BLOCKED lines, then resume: sq run --resume <run-id>
 ```
 
 Resolve the blocker, delete the `BLOCKED:` line, and `sq run --resume <run-id>`: the `implement` step runs again, even though the agent may already have committed part of the work (a hand-off pause is the one pause `existing: keep` does not skip over). The marker is the uppercase word at the start of a line, after any quote marks, list bullet, checkbox or bold: `> BLOCKED: …`, `- [ ] BLOCKED: …`, `**BLOCKED:** …`. Lowercase "blocked by" in prose does not count. Turn the check off with `disable: [squadron.blocked-tasks]` in `events.yaml`.

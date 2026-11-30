@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from squadron.pr.tasks import NO_REASON_GIVEN, parse_blocked_markers, parse_task_items
+from squadron.pr.tasks import (
+    NO_REASON_GIVEN,
+    BlockReason,
+    block_reason,
+    parse_blocked_markers,
+    parse_task_items,
+)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TASKS_DIR = _REPO_ROOT / "project-documents" / "user" / "tasks"
@@ -162,3 +168,20 @@ def test_markers_come_back_in_file_order() -> None:
 
 def test_no_markers_is_an_empty_tuple() -> None:
     assert parse_blocked_markers("- [ ] a task\n- [x] done\n") == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("spend: the run is over its cap", BlockReason.SPEND),
+        ("Credentials - no PyPI token", BlockReason.CREDENTIALS),
+        ("**deploy**: production", BlockReason.DEPLOY),
+        ("policy", BlockReason.POLICY),
+        ("spending looks high", None),
+        ("the 434 conflict has no tag", None),
+        (NO_REASON_GIVEN, None),
+        ("", None),
+    ],
+)
+def test_block_reason_reads_the_first_word(text: str, expected: BlockReason | None) -> None:
+    assert block_reason(text) is expected
