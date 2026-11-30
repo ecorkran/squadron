@@ -11,7 +11,7 @@ import copy
 from typing import cast
 
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.loop_config import ExhaustBehavior
+from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY, ExhaustBehavior
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.steps import StepTypeName, unpack_inner_steps
 from squadron.review.templates import BuiltinReviewTemplate
@@ -29,9 +29,10 @@ REVIEW_STEP_NAME = "review"
 def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefinition:
     """Return ``[review, loop]`` for *kind*, taken from its mapped pipeline.
 
-    The loaded pipeline's steps are copied, never mutated. The loop's ``on_exhaust``
-    becomes ``fail`` because ``checkpoint`` pauses for ``sq run --resume``, and no
-    resumable state is written here (D4).
+    The loaded pipeline's steps are copied, never mutated. Both of the loop's pauses
+    wait for ``sq run --resume``, and no resumable state is written here, so its
+    ``on_exhaust`` becomes ``fail`` and its ``on_parent_conflict`` is removed (D4,
+    slice 438 D4).
 
     Raises:
         ValueError: *kind* has no mapped pipeline, or the loaded pipeline's loop does
@@ -46,6 +47,7 @@ def build_review_revise_definition(kind: BuiltinReviewTemplate) -> PipelineDefin
     review_config = _body_review_config(loop_step, pipeline_name)
     loop_config = copy.deepcopy(loop_step.config)
     loop_config["on_exhaust"] = ExhaustBehavior.FAIL.value
+    loop_config.pop(PARENT_CONFLICT_KEY, None)
     return PipelineDefinition(
         name=f"review-revise-{kind}",
         description=f"Review, then revise until the {kind} review passes (from {pipeline_name})",

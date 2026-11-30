@@ -227,13 +227,13 @@ Note: the ruling stays set for the loop's later rounds too. When the latest revi
 **Commit**: `feat: resume a parent-conflict pause with the Project Manager's ruling`
 
 ### Task 13: The pipelines, and `sq review --max` never pauses (D4)
-- [ ] `pipeline/review_revise.py` `build_review_revise_definition`: delete `on_parent_conflict` from the copied loop config beside the `on_exhaust` override, and update the docstring
-- [ ] Add `on_parent_conflict: checkpoint` after `on_exhaust` on the design loop of `data/pipelines/P4.yaml`, and on the `revise-design` loop of `P45.yaml` and `P456.yaml`. Leave the `revise-tasks` and `revise-code` loops alone
-- [ ] Tests:
-  - [ ] `tests/pipeline/test_review_revise.py`: the definition built from P4 has no `on_parent_conflict`, and the loaded P4 still has it (not mutated)
-  - [ ] `tests/pipeline/test_builtin_pipelines.py`: the key is on the design loop of P4, P45 and P456 only; no other shipped pipeline sets it. The existing strict-validation test covers `--strict`
-  - [ ] `sq review slice N --max` with a scripted tagged FAIL runs to its ordinary exit with no pause (extend `tests/cli/test_review_revise.py` or `tests/pipeline/test_review_revise_integration.py`)
-- [ ] Success: `pytest tests/pipeline tests/cli` passes
+- [x] `pipeline/review_revise.py` `build_review_revise_definition`: delete `on_parent_conflict` from the copied loop config beside the `on_exhaust` override, and update the docstring
+- [x] Add `on_parent_conflict: checkpoint` after `on_exhaust` on the design loop of `data/pipelines/P4.yaml`, and on the `revise-design` loop of `P45.yaml` and `P456.yaml`. Leave the `revise-tasks` and `revise-code` loops alone
+- [x] Tests:
+  - [x] `tests/pipeline/test_review_revise.py`: the definition built from P4 has no `on_parent_conflict`, and the loaded P4 still has it (not mutated)
+  - [x] `tests/pipeline/test_builtin_pipelines.py`: the key is on the design loop of P4, P45 and P456 only; no other shipped pipeline sets it. The existing strict-validation test covers `--strict`
+  - [x] `sq review slice N --max` with a scripted tagged FAIL runs to its ordinary exit with no pause (extend `tests/cli/test_review_revise.py` or `tests/pipeline/test_review_revise_integration.py`)
+- [x] Success: `pytest tests/pipeline tests/cli` passes
 
 **Commit**: `feat: pause P4, P45 and P456 design loops on a parent conflict`
 
