@@ -267,17 +267,23 @@ Note: the override note says a user's own `slice.yaml` in `~/.config/squadron/te
 **Commit**: `docs: document the parent-conflict pause`
 
 ### Task 16: The four-design check (Integration Requirements)
-- [ ] Find each design's first-review commit with `git log --diff-filter=A --format=%h -- "project-documents/user/reviews/<n>-review.slice.*" | tail -1`. If the command prints nothing for a design, write `BLOCKED:` naming the design under this task and stop
-- [ ] For each of 434, 432, 437 and 951:
-  - [ ] If `../squadron-438-check-<n>` exists from an earlier attempt: it must appear in `git worktree list`, and `git -C ../squadron-438-check-<n> status --short` must list nothing outside `project-documents/user/reviews/`. Then remove it with `git worktree remove --force`. If either check fails, write `BLOCKED:` with what was found and stop
-  - [ ] `git worktree add --detach ../squadron-438-check-<n> <commit>`
-  - [ ] From this checkout, which is on the slice branch, run `uv run sq review slice <worktree>/project-documents/user/slices/<n>-slice.<name>.md --cwd <worktree> --model haiku-xhigh-x2 -v`
-  - [ ] `grep conflictsWith` on the review file the command reports writing
-- [ ] 434: a finding on D9 is tagged with `project-documents/user/architecture/420-arch.model-benchmark.md`. 432: a finding on flaw counting is tagged with the same file
-- [ ] 437 and 951: read each tag by hand against D2 (a contradiction, not an omission). If any tag is wrong, or a known conflict is untagged, fix the template text (Task 4's test still passes) and rerun all four reviews
-- [ ] Record the results in the slice design under Integration Requirements: per design, the commit, each tagged finding's title and `conflictsWith` value quoted from its review, whether the tag is right, and any template change. Do not cite the review files' paths; they go with the worktrees
-- [ ] Remove the four worktrees, with the same checks as above
-- [ ] Success: the 434 and 432 conflicts carry the tag, every tag on 437 and 951 is judged right, and the results are in the design
+- [x] Find each design's first-review commit with `git log --diff-filter=A --format=%h -- "project-documents/user/reviews/<n>-review.slice.*" | tail -1`. If the command prints nothing for a design, write `BLOCKED:` naming the design under this task and stop
+- [x] For each of 434, 432, 437 and 951:
+  - [x] If `../squadron-438-check-<n>` exists from an earlier attempt: it must appear in `git worktree list`, and `git -C ../squadron-438-check-<n> status --short` must list nothing outside `project-documents/user/reviews/`. Then remove it with `git worktree remove --force`. If either check fails, write `BLOCKED:` with what was found and stop
+  - [x] `git worktree add --detach ../squadron-438-check-<n> <commit>`
+  - [x] From this checkout, which is on the slice branch, run `uv run sq review slice <worktree>/project-documents/user/slices/<n>-slice.<name>.md --cwd <worktree> --model haiku-xhigh-x2 -v`
+  - [x] `grep conflictsWith` on the review file the command reports writing
+- [x] 434: a finding on D9 is tagged with `project-documents/user/architecture/420-arch.model-benchmark.md`. 432: a finding on flaw counting is tagged with the same file
+- [x] 437 and 951: read each tag by hand against D2 (a contradiction, not an omission). If any tag is wrong, or a known conflict is untagged, fix the template text (Task 4's test still passes) and rerun all four reviews
+- [x] Record the results in the slice design under Integration Requirements: per design, the commit, each tagged finding's title and `conflictsWith` value quoted from its review, whether the tag is right, and any template change. Do not cite the review files' paths; they go with the worktrees
+- [x] Remove the four worktrees, with the same checks as above
+- [x] Success: the 434 and 432 conflicts carry the tag, every tag on 437 and 951 is judged right, and the results are in the design
+
+Unblocked (20261130): the 434 D9 conflict lost its tag because D6 dropped a CONCERN member's tag. D6 is amended (see the design): a merged CONCERN keeps the first member's tag, a merged FAIL still takes it only from a FAIL member, so pausing is unchanged. Rerun the 434 review at `58773eb3` and update its row in Results; the 437/951 tags and non-parent tags stand as recorded (a wrong FAIL tag costs one answer, per Risk Assessment).
+
+Note: the 434 rerun at `58773eb3` tags the D9 finding (CONCERN) with the architecture file; results updated in the design.
+
+Note: used `git log --all` (the command as written names the collapsed loop commit for 434 and 437), added `--against` (required for a path input), and captured 951 with `--output file` (this checkout's slice plan does not list 951). Reviews were saved into this checkout, not the worktrees; they were restored with git.
 
 If the template cannot get the known conflicts tagged without wrong tags, write `BLOCKED:` and the review evidence under this task and stop.
 
