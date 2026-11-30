@@ -63,7 +63,7 @@ Interfaces used: `LoopConfig` and `parse_loop_config` (`pipeline/loop_config.py`
 | `pipeline/state.py`, `pipeline/run_outcome.py` | Three optional fields on `CheckpointState`; kind and question |
 | `pipeline/review_revise.py` | Strips `on_parent_conflict` from the copied loop, as it already forces `on_exhaust` |
 | `pipeline/actions/dispatch.py` | Findings block names the conflicting file; asks for the ruling to be recorded |
-| `pipeline/actions/review.py`, `review/review_client.py` | A review in the paused loop gets the ruling (D8) |
+| `pipeline/actions/review.py`, `review/review_client.py` | A review in the paused loop gets the ruling (D7) |
 | `cli/commands/run.py` | Prints the question, review file and resume command; routes a parent-conflict resume's instructions to the resume param |
 | `data/pipelines/P4.yaml`, `P45.yaml`, `P456.yaml` | The key on the design loop |
 
