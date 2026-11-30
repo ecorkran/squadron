@@ -467,6 +467,9 @@ REVISE_GUIDANCE = (
     "If you cannot create the issue, write `issue not filed` where its number would "
     "go and say so in your reply; never write an issue number GitHub did not return "
     "to you.\n"
+    "Resolve CONCERN and FAIL findings. A NOTE or PASS finding needs no change: act "
+    "on a NOTE only to correct a wrong fact or remove text, and never add material "
+    "for one.\n"
     "Do not add material no finding asks for."
 )
 

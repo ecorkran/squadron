@@ -714,7 +714,7 @@ class TestFeedbackReview:
 
     def test_revise_guidance_offers_decide_test_and_cut(self) -> None:
         # Edge cases go to a one-line Test Cases entry, not design prose.
-        for resolution in ("- Decide:", "- Test:", "- Cut:", "Test Cases section"):
+        for resolution in ("- Decide:", "- Test:", "- Cut:", "Test Cases section", "NOTE"):
             assert resolution in REVISE_GUIDANCE
 
     def test_no_findings_prompt_omits_revise_guidance(self, action: DispatchAction) -> None:
