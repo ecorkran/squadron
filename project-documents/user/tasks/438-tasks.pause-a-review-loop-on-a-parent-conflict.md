@@ -9,7 +9,7 @@ projectState: Slice 435 complete on main. Slice 438 design revised under decide/
   rules (a2df932f). Target is main (git.integration_branch empty).
 dateCreated: 20261129
 dateUpdated: 20261130
-status: in_progress
+status: complete
 turns: 92
 promptTokens: 11547353
 cachedTokens: 11325499
@@ -290,9 +290,9 @@ If the template cannot get the known conflicts tagged without wrong tags, write 
 **Commit**: `test: record the slice 438 four-design tag check`
 
 ### Task 17: Final validation
-- [ ] `ruff format`, `ruff check`, `pyright` (zero errors), and `pytest tests/pipeline tests/review tests/recipes tests/cli tests/docs`, each run once
-- [ ] Walk the design's Success Criteria; each was checked in the task that made it true (Tasks 3, 5, 7, 10, 11, 12, 13, 14, 15, 16)
-- [ ] DEVLOG entry for the implementation
-- [ ] Success: all gates pass; `git status --short` shows only this task file and DEVLOG
+- [x] `ruff format`, `ruff check`, `pyright` (zero errors), and `pytest tests/pipeline tests/review tests/recipes tests/cli tests/docs`, each run once
+- [x] Walk the design's Success Criteria; each was checked in the task that made it true (Tasks 3, 5, 7, 10, 11, 12, 13, 14, 15, 16)
+- [x] DEVLOG entry for the implementation
+- [x] Success: all gates pass; `git status --short` shows only this task file and DEVLOG
 
 **Commit**: `docs: record slice 438 implementation`
