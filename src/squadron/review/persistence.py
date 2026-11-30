@@ -717,10 +717,12 @@ def format_review_markdown(
             if sf.raw_category is not None:
                 lines.append(f'    rawCategory: "{yaml_escape(sf.raw_category)}"')
             lines.append(f'    summary: "{yaml_escape(sf.summary)}"')
+            # summary, location and conflictsWith carry model-authored free text
+            # in this hand-built block; all must be quoted.
             if sf.location:
-                # location and summary are the only fields in this hand-built
-                # block carrying model-authored free text; both must be quoted.
                 lines.append(f'    location: "{yaml_escape(sf.location)}"')
+            if sf.conflicts_with:
+                lines.append(f'    conflictsWith: "{yaml_escape(sf.conflicts_with)}"')
 
     lines.append("---")
     lines.append("")

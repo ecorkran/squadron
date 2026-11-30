@@ -80,6 +80,8 @@ class StructuredFinding:
     location_verified: bool | None = None
     # The model's own category string when normalization changed it (slice 402).
     raw_category: str | None = None
+    # The project file this finding says the document contradicts (slice 438 D1).
+    conflicts_with: str | None = None
 
 
 @dataclass
@@ -108,6 +110,8 @@ class ReviewFinding:
     # The category string the model emitted, kept when write-time normalization
     # changed it (slice 402, D4). None when the emitted string was already canonical.
     raw_category: str | None = None
+    # Path from the ``conflicts-with:`` tag (slice 438 D1). None when untagged.
+    conflicts_with: str | None = None
 
 
 @dataclass(frozen=True)
@@ -409,6 +413,7 @@ class ReviewResult:
                     "category": f.category,
                     "raw_category": f.raw_category,
                     "location": f.location,
+                    "conflicts_with": f.conflicts_with,
                 }
                 for f in self.findings
             ],
@@ -421,6 +426,7 @@ class ReviewResult:
                     "summary": sf.summary,
                     "location": sf.location,
                     "location_verified": sf.location_verified,
+                    "conflicts_with": sf.conflicts_with,
                 }
                 for sf in self.structured_findings
             ],
@@ -522,6 +528,7 @@ class ReviewResult:
                     location=f.location or f.file_ref,
                     location_verified=f.location_verified,
                     raw_category=f.raw_category,
+                    conflicts_with=f.conflicts_with,
                 )
             )
         return result

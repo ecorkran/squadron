@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
 import os
 import re
@@ -2011,3 +2012,123 @@ Fine.
         body = result.findings[0].description
         assert "```\nRun 'sq auth login openai-oauth' or set OPENAI_API_KEY\n```" in body
         assert "  $ Run 'sq auth login openai-oauth' or set OPENAI_API_KEY" in body
+
+
+class TestConflictsWithTag:
+    """The ``conflicts-with:`` finding tag (slice 438 D1)."""
+
+    _ARCH = "project-documents/user/architecture/420-arch.model-benchmark.md"
+    _DESIGN = "project-documents/user/slices/434-slice.recipe-reviews-in-pipelines.md"
+
+    def _response(self, *tag_lines: str) -> str:
+        """A review of one finding in the format the slice template asks for."""
+        return "\n".join(
+            [
+                "## Summary",
+                "FAIL",
+                "",
+                "## Findings",
+                "",
+                "### [FAIL] D9 checks the cost cap between steps",
+                *tag_lines,
+                "",
+                "The parent bounds cost differently.",
+                "",
+            ]
+        )
+
+    def test_tag_under_the_heading_is_parsed_and_stripped(self) -> None:
+        text = self._response(f"location: {self._DESIGN}:212", f"conflicts-with: {self._ARCH}")
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == self._ARCH
+        assert finding.location == f"{self._DESIGN}:212"
+        assert finding.description == "The parent bounds cost differently."
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            pytest.param(
+                "## SummaryFAIL## Findings### [FAIL] Cost capconflicts-with: docs/arch.md",
+                id="fused-to-title",
+            ),
+            pytest.param(
+                "## SummaryFAIL## Findings### [FAIL] Cost capcategory: scope"
+                "location: a.md#Costs"
+                "The parent bounds cost differently.conflicts-with: docs/arch.md",
+                id="fused-to-prose",
+            ),
+        ],
+    )
+    def test_fused_tag_is_split_and_parsed(self, text: str) -> None:
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == "docs/arch.md"
+        assert finding.title == "Cost cap"
+        assert "conflicts-with" not in finding.description
+
+    def test_tag_name_is_case_insensitive(self) -> None:
+        text = self._response(f"CONFLICTS-WITH: {self._ARCH}")
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == self._ARCH
+        assert "CONFLICTS-WITH" not in finding.description
+
+    @pytest.mark.parametrize("suffix", [":212", "#Some-Heading", ":212#Some-Heading"])
+    def test_line_and_anchor_are_dropped(self, suffix: str) -> None:
+        text = self._response(f"conflicts-with: {self._ARCH}{suffix}")
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with == self._ARCH
+
+    @pytest.mark.parametrize("value", ["", "-", "none", "None"])
+    def test_no_file_value_is_absent_without_a_warning(
+        self, value: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        text = self._response("location: docs/design.md:3", f"conflicts-with: {value}")
+
+        with caplog.at_level(logging.WARNING):
+            finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with is None
+        assert "conflicts-with" not in finding.description
+        assert "conflicts-with" not in caplog.text
+
+    def test_unreadable_value_is_absent_and_warns_with_the_value(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        text = self._response("conflicts-with: <path>")
+
+        with caplog.at_level(logging.WARNING):
+            finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.conflicts_with is None
+        assert "'<path>'" in caplog.text
+        assert "D9 checks the cost cap between steps" in caplog.text
+
+    @pytest.mark.parametrize(
+        "order",
+        list(itertools.permutations(["category", "location", "conflicts-with"])),
+    )
+    def test_all_three_tags_parse_in_any_order(self, order: tuple[str, ...]) -> None:
+        values = {
+            "category": "consistency",
+            "location": f"{self._DESIGN}:212",
+            "conflicts-with": self._ARCH,
+        }
+        text = self._response(*(f"{tag}: {values[tag]}" for tag in order))
+
+        finding = parse_review_output(text, "slice", {}).findings[0]
+
+        assert finding.category == "consistency"
+        assert finding.location == values["location"]
+        assert finding.conflicts_with == self._ARCH
+        assert finding.description == "The parent bounds cost differently."
+
+    def test_untagged_finding_has_no_conflict(self) -> None:
+        text = self._response(f"location: {self._DESIGN}:212")
+
+        assert parse_review_output(text, "slice", {}).findings[0].conflicts_with is None

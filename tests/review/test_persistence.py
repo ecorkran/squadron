@@ -181,6 +181,34 @@ class TestFormatReviewMarkdown:
         assert "categoriesNormalized" not in data
         assert all("rawCategory" not in finding for finding in data["findings"])
 
+    def test_conflict_tag_is_written_only_where_set(self) -> None:
+        """Slice 438: untagged frontmatter is exactly what it was before the key."""
+        untagged = format_review_markdown(_make_result(), "code", _make_slice_info())
+        tagged_result = _make_result()
+        tagged_result.findings[0].conflicts_with = 'docs/the "parent".md'
+
+        tagged = format_review_markdown(tagged_result, "code", _make_slice_info())
+
+        findings = yaml.safe_load(tagged.split("---")[1])["findings"]
+        assert findings[0]["conflictsWith"] == 'docs/the "parent".md'
+        assert "conflictsWith" not in findings[1]
+        assert "conflictsWith" not in untagged
+        added = [line for line in tagged.splitlines() if line not in untagged.splitlines()]
+        assert added == ['    conflictsWith: "docs/the \\"parent\\".md"']
+        assert tagged.replace(added[0] + "\n", "") == untagged
+
+    def test_conflict_tag_is_in_to_dict_and_the_finding_dict(self) -> None:
+        result = _make_result()
+        result.findings[0].conflicts_with = "docs/arch.md"
+
+        payload = result.to_dict()
+
+        for key in ("findings", "structured_findings"):
+            entries = cast("list[dict[str, object]]", payload[key])
+            assert [e["conflicts_with"] for e in entries] == ["docs/arch.md", None]
+        # The review action builds its result's finding dicts from ``__dict__``.
+        assert result.structured_findings[0].__dict__["conflicts_with"] == "docs/arch.md"
+
     def test_location_with_colon_space_round_trips(self, tmp_path: Path) -> None:
         """The corruption class this slice exists to close.
 

@@ -9,7 +9,7 @@ projectState: Slice 435 complete on main. Slice 438 design revised under decide/
   rules (a2df932f). Target is main (git.integration_branch empty).
 dateCreated: 20261129
 dateUpdated: 20261130
-status: not_started
+status: in_progress
 turns: 92
 promptTokens: 11547353
 cachedTokens: 11325499
@@ -55,39 +55,39 @@ revision_number: 2
 ## Tasks
 
 ### Task 1: Branch
-- [ ] Read the target with `cf config get git.integration_branch` (its value, or `main` when empty) and check it out. If `git status --short` lists this task file, commit it there by path as `docs: add slice 438 tasks`
-- [ ] Create `438-slice.pause-a-review-loop-on-a-parent-conflict` from the target and switch to it
-- [ ] Success: `git branch --show-current` prints the slice branch; `git status --short` is empty
+- [x] Read the target with `cf config get git.integration_branch` (its value, or `main` when empty) and check it out. If `git status --short` lists this task file, commit it there by path as `docs: add slice 438 tasks`
+- [x] Create `438-slice.pause-a-review-loop-on-a-parent-conflict` from the target and switch to it
+- [x] Success: `git branch --show-current` prints the slice branch; `git status --short` is empty
 
 ### Task 2: The finding field (D1)
-- [ ] `review/models.py`: add `conflicts_with: str | None = None` to `ReviewFinding` and `StructuredFinding`. `structured_findings` copies it. `to_dict` writes `"conflicts_with"` in both the `findings` and `structured_findings` entries
-- [ ] `review/parsers.py`:
-  - [ ] Add `_CONFLICTS_WITH_RE`, `^conflicts-with:[ \t]*(.*)$`, case-insensitive and multiline, beside `_CATEGORY_RE` and `_LOCATION_RE`
-  - [ ] Add `conflicts-with:` to the alternation in `_TAG_FUSION_RE`, so a tag fused to a title or prose line is split onto its own line
-  - [ ] In `_extract_findings`, search the body for the tag and strip every match from the body, the same way `category:` and `location:` are handled. Normalize with a small helper: strip, treat empty, `-` and `none` (any case) as absent, else `location_path(value)`. When `location_path` returns `None`, the tag is absent and a WARNING names the finding and the raw value
-  - [ ] Set `conflicts_with` on the `ReviewFinding`
-- [ ] `review/persistence.py` (the frontmatter findings block near line 711): write `    conflictsWith: "<escaped>"` after `location` when `sf.conflicts_with` is set, using `yaml_escape` like `location`. Nothing is written when it is unset, so every untagged review's frontmatter is unchanged
-- [ ] Update the tests that compare whole finding dicts, `StructuredFinding` fields or `to_dict` output in this task
-- [ ] Success: `pyright` clean; `pytest tests/review tests/pipeline/actions` passes
+- [x] `review/models.py`: add `conflicts_with: str | None = None` to `ReviewFinding` and `StructuredFinding`. `structured_findings` copies it. `to_dict` writes `"conflicts_with"` in both the `findings` and `structured_findings` entries
+- [x] `review/parsers.py`:
+  - [x] Add `_CONFLICTS_WITH_RE`, `^conflicts-with:[ \t]*(.*)$`, case-insensitive and multiline, beside `_CATEGORY_RE` and `_LOCATION_RE`
+  - [x] Add `conflicts-with:` to the alternation in `_TAG_FUSION_RE`, so a tag fused to a title or prose line is split onto its own line
+  - [x] In `_extract_findings`, search the body for the tag and strip every match from the body, the same way `category:` and `location:` are handled. Normalize with a small helper: strip, treat empty, `-` and `none` (any case) as absent, else `location_path(value)`. When `location_path` returns `None`, the tag is absent and a WARNING names the finding and the raw value
+  - [x] Set `conflicts_with` on the `ReviewFinding`
+- [x] `review/persistence.py` (the frontmatter findings block near line 711): write `    conflictsWith: "<escaped>"` after `location` when `sf.conflicts_with` is set, using `yaml_escape` like `location`. Nothing is written when it is unset, so every untagged review's frontmatter is unchanged
+- [x] Update the tests that compare whole finding dicts, `StructuredFinding` fields or `to_dict` output in this task
+- [x] Success: `pyright` clean; `pytest tests/review tests/pipeline/actions` passes
 
 ### Task 3: Finding field tests
-- [ ] In `tests/review/` (the parser tests and `test_persistence.py`), cover the design's Test Cases:
-  - [ ] Tag on its own line under the heading: parsed, path kept, tag text gone from `description`
-  - [ ] Tag fused to the title line and fused to a prose line: split, parsed, no tag text left in `title` or `description`
-  - [ ] `CONFLICTS-WITH:` in upper case: parsed
-  - [ ] Value with `:212`, with `#Some-Heading`, and with both: path only
-  - [ ] Empty, `-`, `none`, `None`: `conflicts_with is None`
-  - [ ] `category:`, `location:` and `conflicts-with:` together, in any order: all three parsed
-  - [ ] Frontmatter: a tagged finding writes `conflictsWith`; an untagged review's frontmatter is byte-identical to before
-  - [ ] `to_dict` and the action-result finding dict carry `conflicts_with`
-- [ ] Use the design's Implementation Details example (the 434 finding) as one fixture. It is the format the template asks for
-- [ ] Success: new tests pass with the review suite
+- [x] In `tests/review/` (the parser tests and `test_persistence.py`), cover the design's Test Cases:
+  - [x] Tag on its own line under the heading: parsed, path kept, tag text gone from `description`
+  - [x] Tag fused to the title line and fused to a prose line: split, parsed, no tag text left in `title` or `description`
+  - [x] `CONFLICTS-WITH:` in upper case: parsed
+  - [x] Value with `:212`, with `#Some-Heading`, and with both: path only
+  - [x] Empty, `-`, `none`, `None`: `conflicts_with is None`
+  - [x] `category:`, `location:` and `conflicts-with:` together, in any order: all three parsed
+  - [x] Frontmatter: a tagged finding writes `conflictsWith`; an untagged review's frontmatter is byte-identical to before
+  - [x] `to_dict` and the action-result finding dict carry `conflicts_with`
+- [x] Use the design's Implementation Details example (the 434 finding) as one fixture. It is the format the template asks for
+- [x] Success: new tests pass with the review suite
 
 ### Task 4: Template text (D1, D2)
-- [ ] `data/templates/slice.yaml`: after the `location:` guidance, add when to add `conflicts-with:`. Tag a finding when the design states a decision, requirement or rule that contradicts a named file (the architecture document or slice plan it was written from). Never tag an omission: something the parent requires that the design leaves out is the writer's to add. The value is a path relative to the project root. Add `conflicts-with: <path>  (only for a contradiction of a named file)` as an optional line in the fenced finding format, after `location:`
-- [ ] Do not edit `NO_INVENTED_GATES_CRITERION` (D2)
-- [ ] Add a test in `tests/review/` that loads the built-in `slice` template and asserts its system prompt names `conflicts-with:`, and that the `tasks`, `arch` and `code` templates do not (D3)
-- [ ] Success: template tests and `pytest tests/review` pass
+- [x] `data/templates/slice.yaml`: after the `location:` guidance, add when to add `conflicts-with:`. Tag a finding when the design states a decision, requirement or rule that contradicts a named file (the architecture document or slice plan it was written from). Never tag an omission: something the parent requires that the design leaves out is the writer's to add. The value is a path relative to the project root. Add `conflicts-with: <path>  (only for a contradiction of a named file)` as an optional line in the fenced finding format, after `location:`
+- [x] Do not edit `NO_INVENTED_GATES_CRITERION` (D2)
+- [x] Add a test in `tests/review/` that loads the built-in `slice` template and asserts its system prompt names `conflicts-with:`, and that the `tasks`, `arch` and `code` templates do not (D3)
+- [x] Success: template tests and `pytest tests/review` pass
 
 **Commit**: `feat: tag review findings that contradict a parent file`
 

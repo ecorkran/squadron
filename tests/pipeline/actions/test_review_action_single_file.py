@@ -128,6 +128,8 @@ async def test_single_task_file_review_is_unchanged(
             # Slice 402: the structured finding gained this key; null unless a template
             # normalizes categories. The saved review file above is unchanged.
             "raw_category": None,
+            # Slice 438: null unless the finding carries a conflicts-with: tag.
+            "conflicts_with": None,
         }
     ]
     assert result.metadata == {
