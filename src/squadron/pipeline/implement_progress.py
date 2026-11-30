@@ -23,7 +23,6 @@ from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM
 from squadron.pr.tasks import (
     BLOCKED_MARKER,
-    BlockReason,
     block_reason,
     parse_blocked_markers,
     parse_task_items,
@@ -88,22 +87,21 @@ def read_task_progress(cf_client: CfClientProtocol, slice_index: int, cwd: str) 
     return TaskProgress(unchecked=tuple(unchecked), blocked=tuple(blocked), unfounded=tuple(unfounded))
 
 
-_REASONS = ", ".join(f"`{reason.value}`" for reason in BlockReason)
-
-#: When an implementer may hand a task to the Project Manager. Sent with every
-#: implement dispatch and every continuation.
+#: When an implementer may hand a task to the Project Manager: the guide's five
+#: reasons (rules/general.md, "BLOCKED"). Sent with every implement dispatch and
+#: every continuation.
 BLOCKED_RULES: Final = (
     f"A `{BLOCKED_MARKER}:` line under a task pauses the whole run until the Project "
-    "Manager answers, so write one only when the next step needs a decision only the "
-    "Project Manager can make, and start its reason with one of these words: "
-    f"{_REASONS}. Those mean money beyond the run's budget, a secret or access you do "
-    "not have, a production deploy or release, and a project-wide rule, the slice's "
-    "scope or another slice's contract. Anything else is yours: git topology, branch "
-    "refs, checkout location, a correction the slice's own design or tests call for, "
-    "and anything a reversible local command fixes. Do it, write one line under the "
-    f"task saying what you decided and why, and keep going. A `{BLOCKED_MARKER}:` line "
-    "that starts with none of those words does not pause the run; you will be sent "
-    "back to the task."
+    "Manager answers. Write one only when going on needs spending money beyond what is "
+    "already authorized; credentials or access you do not have; a deploy, a release, or "
+    "a merge or push to `main` that nobody has authorized; an action that cannot be "
+    "undone; or a change of scope, or of another slice's or repo's contract. Say which "
+    "in the line. Never use it for anything else: anything that merely looks unusual, "
+    "a failed test or step you can diagnose, git topology, checkout location or branch "
+    "refs, a design detail inside the slice (update the design to match), or anything "
+    "a local, reversible command fixes. Fix it, write one line under the task saying "
+    f"what you decided, and keep going. A `{BLOCKED_MARKER}:` line that names none of "
+    "those reasons does not pause the run; you will be sent back to the task."
 )
 
 

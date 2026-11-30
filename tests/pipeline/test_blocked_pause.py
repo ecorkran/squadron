@@ -18,7 +18,7 @@ from tests.pipeline.conftest import phase_artifact_cf_client
 
 SLICE = 107
 TASK_FILE = "107-tasks.stub.md"
-BLOCKED_LINE = "> BLOCKED: policy: no judge-template review artifact ... PM asked"
+BLOCKED_LINE = "> BLOCKED: no PyPI token for the judge-template review artifact ... PM asked"
 _names = count()
 
 
@@ -120,7 +120,7 @@ async def test_blocked_marker_with_no_commits_pauses_at_implement(tmp_path: Path
     paused = result.step_results[0].action_results[-1]
     assert paused.awaits_human
     assert paused.error is not None
-    assert "no judge-template review artifact ... PM asked" in paused.error
+    assert "no PyPI token for the judge-template review artifact ... PM asked" in paused.error
     assert f"sq run --resume {run_id}" in paused.error
     actions["after"].execute.assert_not_awaited()  # nothing after implement ran
 

@@ -2,8 +2,8 @@
 ``BLOCKED:`` task markers (slice 947 D7).
 
 An agent that cannot finish a task without the Project Manager writes a
-``BLOCKED:`` line under it and stops. A marker whose text starts with a
-``BlockReason`` pauses the run at that step, printing the blocker text, so the
+``BLOCKED:`` line under it and stops. A marker whose text names one of the
+guide's ``BlockReason`` reasons pauses the run at that step, printing the blocker text, so the
 review and close-out that follow never run on an incomplete slice. It is bound
 before squadron.dispatch-branch-work: a blocked agent often commits nothing, and
 the hand-off has to win over the "no commits" failure.

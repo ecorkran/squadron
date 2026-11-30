@@ -56,11 +56,13 @@ The exit code says how the run ended. The JSON on stdout carries `checkpoint` (p
 - **1, failed:** read `failure`. Get the actual error before saying anything about the cause; never guess one. Report it and go to Step 7.
 - **Any other exit code:** report the line `sq runs wait` printed on stderr and stop.
 
-**Hold list.** Only these wait for the Project Manager:
+**Hold list.** Only these wait for the Project Manager (the guide's five `BLOCKED` reasons, plus one):
+- spending money beyond what is already authorized
+- credentials or access you do not have
+- a deploy, a release, or a merge or push to `main` that nobody has authorized
 - an action that cannot be undone
-- a deploy, a release, or a merge or push to `main`
-- anything that reaches outside this machine (a remote, a registry, another service)
-- a change to the slice's scope, or to a contract another slice or repo depends on
+- a change of scope, or of another slice's or repo's contract
+- anything else that reaches outside this machine (a remote, a registry, another service)
 
 Anything else, including a correction to the slice's own design that its own tests or text call for, is yours to fix: do it, record it in the design or task file in one line, and say so in the report.
 

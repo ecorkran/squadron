@@ -75,27 +75,45 @@ def parse_blocked_markers(text: str) -> tuple[str, ...]:
 
 
 class BlockReason(StrEnum):
-    """Why only the Project Manager can unblock a task: the first word of a marker's text.
-
-    A marker that names none of these does not pause a run (issue #410's asks 1-2).
+    """Why only the Project Manager can unblock a task: the guide's five reasons
+    (rules/general.md, "BLOCKED"). A marker that names none of them does not pause a run.
     """
 
-    SPEND = "spend"  # money beyond what the run is allowed
-    CREDENTIALS = "credentials"  # a secret, login or access the agent does not have
-    DEPLOY = "deploy"  # a production deploy or a release
-    POLICY = "policy"  # a project-wide rule, the slice's scope, or another slice's contract
+    SPEND = "spend"  # spending money beyond what is already authorized
+    ACCESS = "access"  # credentials or access the agent does not have
+    RELEASE = "release"  # an unauthorized deploy, release, or merge or push to main
+    IRREVERSIBLE = "irreversible"  # an action that cannot be undone
+    CONTRACT = "contract"  # a change of scope, or of another slice's or repo's contract
 
 
-# The reason word, then a separator or the end; case and emphasis do not matter.
-_REASON_RE = re.compile(r"^[*_`]*([A-Za-z]+)[*_`]*(?:[\s:;,.—–-]|$)")
+# What each reason looks like in an agent's own words, matched anywhere in the marker
+# text: agents name the reason, they do not use a fixed keyword.
+_REASON_PATTERNS: dict[BlockReason, re.Pattern[str]] = {
+    BlockReason.SPEND: re.compile(
+        r"\bspend|\bbudget|cost cap|\bmoney\b|\bbilling|\bpaid\b|\bpurchase|\$\d"
+    ),
+    BlockReason.ACCESS: re.compile(
+        r"credential|\btoken\b|api key|password|\bsecret|\blog ?in\b|\baccess\b"
+        r"|permission denied|\bauth"
+    ),
+    BlockReason.RELEASE: re.compile(
+        r"\bdeploy|\brelease|\bpublish|\bpush|\bmerg\w*\b[^.]{0,40}\b(?:in)?to `?main\b"
+    ),
+    BlockReason.IRREVERSIBLE: re.compile(
+        r"(?:cannot|can't|can not|could not|couldn't) be undone|irreversib|not reversible"
+        r"|\bdestructive|data loss|permanent"
+    ),
+    BlockReason.CONTRACT: re.compile(
+        r"\bscope\b|\bcontract|another slice|other slices?\b|\bslice \d+'s"
+        r"|another repo|other repos?\b"
+    ),
+}
 
 
 def block_reason(marker_text: str) -> BlockReason | None:
-    """The reason a marker's text starts with, or ``None`` when it names none."""
-    match = _REASON_RE.match(marker_text.strip())
-    if match is None:
-        return None
-    try:
-        return BlockReason(match.group(1).lower())
-    except ValueError:  # any other first word: not a Project Manager reason
-        return None
+    """The first guide reason *marker_text* names, or ``None`` when it names none."""
+    lowered = marker_text.lower()
+    for reason, pattern in _REASON_PATTERNS.items():
+        if pattern.search(lowered):
+            return reason
+    return None

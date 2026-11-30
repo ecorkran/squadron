@@ -173,15 +173,22 @@ def test_no_markers_is_an_empty_tuple() -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("spend: the run is over its cap", BlockReason.SPEND),
-        ("Credentials - no PyPI token", BlockReason.CREDENTIALS),
-        ("**deploy**: production", BlockReason.DEPLOY),
-        ("policy", BlockReason.POLICY),
-        ("spending looks high", None),
+        ("the run would spend past its $5 cap", BlockReason.SPEND),
+        ("no PyPI token in this environment", BlockReason.ACCESS),
+        ("Credentials - no GitHub login", BlockReason.ACCESS),
+        ("**deploy**: production", BlockReason.RELEASE),
+        ("the next step merges the slice into `main`", BlockReason.RELEASE),
+        ("dropping the table can't be undone", BlockReason.IRREVERSIBLE),
+        ("this changes slice 104's contract", BlockReason.CONTRACT),
+        ("the fix widens the slice's scope", BlockReason.CONTRACT),
+        ("the branch ref looks odd", None),
         ("the 434 conflict has no tag", None),
+        ("a test fails and I am not sure why", None),
         (NO_REASON_GIVEN, None),
         ("", None),
     ],
 )
-def test_block_reason_reads_the_first_word(text: str, expected: BlockReason | None) -> None:
+def test_block_reason_reads_the_guide_reason_by_meaning(
+    text: str, expected: BlockReason | None
+) -> None:
     assert block_reason(text) is expected

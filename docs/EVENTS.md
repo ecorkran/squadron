@@ -208,7 +208,7 @@ disable:
 | `commit` | `squadron.frontmatter-gate` | Runs `cf validate frontmatter` against staged paths |
 | `commit` | `squadron.review-verdict-gate` | Rejects a staged review whose `verdict:` is missing or not a review verdict |
 | `post-action` | `squadron.dispatch-artifact` | Fails a phase-step dispatch that didn't write its expected artifact |
-| `post-action` | `squadron.blocked-tasks` | Pauses the run when an `implement` dispatch leaves a `BLOCKED:` line naming a Project Manager reason (`spend`, `credentials`, `deploy`, `policy`) in the slice's task files; prints the blocker text and the resume command |
+| `post-action` | `squadron.blocked-tasks` | Pauses the run when an `implement` dispatch leaves a `BLOCKED:` line naming one of the guide's five Project Manager reasons (spending, access, a release or merge to main, an irreversible action, a scope or contract change) in the slice's task files; prints the blocker text and the resume command |
 | `post-action` | `squadron.dispatch-branch-work` | Fails an `implement` dispatch that left no commits on the slice branch |
 | `post-action` | `squadron.revision-stamp` | Stamps a monotonic `revision_number` after a loop-iteration dispatch |
 | `post-action` | `squadron.usage-stamp` | Records a phase dispatch's cost in the artifact's frontmatter |

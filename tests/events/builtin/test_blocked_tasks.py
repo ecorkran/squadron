@@ -16,7 +16,7 @@ from squadron.pipeline.actions.dispatch import SKIPPED_KEY
 from squadron.pipeline.models import ActionResult
 
 _MODULE = "squadron.events.builtin.blocked_tasks"
-_REAL_BLOCKED_LINE = "> BLOCKED: policy: no judge-template review artifact ... PM asked"
+_REAL_BLOCKED_LINE = "> BLOCKED: no PyPI token for the judge-template review artifact ... PM asked"
 
 
 @pytest.fixture(autouse=True)
@@ -94,8 +94,9 @@ async def test_markers_pause_the_run_with_the_blocker_text_and_resume_command(
     assert not result.success
     assert result.awaits_human
     assert result.error == (
-        "1 blocked task(s) need the Project Manager: policy: no judge-template review artifact ... "
-        "PM asked. Resolve them, remove the BLOCKED lines, then resume: sq run --resume run-42"
+        "1 blocked task(s) need the Project Manager: no PyPI token for the judge-template "
+        "review artifact ... PM asked. Resolve them, remove the BLOCKED lines, then resume: "
+        "sq run --resume run-42"
     )
     assert any(r.levelno == logging.WARNING for r in caplog.records)
 
