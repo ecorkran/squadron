@@ -13,8 +13,9 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261130
 
-### Release 0.24.42
+### Release 0.24.43
 
+- **0.24.42 never published:** its tag CI failed on Python 3.13 in `test_a_later_comment_does_not_change_the_case_id`, a test whose two issue snapshots read the clock separately and differed when a minute boundary fell between them. The fixture now reads the clock once. 0.24.43 carries 0.24.42's contents.
 - **Contents:** review-loop changes: revise resolves findings by decide, test case or cut; NOTEs never add material; unlikely edge cases graded NOTE in slice and task reviews; design and tasks loops stop at CONCERNS (`document-pass-threshold`); guide v0.22.23 (Test Cases section); slice 438 design and tasks (not implemented).
 
 ## 20261129
