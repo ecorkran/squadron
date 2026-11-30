@@ -129,19 +129,21 @@ Note: all the cases above that are listed under `tests/pipeline/test_loader.py` 
 **Commit**: `feat: add the on_parent_conflict loop key`
 
 ### Task 8: The check module (D4)
-- [ ] Create `pipeline/parent_conflict.py`. It must not import `pipeline/executor.py`. It holds:
-  - [ ] `ParentConflictPause` (Context Summary)
-  - [ ] `pausing_findings(review: ActionResult, project_root: Path) -> list[dict[str, object]]`. A finding pauses when `Severity(str(severity).upper()) is Severity.FAIL`, `conflicts_with` is set, and the path resolves to a file under the resolved project root (`is_file()` and `is_relative_to`). Each other tagged finding is logged at WARNING with its id, severity and value, and does not pause
-  - [ ] `parent_conflict_question(review, findings) -> str`. It lists the reviewed document (`review_input_files`), then per pausing finding its summary, conflicting file and location, then the review file (`review_file`), then the two usual answers: the document changes to agree with the parent, or the departure stands
-  - [ ] `check_parent_conflict(results: Sequence[ActionResult], project_root: Path, resume_round: int) -> ParentConflictPause | None`. It takes `latest_review(results)`; returns `None` when there is no review or no pausing finding; else a `ParentConflictPause` with the question, the review file, `resume_round` and the review's verdict
-- [ ] Tests in `tests/pipeline/test_parent_conflict.py` (findings as the dicts the review action writes, files in `tmp_path`):
-  - [ ] Tagged FAIL naming an existing file: pauses
-  - [ ] Tagged FAIL naming a directory, a path outside the root (`../x.md`), and a missing file: WARNING with the value (`caplog`), no pause
-  - [ ] Tagged CONCERN: no pause and no WARNING about a missing file
-  - [ ] Lowercase `"fail"` severity matches
-  - [ ] Question holds the reviewed document, each pausing finding's summary, file and location, the review file, and both answers
-  - [ ] No review in the results: `None`
-- [ ] Success: `pytest tests/pipeline/test_parent_conflict.py` passes; `pyright` clean
+- [x] Create `pipeline/parent_conflict.py`. It must not import `pipeline/executor.py`. It holds:
+  - [x] `ParentConflictPause` (Context Summary)
+  - [x] `pausing_findings(review: ActionResult, project_root: Path) -> list[dict[str, object]]`. A finding pauses when `Severity(str(severity).upper()) is Severity.FAIL`, `conflicts_with` is set, and the path resolves to a file under the resolved project root (`is_file()` and `is_relative_to`). Each other tagged finding is logged at WARNING with its id, severity and value, and does not pause
+  - [x] `parent_conflict_question(review, findings) -> str`. It lists the reviewed document (`review_input_files`), then per pausing finding its summary, conflicting file and location, then the review file (`review_file`), then the two usual answers: the document changes to agree with the parent, or the departure stands
+  - [x] `check_parent_conflict(results: Sequence[ActionResult], project_root: Path, resume_round: int) -> ParentConflictPause | None`. It takes `latest_review(results)`; returns `None` when there is no review or no pausing finding; else a `ParentConflictPause` with the question, the review file, `resume_round` and the review's verdict
+- [x] Tests in `tests/pipeline/test_parent_conflict.py` (findings as the dicts the review action writes, files in `tmp_path`):
+  - [x] Tagged FAIL naming an existing file: pauses
+  - [x] Tagged FAIL naming a directory, a path outside the root (`../x.md`), and a missing file: WARNING with the value (`caplog`), no pause
+  - [x] Tagged CONCERN: no pause and no WARNING about a missing file
+  - [x] Lowercase `"fail"` severity matches
+  - [x] Question holds the reviewed document, each pausing finding's summary, file and location, the review file, and both answers
+  - [x] No review in the results: `None`
+- [x] Success: `pytest tests/pipeline/test_parent_conflict.py` passes; `pyright` clean
+
+Note: `ParentConflictPause` also carries `files: tuple[str, ...] = ()`, so the loop's error and log can name the conflicting files; it is not written to the run record.
 
 **Commit**: `feat: pick the findings that pause a loop on a parent conflict`
 
