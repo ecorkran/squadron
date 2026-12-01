@@ -105,6 +105,33 @@ def test_clean_merge_ends_on_the_target_with_a_merge_commit(slice_repo: Path) ->
     assert run_test_git(slice_repo, "branch", "--list", BRANCH).strip() == BRANCH
 
 
+def test_merge_commit_names_the_issues_the_design_closes(slice_repo: Path) -> None:
+    design = slice_repo / DESIGN_FILE
+    design.parent.mkdir(parents=True, exist_ok=True)
+    design.write_text("# Batch Foo\n\nCloses `ecorkran/squadron#44` and #40.\n")
+    run_test_git(slice_repo, "add", "-A")
+    run_test_git(slice_repo, "commit", "-q", "-m", "design")
+
+    _merge(slice_repo)
+
+    assert run_test_git(slice_repo, "log", "-1", "--format=%B").strip() == (
+        "merge: slice 105 — Batch Foo\n\nCloses ecorkran/squadron#44\nCloses #40"
+    )
+
+
+def test_missing_design_file_merges_with_the_plain_subject_and_warns(
+    slice_repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger="squadron.pipeline.branch_ops"):
+        result = _merge(slice_repo)
+
+    assert result.outcome is MergeOutcome.MERGED
+    assert run_test_git(slice_repo, "log", "-1", "--format=%B").strip() == (
+        "merge: slice 105 — Batch Foo"
+    )
+    assert any("closing refs" in r.getMessage() for r in caplog.records)
+
+
 def test_already_merged_succeeds_without_a_new_commit(slice_repo: Path) -> None:
     run_test_git(slice_repo, "checkout", "-q", "main")
     run_test_git(slice_repo, "merge", "-q", "--no-ff", "-m", "merged by the agent", BRANCH)

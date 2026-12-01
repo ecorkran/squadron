@@ -16,6 +16,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from squadron.integrations.context_forge import ContextForgeError, ContextForgeNotAvailable
+from squadron.pipeline.closing_refs import closing_lines
 from squadron.pipeline.git_ops import (
     GitEnvironmentError,
     GitStateUnknownError,
@@ -30,7 +31,12 @@ from squadron.pipeline.git_ops import (
 from squadron.pr.branch import parse_slice_branch
 from squadron.pr.tasks import parse_task_items
 from squadron.review.git_utils import run_git
-from squadron.review.persistence import TASKS_DIR, CfClientProtocol, resolve_slice_info
+from squadron.review.persistence import (
+    TASKS_DIR,
+    CfClientProtocol,
+    SliceInfo,
+    resolve_slice_info,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -116,16 +122,36 @@ def enter_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
     return entered
 
 
-def slice_facts(slice_index: int, cf_client: CfClientProtocol) -> tuple[str, str]:
-    """The slice's branch name and its display name, from cf."""
+def _slice_info(slice_index: int, cf_client: CfClientProtocol) -> SliceInfo:
+    """The slice's entry from cf, as an item failure or environment error when unavailable."""
     try:
-        info = resolve_slice_info(cf_client, slice_index)
+        return resolve_slice_info(cf_client, slice_index)
     except (ContextForgeError, ContextForgeNotAvailable) as exc:
         _logger.exception("cannot resolve slice %d through cf", slice_index)
         raise GitEnvironmentError(f"cannot resolve slice {slice_index} through cf: {exc}") from exc
     except ValueError as exc:
         raise SliceNotInPlanError(str(exc)) from exc
+
+
+def slice_facts(slice_index: int, cf_client: CfClientProtocol) -> tuple[str, str]:
+    """The slice's branch name and its display name, from cf."""
+    info = _slice_info(slice_index, cf_client)
     return slice_branch_name(slice_index, info["design_file"]), info["name"]
+
+
+def _merge_message(slice_index: int, name: str, design_file: str | None, cwd: str) -> str:
+    """The merge commit message, with a ``Closes`` line for each issue the design names."""
+    subject = f"merge: slice {slice_index} — {name}"
+    if not design_file:
+        return subject
+    try:
+        text = (Path(cwd) / design_file).read_text(encoding="utf-8")
+    except OSError as exc:
+        # The merge itself does not need the design; only the closing lines are lost.
+        _logger.warning("cannot read %s for closing refs: %s", design_file, exc)
+        return subject
+    body = closing_lines(text)
+    return f"{subject}\n\n{body}" if body else subject
 
 
 def _require_registered_worktree(cwd: str, cf_client: CfClientProtocol) -> None:
@@ -305,7 +331,8 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
         SliceNotInPlanError: the slice is not in the current plan (an item failure).
     """
     target = read_integration_target(cf_client)  # re-read; never taken from the enter step
-    branch, name = slice_facts(slice_index, cf_client)
+    info = _slice_info(slice_index, cf_client)
+    branch = slice_branch_name(slice_index, info["design_file"])
     current = current_branch(cwd)
 
     if current == target and _is_ancestor(branch, target, cwd):
@@ -321,10 +348,10 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
 
     _require_checked_tasks(slice_index, cwd, cf_client)
 
+    # Read on the slice branch, where the design is sure to exist in its final form.
+    message = _merge_message(slice_index, info["name"], info["design_file"], cwd)
     _checkout(["checkout", target], cwd, branch)
-    merged = run_git(
-        ["merge", "--no-ff", "-m", f"merge: slice {slice_index} — {name}", branch], cwd=cwd
-    )
+    merged = run_git(["merge", "--no-ff", "-m", message, branch], cwd=cwd)
     if merged is None or merged.returncode != 0:
         raise _abort_merge(
             merged,
