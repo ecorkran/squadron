@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261130
+dateUpdated: 20261201
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261130
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261201
+
+### Release 0.24.47
+
+- **Contents:** summaries no longer copied to the clipboard by default (#380); `--decision accept` records `pmAccepted` on the review file and commits it (#404); a Context Forge refusal shows as text with its error code kept, for the cf 0.19.30 review gate (#405). Planning only: slice 952 (design approval gate, #407) designed and deferred.
 
 ## 20261130
 
