@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261130
 
+### Release 0.24.46
+
+- **Contents:** #406 (pause or fail is no longer decided by a question mark: a phase step with no artifact but some agent text pauses, and an implement step pauses on unchecked task items, on the SDK path after its continuations and at once on one-shot providers); #408 (a review's recorded verdict is never milder than its worst finding; the reviewer's own verdict is kept as `statedVerdict`).
+
 ### Release 0.24.45
 
 - **Contents:** `sq review pr` runs recipe reviews (e.g. `--model haiku-line-pass`), saving the review like `sq review code`.
