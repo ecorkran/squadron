@@ -1,0 +1,100 @@
+"""Tests for resuming a run in the directory it started in (#398)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+import typer
+from typer.testing import CliRunner
+
+from squadron.cli.app import app
+from squadron.cli.commands.run_directory import enter_run_directory
+from squadron.pipeline.state import StateManager
+
+
+@pytest.fixture
+def state_mgr(tmp_path: Path) -> StateManager:
+    return StateManager(runs_dir=tmp_path / "runs")
+
+
+@pytest.fixture
+def shell_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    elsewhere = tmp_path / "other-checkout"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    return elsewhere
+
+
+def _run(state_mgr: StateManager, working_directory: str | None) -> str:
+    return state_mgr.init_run("p5", {"slice": "262"}, working_directory=working_directory)
+
+
+def test_resume_moves_to_the_recorded_directory(
+    state_mgr: StateManager,
+    shell_dir: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project = tmp_path / "amoeba"
+    project.mkdir()
+    run_id = _run(state_mgr, str(project))
+
+    enter_run_directory(run_id, state_mgr)
+
+    assert Path.cwd().resolve() == project.resolve()
+    assert f"Resuming {run_id} in {project}" in capsys.readouterr().err
+
+
+def test_resume_in_the_recorded_directory_stays_quiet(
+    state_mgr: StateManager, shell_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_id = _run(state_mgr, str(shell_dir))
+
+    enter_run_directory(run_id, state_mgr)
+
+    assert Path.cwd().resolve() == shell_dir.resolve()
+    assert capsys.readouterr().err == ""
+
+
+def test_a_recorded_directory_that_is_gone_exits_1(
+    state_mgr: StateManager, shell_dir: Path, tmp_path: Path
+) -> None:
+    run_id = _run(state_mgr, str(tmp_path / "deleted"))
+
+    with pytest.raises(typer.Exit) as exc:
+        enter_run_directory(run_id, state_mgr)
+
+    assert exc.value.exit_code == 1
+    assert Path.cwd().resolve() == shell_dir.resolve()
+
+
+def test_a_run_from_before_303_resumes_where_the_shell_is(
+    state_mgr: StateManager, shell_dir: Path
+) -> None:
+    run_id = _run(state_mgr, None)
+
+    enter_run_directory(run_id, state_mgr)
+
+    assert Path.cwd().resolve() == shell_dir.resolve()
+
+
+def test_an_unknown_run_is_left_to_the_resume_path_to_report(
+    state_mgr: StateManager, shell_dir: Path
+) -> None:
+    enter_run_directory("run-missing", state_mgr)
+
+    assert Path.cwd().resolve() == shell_dir.resolve()
+
+
+@pytest.mark.parametrize("flag", ["--resume", "--step-done"])
+def test_every_resume_entry_enters_the_run_directory(flag: str) -> None:
+    cwd = os.getcwd()
+    with patch("squadron.cli.commands.run.enter_run_directory", side_effect=typer.Exit(7)) as entered:
+        result = CliRunner().invoke(app, ["run", flag, "run-abc"])
+
+    entered.assert_called_once_with("run-abc")
+    assert result.exit_code == 7
+    assert os.getcwd() == cwd

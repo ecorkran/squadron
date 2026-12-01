@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - A slice's merge commit now lists the issues its design says it closes, one `Closes owner/repo#n` line each, so GitHub closes them when the merge is pushed (#411).
 
+### Fixed
+- `sq run --resume` and `--step-done` now run in the directory the run started in, not the shell's, and say so when they move; a recorded directory that no longer exists stops the resume (#398).
+
 ## [0.24.47] - 20261201
 
 ### Changed

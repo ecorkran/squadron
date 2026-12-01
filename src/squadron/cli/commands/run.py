@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from squadron.pipeline.intelligence.pools.backend import PoolBackend
 
 from squadron.cli.commands.param_parsing import param_pairs
+from squadron.cli.commands.run_directory import enter_run_directory
 from squadron.cli.commands.run_dry_run import render_steps
 from squadron.cli.commands.run_item import (
     USAGE_EXIT,
@@ -1408,6 +1409,11 @@ def run(
             " unless using --status, --resume, or --step-done.[/red]"
         )
         raise typer.Exit(1)
+
+    # A resume runs where the run started, not where the shell is (#398).
+    resumed_run = step_done if step_done is not None else resume
+    if resumed_run is not None:
+        enter_run_directory(resumed_run)
 
     # ---- --step-done ----
     if step_done is not None:
