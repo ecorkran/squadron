@@ -359,6 +359,11 @@ async def test_resuming_with_decision_accept_collapses_what_was_committed(
 
     assert resumed.step_results[-1].accepted is True
     assert _subjects(temp_git_repo) == ["init", "docs: add slice 105 design (review: CONCERNS)"]
+    # The accept is on the committed review, verdict unchanged, nothing left dirty (#404).
+    committed = run_test_git(temp_git_repo, "show", f"HEAD:{REVIEW}")
+    assert "pmAccepted:" in committed
+    assert "verdict: CONCERNS" in committed
+    assert run_test_git(temp_git_repo, "status", "--porcelain") == ""
 
 
 @pytest.mark.asyncio

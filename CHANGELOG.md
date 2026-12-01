@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Summaries are no longer copied to the clipboard by default, in built-in pipelines or `/sq:summary`; they are still saved under `~/.config/squadron/runs/summaries/`. Turn copying back on with `sq config set summary.clipboard true`, or use `/sq:summary --clipboard` for one summary. A `clipboard` emit in your own pipeline still copies (#380).
 
+### Fixed
+- `sq run --resume <id> --decision accept` records the acceptance on the review file (`pmAccepted: YYYYMMDD`, verdict unchanged) and commits it. Before, the accept lived only in run state, so `cf status` and `cf next` kept reporting the slice as review-failed. Needs Context Forge 0.19.30 or later to read the key (#404).
+
 ## [0.24.46] - 20261130
 
 ### Fixed

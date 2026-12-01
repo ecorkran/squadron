@@ -91,6 +91,14 @@ def review_file(result: ActionResult) -> str | None:
     return _optional_str(result.outputs, ReviewOutputKey.REVIEW_FILE)
 
 
+def review_files(result: ActionResult) -> list[str]:
+    """Every saved review artifact: ``REVIEW_FILES``, else ``[REVIEW_FILE]``, else ``[]``."""
+    if ReviewOutputKey.REVIEW_FILES in result.outputs:
+        return _str_list(result.outputs[ReviewOutputKey.REVIEW_FILES], ReviewOutputKey.REVIEW_FILES)
+    single = review_file(result)
+    return [single] if single is not None else []
+
+
 def unsaved_parts(result: ActionResult) -> list[str]:
     """Input paths of parts whose review could not be saved; ``[]`` when absent."""
     if ReviewOutputKey.UNSAVED_PARTS not in result.outputs:

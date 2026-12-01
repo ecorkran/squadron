@@ -62,6 +62,7 @@ from squadron.pipeline.failure_kind import (
 )
 from squadron.pipeline.git_ops import ConfigReader, GitEnvironmentError
 from squadron.pipeline.head_stamp import execute_stamped, read_head
+from squadron.pipeline.loop_accept import record_decision_accept
 from squadron.pipeline.loop_collapse import collapse_completed_loop
 from squadron.pipeline.loop_commit import CommitScopeUnknownError, round_commit_params
 from squadron.pipeline.loop_config import (
@@ -1559,6 +1560,8 @@ async def _execute_loop_step(
     if accepted := _loop_accept_decision_result(
         step=step, merged_params=merged_params, start=start_iteration
     ):
+        # The accept goes on the review file, where Context Forge gates on it (#404).
+        await asyncio.to_thread(record_decision_accept, prior_outputs, cwd)
         return accepted
     if skipped := _loop_skip_result(
         step=step, loop_config=loop_config, prior_outputs=prior_outputs, start=start_iteration
@@ -1720,6 +1723,24 @@ async def _execute_loop_body(
     )
     # A ruling covers this loop's rounds only: not the resolve dispatch, not later steps.
     merged_params.pop(PARENT_CONFLICT_RULING, None)
+    if commit_params is not None and result.accepted and result.iteration == 0:
+        result = await _commit_decision_accept(
+            result=result,
+            ledger=ledger,
+            failure_status=_loop_failure_status(loop_config),
+            step=step,
+            cwd=cwd,
+            commit_params=commit_params,
+            step_index=step_index,
+            prior_outputs=prior_outputs,
+            pipeline_name=pipeline_name,
+            run_id=run_id,
+            resolver=resolver,
+            cf_client=cf_client,
+            sdk_session=sdk_session,
+            services=services,
+            get_action_fn=get_action_fn,
+        )
     if (
         loop_config.resolve is not None
         and commit_params is not None
@@ -1828,13 +1849,51 @@ async def _resolve_final_notes(
     actions = list(dispatch_result.action_results)
     if (dispatch_error := _failed_dispatch_error(dispatch_result)) is not None:
         return failed(f"resolve dispatch failed: {dispatch_error}", actions)
+    commit_result = await _loop_closing_commit(
+        commit_params=commit_params,
+        step=step,
+        step_index=step_index,
+        prior_outputs=resolve_prior,
+        pipeline_name=pipeline_name,
+        run_id=run_id,
+        cwd=cwd,
+        resolver=resolver,
+        cf_client=cf_client,
+        sdk_session=sdk_session,
+        services=services,
+        get_action_fn=get_action_fn,
+    )
+    actions.append(commit_result)
+    if ledger is not None:
+        await asyncio.to_thread(claim_actions, ledger, actions, cwd)
+    if not commit_result.success:
+        return failed(f"resolve commit failed: {commit_result.error}", actions)
+    return replace(result, action_results=[*result.action_results, *actions])
+
+
+async def _loop_closing_commit(
+    *,
+    commit_params: dict[str, object],
+    step: Any,
+    step_index: int,
+    prior_outputs: dict[str, ActionResult],
+    pipeline_name: str,
+    run_id: str,
+    cwd: str,
+    resolver: Any,
+    cf_client: Any,
+    sdk_session: SDKExecutionSession | None,
+    services: RunServices | None,
+    get_action_fn: Any,
+) -> ActionResult:
+    """Run the loop's commit action once more, for work done after its last round."""
     commit_ctx = ActionContext(
         pipeline_name=pipeline_name,
         run_id=run_id,
         params=commit_params,
         step_name=step.name,
         step_index=step_index,
-        prior_outputs=resolve_prior,
+        prior_outputs=prior_outputs,
         resolver=resolver,
         cf_client=cf_client,
         cwd=cwd,
@@ -1842,13 +1901,36 @@ async def _resolve_final_notes(
         usage_capture=capture_of(services),
         recipe_sink=sink_of(services),
     )
-    commit_result = await execute_stamped(get_action_fn("commit"), commit_ctx, ActionType.COMMIT)
-    actions.append(commit_result)
+    return await execute_stamped(get_action_fn("commit"), commit_ctx, ActionType.COMMIT)
+
+
+async def _commit_decision_accept(
+    *,
+    result: StepResult,
+    ledger: LoopCommitLedger | None,
+    failure_status: ExecutionStatus,
+    step: Any,
+    cwd: str,
+    **commit_kwargs: Any,
+) -> StepResult:
+    """Commit the acceptance stamped on the review file (#404), claimed for the collapse.
+
+    A failed commit fails the loop: an accept that is stamped but not committed would
+    be lost to the next checkout and still block the next phase.
+    """
+    commit_result = await _loop_closing_commit(step=step, cwd=cwd, **commit_kwargs)
     if ledger is not None:
-        await asyncio.to_thread(claim_actions, ledger, actions, cwd)
-    if not commit_result.success:
-        return failed(f"resolve commit failed: {commit_result.error}", actions)
-    return replace(result, action_results=[*result.action_results, *actions])
+        await asyncio.to_thread(claim_actions, ledger, [commit_result], cwd)
+    if commit_result.success:
+        return replace(result, action_results=[*result.action_results, commit_result])
+    error = f"loop {step.name}: accept commit failed: {commit_result.error}"
+    _logger.error(error)
+    return replace(
+        result,
+        status=failure_status,
+        action_results=[*result.action_results, commit_result],
+        error=error,
+    )
 
 
 def _loop_commit_params(
@@ -1944,6 +2026,8 @@ async def _run_loop_rounds(
     if accepted := _loop_accept_decision_result(
         step=step, merged_params=merged_params, start=start_iteration
     ):
+        # The accept goes on the review file, where Context Forge gates on it (#404).
+        await asyncio.to_thread(record_decision_accept, prior_outputs, cwd)
         return accepted
     if skipped := _loop_skip_result(
         step=step, loop_config=loop_config, prior_outputs=prior_outputs, start=start_iteration
