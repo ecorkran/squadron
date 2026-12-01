@@ -444,6 +444,7 @@ def _review_frontmatter_lines(
     recipe_complete: bool | None = None,
     document_blobs: DocumentBlobs | None = None,
     read_record: list[str] | None = None,
+    stated_verdict: Verdict | None = None,
 ) -> list[str]:
     """The frontmatter block every review artifact opens with.
 
@@ -489,6 +490,9 @@ def _review_frontmatter_lines(
         lines.append("providerFailure: true")
     if verdict_source is not None:
         lines.append(f"verdictSource: {verdict_source.value}")
+    # #408: the reviewer's own verdict, present only when a worse finding overrode it.
+    if stated_verdict is not None:
+        lines.append(f"statedVerdict: {stated_verdict.value}")
     # Slice 924 D1: the verdict came only after squadron asked a second time. Gate-facing
     # evidence, beside the provenance it qualifies; absent on every other artifact.
     if recovery_turn:
@@ -662,6 +666,7 @@ def format_review_markdown(
         # honest answer: squadron's parser never determined provenance for it. Part 2 records
         # provenance for what the parser resolved, not for a caller's own override.
         verdict_source=result.verdict_source,
+        stated_verdict=result.stated_verdict,
         source_doc=source_doc,
         model=resolved_model,
         today=today,

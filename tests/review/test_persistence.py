@@ -781,6 +781,28 @@ class TestVerdictSourceFrontmatterEmission:
 
             assert json_value == frontmatter_value
 
+    def test_raised_verdict_keeps_the_stated_one_in_frontmatter_and_json(self) -> None:
+        """#408: the recorded verdict is the worst finding's; the stated one is kept beside it."""
+        from squadron.review.parsers import parse_review_output
+
+        result = parse_review_output(
+            "## Summary\nCONCERNS\n\n## Findings\n\n### [FAIL] Title\nBody.\n", "slice", {}
+        )
+
+        markdown = format_review_markdown(result, "slice", _make_slice_info())
+        frontmatter = yaml.safe_load(markdown.split("---", 2)[1])
+
+        assert frontmatter["verdict"] == "FAIL"
+        assert frontmatter["verdictSource"] == "derived"
+        assert frontmatter["statedVerdict"] == "CONCERNS"
+        assert result.to_dict()["statedVerdict"] == "CONCERNS"
+
+    def test_stated_verdict_key_absent_when_the_verdict_was_not_raised(self) -> None:
+        markdown = format_review_markdown(_make_result(), "slice", _make_slice_info())
+
+        assert "statedVerdict" not in markdown.split("---", 2)[1]
+        assert _make_result().to_dict()["statedVerdict"] is None
+
     def test_no_verdict_source_set_renders_frontmatter_with_the_key_absent(self) -> None:
         """Design success criterion 3: additive, absence is meaningful — a
         ReviewResult built the way one was before this slice (verdict_source

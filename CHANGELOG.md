@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A review's recorded verdict is never milder than its worst finding. A reviewer that tags a finding `[FAIL]` and then writes `CONCERNS` in its summary is recorded as FAIL, with `verdictSource: derived` and the reviewer's own verdict kept as `statedVerdict` (#408).
+
 ## [0.24.45] - 20261130
 
 ### Changed

@@ -96,7 +96,9 @@ class TestWellFormedOutput:
 
     def test_concerns_verdict_mixed_findings(self) -> None:
         result = parse_review_output(WELL_FORMED_CONCERNS, "code", {"cwd": "."})
-        assert result.verdict == Verdict.CONCERNS
+        # Stated CONCERNS, but one finding is a FAIL: the worst finding wins (#408).
+        assert result.verdict == Verdict.FAIL
+        assert result.stated_verdict == Verdict.CONCERNS
         assert len(result.findings) == 3
         severities = [f.severity for f in result.findings]
         assert Severity.CONCERN in severities
@@ -141,7 +143,7 @@ No tests for edge cases.
 SQL injection possible.
 """
         result = parse_review_output(text, "code", {})
-        assert result.verdict == Verdict.PASS
+        assert result.verdict == Verdict.FAIL  # stated PASS, raised by the FAIL finding (#408)
         assert len(result.findings) == 3
         severities = [f.severity for f in result.findings]
         assert Severity.PASS in severities
@@ -914,7 +916,7 @@ class TestScoreExtraction:
         assert result.score is None
         assert result.criteria is None
         # Verdict + findings parse exactly as before.
-        assert result.verdict == Verdict.CONCERNS
+        assert result.verdict == Verdict.FAIL
         assert len(result.findings) == 3
 
     def test_score_bearing_fixture_extracts_float(self) -> None:
@@ -981,11 +983,12 @@ class TestVerdictDerivedFromFindings:
         result = parse_review_output(text, "slice", {})
         assert result.verdict == Verdict.PASS
 
-    def test_stated_verdict_is_never_overridden(self) -> None:
-        """Derivation recovers a lost verdict; it never contradicts a stated one."""
-        text = "## Summary\nPASS\n\n### [CONCERN] Something\nDetail.\n"
+    def test_stated_verdict_is_never_lowered(self) -> None:
+        """Findings can raise a stated verdict (#408); they never soften one."""
+        text = "## Summary\nCONCERNS\n\n### [NOTE] Something\nDetail.\n"
         result = parse_review_output(text, "slice", {})
-        assert result.verdict == Verdict.PASS
+        assert result.verdict == Verdict.CONCERNS
+        assert result.verdict_source is VerdictSource.STATED
 
     def test_no_findings_stays_unknown(self) -> None:
         """Nothing to derive from — UNKNOWN is the honest answer."""
@@ -1837,6 +1840,41 @@ class TestVerdictSourceResolution:
         assert result.verdict is Verdict.PASS
         assert result.verdict_source is VerdictSource.DERIVED
         assert result.fallback_used is True
+
+    @pytest.mark.parametrize(
+        ("stated", "worst_tag", "recorded"),
+        [
+            ("CONCERNS", "FAIL", Verdict.FAIL),
+            ("PASS", "FAIL", Verdict.FAIL),
+            ("PASS", "CONCERN", Verdict.CONCERNS),
+        ],
+    )
+    def test_stated_verdict_milder_than_worst_finding_is_raised(
+        self, stated: str, worst_tag: str, recorded: Verdict, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """#408: a reviewer tags a finding FAIL, then writes a milder summary line."""
+        text = (
+            f"## Summary\n{stated}\n\n## Findings\n\n"
+            f"### [{worst_tag}] Worst\nBody.\n\n### [NOTE] Other\nBody.\n"
+        )
+
+        with caplog.at_level("WARNING"):
+            result = parse_review_output(text, "slice", {})
+
+        assert result.verdict is recorded
+        assert result.verdict_source is VerdictSource.DERIVED
+        assert result.stated_verdict is Verdict(stated)
+        assert "milder" in caplog.text
+
+    def test_stated_verdict_harsher_than_findings_is_kept(self) -> None:
+        """Only a milder verdict is raised; a reviewer may fail a review on CONCERN findings."""
+        text = "## Summary\nFAIL\n\n## Findings\n\n### [CONCERN] Title\nBody.\n"
+
+        result = parse_review_output(text, "slice", {})
+
+        assert result.verdict is Verdict.FAIL
+        assert result.verdict_source is VerdictSource.STATED
+        assert result.stated_verdict is None
 
     def test_normal_parse_with_summary_found_directly_resolves_to_stated(self) -> None:
         text = "## Summary\nPASS\n\n## Findings\n\n### [PASS] Title\nBody.\n"

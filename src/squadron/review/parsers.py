@@ -19,6 +19,7 @@ from squadron.review.models import (
     Verdict,
     VerdictSource,
 )
+from squadron.review.parts import VERDICT_RANK
 
 logger = logging.getLogger(__name__)
 
@@ -151,8 +152,8 @@ def verdict_from_findings(findings: list[ReviewFinding]) -> Verdict:
 
     Most-severe-wins over the severity vocabulary the findings already
     carry: any FAIL yields FAIL, any CONCERN yields CONCERNS, otherwise
-    PASS. Used only to recover a verdict the summary parse lost — never to
-    override one the model actually stated.
+    PASS. Used to recover a verdict the summary parse lost (#28) and as the
+    floor under a stated one: a stated verdict milder than this is raised to it (#408).
 
     NOTE and PASS findings do not raise the verdict: a review that recorded
     only observations passed, and treating a NOTE as a concern would invent
@@ -1078,6 +1079,23 @@ def parse_review_output(
             raw_output=raw_output,
         )
 
+    # The recorded verdict is never milder than the worst finding (#408). Cheap
+    # reviewers tag findings one by one, then write a softer summary line; taken as
+    # written, that passes a gate with a FAIL finding open.
+    stated_verdict: Verdict | None = None
+    worst = verdict_from_findings(findings)
+    if verdict_source is VerdictSource.STATED and VERDICT_RANK[worst] > VERDICT_RANK[verdict]:
+        logger.warning(
+            "%s review (model=%s) stated verdict %s, milder than its worst finding; recording %s.",
+            template_name,
+            model,
+            verdict.value,
+            worst.value,
+        )
+        stated_verdict = verdict
+        verdict = worst
+        verdict_source = VerdictSource.DERIVED
+
     mismatch = verdict in (Verdict.CONCERNS, Verdict.FAIL) and not findings
     if mismatch:
         fallback_used = True
@@ -1130,6 +1148,7 @@ def parse_review_output(
         model=model,
         fallback_used=fallback_used,
         verdict_source=verdict_source,
+        stated_verdict=stated_verdict,
         score=score,
         criteria=criteria,
         summary_section_located=summary_section_located,

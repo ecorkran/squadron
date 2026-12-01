@@ -16,7 +16,7 @@ from squadron.review.models import Verdict
 #: Fold order, best to worst. UNKNOWN outranks PASS and CONCERNS: a part nobody
 #: could read must never let the whole review pass. FAIL outranks UNKNOWN: a
 #: definite FAIL must not hide behind an unreadable part (#176).
-_VERDICT_RANK: dict[Verdict, int] = {
+VERDICT_RANK: dict[Verdict, int] = {
     verdict: rank
     for rank, verdict in enumerate((Verdict.PASS, Verdict.CONCERNS, Verdict.UNKNOWN, Verdict.FAIL))
 }
@@ -74,7 +74,7 @@ def worst_verdict(verdicts: Iterable[str]) -> str:
     worst: str | None = None
     worst_rank = -1
     for value in verdicts:
-        rank = _VERDICT_RANK[Verdict(value)]  # Verdict() raises on an unknown value
+        rank = VERDICT_RANK[Verdict(value)]  # Verdict() raises on an unknown value
         if rank > worst_rank:
             worst, worst_rank = value, rank
     if worst is None:

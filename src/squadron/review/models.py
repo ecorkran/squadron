@@ -237,6 +237,9 @@ class ReviewResult:
     # fallback_used=True for a verdict that was genuinely STATED, so the two
     # fields are independent and must not be conflated.
     verdict_source: VerdictSource | None = None
+    # The verdict the reviewer wrote, kept only when squadron raised it to the worst
+    # finding's level (#408). None when the recorded verdict is the stated one.
+    stated_verdict: Verdict | None = None
     # Numeric scoring foundation (slice 300) — all optional, default None.
     # score/criteria are populated by the parser when present; provenance is a
     # reserved field (added here, never set or read in this slice — slice 301).
@@ -473,6 +476,8 @@ class ReviewResult:
             # stop_reason's convention above. Must agree with frontmatter's
             # verdictSource line for the same ReviewResult (design SC6).
             "verdictSource": self.verdict_source.value if self.verdict_source else None,
+            # #408: null unless the stated verdict was milder than the worst finding.
+            "statedVerdict": self.stated_verdict.value if self.stated_verdict else None,
             # Slice 927: always present, null when diff_injection is None (no diff input
             # at all — D2). Mirrors frontmatter's diffTruncated (design SC6).
             "diff_chars": self.diff_injection.total_chars if self.diff_injection else None,
