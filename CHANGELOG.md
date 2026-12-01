@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.48] - 20261201
+
 ### Added
 - A slice's merge commit now lists the issues its design says it closes, one `Closes owner/repo#n` line each, so GitHub closes them when the merge is pushed (#411).
 
