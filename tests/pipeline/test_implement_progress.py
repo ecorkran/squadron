@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -324,6 +325,28 @@ async def test_implement_dispatch_with_a_blocked_marker_is_left_to_the_hand_off(
 
     assert result.success is True
     session.dispatch.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("task_line", "pauses"), [("- [ ] 1.1 open", True), ("- [x] 1.1 done", False)])
+async def test_a_one_shot_implement_dispatch_pauses_on_unchecked_items(
+    tmp_path: Path, task_line: str, pauses: bool
+) -> None:
+    """#406: with no session to send back, unchecked items pause the run at implement."""
+    _write(tmp_path, task_line)
+    context = dataclasses.replace(
+        _implement_context(_session(lambda: None), tmp_path), sdk_session=None
+    )
+    reply = AsyncMock(return_value=("Did part one and stopped.", {}))
+
+    with patch.object(DispatchAction, "_one_shot", reply):
+        result = await DispatchAction().execute(context)
+
+    assert result.success is not pauses
+    if pauses:
+        assert result.metadata[FAILURE_KIND_KEY] == FailureKind.UNFINISHED_TASKS.value
+        assert result.metadata[AGENT_QUESTION_KEY] == "Did part one and stopped."
+        assert "continuations" not in (result.error or "")
 
 
 def _first_call_is_inert(

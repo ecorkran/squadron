@@ -133,11 +133,17 @@ def continuation_prompt(progress: TaskProgress) -> str:
     )
 
 
-def unfinished_message(progress: TaskProgress) -> str:
-    """The failure text for an implement step that stopped with items still unchecked."""
+def unfinished_message(progress: TaskProgress, *, continued: bool) -> str:
+    """The failure text for an implement step that stopped with items still unchecked.
+
+    ``continued`` is False for a one-shot dispatch, which has no session to send back.
+    """
+    after = (
+        f" after {MAX_STALLED_CONTINUATIONS} continuations that checked off none" if continued else ""
+    )
     return (
-        f"implement dispatch ended with {len(progress.unchecked)} unchecked task item(s) "
-        f"after {MAX_STALLED_CONTINUATIONS} continuations that checked off none; "
+        f"implement dispatch ended with {len(progress.unchecked)} unchecked task item(s)"
+        f"{after}; "
         f"first: {progress.preview()}. Resume the run to continue; give --instructions "
         "to answer the agent."
     )

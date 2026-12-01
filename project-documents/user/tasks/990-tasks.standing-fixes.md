@@ -226,3 +226,4 @@ The comb prompt (`data/templates/comb.yaml`) is a separate, later step and is no
 - [x] Replay classifies a paused phase step by its stamped failure kind
 - [x] Tests: the #406 text ("Which do you want? Once you decide, ...") pauses; `"I wrote nothing. Why? Unknown."` pauses; empty text fails; a finished implement step that ends on a question succeeds
 - [x] `docs/PIPELINES.md`, `docs/COMMANDS.md`, CHANGELOG
+- [x] A one-shot (non-SDK) implement dispatch reads the task file too: unchecked items pause the step at once, with no continuation rounds

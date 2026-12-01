@@ -803,7 +803,7 @@ class DispatchAction:
 
         if unfinished is not None and unfinished.needs_continuation:
             failed = self._unfinished_failure(
-                context, unfinished, response_text, record, resolved_prompt, effort_sent
+                context, unfinished, response_text, record, resolved_prompt, effort_sent, continued=True
             )
             stamp_context(failed.metadata, report)
             return failed
@@ -870,6 +870,8 @@ class DispatchAction:
         record: UsageRecord | None,
         prompt: ResolvedPrompt,
         effort_sent: Effort | None,
+        *,
+        continued: bool,
     ) -> ActionResult:
         """The result for an implement dispatch that stopped with items unchecked.
 
@@ -879,7 +881,9 @@ class DispatchAction:
         from squadron.pipeline.implement_progress import unfinished_message
 
         final_text = tail_text(response_text)
-        error = f'{unfinished_message(progress)} Agent\'s final text: "{final_text}"'
+        error = (
+            f'{unfinished_message(progress, continued=continued)} Agent\'s final text: "{final_text}"'
+        )
         _logger.warning("dispatch: step %s: %s", context.step_name, error)
         metadata: dict[str, object] = {
             PROMPT_METADATA_KEY: prompt.identity(),
@@ -1200,6 +1204,20 @@ class DispatchAction:
             breach.metadata[PROMPT_METADATA_KEY] = resolved_prompt.identity()
             return breach
 
+        # A one-shot implementer has no session to send back to its task file, so unchecked
+        # items pause the run here rather than surfacing at the merge (#406).
+        unfinished = await self._one_shot_progress(context)
+        if unfinished is not None and unfinished.needs_continuation:
+            return self._unfinished_failure(
+                context,
+                unfinished,
+                response_text,
+                record,
+                resolved_prompt,
+                effort_sent,
+                continued=False,
+            )
+
         outcome = assess_tool_outcome(requires_writes, tool_telemetry)
         for warning in outcome.warnings:
             _logger.warning("Dispatch step '%s': %s", context.step_name, warning)
@@ -1230,6 +1248,15 @@ class DispatchAction:
             metadata=metadata,
         )
         return await self._with_reply_contract(context, result, resolved_prompt.text)
+
+    async def _one_shot_progress(self, context: ActionContext) -> TaskProgress | None:
+        """An implement step's task-file state after a one-shot dispatch; ``None`` for other steps."""
+        from squadron.pipeline.implement_progress import implement_slice_index, read_task_progress
+
+        slice_index = implement_slice_index(context.params)
+        if slice_index is None:
+            return None
+        return await asyncio.to_thread(read_task_progress, context.cf_client, slice_index, context.cwd)
 
     def _isolation_breach(
         self,
