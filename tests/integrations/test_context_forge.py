@@ -59,6 +59,45 @@ class TestRun:
             with pytest.raises(ContextForgeError, match="bad arg"):
                 ContextForgeClient()._run(["bad", "command"])
 
+    def test_json_error_envelope_is_read_into_message_and_code(self) -> None:
+        """cf's `--json` refusal (0.19.30 review gate, #405) reads as text, with its code kept."""
+        envelope = json.dumps(
+            {
+                "error": True,
+                "code": "REVIEW_GATE_BLOCKED",
+                "message": "Cannot build Phase 5: Task Breakdown: Slice 191 requires a slice "
+                "review before proceeding — no review artifact found.",
+                "suggestion": "Run the slice review first. Only the Project Manager can waive it.",
+            }
+        )
+        exc = subprocess.CalledProcessError(1, "cf", stderr=envelope + "\n")
+        with patch("subprocess.run", side_effect=exc):
+            with pytest.raises(ContextForgeError) as raised:
+                ContextForgeClient()._run(["build", "--json"])
+
+        text = str(raised.value)
+        assert raised.value.code == "REVIEW_GATE_BLOCKED"
+        assert "Slice 191 requires a slice review" in text
+        assert "Only the Project Manager can waive it." in text
+        assert "REVIEW_GATE_BLOCKED" in text
+        assert '"error"' not in text
+
+    def test_envelope_without_a_suggestion(self) -> None:
+        # Verbatim stderr of `cf config get no.such.key --json` (cf 0.19.30).
+        envelope = '{"error":true,"code":"UNKNOWN","message":"Unknown config key: \\"no.such.key\\""}'
+        exc = subprocess.CalledProcessError(1, "cf", stderr=envelope)
+        with patch("subprocess.run", side_effect=exc):
+            with pytest.raises(ContextForgeError, match='Unknown config key: "no.such.key"') as raised:
+                ContextForgeClient()._run(["config", "get", "no.such.key", "--json"])
+        assert raised.value.code == "UNKNOWN"
+
+    def test_plain_stderr_has_no_code(self) -> None:
+        exc = subprocess.CalledProcessError(1, "cf", stderr="bad arg")
+        with patch("subprocess.run", side_effect=exc):
+            with pytest.raises(ContextForgeError, match="bad arg") as raised:
+                ContextForgeClient()._run(["bad"])
+        assert raised.value.code is None
+
     def test_run_returns_stdout(self) -> None:
         with patch("subprocess.run", return_value=_mock_completed("hello")):
             assert ContextForgeClient()._run(["--version"]) == "hello"

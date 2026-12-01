@@ -36,7 +36,36 @@ class ContextForgeNotAvailable(Exception):
 
 
 class ContextForgeError(Exception):
-    """Raised when a ``cf`` command fails (non-zero exit or bad output)."""
+    """Raised when a ``cf`` command fails (non-zero exit or bad output).
+
+    ``code`` is cf's own error code when the failure came as its ``--json`` error
+    envelope (``REVIEW_GATE_BLOCKED``, for one), else ``None``. Match on it, not on
+    the message text.
+    """
+
+    def __init__(self, message: str, *, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _command_error(args: list[str], stderr: str) -> ContextForgeError:
+    """The error for a failed ``cf`` command, reading cf's JSON error envelope if that is
+    what ``stderr`` holds: ``{"error": true, "code": ..., "message": ..., "suggestion": ...}``."""
+    prefix = f"cf {' '.join(args)}: "
+    try:
+        envelope: object = json.loads(stderr)
+    except json.JSONDecodeError:
+        # Plain-text stderr, which is what cf prints without --json.
+        return ContextForgeError(prefix + stderr)
+    if not isinstance(envelope, dict):
+        return ContextForgeError(prefix + stderr)
+    fields = cast("dict[str, object]", envelope)
+    message, code = fields.get("message"), fields.get("code")
+    if not isinstance(message, str) or not isinstance(code, str):
+        return ContextForgeError(prefix + stderr)
+    suggestion = fields.get("suggestion")
+    hint = f" {suggestion}" if isinstance(suggestion, str) and suggestion else ""
+    return ContextForgeError(f"{prefix}{message}{hint} [{code}]", code=code)
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +176,7 @@ class ContextForgeClient:
             raise ContextForgeError(f"cf {' '.join(args)}: timed out after {self._timeout_s}s") from exc
         except subprocess.CalledProcessError as exc:
             stderr = exc.stderr.strip() if exc.stderr else str(exc)
-            raise ContextForgeError(f"cf {' '.join(args)}: {stderr}") from exc
+            raise _command_error(args, stderr) from exc
 
     def _run(self, args: list[str]) -> str:
         """Run a ``cf`` CLI command and return stdout.

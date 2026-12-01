@@ -46,10 +46,9 @@ class ContextForgeReportError(ContextForgeError):
     """cf answered with its error envelope (``{"error": {"code", "message"}}``)."""
 
     def __init__(self, command: str, code: str, message: str) -> None:
+        super().__init__(f"cf {command}: {code}: {message}", code=code)
         self.command = command
-        self.code = code
         self.message = message
-        super().__init__(f"cf {command}: {code}: {message}")
 
 
 @dataclass(frozen=True)

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `sq run --resume <id> --decision accept` records the acceptance on the review file (`pmAccepted: YYYYMMDD`, verdict unchanged) and commits it. Before, the accept lived only in run state, so `cf status` and `cf next` kept reporting the slice as review-failed. Needs Context Forge 0.19.30 or later to read the key (#404).
+- A pipeline step that Context Forge refuses (for one, `cf build` for task breakdown when the design review is missing or below threshold, cf 0.19.30) fails with cf's message and hint as plain text, not a raw JSON blob (#405).
 
 ## [0.24.46] - 20261130
 
