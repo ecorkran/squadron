@@ -138,7 +138,8 @@ def unfinished_message(progress: TaskProgress) -> str:
     return (
         f"implement dispatch ended with {len(progress.unchecked)} unchecked task item(s) "
         f"after {MAX_STALLED_CONTINUATIONS} continuations that checked off none; "
-        f"first: {progress.preview()}. Rerun the step to continue."
+        f"first: {progress.preview()}. Resume the run to continue; give --instructions "
+        "to answer the agent."
     )
 
 

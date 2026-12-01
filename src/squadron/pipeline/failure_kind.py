@@ -17,7 +17,7 @@ from squadron.providers.sdk.rate_limit import UsageLimitReached
 FAILURE_KIND_KEY = "failure_kind"
 #: ``ActionResult.metadata`` key holding a used-up usage limit's reset time (Unix s, #248).
 USAGE_LIMIT_RESETS_AT_KEY = "usage_limit_resets_at"
-#: ``ActionResult.metadata`` key holding what an agent asked when it ended on a question (#249).
+#: ``ActionResult.metadata`` key holding the final text of an agent that stopped to wait (#249).
 AGENT_QUESTION_KEY = "agent_question"
 #: ``ActionResult.metadata`` key holding the agent's final text when a dispatch wrote no artifact.
 AGENT_TEXT_KEY = "agent_text"
@@ -30,7 +30,7 @@ class FailureKind(StrEnum):
     ARTIFACT_INVALID = "artifact_invalid"  # the artifact's frontmatter no longer parses (#385)
     COST_CAP = "cost_cap"  # the run's known spend crossed pipeline.max_cost_usd (slice 947)
     USAGE_LIMIT = "usage_limit"  # the account's usage limit is used up; the run pauses (#248)
-    AGENT_QUESTION = "agent_question"  # the agent ended on a question, no artifact; pauses (#249)
+    AGENT_QUESTION = "agent_question"  # no artifact, but the agent said something; pauses (#249)
     TOOL_ISOLATION = "tool_isolation"  # allowed_tools: [] on a provider that runs its own tools (949)
     UNFINISHED_TASKS = "unfinished_tasks"  # an implement dispatch stopped with unchecked items (#293)
     FIX_REPORT = "fix_report"  # the fix report is missing, defective, or blocked (slice 423)
@@ -38,14 +38,22 @@ class FailureKind(StrEnum):
 
 
 #: Kinds that wait on something outside the run (a reset, an answer); the rest fail it.
-_PAUSING_KINDS = frozenset({FailureKind.USAGE_LIMIT.value, FailureKind.AGENT_QUESTION.value})
+_PAUSING_KINDS = frozenset(
+    {
+        FailureKind.USAGE_LIMIT.value,
+        FailureKind.AGENT_QUESTION.value,
+        FailureKind.UNFINISHED_TASKS.value,
+    }
+)
+#: Pausing kinds whose step holds an agent's final text for a person to answer (#406).
+AWAITS_ANSWER_KINDS = frozenset({FailureKind.AGENT_QUESTION.value, FailureKind.UNFINISHED_TASKS.value})
 
 
 def pauses_run(metadata: Mapping[str, object]) -> bool:
     """Whether a failed action's kind pauses the run at its step rather than failing it.
 
-    Waiting is the only fix for a used-up usage limit, and an agent's question needs an
-    answer, so the step reruns on resume.
+    Waiting is the only fix for a used-up usage limit, and an agent that stopped short
+    (no artifact, or task items left unchecked) needs an answer, so the step reruns on resume.
     """
     return metadata.get(FAILURE_KIND_KEY) in _PAUSING_KINDS
 

@@ -780,7 +780,7 @@ class TestDispatchArtifactPostCondition:
 
     @pytest.mark.asyncio
     async def test_absent_artifact_error_ends_with_final_text(self, tmp_path: Path) -> None:
-        """Slice 932 D7: the flag carries the agent's last words."""
+        """Slice 932 D7: the error carries the agent's last words; the run pauses on them (#406)."""
         from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
 
         run_id = self._init_run(tmp_path, 203)
@@ -801,7 +801,7 @@ class TestDispatchArtifactPostCondition:
             _action_registry=self._registry(dispatch_mock),
         )
 
-        assert result.status == ExecutionStatus.FAILED
+        assert result.status == ExecutionStatus.PAUSED
         error = result.step_results[0].action_results[-1].error or ""
         assert error.endswith(f'; agent\'s final text: "{response}"')
 

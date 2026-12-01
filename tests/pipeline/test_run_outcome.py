@@ -286,8 +286,11 @@ async def test_a_usage_limit_pause_reports_kind_and_reset_time(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
-async def test_an_agent_question_pause_reports_kind_and_question(tmp_path: Path) -> None:
-    """Issue 249: an agent that ended on a question pauses the step and surfaces the question."""
+@pytest.mark.parametrize("kind", [FailureKind.AGENT_QUESTION, FailureKind.UNFINISHED_TASKS])
+async def test_an_agent_question_pause_reports_kind_and_question(
+    tmp_path: Path, kind: FailureKind
+) -> None:
+    """#249, #406: an agent that stopped short pauses the step and surfaces its final text."""
     from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY
 
     asked = ActionResult(
@@ -296,7 +299,7 @@ async def test_an_agent_question_pause_reports_kind_and_question(tmp_path: Path)
         outputs={},
         error="agent wrote no design artifact",
         metadata={
-            FAILURE_KIND_KEY: FailureKind.AGENT_QUESTION.value,
+            FAILURE_KIND_KEY: kind.value,
             AGENT_QUESTION_KEY: "Which option do you want?",
         },
     )

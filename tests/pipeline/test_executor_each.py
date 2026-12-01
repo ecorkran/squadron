@@ -424,14 +424,14 @@ class TestUnusableSessionInBatch:
 
 class TestFinalTextInBatchFlags:
     @pytest.mark.asyncio
-    async def test_flag_reason_carries_agents_final_text(
+    async def test_an_item_that_wrote_no_artifact_pauses_the_batch_on_the_agents_text(
         self,
         monkeypatch: pytest.MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
         tmp_path: Path,
     ) -> None:
-        """Slice 932 D7: a phase dispatch with no artifact inside an ``each``
-        is flagged with the agent's last words in the report and the warning."""
+        """#406: a phase dispatch with no artifact but some text inside an ``each`` is an
+        agent waiting for an answer, so the run pauses at that item with its last words."""
         from unittest.mock import AsyncMock
 
         from squadron.pipeline.state import StateManager
@@ -490,11 +490,11 @@ class TestFinalTextInBatchFlags:
 
         report = result.step_results[0].batch_report
         assert report is not None
-        reason = report.records[0].reason or ""
+        assert result.status is ExecutionStatus.PAUSED
         assert report.records[0].outcome is ItemOutcome.FLAGGED
+        reason = report.records[0].reason or ""
+        assert reason.startswith("paused at step design-0: ")
         assert f'agent\'s final text: "{response}"' in reason
-        assert "item 204 FLAGGED:" in caplog.text
-        assert "agent's final text:" in caplog.text
 
 
 def _dep_items(*specs: tuple[str, list[int]], **flags: str) -> list[dict[str, object]]:

@@ -70,6 +70,7 @@ from squadron.pipeline.context_rotation import (
 )
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, RESUMED_FROM_HANDOFF
 from squadron.pipeline.failure_kind import (
+    AGENT_QUESTION_KEY,
     FAILURE_KIND_KEY,
     FailureKind,
     context_ceiling_stamp,
@@ -85,6 +86,7 @@ from squadron.pipeline.parent_conflict import (
 )
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError
+from squadron.pipeline.text_tail import tail_text
 from squadron.pipeline.usage_capture import (
     copy_usage_metadata,
     note_effort_sent,
@@ -800,7 +802,9 @@ class DispatchAction:
             return error_result
 
         if unfinished is not None and unfinished.needs_continuation:
-            failed = self._unfinished_failure(context, unfinished, record, resolved_prompt, effort_sent)
+            failed = self._unfinished_failure(
+                context, unfinished, response_text, record, resolved_prompt, effort_sent
+            )
             stamp_context(failed.metadata, report)
             return failed
 
@@ -862,18 +866,25 @@ class DispatchAction:
         self,
         context: ActionContext,
         progress: TaskProgress,
+        response_text: str,
         record: UsageRecord | None,
         prompt: ResolvedPrompt,
         effort_sent: Effort | None,
     ) -> ActionResult:
-        """The failed result for an implement dispatch that stopped with items unchecked."""
+        """The result for an implement dispatch that stopped with items unchecked.
+
+        It pauses the run with the agent's final text as the question (#406): unchecked
+        items, not punctuation, are what say the agent stopped short.
+        """
         from squadron.pipeline.implement_progress import unfinished_message
 
-        error = unfinished_message(progress)
+        final_text = tail_text(response_text)
+        error = f'{unfinished_message(progress)} Agent\'s final text: "{final_text}"'
         _logger.warning("dispatch: step %s: %s", context.step_name, error)
         metadata: dict[str, object] = {
             PROMPT_METADATA_KEY: prompt.identity(),
             FAILURE_KIND_KEY: FailureKind.UNFINISHED_TASKS.value,
+            AGENT_QUESTION_KEY: final_text,
         }
         stamp(metadata, record)
         stamp_effort_sent(metadata, effort_sent)

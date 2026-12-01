@@ -23,8 +23,16 @@ def _action(action_type: str, **outputs: object) -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_a_dispatch_that_wrote_no_artifact_fails_with_the_artifact_missing_kind(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("response", "status", "kind"),
+    [
+        # Said something, wrote nothing: it is waiting for an answer, question mark or not (#406).
+        ("I did nothing.", ExecutionStatus.PAUSED, FailureKind.AGENT_QUESTION),
+        ("", ExecutionStatus.FAILED, FailureKind.ARTIFACT_MISSING),
+    ],
+)
+async def test_a_dispatch_that_wrote_no_artifact_pauses_on_agent_text_and_fails_without_it(
+    tmp_path: Path, response: str, status: ExecutionStatus, kind: FailureKind
 ) -> None:
     definition = PipelineDefinition(
         name="design-only",
@@ -50,13 +58,13 @@ async def test_a_dispatch_that_wrote_no_artifact_fails_with_the_artifact_missing
         runs_dir=tmp_path,
         _action_registry={
             "cf-op": _action("cf-op"),
-            "dispatch": _action("dispatch", response="I did nothing."),
+            "dispatch": _action("dispatch", response=response),
             "commit": _action("commit"),
         },
     )
 
     step = result.step_results[0]
-    assert step.status is ExecutionStatus.FAILED
+    assert step.status is status
     failed = next(a for a in step.action_results if not a.success)
     assert failed.action_type == "dispatch"
-    assert failed.metadata[FAILURE_KIND_KEY] == FailureKind.ARTIFACT_MISSING.value
+    assert failed.metadata[FAILURE_KIND_KEY] == kind.value

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- A run no longer pauses or fails on whether the agent's text ends a line with a question mark. A phase step that wrote no artifact but left some text pauses with that text as the question; an implement step pauses when task items are still unchecked after its continuations, and a finished one that ends on a question no longer pauses. Answer with `sq run --resume <id> --instructions "<answer>"` (#406).
+- `sq run --help` says `--resume` takes a failed run as well as a paused one.
 - A review's recorded verdict is never milder than its worst finding. A reviewer that tags a finding `[FAIL]` and then writes `CONCERNS` in its summary is recorded as FAIL, with `verdictSource: derived` and the reviewer's own verdict kept as `statedVerdict` (#408).
 
 ## [0.24.45] - 20261130

@@ -119,8 +119,9 @@ def _decide(
     phase: StepState, loop: StepState | None
 ) -> tuple[ReplayOutcome, int | None, tuple[FailureClass | None, str | None]]:
     none: tuple[FailureClass | None, str | None] = (None, None)
-    if phase.status == ExecutionStatus.FAILED:
-        return ReplayOutcome.FAILED, None, _failure_of([phase], "phase step failed")
+    # A paused phase step carries a stamped kind too (an agent waiting for an answer).
+    if phase.status in (ExecutionStatus.FAILED, ExecutionStatus.PAUSED):
+        return ReplayOutcome.FAILED, None, _failure_of([phase], f"phase step {phase.status}")
     if phase.status != ExecutionStatus.COMPLETED:
         return ReplayOutcome.FAILED, None, (FailureClass.OTHER, f"phase step {phase.status}")
     rounds = 1 + loop_rounds(loop)

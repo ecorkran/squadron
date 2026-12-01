@@ -2482,7 +2482,9 @@ def _item_outcome(
     if final is None or final.status not in (ExecutionStatus.FAILED, ExecutionStatus.PAUSED):
         return None, ExecutionStatus.COMPLETED
     if final.status is ExecutionStatus.PAUSED:
-        return f"paused at step {final.step_name}", ExecutionStatus.PAUSED
+        # A step waiting on an answer or a reset says why in its error (#406).
+        why = f": {final.error}" if final.error else ""
+        return f"paused at step {final.step_name}{why}", ExecutionStatus.PAUSED
     # A crossed cost cap ends the run under either policy: continuing would keep spending.
     stop = policy is ItemFailurePolicy.STOP or _crossed_cost_cap(final)
     return _item_failure_reason(final), ExecutionStatus.FAILED if stop else ExecutionStatus.COMPLETED

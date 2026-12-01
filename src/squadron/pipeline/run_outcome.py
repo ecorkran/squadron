@@ -22,6 +22,7 @@ from squadron.pipeline.executor import ExecutionStatus, resolve_placeholders
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
     AGENT_TEXT_KEY,
+    AWAITS_ANSWER_KINDS,
     FAILURE_KIND_KEY,
     USAGE_LIMIT_RESETS_AT_KEY,
     FailureKind,
@@ -44,7 +45,7 @@ class CheckpointKind(StrEnum):
     INTERACTIVE_CHECKPOINT = "interactive_checkpoint"  # a checkpoint: prompt took exit
     AWAITS_HUMAN = "awaits_human"  # an action handed off to a person (e.g. a BLOCKED task)
     USAGE_LIMIT = "usage_limit"  # the account's usage limit is used up; resume after resets_at
-    AGENT_QUESTION = "agent_question"  # the agent ended on a question; resume with --instructions
+    AGENT_QUESTION = "agent_question"  # the agent stopped to wait; resume with --instructions
     # A review says the document contradicts a parent file; answer with --instructions.
     PARENT_CONFLICT = "parent_conflict"
     OTHER = "other"
@@ -160,7 +161,7 @@ def _checkpoint_kind(step: StepState, recorded: CheckpointState | None) -> Check
     kinds = {_metadata(a).get(FAILURE_KIND_KEY) for a in actions}
     if FailureKind.USAGE_LIMIT.value in kinds:
         return CheckpointKind.USAGE_LIMIT
-    if FailureKind.AGENT_QUESTION.value in kinds:
+    if kinds & AWAITS_ANSWER_KINDS:
         return CheckpointKind.AGENT_QUESTION
     if any(a.get("awaits_human") is True for a in actions):
         return CheckpointKind.AWAITS_HUMAN

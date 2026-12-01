@@ -13,7 +13,12 @@ from squadron.core.usage import RunTelemetry
 from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEntry
 from squadron.pipeline.actions.dispatch import DispatchAction
 from squadron.pipeline.context_ceiling import ContextGauge, ContextLimits, RotationCause
-from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
+from squadron.pipeline.failure_kind import (
+    AGENT_QUESTION_KEY,
+    FAILURE_KIND_KEY,
+    FailureKind,
+    pauses_run,
+)
 from squadron.pipeline.implement_progress import (
     BLOCKED_RULES,
     CONTINUATION_RULES,
@@ -297,6 +302,9 @@ async def test_implement_dispatch_fails_when_items_stay_unchecked(
 
     assert result.success is False
     assert result.metadata[FAILURE_KIND_KEY] == FailureKind.UNFINISHED_TASKS.value
+    # #406: the run pauses with the agent's last words as the question, no "?" needed.
+    assert pauses_run(result.metadata)
+    assert "reply to implement" in str(result.metadata[AGENT_QUESTION_KEY])
     assert "1 unchecked task item(s)" in (result.error or "")
     assert "1.1 open" in (result.error or "")
     assert any(

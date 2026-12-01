@@ -29,9 +29,8 @@ from squadron.pipeline.failure_kind import (
     FailureKind,
 )
 from squadron.pipeline.models import ActionResult, ValidationError
-from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.phase import ArtifactKind
-from squadron.pipeline.text_tail import FINAL_TEXT_TAIL_CHARS, tail_text
+from squadron.pipeline.text_tail import tail_text
 from squadron.review.persistence import CfClientProtocol
 
 _logger = logging.getLogger(__name__)
@@ -39,7 +38,11 @@ _logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class _PostConditionFailure:
-    """Why the post-condition failed. ``kind`` is None when the agent's final text decides it."""
+    """Why the post-condition failed.
+
+    ``kind`` is ``ARTIFACT_MISSING`` when the check ran and the agent wrote nothing, and
+    None when the check itself could not run (a Context Forge error, an unreadable path).
+    """
 
     message: str
     kind: FailureKind | None = None
@@ -72,26 +75,25 @@ def _frontmatter_failure(
     )
 
 
-def _resolve_paths(kind: ArtifactKind, scope: str, resolve: Callable[[], list[str]]) -> list[str] | str:
-    """Run *resolve*; the paths, or a failure message (logged at WARNING, or ERROR for a cf error)."""
+def _resolve_paths(
+    kind: ArtifactKind, scope: str, resolve: Callable[[], list[str]]
+) -> list[str] | _PostConditionFailure:
+    """Run *resolve*; the paths, or the failure (logged at WARNING, or ERROR for a cf error)."""
     try:
         paths = resolve()
     except ContextForgeError as exc:
         # Expected, named failure (D5, #202): the cf message already says what to fix, so
         # it is the whole error: logged at ERROR without a traceback.
         _logger.error("dispatch post-condition: %s", exc)
-        return str(exc)
+        return _PostConditionFailure(str(exc))
     except (ValueError, TypeError, FileNotFoundError) as exc:
-        msg = f"could not resolve expected {kind.value} artifact path for {scope}: {exc}"
-        _logger.warning("dispatch post-condition: %s", msg)
-        return msg
+        return _fail(f"could not resolve expected {kind.value} artifact path for {scope}: {exc}")
     if not paths:
-        msg = (
+        return _fail(
             f"agent wrote no {kind.value} artifact for {scope} "
-            f"(Context Forge lists no {kind.value} files for it)"
+            f"(Context Forge lists no {kind.value} files for it)",
+            FailureKind.ARTIFACT_MISSING,
         )
-        _logger.warning("dispatch post-condition: %s", msg)
-        return msg
     return paths
 
 
@@ -123,7 +125,8 @@ def _check_dispatch_artifact_written(
 
     return _fail(
         f"phase dispatch completed but no {kind.value} artifact was written "
-        f"for {scope} (expected one of: {', '.join(paths)})"
+        f"for {scope} (expected one of: {', '.join(paths)})",
+        FailureKind.ARTIFACT_MISSING,
     )
 
 
@@ -156,61 +159,27 @@ def _dispatch_artifact_post_condition_error(
     paths = _resolve_paths(
         kind, scope, lambda: dispatch_artifact_paths(kind, slice_param, plan_param, cf_client, cwd)
     )
-    if isinstance(paths, str):
-        return _PostConditionFailure(paths)
+    if isinstance(paths, _PostConditionFailure):
+        return paths
     return _check_dispatch_artifact_written(
         kind=kind, scope=scope, paths=paths, cwd=cwd, run_started_at=run_started_at
     )
 
 
-_QUESTION_CLOSERS = "*_`\"')]"
+def _failure_metadata(failure: _PostConditionFailure, response: str) -> dict[str, object]:
+    """The failure's kind and the agent's final text.
 
-
-def _asks_question(response: str) -> bool:
-    """Whether any line of *response* ends on a question mark.
-
-    A line, not the whole text: an agent often asks, lists options, then recommends one
-    (#266). Markdown emphasis and closing quotes after the question mark don't count.
+    An agent that wrote no artifact but said something is waiting for an answer, not
+    broken (#249), whatever its punctuation (#406): the run pauses and its final text is
+    the question. No text at all, or a check that could not run, fails the run.
     """
-    return any(line.rstrip().rstrip(_QUESTION_CLOSERS).endswith("?") for line in response.splitlines())
-
-
-def _failure_metadata(response: str, final_text: str) -> dict[str, object]:
-    """An agent that asked a question is waiting for an answer, not broken (#249)."""
-    if _asks_question(response):
+    final_text = tail_text(response)
+    if failure.kind is FailureKind.ARTIFACT_MISSING and response.strip():
         return {
             FAILURE_KIND_KEY: FailureKind.AGENT_QUESTION.value,
             AGENT_QUESTION_KEY: final_text,
         }
     return {FAILURE_KIND_KEY: FailureKind.ARTIFACT_MISSING.value, AGENT_TEXT_KEY: final_text}
-
-
-def _implement_question_check(context: PostActionContext, action_name: str) -> ActionResult:
-    """An implementing agent that stops on a question has not finished the work.
-
-    Implement has no artifact whose absence would show it, so the only signal is the
-    agent's last words: a question within the tail we report (``FINAL_TEXT_TAIL_CHARS``)
-    pauses the step, so a question followed by an options list still counts and a
-    question asked early in a long report does not. Other steps without an artifact
-    are not checked.
-    """
-    ok = ActionResult(success=True, action_type=action_name, outputs={})
-    if context.step_type != StepTypeName.IMPLEMENT:
-        return ok
-    response = str(context.result.outputs.get("response", ""))
-    if not _asks_question(response[-FINAL_TEXT_TAIL_CHARS:]):
-        return ok
-    final_text = tail_text(response)
-    return ActionResult(
-        success=False,
-        action_type=action_name,
-        outputs={},
-        error=f'agent ended on a question; answer it with --resume --instructions: "{final_text}"',
-        metadata={
-            FAILURE_KIND_KEY: FailureKind.AGENT_QUESTION.value,
-            AGENT_QUESTION_KEY: final_text,
-        },
-    )
 
 
 class DispatchArtifactAction:
@@ -233,7 +202,9 @@ class DispatchArtifactAction:
         ):
             return ActionResult(success=True, action_type=self.name, outputs={})
         if context.expected_artifact_kind is None:
-            return _implement_question_check(context, self.name)
+            # No artifact to miss. An implement step is held to its task file by the
+            # dispatch itself (#293, #406); nothing is read from the agent's text here.
+            return ActionResult(success=True, action_type=self.name, outputs={})
 
         failure = _dispatch_artifact_post_condition_error(
             kind=context.expected_artifact_kind,
@@ -244,7 +215,7 @@ class DispatchArtifactAction:
             run_started_at=context.run_started_at,
             run_state_error=context.run_state_error,
         )
-        if failure is not None and failure.kind is not None:
+        if failure is not None and failure.kind is FailureKind.ARTIFACT_INVALID:
             return ActionResult(
                 success=False,
                 action_type=self.name,
@@ -256,13 +227,12 @@ class DispatchArtifactAction:
             # The agent's last words say why no artifact exists (D7). Appended
             # here, once, so every such failure carries it.
             response = str(context.result.outputs.get("response", ""))
-            final_text = tail_text(response)
             return ActionResult(
                 success=False,
                 action_type=self.name,
                 outputs={},
-                error=f'{failure.message}; agent\'s final text: "{final_text}"',
-                metadata=_failure_metadata(response, final_text),
+                error=f'{failure.message}; agent\'s final text: "{tail_text(response)}"',
+                metadata=_failure_metadata(failure, response),
             )
         return ActionResult(success=True, action_type=self.name, outputs={})
 

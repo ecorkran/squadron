@@ -830,7 +830,7 @@ def _parent_conflict(result: PipelineResult) -> ParentConflictPause | None:
 
 
 def _agent_question(result: PipelineResult) -> str | None:
-    """What a paused agent asked when it ended on a question with no artifact (#249)."""
+    """The final text of an agent that stopped to wait for an answer (#249, #406)."""
     for sr in result.step_results:
         for ar in sr.action_results:
             question = ar.metadata.get(AGENT_QUESTION_KEY)
@@ -1223,7 +1223,9 @@ def run(
         help="Param as key=value; several may be comma-separated (a=1,b=2 or a=1, b=2).",
     ),
     from_step: str | None = typer.Option(None, "--from", help="Start execution from this step."),
-    resume: str | None = typer.Option(None, "--resume", "-r", help="Resume a paused run by run-id."),
+    resume: str | None = typer.Option(
+        None, "--resume", "-r", help="Resume a paused or failed run by run-id."
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show plan without executing."),
     validate_only: bool = typer.Option(False, "--validate", help="Validate pipeline and exit."),
     status: str | None = typer.Option(

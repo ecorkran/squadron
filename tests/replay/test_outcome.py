@@ -157,6 +157,21 @@ def test_a_failed_phase_step_is_classified_by_its_stamped_kind(
     assert reading.rounds is None
 
 
+def test_a_paused_phase_step_is_classified_by_its_stamped_kind() -> None:
+    """#406: a writer that left no artifact pauses the run; replay still says why."""
+    waiting = action(
+        "dispatch", success=False, error="no design", failure_kind=FailureKind.AGENT_QUESTION.value
+    )
+    state = run("r6p", [step("design-0", "design", [waiting], status="paused")], status="paused")
+
+    reading = read_outcome(state)
+
+    assert (reading.outcome, reading.failure_class) == (
+        ReplayOutcome.FAILED,
+        FailureClass.AGENT_QUESTION,
+    )
+
+
 @pytest.mark.parametrize("kind", list(FailureKind))
 def test_every_failure_kind_has_a_replay_class(kind: FailureKind) -> None:
     """A new kind with no mapping would crash the reader (a KeyError), not read as `other`."""

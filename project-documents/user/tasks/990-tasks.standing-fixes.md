@@ -8,7 +8,7 @@ dependencies: []
 projectState: Standing container for multi-step fixes. Add a task group per issue.
 status: complete
 dateCreated: 20261011
-dateUpdated: 20261122
+dateUpdated: 20261130
 ---
 
 # Tasks: Standing Fixes
@@ -217,3 +217,12 @@ The comb prompt (`data/templates/comb.yaml`) is a separate, later step and is no
 - [x] CHANGELOG bullet
 - [x] `ruff format`, `ruff check`, `pyright` (0 errors) and the recall, pipeline, recipes, stats and benchmark CLI tests pass
 - **Commit**: `fix: stop shipping recipes that end in an opus-high comb (#389)`
+
+## #406 Pause or fail is not decided by a question mark
+
+- [x] Phase steps: a dispatch that wrote no artifact and left some text pauses as `agent_question`, with the agent's final text as the question; no text at all, a Context Forge error or an unreadable artifact still fails
+- [x] Implement step: the question-mark check is removed; a dispatch that ends with task items still unchecked after its continuations pauses (`unfinished_tasks`, reported as an `agent_question` checkpoint) with the agent's final text as the question
+- [x] `_asks_question` is deleted; `sq run --resume` help says a failed run resumes too
+- [x] Replay classifies a paused phase step by its stamped failure kind
+- [x] Tests: the #406 text ("Which do you want? Once you decide, ...") pauses; `"I wrote nothing. Why? Unknown."` pauses; empty text fails; a finished implement step that ends on a question succeeds
+- [x] `docs/PIPELINES.md`, `docs/COMMANDS.md`, CHANGELOG

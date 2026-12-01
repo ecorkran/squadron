@@ -3,6 +3,7 @@ architecture document must have been written this run."""
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import os
 from datetime import UTC, datetime, timedelta
@@ -123,7 +124,7 @@ async def test_cf_error_is_a_failed_outcome_with_the_cf_text_and_no_traceback(
     assert all(r.exc_info is None for r in errors)
 
 
-# --- an agent that ends on a question has not failed; it is waiting (#249) ---
+# --- no artifact plus some text is an agent waiting for an answer (#249, #406) ---
 
 _QUESTION_BINDING = Binding(
     event=EventType.POST_ACTION,
@@ -133,18 +134,30 @@ _QUESTION_BINDING = Binding(
 )
 
 
+def _no_artifact_context(response: str, monkeypatch: pytest.MonkeyPatch) -> PostActionContext:
+    """A design dispatch whose expected file was never written."""
+    monkeypatch.setattr(
+        "squadron.events.builtin.dispatch_artifact.dispatch_artifact_paths",
+        lambda *_args: ["never-written.md"],
+    )
+    return dataclasses.replace(_cf_failing_context(response), cf_client=MagicMock())
+
+
 @pytest.mark.parametrize(
     "response",
     [
         "Two options.\n\nWhich option do you want?",
-        "Which option do you want?  \n",
-        "Should I proceed with **the assumed schema?**",
-        # Asks, lists options, then recommends one (#266).
-        "Which of these do you want?\n1. **Revise.**\n2. **Regenerate.**\n\nI'd go with option 1.",
+        # The #406 run: the question is followed by another sentence on the same line.
+        "Which do you want? Once you decide, I'll record it in D5 and write the task file.",
+        # Punctuation decides nothing: a statement with no artifact waits on a person too.
+        "I wrote nothing. Why? Unknown.",
+        "The design has a gap in D5, so I stopped.",
     ],
 )
-async def test_no_artifact_and_a_final_question_is_an_agent_question(response: str) -> None:
-    outcome = await _run_binding(_QUESTION_BINDING, _cf_failing_context(response), 5)
+async def test_no_artifact_and_some_agent_text_is_an_agent_question(
+    response: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = await _run_binding(_QUESTION_BINDING, _no_artifact_context(response, monkeypatch), 5)
 
     assert outcome.result is not None
     assert outcome.result.success is False
@@ -152,39 +165,44 @@ async def test_no_artifact_and_a_final_question_is_an_agent_question(response: s
     assert outcome.result.metadata[AGENT_QUESTION_KEY] == " ".join(response.split())
 
 
-@pytest.mark.parametrize(
-    "response",
-    ["I wrote nothing. Why? Unknown.", "done", ""],
-)
-async def test_no_artifact_without_a_final_question_stays_artifact_missing(response: str) -> None:
-    outcome = await _run_binding(_QUESTION_BINDING, _cf_failing_context(response), 5)
+@pytest.mark.parametrize("response", ["", "  \n"])
+async def test_no_artifact_and_no_agent_text_is_artifact_missing(
+    response: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outcome = await _run_binding(_QUESTION_BINDING, _no_artifact_context(response, monkeypatch), 5)
 
     assert outcome.result is not None
     assert outcome.result.metadata[FAILURE_KIND_KEY] == FailureKind.ARTIFACT_MISSING.value
     assert AGENT_QUESTION_KEY not in outcome.result.metadata
 
 
-async def test_artifact_missing_carries_the_agents_final_text() -> None:
-    """a supervisor reads the agent's words from a field, not from the message suffix."""
-    response = "I could not find the design.\n\nNothing was written."
+async def test_a_cf_error_fails_whatever_the_agent_said() -> None:
+    """The check itself could not run: that is an error, not an agent waiting (#406)."""
+    response = "Which option do you want?"
 
     outcome = await _run_binding(_QUESTION_BINDING, _cf_failing_context(response), 5)
 
     assert outcome.result is not None
     assert outcome.result.metadata[FAILURE_KIND_KEY] == FailureKind.ARTIFACT_MISSING.value
-    assert outcome.result.metadata[AGENT_TEXT_KEY] == " ".join(response.split())
+    assert AGENT_QUESTION_KEY not in outcome.result.metadata
+    assert outcome.result.metadata[AGENT_TEXT_KEY] == response
 
 
-# --- an implementing agent that stops to ask has not finished (no artifact to miss) ---
+# --- a step with no artifact is not judged by its text; its task file decides (#406) ---
 
 
-def _implement_context(response: str, *, step_type: str = "implement") -> PostActionContext:
-    return PostActionContext(
+@pytest.mark.parametrize("step_type", ["implement", "dispatch"])
+async def test_a_step_without_an_artifact_that_ends_on_a_question_succeeds(step_type: str) -> None:
+    context = PostActionContext(
         event=EventType.POST_ACTION,
         cwd=".",
         params={"slice": "127"},
         action_type="dispatch",
-        result=ActionResult(success=True, action_type="dispatch", outputs={"response": response}),
+        result=ActionResult(
+            success=True,
+            action_type="dispatch",
+            outputs={"response": "All tasks done. Want me to open the PR?"},
+        ),
         run_id="run-1",
         run_started_at=None,
         run_state_error=None,
@@ -195,44 +213,7 @@ def _implement_context(response: str, *, step_type: str = "implement") -> PostAc
         cf_client=MagicMock(),
     )
 
-
-@pytest.mark.parametrize(
-    "response",
-    [
-        "Built the parser.\n\nShould the cache be per-process or shared?",
-        "Which do you want?\nA) per-process\nB) shared\n\nI'd pick A.",
-        "Done with part one. Want me to continue?  \n",
-    ],
-)
-async def test_implement_step_ending_on_a_question_is_an_agent_question(response: str) -> None:
-    outcome = await _run_binding(_QUESTION_BINDING, _implement_context(response), 5)
-
-    assert outcome.result is not None
-    assert outcome.result.success is False
-    assert outcome.result.metadata[FAILURE_KIND_KEY] == FailureKind.AGENT_QUESTION.value
-    assert outcome.result.metadata[AGENT_QUESTION_KEY] == " ".join(response.split())
-
-
-@pytest.mark.parametrize(
-    "response",
-    [
-        "Implemented all tasks. Tests pass.",
-        "",
-        # A "?" line far above the tail of a long report is not the agent waiting for an answer.
-        "Why did the old parser fail?\n" + "Rewrote it and covered every case. " * 40 + "\nAll done.",
-    ],
-)
-async def test_implement_step_not_ending_on_a_question_succeeds(response: str) -> None:
-    outcome = await _run_binding(_QUESTION_BINDING, _implement_context(response), 5)
-
-    assert outcome.result is not None
-    assert outcome.result.success is True
-
-
-async def test_a_dispatch_step_without_an_artifact_is_not_checked_for_questions() -> None:
-    outcome = await _run_binding(
-        _QUESTION_BINDING, _implement_context("Which one?", step_type="dispatch"), 5
-    )
+    outcome = await _run_binding(_QUESTION_BINDING, context, 5)
 
     assert outcome.result is not None
     assert outcome.result.success is True
