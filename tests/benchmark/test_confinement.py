@@ -146,3 +146,20 @@ def test_confine_producer_writes_what_the_settings_and_toolchain_functions_give(
     )
     with (home / ".config" / "squadron" / "config.toml").open("rb") as handle:
         assert tomllib.load(handle)[CLAUDE_SETTINGS_KEY] == expected
+
+
+def test_unix_sockets_are_listed_under_the_network_section_and_default_to_none(
+    tmp_path: Path,
+) -> None:
+    real, tree, home = (tmp_path / name for name in ("real", "tree", "home"))
+    socket_path = home / "testbed.sock"
+
+    plain = json.loads(confinement_settings(real_home=real, tree=tree, home=home, readable=[]))
+    allowing = json.loads(
+        confinement_settings(
+            real_home=real, tree=tree, home=home, readable=[], unix_sockets=[socket_path]
+        )
+    )
+
+    assert "network" not in plain["sandbox"]
+    assert allowing["sandbox"]["network"] == {"allowUnixSockets": [str(socket_path)]}

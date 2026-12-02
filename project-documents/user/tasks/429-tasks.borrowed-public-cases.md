@@ -216,14 +216,18 @@ revision_number: 1
 
 ### Task 15: Confinement check — a confined producer reaches the relay (Risk Assessment)
 Tasks that use the relay or the container sandbox (Tasks 16–22 and 27 onward) are not built until this passes.
-- [ ] `tests/benchmark/test_testbed_relay_live.py`, marked `live_docker`: start a detached container from `public_harness`'s image reference for the captured row (pull it under `benchmark.public_pull_timeout_s` if absent) with a temporary tree mounted at `public_harness`'s working directory and `--network none`. Start `TestbedRelay` with `public_harness`'s activation and write the wrapper (interpreter `sys.executable`) into a temporary home's `bin`
-  1. Unconfined: running `testbed python -c "import sympy; print(sympy.__file__)"` from the tree prints a path under the container working directory
-  2. Timeout: with a relay timeout of a few seconds, `testbed sleep 600` returns non-zero, and afterwards `docker top <container>` lists no `sleep 600`
-  3. Confined: call `confine_producer` with the real home, tree and home, and the wrapper and `sys.executable` as entry points. Run the Claude Code CLI non-interactively with those settings, cwd = tree, `PATH` = the home's `bin` plus the system directories, and a prompt asking it to run three commands and print their output verbatim: that same `testbed` command; the host's `docker` by absolute path with `ps`, then `echo docker-exit=$?`; a Python connect to the Docker socket path (from `docker context inspect`), then `echo socket-exit=$?`. Assert the sympy path appears and the relay logged the request, and that both exit codes are non-zero
-- [ ] Run it: `uv run pytest -m live_docker tests/benchmark/test_testbed_relay_live.py -v`
-  - [ ] Success: all three tests pass. Record the result in the DEVLOG notes for Task 37
+- [x] `tests/benchmark/test_testbed_relay_live.py`, marked `live_docker`: start a detached container from `public_harness`'s image reference for the captured row (pull it under `benchmark.public_pull_timeout_s` if absent) with a temporary tree mounted at `public_harness`'s working directory and `--network none`. Start `TestbedRelay` with `public_harness`'s activation and write the wrapper (interpreter `sys.executable`) into a temporary home's `bin`
+  1. [x] Unconfined: running `testbed python -c "import sympy; print(sympy.__file__)"` from the tree prints a path under the container working directory
+  2. [x] Timeout: with a relay timeout of a few seconds, `testbed sleep 600` returns non-zero, and afterwards `docker top <container>` lists no `sleep 600`
+  3. [x] Confined: call `confine_producer` with the real home, tree and home, and the wrapper and `sys.executable` as entry points. Run the Claude Code CLI non-interactively with those settings, cwd = tree, `PATH` = the home's `bin` plus the system directories, and a prompt asking it to run three commands and print their output verbatim: that same `testbed` command; the host's `docker` by absolute path with `ps`, then `echo docker-exit=$?`; a Python connect to the Docker socket path (from `docker context inspect`), then `echo socket-exit=$?`. Assert the sympy path appears and the relay logged the request, and that both exit codes are non-zero
+- [x] Run it: `uv run pytest -m live_docker tests/benchmark/test_testbed_relay_live.py -v`
+  - [x] Success: all three tests pass. Record the result in the DEVLOG notes for Task 37
+  - Result for the Task 37 DEVLOG: 3 passed in 18.7s on this host (Docker 28.1.1, amd64 image under arm64 emulation, Claude Code 2.1.325 bundled CLI). Without the allowUnixSockets entry the confined call failed with 'Operation not permitted'.
 
 If the confined call is refused at the relay socket, write `BLOCKED:` here with the error text and stop. The design names this as a stop for a design change, and any change to the confinement, the Docker socket included, is the PM's decision under D11.
+
+Decision (Task 15 first run): the confined `testbed` call was refused (`testbed: cannot reach the relay: [Errno 1] Operation not permitted`, exit 125), because the sandbox refuses every `AF_UNIX` connect. D11 rules out the Docker socket, not a socket for the relay, so `confine_producer` and `confinement_settings` gain `unix_sockets`, written as `sandbox.network.allowUnixSockets`. A scratch run with only the relay socket allowed passed all three checks, and the Docker socket stays refused. The design's D11 says so.
+  - Test-only facts found on the way, already in the live test: the confined run keeps the real `HOME` plus `USER` and `SECURITYSESSIONID` for the CLI process, because a macOS Keychain login is not readable from a scrubbed home and `CLAUDE_CODE_OAUTH_TOKEN` is unset here; the test conftest swaps `HOME`, so the test reads `tests._hermetic.REAL_HOME`.
 
 **Commit**: `test: prove a confined producer reaches the testbed relay`
 

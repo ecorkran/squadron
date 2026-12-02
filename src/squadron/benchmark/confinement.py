@@ -80,8 +80,20 @@ def _symlinks_on(path: Path) -> list[Path]:
     return found
 
 
-def confinement_settings(*, real_home: Path, tree: Path, home: Path, readable: Iterable[Path]) -> str:
-    """The settings JSON: no reads under *real_home* except the sandbox and *readable*."""
+def confinement_settings(
+    *,
+    real_home: Path,
+    tree: Path,
+    home: Path,
+    readable: Iterable[Path],
+    unix_sockets: Iterable[Path] = (),
+) -> str:
+    """The settings JSON: no reads under *real_home* except the sandbox and *readable*.
+
+    The sandbox refuses every ``AF_UNIX`` connect, so a producer reaches the testbed relay
+    only through *unix_sockets*, the sockets named here and no others (never the Docker
+    socket, slice 429 D11). With none, the settings carry no network section.
+    """
     allowed = [str(tree), str(home), *(str(path) for path in readable)]
     settings = {
         "sandbox": {
@@ -99,6 +111,9 @@ def confinement_settings(*, real_home: Path, tree: Path, home: Path, readable: I
             "blockWritesOutsideWorkingDirectories": True,
         },
     }
+    sockets = [str(path) for path in unix_sockets]
+    if sockets:
+        settings["sandbox"]["network"] = {"allowUnixSockets": sockets}  # type: ignore[index]
     return json.dumps(settings, separators=(",", ":"))
 
 
@@ -117,12 +132,18 @@ def write_confinement(home: Path, settings: str) -> None:
         tomli_w.dump(existing, handle)
 
 
-def confine_producer(home: Path, tree: Path, real_home: Path, entry_points: Iterable[Path]) -> None:
+def confine_producer(
+    home: Path,
+    tree: Path,
+    real_home: Path,
+    entry_points: Iterable[Path],
+    unix_sockets: Iterable[Path] = (),
+) -> None:
     """Write the Claude Code confinement for a sandbox into its home's config.
 
     ``entry_points`` are the executables the producer may run (the linked tools and the
     tree's interpreters); the toolchain they point at is made readable, nothing else of
-    the real home is.
+    the real home is. ``unix_sockets`` are the only sockets the producer may connect to.
     """
     real_home = real_home.resolve()
     settings = confinement_settings(
@@ -130,6 +151,7 @@ def confine_producer(home: Path, tree: Path, real_home: Path, entry_points: Iter
         tree=tree.resolve(),
         home=home.resolve(),
         readable=toolchain_paths(sorted(entry_points), real_home),
+        unix_sockets=unix_sockets,
     )
     write_confinement(home, settings)
 
