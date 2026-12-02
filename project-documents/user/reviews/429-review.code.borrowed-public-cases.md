@@ -5,7 +5,7 @@ reviewType: code
 slice: borrowed-public-cases
 projectRules: [general.md, python.md, sql.md, testing.md]
 project: squadron
-verdict: FAIL
+verdict: CONCERNS
 verdictSource: derived
 sourceDocument: project-documents/user/slices/429-slice.borrowed-public-cases.md
 aiModel: haiku-line-pass
@@ -14,144 +14,140 @@ recipeComplete: true
 status: complete
 dateCreated: 20261202
 dateUpdated: 20261202
-reviewedSha: 08e0c7455e5202eabfc7499ea42601c22fe14b52
-reviewedBlob: ecfa1317241170f84eefb4b59f0aafb92e96d423
+reviewedSha: 328353b14bcfeca3a86233b41ab3a6f91d879877
+reviewedBlob: 0f046cc42055045b44160e93417d7c4d325fa009
 reviewedBlobCurrent: true
-revision_number: 1
+revision_number: 2
 injected: []
 filesRead:
-  - "src/squadron/benchmark/container_sandbox.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/pipeline/actions/commit.py"
+  - "src/squadron/metrology/grade_models.py"
   - "src/squadron/benchmark/replay_review_loop.py"
-  - "src/squadron/pipeline/steps/phase.py"
-  - "src/squadron/benchmark/confinement.py"
-  - "src/squadron/benchmark/case_runners.py"
+  - "src/squadron/benchmark/report_public.py"
+  - "src/squadron/benchmark/public_grade_plan.py"
+  - "src/squadron/benchmark/container_sandbox.py"
+  - "src/squadron/data/pipelines/fix-reviewed.yaml"
+  - "pyproject.toml"
   - "src/squadron/cli/commands/run.py"
+  - "src/squadron/pipeline/state.py"
+  - "src/squadron/pipeline/executor.py"
   - "src/squadron/benchmark/replay_outcome.py"
 searches:
+  - "list_files **/fix-reviewed* in /Users/manta/source/repos/manta/squadron"
+  - "grep \"slice\"|_INPUT_PASSTHROUGH_KEYS in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep \"docker\"|DOCKER_PROGRAM\\s*=|DOCKER\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron"
   - "grep live_docker in /Users/manta/source/repos/manta/squadron"
-  - "grep ^\\s*(-\\s*)?(review|review:)|review:\\s*$|template:\\s*\\w+ in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep SLICE_PIPELINE\\s*=|SLICE_PRODUCER_STEP\\s*=|FIX_PIPELINE\\s*=|FIX_PRODUCER_STEP\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep URL_FETCHERS|URL_FIELD\\s*=|COMMAND_FIELD\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep _default_diff_to_first_head|normalize_diff_spec|def _base_inputs|inputs\\[\\\"diff\\\"\\]|\"diff\" in inputs|inputs.get\\(\"diff\"\\) in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep def iter_records|def replays_for|def grades_for|def qualifications_for|def load_record|def _iter|glob\\(|rglob\\( in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
-  - "grep def report_rows|def effort_sent_value|def action_metadata|def action_usage_row|def usage_totals in /Users/manta/source/repos/manta/squadron/src/squadron/stats"
-  - "grep build_plan\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep replay_record_id\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep CaseKind\\.(FIX|SLICE|PUBLIC)\\b|case\\.kind|\\.kind\\]|kind\\s*:\\s*dict|CaseKind\\] in /Users/manta/source/repos/manta/squadron/src"
-  - "grep ActionType\\.REVIEW|\"review\"|review_dict|cfg\\.get\\(\"review\"\\)|\\[\"review\"\\] in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps"
-  - "grep auto|slice_ref|resolve_slice|params\\.get\\(\"slice\"\\)|\"slice\" in context\\.params|context\\.params\\[\"slice\"\\]|params\\[.slice.\\] in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep target\\s*[:=]|target = \\{|\"slice\": slice_ref|\"slice\": in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/phase.py"
-  - "grep _SIBLING_SUFFIXES|HOME_SUFFIX|OUT_SUFFIX in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep def _execute|def _run\\(|cases: |cases = |make_plan: |def make_plan|check_loop_reviewer in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_run.py"
-  - "grep problem_statement|FAIL_TO_PASS|\"base_commit\"|\"instance_id\"|swebench|SWE-bench/ in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep \"docker\"|'docker' in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep sweb\\.eval|container name|container_name|\\.gold\\b|run_id in /Users/manta/source/repos/manta/squadron/tests/benchmark/fixtures/public_harness"
-  - "grep GRADE_ABSENCE_CLASS|DIFF_APPLY_FAILED|GRADER_TIMEOUT|PRODUCER_ENV_UNRESOLVABLE: in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/grade_models.py"
-turns: 30
-promptTokens: 5992654
-cachedTokens: 5348192
-cacheWriteTokens: 644428
-completionTokens: 70916
-durationSeconds: 317.2
-costUsd: 1.365481
+  - "grep def prepare\\(|def none\\(|def cleanup\\(|def with_tools|def grant_carryover_into_home|def link_extra_tools_into_home in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/scrubbed_env.py"
+  - "grep ^URL_FIELD|^URL_FETCHERS|^COMMAND_FIELD|URL_FETCHERS\\s*=|URL_FIELD\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
+  - "grep def report_rows|def usage_totals|def action_usage_row in /Users/manta/source/repos/manta/squadron/src/squadron/stats"
+  - "grep def _stage_and_commit|def writer_models in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/commit.py"
+  - "grep start_sha in /Users/manta/source/repos/manta/squadron/src/squadron/replay/history_free_sandbox.py"
+  - "grep \\.format\\(|os\\.path\\. in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep required_inputs|optional_inputs in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep replay_record_id\\(|build_plan\\(|replay_one\\( in /Users/manta/source/repos/manta/squadron/src"
+  - "grep ProducerOutcome|GradeAbsence|CaseKind\\.|case CaseKind in /Users/manta/source/repos/manta/squadron/src"
+  - "grep dict\\[(CaseKind|GradeAbsence|ProducerOutcome)|: \\{CaseKind|CaseKind\\.(FIX|SLICE)\\s*:|case CaseKind\\.|case GradeAbsence\\.|case ProducerOutcome\\.|UnregisteredCaseKind in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep line-length|^\\[tool\\.ruff in /Users/manta/source/repos/manta/squadron/pyproject.toml"
+  - "grep ^.{101,}$ in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep others = \\[|_UV, \"--version\"|history\\.__enter__\\(\\) in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
+  - "grep effective_cwd\\s*=|cwd=cwd|execute_pipeline\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep ^.{105,}$ in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep merged_params|definition\\.params|init_run\\(|\\.params\\b.*= in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep def init_run|def save_run|params=params|\"params\":|params=dict|self\\.params|state_params|\\.params =  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
+  - "grep \\.params\\.items\\(\\)|definition\\.params|default_params|_merge_defaults|with_defaults|\\bparams = \\{\\*\\* in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep \"params\"|update\\(\\{.?params|\\.params\\s*=|params=merged in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep harness_env=dict\\(os\\.environ\\)|def _docker\\(|def remove_run_containers|def _remove_container\\(|pull_timeout_s|ISSUE_FILE_PARAM|issue-file in /Users/manta/source/repos/manta/squadron/src"
+  - "grep harness_env=dict\\(os\\.environ\\)|def _docker\\(|def remove_run_containers|def _remove_container\\(|pull_timeout_s in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep ISSUE_FILE_PARAM\\b|issue-file|issue_file in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep testbed|TestbedRelay|ContainerSandbox|container_sandbox|public_runner|PublicCaseRunner in /Users/manta/source/repos/manta/squadron/tests/load"
+  - "grep def test_|pytest\\.mark\\.|RELAY_REQUEST_TIMEOUT_S|RELAY_POLL_INTERVAL_S in /Users/manta/source/repos/manta/squadron/tests/benchmark/test_testbed_relay.py"
+  - "grep to_thread|run_in_executor|async def execute|def _fix_commit|def _stage_and_commit|self\\._git|changed_paths\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/commit.py"
+turns: 50
+promptTokens: 7557752
+cachedTokens: 6900260
+cacheWriteTokens: 657450
+completionTokens: 98933
+durationSeconds: 445.3
+costUsd: 1.527544
 runId: run-20261202-p6-9106bd8b
 squadronVersion: 0.24.49
 findings:
   - id: F001
-    severity: fail
+    severity: concern
     category: correctness
-    summary: "Container cleanup skips file removal whenever the stage container is already gone"
-    location: "src/squadron/benchmark/container_sandbox.py:307"
+    summary: "`--retry-harness` deletes harness-absent grades outside the `--case` selection"
+    location: "src/squadron/benchmark/public_grade_plan.py:137"
   - id: F002
     severity: concern
-    category: correctness
-    summary: "A non-applying patch drops its whole case from every row of the public report"
-    location: "src/squadron/benchmark/report_public.py#_classify"
+    category: error-handling-observability
+    summary: "A missing review model is replaced by the alias and persisted as `reviewer_model`"
+    location: "src/squadron/benchmark/replay_review_loop.py:56"
   - id: F003
     severity: concern
-    category: correctness
-    summary: "Gold evaluation at import has no leftover-container cleanup, so a retry can collide with a killed run"
-    location: "src/squadron/benchmark/public_import.py#evaluate_gold"
+    category: consistency-rot
+    summary: "`.format()` and `os.path` in new code against the project's idioms"
+    location: "src/squadron/benchmark/testbed_relay.py:133"
   - id: F004
     severity: concern
     category: error-handling-observability
-    summary: "A `try` in `ContainerSandbox.__enter__` logs at WARNING and re-raises, which breaks the project's exception rule"
-    location: "src/squadron/benchmark/container_sandbox.py:183"
+    summary: "`_sweep_containers` uses `run_command` with a missing `cwd` argument, but `_remove_container` ignores exceptions from `run_command` beyond PROCESS_FAILURES"
+    location: "src/squadron/benchmark/sandbox.py#_sweep_containers"
   - id: F005
     severity: concern
-    category: type-contract-debt
-    summary: "A `# type: ignore` hides the typing of the network settings"
-    location: "src/squadron/benchmark/confinement.py:116"
+    category: correctness
+    summary: "Leak-scan facts for public cases use `case.kind is CaseKind.PUBLIC` only in one of two code paths"
+    location: "src/squadron/benchmark/leak_rule_source.py#rules_for"
   - id: F006
     severity: concern
     category: correctness
-    summary: "`_check_public_only` may be bypassed when `check_plan` is called with an empty configs list"
-    location: "src/squadron/benchmark/bench_refusals.py:64"
+    summary: "`_default_diff_to_first_head` only checks truthiness of the first head"
+    location: "src/squadron/pipeline/actions/review.py#_default_diff_to_first_head"
   - id: F007
     severity: concern
-    category: correctness
-    summary: "Mixed-kind refusal in `split_public` is checked after `_load_cases` but `check_plan` is never reached for a public set in the grade path"
-    location: "src/squadron/cli/commands/benchmark_grade_public.py:split_public"
+    category: consistency-rot
+    summary: "`replay_one` signature line exceeds the 88-character limit"
+    location: "src/squadron/benchmark/replay_one.py"
   - id: F008
-    severity: concern
-    category: correctness
-    summary: "Wrong sweep selected for mixed sets in `_execute`"
-    location: "src/squadron/cli/commands/benchmark_run.py (`_execute`, `sweep=services.container_sweep if has_public_cases(cases.values()) else services.sweep`)"
-  - id: F009
-    severity: concern
-    category: correctness
-    summary: "`_default_diff_to_first_head` may review the wrong range when the first head is an ancestor-less commit"
-    location: "src/squadron/pipeline/actions/review.py (`_default_diff_to_first_head`)"
-  - id: F010
-    severity: concern
-    category: correctness
-    summary: "Hardcoded `\"python\"` in container identity probe ignores the image's configured interpreter"
-    location: "src/squadron/benchmark/container_sandbox.py (`_read_identity`)"
-  - id: F011
     severity: note
     category: error-handling-observability
-    summary: "`review_loop_outcome` raises for any review-bearing run that lacks its params, and nothing catches it"
-    location: "src/squadron/benchmark/replay_review_loop.py#review_loop_outcome"
-  - id: F012
+    summary: "`preflight` does not check the exit status of `uv --version`"
+    location: "src/squadron/benchmark/public_harness.py:413"
+  - id: F009
+    severity: note
+    category: architectural-decay
+    summary: "One clause in the cross-config pair filter can never be true"
+    location: "src/squadron/benchmark/report_public.py:216"
+  - id: F010
     severity: note
     category: consistency-rot
-    summary: "The `\"docker\"` program name is repeated across modules"
-    location: "src/squadron/benchmark/sandbox.py#_sweep_containers"
-  - id: F013
+    summary: "The dataset export reuses the pull timeout's name"
+    location: "src/squadron/benchmark/public_import_set.py:54"
+  - id: F011
     severity: note
-    category: other
-    summary: "The cost section prints \"per resolved case no resolved case\""
-    location: "src/squadron/benchmark/report_public_render.py#_cost_section"
+    category: architectural-decay
+    summary: "The container build calls another class's `__enter__` by hand"
+    location: "src/squadron/benchmark/container_sandbox.py:245"
+  - id: F012
+    severity: pass
+    category: correctness
+    summary: "A `slice: None` in the review config is inert"
+    location: "src/squadron/pipeline/actions/review.py:296"
+  - id: F013
+    severity: pass
+    category: correctness
+    summary: "Real loop-on runs carry `review-model` and `max-revisions` in their state"
+    location: "src/squadron/cli/commands/run.py:201"
   - id: F014
     severity: pass
     category: correctness
-    summary: "The first-head default diff goes through the same normalization as a step-supplied ref"
-    location: "src/squadron/pipeline/actions/review.py:482"
-  - id: F015
-    severity: pass
-    category: correctness
-    summary: "Changing `ReviewStepType.expand` to always write `slice: None` does not affect the P6 implement reviews"
-    location: "src/squadron/pipeline/steps/phase.py:248"
-  - id: F016
-    severity: pass
-    category: correctness
-    summary: "`_review_failed(state)` is only called with a narrowed, non-None state"
+    summary: "`REVIEW_FAILED` is classified after the `state is None` guard"
     location: "src/squadron/benchmark/replay_outcome.py:193"
-  - id: F017
-    severity: note
-    category: correctness
-    summary: "`_check_clean` tracked-file check uses `ls-files` only for the instruction names"
-    location: "src/squadron/benchmark/container_sandbox.py (`_check_clean`)"
-  - id: F018
-    severity: note
-    category: other
-    summary: "Repeated magic string in `fix.py` review config"
-    location: "src/squadron/pipeline/steps/fix.py (`_review_config`)"
 ---
 
 # Review: code — slice 429
 
-**Verdict:** FAIL
+**Verdict:** CONCERNS
 **Model:** haiku-line-pass
 
 ## Recipe
@@ -160,133 +156,108 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 13 findings | $0.9474 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 7 findings | $0.4181 |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 13 findings | $1.1078 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 6 findings | $0.4197 |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku-xhigh | performance-resource | CONCERN | src/squadron/metrology/public_case_store.py\#PublicCaseRecordStore._qualifications | Each per-replay lookup scans and parses the whole metrology store |
-| haiku-xhigh | test-debt | CONCERN | src/squadron/benchmark/report_public_models.py\#PublicRow | The no-composite guard is weaker than its docstring says, and one field is a combined figure |
+| haiku-xhigh | test-debt | FAIL | src/squadron/benchmark/testbed_relay.py | No load test for the threaded testbed relay or the container sandbox |
+| haiku-xhigh | architectural-decay | CONCERN | src/squadron/benchmark/public_harness.py | Several new modules run well past the ~300-line guide, and `public_harness.py` covers many responsibilities |
+| haiku-xhigh | architectural-decay | CONCERN | src/squadron/benchmark/public_grade_docker.py:74 | Docker plumbing is written four times, and the program name is defined in three places |
+| haiku | architectural-decay | CONCERN | src/squadron/benchmark/container_sandbox.py\#_check_clean | Duplicate `_check_clean` tracked-file check duplicates `require_mode_only` logic style |
+| haiku | test-debt | CONCERN | tests/benchmark/test_bench_plan_ids.py\#test_producer_only_id_is_the_id_made_before_arms_existed | Test hard-codes a benchmark id that depends on the exact hash of arm-less plan input |
 
 ## Findings
 
-### [FAIL] Container cleanup skips file removal whenever the stage container is already gone
+### [CONCERN] `--retry-harness` deletes harness-absent grades outside the `--case` selection
 
-`_stage_repository` removes the stage container right after `docker cp` (line 229). So by the time the sandbox exits or fails, `<id>-stage` no longer exists. `_remove_containers` then runs `docker rm -f <id> <id>-stage` (line 307). The Docker CLI exits non-zero when any named container is missing, even though it still removes the others. That makes `_remove_containers` return False, and both `__exit__` (lines 203-204) and `_cleanup_after_failure` (lines 330-331) return before `_remove_files`. On a clean exit, the tree, home, output directory and lock are left behind. On a failed enter after staging, the stage directory with the image's full later history is also left behind. The module docstring (lines 5-8) says that must never happen.
-
-I could not run Docker here, so the non-zero exit is from the Docker CLI's documented behaviour, not an observed result. The unit tests cannot catch this: `make_world` in `tests/benchmark/test_container_sandbox.py` scripts `rm` as always successful, and `test_container_sweep.py` does the same. The only real-Docker check is `tests/benchmark/test_container_sandbox_live.py`, which is excluded from the default run. Running `uv run pytest -m live_docker tests/benchmark/test_container_sandbox_live.py` would settle it. The fix is to remove each container with its own `docker rm -f` and treat a missing name as already removed, or to check which names exist first.
+`stale` is built from every grade of the benchmark whose absence class is HARNESS. It does not apply `options.case_ids`, and it also includes grades written under other grader digests. `case_ids` filters only `members`. `run_public_grading` in `src/squadron/benchmark/public_grade.py` then deletes all of `plan.stale_record_ids` unconditionally. So `sq benchmark grade <id> --retry-harness --case X` deletes the harness-absent grades of every other case and regrades none of them. The bound line prints `plan.evaluations`, which counts only members, so the operator sees a smaller number than what is deleted. The records return on the next plain grade run, which costs nothing, so the damage is recoverable. The deletion still goes beyond what the flag selected. `test_retry_harness_regrades_a_harness_absence_and_leaves_other_benchmarks` in `tests/benchmark/test_public_grade.py` never passes `case_ids`, so this path is untested. Filter `stale` by the selected cases (and the current grader, if that is the intended scope), and add a test with `case_ids` set.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] A non-applying patch drops its whole case from every row of the public report
+### [CONCERN] A missing review model is replaced by the alias and persisted as `reviewer_model`
 
-`GRADE_ABSENCE_CLASS` (src/squadron/metrology/grade_models.py:64-71) maps every grade absence except `PRODUCER_ENV_UNRESOLVABLE` to the harness class. So a grade with `DIFF_APPLY_FAILED` or `GRADER_TIMEOUT` becomes a harness absence. In `_classify`, a harness absence marks the sample as dropped, and any dropped sample removes the case from every row. A producer whose patch does not apply therefore has its case removed for all rows, rather than being counted as unresolved. `test_public_grade.py::test_a_patch_that_did_not_apply_is_diff_apply_failed` asserts the harness class on purpose, so this is a deliberate reuse of 425's table. Confirm against D8/D9 that a producer's broken patch should drop the case for everyone. I'd expect it to count as a fail for that row.
-
-Reviewer: haiku-xhigh
-
-### [CONCERN] Gold evaluation at import has no leftover-container cleanup, so a retry can collide with a killed run
-
-Grading calls `remove_leftovers` before each harness run (`public_grade.py::_grade_group`). Import does not. `evaluate_gold` uses the fixed run id `GOLD_RUN_ID = "gold"` and no cleanup. The import sweep (`sandbox.py::_sweep_containers`) removes only containers with the sandbox label. An interrupted or timed-out gold evaluation can leave a harness container behind. A retry is supposed to try the candidate again, but a name collision would then fail as `harness_failed` on every attempt. I did not confirm how swebench names its containers, and the captured fixtures do not record names. Check by running a gold evaluation, killing it, and listing `docker ps -a` before retrying.
+`_model` returns the alias when neither `model` nor `requested_model` was recorded. It logs a WARNING, so it is not silent. But the value then goes into `ReviewLoopOutcome.reviewer_model` and is stored in the record. `sq benchmark replay show` and the report print it as the model. The project rule is "Never use silent fallback values. Fail explicitly with errors or obviously-placeholder values," and an alias is not an obviously-placeholder model name. Store `None` (the field becomes `str | None`) or a clear placeholder such as `"unrecorded"`, and have the report print that.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] A `try` in `ContainerSandbox.__enter__` logs at WARNING and re-raises, which breaks the project's exception rule
+### [CONCERN] `.format()` and `os.path` in new code against the project's idioms
 
-The project rule requires a re-raise after `logger.exception` at ERROR level. Both `except` branches here log at WARNING and re-raise (the `OSError` branch also converts the error). The `_remove_containers` handler at lines 308-314 also swallows a `SandboxError` at WARNING and returns False. That is defensible here, but it has no inline comment saying why swallowing is correct. The sweep's `_remove_container` in `sandbox.py` has the same pattern.
-
-Reviewer: haiku-xhigh
-
-### [CONCERN] A `# type: ignore` hides the typing of the network settings
-
-`settings["sandbox"]["network"] = {...}` writes into an inferred dict whose value types are mixed, and the `# type: ignore[index]` suppresses the resulting error. The project requires strict pyright with zero errors. Build the `sandbox` mapping with the optional `network` key in its literal, or type `settings` explicitly.
+The Python rules say "Prefer `f-strings` exclusively; avoid `.format()` or `%`" and use pathlib "for all file/path operations, not `os.path.join` or similar". The new code calls `.format()` at `testbed_relay.py:133` (`_WRAPPER_TEMPLATE.format`), `public_import_set.py:56`, `:69` and `:86` (`BOUND_LINE`, `RUN_OUT_MESSAGE`, `CANDIDATE_LINE`), and `public_import.py:364` (`GITHUB_REMOTE.format`). It uses `os.path.lexists` at `container_stage.py:54`. Use f-strings (the wrapper can be built by a function, with doubled braces) and `target.exists() or target.is_symlink()`.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] `_check_public_only` may be bypassed when `check_plan` is called with an empty configs list
+### [CONCERN] `_sweep_containers` uses `run_command` with a missing `cwd` argument, but `_remove_container` ignores exceptions from `run_command` beyond PROCESS_FAILURES
 
-The new `_check_public_only(cases)` runs before the config loop, so it does fire for every call. The concern is narrower: the check uses `case.kind` from the passed `cases`, and the caller in `benchmark_run.py` passes `list(cases.values())`. This is consistent. I am recording it as a NOTE-level observation only, but it is kept at CONCERN because the refusal message says "a public benchmark runs only public cases" while `check_plan` is also used by the grade path; confirm no other caller relies on mixed kinds with a public case present.
+`_sweep_containers` and `_remove_container` both call `run_command(runner, ..., None)`, which is correct for the signature, but `_sweep_containers` is documented "Never raises" and only catches `PROCESS_FAILURES`. Any other exception from the runner (for example a `ValueError` from a malformed docker listing, or a `ProcessIdentityUnresolvable` from `is_orphan`/`read_lock`) escapes the sweep and aborts the orphan cleanup that runs before every production benchmark. The docstring promise is not enforced.
 
 Reviewer: haiku
 
-### [CONCERN] Mixed-kind refusal in `split_public` is checked after `_load_cases` but `check_plan` is never reached for a public set in the grade path
+### [CONCERN] Leak-scan facts for public cases use `case.kind is CaseKind.PUBLIC` only in one of two code paths
 
-`split_public` raises `GradeRefusal` for a benchmark that mixes public and other kinds. The corresponding planning refusal lives in `check_plan`. Both refuse the same condition with different error types, so the user sees different error paths for the same mistake depending on command. This is a consistency issue, not a functional break.
-
-Reviewer: haiku
-
-### [CONCERN] Wrong sweep selected for mixed sets in `_execute`
-
-`has_public_cases` selects the container sweep if any case is public. Because mixed sets are refused, this is safe in practice. However, the selection depends on `cases` being the same mapping the plan used; if a future change lets mixed sets through, containers from other kinds would be swept while their sandboxes are live. Consider basing this on the plan's own kind set.
+`rules_for` dispatches to `_public_rules` only when `case.kind is CaseKind.PUBLIC`, and `check_public_facts` is called separately from the CLI. If `rules_for` is reached for a public case from any path that does not run `check_public_facts` first, `public_leak_facts` raises `BenchmarkRefusal` mid-replay rather than at planning. The planning order in `benchmark_run.py` is correct today, but the invariant is not enforced at the type level.
 
 Reviewer: haiku
 
-### [CONCERN] `_default_diff_to_first_head` may review the wrong range when the first head is an ancestor-less commit
+### [CONCERN] `_default_diff_to_first_head` only checks truthiness of the first head
 
-The function sets `inputs["diff"] = str(first_head)` as a bare sha. The docstring says this then goes through `normalize_diff_spec`, which yields `<sha>...HEAD`. If `first_head` equals `HEAD` (a run that made no commits), the range is empty and the review silently reviews nothing rather than reporting that there is nothing to review. The review should either refuse or state the empty range explicitly.
-
-Reviewer: haiku
-
-### [CONCERN] Hardcoded `"python"` in container identity probe ignores the image's configured interpreter
-
-`shlex.join(["python", "-c", ...])` is run inside the container through the activation command. This is correct only if the activation puts the environment's `python` first on `PATH`. The test fixture stubs the result, so it does not prove this. Verify against the live test rather than assume.
+The condition `if not names_a_subject and takes_diff and first_head:` treats an empty-string first head as absent, which is intended, but `params.get(key) is not None` for the subject keys treats an empty string as a named subject. A pipeline passing `slice: ""` suppresses the first-head default silently, producing a review with no diff at all and no warning.
 
 Reviewer: haiku
 
-### [NOTE] `review_loop_outcome` raises for any review-bearing run that lacks its params, and nothing catches it
+### [CONCERN] `replay_one` signature line exceeds the 88-character limit
 
-`_result` in `replay_outcome.py` calls `review_loop_outcome(state)` for every classified run. Any run with a review action and no `review-model` or `max-revisions` param raises `ReviewLoopStateError`, and `replay_one` catches only `EnvironmentResolutionError` and `SandboxError`, so the benchmark aborts. No current path triggers this: `SLICE_PIPELINE` is P6, and P6 defines both params. It is still a hidden coupling between a generic classifier and one pipeline's param names.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The `"docker"` program name is repeated across modules
-
-The literal appears in `sandbox.py` (lines 87 and 111), and as separate constants in `container_sandbox.py:59` (`DOCKER`), `testbed_relay.py:50` (`DOCKER_PROGRAM`), and `public_harness.py:93` (`_DOCKER_INFO`). Use one constant.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The cost section prints "per resolved case no resolved case"
-
-When no replay resolved, the line reads "per resolved case no resolved case". The wording is confusing, and the test asserts that exact string. Reword it, for example to "per resolved case: none".
-
-Reviewer: haiku-xhigh
-
-### [PASS] The first-head default diff goes through the same normalization as a step-supplied ref
-
-`_default_diff_to_first_head` runs at line 482, and `normalize_diff_spec` runs on `inputs["diff"]` at lines 489-490, after it. So the bare first-head sha gets the same merge-base handling as any other ref, as the comment says.
-
-Reviewer: haiku-xhigh
-
-### [PASS] Changing `ReviewStepType.expand` to always write `slice: None` does not affect the P6 implement reviews
-
-P6's `implement` review is built by the phase step, not by `ReviewStepType`. Phase steps default `target` to `{"slice": "{slice}"}` at line 248, so the slice still reaches the review. P6's loop reviews also set `slice:` explicitly.
-
-Reviewer: haiku-xhigh
-
-### [PASS] `_review_failed(state)` is only called with a narrowed, non-None state
-
-`state` is checked for `None` at line 174, so the `_review_failed(state)` call at line 193 is safe.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] `_check_clean` tracked-file check uses `ls-files` only for the instruction names
-
-`git ls-files -- CLAUDE.md AGENTS.md` matches only top-level paths for these names, which is what the sandbox writes. This is consistent with `write_instruction_files`, so no slip is visible here.
+The `environment_failed_record(...)` call in the `except` branch and the docstring of `replay_one` are over the 88-character project limit. Minor, but ruff E501 will flag them in CI.
 
 Reviewer: haiku
 
-### [NOTE] Repeated magic string in `fix.py` review config
+### [NOTE] `preflight` does not check the exit status of `uv --version`
 
-`{"template": ..., "model": ..., "slice": None}` is built in two branches with the same shape. Minor duplication; no defect.
+The Docker check just above raises on a non-zero exit. The `uv` check handles only a missing program and a timeout, so a broken `uv` passes preflight and fails later at the export. Check `returncode` the same way.
 
-Verdict rationale: several items above are correctness concerns that should be confirmed against the files, and none were verified on disk in this session. Under the review rules, a verdict of CONCERNS requires at least one CONCERN finding, which is present.
+Reviewer: haiku-xhigh
 
-Reviewer: haiku
+### [NOTE] One clause in the cross-config pair filter can never be true
+
+`a[0][1] is b[0][1]` is true only when two rows share an arm. Within one config, `itertools.combinations` never yields two rows with the same arm, so that clause is unreachable for same-config pairs. For different configs the first clause already holds. The filter is therefore equivalent to `a[0][0] != b[0][0]`. Simplify it to that.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] The dataset export reuses the pull timeout's name
+
+`deps.export(..., deps.pull_timeout_s)` passes the pull timeout to the dataset export. The config key `benchmark.public_pull_timeout_s` documents that both are bounded by it, so the behaviour is intended. But the field `PublicImportDeps.pull_timeout_s` (`public_import.py:97`) reads as pull-only. Rename it to cover both, or give the export its own field.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] The container build calls another class's `__enter__` by hand
+
+`_build_tree` calls `history.__enter__()` and relies on the inner sandbox's own failure cleanup. Nothing calls its `__exit__`, and the comment is the only record of who owns the tree's cleanup. Call the public build path directly, or extract a function that builds the history-free tree.
+
+Reviewer: haiku-xhigh
+
+### [PASS] A `slice: None` in the review config is inert
+
+`slice` is not in `_INPUT_PASSTHROUGH_KEYS` (line 104). The slice branch tests `slice_param is not None` (line 303), so the always-written `None` skips slice resolution. The step's `None` also overrides the pipeline's own `slice` param in `merged_action_params` (`executor.py:1184`).
+
+Reviewer: haiku-xhigh
+
+### [PASS] Real loop-on runs carry `review-model` and `max-revisions` in their state
+
+`_assemble_params` starts from `definition.params` (excluding "required") before the CLI overrides. `init_run` stores those params, so `review_loop_outcome` can read `review-model` and `max-revisions` from a real `fix-reviewed` run. The loop-summary tests set those params by hand, so I checked this path separately.
+
+Reviewer: haiku-xhigh
+
+### [PASS] `REVIEW_FAILED` is classified after the `state is None` guard
+
+`classify_producer_run` returns early when `state is None` (line 174), so `_review_failed(state)` always gets a `RunState`. The cost-cap and pause checks come first, so they still outrank a review failure.
+
+Reviewer: haiku-xhigh
 
 ### Run Digest
 
-- Response length: 10643 chars
+- Response length: 8641 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -296,10 +267,10 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 30
-- Tokens — prompt / cached / cache write / completion / reasoning: 5992654 / 5348192 / 644428 / 70916 / not computed
-- Duration: 317.2 s
-- Cost: $1.37
+- Turns: 50
+- Tokens — prompt / cached / cache write / completion / reasoning: 7557752 / 6900260 / 657450 / 98933 / not computed
+- Duration: 445.3 s
+- Cost: $1.53
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed
