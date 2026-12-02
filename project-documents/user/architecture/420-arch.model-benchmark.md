@@ -7,7 +7,7 @@ project: squadron
 parent: ../project-guides/001-initiative-plan.squadron.md
 dependencies: [140, 300, 320, 400]
 dateCreated: 20261104
-dateUpdated: 20261129
+dateUpdated: 20261202
 status: not_started
 ---
 
@@ -60,6 +60,14 @@ PM decision. The question "who writes better code" gets three slices, in this or
 - **435 widens the 20261118 limit on production reviews.** Beyond the review action, its pre-run check, `sq review` and the review file's frontmatter, slice 435 changes the review file's findings list and stage table, merges duplicate findings before the reviser receives them, adds one dedupe call to a review that uses it, and makes a recipe the default for a document's first review in `P4`, `P5`, `P45`, `P456` and `P56`. The production change stays on the review path. On the benchmark side it adds two columns to the real-work report and refuses these recipes in the case-set run and report.
 - **438 is a pipeline change housed here.** Slice 438 (pause a design loop on a parent conflict) is in this plan for its index; the 140 and 180 bands are full. It changes the planning loop, not the benchmark: a loop key, a pause kind, run state and outcome, the CLI's pause output, and a ruling given to the reviews of the paused loop. The review-path limit above does not apply to it.
 - **The 20261115 rules are lifted for 428 and 429.** Both are new work on the replay stack, and 428 runs against the projects' own history. The cost rule is unchanged: every measured run prints its bound first and stops at a cap.
+
+## Amendment (20261202)
+
+From slice 429's design, after its one-case trial passed.
+
+- **429 adds a production pipeline.** The `fix` step takes an optional `review`, and a new `fix-reviewed` pipeline is that step followed by `implement`'s revise loop. `sq run fix` is unchanged. A `review` step that names no slice no longer needs Context Forge.
+- **A public case's environment is its published image.** The producer still runs on the host in the scrubbed environment, on a one-commit copy of the image's tree, and runs the repository's tests in a container through a wrapper. The environment identity names the image.
+- **Public cases are graded by the set's harness only.** No checks, snapshot, grading review or pairwise judge runs on them.
 
 ## Design Goals
 
