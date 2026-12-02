@@ -13,6 +13,7 @@ from pathlib import Path
 import typer
 from rich import get_console
 
+from squadron.cli.stats_defect_views import render_defects_report
 from squadron.cli.stats_effort_views import render_slice_report, render_slices_report
 from squadron.cli.stats_producer_views import render_producers_report
 from squadron.cli.stats_runs_views import render_runs_report
@@ -25,8 +26,11 @@ from squadron.cli.stats_views import (
 from squadron.config.manager import get_typed_config
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps import StepTypeName
-from squadron.review.git_utils import run_git
+from squadron.review.git_utils import find_git_root, run_git
 from squadron.review.persistence import REVIEWS_DIR
+from squadron.stats.defect_attribution import ProjectAttribution, attribute, build_report
+from squadron.stats.defect_git import DefectGit
+from squadron.stats.defect_rules import DEFAULT_WINDOW_DAYS
 from squadron.stats.effort_report import slice_effort_report
 from squadron.stats.effort_rollup import slices_effort_report
 from squadron.stats.git_history import GitHistory, GitHistoryError
@@ -193,3 +197,58 @@ def stats_runs(
         typer.echo(json.dumps(report.to_json_dict(), indent=2))
         return
     render_runs_report(report, get_console())
+
+
+def _repo_roots(paths: list[Path]) -> list[Path]:
+    """Each path's repository top level, once each, in the order given."""
+    roots: list[Path] = []
+    for path in paths:
+        root = find_git_root(str(path))
+        if root is None:
+            raise _fail(f"{path} is not in a git repository")
+        if Path(root) not in roots:
+            roots.append(Path(root))
+    return roots
+
+
+def _attribute_repo(
+    reader: DefectGit, root: Path, head: datetime, window_days: int
+) -> ProjectAttribution:
+    def progress(fix_count: int) -> None:
+        typer.echo(f"reading {root.name}: {fix_count} fix commits", err=True)
+
+    return attribute(
+        reader,
+        name=root.name,
+        path=root,
+        head_date=head,
+        window_days=window_days,
+        on_fix_count=progress,
+    )
+
+
+@stats_app.command("defects")
+def stats_defects(
+    paths: list[Path] | None = typer.Argument(
+        None, help="Repositories to read; default the current directory."
+    ),
+    window_days: int = typer.Option(
+        DEFAULT_WINDOW_DAYS, "--window-days", min=1, help="Days a fix must land within to count."
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Emit the report as JSON."),
+) -> None:
+    """Lines later changed by fix commits, per writer model, from git history."""
+    readers = [(root, DefectGit(root, run=run_git)) for root in _repo_roots(paths or [Path.cwd()])]
+    try:
+        heads = [reader.check() for _, reader in readers]
+        projects = [
+            _attribute_repo(reader, root, head, window_days)
+            for (root, reader), head in zip(readers, heads, strict=True)
+        ]
+    except GitHistoryError as exc:
+        raise _fail(str(exc)) from exc
+    report = build_report(projects, window_days)
+    if as_json:
+        typer.echo(json.dumps(report.to_json_dict(), indent=2))
+        return
+    render_defects_report(report, get_console())
