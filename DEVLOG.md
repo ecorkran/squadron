@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261201
 
+### Slice 427: Defect Attribution from Git History — Tasks Complete
+
+- **Delivered:** `user/tasks/427-tasks.defect-attribution-from-git-history.md` (9 tasks, 9 commit markers, 209 lines): rules → `git_history` refactor → `DefectGit` (guard and commit pass, then fix changes and blame) → attribution core → report → view and command → docs → validation and walkthrough.
+- **Design amended** (details settled during breakdown): `check()` also returns `HEAD`'s author date, because the commit pass skips merges and `HEAD` is often a merge; a project with no fix commit adds nothing to the pooled rate or floor; the core reports the fix count through a callback for the stderr progress line; the git options add no color and no signature lines.
+- **Surprise (checked on git 2.50):** an empty `-c blame.ignoreRevsFile=` does not clear a repository's ignore file, but `--ignore-revs-file=` does. A repository's `color.diff=always` outranks `-c color.ui=never`, so `log` and `diff` also need `--no-color`. Both are in the design and in Task 3.
+- **Docs surface:** `commands/sq/stats.md` and the `sq-stats` skill list the subcommands; Task 8 adds `defects` to both.
+
 ### Release 0.24.49
 
 - **Contents:** the commits a pipeline makes itself end with `Co-Authored-By: <model id> (<effort>)` for each model dispatched since the run's previous commit, and a loop collapse keeps the trailers of the commits it replaces. Slice 427's design is updated to read both trailer forms as one writer. Planning only: slice 427 (defect attribution from git history) designed.

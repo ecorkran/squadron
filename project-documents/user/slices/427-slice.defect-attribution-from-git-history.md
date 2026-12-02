@@ -95,7 +95,7 @@ The commit pass does not share `git_history._parse_log`: that reader takes `--al
 
 The command resolves every path with `find_git_root` first. Then, per repository:
 
-1. **Guard** (`check()`). `git rev-parse --is-shallow-repository` and `git rev-parse --verify HEAD`. A shallow clone, or a repository with no commit, is an error naming the path (D7).
+1. **Guard** (`check()`). `git rev-parse --is-shallow-repository` and `git rev-parse --verify HEAD`. A shallow clone, or a repository with no commit, is an error naming the path (D7). Then `git log -1 --format=%aI HEAD` reads `HEAD`'s author date, which `check()` returns: the commit pass skips merges, and `HEAD` is often a merge, so its first record is not always `HEAD` (D5's T).
 2. **Commit pass** (`commits()`). One `git log HEAD --no-merges --root --numstat -M -z` with a format that carries sha, parents, author date, subject and the `Co-Authored-By` trailer values as git itself parses them (`%(trailers:key=Co-Authored-By,valueonly,...)`). `-z` gives every path unquoted and a rename as separate old and new paths. A rename's added lines are counted under its new path. Result: every commit with its writer label, its date, whether it is a fix, and the lines it added in counted files.
 3. **Fix changes** (`fix_changes(fix)`). A fix with no parent is skipped: nothing existed for it to change. Otherwise `git diff --raw -z --no-abbrev -M <parent> <fix>` lists each changed file with its status, old path and both blob ids. Files whose old path does not count (D3) and added files are dropped. For a modified or renamed file, `git diff -U0 <old blob> <new blob>` gives the old-side line ranges from its `@@` lines; no path is parsed from patch text. A deleted file's range is the whole file. A fix with no ranges left is counted as "nothing to blame".
 4. **Blame** (`blame(...)`). For each (fix, old path), one `git blame --line-porcelain -L <range>... <parent> -- <old path>`. Each blamed line yields the sha that wrote it.
@@ -133,7 +133,7 @@ This settles "how a fix commit is identified in a project that does not use the 
 - Survey, 20261201, 36 repositories under the PM's source directory: every project with a model trailer and fix history uses either conventional `fix:` (squadron 502, context-forge 265, trading-data 158, amoeba 97) or plain subjects starting with a fix word (manta-templates 49, manta-templates-pro 51, beside 32 and 47 conventional ones).
 - Closing keywords in the body (`Fixes #12`, `Closes #12`) are not used. Slice merge commits and feature commits close issues too (#411), so the keyword does not say the commit repaired anything.
 - This set is not 422's. `benchmark/fix_discovery.py` finds fix-case candidates: commits that close an issue, because a replay case needs the issue text as its task. This slice needs every repair commit, with or without an issue. The two sets overlap and neither contains the other, so a count here is not comparable with a fix-case count.
-- A project where the rule finds no fix commit says so in its header. Its writer rows show their counts with the rate as `n/a` (`null` in JSON), never as zero.
+- A project where the rule finds no fix commit says so in its header. Its writer rows show their counts with the rate as `n/a` (`null` in JSON), never as zero. In the pooled table such a project adds to the count columns but not to the rate or the floor's matured commits: its lines would otherwise read as code no fix ever touched.
 
 ### D3 — Only source files outside tests count, on both sides
 Status: decided
@@ -181,13 +181,13 @@ Status: decided
 - All paths are resolved and guarded before any is read. A path that is not in a git repository, a shallow clone (blame would charge the boundary commit for everything older), or a repository with no commit stops the command with exit 1 and names the path.
 - Every git failure raises `GitHistoryError`, from one place: the checked git call taken out of `GitHistory._git`, which builds the message with the command and directory when `run_git` returns `None` or git exits non-zero. A numstat entry, raw entry, `@@` line or blame record the parser cannot read raises the same error. Nothing is skipped.
 - The command catches `GitHistoryError` and exits 1 with its message. Because every repository is read before any output, a failure in any of them prints no table.
-- Results must not depend on the user's git configuration. One constant list of options goes on every call: the diff algorithm (`-c diff.algorithm=myers`), no external diff or textconv, and an empty `blame.ignoreRevsFile`. `--root`, `-M` and `-z` are passed explicitly where the Data Flow names them.
+- Results must not depend on the user's git configuration. One constant list of options goes on every call: the diff algorithm (`-c diff.algorithm=myers`), no external diff or textconv, no blame ignore file (`--ignore-revs-file=` with an empty value on `blame`; an empty `-c blame.ignoreRevsFile=` does not clear a repository's setting), no color (`color.ui=never`, plus `--no-color` on `log` and `diff`, because a repository's `color.diff` outranks `color.ui`) and no signature lines in log output (`log.showSignature=false`); the last two would put text the parsers cannot read into the output. `--root`, `-M` and `-z` are passed explicitly where the Data Flow names them.
 
 ### Patterns and Conventions
 
 - Two `@@` forms are valid, with and without a count (`@@ -12 +12,2 @@`, `@@ -12,3 +12,0 @@`).
 - Parser tests use output captured from real git runs, not hand-written strings.
-- A progress line per repository goes to stderr (`reading <name>: <n> fix commits`), so `--json` on stdout stays clean.
+- A progress line per repository goes to stderr (`reading <name>: <n> fix commits`), so `--json` on stdout stays clean. The core reports the count through a callback it is given, after the commit pass and before any blame; it does not print.
 
 ## Implementation Details
 
