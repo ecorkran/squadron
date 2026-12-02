@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261201
 
+### Release 0.24.49
+
+- **Contents:** the commits a pipeline makes itself end with `Co-Authored-By: <model id> (<effort>)` for each model dispatched since the run's previous commit, and a loop collapse keeps the trailers of the commits it replaces. Slice 427's design is updated to read both trailer forms as one writer. Planning only: slice 427 (defect attribution from git history) designed.
+
 ### Slice 427: Defect Attribution from Git History — Design Complete
 
 - **Delivered:** `user/slices/427-slice.defect-attribution-from-git-history.md` (`cf validate design` passes); the slice plan entry records the three settled open questions.
