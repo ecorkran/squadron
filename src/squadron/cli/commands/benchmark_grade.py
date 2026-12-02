@@ -37,6 +37,7 @@ from squadron.cli.commands.benchmark_grade_public import (
     grade_public_benchmark,
     split_public,
 )
+from squadron.cli.commands.benchmark_report_public import public_report_text
 from squadron.config.keys import (
     BENCHMARK_GRADING_REVIEW_MODEL_KEY,
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
@@ -283,6 +284,8 @@ def _report(
 ) -> str:
     services = services_factory(repo_root_for(SubprocessRunner(), repo))
     loaded = load_benchmark(services, benchmark_id)
+    if split_public(loaded.cases):
+        return public_report_text(services, loaded.run, loaded.cases, loaded.replays, as_json)
     grades = [grade for _, grade in services.grade_store.grades_for(benchmark_id)]
     slice_store = SliceCaseRecordStore(services.store)
     grader = latest_grader(grades)

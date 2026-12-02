@@ -457,14 +457,15 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `feat: grade public benchmarks with the set's harness`
 
 ### Task 34: The public report and its dispatch (D9)
-- [ ] `benchmark/report_public.py`: `build_public_report(run, cases, replays, grades, grader)` → a model with rows keyed by (`row_key_of(replay)`, arm), labelled by alias and arm
-  - A case is compared when every row has every planned sample and every committed replay has a grade. A harness absence in any replay or grade drops the case from every row. Dropped and incomplete counts are kept
-  - Sections: resolved (per-case mean resolved fraction, n, k, config absences by kind, edited test files); paired comparison (each config's loop-on against loop-off pair first, then every other pair, with `compare_pair` and `pair_seed`, plus the mean paired cost difference); cost (mean, total, cost per resolved case or `no resolved case`, review share for loop-on rows)
-  - It opens with the one fixed training-data line. No composite
-- [ ] `render_public_text` and `render_public_json`
-- [ ] `sq benchmark report`: a public benchmark dispatches where `grade` does, before 425's grade check, and prints the public report (text or `--json`)
-- [ ] Tests `tests/benchmark/test_report_public.py`: a stored fixture with two configs × two arms gives four rows; a loop pair is listed first; a harness absence drops the case everywhere; config absences count as fails; a row shows the count of set test files its diffs edit; `no resolved case`; `too few cases (2)` with two cases; the JSON carries no composite. CLI: a public benchmark with no 425 grades prints the public report; a fix benchmark is unchanged
-  - [ ] Success: tests pass
+- [x] `benchmark/report_public.py`: `build_public_report(run, cases, replays, grades, grader)` → a model with rows keyed by (`row_key_of(replay)`, arm), labelled by alias and arm
+  - [x] A case is compared when every row has every planned sample and every committed replay has a grade. A harness absence in any replay or grade drops the case from every row. Dropped and incomplete counts are kept
+  - [x] Sections: resolved (per-case mean resolved fraction, n, k, config absences by kind, edited test files); paired comparison (each config's loop-on against loop-off pair first, then every other pair, with `compare_pair` and `pair_seed`, plus the mean paired cost difference); cost (mean, total, cost per resolved case or `no resolved case`, review share for loop-on rows)
+  - [x] It opens with the one fixed training-data line. No composite
+- [x] `render_public_text` and `render_public_json`
+- [x] `sq benchmark report`: a public benchmark dispatches where `grade` does, before 425's grade check, and prints the public report (text or `--json`)
+- [x] Tests `tests/benchmark/test_report_public.py`: a stored fixture with two configs × two arms gives four rows; a loop pair is listed first; a harness absence drops the case everywhere; config absences count as fails; a row shows the count of set test files its diffs edit; `no resolved case`; `too few cases (2)` with two cases; the JSON carries no composite. CLI: a public benchmark with no 425 grades prints the public report; a fix benchmark is unchanged
+  - [x] Success: tests pass
+  - Note: the report is three modules: `report_public_models.py` (`PublicReport`, `PublicRow`, `PublicPair`, `PublicCounts`, `TRAINING_DATA_LINE`), `report_public.py` (`build_public_report`) and `report_public_render.py` (`render_public_text`, `render_public_json`). Planned rows are the run's configs × both arms (via the new `row_key_of_config` in `grade_matrix.py`, which `row_key_of` now calls), so an arm that never ran shows as incomplete cases. Every `PublicGrade` absence is harness class today (D8's table), so config absences come from replays only. Cost figures leave unpriced replays out and count them. The CLI path is `cli/commands/benchmark_report_public.py` (`public_report_text`); `benchmark_grade.py` only dispatches in `_report` (now 336 lines). Tests: tests/benchmark/test_report_public.py (19), tests/cli/test_benchmark_report_public.py (2); the fix-benchmark report path is covered by the unchanged tests/cli/test_benchmark_report.py. Gate: benchmark, cli, metrology, replay 5214 passed, 1 skipped, 10 deselected; ruff and pyright clean.
 
 **Commit**: `feat: report public benchmarks per config and arm`
 

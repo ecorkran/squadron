@@ -20,6 +20,7 @@ from squadron.metrology.benchmark_replay_enums import AbsenceClass
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.grade_models import GRADE_ABSENCE_CLASS
 from squadron.metrology.grade_records import ImplementationGrade, ReferenceGrade
+from squadron.metrology.replay_models import ProducerConfigRef
 
 _logger = logging.getLogger(__name__)
 
@@ -145,7 +146,11 @@ def _sort_key(row: RowKey) -> tuple[str, str, str, str, str, str]:
 
 def row_key_of(replay: ImplementationReplay) -> RowKey:
     """The row a replay belongs to: its config's identity without the prompt (420 D6)."""
-    config = replay.config
+    return row_key_of_config(replay.config)
+
+
+def row_key_of_config(config: ProducerConfigRef) -> RowKey:
+    """The row a config names, before any replay of it exists."""
     return RowKey(
         config.model, config.profile, config.effort_sent, config.tool_use, config.max_output_tokens
     )
