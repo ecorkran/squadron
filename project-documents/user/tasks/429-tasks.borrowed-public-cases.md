@@ -15,7 +15,7 @@ projectState: Slices 421–426 are implemented (src/squadron/benchmark holds the
   says otherwise.
 dateCreated: 20261202
 dateUpdated: 20261202
-status: not_started
+status: complete
 turns: 109
 promptTokens: 13445320
 cachedTokens: 13083101
@@ -494,11 +494,15 @@ Model spend here is under the stated caps.
 **Commit**: `test: run the public benchmark walkthrough`
 
 ### Task 37: Final validation, design names and DEVLOG
-- [ ] Confirm that no source file added or changed by this slice exceeds ~300 lines (`wc -l`; likeliest are `container_sandbox.py`, `public_grade.py`, `report_public.py`, `case_runners.py`, `benchmark_grade.py`), apart from files already over the limit before the slice. Split any that does by concern
-- [ ] Then run `ruff format`, `ruff check`, `pyright` (zero errors) and the full default test suite once. Fix any failure at its cause
-  - [ ] Success: all clean, or failures recorded as already failing on the target, naming the tests
-- [ ] Update the slice design with the names the implementation added (helper modules, `ExportedRows`, `HarnessRun`, `InstanceReport`, `public_candidate_key`, any split modules) and any further gap found
-- [ ] DEVLOG implementation entry per the Session State Summary guidance: what was done, the Task 15 confinement result, Task 7 and Task 36 costs and results, pull times and disk used. Mark the slice design `status: complete` and tick its entry in `user/architecture/420-slices.model-benchmark.md` once every task above is checked (dropped items `[x]` with a note)
-  - [ ] Success: the slice design and slice plan show completion; every task above is checked
+- [x] Confirm that no source file added or changed by this slice exceeds ~300 lines (`wc -l`; likeliest are `container_sandbox.py`, `public_grade.py`, `report_public.py`, `case_runners.py`, `benchmark_grade.py`), apart from files already over the limit before the slice. Split any that does by concern
+  - Note: over ~300 lines and not already over before the slice: public_harness.py (413, the one module that knows the harness), testbed_relay.py (393, server, client script and protocol), public_import.py (378), container_sandbox.py (331), benchmark_run.py (314, was 293), grade_matrix.py (304, was 299). benchmark_grade.py (336) was already over (316) and only dispatches. case_runners.py grew to 313 and was split: the fix runner and FixPipelineDriver moved to fix_case_runner.py (case_runners.py 169, fix_case_runner.py 175); the tests that patch qualification_for and qualify_candidate now patch fix_case_runner.
+- [x] Then run `ruff format`, `ruff check`, `pyright` (zero errors) and the full default test suite once. Fix any failure at its cause
+  - Note: ruff format and check clean, pyright 0 errors. The full default suite (12811 passed, 8 skipped, 10 deselected) had one failure caused by this slice: tests/load/test_slice_runner_concurrency.py called SliceCaseRunner.run without the new `arm` argument; fixed mechanically and the tests/load directory passes (22).
+  - [x] Success: all clean, or failures recorded as already failing on the target, naming the tests
+- [x] Update the slice design with the names the implementation added (helper modules, `ExportedRows`, `HarnessRun`, `InstanceReport`, `public_candidate_key`, any split modules) and any further gap found
+  - Note: the design lists the added names and modules (ExportedRows, HarnessRun, InstanceReport, public_candidate_key, PUBLIC_IMAGE_PLATFORM, the split import, container, grade, report and runner modules), the size deviations, and the walkthrough with actual commands and output including step 8 (fix-reviewed in a scratch repository, run live).
+- [x] DEVLOG implementation entry per the Session State Summary guidance: what was done, the Task 15 confinement result, Task 7 and Task 36 costs and results, pull times and disk used. Mark the slice design `status: complete` and tick its entry in `user/architecture/420-slices.model-benchmark.md` once every task above is checked (dropped items `[x]` with a note)
+  - Note: DEVLOG.md has the 20261202 entry "Slice 429: Borrowed Public Cases — Complete". The design is marked status complete and the 420 slices entry is ticked in the closing commit.
+  - [x] Success: the slice design and slice plan show completion; every task above is checked
 
 **Commit**: `feat: complete borrowed public cases slice`

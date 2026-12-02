@@ -11,7 +11,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261202
 dateUpdated: 20261202
-status: not_started
+status: complete
 turns: 72
 promptTokens: 5249749
 cachedTokens: 4886420
@@ -94,6 +94,15 @@ New modules in `squadron/benchmark/`:
 | `public_runner.py` | `PublicCaseRunner`, the `CaseKindRunner` for `CaseKind.PUBLIC`. |
 | `public_grade.py` | Groups committed replays, writes predictions, calls the harness, writes `PublicGrade` records. |
 | `report_public.py` | The report for a public benchmark (D9). |
+
+Names the implementation added (20261202):
+
+- `public_harness.py` also holds `ExportedRows` (the exported rows and the dataset revision), `HarnessRun` (how one harness subprocess ended: return code, timeout, wall seconds), `InstanceReport` (one instance's verdict, test counts and detail), `PUBLIC_IMAGE_PLATFORM` (`linux/amd64`, passed to `docker pull` so an arm64 host finds the manifest), `diff_files` and `patched_test_files`. `metrology/public_case_models.py` holds `public_candidate_key` and `PublicCandidateKey`.
+- Import is split into `public_import.py` (qualification and case building), `public_import_set.py` (the set and its versions) and `cli/commands/benchmark_public_cases.py`. The container sandbox is split into `container_sandbox.py`, `container_stage.py` (the staging checks, the copy and the environment identity) and `container_instructions.py` (what is written into the tree for the producer).
+- Public run: `public_runner_wiring.py`, `public_run_checks.py` (the run's planning checks) and `public_leak_facts.py`. The fix runner moved from `case_runners.py` to `fix_case_runner.py`, which also holds `FixPipelineDriver`, shared with `public_runner.py`.
+- Grading is split into `public_grade_plan.py`, `public_grade.py`, `public_grade_verdict.py` and `public_grade_docker.py`, with the command in `cli/commands/benchmark_grade_public.py`. The harness's logs go to a directory in the system temporary directory, not below the benchmark root, so a sweep never reaches them.
+- The report is split into `report_public_models.py`, `report_public.py` and `report_public_render.py`, with the command in `cli/commands/benchmark_report_public.py`. `grade_matrix.py` gained `row_key_of_config`.
+- Files over the ~300-line guide, each one concern: `public_harness.py` (413: the one module that knows the harness), `testbed_relay.py` (393: server, client script and protocol), `public_import.py` (378), `container_sandbox.py` (331), `benchmark_grade.py` (336, already over; dispatch only) and `benchmark_run.py` (314).
 
 Also new:
 
@@ -460,7 +469,7 @@ Run on 20261202 on an arm64 Mac with Docker 28.1.1 (the images are amd64 and run
    ```
    sq run fix-reviewed 1 -p issue-file=issue.md -p commit-to=current --io-dir <directory holding issue.md>
    ```
-   Expect a fix commit and an uncommitted review file under `project-documents/user/reviews/`. In a second copy of the scratch repository, run the same command with `--producer-only` and expect a fix commit and no review file.
+   Expect a fix commit and an uncommitted review file under `project-documents/user/reviews/`. In a second copy of the scratch repository, run the same command with `--producer-only` and expect a fix commit and no review file. Actual (scratch repository with a one-line bug in `calc.py`, a test and no remote): the pipeline completed with `fix-0: completed (PASS)` and `revise-code: completed`; the log held one `fix:` commit, and the untracked `project-documents/user/reviews/0-review.code.fix-0.md` (verdict PASS). The run also warned that the recipe review record was not written, since the repository has no remote or `metrology.project_id`; that is expected in a scratch repository. The `--producer-only` copy printed `producer-only: stopped after fix-0 (commit <sha>); skipped: revise-code`, made one `fix:` commit and created no `project-documents` directory.
 
 ### Test Cases
 

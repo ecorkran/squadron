@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from squadron.benchmark.case_runners import FixCaseRunner
+from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.slice_runner import (
     BASE_BRANCH_PREFIX,
     CF_TOOLS,

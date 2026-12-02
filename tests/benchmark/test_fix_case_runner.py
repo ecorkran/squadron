@@ -13,11 +13,10 @@ from typing import Any
 
 import pytest
 
-from squadron.benchmark import case_runners
+from squadron.benchmark import case_runners, fix_case_runner
 from squadron.benchmark.bench_plan import BenchConfig, Caps
 from squadron.benchmark.case_runners import (
     PRODUCER_BRANCH,
-    FixCaseRunner,
     case_runner_for,
     register_case_runner,
 )
@@ -26,6 +25,7 @@ from squadron.benchmark.fix_case_candidate import (
     issue_number,
     parse_issue_ref,
 )
+from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.fix_discovery import FixCandidate
 from squadron.benchmark.instruction_files import (
     OUTSIDE_TREE_MARKER,
@@ -259,7 +259,7 @@ class TestRegistryAndRequalify:
             seen.append(args)
             return stored
 
-        monkeypatch.setattr(case_runners, "qualification_for", fake_qualification_for)
+        monkeypatch.setattr(fix_case_runner, "qualification_for", fake_qualification_for)
         deps = _FakeDeps()
         case, env = fix_case(), environment()
         result = _runner(RecordingInvoker(), qualify_deps=deps).requalify(case, env)
@@ -274,13 +274,13 @@ class TestRegistryAndRequalify:
         def nothing_stored(*args: object) -> None:
             return None
 
-        monkeypatch.setattr(case_runners, "qualification_for", nothing_stored)
+        monkeypatch.setattr(fix_case_runner, "qualification_for", nothing_stored)
 
         def fake_qualify_candidate(cand: object, deps: object) -> QualifyResult:
             qualified.append((cand, deps))
             return QualifyResult(record=record)
 
-        monkeypatch.setattr(case_runners, "qualify_candidate", fake_qualify_candidate)
+        monkeypatch.setattr(fix_case_runner, "qualify_candidate", fake_qualify_candidate)
         deps = _FakeDeps()
 
         def candidate_for(case: BenchmarkCase) -> FixCandidate:

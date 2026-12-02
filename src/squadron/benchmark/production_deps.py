@@ -25,9 +25,10 @@ from squadron.benchmark.auth_check import (
 from squadron.benchmark.bench_configs import aliases_without_cost, producer_config_ref
 from squadron.benchmark.bench_plan import BenchmarkRefusal
 from squadron.benchmark.bench_runner import ReplayFunction
-from squadron.benchmark.case_runners import FixCaseRunner, case_runner_for, register_case_runner
+from squadron.benchmark.case_runners import case_runner_for, register_case_runner
 from squadron.benchmark.container_sandbox import ContainerSandbox
 from squadron.benchmark.fix_case_candidate import candidate_from_case
+from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.leak_rule_source import LeakRuleSource, installed_package_location, uv_cache_dir
 from squadron.benchmark.public_runner_wiring import PublicSandboxes, register_public_runner
 from squadron.benchmark.qualify_sandbox import qualify_in_sandbox

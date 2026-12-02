@@ -17,12 +17,12 @@ from squadron.benchmark import public_harness
 from squadron.benchmark.bench_plan import BenchConfig, BenchmarkRefusal, Caps
 from squadron.benchmark.case_runners import (
     FIX_PRODUCER_STEP,
-    FixPipelineDriver,
     ProducerRun,
     ReplaySandbox,
     Requalification,
     SqInvoker,
 )
+from squadron.benchmark.fix_case_runner import FixPipelineDriver
 from squadron.benchmark.public_import import GoldEvaluation
 from squadron.benchmark.replay_outcome import ProducerClassification
 from squadron.benchmark.replay_review_loop import REVIEW_MODEL_PARAM
