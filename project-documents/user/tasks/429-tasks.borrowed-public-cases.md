@@ -68,14 +68,15 @@ revision_number: 1
 
 **Commit**: `docs: correct slice 429 design from the task breakdown`
 
-- [ ] `git checkout -b 429-slice.borrowed-public-cases <target>`, or switch to the branch if it exists
-  - [ ] Success: `git branch --show-current` prints the slice branch
+- [x] `git checkout -b 429-slice.borrowed-public-cases <target>`, or switch to the branch if it exists
+  - [x] Success: `git branch --show-current` prints the slice branch
 
 ### Task 2: Test support
-- [ ] `pyproject.toml`: add the `live_docker` marker ("needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI") and change `addopts` to `-m 'not real_history and not live_docker'`
-- [ ] `tests/benchmark/public_support.py`: a `DockerScript` `ProcessRunner` double that matches `docker` argv by subcommand (`create`, `cp`, `run`, `rm`, `inspect`, `image inspect`, `exec`, `ps`, `pull`, `version`, `info`) and returns scripted `ProcessResult`s or raises `ProcessTimedOutError` / `ProcessNotFoundError`. Every other argv goes to a real `SubprocessRunner`, so git runs for real in fixture repos. It records every docker call
-- [ ] Also a `harness_script` double for the `uv`-run harness that writes given report contents into its log directory. The stored-row factory comes in Task 10, from the captured row
-  - [ ] Success: `pytest tests/benchmark -q` passes, and `pytest --markers` lists `live_docker`
+- [x] `pyproject.toml`: add the `live_docker` marker ("needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI") and change `addopts` to `-m 'not real_history and not live_docker'`
+- [x] `tests/benchmark/public_support.py`: a `DockerScript` `ProcessRunner` double that matches `docker` argv by subcommand (`create`, `cp`, `run`, `rm`, `inspect`, `image inspect`, `exec`, `ps`, `pull`, `version`, `info`) and returns scripted `ProcessResult`s or raises `ProcessTimedOutError` / `ProcessNotFoundError`. Every other argv goes to a real `SubprocessRunner`, so git runs for real in fixture repos. It records every docker call
+- [x] Also a `harness_script` double for the `uv`-run harness that writes given report contents into its log directory. The stored-row factory comes in Task 10, from the captured row
+  - Implemented as the `HarnessScript` class (writes given relative-path files under its cwd, the log directory); the report layout is supplied by the caller.
+  - [x] Success: `pytest tests/benchmark -q` passes, and `pytest --markers` lists `live_docker`
 
 **Commit**: `test: add docker and harness doubles and the live_docker marker`
 
