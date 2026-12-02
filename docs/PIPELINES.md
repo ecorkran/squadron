@@ -284,7 +284,7 @@ steps:
 |---|---|---|---|
 | `template` | string | yes | Review template name (`arch`, `slice`, `tasks`, `code`, or a `judge.*` template such as `judge.slice-vs-arch` — see [Judge-Gated Cycles](#judge-gated-cycles)) |
 | `model` | string | no | Model alias for the review. If omitted and no other cascade level (CLI/step/pipeline/config) supplies one, falls back to the template's own `model:` default (e.g. `judge.slice-vs-arch` defaults to `opus`) — but prefer setting this explicitly via a named `params` entry; see the `loop` example below |
-| `slice` | — | no | Not a step field — set `slice` in the pipeline's top-level `params:` block instead. `judge.*` and other slice-aware templates auto-resolve `input`/`against` from the pipeline's `slice` param |
+| `slice` | string or int | no | The slice to review, usually `"{slice}"` from the pipeline's `params:`. Only the step's own `slice` counts: a pipeline `slice` param no longer reaches a review that does not name it. `judge.*` and other slice-aware templates auto-resolve `input`/`against` from it, and only a review with a `slice` needs Context Forge. With no `slice`, `plan`, `diff`, `files` or `input`, a `code` review covers every commit since the run's first head |
 | `judge` | dict | no | Step-level threshold override for judge templates, e.g. `{pass_floor: 90}` — merges over the template's default thresholds |
 | `profile` | string | no | Provider profile. Without it the step picks one the way `sq review` does: the model alias's own profile, then the template's `profile:`, then `default_review_profile`, then `sdk`. The same cascade serves both, so a review gives the same profile either way |
 | `checkpoint` | string | no | Same triggers as phase steps |
@@ -494,6 +494,8 @@ It stages and commits every changed or untracked file matching `paths`. The step
 
 With no changes it succeeds without a commit. `--prompt-only` refuses this step.
 
+**Second form.** `commit: { commit_subject: fix-revision, message: "..." }` commits every changed or untracked path except files under `project-documents/user/reviews/`. It takes no `paths` (giving both is an error), needs no Context Forge and does not check HEAD or the branch; with nothing to commit it succeeds without a commit. It is what the [`fix-reviewed`](#fix) loop uses between revisions.
+
 ---
 
 ### `branch`
@@ -538,7 +540,7 @@ Built-in code pipelines (`P6`, `implement`, `P456`, `P56`) run `branch enter →
 
 ### `fix`
 
-**Purpose:** Fix an issue the way the project's fix rule says: a test that fails for the reported reason, the change that makes it pass, the project's gates, and one `fix:` commit. No branch, task file or review.
+**Purpose:** Fix an issue the way the project's fix rule says: a test that fails for the reported reason, the change that makes it pass, the project's gates, and one `fix:` commit. No branch or task file. A review only with the optional `review` key (below).
 
 ```yaml
 - fix:
@@ -554,6 +556,7 @@ Built-in code pipelines (`P6`, `implement`, `P456`, `P56`) run `branch enter →
 | `commit-to` | string | yes | `target`: the integration target (`git.integration_branch`, else `main`), which must be checked out. `current`: the branch checked out when the step starts; Context Forge is not read |
 | `issue-file` | string | no | Frozen issue text, read verbatim as UTF-8; relative to `--io-dir` when one is given, else the working directory; `..` paths are refused. Empty (the default) fetches the issue instead |
 | `model` | string | no | Model alias for the dispatch |
+| `review` | string or dict | no | A review of the fix commit: a template name, or `{ template, model }` as `implement`'s `review` is. Adds a fourth action, `review`, after the commit. The review has no slice (so it needs no Context Forge) and, with no `diff`, `files` or `input` of its own, reads every commit since the run's first head (`<first head>...HEAD`). `--producer-only` removes the key |
 
 Any other key is rejected under `--strict`. `sq run fix 301 -p issue-file=PATH` binds `301` to `issue`; the built-in `fix` pipeline defaults `commit-to` to `target`.
 
@@ -583,6 +586,21 @@ Gates are run and reported by the agent; squadron checks the report's shape and 
 | `commit` | a report defect, named by field (kind `fix_report`); a valid report with no changes in the tree (kind `fix_report`); a `blocked` report (`fix blocked: …` and the reason, kind `fix_report`); a branch different from where the step started, or not the target under `target`; HEAD not the start HEAD, because the agent committed |
 
 A refused fix leaves the agent's changes in the tree for inspection. `blocked` does not pause the run and has no resume path: `--resume` would re-run `fix-context`, which refuses the dirty tree. Resolve the block, commit or discard the changes by hand, and run `fix` again. A git state that cannot be read (for example cf failing under `commit-to: target`) ends the run with an error rather than failing one action.
+
+**`fix-reviewed`.** The built-in `fix-reviewed` pipeline is the `fix` step with `review: { template: code, model: "{review-model}" }`, followed by a `revise-code` loop that revises the fix until the review passes or revisions run out. It is what the public-case benchmark's loop-on arm runs; `--producer-only` strips the review and skips the loop, so both arms share one prompt.
+
+| Param | Default | Meaning |
+|---|---|---|
+| `issue` | required | As for `fix` |
+| `model` | `sonnet` | The writer's alias |
+| `issue-file` | empty | As for `fix` |
+| `commit-to` | `target` | As for `fix` |
+| `review-model` | `haiku-line-pass` | The reviewer's alias |
+| `max-revisions` | `2` | The loop's bound |
+| `pass-threshold` | `review.pass` | The loop's exit condition |
+| `accept-threshold` | `review.concerns_or_better` | Exhausting at this verdict or better is accepted; otherwise the run pauses (`on_exhaust: checkpoint`) |
+
+The loop body is `dispatch` (a revise round fed by the review's findings), a `commit` step, then a `review`. The commit step uses the second form of `commit`, `commit: { commit_subject: fix-revision, message: "fix: revise after review" }`: it commits every changed or untracked path except files under `project-documents/user/reviews/`, needs no `paths`, no Context Forge and no guard (a fix's HEAD has always moved), and makes no commit, and does not fail, when a round changed nothing. `sq _commit --subject fix-revision --message M` makes the same commit. Review files are left uncommitted, so they never enter a commit or the next review's diff. `commit_each_iteration` is not used: it takes its scope from a slice or plan, and it commits after the review, which would leave each revision out of the next review.
 
 With `commit-to: current` and `issue-file` set, the pipeline makes no Context Forge call and no `gh` call, so it runs in any git repository. The pipeline never pushes, never posts to the issue and never closes it; `Fixes #n` closes it when the commit reaches the host's default branch. `--max-cost` and `pipeline.max_cost_usd` apply as for any dispatch (`failure_kind: cost_cap`).
 
@@ -1035,6 +1053,7 @@ sq pipelines list    # shows all available pipelines with descriptions
 | `compose-gate-example` | Reduces a judge result and a review result into one checkpoint gate — reference implementation of [gate composition](#composing-a-judge-and-a-review-at-one-gate) | `slice`, `model`, `review-model` |
 | `findings-addressed-cycle` | Fix-review cycle that exits only when fresh eyes pass *and* the prior round's findings were accounted for — see [Requiring that findings were addressed](#requiring-that-findings-were-addressed) | `slice`, `model`, `review-model`, `judge-model`, `max-revisions` |
 | `fix` | Fix an issue: failing test, change, gates, one `fix:` commit — see [`fix`](#fix) | `issue`, `model`, `issue-file`, `commit-to` |
+| `fix-reviewed` | `fix` plus a review of the fix and a `revise-code` loop, committing each revision — see [`fix`](#fix) | `issue`, `model`, `issue-file`, `commit-to`, `review-model`, `max-revisions`, `pass-threshold`, `accept-threshold` |
 | `example` | Annotated reference — all available options | `slice` |
 
 The `example` pipeline (`src/squadron/data/pipelines/example.yaml`) is the primary authoring reference. It includes inline comments explaining every field and option. Read it before writing a custom pipeline.

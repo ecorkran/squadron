@@ -102,14 +102,14 @@ revision_number: 1
 ### Task 5: The `fix` step's `review` key (D4)
 - [x] `pipeline/steps/fix.py`: add `review` to the known keys, validated as `implement`'s is (a string, or a dict with `template` and an optional `model`). With it, `expand` appends a `review` action (template, model, `slice: None`) after the fix commit. `producer_only_config` removes `review`. `needs_context_forge` stays False
 - [x] Tests in `tests/pipeline/steps/test_fix_step.py`: update `test_known_keys` to include `review` (note it); expansion with `review` ends commit then review, and the review has no slice; without `review` the expansion is unchanged; `producer_only_config` drops `review` and keeps the rest; a bad `review` value is a validation error; `tests/pipeline/test_known_keys.py` passes
-  - Updated `test_known_keys` updated to include `review` (D4).
+  - `test_known_keys` updated to include `review` (D4).
   - [x] Success: tests pass
 
 **Commit**: `feat: add an optional review to the fix step and the fix-revision commit`
 
 ### Task 6: The `fix-reviewed` pipeline (D4)
-- [ ] `data/pipelines/fix-reviewed.yaml`: the params of `fix.yaml`, plus `review-model` and `max-revisions` with `implement.yaml`'s defaults, and `pass-threshold` / `accept-threshold` as there. Steps: the `fix` step with `review: { template: code, model: "{review-model}" }`, then a `revise-code` loop with `max: "{max-revisions}"`, `until`, `accept_if`, `skip_if_met: true` and `on_exhaust: checkpoint`, and no `commit_each_iteration`. The loop body is `dispatch` (revise, `feedback: review`), `commit: { commit_subject: fix-revision, message: "fix: revise after review" }`, then `review: { template: code, model: "{review-model}" }`
-- [ ] Tests `tests/pipeline/test_fix_reviewed_pipeline.py`, using the executor with scripted dispatch and review actions as `test_fix_pipeline.py` does:
+- [x] `data/pipelines/fix-reviewed.yaml`: the params of `fix.yaml`, plus `review-model` and `max-revisions` with `implement.yaml`'s defaults, and `pass-threshold` / `accept-threshold` as there. Steps: the `fix` step with `review: { template: code, model: "{review-model}" }`, then a `revise-code` loop with `max: "{max-revisions}"`, `until`, `accept_if`, `skip_if_met: true` and `on_exhaust: checkpoint`, and no `commit_each_iteration`. The loop body is `dispatch` (revise, `feedback: review`), `commit: { commit_subject: fix-revision, message: "fix: revise after review" }`, then `review: { template: code, model: "{review-model}" }`
+- [x] Tests `tests/pipeline/test_fix_reviewed_pipeline.py`, using the executor with scripted dispatch and review actions as `test_fix_pipeline.py` does:
   1. A passing first review gives one fix commit and no revision
   2. CONCERNS then PASS gives the fix commit plus one revision commit with the step's message, and the second review's diff input covers both commits
   3. A revision that changes nothing gives no commit and the loop goes on
@@ -117,9 +117,10 @@ revision_number: 1
   5. No commit stages a file under `REVIEWS_DIR`
   6. The run makes no cf or `gh` call under `commit-to: current`
   7. `select_producer_step` picks `fix`, skips the loop, and `--producer-only` strips the review; `fix.yaml` still expands with no review
-  - [ ] Success: tests pass; `test_builtin_pipelines.py` covers the new file
-- [ ] `docs/PIPELINES.md`: document the `fix` step's `review` key and `fix-reviewed` (params, loop, the revision commit, review files left uncommitted), and add the row to the built-in pipeline table
-  - [ ] Success: the section matches the yaml's params and defaults
+  - Case 6 asserts `cf_client.method_calls == []` and a PATH tripwire for `cf`/`gh`.
+  - [x] Success: tests pass; `test_builtin_pipelines.py` covers the new file
+- [x] `docs/PIPELINES.md`: document the `fix` step's `review` key and `fix-reviewed` (params, loop, the revision commit, review files left uncommitted), and add the row to the built-in pipeline table
+  - [x] Success: the section matches the yaml's params and defaults
 
 **Commit**: `feat: add the fix-reviewed pipeline`
 

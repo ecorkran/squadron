@@ -1,0 +1,35 @@
+name: fix-reviewed
+description: Fix an issue, review the fix, and revise until the review passes or revisions run out
+
+params:
+  issue: required
+  model: sonnet
+  issue-file: ""
+  commit-to: target
+  # review-model, max-revisions and the thresholds match implement.yaml.
+  review-model: haiku-line-pass
+  max-revisions: "2"
+  pass-threshold: review.pass
+  accept-threshold: review.concerns_or_better
+
+steps:
+  # The review comes after the fix commit: its diff is read from commits.
+  - fix:
+      issue: "{issue}"
+      model: "{model}"
+      issue-file: "{issue-file}"
+      commit-to: "{commit-to}"
+      review: { template: code, model: "{review-model}" }
+  # No commit_each_iteration: it takes its scope from a slice or plan, which a fix has
+  # not, and it commits after the review, leaving each revision out of the next review.
+  - loop:
+      name: revise-code
+      max: "{max-revisions}"
+      until: "{pass-threshold}"
+      accept_if: "{accept-threshold}"
+      skip_if_met: true
+      on_exhaust: checkpoint
+      steps:
+        - dispatch: { name: revise, model: "{model}", feedback: review }
+        - commit: { commit_subject: fix-revision, message: "fix: revise after review" }
+        - review: { template: code, model: "{review-model}" }
