@@ -294,37 +294,44 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `feat: sweep container sandboxes and their staging directories`
 
 ### Task 20: Import — sampling and qualification (D3)
-- [ ] `benchmark/public_import.py`, reading row fields only through `public_harness`'s accessors:
-  1. `order_candidates(rows, seed, repos)`: sha256 of seed and instance id; `--repo` filter
-  2. `qualify_candidate(row, deps) -> PublicQualification`: skips the pull when a stored record matches the candidate key (it returns that record). Otherwise it pulls under `public_pull_timeout_s` (failure and timeout are separate rejections, each logged at WARNING), enters a `ContainerSandbox`, and runs `editable_distributions_command()` through `container_output`, requiring exactly one distribution from `parse_editable_distributions`. It then runs the gold evaluation under `suite_timeout_s` and records wall seconds; a gold timeout or a harness failure is its rejection, logged at WARNING. `InstructionFileTracked` → `instruction_file_tracked`; any other `SandboxError` → `sandbox_failed` with the detail. The gold evaluation is `evaluate_gold(row, deps)` in this module: `public_harness.evaluate` with the row's gold patch as the only prediction, in a temporary log directory. `PublicCaseRunner.requalify` (Task 27) reuses it
-  3. Write order for a qualified candidate: row sidecar, then case (D2 fields, `project_id` from `normalize_remote_url`, empty tuples for every test-set, fixture and grader-command field `BenchmarkCase.build` takes), then the qualification with its case id. A final rejection is stored; a rejection outside `FINAL_REJECTIONS` is returned but not stored
-- [ ] Every collaborator is injected (`PublicImportDeps`: runner, store, harness, sandbox factory, the container sweep, timeouts, clock)
-- [ ] Tests `tests/benchmark/test_public_import.py`, faking docker and the harness:
-  1. The same seed gives the same order; a larger sample keeps the earlier prefix
-  2. Gold not resolving → rejected and stored, and the next candidate is tried
-  3. Pull failure and pull timeout → each rejected with its own reason and a WARNING, and not stored
-  4. Gold timeout and a harness failure → each rejected with its own reason and a WARNING, and not stored
-  5. A stored candidate is skipped with no pull; a changed row is qualified again
-  6. No editable distribution, or more than one → rejected
-  7. A tracked instruction file → `instruction_file_tracked`
-  8. A changed row → a new case id
-  9. A sandbox enter failure → `sandbox_failed` with the detail and a WARNING
-  - [ ] Success: tests pass; pyright is clean
+- [x] `benchmark/public_import.py`, reading row fields only through `public_harness`'s accessors:
+  1. [x] `order_candidates(rows, seed, repos)`: sha256 of seed and instance id; `--repo` filter
+  2. [x] `qualify_candidate(row, deps) -> PublicQualification`: skips the pull when a stored record matches the candidate key (it returns that record). Otherwise it pulls under `public_pull_timeout_s` (failure and timeout are separate rejections, each logged at WARNING), enters a `ContainerSandbox`, and runs `editable_distributions_command()` through `container_output`, requiring exactly one distribution from `parse_editable_distributions`. It then runs the gold evaluation under `suite_timeout_s` and records wall seconds; a gold timeout or a harness failure is its rejection, logged at WARNING. `InstructionFileTracked` → `instruction_file_tracked`; any other `SandboxError` → `sandbox_failed` with the detail. The gold evaluation is `evaluate_gold(row, deps)` in this module: `public_harness.evaluate` with the row's gold patch as the only prediction, in a temporary log directory. `PublicCaseRunner.requalify` (Task 27) reuses it
+  3. [x] Write order for a qualified candidate: row sidecar, then case (D2 fields, `project_id` from `normalize_remote_url`, empty tuples for every test-set, fixture and grader-command field `BenchmarkCase.build` takes), then the qualification with its case id. A final rejection is stored; a rejection outside `FINAL_REJECTIONS` is returned but not stored
+- [x] Every collaborator is injected (`PublicImportDeps`: runner, store, harness, sandbox factory, the container sweep, timeouts, clock)
+- [x] Tests `tests/benchmark/test_public_import.py`, faking docker and the harness:
+  1. [x] The same seed gives the same order; a larger sample keeps the earlier prefix
+  2. [x] Gold not resolving → rejected and stored, and the next candidate is tried
+  3. [x] Pull failure and pull timeout → each rejected with its own reason and a WARNING, and not stored
+  4. [x] Gold timeout and a harness failure → each rejected with its own reason and a WARNING, and not stored
+  5. [x] A stored candidate is skipped with no pull; a changed row is qualified again
+  6. [x] No editable distribution, or more than one → rejected
+  7. [x] A tracked instruction file → `instruction_file_tracked`
+  8. [x] A changed row → a new case id
+  9. [x] A sandbox enter failure → `sandbox_failed` with the detail and a WARNING
+  - [x] Success: tests pass; pyright is clean
+  - Note: (1) `qualify_candidate(row, dataset_revision, deps)` takes the dataset revision as an argument: it is known only after the export, which `import_cases` runs. `PublicImportDeps` also holds `export`, `evaluate`, `read_reports`, `records` (the `BenchmarkRecordStore`), `timer` and `report`, so each is a seam; `sandbox_factory` takes the row and generates its own sandbox id.
+  - Note: (2) The case's `provenance.source_ref` is `<dataset name>@<revision> <instance id>`: qualification does not know the case-set name, and a case outlives sets.
+  - Note: (3) `wall_seconds` is the whole attempt (pull, sandbox, gold). The per-candidate line prints that one figure, not separate pull and evaluation seconds, because `PublicQualification` holds one.
+  - Note: (4) `public_import.py` is 359 lines; the qualification attempt, the gold evaluation and the case build belong together. `import_cases` is in `public_import_set.py`. "The next candidate is tried" after a gold rejection is tested with Task 21's import tests. Shared test doubles are in `tests/benchmark/public_import_support.py`.
 
 ### Task 21: Import — the set, resume and messages (D3)
-- [ ] `import_cases(set_name, count, seed, repos, deps)`:
-  1. Runs `deps.sweep`, then the export, under `public_pull_timeout_s`. On failure it raises naming the export and writes nothing
-  2. Prints the candidate count and `$0.00` before the first pull, then one line per finished candidate with pull and evaluation seconds
-  3. Qualifies candidates in order until `count` qualify. If they run out, it raises with the qualified count and the rejections by reason, and writes no set
-  4. Otherwise it writes the set through `write_case_set` (a new version only when the list differs) and returns each case id with its instance id
-- [ ] Tests: same seed and count twice → the same ids and no new version; a larger count → a new version holding the earlier cases plus new ones; a smaller count → a new version holding the first N; export failure or timeout → an ERROR log, an error naming it and no record; candidates run out → an error with counts by reason and no set; an interrupted import (stop after one qualification) rerun pulls nothing for the recorded candidate; a candidate rejected by a pull timeout is pulled again by the next import
-  - [ ] Success: tests pass
+- [x] `import_cases(set_name, count, seed, repos, deps)`:
+  1. [x] Runs `deps.sweep`, then the export, under `public_pull_timeout_s`. On failure it raises naming the export and writes nothing
+  2. [x] Prints the candidate count and `$0.00` before the first pull, then one line per finished candidate with pull and evaluation seconds
+  3. [x] Qualifies candidates in order until `count` qualify. If they run out, it raises with the qualified count and the rejections by reason, and writes no set
+  4. [x] Otherwise it writes the set through `write_case_set` (a new version only when the list differs) and returns each case id with its instance id
+- [x] Tests: same seed and count twice → the same ids and no new version; a larger count → a new version holding the earlier cases plus new ones; a smaller count → a new version holding the first N; export failure or timeout → an ERROR log, an error naming it and no record; candidates run out → an error with counts by reason and no set; an interrupted import (stop after one qualification) rerun pulls nothing for the recorded candidate; a candidate rejected by a pull timeout is pulled again by the next import
+  - [x] Success: tests pass
+  - Note: (5) `import_cases` is in `benchmark/public_import_set.py`; tests are `tests/benchmark/test_public_import_set.py` (14). An export failure raises `PublicHarnessError` (already logged at ERROR by `export_rows`); running out raises `PublicImportError` and logs at ERROR.
 
 ### Task 22: The `public-cases` commands (D3, API Contracts)
-- [ ] `cli/commands/benchmark_public_cases.py`: `public-cases import --set --count --seed [--repo ...]` and `public-cases show CASE_ID` (repository, start commit, image, issue text, both test lists, read from the case, its row sidecar and its qualification). Before any pull, import calls `public_harness.preflight`. Register the group in `benchmark.py`. The command takes a services factory (as `make_run_command` does), and its production factory builds `PublicImportDeps` with the container sweep
-- [ ] `commands/sq/benchmark.md`: add both subcommands with their options, in the form the file uses
-- [ ] Tests `tests/cli/test_benchmark_public_cases.py`, with an injected services factory: import prints the bound line and each case id with its instance id; Docker not running → refused before any pull; no `uv` → refused; show prints every field; an unknown case id → refused. `tests/cli/test_benchmark_slash_command.py` passes
-  - [ ] Success: tests pass
+- [x] `cli/commands/benchmark_public_cases.py`: `public-cases import --set --count --seed [--repo ...]` and `public-cases show CASE_ID` (repository, start commit, image, issue text, both test lists, read from the case, its row sidecar and its qualification). Before any pull, import calls `public_harness.preflight`. Register the group in `benchmark.py`. The command takes a services factory (as `make_run_command` does), and its production factory builds `PublicImportDeps` with the container sweep
+- [x] `commands/sq/benchmark.md`: add both subcommands with their options, in the form the file uses
+- [x] Tests `tests/cli/test_benchmark_public_cases.py`, with an injected services factory: import prints the bound line and each case id with its instance id; Docker not running → refused before any pull; no `uv` → refused; show prints every field; an unknown case id → refused. `tests/cli/test_benchmark_slash_command.py` passes
+  - [x] Success: tests pass
+  - Note: (6) `show` has no options, so it is not in the slash-command flag test; `public-cases import` is. Tests are `tests/cli/test_benchmark_public_cases.py` (13). The production factory `build_public_cases_services` binds `partial(sweep_benchmark_orphans, containers=True)` as `deps.sweep`; the command wires `report=typer.echo` there.
+  - Gates: pytest tests/replay tests/benchmark tests/metrology tests/cli 5054 passed, 1 skipped, 10 deselected; ruff clean; pyright 0 errors.
 
 **Commit**: `feat: add sq benchmark public-cases import and show`
 
