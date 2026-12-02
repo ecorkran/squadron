@@ -158,7 +158,11 @@ def _test_list(row: Mapping[str, Any], name: str) -> tuple[str, ...]:
 
 def patched_test_files(row: Mapping[str, Any]) -> tuple[str, ...]:
     """The files the set's test patch touches, in patch order; the harness overwrites them."""
-    patch = _field(row, ROW_TEST_PATCH, str)
+    return diff_files(_field(row, ROW_TEST_PATCH, str))
+
+
+def diff_files(patch: str) -> tuple[str, ...]:
+    """The paths a unified diff touches, in diff order, each once."""
     return tuple(dict.fromkeys(match.group("path") for match in _DIFF_FILE.finditer(patch)))
 
 

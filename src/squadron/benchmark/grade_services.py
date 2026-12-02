@@ -11,8 +11,10 @@ import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
+from squadron.benchmark import public_harness
 from squadron.benchmark.adapter import SandboxContext
 from squadron.benchmark.bench_runner import OrphanSweep
 from squadron.benchmark.grade_budget import ReviewBudget
@@ -58,6 +60,13 @@ class GradeServices:
     #: Where the grade lock lives.
     lock_root: Path
     sweep: OrphanSweep
+    #: The sweep for a public benchmark: it also removes container sandboxes (slice 429).
+    container_sweep: OrphanSweep
+    #: Refuses, naming what is missing, when the public harness cannot run (Docker, ``uv``).
+    preflight_public: Callable[[], None]
+    #: ``benchmark.suite_timeout_s`` and ``benchmark.install_timeout_s``, for the harness.
+    suite_timeout_s: float
+    install_timeout_s: float
     clock: Callable[[], datetime]
     #: A config value by key, ``None`` when unset.
     read_config: Callable[[str], object | None]
@@ -110,11 +119,9 @@ def build_production_grade_services(repo_root: Path) -> GradeServices:
     """The real collaborators for grading in *repo_root* (the store and config come from it)."""
     runner = SubprocessRunner()
     store = BenchmarkRecordStore(MetrologyStore(store_dir=resolve_store_dir(cwd=str(repo_root))))
-    sandboxes = _Sandboxes(
-        runner,
-        get_positive_int_config(BENCHMARK_INSTALL_TIMEOUT_KEY, cwd=str(repo_root)),
-        get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY, cwd=str(repo_root)),
-    )
+    install_timeout_s = get_positive_int_config(BENCHMARK_INSTALL_TIMEOUT_KEY, cwd=str(repo_root))
+    suite_timeout_s = get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY, cwd=str(repo_root))
+    sandboxes = _Sandboxes(runner, install_timeout_s, suite_timeout_s)
 
     def make_deps(
         budget: ReviewBudget, plan: GradePlan, repos: Sequence[Path], keep: bool
@@ -150,6 +157,10 @@ def build_production_grade_services(repo_root: Path) -> GradeServices:
         process_runner=runner,
         lock_root=benchmark_root(),
         sweep=sweep_benchmark_orphans,
+        container_sweep=partial(sweep_benchmark_orphans, containers=True),
+        preflight_public=partial(public_harness.preflight, runner),
+        suite_timeout_s=suite_timeout_s,
+        install_timeout_s=install_timeout_s,
         clock=lambda: datetime.now(UTC),
         read_config=lambda key: get_config(key, cwd=str(repo_root)),
         resolve_reviewer=resolve_reviewer,

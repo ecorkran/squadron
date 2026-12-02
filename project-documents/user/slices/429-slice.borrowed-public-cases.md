@@ -284,6 +284,7 @@ Status: decided
 - Each (config, arm, sample) group gets a harness run id and a log directory derived from the benchmark and the group. Before a run, the containers carrying that run id and the directory are removed, so a killed earlier run leaves nothing behind.
 - `--retry-harness` deletes a public benchmark's harness-absent `PublicGrade` records, so they are graded again. `--case` limits the instances graded.
 - Public grading runs the Docker and `uv` preflight before any `PublicGrade` is written.
+- Implementation names: `public_grade_plan.py` (`plan_public_grading`, `PublicGradePlan`, `PublicGraderIdentity`, `public_grader_identity`, `group_run_id`), `public_grade.py` (`grade_public`, `run_public_grading`), `public_grade_verdict.py` (the table above) and `public_grade_docker.py` (local image id, leftovers). The run id is `sq-` plus 16 hex digits of a digest of the benchmark id, config identity, arm and sample. The grade's `image_id` is the local image's id (`None` when it cannot be read). A Docker failure while clearing leftovers raises `PublicHarnessError` before any grade is written. The command holds the benchmark's grade lock (`.grade`) while it sweeps and grades, since clearing a run's containers would otherwise kill a concurrent grade's.
 
 | Harness result | Grade |
 |---|---|

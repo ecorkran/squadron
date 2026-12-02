@@ -421,35 +421,38 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `feat: add the public case runner and its leak rules`
 
 ### Task 31: Public grading — the harness run (D8)
-- [ ] `benchmark/public_grade.py`: `grade_public(benchmark, cases, replays, options, deps)`:
-  1. Committed replays without a `PublicGrade` under the grader identity (the digest of harness version and dataset revision, looked up by grade id) are grouped by (config key, arm, sample), limited by `--case`
-  2. Per group, with its run id and log directory (Task 32): write a dataset JSON from the stored rows and a predictions file from the diffs. Then run `evaluate` with `suite_timeout_s` per instance and an overall bound of `suite_timeout_s × instances + install_timeout_s`. Past the bound the harness is killed with a WARNING and every unreported instance is `grader_timeout`
-  3. Map reports to grades per the D8 table, each carrying the benchmark id; a missing report is `grader_infra_failure` with a WARNING. Count the set's test files each diff edits (from `public_harness`'s test-file accessor). A failed harness run logs the end of its output at WARNING. The log directory is removed after the group's grades are written
-- [ ] Tests `tests/benchmark/test_public_grade.py`:
-  1. Each D8 table row, from the real fixtures where they apply
-  2. No report → `grader_infra_failure` and a WARNING
-  3. The overall bound passed → killed, a WARNING, and unreported instances are `grader_timeout`
-  4. A failed harness run logs its output's end at WARNING
-  5. A diff editing a test file → counted
-  6. Non-committed replays are not graded
-  7. A second run evaluates nothing
-  - [ ] Success: tests pass; pyright is clean
+- [x] `benchmark/public_grade.py`: `grade_public(benchmark, cases, replays, options, deps)`:
+  1. [x] Committed replays without a `PublicGrade` under the grader identity (the digest of harness version and dataset revision, looked up by grade id) are grouped by (config key, arm, sample), limited by `--case`
+  2. [x] Per group, with its run id and log directory (Task 32): write a dataset JSON from the stored rows and a predictions file from the diffs. Then run `evaluate` with `suite_timeout_s` per instance and an overall bound of `suite_timeout_s × instances + install_timeout_s`. Past the bound the harness is killed with a WARNING and every unreported instance is `grader_timeout`
+  3. [x] Map reports to grades per the D8 table, each carrying the benchmark id; a missing report is `grader_infra_failure` with a WARNING. Count the set's test files each diff edits (from `public_harness`'s test-file accessor). A failed harness run logs the end of its output at WARNING. The log directory is removed after the group's grades are written
+  - Note: Split by concern: `public_grade_plan.py` (`plan_public_grading`, `PublicGradePlan`, `PublicGradeOptions`, `PublicGraderIdentity`, `public_grader_identity`, `group_run_id`, `is_gradable`), `public_grade.py` (`grade_public` = plan then `run_public_grading`; `PublicGradeDeps` incl. a `report` callback per written grade), `public_grade_verdict.py` (the D8 table). `public_harness.diff_files` added (patched_test_files uses it). Tests: tests/benchmark/test_public_grade.py with support in tests/benchmark/public_grade_support.py (GroupHarness writes the real 5.0.2 reports rekeyed per instance). Real defect caught by a test: a 2000-char stderr tail exceeded the 1000-char detail cap; details now use `DETAIL_CHARS`.
+- [x] Tests `tests/benchmark/test_public_grade.py`:
+  1. [x] Each D8 table row, from the real fixtures where they apply
+  2. [x] No report → `grader_infra_failure` and a WARNING
+  3. [x] The overall bound passed → killed, a WARNING, and unreported instances are `grader_timeout`
+  4. [x] A failed harness run logs its output's end at WARNING
+  5. [x] A diff editing a test file → counted
+  6. [x] Non-committed replays are not graded
+  7. [x] A second run evaluates nothing
+  - [x] Success: tests pass; pyright is clean
 
 ### Task 32: Public grading — identity, leftovers and retry (D8)
-- [ ] Before evaluating, compare each replay's recorded image id with `docker image inspect` of its image. A mismatch is `grader_infra_failure` with that detail and a WARNING, and that replay is left out of the predictions
-- [ ] Each group's run id and log directory are derived from the benchmark and the group. Before a run, the containers carrying that run id and the directory are removed
-- [ ] `--retry-harness` first deletes the harness-absent grades among `grades_for(benchmark_id)`
-- [ ] Tests: different image ids grade under one identity; a changed local image → `grader_infra_failure` and a WARNING; a leftover container and log directory are removed before a run; `--retry-harness` regrades a harness-absent grade and leaves another benchmark's grades
-  - [ ] Success: tests pass; pyright is clean
+- [x] Before evaluating, compare each replay's recorded image id with `docker image inspect` of its image. A mismatch is `grader_infra_failure` with that detail and a WARNING, and that replay is left out of the predictions
+- [x] Each group's run id and log directory are derived from the benchmark and the group. Before a run, the containers carrying that run id and the directory are removed
+- [x] `--retry-harness` first deletes the harness-absent grades among `grades_for(benchmark_id)`
+- [x] Tests: different image ids grade under one identity; a changed local image → `grader_infra_failure` and a WARNING; a leftover container and log directory are removed before a run; `--retry-harness` regrades a harness-absent grade and leaves another benchmark's grades
+  - [x] Success: tests pass; pyright is clean
+  - Note: `public_grade_docker.py` holds `local_image_id` and `remove_leftovers` (docker `ps -a --filter name=<run id>`, `rm -f`, then the log directory). The grade's `image_id` is the local image's id (None when unreadable); a replay whose image is unreadable, unrecorded or different is `grader_infra_failure` with a WARNING and is left out of the predictions (a group with none to run starts no harness). A Docker failure while clearing leftovers raises `PublicHarnessError` (logged ERROR) before any grade is written. `--retry-harness` is `PublicGradeOptions.retry_harness`: the plan lists the harness-absent grades of the benchmark as stale, counts their replays as still to do, and `run_public_grading` deletes them first. Design D8 updated with the implementation names.
 
 ### Task 33: `grade` dispatch (D8)
-- [ ] `cli/commands/benchmark_grade.py`: right after `load_benchmark`, a benchmark whose cases are public goes to `grade_public` and nothing of 425's grader runs
-  - Before any `PublicGrade` is written, it calls `public_harness.preflight`, and its orphan sweep is the container sweep
-  - `--max-cost` is still required. The command prints the evaluation count and a `$0.00` bound, then one line per grade and a summary
-  - `--review-model`, `--review-cost` and `--keep` are refused for a public benchmark
-  - Keep the dispatch small; the file is 316 lines, so put the public path in a helper module if it grows
-- [ ] Tests: without `--max-cost` → refused; with `--review-model` → refused; Docker not running → refused with no grade written; the bound line and counts print; a fix benchmark still goes to 425's path (existing tests pass)
-  - [ ] Success: tests pass
+- [x] `cli/commands/benchmark_grade.py`: right after `load_benchmark`, a benchmark whose cases are public goes to `grade_public` and nothing of 425's grader runs
+  - [x] Before any `PublicGrade` is written, it calls `public_harness.preflight`, and its orphan sweep is the container sweep
+  - [x] `--max-cost` is still required. The command prints the evaluation count and a `$0.00` bound, then one line per grade and a summary
+  - [x] `--review-model`, `--review-cost` and `--keep` are refused for a public benchmark
+  - [x] Keep the dispatch small; the file is 316 lines, so put the public path in a helper module if it grows
+- [x] Tests: without `--max-cost` → refused; with `--review-model` → refused; Docker not running → refused with no grade written; the bound line and counts print; a fix benchmark still goes to 425's path (existing tests pass)
+  - [x] Success: tests pass
+  - Note: the public path is `cli/commands/benchmark_grade_public.py` (`grade_public_benchmark`, `PublicGradeRequest`, `split_public`); `benchmark_grade.py` only builds the request and dispatches (it is now 333 lines, was 316). `GradeServices` gained `container_sweep`, `preflight_public`, `suite_timeout_s`, `install_timeout_s`; the two existing test factories (test_benchmark_grade.py, test_benchmark_report.py) were updated mechanically, no assertion changed. Public grading holds the benchmark's `.grade` lock while it sweeps and grades, refuses a benchmark that mixes public with other kinds, and `PublicHarnessError` is reported as `Error:` exit 1. Tests: tests/cli/test_benchmark_grade_public.py (the 'a fix benchmark still goes to 425's path' item is covered by the unchanged tests/cli/test_benchmark_grade.py).
 
 **Commit**: `feat: grade public benchmarks with the set's harness`
 
