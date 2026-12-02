@@ -218,5 +218,5 @@ def make_env(tmp_path: Path) -> Env:
     return Env(
         store=PublicCaseRecordStore(records),
         records=records,
-        docker=DockerScript().script("pull", docker_ok()),
+        docker=DockerScript().script("pull", docker_ok()).script("ps", docker_ok()),
     )

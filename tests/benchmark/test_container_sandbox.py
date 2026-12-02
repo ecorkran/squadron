@@ -231,7 +231,7 @@ def test_a_failing_or_timing_out_docker_call_names_the_step_and_cleans_up(
     with caplog.at_level(logging.WARNING), pytest.raises(SandboxError):
         with world.sandbox():
             pytest.fail("must not enter")
-    assert any(r.levelno == logging.WARNING and step in r.message for r in caplog.records)
+    assert any(r.levelno == logging.ERROR and step in r.message for r in caplog.records)
     assert world.leftovers() == []
     assert world.calls("rm")[-1].argv[2] == "-f"
 
@@ -243,7 +243,7 @@ def test_a_missing_docker_is_a_sandbox_error_with_a_warning(
     with caplog.at_level(logging.WARNING), pytest.raises(SandboxError, match="docker"):
         with world.sandbox():
             pytest.fail("must not enter")
-    assert any(r.levelno == logging.WARNING for r in caplog.records)
+    assert any(r.levelno == logging.ERROR for r in caplog.records)
     assert world.leftovers() == []
 
 
@@ -377,6 +377,9 @@ def test_the_identity_comes_from_the_image_the_container_python_and_the_docker_v
         assert identity.platform.startswith("linux/amd64 on ")
         (exec_call,) = world.calls("exec")
         assert exec_call.argv[2:5] == ("-w", "/testbed", SANDBOX_ID)
+        assert any("conda activate testbed || exit" in part for part in exec_call.argv), (
+            "the probe's python is the activated environment's"
+        )
         assert sandbox.container_output("echo hi", 5) == "3.9.19\n"
 
 
@@ -386,6 +389,15 @@ def test_a_clean_exit_removes_the_tree_home_output_directory_and_lock(world: Wor
         assert tree.exists() and home.exists() and out.exists()
     assert world.calls("rm")[-1].argv[2] == "-f"
     assert not (tree.exists() or home.exists() or out.exists())
+    assert world.leftovers() == []
+
+
+def test_a_stage_container_that_is_already_gone_does_not_keep_the_files(world: World) -> None:
+    # `docker rm -f` of a container that does not exist prints an error but exits 0.
+    gone = docker_ok(stderr=f"Error response from daemon: No such container: {SANDBOX_ID}-stage")
+    world.docker.script("rm", docker_ok(), gone)
+    with world.sandbox():
+        pass
     assert world.leftovers() == []
 
 

@@ -180,11 +180,11 @@ class ContainerSandbox:
                 step = name
                 action()
             built = True
-        except SandboxError as exc:
-            _logger.warning("container sandbox %s: %s failed: %s", self._sandbox_id, step, exc)
+        except SandboxError:
+            _logger.exception("container sandbox %s: %s failed", self._sandbox_id, step)
             raise
         except OSError as exc:
-            _logger.warning("container sandbox %s: %s failed: %s", self._sandbox_id, step, exc)
+            _logger.exception("container sandbox %s: %s failed", self._sandbox_id, step)
             raise SandboxError(f"{step}: {exc}") from exc
         finally:
             if not built:
@@ -292,6 +292,7 @@ class ContainerSandbox:
         image = self._docker(
             "image", "inspect", "--format", "{{.Id}} {{.Os}}/{{.Architecture}}", self._image_ref
         ).split()
+        # `container_output` activates the image environment, so `python` is its interpreter.
         python = self.container_output(
             shlex.join(["python", "-c", "import platform; print(platform.python_version())"]),
             self._docker_timeout_s,

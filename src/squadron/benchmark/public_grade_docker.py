@@ -49,12 +49,21 @@ def remove_leftovers(runner: ProcessRunner, run_id: str, log_dir: Path) -> None:
     A Docker failure raises ``PublicHarnessError``: running over a leftover container would
     fail in a way that hides its cause.
     """
-    for container in _containers(runner, run_id):
-        _docker(runner, "rm", "-f", container)
-        _logger.info("removed leftover container %s of run %s", container, run_id)
+    remove_run_containers(runner, run_id)
     if log_dir.exists():
         shutil.rmtree(log_dir)
         _logger.info("removed leftover log directory %s", log_dir)
+
+
+def remove_run_containers(runner: ProcessRunner, name_fragment: str) -> None:
+    """``docker rm -f`` every container whose name contains *name_fragment*.
+
+    The harness names a container ``sweb.eval.<instance>.<run id>``; a Docker failure raises
+    ``PublicHarnessError``, as in ``remove_leftovers``.
+    """
+    for container in _containers(runner, name_fragment):
+        _docker(runner, "rm", "-f", container)
+        _logger.info("removed leftover container %s of run %s", container, name_fragment)
 
 
 def _containers(runner: ProcessRunner, run_id: str) -> list[str]:

@@ -24,6 +24,7 @@ from typing import Any, Protocol
 from squadron.benchmark import public_harness
 from squadron.benchmark.bench_runner import OrphanSweep
 from squadron.benchmark.container_sandbox import InstructionFileTracked
+from squadron.benchmark.public_grade_docker import remove_run_containers
 from squadron.benchmark.public_harness import (
     ExportedRows,
     HarnessRun,
@@ -155,6 +156,8 @@ def evaluate_gold(row: Mapping[str, Any], deps: GoldEvaluationDeps) -> GoldEvalu
     with tempfile.TemporaryDirectory(prefix="sq-gold-") as scratch:
         log_dir = Path(scratch)
         dataset, predictions = log_dir / "dataset.json", log_dir / "predictions.jsonl"
+        # A gold run killed earlier leaves its containers, whose names the next run would hit.
+        remove_run_containers(deps.runner, f"{instance}.{GOLD_RUN_ID}")
         public_harness.write_dataset_file(dataset, [row])
         public_harness.write_predictions_file(predictions, {instance: public_harness.gold_patch(row)})
         run = deps.evaluate(

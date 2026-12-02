@@ -199,6 +199,16 @@ def test_a_harness_absence_in_a_grade_drops_the_case_from_every_row(fx: Fixture)
     assert all(row.cases == 2 for row in report.rows)
 
 
+def test_a_patch_that_does_not_apply_drops_the_case_and_is_counted(fx: Fixture) -> None:
+    fx.fill()
+    lost = fx.replay_ids["i-2", "sonnet", LOOP]
+    fx.grades = [g for g in fx.grades if g.replay_id != lost]
+    fx.grades.append(fx.grade(lost, "i-2", SONNET, LOOP, 0, False, 0, GradeAbsence.DIFF_APPLY_FAILED))
+    report = fx.report()
+    assert report.counts.dropped == 1 and report.counts.compared == 2
+    assert all(row.cases == 2 for row in report.rows)
+
+
 def test_a_harness_absence_in_a_replay_drops_the_case(fx: Fixture) -> None:
     fx.fill()
     replay_id = fx.replay_ids["i-1", "opus", SOLO]

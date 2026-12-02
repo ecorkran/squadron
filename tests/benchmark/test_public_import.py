@@ -14,7 +14,12 @@ import pytest
 
 from squadron.benchmark import public_harness
 from squadron.benchmark.container_sandbox import InstructionFileTracked
-from squadron.benchmark.public_import import evaluate_gold, order_candidates, row_digest
+from squadron.benchmark.public_import import (
+    GOLD_RUN_ID,
+    evaluate_gold,
+    order_candidates,
+    row_digest,
+)
 from squadron.metrology.benchmark_models import CaseKind, QualificationOutcome
 from squadron.metrology.public_case_models import PublicRejection
 from squadron.replay.history_free_sandbox import SandboxError
@@ -31,6 +36,7 @@ from tests.benchmark.public_import_support import (
 from tests.benchmark.public_support import (
     docker_failed,
     docker_missing,
+    docker_ok,
     docker_timeout,
     public_row,
 )
@@ -265,6 +271,17 @@ class TestRejections:
 
 
 class TestEvaluateGold:
+    def test_a_container_left_by_a_killed_gold_run_is_removed_first(self, env: Env) -> None:
+        row = public_row()
+        instance = public_harness.instance_id(row)
+        env.docker.script("ps", docker_ok(stdout="deadbeef\n")).script("rm", docker_ok())
+        deps = env.deps()
+        assert evaluate_gold(row, deps).rejection is None
+        (listing,) = env.docker.calls_to("ps")
+        assert f"name={instance}.{GOLD_RUN_ID}" in listing.argv
+        (removal,) = env.docker.calls_to("rm")
+        assert removal.argv[-2:] == ("-f", "deadbeef")
+
     def test_it_runs_the_harness_on_the_gold_patch_alone(self, env: Env) -> None:
         row = public_row()
         deps = env.deps()

@@ -95,25 +95,26 @@ def confinement_settings(
     socket, slice 429 D11). With none, the settings carry no network section.
     """
     allowed = [str(tree), str(home), *(str(path) for path in readable)]
-    settings = {
-        "sandbox": {
-            "enabled": True,
-            "failIfUnavailable": True,
-            "allowUnsandboxedCommands": False,
-            "filesystem": {
-                "denyRead": [str(real_home)],
-                "allowRead": allowed,
-                "allowWrite": [str(home)],
-            },
+    sandbox: dict[str, object] = {
+        "enabled": True,
+        "failIfUnavailable": True,
+        "allowUnsandboxedCommands": False,
+        "filesystem": {
+            "denyRead": [str(real_home)],
+            "allowRead": allowed,
+            "allowWrite": [str(home)],
         },
+    }
+    sockets = [str(path) for path in unix_sockets]
+    if sockets:
+        sandbox["network"] = {"allowUnixSockets": sockets}
+    settings = {
+        "sandbox": sandbox,
         "permissions": {
             "blockReadsOutsideWorkingDirectories": True,
             "blockWritesOutsideWorkingDirectories": True,
         },
     }
-    sockets = [str(path) for path in unix_sockets]
-    if sockets:
-        settings["sandbox"]["network"] = {"allowUnixSockets": sockets}  # type: ignore[index]
     return json.dumps(settings, separators=(",", ":"))
 
 

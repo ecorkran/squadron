@@ -526,6 +526,11 @@ Run on 20261202 on an arm64 Mac with Docker 28.1.1 (the images are amd64 and run
 - A sandbox left by a normal exit, with no `keep` → its container, tree, home, output directory and lock are all removed.
 - A requalification during a run that ends `gold_timeout` or `harness_failed` → the case is dropped with that reason, no record is stored, a WARNING is logged, and the next import tries the candidate again.
 - A confined producer cannot reach the Docker socket.
+- A sandbox exit where the stage container is already gone (`docker rm -f` prints an error and exits 0) → the tree, home, output directory and lock are still removed.
+- A gold evaluation when a container of an earlier killed gold run of the same instance remains → it is removed before the harness runs.
+- A replay whose patch does not apply (`diff_apply_failed`) → the case is dropped from every row and counted as dropped.
+- A mixed public and fix set with no configs → planning refuses it.
+- A sandbox step that fails → one ERROR with the traceback names the step, and the error is re-raised.
 - A sweep in one root leaves another root's containers.
 - A review after a resume still diffs from the run's first head.
 - A slice-less review in a pipeline with a `slice` param makes no cf call.

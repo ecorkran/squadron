@@ -195,6 +195,13 @@ class TestPublicOnly:
             self._kinds(CaseKind.PUBLIC, CaseKind.FIX)
         assert CaseKind.PUBLIC.value in str(caught.value) and CaseKind.FIX.value in str(caught.value)
 
+    def test_a_mixed_set_is_refused_even_with_no_configs(self) -> None:
+        cases = [
+            fix_case().model_copy(update={"kind": kind}) for kind in (CaseKind.PUBLIC, CaseKind.FIX)
+        ]
+        with pytest.raises(BenchmarkRefusal, match="public benchmark"):
+            _check(cases=cases, configs=[], runners=_runners(CaseKind.PUBLIC, CaseKind.FIX))
+
     def test_public_alone_is_planned(self) -> None:
         self._kinds(CaseKind.PUBLIC)
 
