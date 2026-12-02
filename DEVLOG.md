@@ -13,6 +13,12 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261202
 
+### Slice 429: Borrowed Public Cases — Tasks Complete
+
+- **Delivered:** `user/tasks/429-tasks.borrowed-public-cases.md` (32 tasks, 21 commit markers, 399 lines). Order: design corrections → test doubles and `live_docker` marker → testbed relay → confinement check (gate) → `fix-revision` commit, review cf rule and diff base, `fix` step `review`, `fix-reviewed` → records → pinned harness with real fixtures → sandbox start commit, `ContainerSandbox`, sweep → import and commands → arms, loop-on usage, `PublicCaseRunner`, leak rules → grading → report → docs, walkthrough, validation.
+- **Design gaps found against the code (Task 1 writes them into the design):** the `commit` step is the guarded named-paths commit (needs cf, refuses a moved HEAD), so it gains a `commit_subject: fix-revision` form; the `code` template requires no input, so the design's "missing-input error" for a slice-less review is wrong and the start-head default is narrowed; `HistoryFreeSandbox.checked` has a fixed timeout; `GradeAbsence` has no `grader_infra_failure`; `build_plan` has no per-case arms; leak rules are built after the producer, so public facts get a planning check; no harness fixtures or `live` marker exist; `benchmark_store.py`, `grade_store.py` and `production_deps.py` are at the size limit, so new store and wiring modules are added.
+- **Open risk carried to Task 4:** whether a confined producer may connect to the relay's Unix socket. If not, one allowance naming only `testbed.sock` is tried before `BLOCKED:`.
+
 ### Slice 429: Borrowed Public Cases — Design Complete
 
 - **Delivered:** `user/slices/429-slice.borrowed-public-cases.md` (`cf validate design` passes). The slice plan entry records the trial result and the two settled open questions; the architecture has a 20261202 amendment. Not yet committed or reviewed.
