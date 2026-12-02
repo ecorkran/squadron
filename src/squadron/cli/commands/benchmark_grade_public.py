@@ -9,6 +9,7 @@ the options that steer a review or keep a sandbox are refused.
 from __future__ import annotations
 
 import logging
+import tempfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -42,8 +43,10 @@ from squadron.metrology.public_case_store import PublicCaseRecordStore
 _logger = logging.getLogger(__name__)
 
 KEEP_FLAG = "--keep"
-#: Below the benchmark root, one directory per harness run while it runs.
-LOG_DIRECTORY = "public-grade-logs"
+#: In the system temporary directory, one directory per harness run while it runs. It is not
+#: below the benchmark root: a sweep from ``sq benchmark run`` there would remove the logs of
+#: a grade in progress as an orphaned sandbox.
+LOG_DIRECTORY = "squadron-public-grade-logs"
 
 
 @dataclass(frozen=True)
@@ -122,7 +125,7 @@ def _deps(
         evaluate=public_harness.evaluate,
         read_reports=public_harness.read_reports,
         grader=plan.grader,
-        log_root=Path(services.lock_root) / LOG_DIRECTORY,
+        log_root=Path(tempfile.gettempdir()) / LOG_DIRECTORY,
         suite_timeout_s=services.suite_timeout_s,
         install_timeout_s=services.install_timeout_s,
         clock=services.clock,

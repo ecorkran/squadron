@@ -170,6 +170,17 @@ class TestRejections:
         assert rejection.value in caplog.text
         assert (env.docker.calls_to("pull")[0].timeout) == 111.0
 
+    def test_the_pull_names_the_images_platform(self, env: Env) -> None:
+        # Found by the walkthrough on an arm64 host: a pull with no platform has no manifest.
+        env.qualify()
+        argv = env.docker.calls_to("pull")[0].argv
+        assert argv[1:] == (
+            "pull",
+            "--platform",
+            public_harness.PUBLIC_IMAGE_PLATFORM,
+            public_harness.image_reference(public_row()),
+        )
+
     def test_a_gold_timeout_is_rejected_and_not_stored(
         self, env: Env, caplog: pytest.LogCaptureFixture
     ) -> None:

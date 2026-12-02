@@ -415,37 +415,47 @@ No slice in the plan consumes these yet.
 
 ### Verification Walkthrough
 
-None of the commands below exist yet except `run`, `grade` and `report`.
+Run on 20261202 on an arm64 Mac with Docker 28.1.1 (the images are amd64 and run under emulation, so Docker prints a harmless platform warning) and a logged-in Claude Code CLI. Case ids and the benchmark id below are from that run; yours will differ, so use the ids your own steps print. Output lines of the form `Skipping unreadable metrology record: ...` come from old snapshot records in the user's store and are unrelated.
 
 1. Import two cases. Limiting to one repository lets the images share layers.
    ```
    sq benchmark public-cases import --set swe-verified-demo --count 2 --seed 1 --repo sympy/sympy
    ```
-   Expect a $0.00 bound, a pull and qualification per candidate, and two case ids printed with their instance ids.
+   Actual output:
+   ```
+   75 candidates in seed order; import makes no model calls, bound $0.00
+   sympy__sympy-14711: qualified case-5c0d8cd58bab8460 in 47s
+   sympy__sympy-13031: qualified case-5f32e65584514a62 in 26s
+   case set swe-verified-demo v1
+   case-5c0d8cd58bab8460  sympy__sympy-14711
+   case-5f32e65584514a62  sympy__sympy-13031
+   ```
+   Each image is about 3.9 GB on disk. Running the same command again prints the same lines (the per-candidate seconds are the recorded ones), pulls nothing and writes no new set version.
 2. Show one case, using a case id that step 1 printed.
    ```
-   sq benchmark public-cases show <case id>
+   sq benchmark public-cases show case-5c0d8cd58bab8460
    ```
-   Expect the repository, start commit, image, issue text, and the two test lists.
+   Prints `case`, `instance`, `repository` (`sympy/sympy`), `start commit`, `image`, `image id`, `distribution`, `dataset revision`, `harness: 5.0.2`, then the issue text and the two test lists.
 3. Run both arms under two writers.
    ```
    sq benchmark run --set swe-verified-demo --model haiku --model sonnet --samples 1 \
      --max-cost 20 --max-cost-per-replay 2.50 --keep
    ```
-   Expect a stated bound over 8 replays (2 cases × 2 models × 2 arms), then 8 records. The command prints the benchmark id.
-4. Inspect a kept sandbox: `git -C <tree> log --oneline --all` shows the start commit plus the replay's commits and no tags, and `docker ps` shows no container left after the run.
+   Actual output starts `pending 8 of 8 replays (0 already recorded)` and `bound: 8 × $2.50 per replay = $20.00, within run cap $20.00`, then one line per replay (`producer_only` and `review_loop`, with outcome, leak verdict and cost), the kept sandboxes' `tree:`, `home:` and `out:` paths, and `benchmark bench-98ab21c49f6e98d5: complete` with `outcomes: committed 6, no_commit 2`. The run took about 20 minutes and cost $0.89 in all. A `no_commit` replay is a config absence (the writer ended without a commit) and counts as a fail in the report. `run` needs Claude Code credentials that work from a scrubbed home; on a macOS host whose login is in the Keychain only, set `CLAUDE_CODE_OAUTH_TOKEN` first.
+4. Inspect a kept sandbox: `git -C <tree> log --oneline --all` shows the harness's `SWE-bench` start commit and then the replay's commits (`fix: <summary>` for a producer-only replay; for a loop-on replay the fix commit and one `fix: revise after review` commit per revision), no tags, and `docker ps -a` lists no sandbox container.
 5. Look at one loop-on replay.
    ```
-   sq benchmark replay-show <replay id> --diff
+   sq benchmark replay-show implreplay-98ab21c49f6e-5c0d8cd58bab-bd7677a0-s0-review_loop
+   sq benchmark replay-show implreplay-98ab21c49f6e-5c0d8cd58bab-bd7677a0-s0-review_loop --diff
    ```
-   Expect the arm, the reviewer, reviews and revisions run, the final verdict, and the diff.
-6. Grade and report, with the benchmark id from step 3.
+   The first prints the record: `arm: review_loop`, `reviewer: haiku-line-pass`, `reviews: 1`, `revisions: 0 of at most 2`, `final_verdict: PASS`, `review_cost_usd`, the outcome, the commit and the diff's digest. With `--diff` the command prints only the stored diff, which holds the fix and its tests and no review file.
+6. Grade and report, with the benchmark id from step 3. Grading removes kept sandboxes: it sweeps orphaned ones first.
    ```
-   sq benchmark grade <benchmark id> --max-cost 1
-   sq benchmark report <benchmark id>
+   sq benchmark grade bench-98ab21c49f6e98d5 --max-cost 1
+   sq benchmark report bench-98ab21c49f6e98d5
    ```
-   Expect a $0.00 bound and 8 evaluations, then a report with four rows (two models × two arms), the training-data line, and `too few cases (2)` for each pair, since an interval needs five.
-7. Run `sq benchmark grade <benchmark id> --max-cost 1` again and expect nothing to evaluate.
+   Grade prints `6 evaluations` and `bound: $0.00 (no model is called; run cap $1.00 is not spent)`, one line per grade, and `graded 6 replays: 5 resolved, 1 unresolved`. There are six evaluations, not eight: only a committed replay is graded, and two replays ended `no_commit`. The report opens with the training-data line, then the counts (`cases: 2 compared of 2 planned`), four rows (`haiku producer_only`, `haiku review_loop`, `sonnet producer_only`, `sonnet review_loop`) with resolved fraction, n, k, config absences and set test files edited, six pairs (each config's loop-on against loop-off first), each `too few cases (2)` since an interval needs five, and the cost table. A row with no resolved replay shows `no resolved case` for cost per resolved case.
+7. Run `sq benchmark grade bench-98ab21c49f6e98d5 --max-cost 1` again and expect `nothing to grade`. Running the step 3 command again prints `pending 0 of 8 replays (8 already recorded)` and `bound: nothing to run`.
 8. Run the reviewed fix pipeline in a scratch git repository that is not a cf project, on a branch, with the issue text in `issue.md` in a directory outside the repository.
    ```
    sq run fix-reviewed 1 -p issue-file=issue.md -p commit-to=current --io-dir <directory holding issue.md>

@@ -479,16 +479,17 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 
 ### Task 36: Verification walkthrough (steps 1–7) and the integration requirements
 Model spend here is under the stated caps.
-- [ ] Steps 1–2: import two `sympy/sympy` cases with seed 1, then show one
-  - [ ] Success: a `$0.00` bound, then two case ids with instance ids; show prints every field. Rerunning the import writes no new version and pulls nothing
-- [ ] Step 3: `run` with `haiku` and `sonnet`, one sample, `--max-cost 20 --max-cost-per-replay 2.50 --keep`
-  - [ ] Success: the bound covers 8 replays, 8 records are written, and the kept sandboxes are listed. Rerunning the same command runs nothing
-- [ ] Step 4: in a kept sandbox, `git log --oneline --all` shows the start commit plus the replay's commits and no tags; `docker ps -a` shows no sandbox container
-- [ ] Step 5: `replay-show <loop-on id> --diff` shows the arm, reviewer, counts, verdict and a diff with no review file
-- [ ] Steps 6–7: `grade --max-cost 1`, then `report`, then `grade` again
-  - [ ] Success: a `$0.00` bound and 8 evaluations; four rows, the training-data line, and `too few cases (2)` per pair; the second grade evaluates nothing
-- [ ] Any defect found in this slice's code is fixed here with a test and recorded in the DEVLOG; run Task 37's gates before the commit
-- [ ] Remove the kept sandboxes by rerunning `sq benchmark run` once; it sweeps at start
+- [x] Steps 1–2: import two `sympy/sympy` cases with seed 1, then show one
+  - [x] Success: a `$0.00` bound, then two case ids with instance ids; show prints every field. Rerunning the import writes no new version and pulls nothing
+- [x] Step 3: `run` with `haiku` and `sonnet`, one sample, `--max-cost 20 --max-cost-per-replay 2.50 --keep`
+  - [x] Success: the bound covers 8 replays, 8 records are written, and the kept sandboxes are listed. Rerunning the same command runs nothing
+- [x] Step 4: in a kept sandbox, `git log --oneline --all` shows the start commit plus the replay's commits and no tags; `docker ps -a` shows no sandbox container
+- [x] Step 5: `replay-show <loop-on id> --diff` shows the arm, reviewer, counts, verdict and a diff with no review file
+- [x] Steps 6–7: `grade --max-cost 1`, then `report`, then `grade` again
+  - [x] Success: a `$0.00` bound and 8 evaluations; four rows, the training-data line, and `too few cases (2)` per pair; the second grade evaluates nothing
+- [x] Any defect found in this slice's code is fixed here with a test and recorded in the DEVLOG; run Task 37's gates before the commit
+- [x] Remove the kept sandboxes by rerunning `sq benchmark run` once; it sweeps at start
+  - Note: run live on 20261202 (Docker 28.1.1, arm64 host, amd64 images under emulation). Import: 2 sympy cases (`sympy__sympy-14711`, `sympy__sympy-13031`) qualified in 47s and 26s, about 3.9 GB per image on disk; rerun reused both, no new version. Run: 8 replays, 6 committed and 2 `no_commit` (haiku on one case; config absences), total $0.8936 under the $20 cap, about 20 minutes; rerun ran nothing. Kept sandboxes held the `SWE-bench` start commit plus the replay's commits, no tags, no container left. Grade: 6 evaluations (not 8: only committed replays are graded), 5 resolved, 1 unresolved, $0.00 bound; the second grade printed `nothing to grade`. Report: four rows, the training-data line, `too few cases (2)` per pair. The grade's orphan sweep removes kept sandboxes, so the final `run` rerun found nothing to sweep. Defects found and fixed with tests: (1) `docker pull` named no platform, so every amd64 image failed with "no matching manifest" on an arm64 host: `PUBLIC_IMAGE_PLATFORM` in `public_harness.py` is now passed with `--platform` (test_public_import.py); (2) the grade's log directory was below the benchmark root, so a `run` sweep would remove a running grade's logs as an orphan: it is now in the system temp directory (test_benchmark_grade_public.py); (3) report cosmetics (`$+0.04`, "1 replays") fixed. The design's walkthrough was updated with the actual commands and output. Gate: benchmark, cli, metrology, replay 5216 passed, 1 skipped, 10 deselected; ruff and pyright clean.
 
 **Commit**: `test: run the public benchmark walkthrough`
 

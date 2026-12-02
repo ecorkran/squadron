@@ -142,3 +142,17 @@ def test_a_benchmark_mixing_kinds_is_refused(cli: PublicCli) -> None:
     assert fix.kind is not CaseKind.PUBLIC
     with pytest.raises(GradeRefusal, match="mixes"):
         split_public({**cli.env.cases, fix.case_id: fix})
+
+
+def test_the_harness_logs_are_not_below_the_benchmark_root(cli: PublicCli) -> None:
+    # Found by the walkthrough: a sweep of the benchmark root removed the log directory as an
+    # orphaned sandbox, which would delete a grade's logs while it runs.
+    result = cli.invoke("--max-cost", "1")
+    assert result.exit_code == 0, result.output
+    harness = cli.env.harness
+    assert harness is not None and harness.calls
+    lock_root = (cli.env.root / "locks").resolve()
+    for call in harness.calls:
+        assert call.cwd is not None
+        assert lock_root not in Path(call.cwd).resolve().parents
+    assert "removing orphaned" not in result.output

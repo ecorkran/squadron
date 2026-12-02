@@ -41,7 +41,7 @@ def _resolved_section(report: PublicReport) -> list[str]:
     width = _width(report.rows)
     lines = ["Resolved"]
     for row in report.rows:
-        tests = f"{row.test_files_edited} set test files edited in {row.replays_editing_tests} replays"
+        tests = f"set test files edited: {row.test_files_edited} (replays: {row.replays_editing_tests})"
         lines.append(
             f"  {row.label:<{width}}  resolved {fmt_fraction(row.resolved_fraction)}  "
             f"n={row.cases}  k={row.samples}  "
@@ -59,10 +59,11 @@ def _pair_line(pair: PublicPair) -> str:
             f"{fmt_signed(comparison.mean_difference)} "
             f"[{comparison.low:+.2f}, {comparison.high:+.2f}]  {verdict_text(comparison)}"
         )
+    difference = pair.mean_cost_difference_usd
     cost = (
-        NO_VALUE if pair.mean_cost_difference_usd is None else f"{pair.mean_cost_difference_usd:+.2f}"
+        NO_VALUE if difference is None else f"{'+' if difference >= 0 else '-'}${abs(difference):.2f}"
     )
-    return f"  {comparison.label_a} vs {comparison.label_b}: {judged}  cost difference ${cost}"
+    return f"  {comparison.label_a} vs {comparison.label_b}: {judged}  cost difference {cost}"
 
 
 def _pair_section(report: PublicReport) -> list[str]:

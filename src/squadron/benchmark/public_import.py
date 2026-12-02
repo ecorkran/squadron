@@ -276,7 +276,9 @@ class _Attempt:
         image = public_harness.image_reference(self._row)
         try:
             result = self._deps.runner.run(
-                (DOCKER_PROGRAM, "pull", image), cwd=None, timeout=self._deps.pull_timeout_s
+                (DOCKER_PROGRAM, "pull", "--platform", public_harness.PUBLIC_IMAGE_PLATFORM, image),
+                cwd=None,
+                timeout=self._deps.pull_timeout_s,
             )
         except ProcessTimedOutError:
             return self._rejected(

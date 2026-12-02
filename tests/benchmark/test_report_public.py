@@ -241,7 +241,7 @@ def test_a_row_shows_how_many_set_test_files_its_diffs_edit(fx: Fixture) -> None
     fx.env.benchmark = fx.env.benchmark.model_copy(update={"configs": (OPUS,)})
     row = next(r for r in fx.report().rows if r.arm is SOLO)
     assert (row.test_files_edited, row.replays_editing_tests) == (3, 2)
-    assert "3 set test files edited in 2 replays" in render_public_text(fx.report())
+    assert "set test files edited: 3 (replays: 2)" in render_public_text(fx.report())
 
 
 def test_a_committed_replay_without_a_grade_leaves_the_case_incomplete(fx: Fixture) -> None:
@@ -312,6 +312,7 @@ def test_the_mean_paired_cost_difference_is_per_case(fx: Fixture) -> None:
     (pair,) = fx.report().pairs
     assert pair.mean_cost_difference_usd == pytest.approx(1.0)
     assert pair.comparison.mean_difference == 0.0
+    assert "cost difference +$1.00" in render_public_text(fx.report())
 
 
 def test_two_cases_are_too_few_to_judge_a_pair(tmp_path: Path) -> None:

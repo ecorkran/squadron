@@ -49,6 +49,9 @@ _logger = logging.getLogger(__name__)
 PUBLIC_HARNESS_VERSION = "5.0.2"
 PUBLIC_DATASET_NAME = "SWE-bench/SWE-bench_Verified"
 PUBLIC_DATASET_SPLIT = "test"
+#: The platform the set's images are built for. An arm64 host pulls and runs them under
+#: emulation, so a pull must name it: without it the registry has no matching manifest.
+PUBLIC_IMAGE_PLATFORM = "linux/amd64"
 
 # Row fields (dataset ``SWE-bench_Verified`` as harness 5.0.2 loads it).
 ROW_INSTANCE_ID = "instance_id"
