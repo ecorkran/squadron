@@ -13,6 +13,25 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261202
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: FAIL)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: FAIL)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
 ### Slice 429: Borrowed Public Cases — Complete
 
 - **Commits (slice branch `429-slice.borrowed-public-cases`, not merged):** `c423aa37` design corrections; `c6a61ec8` Docker and harness doubles; `d4867bd0`, `9dea7ccb` the `fix` step's `review` key, the fix-revision commit and `fix-reviewed`; `a8e3221c` records, arms and loop-on fields; `5fde0988` harness module; `210a61a1`, `2c01ded8` sandbox diff base, command output, producer setup; `ac7483db`, `caca56cd` the testbed relay and its live test; `1e5f0bb0`, `4f79296a` container sandbox and sweep; `2e2186a5` import and show; `bc22cd71` arms in plan, record id and replay; `da6dfae1` public runner and leak rules; `73d20865` grading; `a6ca084b` report; `320c44cf` docs; `51ada520` walkthrough; plus the closing commit.
