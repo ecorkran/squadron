@@ -310,6 +310,22 @@ def test_retry_harness_regrades_a_harness_absence_and_leaves_other_benchmarks(
     assert [g for _, g in env.store.grades_for("bench-other")] == [other]
 
 
+def test_retry_harness_with_a_case_keeps_other_cases_harness_absences(env: GradeEnv) -> None:
+    env.verdicts["i-1"] = MISSING
+    env.verdicts["i-2"] = MISSING
+    env.replay("i-1")
+    env.replay("i-2")
+    first = {grade.case_id: grade for grade in _grade(env)}
+    selected, other = sorted(first)
+    env.verdicts["i-1"] = RESOLVED
+    env.verdicts["i-2"] = RESOLVED
+    options = PublicGradeOptions(retry_harness=True, case_ids=frozenset({selected}))
+    regraded = _grade(env, options)
+    assert [grade.case_id for grade in regraded] == [selected]
+    mine = {grade.case_id: grade for _, grade in env.store.grades_for(env.benchmark.benchmark_id)}
+    assert mine[other] == first[other]
+
+
 def test_the_plan_counts_evaluations_and_names_stale_grades_under_retry(env: GradeEnv) -> None:
     env.verdicts["i-1"] = MISSING
     env.replay("i-1")

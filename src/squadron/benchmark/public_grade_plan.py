@@ -139,6 +139,7 @@ def plan_public_grading(
             record_id
             for record_id, grade in store.grades_for(benchmark.benchmark_id)
             if grade.absence_class is AbsenceClass.HARNESS
+            and (options.case_ids is None or grade.case_id in options.case_ids)
         }
         if options.retry_harness
         else set[str]()
