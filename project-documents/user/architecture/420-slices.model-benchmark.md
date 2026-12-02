@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 420-arch.model-benchmark.md
 project: squadron
 dateCreated: 20261104
-dateUpdated: 20261130
+dateUpdated: 20261202
 status: not_started
 ---
 
@@ -266,9 +266,9 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
      - A sample of the public cases loads as benchmark cases, each with its repository, start commit, issue text and the set's test lists.
      - `sq benchmark run` replays them under each configuration, loop off and loop on, and records the diffs.
      - Grades come from the public set's own grader, and the report gives the pass rate and the cost per configuration with paired differences.
-   - **Precondition:** the set's environments are published as x86 Docker images. A one-case trial on the PM's arm64 Mac comes before the design; if the images do not run acceptably there, the slice is not designed.
+   - **Precondition:** the set's environments are published as x86 Docker images. A one-case trial on the PM's arm64 Mac comes before the design; if the images do not run acceptably there, the slice is not designed. Trial run 20261202 on `sympy__sympy-20590`: passed (gold patch resolved in 26 s under emulation; the 4 GB image took 25 minutes to pull on that day's link). Design D1.
    - **Not in this slice:** slice-sized work, and absolute pass rates as a result (public cases can be in a model's training data; the loop-on against loop-off difference for one model is the result to read).
-   - **Open for design:** what the fix pipeline runs after the producer step, and how a loop-on replay is recorded.
+   - **Settled in design (20261202):** the fix pipeline ran nothing after the producer, so the design adds an optional `review` on the `fix` step and a `fix-reviewed` pipeline with `implement`'s revise loop; `fix` itself is unchanged (D4). A loop-on replay is the same record with an `arm` and a review-loop summary, under its own record id (D7).
    - **Departs from:** the architecture non-goal "No public or general-purpose benchmark. Cases come from the project's own history." PM decision 20261129.
    - **Dependencies:** [421, 423, 424, 425]
    - **Risk Level:** High (an outside harness and outside environments)

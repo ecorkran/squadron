@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261201
+dateUpdated: 20261202
 ---
 
 # Development Log
@@ -10,6 +10,17 @@ dateUpdated: 20261201
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261202
+
+### Slice 429: Borrowed Public Cases — Design Complete
+
+- **Delivered:** `user/slices/429-slice.borrowed-public-cases.md` (`cf validate design` passes). The slice plan entry records the trial result and the two settled open questions; the architecture has a 20261202 amendment. Not yet committed or reviewed.
+- **Precondition trial (run this session, arm64 Mac, harness 5.0.2, `sympy__sympy-20590`):** passed. The gold patch resolved in 26 s under x86 emulation. The image is 4 GB on disk and took 25 minutes to pull, which was the network link. Only a pure-Python repository was tried.
+- **Decisions:** a `public` case kind on the existing case record, sampled by seed and qualified by the gold patch. The fix pipeline had no review to leave on, so the `fix` step gains an optional `review` and a new `fix-reviewed` pipeline carries `implement`'s revise loop; both arms run it, one with `--producer-only`. The producer stays on the host and works on a one-commit copy of the image's `/testbed`, running tests in the container through a `testbed` wrapper. Grading is the pinned harness run through `uv`; squadron takes no new dependency.
+- **Surprises:** the image's `HEAD` is a harness commit on top of `base_commit` (file modes only), so the diff is taken from the sandbox's start commit, not the case's. The image's repository holds 58 later commits and 75 tags, so the one-commit rebuild is required. Harness 5 reads the image name and evaluation script from the dataset rows.
+- **Open risks for implementation:** whether the producer's confinement lets the wrapper reach the Docker socket (first task), and disk and pull time for 50 images.
+- **Left on the machine:** the trial's Docker image (4 GB). The scratch directory is removed.
 
 ## 20261201
 
