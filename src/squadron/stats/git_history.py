@@ -1,6 +1,6 @@
 """Whole-history git reads for the effort reports (slice 176 D5, D6).
 
-The only ``stats/`` module that runs git. ``GitHistory.load()`` makes exactly two calls
+``GitHistory.load()`` makes exactly two calls
 (branch tips, then one history pass) and builds an in-memory commit graph; every query
 below reads that graph. The one other call a report makes is ``show``, once per review
 artifact version. All calls go through the injected runner, so each has ``run_git``'s
@@ -159,21 +159,26 @@ class GitHistory:
         return self._commits
 
     def _git(self, args: list[str]) -> str:
-        command = "git " + " ".join(args)
-        result = self._run(args, cwd=str(self._root))
-        if result is None:
-            raise GitHistoryError(
-                f"{command} could not run in {self._root}; see the preceding warning",
-                command=command,
-                cwd=self._root,
-            )
-        if result.returncode != 0:
-            raise GitHistoryError(
-                f"{command} failed in {self._root}: {result.stderr.strip()}",
-                command=command,
-                cwd=self._root,
-            )
-        return result.stdout
+        return checked_git(self._run, self._root, args)
+
+
+def checked_git(run: GitRunner, root: Path, args: list[str]) -> str:
+    """``git <args>`` in ``root``; its stdout, or ``GitHistoryError`` when git fails."""
+    command = "git " + " ".join(args)
+    result = run(args, cwd=str(root))
+    if result is None:
+        raise GitHistoryError(
+            f"{command} could not run in {root}; see the preceding warning",
+            command=command,
+            cwd=root,
+        )
+    if result.returncode != 0:
+        raise GitHistoryError(
+            f"{command} failed in {root}: {result.stderr.strip()}",
+            command=command,
+            cwd=root,
+        )
+    return result.stdout
 
 
 def path_matches(path: str, pattern: str) -> bool:
