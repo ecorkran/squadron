@@ -118,6 +118,7 @@ This settles the plan's open question, "whether the trailer names the writer in 
 - Only Claude sessions are known to write one. In the 36 repositories surveyed on 20261201, every model trailer names a Claude model. A session whose harness writes no trailer (an OpenAI-compatible or Codex dispatch) puts its commits in `(no trailer)`.
 - The pipeline's commit action (`pipeline/actions/commit.py`) runs `git commit -m <message>` with no trailer, for its `feat: implement slice N (review: ...)` commits and for the fix pipeline's `fix:` commits. An implement-slice commit holds whatever the dispatch left uncommitted: review-fix edits, or a whole slice when the agent made no commits of its own. Of 13 such commits in squadron, 12 are untagged, and they hold 58,228 of the 97,757 untagged Python lines in its history (source and tests, counted 20261201). The report cannot say who wrote them, and it does not guess.
 - The writer label is the trailer's name with the e-mail address and any trailing parenthetical removed, so `Claude Opus 4.6 (1M context) <noreply@anthropic.com>` and `Claude Opus 4.6 <...>` are one writer. Matching the trailer key is git's own (case-insensitive).
+- The trailer is a harness setting, not a fact of the session. Claude Code writes none when `attribution.commit` is empty in its settings, and the PM's user settings have it empty as of 20261201: squadron's 8 December commits carry no trailer, against 376 of 465 in November. While it stays empty, all new work lands in `(no trailer)` and the report covers history only. Each project's header gives the date of its newest commit with a trailer, so a stale source is visible.
 - The label carries no effort level, so a writer's row pools every effort that model ran at.
 - There is no list of known model names. A person or a bot named in a trailer gets a row like any other; a list would go stale with every model release.
 
@@ -161,7 +162,7 @@ This settles "the age correction."
 - Dates are author dates, as in `stats/git_history.py`.
 - The window is the `--window-days` option. Its default, 30, is one named constant in `defect_rules.py`; there is no config key. Typer checks it with `min=1`. The report prints the window it used.
 - A fix dated before the commit that wrote the line (author dates out of order) has no usable lag. The line counts as fixed, stays out of the windowed count, and adds to the project's "lines with dates out of order" figure, which is printed.
-- **Evidence floor.** A writer with fewer matured commits than `metrology.min_evidence_n` shows `below floor` in place of its rate, as `sq stats producers` does for a row with small n. JSON keeps the rate and marks the row `below_floor`.
+- **Evidence floor.** A writer with fewer matured commits than `metrology.min_evidence_n` shows `below floor` in place of its rate, as `sq stats producers` does for a row with small n. JSON keeps the rate and marks the row `below_floor`. The key is read once, from the directory the command runs in, and that one value applies to every project and to the pooled table.
 - The table shows all lines written and all lines fixed beside the windowed figures. It shows no rate between those two: that rate would not be age-corrected.
 - Known limit, stated in the report's notes: a line deleted by a non-fix commit inside the window stays in the denominator. Tracking every line's death would need a blame for every commit in history.
 
@@ -200,6 +201,7 @@ Table output, one table per project and then `All projects` (omitted when there 
 
 ```
 <project> — <n> commits, <n> fix commits (<n> with nothing to blame), window <H> days to <HEAD date>
+Newest commit with a trailer: <date, or "none">
 
 Writer          Commits  Written  Fixed  Fixed ≤<H>d  Per 1k ≤<H>d  Too recent
 <writer label>  <n>      <n>      <n>    <n>          <rate>        <n>
@@ -217,7 +219,7 @@ Rows are ordered by lines written, largest first. The table is not sorted by rat
 `--json` is the report through `json_support.to_json_dict`, so its keys are the dataclass field names:
 
 - Report: `window_days`, `min_evidence_n`, `caveats` (the note lines above, the same strings the table prints), `projects`, `pooled`.
-- Project: `name`, `path`, `head_date`, `commits`, `fix_commits`, `fixes_nothing_to_blame`, `unattributed_lines`, `date_disordered_lines`, `writers`. `pooled` has `writers` only.
+- Project: `name`, `path`, `head_date`, `newest_trailer_date` (date or `null`), `commits`, `fix_commits`, `fixes_nothing_to_blame`, `unattributed_lines`, `date_disordered_lines`, `writers`. `pooled` has `writers` only.
 - Writer: `writer`, `commits`, `lines_written`, `lines_fixed`, `lines_fixed_in_window`, `lines_too_recent`, `matured_commits`, `windowed_rate_per_1k` (number or `null`), `below_floor`.
 
 ## Integration Points
@@ -308,6 +310,8 @@ Draft; refined after implementation. The command does not exist yet.
 - A writer with no matured commits: rate `n/a`, lines shown as too recent.
 - A writer with matured lines and fewer matured commits than the floor: `below floor` in the table; rate present and `below_floor` true in JSON.
 - A project with no fix commit: the header says so, every rate is `n/a`, and JSON rates are `null`.
+- A repository whose newest commits carry no trailer: the header gives the date of the last one that does. A repository with no trailer at all: `none` in the header, `null` in JSON.
+- A fix exactly H days after the line was written: inside the window.
 - The same repository given twice, or by two paths inside it: read and reported once.
 - `--window-days 0` or a negative value: Typer usage error, exit 2.
 - A path with spaces, a tab or non-ASCII characters in a file name: parsed and blamed correctly.
@@ -322,6 +326,7 @@ Draft; refined after implementation. The command does not exist yet.
 
 - **The untagged group dominates in squadron** (D1), so squadron's own table says less about the models that ran through pipelines than about interactive sessions.
 - **Different work, different times.** The plan's risk for this slice.
+- **The source has stopped.** With `attribution.commit` empty (D1), no new commit names its writer, in any project on this machine. Turning it back on is the PM's setting to change, not this slice's.
 
 ### Mitigation Strategies
 
