@@ -265,6 +265,7 @@ sq stats runs --slice 175          # one row per run, with a total across them
 sq stats slice 175                 # planned effort against what git and the runs show
 sq stats slices --since 20260901   # completed slices grouped by planned effort
 sq stats producers --phase design  # observed results per producer model config
+sq stats defects . ../context-forge  # lines later changed by fix commits, per writer model
 /sq:stats reviews --slice 175      # Claude Code; $sq-stats in Codex
 ```
 
@@ -273,6 +274,8 @@ Every pipeline LLM step (dispatch, summary, compact, review) records what it spe
 `sq stats slice` and `sq stats slices` compare the effort a slice was planned at with what happened. Planned effort is a rank from 1 to 5, not a quantity, so `slices` shows the median and range of each measure per level, never a ratio. Everything comes from existing records: the slice plan and task files, git history, review artifacts, and run state. `span` is the wall-clock time between a slice's first and last commit and includes idle time. `recorded spend` is what pipeline runs and standalone reviews recorded; work done interactively in a Claude Code session is recorded nowhere, so it is a floor. A task group needs the task file to prescribe its commit subjects, and one whose subject was reworded shows `marker not found`.
 
 `sq stats producers` reports, per model config and phase, the first-round verdicts, revise rounds, how often the result was accepted or failed, and the cost per accepted artifact, each with its n. It is observational: configs saw different slices, so slice difficulty is a confound, and rows below `metrology.min_evidence_n` show `below floor` instead of a cost ratio. Treat it as a lead, not a verdict.
+
+`sq stats defects [PATHS]...` reads git history only: no model call, no network, nothing written. For each fix commit (a subject starting with `fix`, `fixes`, `fixed`, `bugfix` or `hotfix`) it blames the lines the fix changed and charges each one to the writer named in the `Co-Authored-By` trailer of the commit that wrote it; commits without a trailer are the `(no trailer)` row. Only source files outside tests count. The rate is lines fixed within `--window-days` (default 30) of being written, per 1,000 lines, over commits at least that old, so models used at different times compare over the same age of code. It is observational, like `producers`: models got different work at different times.
 
 The cost column says where each figure came from:
 

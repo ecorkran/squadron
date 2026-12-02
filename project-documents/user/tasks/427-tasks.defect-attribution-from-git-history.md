@@ -8,7 +8,7 @@ projectState: Slice 427 design shrunk 20261202 (PM). squadron 0.24.49 released;
   pipeline commits stamp Co-Authored-By trailers. main is the target.
 dateCreated: 20261201
 dateUpdated: 20261202
-status: not_started
+status: complete
 turns: 41
 promptTokens: 2388432
 cachedTokens: 2286243
@@ -36,28 +36,29 @@ usageByModel:
 
 ### Task 1: Rules and the git reader
 
-- [ ] **`stats/git_history.py`: move the body of `GitHistory._git` into a module function `checked_git(run, root, args)`; update the docstring (no behavior change)**
-  - [ ] `tests/stats/test_git_history.py` passes unchanged.
-- [ ] **`stats/defect_rules.py`: fix rule (D2), counted-path rule (D3), writer label (D1), default window**
-  - [ ] Parametrized tests: `Fix crash`, `fix(cli): x`, `fix!: x`, `Hotfix: y` are fixes; `fixture: x`, `prefix: x`, `fixup! feat: y` are not. Test paths and non-code paths do not count. `Claude Opus 4.6 (1M context) <noreply@anthropic.com>` and `claude-opus-4-6 (high)` give one label; two trailers join with ` + `; no trailer gives `(no trailer)`.
-- [ ] **`stats/defect_git.py`: `DefectGit` with `check()`, `commits()`, `fixed_lines(fix)` per the design's Data Flow and D6**
-  - [ ] Tests against repositories built in `tmp_path`: trailer and added-line counts; a fix's changed lines blamed to their writers; a deleted file charged whole; a renamed-then-fixed file charged to the original writer; a root fix with nothing to blame; a path with a space; a shallow clone and an empty repository raise `GitHistoryError`.
+- [x] **`stats/git_history.py`: move the body of `GitHistory._git` into a module function `checked_git(run, root, args)`; update the docstring (no behavior change)**
+  - [x] `tests/stats/test_git_history.py` passes unchanged.
+- [x] **`stats/defect_rules.py`: fix rule (D2), counted-path rule (D3), writer label (D1), default window**
+  - [x] Parametrized tests: `Fix crash`, `fix(cli): x`, `fix!: x`, `Hotfix: y` are fixes; `fixture: x`, `prefix: x`, `fixup! feat: y` are not. Test paths and non-code paths do not count. `Claude Opus 4.6 (1M context) <noreply@anthropic.com>` and `claude-opus-4-6 (high)` give one label; two trailers join with ` + `; no trailer gives `(no trailer)`.
+- [x] **`stats/defect_git.py`: `DefectGit` with `check()`, `commits()`, `fixed_lines(fix)` per the design's Data Flow and D6**
+  - [x] Tests against repositories built in `tmp_path`: trailer and added-line counts; a fix's changed lines blamed to their writers; a deleted file charged whole; a renamed-then-fixed file charged to the original writer; a root fix with nothing to blame; a path with a space; a shallow clone and an empty repository raise `GitHistoryError`.
 
 **Commit**: `feat: add defect rules and the DefectGit reader`
 
 ### Task 2: Attribution, view and command
 
-- [ ] **`stats/defect_attribution.py`: `attribute(source, head_date, window_days)`, `pool(projects)`, report dataclasses and the D5 rate**
-  - [ ] Tests on a fake source: window boundary (a fix exactly H days after is inside), too-recent lines out of the rate, a project with no fix commit has `None` rates and adds nothing to the pooled rate, pooling sums counts.
-- [ ] **`cli/stats_defect_views.py` and the `defects` command in `cli/commands/stats.py`**
-  - [ ] Paths resolved and guarded before any is read; one stderr progress line per repository; table or `--json`; `GitHistoryError` and a non-repository path exit 1 with nothing on stdout.
-  - [ ] CLI test on the walkthrough repository: the hand-computed figures in table and JSON.
+- [x] **`stats/defect_attribution.py`: `attribute(source, head_date, window_days)`, `pool(projects)`, report dataclasses and the D5 rate**
+  - [x] Tests on a fake source: window boundary (a fix exactly H days after is inside), too-recent lines out of the rate, a project with no fix commit has `None` rates and adds nothing to the pooled rate, pooling sums counts.
+- [x] **`cli/stats_defect_views.py` and the `defects` command in `cli/commands/stats.py`**
+  - [x] Paths resolved and guarded before any is read; one stderr progress line per repository; table or `--json`; `GitHistoryError` and a non-repository path exit 1 with nothing on stdout.
+  - [x] CLI test on the walkthrough repository: the hand-computed figures in table and JSON.
 
 **Commit**: `feat: add sq stats defects command`
 
 ### Task 3: Docs and walkthrough
 
-- [ ] **README entry, CHANGELOG bullet under `### Added`, `defects` in `commands/sq/stats.md` and the `sq-stats` skill**
-- [ ] **Run the design's walkthrough steps 1–5; fix the design if a figure differs**
+- [x] **README entry, CHANGELOG bullet under `### Added`, `defects` in `commands/sq/stats.md` and the `sq-stats` skill**
+- [x] **Run the design's walkthrough steps 1–5; fix the design if a figure differs**
+  Walkthrough step 2 used a 90-day window, which matures nothing; changed to 59 days (rate 200.0 for claude-sonnet-5-5, n/a for claude-opus-5-5).
 
 **Commit**: `docs: document sq stats defects`

@@ -7,7 +7,7 @@ dependencies: []
 interfaces: []
 dateCreated: 20261201
 dateUpdated: 20261202
-status: not_started
+status: complete
 turns: 30
 promptTokens: 1879291
 cachedTokens: 1761714
@@ -169,8 +169,8 @@ by a non-fix commit inside the window stays in the written count.
    GIT_AUTHOR_DATE=2026-03-01T12:00:00 git commit -qam "fix: correct three lines"
    ```
 
-2. `sq stats defects /tmp/defects-demo --window-days 90`: `claude-sonnet-5-5` 10 written, 2 fixed, 2 within the window, rate 200.0; `claude-opus-5-5` 5 written, 1 fixed, 1 within, rate 200.0; `(no trailer)` 3 written, 0 fixed, 3 too recent, rate `n/a`.
-3. `--window-days 30`: the fixes came 59 and 55 days after the lines, so both model rates are 0.0.
+2. `sq stats defects /tmp/defects-demo --window-days 59`: the cutoff is 2026-01-01 12:00, so only the Sonnet commit is matured. `claude-sonnet-5-5` 10 written, 2 fixed, 2 within the window, rate 200.0; `claude-opus-5-5` 5 written, 1 fixed, 5 too recent, rate `n/a`; `(no trailer)` 3 written, 0 fixed, rate `n/a`.
+3. `--window-days 30`: both model commits are matured, but the fixes came 59 and 55 days after the lines, so both rates are 0.0.
 4. `--json | python3 -m json.tool` shows the same figures and the caveats.
 5. `sq stats defects /tmp` exits 1 naming the path.
 6. The PM runs it across several projects from the repos directory.

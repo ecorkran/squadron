@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `sq stats defects [PATHS]...` charges the lines that later fix commits changed to the model named in the `Co-Authored-By` trailer of the commit that wrote them, and reports per writer the lines written, lines fixed, and a rate per 1,000 lines over a fixed window (`--window-days`, default 30). It reads git history only: no model call and no network.
+
 ### Changed
 - A pipeline's tasks commit now also stages the slice design when it changed, as a parent document. A tasks review's resolution often updates the design, and those edits used to be left out of the commit with a warning.
 
