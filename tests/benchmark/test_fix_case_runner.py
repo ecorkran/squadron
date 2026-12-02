@@ -65,6 +65,7 @@ class FakeSandbox:
     """The three things a runner uses of a sandbox."""
 
     def __init__(self, tmp_path: Path) -> None:
+        self.start_sha = "a" * 40
         self.tree = tmp_path / "tree"
         self.output_dir = tmp_path / "tree.out"
         self.tree.mkdir()

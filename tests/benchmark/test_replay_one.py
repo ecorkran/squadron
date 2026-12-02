@@ -59,7 +59,8 @@ def ctx(sha: str = CASE_SHA, *, success: bool = True) -> dict[str, object]:
 
 
 class FakeSandbox:
-    def __init__(self, root: Path, digest_seed: str) -> None:
+    def __init__(self, root: Path, digest_seed: str, start_sha: str) -> None:
+        self.start_sha = start_sha
         self.tree, self.home, self.output_dir = root / "tree", root / "home", root / "out"
         for directory in (self.tree, self.home, self.output_dir):
             directory.mkdir(parents=True)
@@ -92,13 +93,19 @@ class Factory:
         self._root, self.digest_seed = root, digest_seed
         self.sandboxes: list[FakeSandbox] = []
         self.failure: Exception | None = None
+        #: The commit each sandbox reports it started from; ``None`` means the case's own.
+        self.start_sha: str | None = None
         #: Called on each new sandbox, to put files in its tree before the replay starts.
         self.on_create: Callable[[FakeSandbox], None] | None = None
 
     def __call__(self, case: BenchmarkCase) -> FakeSandbox:
         if self.failure is not None:
             raise self.failure
-        sandbox = FakeSandbox(self._root / f"sandbox-{len(self.sandboxes)}", self.digest_seed)
+        sandbox = FakeSandbox(
+            self._root / f"sandbox-{len(self.sandboxes)}",
+            self.digest_seed,
+            self.start_sha or case.start_sha,
+        )
         self.sandboxes.append(sandbox)
         if self.on_create is not None:
             self.on_create(sandbox)
@@ -311,6 +318,13 @@ class TestCommitted:
         record = committed(world)
         assert world.store.get_replay(record.run_id) == record
         assert record.run_id.startswith("implreplay-0123456789ab-")
+
+    def test_the_diff_is_taken_from_the_sandbox_start_commit(self, world: World) -> None:
+        world.factory.start_sha = "f" * 40
+        committed(world)
+        diffs = [c.argv for c in world.git.calls if c.argv[1] == "diff"]
+        assert diffs == [("git", "diff", "--binary", "f" * 40, "HEAD")]
+        assert fix_case().start_sha != "f" * 40
 
     def test_empty_diff_with_moved_head_is_committed_with_a_zero_byte_ref(self, world: World) -> None:
         world.diff_result = ok(("git", "diff"), "")

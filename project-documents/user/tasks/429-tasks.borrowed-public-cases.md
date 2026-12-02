@@ -179,10 +179,11 @@ revision_number: 1
 **Commit**: `feat: add the pinned SWE-bench harness module and export script`
 
 ### Task 12: Sandbox start commit (D6)
-- [ ] `ReplaySandbox` gains `start_sha`. `BenchmarkSandbox.start_sha` returns its `HistoryFreeSandbox`'s. `replay_one._diff_ref` diffs from `sandbox.start_sha`
-- [ ] Add `start_sha` to every sandbox double (see the rule in the Context Summary)
-- [ ] Tests: `replay_one` diffs from the sandbox's start commit when it differs from `case.start_sha`; fix and slice replay tests store the same diff as before
-  - [ ] Success: `tests/benchmark` passes
+- [x] `ReplaySandbox` gains `start_sha`. `BenchmarkSandbox.start_sha` returns its `HistoryFreeSandbox`'s. `replay_one._diff_ref` diffs from `sandbox.start_sha`
+- [x] Add `start_sha` to every sandbox double (see the rule in the Context Summary)
+- [x] Tests: `replay_one` diffs from the sandbox's start commit when it differs from `case.start_sha`; fix and slice replay tests store the same diff as before
+  - [x] Success: `tests/benchmark` passes
+  - Note: the `FakeSandbox` classes in `grade_support`, `slice_qualify_support`, `test_fix_cases_cli`, `test_sandbox_command` and `test_qualify_sandbox` needed no change, because they implement the qualify/grade protocols or monkeypatch the `BenchmarkSandbox` constructor and do not reach `replay_one`.
 
 **Commit**: `refactor: take the replay diff from the sandbox's start commit`
 

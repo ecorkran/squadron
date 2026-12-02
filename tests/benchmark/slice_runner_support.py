@@ -140,6 +140,7 @@ class SandboxDouble:
         run_test_git(self.tree, "init", "-q", "-b", branch)
         run_test_git(self.tree, "add", "-A")
         run_test_git(self.tree, "commit", "-q", "-m", "start")
+        self.start_sha = run_test_git(self.tree, "rev-parse", "HEAD").strip()
         if detached:
             run_test_git(self.tree, "checkout", "-q", "--detach")
         real_home = root / f"{sandbox_id}.realhome"

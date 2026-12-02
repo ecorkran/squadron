@@ -95,7 +95,7 @@ def _head(deps: ReplayOneDeps, tree: Path) -> str | None:
 
 
 def _diff_ref(deps: ReplayOneDeps, sandbox: ReplaySandbox, case: BenchmarkCase) -> DiffRef:
-    result = _git(deps, sandbox.tree, "diff", "--binary", case.start_sha, "HEAD")
+    result = _git(deps, sandbox.tree, "diff", "--binary", sandbox.start_sha, "HEAD")
     if isinstance(result, str):
         raise store_failure(sandbox, result)
     if result.returncode != 0:

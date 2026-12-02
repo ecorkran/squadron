@@ -69,6 +69,11 @@ class ReplaySandbox(Protocol):
     def home(self) -> Path: ...
 
     @property
+    def start_sha(self) -> str:
+        """The commit the tree started from; the replay diff is taken from it."""
+        ...
+
+    @property
     def output_dir(self) -> Path: ...
 
     @property

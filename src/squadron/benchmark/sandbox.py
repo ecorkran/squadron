@@ -107,6 +107,10 @@ class BenchmarkSandbox:
         return self._environment.home
 
     @property
+    def start_sha(self) -> str:
+        return self._history.start_sha
+
+    @property
     def output_dir(self) -> Path:
         return self._output_dir
 
