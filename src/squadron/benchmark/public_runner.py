@@ -31,7 +31,7 @@ from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import BenchmarkCase, QualificationOutcome
 from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
-from squadron.metrology.public_case_models import PublicQualification
+from squadron.metrology.public_case_models import FINAL_REJECTIONS, PublicQualification
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.state import RunState
@@ -183,7 +183,17 @@ class PublicCaseRunner:
             detail=gold.detail,
             created_at=self._clock(),
         )
-        self._store.write_qualification(record)
+        if qualified or gold.rejection in FINAL_REJECTIONS:
+            self._store.write_qualification(record)
+        else:
+            # Import skips a candidate that has a stored record, so a rejection a retry can
+            # change (a timeout, a harness failure) is reported to the run and not stored.
+            _logger.warning(
+                "case %s: gold evaluation rejected (%s), not stored so a later import retries: %s",
+                case.case_id,
+                gold.rejection.value if gold.rejection else record.outcome.value,
+                gold.detail,
+            )
         return record
 
     def run(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -203,6 +204,25 @@ class TestRequalify:
         )
         stored = world.store.qualifications_for_candidate(key)
         assert any(q.rejection is PublicRejection.GOLD_NOT_RESOLVED for q in stored)
+
+    @pytest.mark.parametrize(
+        "rejection", [PublicRejection.GOLD_TIMEOUT, PublicRejection.HARNESS_FAILED]
+    )
+    def test_a_transient_rejection_drops_the_case_but_is_not_stored(
+        self, world: World, caplog: pytest.LogCaptureFixture, rejection: PublicRejection
+    ) -> None:
+        world.gold.result = GoldEvaluation(rejection, "the harness timed out")
+        stored_before = len(world.store.qualifications_for_case(world.case.case_id))
+        deps = SimpleNamespace(requalify_cache={})
+        sandbox = SimpleNamespace(identity=environment("o" * 64))
+        with caplog.at_level(logging.WARNING):
+            drop = _requalified(deps, world.runner(), world.case, sandbox)  # type: ignore[arg-type]
+        assert drop is not None and drop.reason is rejection
+        # Import skips a candidate with a stored record, so storing this would end its retries.
+        assert len(world.store.qualifications_for_case(world.case.case_id)) == stored_before
+        assert any(
+            r.levelno == logging.WARNING and rejection.value in r.message for r in caplog.records
+        )
 
     def test_a_resolving_rerun_lets_the_replay_run(self, world: World) -> None:
         deps = SimpleNamespace(requalify_cache={})

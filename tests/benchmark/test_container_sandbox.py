@@ -380,6 +380,15 @@ def test_the_identity_comes_from_the_image_the_container_python_and_the_docker_v
         assert sandbox.container_output("echo hi", 5) == "3.9.19\n"
 
 
+def test_a_clean_exit_removes_the_tree_home_output_directory_and_lock(world: World) -> None:
+    with world.sandbox() as sandbox:
+        tree, home, out = sandbox.tree, sandbox.home, sandbox.output_dir
+        assert tree.exists() and home.exists() and out.exists()
+    assert world.calls("rm")[-1].argv[2] == "-f"
+    assert not (tree.exists() or home.exists() or out.exists())
+    assert world.leftovers() == []
+
+
 def test_leaving_by_exception_removes_the_container_and_the_files(world: World) -> None:
     with pytest.raises(ValueError, match="boom"):
         with world.sandbox():

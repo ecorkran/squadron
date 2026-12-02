@@ -635,3 +635,13 @@ class TestArm:
         assert isinstance(record, ImplementationReplay)
         assert record.outcome == ProducerOutcome.ENVIRONMENT_FAILED
         assert record.arm is ReplayArm.REVIEW_LOOP
+
+    def test_a_sandbox_that_cannot_be_built_records_the_arm_and_its_arm_id(self, world: World) -> None:
+        world.factory.failure = EnvironmentResolutionError(
+            EnvironmentFailureReason.LOCK_STALE_OR_UNRESOLVABLE, "uv sync failed"
+        )
+        record = world.replay(arm=ReplayArm.REVIEW_LOOP)
+        assert isinstance(record, ImplementationReplay)
+        assert record.outcome == ProducerOutcome.ENVIRONMENT_FAILED
+        assert record.arm is ReplayArm.REVIEW_LOOP
+        assert record.run_id.endswith(f"-{ReplayArm.REVIEW_LOOP.value}")

@@ -523,6 +523,8 @@ Run on 20261202 on an arm64 Mac with Docker 28.1.1 (the images are amd64 and run
 - `checkout_branch(PRODUCER_BRANCH)` succeeds after the sandbox enters.
 - Image `HEAD` differs from `base_commit` in content → the sandbox refuses (`git diff --raw` shows a line that is not a modified file with an unchanged blob id).
 - A candidate rejected by a pull timeout → tried again by the next import.
+- A sandbox left by a normal exit, with no `keep` → its container, tree, home, output directory and lock are all removed.
+- A requalification during a run that ends `gold_timeout` or `harness_failed` → the case is dropped with that reason, no record is stored, a WARNING is logged, and the next import tries the candidate again.
 - A confined producer cannot reach the Docker socket.
 - A sweep in one root leaves another root's containers.
 - A review after a resume still diffs from the run's first head.

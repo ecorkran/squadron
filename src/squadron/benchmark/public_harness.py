@@ -287,6 +287,8 @@ def evaluate(
     try:
         result = runner.run(argv, cwd=str(log_dir), timeout=overall_timeout_s)
     except ProcessTimedOutError:
+        # Not swallowed: a timeout is a result. It is logged here and returned as
+        # ``timed_out``, which grading records as ``grader_timeout`` on each instance.
         _logger.warning("harness run %s timed out after %ss", run_id, overall_timeout_s)
         return HarnessRun(None, True, time.monotonic() - started, "")
     tail = result.stderr.strip()[-STDERR_TAIL_CHARS:]
@@ -357,6 +359,8 @@ def _parse_report(path: Path, instance: str) -> InstanceReport | None:
             return InstanceReport(InstanceVerdict.NO_TEST_RESULT, None, None, str(reason))
         failing, passing = _count(status[STATUS_FAIL_TO_PASS]), _count(status[STATUS_PASS_TO_PASS])
     except (OSError, ValueError, KeyError, TypeError) as exc:
+        # Not swallowed: an unreadable report is a result. It is logged here and returned as
+        # ``None``, which grading records as ``grader_infra_failure``.
         _logger.warning("harness report %s is unreadable: %s", path, exc)
         return None
     verdict = InstanceVerdict.RESOLVED if resolved else InstanceVerdict.UNRESOLVED
