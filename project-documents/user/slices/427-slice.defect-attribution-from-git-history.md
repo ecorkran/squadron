@@ -53,7 +53,7 @@ Included:
 
 Excluded:
 
-- **Writers whose commits carry no trailer.** They are reported as the `(no trailer)` group and not attributed further. The group is large in squadron (D1). Making the commit action write a trailer, or recovering the model from run state, is not in this slice.
+- **Writers whose commits carry no trailer.** They are reported as the `(no trailer)` group and not attributed further. The group is large in squadron (D1). Recovering the model from run state is not in this slice.
 - Reverts and rewrites that no fix commit names.
 - A controlled comparison (428).
 - Storing results. Nothing consumes them, and a rerun is cheap.
@@ -114,11 +114,11 @@ Status: decided
 
 This settles the plan's open question, "whether the trailer names the writer in a pipeline run or only the session that committed."
 
-- Squadron never writes a `Co-Authored-By` trailer. Every trailer in history was written by the agent session that ran `git commit`, and it names that session's model. In a pipeline run the dispatched agent commits its own work at the task file's commit markers, so those commits name the model the step was dispatched to: the writer. Slice 438's branch shows this: 13 agent commits tagged `Claude Sonnet 5.5`.
+- Until 1fd354c2 (20261201) squadron wrote no `Co-Authored-By` trailer. Every trailer before it was written by the agent session that ran `git commit`, and it names that session's model. In a pipeline run the dispatched agent commits its own work at the task file's commit markers, so those commits name the model the step was dispatched to: the writer. Slice 438's branch shows this: 13 agent commits tagged `Claude Sonnet 5.5`.
 - Only Claude sessions are known to write one. In the 36 repositories surveyed on 20261201, every model trailer names a Claude model. A session whose harness writes no trailer (an OpenAI-compatible or Codex dispatch) puts its commits in `(no trailer)`.
-- The pipeline's commit action (`pipeline/actions/commit.py`) runs `git commit -m <message>` with no trailer, for its `feat: implement slice N (review: ...)` commits and for the fix pipeline's `fix:` commits. An implement-slice commit holds whatever the dispatch left uncommitted: review-fix edits, or a whole slice when the agent made no commits of its own. Of 13 such commits in squadron, 12 are untagged, and they hold 58,228 of the 97,757 untagged Python lines in its history (source and tests, counted 20261201). The report cannot say who wrote them, and it does not guess.
-- The writer label is the trailer's name with the e-mail address and any trailing parenthetical removed, so `Claude Opus 4.6 (1M context) <noreply@anthropic.com>` and `Claude Opus 4.6 <...>` are one writer. Matching the trailer key is git's own (case-insensitive).
-- The trailer is a harness setting, not a fact of the session. Claude Code writes none when `attribution.commit` is empty in its settings, and the PM's user settings have it empty as of 20261201: squadron's 8 December commits carry no trailer, against 376 of 465 in November. While it stays empty, all new work lands in `(no trailer)` and the report covers history only. Each project's header gives the date of its newest commit with a trailer, so a stale source is visible.
+- From 1fd354c2 the pipeline's commit action (`pipeline/actions/commit.py`) ends its message with `Co-Authored-By: <model id>` for each model dispatched since the run's previous commit, and a loop collapse keeps the trailers of the commits it replaces. The value is the dispatch's model id with no address (`claude-sonnet-5-5`). Prompt-only runs are not stamped. Before that commit the action wrote no trailer, for its `feat: implement slice N (review: ...)` commits and for the fix pipeline's `fix:` commits. An implement-slice commit holds whatever the dispatch left uncommitted: review-fix edits, or a whole slice when the agent made no commits of its own. Of 13 such commits in squadron, 12 are untagged, and they hold 58,228 of the 97,757 untagged Python lines in its history (source and tests, counted 20261201). The report cannot say who wrote them, and it does not guess.
+- The writer label is the trailer's name with the e-mail address and any trailing parenthetical removed, then lower-cased with every run of characters other than letters and digits turned into one hyphen. So `Claude Opus 4.6 (1M context) <noreply@anthropic.com>` and `Claude Opus 4.6 <...>` are one writer, and so are a session's `Claude Sonnet 5.5` and squadron's `claude-sonnet-5-5`: both read `claude-sonnet-5-5`. A model id that carries more than the name (a date suffix) stays its own row. Matching the trailer key is git's own (case-insensitive).
+- A session's trailer is a harness setting, not a fact of the session. Claude Code writes none when `attribution.commit` is empty in its settings. The PM's user settings had it empty from about 20261130 until the PM turned it back on 20261201, so session commits from that stretch are in `(no trailer)` for good. Each project's header gives the date of its newest commit with a trailer, so a source that has stopped is visible.
 - The label carries no effort level, so a writer's row pools every effort that model ran at.
 - There is no list of known model names. A person or a bot named in a trailer gets a row like any other; a list would go stale with every model release.
 
@@ -279,8 +279,8 @@ Draft; refined after implementation. The command does not exist yet.
    ```
 
 2. `sq stats defects /tmp/defects-demo --window-days 30` shows three rows:
-   - `Claude Sonnet 5.5`: 1 commit, 10 written, 2 fixed, 0 fixed within 30 days, 0 too recent.
-   - `Claude Opus 5.5`: 1 commit, 5 written, 1 fixed, 0 fixed within 30 days, 0 too recent. The label has no `(1M context)`.
+   - `claude-sonnet-5-5`: 1 commit, 10 written, 2 fixed, 0 fixed within 30 days, 0 too recent.
+   - `claude-opus-5-5`: 1 commit, 5 written, 1 fixed, 0 fixed within 30 days, 0 too recent. The label has no `(1M context)`.
    - `(no trailer)`: 1 commit, 3 written, 0 fixed, 3 too recent.
 
    The fixes came 59 and 55 days after the lines were written, so none falls inside the 30-day window. Each writer has one matured commit or none, so the rate cells read `below floor` for the two models and `n/a` for `(no trailer)`.
@@ -306,6 +306,7 @@ Draft; refined after implementation. The command does not exist yet.
 - A blamed sha that is a merge commit: the lines are counted as unattributed.
 - A commit with two different co-author trailers: one row labelled with both names, sorted and joined by ` + `; its lines are not split.
 - A trailer written `Co-authored-by:` in lower case: read the same as `Co-Authored-By:`.
+- Trailers `Claude Sonnet 5.5 <noreply@anthropic.com>` on one commit and `claude-sonnet-5-5` on another: one row, `claude-sonnet-5-5`.
 - Subjects `fixture: add data`, `prefix: x`, `fixup! feat: y`: not fix commits. `Fix crash`, `fix(cli): x`, `fix!: x`, `fix(cli)!: x`, `Hotfix: y`: fix commits.
 - A writer with no matured commits: rate `n/a`, lines shown as too recent.
 - A writer with matured lines and fewer matured commits than the floor: `below floor` in the table; rate present and `below_floor` true in JSON.
@@ -326,12 +327,12 @@ Draft; refined after implementation. The command does not exist yet.
 
 - **The untagged group dominates in squadron** (D1), so squadron's own table says less about the models that ran through pipelines than about interactive sessions.
 - **Different work, different times.** The plan's risk for this slice.
-- **The source has stopped.** With `attribution.commit` empty (D1), no new commit names its writer, in any project on this machine. Turning it back on is the PM's setting to change, not this slice's.
+- **The source can stop without notice.** With `attribution.commit` empty (D1), no session commit names its writer, in any project on the machine. The header's newest-trailer date is the only sign.
 
 ### Mitigation Strategies
 
 - The report names both limits on every run, applies the evidence floor, and is not sorted by rate.
-- If the PM wants pipeline work attributed, the smallest change is a trailer on the commit action's message naming the dispatch model. That is a separate small feature with its own decision, since one such commit can hold the work of more than one model.
+- Pipeline work is attributed from 1fd354c2 on (D1). A commit that holds the work of more than one model carries one trailer each and gets the combined row.
 
 ## Implementation Notes
 
