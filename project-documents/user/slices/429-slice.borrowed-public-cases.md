@@ -8,7 +8,6 @@ dependencies:
 - 423
 - 424
 - 425
-- 428
 interfaces: []
 dateCreated: 20261202
 dateUpdated: 20261202
@@ -71,7 +70,7 @@ Excluded:
 ### Prerequisites
 
 - Slices 421 (sandbox, scrubbed environment, case record), 423 (`fix` pipeline), 424 (replay runner, `--producer-only`, leak scan), 425 (grade command, report, paired statistics). All complete.
-- Slice 428, which removes the hidden-test fields from `BenchmarkCase`. It is not complete and has no design yet; this slice is implemented after it. D2 states the `BenchmarkCase.build` call this slice makes, which holds whichever fields 428 removes.
+- Not slice 428. D2's `BenchmarkCase.build` call passes an empty tuple for every test-set, fixture and grader-command field, so it holds whether or not 428 has removed some of them, and this slice can be implemented before or after 428, as the plan's dependency list already says.
 - Docker with x86 emulation on the host. Confirmed on the PM's machine: Docker 28.1.1, Docker Desktop, `linux/amd64` containers run.
 - `uv`, which runs the pinned harness in its own environment. Squadron takes no new Python dependency.
 - Network access to Docker Hub and Hugging Face during `public-cases import`. A run and a grade need neither once the images are local.
@@ -357,7 +356,6 @@ No slice in the plan consumes these yet.
 - 423: the `fix` step, the frozen issue file.
 - 424: `replay_one`, runner registry, plan, bound, leak scan, pause answering.
 - 425: the grade and report commands, paired statistics, content sidecars.
-- 428: the case record without hidden-test fields.
 - A missing Docker daemon or `uv` is refused before the first pull or dispatch, naming what is missing.
 
 ## Success Criteria
