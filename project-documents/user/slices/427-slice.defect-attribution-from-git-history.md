@@ -47,7 +47,7 @@ Included:
 - The rule that says which commits are fix commits (D2) and which files count (D3).
 - Blame of each fix commit's changed lines at the fix's parent.
 - The windowed rate (D5).
-- A README entry under "Usage and cost (`sq stats`)" and a CHANGELOG bullet.
+- A README entry under "Usage and cost (`sq stats`)" and a CHANGELOG bullet; `defects` added to the subcommand list in `commands/sq/stats.md` and the `sq-stats` skill, which list every `sq stats` subcommand.
 - In `stats/git_history.py`, three edits and no behavior change: the module docstring no longer says it is the only `stats/` module that runs git; the two separator constants become public; the body of `GitHistory._git` becomes a module function both readers call (D7).
 - In `tests/stats/repo_support.py`: `StatsRepo.commit` accepts bytes as file content, for the binary-file case. (A trailer already fits in its `subject` argument as a multi-line message.)
 
@@ -81,8 +81,8 @@ None in the 420 plan. `git` on `PATH` (already required by squadron).
 | Module | Responsibility |
 |---|---|
 | `stats/defect_rules.py` | Pure rules, each defined once: is this subject a fix (D2), does this path count (D3), the writer label for a set of trailer values (D1). No git, no I/O. |
-| `stats/defect_git.py` | `DefectGit(repo_root, run: GitRunner = run_git)`, the same constructor injection as `GitHistory`. Four methods, the only new code that runs git: `check()` (the guard), `commits()` (the commit pass), `fix_changes(fix)` (a fix's changed files and old-side line ranges) and `blame(parent, path, ranges)`. Parses git's output into small frozen dataclasses. |
-| `stats/defect_attribution.py` | The core. `attribute(source, window_days)` takes a `DefectSource`, a Protocol with `DefectGit`'s four methods, applies `defect_rules` and returns one `ProjectAttribution`: a tally per writer plus the project's counts. Its tests pass a fake source built from parsed data. |
+| `stats/defect_git.py` | `DefectGit(repo_root, run: GitRunner = run_git)`, the same constructor injection as `GitHistory`. Four methods, the only new code that runs git: `check()` (the guard, returning `HEAD`'s author date), `commits()` (the commit pass), `fix_changes(fix)` (a fix's changed files and old-side line ranges) and `blame(parent, changed)` (one changed file's old-side ranges). Parses git's output into small frozen dataclasses. |
+| `stats/defect_attribution.py` | The core. `attribute(source, head_date, window_days, report_fix_count)` takes a `DefectSource`, a Protocol with `DefectGit`'s three reading methods (`commits`, `fix_changes`, `blame`), and the `HEAD` date the command's guard returned, so each repository is guarded once; applies `defect_rules` and returns one `ProjectAttribution`: a tally per writer plus the project's counts. Its tests pass a fake source built from parsed data. |
 | `stats/defect_report.py` | The report dataclasses: per-project tallies, the pooled tally (sums of counts, never a mean of rates), the rate and floor arithmetic, and the caveat strings. Serialized by `json_support.to_json_dict`. |
 | `cli/stats_defect_views.py` | Renders the report as Rich tables with the caveat lines. |
 | `cli/commands/stats.py` | The `defects` command: resolves and checks paths, builds a `DefectGit` per repository, calls the core, picks table or JSON, maps `GitHistoryError` to exit 1 through `_fail`. |
@@ -162,7 +162,7 @@ This settles "the age correction."
 - Dates are author dates, as in `stats/git_history.py`.
 - The window is the `--window-days` option. Its default, 30, is one named constant in `defect_rules.py`; there is no config key. Typer checks it with `min=1`. The report prints the window it used.
 - A fix dated before the commit that wrote the line (author dates out of order) has no usable lag. The line counts as fixed, stays out of the windowed count, and adds to the project's "lines with dates out of order" figure, which is printed.
-- **Evidence floor.** A writer with fewer matured commits than `metrology.min_evidence_n` shows `below floor` in place of its rate, as `sq stats producers` does for a row with small n. JSON keeps the rate and marks the row `below_floor`. The key is read once, from the directory the command runs in, and that one value applies to every project and to the pooled table.
+- **Evidence floor.** A writer with fewer matured commits than `metrology.min_evidence_n` shows `below floor` in place of its rate, as `sq stats producers` does for a row with small n. JSON keeps the rate and marks the row `below_floor`. A writer's commits and matured commits count only commits that add at least one counted line (D3), so commits of documents, tests or data alone cannot lift a writer over the floor; the project header's commit count includes every commit. The key is read once, from the directory the command runs in, and that one value applies to every project and to the pooled table.
 - The table shows all lines written and all lines fixed beside the windowed figures. It shows no rate between those two: that rate would not be age-corrected.
 - Known limit, stated in the report's notes: a line deleted by a non-fix commit inside the window stays in the denominator. Tracking every line's death would need a blame for every commit in history.
 
@@ -181,7 +181,7 @@ Status: decided
 - All paths are resolved and guarded before any is read. A path that is not in a git repository, a shallow clone (blame would charge the boundary commit for everything older), or a repository with no commit stops the command with exit 1 and names the path.
 - Every git failure raises `GitHistoryError`, from one place: the checked git call taken out of `GitHistory._git`, which builds the message with the command and directory when `run_git` returns `None` or git exits non-zero. A numstat entry, raw entry, `@@` line or blame record the parser cannot read raises the same error. Nothing is skipped.
 - The command catches `GitHistoryError` and exits 1 with its message. Because every repository is read before any output, a failure in any of them prints no table.
-- Results must not depend on the user's git configuration. One constant list of options goes on every call: the diff algorithm (`-c diff.algorithm=myers`), no external diff or textconv, no blame ignore file (`--ignore-revs-file=` with an empty value on `blame`; an empty `-c blame.ignoreRevsFile=` does not clear a repository's setting), no color (`color.ui=never`, plus `--no-color` on `log` and `diff`, because a repository's `color.diff` outranks `color.ui`) and no signature lines in log output (`log.showSignature=false`); the last two would put text the parsers cannot read into the output. `--root`, `-M` and `-z` are passed explicitly where the Data Flow names them.
+- Results must not depend on the user's git configuration. One constant list of options goes on every call: the diff algorithm (`-c diff.algorithm=myers`), the hunk and rename settings that change which lines a hunk names or which renames `-M` finds (`diff.indentHeuristic=true`, `diff.interHunkContext=0`, a fixed `diff.renameLimit`), no external diff or textconv, no blame ignore file (`--ignore-revs-file=` with an empty value on `blame`; an empty `-c blame.ignoreRevsFile=` does not clear a repository's setting), no color (`color.ui=never`, plus `--no-color` on `log` and `diff`, because a repository's `color.diff` outranks `color.ui`) and no signature lines in log output (`log.showSignature=false`); the last two would put text the parsers cannot read into the output. `--root`, `-M` and `-z` are passed explicitly where the Data Flow names them.
 
 ### Patterns and Conventions
 
@@ -211,7 +211,8 @@ Unattributed lines: <n>   Lines with dates out of order: <n>
 Observational: each writer had different work at different times, and a row pools every effort
 level its model ran at. Moved code counts as written by the commit that moved it. Test files,
 documents and data files are not counted. (no trailer) holds every commit with no trailer:
-pipeline commit-action commits, and commits made by a session that writes none.
+pipeline commit-action commits, and commits made by a session that writes none. A line deleted
+by a non-fix commit inside the window stays in the written count.
 ```
 
 Rows are ordered by lines written, largest first. The table is not sorted by rate: it is a breakdown, and a sort by rate would read as a ranking of rows with very different n. The rate cell is `n/a` when its denominator is zero or the project has no fix commit, and otherwise `below floor` when the floor applies.
@@ -249,7 +250,7 @@ Nothing from the 420 stack: no sandbox, case record, store or cap. It uses the s
 
 - The code runs no command but `git`, and no git subcommand but `rev-parse`, `log`, `diff` and `blame`. A test asserts this on the injected runner's recorded calls.
 - A test runs the command on a fixture repository and asserts that every file under it, `.git` included, is byte-identical afterwards.
-- The fix rule, the counted-path rule and the writer label each have one definition, with parametrized tests that use real subjects, paths and trailer values from the surveyed repositories.
+- The fix rule, the counted-path rule and the writer label each have one definition, with parametrized tests that use real subjects, paths and trailer values from the surveyed repositories where those repositories have them, and the forms listed in Test Cases otherwise (no surveyed repository has a `fixture:`, `fixup!`, `Hotfix:` or `fix!:` subject).
 - `ruff format`, `ruff check` and `pyright` are clean. New modules stay within the project's file and function size guidance.
 
 ### Integration Requirements
