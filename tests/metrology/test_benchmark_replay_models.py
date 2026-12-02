@@ -16,6 +16,7 @@ from squadron.metrology.benchmark_replay_enums import (
     LeakRule,
     LeakVerdict,
     ProducerOutcome,
+    ReplayArm,
 )
 from squadron.metrology.benchmark_replay_models import (
     MAX_LEAK_EXCERPT_CHARS,
@@ -26,6 +27,7 @@ from squadron.metrology.benchmark_replay_models import (
     ImplementationReplay,
     LeakHit,
     LeakScanResult,
+    ReviewLoopOutcome,
 )
 from squadron.metrology.models import (
     RECORD_TYPE_BENCHMARK_RUN,
@@ -34,6 +36,7 @@ from squadron.metrology.models import (
 )
 from squadron.metrology.replay_models import ProducerConfigRef, PromptIdentity
 from squadron.metrology.snapshot_models import SourceLanguage
+from squadron.review.models import Verdict
 from tests.metrology.conftest import make_sample_verdict
 
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
@@ -247,7 +250,11 @@ class TestEnums:
             "committed",
             "no_commit",
             "producer_failed",
+            "review_failed",
         ]
+
+    def test_replay_arm_values(self) -> None:
+        assert [arm.value for arm in ReplayArm] == ["producer_only", "review_loop"]
 
     def test_absence_class_has_no_none_value(self) -> None:
         assert {member.value for member in AbsenceClass} == {"harness", "config"}
@@ -294,6 +301,54 @@ class TestEnvelope:
         assert restored.sample is not None
         assert restored.benchmark_run is None
         assert restored.implementation_replay is None
+
+
+def _loop() -> ReviewLoopOutcome:
+    return ReviewLoopOutcome(
+        reviewer_alias="haiku-line-pass",
+        reviewer_model="claude-haiku-5-5",
+        effort_sent="low",
+        max_revisions=2,
+        reviews_run=2,
+        revisions_run=1,
+        final_verdict=Verdict.CONCERNS,
+        review_cost_usd=0.012,
+    )
+
+
+class TestArmAndLoop:
+    def test_new_replay_defaults_to_producer_only_with_no_loop(self) -> None:
+        replay = _replay()
+        assert (replay.arm, replay.review_loop) == (ReplayArm.PRODUCER_ONLY, None)
+
+    def test_replay_stored_before_the_arm_fields_reads_as_producer_only(self) -> None:
+        stored = json.loads(_replay().model_dump_json())
+        del stored["arm"]
+        del stored["review_loop"]
+        restored = ImplementationReplay.model_validate_json(json.dumps(stored))
+        assert (restored.arm, restored.review_loop) == (ReplayArm.PRODUCER_ONLY, None)
+
+    def test_loop_on_replay_round_trips(self) -> None:
+        replay = _replay().model_copy(
+            update={"arm": ReplayArm.REVIEW_LOOP, "review_loop": _loop(), "prompt": None}
+        )
+        restored = _round_trip(replay)
+        assert restored == replay
+        assert isinstance(restored, ImplementationReplay)
+        assert restored.review_loop is not None
+        assert restored.review_loop.final_verdict is Verdict.CONCERNS
+
+    def test_loop_with_no_review_call_round_trips(self) -> None:
+        loop = _loop().model_copy(
+            update={
+                "effort_sent": None,
+                "reviews_run": 0,
+                "revisions_run": 0,
+                "final_verdict": None,
+                "review_cost_usd": None,
+            }
+        )
+        assert _round_trip(loop) == loop
 
 
 class TestRecordSize:

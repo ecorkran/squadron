@@ -49,6 +49,7 @@ from squadron.metrology.benchmark_models import (
     CandidateRejection,
     QualificationOutcome,
 )
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.benchmark_replay_models import (
     CaseDrop,
     DiffRef,
@@ -95,7 +96,7 @@ def _head(deps: ReplayOneDeps, tree: Path) -> str | None:
 
 
 def _diff_ref(deps: ReplayOneDeps, sandbox: ReplaySandbox, case: BenchmarkCase) -> DiffRef:
-    result = _git(deps, sandbox.tree, "diff", "--binary", case.start_sha, "HEAD")
+    result = _git(deps, sandbox.tree, "diff", "--binary", sandbox.start_sha, "HEAD")
     if isinstance(result, str):
         raise store_failure(sandbox, result)
     if result.returncode != 0:
@@ -140,6 +141,7 @@ def _produce(
     runner: CaseKindRunner,
     case: BenchmarkCase,
     config: BenchConfig,
+    arm: ReplayArm,
     sandbox: ReplaySandbox,
     record_id: str,
 ) -> _ProducerRun | str:
@@ -148,7 +150,7 @@ def _produce(
     if head_before is None:
         return "cannot read HEAD in the sandbox before the producer"
     began = time.monotonic()
-    process = runner.run(case, config, sandbox, deps.caps, record_id)
+    process = runner.run(case, config, sandbox, deps.caps, record_id, arm)
     state = _read_state(deps, sandbox, record_id)
     answered = 0
     while state is not None and awaits_human(state) and answered < MAX_PAUSES_ANSWERED:
@@ -189,6 +191,7 @@ def _finish(
     case: BenchmarkCase,
     config: BenchConfig,
     sample: int,
+    arm: ReplayArm,
     record_id: str,
     sandbox: ReplaySandbox,
     produced: _ProducerRun,
@@ -201,6 +204,7 @@ def _finish(
     absence, detail = absence_and_detail(classification, leak)
     ref = deps.config_ref_for(config).model_copy(update={"effort_sent": classification.effort_sent})
     fields = ReplayFields(
+        arm=arm,
         config=ref,
         outcome=classification.outcome,
         absence=absence,
@@ -215,6 +219,7 @@ def _finish(
         turns=classification.turns,
         wall_seconds=produced.wall_seconds,
         pauses_answered=produced.pauses_answered,
+        review_loop=classification.review_loop,
     )
     record = build_record(deps, runner, case, sample, record_id, fields)
     write_record(deps, record_id, record, sandbox)
@@ -222,26 +227,28 @@ def _finish(
 
 
 def replay_one(
-    case: BenchmarkCase, config: BenchConfig, sample: int, deps: ReplayOneDeps
+    case: BenchmarkCase, config: BenchConfig, sample: int, arm: ReplayArm, deps: ReplayOneDeps
 ) -> ImplementationReplay | CaseDrop:
-    """Replay *case* under *config* once; see the module docstring for the three endings."""
+    """Replay *case* under *config* and *arm* once; see the module docstring for the three endings."""
     runner = deps.runners(case.kind)
     if runner is None:
         raise RuntimeError(f"no case runner for kind '{case.kind.value}'; planning refuses it")
-    record_id = replay_record_id(deps.benchmark_id, case.case_id, config_key(config), sample)
+    record_id = replay_record_id(deps.benchmark_id, case.case_id, config_key(config), sample, arm)
     try:
         with deps.sandbox_factory(case) as sandbox:
             if (drop := _requalified(deps, runner, case, sandbox)) is not None:
                 return drop
             files = instruction_files(sandbox.tree)
-            produced = _produce(deps, runner, case, config, sandbox, record_id)
+            produced = _produce(deps, runner, case, config, arm, sandbox, record_id)
             if isinstance(produced, str):
                 return environment_failed_record(
-                    deps, runner, case, config, sample, record_id, produced
+                    deps, runner, case, config, sample, arm, record_id, produced
                 )
-            record = _finish(deps, runner, case, config, sample, record_id, sandbox, produced, files)
+            record = _finish(
+                deps, runner, case, config, sample, arm, record_id, sandbox, produced, files
+            )
             if deps.keep:
                 sandbox.keep()
             return record
     except (EnvironmentResolutionError, SandboxError) as exc:
-        return environment_failed_record(deps, runner, case, config, sample, record_id, str(exc))
+        return environment_failed_record(deps, runner, case, config, sample, arm, record_id, str(exc))

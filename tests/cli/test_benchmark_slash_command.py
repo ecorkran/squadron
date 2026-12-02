@@ -34,6 +34,7 @@ def _flags(name: str) -> set[str]:
         "report",
         "judge",
         "slice-cases build",
+        "public-cases import",
         "recall cases add",
         "recall cases list",
         "recall import",

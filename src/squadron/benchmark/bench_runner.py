@@ -17,16 +17,20 @@ from pathlib import Path
 
 from squadron.benchmark.bench_lock import BenchmarkLock
 from squadron.benchmark.bench_plan import BenchConfig, BenchmarkPlan, Caps, PlannedReplay
-from squadron.benchmark.sandbox import HOME_SUFFIX, OUT_SUFFIX
+from squadron.benchmark.sandbox import SIBLING_SUFFIXES
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, BenchmarkStatus, ProducerOutcome
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    BenchmarkStatus,
+    ProducerOutcome,
+    ReplayArm,
+)
 from squadron.metrology.benchmark_replay_models import BenchmarkRun, CaseDrop, ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
 
 _logger = logging.getLogger(__name__)
-_SIBLING_SUFFIXES = (HOME_SUFFIX, OUT_SUFFIX)
 
 #: Removes sandboxes whose owner is gone (421's ``sweep_benchmark_orphans``).
 OrphanSweep = Callable[[ProcessRunner, Path], None]
@@ -44,11 +48,11 @@ class StartedBenchmark:
 
 
 def _sandbox_directories(root: Path) -> int:
-    """Sandbox trees under *root*; the ``.home`` and ``.out`` siblings go with their tree."""
+    """Sandbox trees under *root*; the sibling directories (``SIBLING_SUFFIXES``) go with them."""
     if not root.is_dir():
         return 0
     return sum(
-        1 for entry in root.iterdir() if entry.is_dir() and not entry.name.endswith(_SIBLING_SUFFIXES)
+        1 for entry in root.iterdir() if entry.is_dir() and not entry.name.endswith(SIBLING_SUFFIXES)
     )
 
 
@@ -135,7 +139,7 @@ def begin_benchmark(
 
 
 #: Replays one (case, config, sample) of the plan: ``replay_one`` with its deps bound.
-ReplayFunction = Callable[[BenchmarkCase, BenchConfig, int], ImplementationReplay | CaseDrop]
+ReplayFunction = Callable[[BenchmarkCase, BenchConfig, int, ReplayArm], ImplementationReplay | CaseDrop]
 #: Told of each finished replay or dropped case, to print one line for it.
 ReplayListener = Callable[[PlannedReplay, ImplementationReplay | CaseDrop], None]
 
@@ -195,7 +199,7 @@ def run_benchmark(
         if tally.spent_usd >= cap:
             stopped_at_cap = True
             break
-        result = replay(cases[planned.case_id], planned.config, planned.sample)
+        result = replay(cases[planned.case_id], planned.config, planned.sample, planned.arm)
         on_result(planned, result)
         if isinstance(result, CaseDrop):
             drops[planned.case_id] = result

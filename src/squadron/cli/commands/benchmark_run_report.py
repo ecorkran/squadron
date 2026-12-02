@@ -23,12 +23,15 @@ def _cost(cost_usd: float | None) -> str:
 
 
 def replay_line(planned: PlannedReplay, result: ImplementationReplay | CaseDrop) -> str:
-    """One line per replay: record id, outcome, leak verdict, cost; or the case drop."""
+    """One line per replay: record id, arm, outcome, leak verdict, cost; or the case drop."""
     if isinstance(result, CaseDrop):
         reason = str(result.reason)  # a StrEnum or free text
         return f"{planned.record_id}  dropped case {result.case_id}: {reason}"
     leak = NO_LEAK_VERDICT if result.leak is None else result.leak.verdict.value
-    return f"{planned.record_id}  {result.outcome.value}  leak {leak}  {_cost(result.cost_usd)}"
+    return (
+        f"{planned.record_id}  {planned.arm.value}  {result.outcome.value}  "
+        f"leak {leak}  {_cost(result.cost_usd)}"
+    )
 
 
 class ReplayReporter:

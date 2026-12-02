@@ -22,6 +22,8 @@ CF_CLI_TIMEOUT_KEY = "cf.cli_timeout_s"
 BENCHMARK_AUTH_PROBE_TIMEOUT_KEY = "benchmark.auth_probe_timeout_s"
 BENCHMARK_INSTALL_TIMEOUT_KEY = "benchmark.install_timeout_s"
 BENCHMARK_SUITE_TIMEOUT_KEY = "benchmark.suite_timeout_s"
+# Slice 429 D9: the public-case image pull and the dataset row export.
+BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY = "benchmark.public_pull_timeout_s"
 # Slice 434 D3, D5: a recipe review stage still running after this many seconds logs one
 # WARNING naming it; the call is not stopped. Read with get_positive_int_config.
 REVIEW_RECIPE_STAGE_SLOW_KEY = "review.recipe_stage_slow_s"
@@ -658,6 +660,16 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "Wall-clock cap in seconds on one benchmark suite run (pytest in the "
             "sandbox). A run that exceeds it returns the results reported so far, "
             "with every unreported node marked not_run."
+        ),
+    ),
+    BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY: ConfigKey(
+        name=BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY,
+        type_=int,
+        default=3600,
+        description=(
+            "Wall-clock cap in seconds on each public-case image pull and on the "
+            "dataset row export. A pull or export that exceeds it fails naming the "
+            "image or the dataset."
         ),
     ),
     BENCHMARK_QUALIFICATION_REPEATS_KEY: ConfigKey(

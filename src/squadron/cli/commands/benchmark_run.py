@@ -37,6 +37,12 @@ from squadron.benchmark.bench_runner import (
 )
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.production_deps import build_production_services
+from squadron.benchmark.public_run_checks import (
+    check_loop_reviewer,
+    check_public_facts,
+    check_public_preflight,
+    has_public_cases,
+)
 from squadron.benchmark.replay_deps import ReplayStoreError
 from squadron.benchmark.run_services import ReplayContext, RunServices
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
@@ -49,6 +55,7 @@ from squadron.cli.commands.benchmark_run_report import (
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.providers.base import ProfileName
 
@@ -135,6 +142,16 @@ def _auth_state(services: RunServices, configs: list[BenchConfig]) -> Mapping[Pr
     return services.auth_check(aliases) if aliases else {}
 
 
+def _arms(services: RunServices, case: BenchmarkCase) -> tuple[ReplayArm, ...]:
+    """The arms *case*'s kind replays under; planning has already refused a kind with no runner."""
+    runner = services.runners(case.kind)
+    if runner is None:
+        raise BenchmarkRefusal(
+            f"case {case.case_id} is of kind '{case.kind.value}', which has no case runner"
+        )
+    return runner.arms
+
+
 def _make_plan(
     services: RunServices,
     options: RunOptions,
@@ -153,6 +170,7 @@ def _make_plan(
         configs=configs,
         samples=samples,
         existing_record_ids=existing,
+        arms_for=lambda case_id: _arms(services, cases[case_id]),
         only_cases=options.only_cases,
         only_samples=options.only_samples,
     )
@@ -167,6 +185,7 @@ def _execute(
 ) -> int:
     """Lock, print the bound, replay, print the summary; return the exit code."""
     plan = make_plan()
+    check_loop_reviewer(services, plan.benchmark_id)
     unpriced = services.unpriced_aliases([c.alias for c in plan.configs])
 
     def print_bound() -> None:
@@ -186,7 +205,7 @@ def _execute(
         store=services.store,
         root=services.lock_root,
         process_runner=services.process_runner,
-        sweep=services.sweep,
+        sweep=services.container_sweep if has_public_cases(cases.values()) else services.sweep,
         report=typer.echo,
         print_bound=print_bound,
         clock=services.clock,
@@ -216,10 +235,12 @@ def _run(services_factory: ServicesFactory, options: RunOptions, repo: Path | No
     )
     requested_samples = _resolve_samples(options.samples, services)
     name, version, cases = _load_cases(services, options.set_name, options.set_version)
+    check_public_preflight(services, cases.values())
     samples = check_plan(
         list(cases.values()), configs, requested_samples, services.runners,
         services.transcript_sources, _auth_state(services, configs),
     )  # fmt: skip
+    check_public_facts(services, cases.values())
     return _execute(
         services,
         options,

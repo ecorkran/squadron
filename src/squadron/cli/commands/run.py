@@ -81,6 +81,7 @@ from squadron.pipeline.executor import (
 )
 from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY
 from squadron.pipeline.git_ops import GitEnvironmentError
+from squadron.pipeline.head_stamp import record_first_head
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.item_eligibility import item_decisions
@@ -404,6 +405,7 @@ async def _run_pipeline(
     if run_id is None:
         owner = RunOwner.current(interval) if interval is not None else None
         run_name, run_path = _run_record_identity(pipeline_name)
+        record_first_head(params, os.getcwd())
         run_id = state_mgr.init_run(
             run_name,
             params,

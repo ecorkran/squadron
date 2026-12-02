@@ -96,8 +96,9 @@ testpaths = ["tests"]
 # ``real_history`` tests take about 42 minutes (they build and trace squadron's own suite at
 # real commits), so the default run skips them. Run them with ``pytest -m real_history``.
 # TODO: consider a nightly or weekly CI job that runs them (#319).
-addopts = "-m 'not real_history'"
+addopts = "-m 'not real_history and not live_docker'"
 markers = [
+    "live_docker: needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI (not in the default run; run with '-m live_docker')",
     "real_history: pins verdicts on squadron's real commits; about 42 minutes, so not in the default run (run with '-m real_history')",
     "network: marks tests that require network access (deselect with '-m \"not network\"')",
     "host_cf: test needs cf's real project registry under the host's home (deselect with '-m \"not host_cf\"')",
@@ -109,6 +110,9 @@ markers = [
 # include is tracked with the ruff rule-set adoption above (issue #50) rather
 # than done piecemeal.
 include = ["src"]
+# The dataset export script runs in the SWE-bench harness's environment and imports its
+# libraries, which squadron's environment does not have (slice 429).
+exclude = ["src/squadron/data/benchmark"]
 # Resolve imports from the project's own venv however pyright is started. Without this a
 # bare `.venv/bin/pyright` uses the first python on PATH and reports every dependency missing.
 venvPath = "."

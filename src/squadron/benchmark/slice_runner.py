@@ -31,6 +31,7 @@ from squadron.benchmark.slice_qualify_types import SliceQualifyDeps
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.replay_models import ReplayPhase
 from squadron.pipeline.git_ops import slice_branch_name
 from squadron.pipeline.state import RunState
@@ -76,6 +77,7 @@ class SliceCaseRunner:
 
     pipeline = SLICE_PIPELINE
     producer_step = SLICE_PRODUCER_STEP
+    arms = (ReplayArm.PRODUCER_ONLY,)
 
     def __init__(
         self,
@@ -109,7 +111,9 @@ class SliceCaseRunner:
         sandbox: ReplaySandbox,
         caps: Caps,
         record_id: str,
+        arm: ReplayArm,
     ) -> ProducerRun:
+        # Slice cases have one arm, so *arm* changes nothing.
         index, _ = parse_source_ref(case)
         if config.profile is None:
             raise ValueError(f"model alias '{config.alias}' resolves to no provider profile")

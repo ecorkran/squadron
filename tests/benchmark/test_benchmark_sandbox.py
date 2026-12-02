@@ -278,6 +278,20 @@ class TestProducerEnv:
         assert filesystem["denyRead"] == [str(real_home.resolve())]
         assert filesystem["allowRead"][:2] == [str(sandbox.tree.resolve()), str(sandbox.home.resolve())]
 
+    def test_producer_environment_is_what_producer_env_builds_on(
+        self, tmp_path: Path, real_home: Path
+    ) -> None:
+        from squadron.benchmark.sandbox import producer_environment
+        from squadron.providers.base import ProfileName
+
+        with self._sandbox(tmp_path, real_home) as sandbox:
+            harness_env = {"HOME": str(real_home), self.API_KEY_VARIABLE: "api-key-value"}
+            environment = producer_environment(
+                tmp_path / "root", SANDBOX_ID, ProfileName.OPENAI, harness_env
+            )
+            assert environment.variables(())[self.API_KEY_VARIABLE] == "api-key-value"
+            assert environment.home == sandbox.home
+
     def test_api_key_profile_gets_its_variable(self, tmp_path: Path, real_home: Path) -> None:
         from squadron.providers.base import ProfileName
 

@@ -15,9 +15,10 @@ from squadron.benchmark.auth_check import AuthAnswer
 from squadron.benchmark.bench_plan import Caps
 from squadron.benchmark.bench_runner import OrphanSweep, ReplayFunction
 from squadron.benchmark.case_runners import CaseKindRunner
+from squadron.benchmark.public_runner import LoopReviewer
 from squadron.benchmark.transcripts import TranscriptSource
 from squadron.core.process_runner import ProcessRunner
-from squadron.metrology.benchmark_models import CaseKind
+from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.providers.base import ProfileName
 
@@ -50,6 +51,10 @@ class RunServices:
     #: Where benchmark locks and sandboxes live.
     lock_root: Path
     sweep: OrphanSweep
+    #: The sweep for a set of public cases: the same, and the sandbox containers too.
+    container_sweep: OrphanSweep
+    #: Refuses, naming what is missing, when Docker or ``uv`` is unusable.
+    preflight_public: Callable[[], None]
     clock: Callable[[], datetime]
     runners: Callable[[CaseKind], CaseKindRunner | None]
     transcript_sources: Callable[[ProfileName], TranscriptSource | None]
@@ -60,5 +65,9 @@ class RunServices:
     #: Aliases whose replays report no cost, so the bound cannot cover them.
     unpriced_aliases: Callable[[Sequence[str]], frozenset[str]]
     replay_function: Callable[[ReplayContext], ReplayFunction]
+    #: Refuses a public case whose leak facts are missing (the other kinds have no such check).
+    check_public_facts: Callable[[BenchmarkCase], None]
+    #: The reviewer a loop-on replay uses now: ``fix-reviewed``'s default, resolved to a model.
+    loop_reviewer: Callable[[], LoopReviewer]
     #: The sandboxes this invocation created that are still on disk.
     kept_sandboxes: Callable[[], Sequence[KeptSandbox]]

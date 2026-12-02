@@ -25,10 +25,12 @@ from squadron.benchmark.bench_runner import begin_benchmark, run_benchmark
 from squadron.core.process_lock import current_process_lock
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.metrology.store import MetrologyStore
+from tests.benchmark.support import producer_only_arms
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
 CONFIG = BenchConfig("opus", "claude-opus-5-5", "sdk", "high")
@@ -51,7 +53,7 @@ def scenario(store_dir: Path) -> Scenario:
     from tests.benchmark.test_fix_case_runner import fix_case
 
     cases = {c.case_id: c for c in (fix_case(task=f"issue {n}") for n in range(CASE_COUNT))}
-    plan = build_plan(
+    plan = build_plan(arms_for=producer_only_arms,
         set_name="fixes", set_version=1, case_ids=list(cases), configs=[CONFIG], samples=1,
         existing_record_ids=[],
     )  # fmt: skip
@@ -62,7 +64,9 @@ def record_for(plan: BenchmarkPlan, store: BenchmarkRecordStore, case: Benchmark
     """Write a committed replay of *case* and return its record id."""
     from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 
-    record_id = replay_record_id(plan.benchmark_id, case.case_id, config_key(CONFIG), 0)
+    record_id = replay_record_id(
+        plan.benchmark_id, case.case_id, config_key(CONFIG), 0, ReplayArm.PRODUCER_ONLY
+    )
     replay: ImplementationReplay = make_replay().model_copy(
         update={
             "benchmark_id": plan.benchmark_id,
@@ -84,7 +88,7 @@ def child_main(arguments: list[str]) -> None:
     calls: list[str] = []
 
     def replay(
-        case: BenchmarkCase, config: BenchConfig, sample: int
+        case: BenchmarkCase, config: BenchConfig, sample: int, arm: ReplayArm
     ) -> ImplementationReplay | CaseDrop:
         if len(calls) == BLOCKING_REPLAY_INDEX:
             # What a real replay holds while it runs: a sandbox tree with its own lock.
@@ -96,7 +100,13 @@ def child_main(arguments: list[str]) -> None:
         calls.append(case.case_id)
         record_for(world.plan, world.store, case)
         return world.store.get_replay(
-            replay_record_id(world.plan.benchmark_id, case.case_id, config_key(config), sample)
+            replay_record_id(
+                world.plan.benchmark_id,
+                case.case_id,
+                config_key(config),
+                sample,
+                ReplayArm.PRODUCER_ONLY,
+            )
         )  # type: ignore[return-value]
 
     started = begin_benchmark(

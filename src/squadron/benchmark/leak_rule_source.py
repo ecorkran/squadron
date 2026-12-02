@@ -17,6 +17,7 @@ from squadron.benchmark.case_runners import ReplaySandbox
 from squadron.benchmark.fix_case_candidate import candidate_from_case
 from squadron.benchmark.fix_discovery import DiscoveryRejection, resolve_locator
 from squadron.benchmark.leak_rules import LeakRules, build_leak_rules
+from squadron.benchmark.public_leak_facts import public_leak_facts
 from squadron.codehost.errors import (
     AmbiguousHostRemoteError,
     ForeignRepositoryError,
@@ -27,6 +28,7 @@ from squadron.codehost.remotes import list_remotes, select_remote
 from squadron.codehost.targets import PullRequestTarget, TargetForm
 from squadron.core.process_runner import ProcessNotFoundError, ProcessRunner, ProcessTimedOutError
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
+from squadron.metrology.public_case_store import PublicCaseRecordStore
 
 PYPROJECT = "pyproject.toml"
 UV_QUERY_TIMEOUT_S = 30
@@ -80,6 +82,7 @@ class LeakRuleSource:
         runner: ProcessRunner,
         repo_root: Path,
         host: CodeHost,
+        public_store: PublicCaseRecordStore,
         real_home: Path,
         install_location: Path,
         uv_cache: Path,
@@ -88,6 +91,7 @@ class LeakRuleSource:
         self._runner, self._repo_root, self._host = runner, repo_root, host
         self._real_home, self._install, self._uv_cache = real_home, install_location, uv_cache
         self._timeout_s = timeout_s
+        self._public_store = public_store
         self._names: dict[str, str] = {}
         self._hosts: dict[str, tuple[str, str]] = {}
         self._project: tuple[str, str] | None = None
@@ -137,7 +141,13 @@ class LeakRuleSource:
             )
         return self._names[case.start_sha]
 
+    def check_public_facts(self, case: BenchmarkCase) -> None:
+        """Refuse, naming it, a fact a public case's leak rules lack; runs no command."""
+        public_leak_facts(case, self._public_store)
+
     def rules_for(self, sandbox: ReplaySandbox, case: BenchmarkCase) -> LeakRules:
+        if case.kind is CaseKind.PUBLIC:
+            return self._public_rules(sandbox, case)
         owner, repository = self._owner_and_name(case)
         return build_leak_rules(
             tree=sandbox.tree,
@@ -150,4 +160,20 @@ class LeakRuleSource:
             distribution_name=self._name(case),
             host_owner=owner,
             host_repo=repository,
+        )
+
+    def _public_rules(self, sandbox: ReplaySandbox, case: BenchmarkCase) -> LeakRules:
+        facts = public_leak_facts(case, self._public_store)
+        return build_leak_rules(
+            tree=sandbox.tree,
+            home=sandbox.home,
+            output_dir=sandbox.output_dir,
+            real_home=self._real_home,
+            repo_root=self._repo_root,
+            install_location=self._install,
+            uv_cache=self._uv_cache,
+            distribution_name=facts.distribution_name,
+            host_owner=facts.host_owner,
+            host_repo=facts.host_repo,
+            dataset_path=facts.dataset_path,
         )

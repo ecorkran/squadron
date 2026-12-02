@@ -13,7 +13,7 @@ from pathlib import Path
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.dispatch_io import RESPONSE_KEY
-from squadron.pipeline.commit_plan import CommitPlan
+from squadron.pipeline.commit_plan import CommitPlan, CommitTargetError
 from squadron.pipeline.failure_kind import FailureKind
 from squadron.pipeline.fix_branch import branch_problem
 from squadron.pipeline.fix_git import SUBPROCESS_GIT, FixGit
@@ -29,6 +29,7 @@ from squadron.pipeline.git_ops import (
     ConfigReader,
 )
 from squadron.pipeline.models import ActionContext, ActionResult, results_in_current_step
+from squadron.review.persistence import REVIEWS_DIR
 
 _logger = logging.getLogger(__name__)
 
@@ -118,6 +119,24 @@ def fix_commit_plan(
     message = f"fix: {report.summary}\n\nFixes #{request.issue_number}"
     plan = CommitPlan(paths=tuple(paths), stage_all=False, message=message, left_out=())
     return FixCommitPlan(plan=plan, report=report)
+
+
+def fix_revision_commit_plan(cwd: str | Path, message: str, git: FixGit = SUBPROCESS_GIT) -> CommitPlan:
+    """The commit for a revision after a review of a fix (slice 429 D4).
+
+    Needs no slice and no fix report. Stages every changed or untracked path git does
+    not ignore, except files under ``REVIEWS_DIR``, so no review file enters a commit
+    or the next review's diff. With nothing left to stage the plan has no paths.
+
+    Raises:
+        CommitTargetError: git cannot list the changed paths.
+    """
+    paths = git.changed_paths(str(cwd))
+    if isinstance(paths, str):
+        raise CommitTargetError(f"cannot list the changed paths: {paths.strip()}")
+    reviews_prefix = f"{REVIEWS_DIR.as_posix()}/"
+    kept = tuple(path for path in paths if not path.startswith(reviews_prefix))
+    return CommitPlan(paths=kept, stage_all=False, message=message, left_out=())
 
 
 def _last_result(results: list[ActionResult], action_type: ActionType) -> ActionResult | None:

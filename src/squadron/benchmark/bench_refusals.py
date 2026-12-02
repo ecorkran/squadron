@@ -61,6 +61,18 @@ def _check_case(case: BenchmarkCase, runners: Callable[[CaseKind], CaseKindRunne
         )
 
 
+def _check_public_only(cases: Sequence[BenchmarkCase]) -> None:
+    """A public set holds only public cases: their replays run in a container, the rest do not."""
+    kinds = {case.kind for case in cases}
+    if CaseKind.PUBLIC in kinds and len(kinds) > 1:
+        others = sorted(kind.value for kind in kinds - {CaseKind.PUBLIC})
+        raise BenchmarkRefusal(
+            f"the set holds '{CaseKind.PUBLIC.value}' cases together with "
+            f"{', '.join(repr(kind) for kind in others)} cases; a public benchmark "
+            f"runs only public cases"
+        )
+
+
 def check_plan(
     cases: Sequence[BenchmarkCase],
     configs: Sequence[BenchConfig],
@@ -71,6 +83,7 @@ def check_plan(
 ) -> int:
     """Raise ``BenchmarkRefusal`` for the first problem found; else return the sample count."""
     checked_samples = _check_samples(samples)
+    _check_public_only(cases)
     for config in configs:
         _check_profile(config, transcript_sources, auth_state)
     for case in cases:

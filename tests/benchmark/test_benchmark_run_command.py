@@ -17,13 +17,18 @@ import typer
 from typer.testing import CliRunner
 
 from squadron.benchmark.auth_check import AuthAnswer
+from squadron.benchmark.bench_configs import bench_config
 from squadron.benchmark.bench_plan import (
     BenchConfig,
+    BenchmarkRefusal,
     PlannedReplay,
+    benchmark_id,
     config_key,
     replay_record_id,
 )
 from squadron.benchmark.build_errors import BuildHalted
+from squadron.benchmark.public_import import build_public_case, row_digest
+from squadron.benchmark.public_runner import LoopReviewer
 from squadron.benchmark.replay_deps import ReplayStoreError
 from squadron.benchmark.run_services import KeptSandbox, ReplayContext, RunServices
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
@@ -33,19 +38,39 @@ from squadron.cli.commands.benchmark_run_report import ReplayReporter
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import CandidateRejection
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, LeakVerdict, ProducerOutcome
-from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay, LeakScanResult
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    LeakVerdict,
+    ProducerOutcome,
+    ReplayArm,
+)
+from squadron.metrology.benchmark_replay_models import (
+    CaseDrop,
+    ImplementationReplay,
+    LeakScanResult,
+    ReviewLoopOutcome,
+)
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.store import MetrologyStore
 from squadron.providers.base import ProfileName
+from squadron.review.models import Verdict
+from tests.benchmark.public_support import public_row
 from tests.benchmark.test_fix_case_runner import fix_case
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
+PLAIN_SWEEP = "plain"
+CONTAINER_SWEEP = "container"
 TRANSCRIPT_PROFILES = {ProfileName.SDK, ProfileName.OPENAI_OAUTH}
 CLEAN_LEAK = LeakScanResult(
     verdict=LeakVerdict.NO_LEAK_DETECTED, rules_version=1, tool_calls_seen=3, hits=(), detail=""
 )
+
+
+class _KindRunner:
+    """A runner double for planning: it only declares its arms."""
+
+    arms = (ReplayArm.PRODUCER_ONLY,)
 
 
 class Harness:
@@ -68,6 +93,10 @@ class Harness:
         self.store_failure = False
         self.replay_failure: Exception | None = None
         self.kept: list[KeptSandbox] = []
+        self.public_facts_refusal: BenchmarkRefusal | None = None
+        self.preflight_refusal: BenchmarkRefusal | None = None
+        self.sweeps: list[str] = []
+        self.reviewer = LoopReviewer("haiku-line-pass", "claude-haiku-5-5")
         self.contexts: list[ReplayContext] = []
         self.auth_requests: list[list[str]] = []
         self.lock_root = tmp_path / "locks"
@@ -75,10 +104,14 @@ class Harness:
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
 
-    def replay_function(self, context: ReplayContext) -> Callable[[Any, BenchConfig, int], Any]:
+    def replay_function(
+        self, context: ReplayContext
+    ) -> Callable[[Any, BenchConfig, int, ReplayArm], Any]:
         self.contexts.append(context)
 
-        def replay(case: Any, config: BenchConfig, sample: int) -> ImplementationReplay | CaseDrop:
+        def replay(
+            case: Any, config: BenchConfig, sample: int, arm: ReplayArm
+        ) -> ImplementationReplay | CaseDrop:
             self.events.append(f"replay:{config.alias}:{sample}")
             if self.store_failure:
                 raise ReplayStoreError("cannot store the diff")
@@ -90,7 +123,9 @@ class Harness:
                     reason=CandidateRejection.NO_TEST_CHANGE,
                     environment_digest="digest",
                 )
-            record_id = replay_record_id(context.benchmark_id, case.case_id, config_key(config), sample)
+            record_id = replay_record_id(
+                context.benchmark_id, case.case_id, config_key(config), sample, ReplayArm.PRODUCER_ONLY
+            )
             committed = self.outcome is ProducerOutcome.COMMITTED
             record = make_replay().model_copy(
                 update={
@@ -109,6 +144,16 @@ class Harness:
 
         return replay
 
+    def preflight_public(self) -> None:
+        self.events.append("preflight")
+        if self.preflight_refusal is not None:
+            raise self.preflight_refusal
+
+    def check_public_facts(self, case: Any) -> None:
+        self.events.append(f"facts:{case.kind.value}")
+        if self.public_facts_refusal is not None:
+            raise self.public_facts_refusal
+
     def auth_check(self, aliases: Sequence[str]) -> dict[ProfileName, AuthAnswer]:
         self.auth_requests.append(list(aliases))
         return {profile: AuthAnswer.YES for profile in TRANSCRIPT_PROFILES}
@@ -119,14 +164,18 @@ class Harness:
             store=self.store,
             process_runner=SubprocessRunner(),
             lock_root=self.lock_root,
-            sweep=lambda runner, root: None,
+            sweep=lambda runner, root: self.sweeps.append(PLAIN_SWEEP),
+            container_sweep=lambda runner, root: self.sweeps.append(CONTAINER_SWEEP),
+            preflight_public=self.preflight_public,
             clock=lambda: NOW,
-            runners=lambda kind: object(),  # type: ignore[arg-type,return-value]
+            runners=lambda kind: _KindRunner(),  # type: ignore[arg-type,return-value]
             transcript_sources=lambda profile: object() if profile in TRANSCRIPT_PROFILES else None,  # type: ignore[arg-type,return-value]
             read_config=self.config.get,
             auth_check=self.auth_check,
             unpriced_aliases=lambda aliases: frozenset(a for a in aliases if a in self.unpriced),
             replay_function=self.replay_function,
+            check_public_facts=self.check_public_facts,
+            loop_reviewer=lambda: self.reviewer,
             kept_sandboxes=lambda: list(self.kept),
         )
 
@@ -145,7 +194,81 @@ def harness(tmp_path: Path) -> Harness:
 CAPS = ["--max-cost", "10", "--max-cost-per-replay", "2"]
 
 
+def write_public_set(harness: Harness) -> None:
+    row = public_row()
+    public = build_public_case(row, row_digest(row), "rev-1", NOW)
+    harness.store.write_case(public)
+    harness.store.write_case_set("pub", [public.case_id])
+
+
+class TestPublicSets:
+    def test_a_public_set_runs_the_container_sweep(self, harness: Harness) -> None:
+        write_public_set(harness)
+        result = harness.invoke("--model", "opus", *CAPS, "--set", "pub")
+        assert result.exit_code == 0, result.output
+        assert harness.sweeps == [CONTAINER_SWEEP]
+        assert harness.events[:2] == ["preflight", "facts:public"]
+
+    def test_a_fix_set_runs_the_plain_sweep_and_no_public_check(self, harness: Harness) -> None:
+        result = harness.invoke("--model", "opus", *CAPS)
+        assert result.exit_code == 0, result.output
+        assert harness.sweeps == [PLAIN_SWEEP]
+        assert "preflight" not in harness.events
+        assert not any(event.startswith("facts:") for event in harness.events)
+
+    def test_docker_not_running_refuses_before_any_dispatch(self, harness: Harness) -> None:
+        write_public_set(harness)
+        harness.preflight_refusal = BenchmarkRefusal("Docker is not running or not reachable")
+        result = harness.invoke("--model", "opus", *CAPS, "--set", "pub")
+        assert result.exit_code == 1
+        assert "Docker is not running" in result.output and "bound:" not in result.output
+        assert harness.events == ["preflight"] and harness.sweeps == []
+
+
 class TestRefusals:
+    def test_a_public_case_with_a_missing_leak_fact_is_refused_before_the_bound(
+        self, harness: Harness
+    ) -> None:
+        row = public_row()
+        public = build_public_case(row, row_digest(row), "rev-1", NOW)
+        harness.store.write_case(public)
+        harness.store.write_case_set("pub", [public.case_id])
+        harness.public_facts_refusal = BenchmarkRefusal("public case has no qualification")
+        result = harness.invoke("--model", "opus", *CAPS, "--set", "pub")
+        assert result.exit_code == 1
+        assert "no qualification" in result.output and "bound:" not in result.output
+        assert harness.events == ["preflight", "facts:public"]
+
+    def test_a_changed_loop_reviewer_is_refused_before_the_bound(self, harness: Harness) -> None:
+        config = bench_config("opus")
+        benchmark = benchmark_id("fixes", 1, [config_key(config)], 1)
+        record_id = replay_record_id(
+            benchmark, harness.case_ids[0], config_key(config), 0, ReplayArm.REVIEW_LOOP
+        )
+        recorded = make_replay().model_copy(
+            update={
+                "benchmark_id": benchmark,
+                "case_id": harness.case_ids[0],
+                "run_id": record_id,
+                "arm": ReplayArm.REVIEW_LOOP,
+                "review_loop": ReviewLoopOutcome(
+                    reviewer_alias="old-reviewer",
+                    reviewer_model="old-model",
+                    effort_sent=None,
+                    max_revisions=2,
+                    reviews_run=1,
+                    revisions_run=0,
+                    final_verdict=Verdict.PASS,
+                    review_cost_usd=None,
+                ),
+            }
+        )
+        harness.store.write_replay(record_id, recorded)
+        result = harness.invoke("--model", "opus", *CAPS)
+        assert result.exit_code == 1
+        assert "old-reviewer" in result.output and "haiku-line-pass" in result.output
+        assert "bound:" not in result.output and harness.events == []
+
     def test_missing_run_cap_exits_1_naming_the_flag(self, harness: Harness) -> None:
         result = harness.invoke("--model", "opus", "--max-cost-per-replay", "2")
         assert result.exit_code == 1
@@ -335,7 +458,9 @@ class TestOutput:
         config = BenchConfig("opus", "claude-opus-5-5", "sdk", None)
 
         def planned(sample: int) -> PlannedReplay:
-            return PlannedReplay("case-x", sample, config, f"implreplay-{sample}")
+            return PlannedReplay(
+                "case-x", sample, config, f"implreplay-{sample}", ReplayArm.PRODUCER_ONLY
+            )
 
         committed = make_replay()
         silent = committed.model_copy(update={"outcome": ProducerOutcome.NO_RUN_STATE})
@@ -344,6 +469,15 @@ class TestOutput:
         reminders = [line for line in printed if "sq benchmark auth-check" in line]
         assert len(reminders) == 1
         assert printed.index(reminders[0]) == 2  # right after the first no_run_state line
+
+    @pytest.mark.parametrize("arm", list(ReplayArm))
+    def test_each_replay_line_names_its_arm(self, arm: ReplayArm) -> None:
+        printed: list[str] = []
+        config = BenchConfig("opus", "claude-opus-5-5", "sdk", None)
+        ReplayReporter(printed.append)(
+            PlannedReplay("case-x", 0, config, "implreplay-0", arm), make_replay()
+        )
+        assert printed[0].split()[:2] == ["implreplay-0", arm.value]
 
     def test_unpriced_replays_are_counted_and_their_config_is_not_bounded(
         self, harness: Harness

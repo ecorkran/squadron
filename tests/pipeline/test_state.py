@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.pipeline.control_params import RUN_FIRST_HEAD
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
@@ -920,6 +921,13 @@ class TestFindMatchingRun:
         match = state_manager.find_matching_run("slice", {"slice": "191"}, status="paused")
         assert match is not None
         assert match.params["slice"] == "191"
+
+    def test_ignores_the_first_head_the_run_recorded(self, state_manager: StateManager) -> None:
+        """The run records RUN_FIRST_HEAD itself (slice 429 D4); the caller never types it."""
+        self._create_paused_run(state_manager, "slice", {"slice": "191", RUN_FIRST_HEAD: "abc123"})
+        match = state_manager.find_matching_run("slice", {"slice": "191"}, status="paused")
+        assert match is not None
+        assert match.params[RUN_FIRST_HEAD] == "abc123"
 
     def test_returns_none_when_params_differ(self, state_manager: StateManager) -> None:
         self._create_paused_run(state_manager, "slice", {"slice": "191"})

@@ -50,6 +50,7 @@ from squadron.pipeline.control_params import (
     OVERRIDE_INSTRUCTIONS,
     PARENT_CONFLICT_RULING,
     RESUMED_FROM_HANDOFF,
+    RUN_FIRST_HEAD,
     RUN_MAX_COST,
     RUN_START_HEAD,
 )
@@ -610,6 +611,9 @@ async def execute_pipeline(
     # A guarded commit step refuses to commit if HEAD moved during this invocation (#292).
     if (start_head := read_head(effective_cwd)) is not None:
         merged_params[RUN_START_HEAD] = start_head
+        # Unlike the start head, the first head is kept: a resume's params carry the fresh
+        # run's value (slice 429 D4).
+        merged_params.setdefault(RUN_FIRST_HEAD, start_head)
 
     # A mistyped cap fails the run here, before any step spends (slice 947 D3).
     cost_cap = read_cost_cap(

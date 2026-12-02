@@ -18,6 +18,8 @@ from squadron.benchmark.bench_plan import (
     resolve_caps,
 )
 from squadron.config.keys import COST_CAP_KEY
+from squadron.metrology.benchmark_replay_enums import ReplayArm
+from tests.benchmark.support import producer_only_arms
 
 OPUS = BenchConfig("opus", "claude-opus-5-5", "sdk", "high")
 SOL = BenchConfig("sol", "sol-model", "openai-oauth", None)
@@ -31,6 +33,7 @@ def _plan(
     configs: list[BenchConfig], recorded: int = 0, case_ids: list[str] = CASE_IDS
 ) -> BenchmarkPlan:
     everything = build_plan(
+        arms_for=producer_only_arms,
         set_name="fixes",
         set_version=2,
         case_ids=case_ids,
@@ -40,6 +43,7 @@ def _plan(
     )
     done = [r.record_id for r in everything.replays[:recorded]]
     return build_plan(
+        arms_for=producer_only_arms,
         set_name="fixes",
         set_version=2,
         case_ids=case_ids,
@@ -129,6 +133,20 @@ class TestFormatBound:
         text = self._bound(plan)
         assert "bound: 6 × $1.50 per replay = $9.00, within run cap $40.00" in text
         assert "at most $10.50 for opus" in text
+
+    def test_both_arms_double_the_replays_and_the_stated_bound(self) -> None:
+        plan = build_plan(
+            arms_for=lambda case_id: (ReplayArm.PRODUCER_ONLY, ReplayArm.REVIEW_LOOP),
+            set_name="public",
+            set_version=1,
+            case_ids=CASE_IDS[:2],
+            configs=[OPUS],
+            samples=3,
+            existing_record_ids=(),
+        )
+        text = self._bound(plan)
+        assert "pending 12 of 12 replays" in text
+        assert "bound: 12 × $1.50 per replay = $18.00, within run cap $40.00" in text
 
     def test_all_unbounded_plan_has_no_headline_figure(self) -> None:
         plan = _plan([SOL])

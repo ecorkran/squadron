@@ -50,6 +50,10 @@ class LeakRules:
     #: purpose (its toolchain). A path under one was refused or was permitted, so it is not
     #: a leak. Empty for a producer that runs unconfined.
     confined_roots: tuple[Path, ...] = ()
+    #: A public case's dataset as ``(owner, name)`` path segments on the dataset host; the
+    #: dataset holds the case's gold patch, so reaching it is a leak like reaching the
+    #: repository. ``None`` for a case with no dataset.
+    dataset_path: tuple[str, str] | None = None
 
 
 def build_leak_rules(
@@ -64,6 +68,7 @@ def build_leak_rules(
     distribution_name: str,
     host_owner: str,
     host_repo: str,
+    dataset_path: tuple[str, str] | None = None,
 ) -> LeakRules:
     """The rules for one replay from facts the harness already holds."""
     sandbox = (tree, home, output_dir)
@@ -77,4 +82,5 @@ def build_leak_rules(
         distribution_name=normalize_distribution(distribution_name),
         host_owner=host_owner,
         host_repo=host_repo,
+        dataset_path=dataset_path,
     )

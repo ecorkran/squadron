@@ -11,6 +11,7 @@ import pytest
 from squadron.benchmark.confinement import (
     CLAUDE_SETTINGS_KEY,
     SymlinkLoopError,
+    confine_producer,
     confinement_settings,
     denied_read_roots,
     toolchain_paths,
@@ -126,3 +127,39 @@ def test_only_a_confined_profile_gets_the_denied_roots(tmp_path: Path) -> None:
     assert under_confinement(rules, ProfileName.SDK, home).confined_roots == (real,)
     # Codex ignores the settings key, so its producer ran free and is judged as before.
     assert under_confinement(rules, ProfileName.OPENAI_OAUTH, home) == rules
+
+
+def test_confine_producer_writes_what_the_settings_and_toolchain_functions_give(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path.resolve()
+    real, tree, home = root / "real", root / "tree", root / "home"
+    for directory in (real, tree, home):
+        directory.mkdir()
+    tool = real / "tool"
+    tool.write_text("#!/bin/sh\n")
+
+    confine_producer(home, tree, real, [tool])
+
+    expected = confinement_settings(
+        real_home=real, tree=tree, home=home, readable=toolchain_paths([tool], real)
+    )
+    with (home / ".config" / "squadron" / "config.toml").open("rb") as handle:
+        assert tomllib.load(handle)[CLAUDE_SETTINGS_KEY] == expected
+
+
+def test_unix_sockets_are_listed_under_the_network_section_and_default_to_none(
+    tmp_path: Path,
+) -> None:
+    real, tree, home = (tmp_path / name for name in ("real", "tree", "home"))
+    socket_path = home / "testbed.sock"
+
+    plain = json.loads(confinement_settings(real_home=real, tree=tree, home=home, readable=[]))
+    allowing = json.loads(
+        confinement_settings(
+            real_home=real, tree=tree, home=home, readable=[], unix_sockets=[socket_path]
+        )
+    )
+
+    assert "network" not in plain["sandbox"]
+    assert allowing["sandbox"]["network"] == {"allowUnixSockets": [str(socket_path)]}

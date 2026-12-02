@@ -24,6 +24,7 @@ from squadron.benchmark.slice_runner import SliceCaseRunner, candidate_from_case
 from squadron.benchmark.transcripts import ToolCall, TranscriptResult
 from squadron.core.process_runner import ProcessResult, SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.pipeline.state import StateManager, runs_dir_under, state_file_name
@@ -145,7 +146,7 @@ def replay_world(tmp_path: Path) -> SliceWorld:
     deps = _replay_deps(tmp_path, setup, slice_runner, process_runner)
     replays: dict[str, ImplementationReplay] = {}
     for config in CONFIGS:
-        result = replay_one(case, config, 0, deps)
+        result = replay_one(case, config, 0, ReplayArm.PRODUCER_ONLY, deps)
         assert not isinstance(result, CaseDrop), f"{config.alias} was dropped: {result}"
         replays[config.alias] = result
     return SliceWorld(setup, case, producer, replays)

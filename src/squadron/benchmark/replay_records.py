@@ -12,8 +12,18 @@ from squadron.benchmark.replay_deps import ReplayOneDeps, store_failure
 from squadron.benchmark.replay_outcome import ProducerClassification
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import BenchmarkCase
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, LeakVerdict, ProducerOutcome
-from squadron.metrology.benchmark_replay_models import DiffRef, ImplementationReplay, LeakScanResult
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    LeakVerdict,
+    ProducerOutcome,
+    ReplayArm,
+)
+from squadron.metrology.benchmark_replay_models import (
+    DiffRef,
+    ImplementationReplay,
+    LeakScanResult,
+    ReviewLoopOutcome,
+)
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.replay_models import ProducerConfigRef, PromptIdentity
 
@@ -35,6 +45,7 @@ def absence_and_detail(
 class ReplayFields:
     """What differs between replays; the rest of a record comes from the benchmark and the runner."""
 
+    arm: ReplayArm
     config: ProducerConfigRef
     outcome: ProducerOutcome
     absence: AbsenceClass | None
@@ -49,6 +60,8 @@ class ReplayFields:
     turns: int | None
     wall_seconds: float
     pauses_answered: int = 0
+    #: What the loop-on arm's review loop did; ``None`` on a producer-only replay.
+    review_loop: ReviewLoopOutcome | None = None
 
 
 def build_record(
@@ -83,6 +96,8 @@ def build_record(
         turns=fields.turns,
         wall_seconds=fields.wall_seconds,
         pauses_answered=fields.pauses_answered,
+        arm=fields.arm,
+        review_loop=fields.review_loop,
         squadron_version=squadron.__version__,
         created_at=deps.clock(),
     )
@@ -107,12 +122,14 @@ def environment_failed_record(
     case: BenchmarkCase,
     config: BenchConfig,
     sample: int,
+    arm: ReplayArm,
     record_id: str,
     why: str,
 ) -> ImplementationReplay:
     """Record a replay whose sandbox could not be built; the producer never ran."""
     _logger.error("replay %s: environment failed: %s", record_id, why)
     fields = ReplayFields(
+        arm=arm,
         config=deps.config_ref_for(config),
         outcome=ProducerOutcome.ENVIRONMENT_FAILED,
         absence=AbsenceClass.HARNESS,

@@ -22,9 +22,12 @@ from squadron.metrology.benchmark_replay_enums import (
     LeakRule,
     LeakVerdict,
     ProducerOutcome,
+    ReplayArm,
 )
+from squadron.metrology.public_case_models import PublicRejection
 from squadron.metrology.replay_models import ProducerConfigRef, PromptIdentity
 from squadron.metrology.slice_case_models import SliceCandidateRejection
+from squadron.review.models import Verdict
 
 #: Every implementation-replay record id starts with this; grade ids derive from the rest.
 REPLAY_ID_PREFIX = "implreplay-"
@@ -77,6 +80,24 @@ class DiffRef(BaseModel):
     files_changed: int
 
 
+class ReviewLoopOutcome(BaseModel):
+    """What the loop-on arm's review loop did (slice 429 D7); ``None`` on a producer-only replay."""
+
+    model_config = ConfigDict(frozen=True)
+
+    reviewer_alias: str
+    reviewer_model: str
+    #: Read from the first review call's action metadata; ``None`` when no review call ran.
+    effort_sent: str | None
+    max_revisions: int
+    reviews_run: int
+    revisions_run: int
+    #: ``None`` when no review produced a verdict.
+    final_verdict: Verdict | None
+    #: ``None`` when no review call's usage was priced.
+    review_cost_usd: float | None
+
+
 class ImplementationReplay(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -106,6 +127,9 @@ class ImplementationReplay(BaseModel):
     wall_seconds: float
     #: Pauses the benchmark answered with its standing answer before the run ended.
     pauses_answered: int = 0
+    #: Records from before slice 429 read as the producer-only arm with no loop (D7).
+    arm: ReplayArm = ReplayArm.PRODUCER_ONLY
+    review_loop: ReviewLoopOutcome | None = None
     squadron_version: str
     created_at: datetime
 
@@ -116,7 +140,7 @@ class CaseDrop(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     case_id: str
-    reason: CandidateRejection | SliceCandidateRejection | str
+    reason: CandidateRejection | SliceCandidateRejection | PublicRejection | str
     environment_digest: str
 
 

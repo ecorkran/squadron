@@ -8,10 +8,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from squadron.pipeline.actions.commit import CommitAction
-from squadron.pipeline.commit_plan import MESSAGE_PARAM, PATHS_PARAM
+from squadron.pipeline.commit_plan import MESSAGE_PARAM, PATHS_PARAM, SUBJECT_PARAM, CommitSubject
 from squadron.pipeline.control_params import RUN_START_HEAD
 from squadron.pipeline.executor import ExecutionStatus, execute_pipeline
 from squadron.pipeline.guarded_commit import GUARDED_PARAM, changed_paths, outside_globs
+from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import ActionContext, PipelineDefinition, StepConfig
 from squadron.pipeline.prompt_renderer import PromptOnlyUnsupportedError, render_step_instructions
 from squadron.pipeline.steps import StepTypeName, bootstrap_step_types, get_step_type
@@ -199,6 +200,57 @@ def test_step_expands_to_one_guarded_commit_action() -> None:
     assert actions == [
         ("commit", {PATHS_PARAM: ["docs/*.md"], MESSAGE_PARAM: "m", GUARDED_PARAM: True})
     ]
+
+
+FIX_REVISION_STEP: dict[str, object] = {
+    SUBJECT_PARAM: CommitSubject.FIX_REVISION.value,
+    MESSAGE_PARAM: "fix: revise after review",
+}
+
+
+def test_fix_revision_form_validates_expands_unguarded_and_needs_no_cf() -> None:
+    bootstrap_step_types()
+    step_type = get_step_type(StepTypeName.COMMIT)
+    step = _step(FIX_REVISION_STEP)
+
+    assert step_type.validate(step) == []
+    assert step_type.expand(step) == [("commit", dict(FIX_REVISION_STEP))]
+    assert step_type.needs_context_forge(step) is False
+    assert step_type.needs_context_forge(_step({PATHS_PARAM: ["a"], MESSAGE_PARAM: "m"})) is True
+
+
+@pytest.mark.parametrize(
+    ("config", "field"),
+    [
+        ({**FIX_REVISION_STEP, PATHS_PARAM: ["docs/*.md"]}, PATHS_PARAM),
+        ({**FIX_REVISION_STEP, SUBJECT_PARAM: "code"}, SUBJECT_PARAM),
+        ({SUBJECT_PARAM: CommitSubject.FIX_REVISION.value}, MESSAGE_PARAM),
+    ],
+)
+def test_fix_revision_form_refuses_mixing_a_bad_subject_and_a_missing_message(
+    config: dict[str, object], field: str
+) -> None:
+    bootstrap_step_types()
+
+    errors = get_step_type(StepTypeName.COMMIT).validate(_step(config))
+
+    assert [error.field for error in errors] == [field]
+
+
+def test_a_pipeline_file_using_the_fix_revision_form_loads(tmp_path: Path) -> None:
+    pipeline_file = tmp_path / "revise.yaml"
+    pipeline_file.write_text(
+        "name: revise\n"
+        "description: commit a revision\n"
+        "steps:\n"
+        "  - commit:\n"
+        "      commit_subject: fix-revision\n"
+        '      message: "fix: revise after review"\n'
+    )
+
+    definition = load_pipeline(str(pipeline_file))
+
+    assert definition.steps[0].config == FIX_REVISION_STEP
 
 
 def test_prompt_only_refuses_the_commit_step() -> None:

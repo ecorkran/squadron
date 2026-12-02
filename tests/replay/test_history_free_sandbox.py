@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
-from squadron.core.process_runner import SubprocessRunner
-from squadron.replay.history_free_sandbox import HistoryFreeSandbox, SandboxError
+from squadron.core.process_runner import ProcessResult, ProcessTimedOutError, SubprocessRunner
+from squadron.replay.history_free_sandbox import (
+    SANDBOX_COMMAND_TIMEOUT_SECONDS,
+    HistoryFreeSandbox,
+    SandboxError,
+    write_sandbox_lock,
+)
 from tests.stats.repo_support import StatsRepo
 
 _T1 = "2026-10-01T10:00:00+00:00"
@@ -124,3 +130,67 @@ def test_keep_leaves_directory_and_lock(repo: StatsRepo, start_sha: str, root: P
         sandbox.keep()
     assert (root / _ID).is_dir()
     assert (root / f"{_ID}.lock").is_file()
+
+
+class _RecordingRunner:
+    """Records each call's timeout and answers with a canned result or a raised error."""
+
+    def __init__(self, result: ProcessResult | None = None, error: Exception | None = None) -> None:
+        self.timeouts: list[float] = []
+        self._result = result or ProcessResult(("x",), 0, "out\n", "")
+        self._error = error
+
+    def run(
+        self, argv: Sequence[str], *, cwd: str | None, timeout: float, **_: object
+    ) -> ProcessResult:
+        self.timeouts.append(timeout)
+        if self._error is not None:
+            raise self._error
+        return self._result
+
+
+def _bare(runner: _RecordingRunner, root: Path) -> HistoryFreeSandbox:
+    return HistoryFreeSandbox(
+        start_sha="a" * 40, sandbox_id=_ID, repo_root=root, runner=runner, root=root
+    )
+
+
+def test_checked_output_returns_stdout(tmp_path: Path) -> None:
+    assert _bare(_RecordingRunner(), tmp_path).checked_output("echo", "out") == "out\n"
+
+
+def test_checked_output_raises_with_stderr_on_a_non_zero_exit(tmp_path: Path) -> None:
+    failing = _RecordingRunner(ProcessResult(("x",), 3, "", "nope\n"))
+    with pytest.raises(SandboxError, match="x y failed: nope"):
+        _bare(failing, tmp_path).checked_output("x", "y")
+
+
+def test_checked_output_raises_when_the_process_times_out(tmp_path: Path) -> None:
+    timed_out = _RecordingRunner(error=ProcessTimedOutError(["x"], 5.0))
+    with pytest.raises(SandboxError, match="^x:"):
+        _bare(timed_out, tmp_path).checked_output("x")
+
+
+def test_given_timeout_reaches_the_runner_and_the_default_is_kept_otherwise(tmp_path: Path) -> None:
+    runner = _RecordingRunner()
+    sandbox = _bare(runner, tmp_path)
+    sandbox.checked("a", timeout_s=7)
+    sandbox.checked_output("b", timeout_s=9)
+    sandbox.checked("c")
+    sandbox.checked_output("d")
+    assert runner.timeouts == [
+        7,
+        9,
+        SANDBOX_COMMAND_TIMEOUT_SECONDS,
+        SANDBOX_COMMAND_TIMEOUT_SECONDS,
+    ]
+
+
+def test_write_sandbox_lock_writes_the_lock_file(tmp_path: Path) -> None:
+    write_sandbox_lock(SubprocessRunner(), tmp_path, _ID)
+    assert (tmp_path / f"{_ID}.lock").is_file()
+
+
+def test_write_sandbox_lock_raises_when_the_file_cannot_be_written(tmp_path: Path) -> None:
+    with pytest.raises(SandboxError, match="cannot write sandbox lock"):
+        write_sandbox_lock(SubprocessRunner(), tmp_path / "missing", _ID)

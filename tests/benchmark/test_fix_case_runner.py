@@ -13,11 +13,10 @@ from typing import Any
 
 import pytest
 
-from squadron.benchmark import case_runners
+from squadron.benchmark import case_runners, fix_case_runner
 from squadron.benchmark.bench_plan import BenchConfig, Caps
 from squadron.benchmark.case_runners import (
     PRODUCER_BRANCH,
-    FixCaseRunner,
     case_runner_for,
     register_case_runner,
 )
@@ -26,6 +25,7 @@ from squadron.benchmark.fix_case_candidate import (
     issue_number,
     parse_issue_ref,
 )
+from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.fix_discovery import FixCandidate
 from squadron.benchmark.instruction_files import (
     OUTSIDE_TREE_MARKER,
@@ -39,7 +39,7 @@ from squadron.metrology.benchmark_models import (
     CaseKind,
     CaseProvenance,
 )
-from squadron.metrology.benchmark_replay_enums import ProducerOutcome
+from squadron.metrology.benchmark_replay_enums import ProducerOutcome, ReplayArm
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
 from squadron.replay.runner import run_sq_subprocess
@@ -65,6 +65,7 @@ class FakeSandbox:
     """The three things a runner uses of a sandbox."""
 
     def __init__(self, tmp_path: Path) -> None:
+        self.start_sha = "a" * 40
         self.tree = tmp_path / "tree"
         self.output_dir = tmp_path / "tree.out"
         self.tree.mkdir()
@@ -115,7 +116,7 @@ def _runner(invoker: RecordingInvoker, **overrides: Any) -> FixCaseRunner:
 class TestRun:
     def test_argv_is_the_design_command_exactly(self, tmp_path: Path) -> None:
         sandbox, invoker = FakeSandbox(tmp_path), RecordingInvoker()
-        _runner(invoker).run(fix_case(), CONFIG, sandbox, CAPS, RECORD_ID)
+        _runner(invoker).run(fix_case(), CONFIG, sandbox, CAPS, RECORD_ID, ReplayArm.PRODUCER_ONLY)
         assert invoker.calls[0]["argv"] == [
             SQ_PATH, "run", "fix", "7",
             "-m", "opus",
@@ -141,25 +142,25 @@ class TestRun:
     def test_the_tree_is_on_the_producer_branch_before_sq_starts(self, tmp_path: Path) -> None:
         sandbox = FakeSandbox(tmp_path)
         invoker = RecordingInvoker(sandbox)
-        _runner(invoker).run(fix_case(), CONFIG, sandbox, CAPS, RECORD_ID)
+        _runner(invoker).run(fix_case(), CONFIG, sandbox, CAPS, RECORD_ID, ReplayArm.PRODUCER_ONLY)
         assert invoker.branches_at_start == [PRODUCER_BRANCH]
 
     def test_max_cost_is_always_the_per_replay_cap(self, tmp_path: Path) -> None:
         sandbox, invoker = FakeSandbox(tmp_path), RecordingInvoker()
         caps = Caps(40.0, 2.25, "pipeline.max_cost_usd")
-        _runner(invoker).run(fix_case(), CONFIG, sandbox, caps, RECORD_ID)
+        _runner(invoker).run(fix_case(), CONFIG, sandbox, caps, RECORD_ID, ReplayArm.PRODUCER_ONLY)
         argv = invoker.calls[0]["argv"]
         assert argv[argv.index("--max-cost") + 1] == "2.25"
 
     def test_issue_file_holds_the_case_text_byte_for_byte(self, tmp_path: Path) -> None:
         sandbox, invoker = FakeSandbox(tmp_path), RecordingInvoker()
         case = fix_case(task="line one\r\nline two  \n\nünï ✓")
-        _runner(invoker).run(case, CONFIG, sandbox, CAPS, RECORD_ID)
+        _runner(invoker).run(case, CONFIG, sandbox, CAPS, RECORD_ID, ReplayArm.PRODUCER_ONLY)
         assert (sandbox.output_dir / "issue.md").read_bytes() == case.task_text.encode("utf-8")
 
     def test_cwd_and_the_producer_env_are_what_the_invoker_received(self, tmp_path: Path) -> None:
         sandbox, invoker = FakeSandbox(tmp_path), RecordingInvoker()
-        _runner(invoker).run(fix_case(), CONFIG, sandbox, CAPS, RECORD_ID)
+        _runner(invoker).run(fix_case(), CONFIG, sandbox, CAPS, RECORD_ID, ReplayArm.PRODUCER_ONLY)
         assert invoker.calls[0]["cwd"] == sandbox.tree
         assert invoker.calls[0]["env"] == PRODUCER_ENV
         assert [str(profile) for profile in sandbox.profiles] == ["sdk"]
@@ -171,6 +172,7 @@ class TestRun:
             FakeSandbox(tmp_path),
             CAPS,
             RECORD_ID,
+            ReplayArm.PRODUCER_ONLY,
         )
         assert result.returncode == 0
 
@@ -186,6 +188,7 @@ class TestRun:
                 FakeSandbox(tmp_path),
                 CAPS,
                 RECORD_ID,
+                ReplayArm.PRODUCER_ONLY,
             )
         assert invoker.calls == []
 
@@ -197,6 +200,7 @@ class TestRun:
                 FakeSandbox(tmp_path),
                 CAPS,
                 RECORD_ID,
+                ReplayArm.PRODUCER_ONLY,
             )
 
 
@@ -230,7 +234,7 @@ class TestRegistryAndRequalify:
         register_case_runner(CaseKind.FIX, _runner(invoker))
         runner = case_runner_for(CaseKind.FIX)
         assert runner is not None
-        runner.run(fix_case(), CONFIG, FakeSandbox(tmp_path), CAPS, RECORD_ID)
+        runner.run(fix_case(), CONFIG, FakeSandbox(tmp_path), CAPS, RECORD_ID, ReplayArm.PRODUCER_ONLY)
         assert len(invoker.calls) == 1
 
     def test_a_second_kind_runs_without_touching_the_first(
@@ -242,7 +246,9 @@ class TestRegistryAndRequalify:
         register_case_runner(CaseKind.SLICE, _runner(slice_invoker))
         slice_runner = case_runner_for(CaseKind.SLICE)
         assert slice_runner is not None
-        slice_runner.run(fix_case(), CONFIG, FakeSandbox(tmp_path), CAPS, RECORD_ID)
+        slice_runner.run(
+            fix_case(), CONFIG, FakeSandbox(tmp_path), CAPS, RECORD_ID, ReplayArm.PRODUCER_ONLY
+        )
         assert (len(fix_invoker.calls), len(slice_invoker.calls)) == (0, 1)
 
     def test_requalify_returns_the_stored_422_result(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,7 +259,7 @@ class TestRegistryAndRequalify:
             seen.append(args)
             return stored
 
-        monkeypatch.setattr(case_runners, "qualification_for", fake_qualification_for)
+        monkeypatch.setattr(fix_case_runner, "qualification_for", fake_qualification_for)
         deps = _FakeDeps()
         case, env = fix_case(), environment()
         result = _runner(RecordingInvoker(), qualify_deps=deps).requalify(case, env)
@@ -268,13 +274,13 @@ class TestRegistryAndRequalify:
         def nothing_stored(*args: object) -> None:
             return None
 
-        monkeypatch.setattr(case_runners, "qualification_for", nothing_stored)
+        monkeypatch.setattr(fix_case_runner, "qualification_for", nothing_stored)
 
         def fake_qualify_candidate(cand: object, deps: object) -> QualifyResult:
             qualified.append((cand, deps))
             return QualifyResult(record=record)
 
-        monkeypatch.setattr(case_runners, "qualify_candidate", fake_qualify_candidate)
+        monkeypatch.setattr(fix_case_runner, "qualify_candidate", fake_qualify_candidate)
         deps = _FakeDeps()
 
         def candidate_for(case: BenchmarkCase) -> FixCandidate:

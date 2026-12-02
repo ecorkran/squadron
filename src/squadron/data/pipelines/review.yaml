@@ -10,4 +10,5 @@ steps:
   - review:
       template: code
       model: "{model}"
+      slice: "{slice}"
       checkpoint: on-concerns

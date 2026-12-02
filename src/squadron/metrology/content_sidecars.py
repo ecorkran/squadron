@@ -32,6 +32,8 @@ class SidecarKind(StrEnum):
     SNAPSHOTS = "snapshots"
     NODES = "nodes"
     REVIEWS = "reviews"
+    #: A public set's stored dataset rows, as JSON (slice 429 D3).
+    PUBLIC_ROWS = "public_rows"
 
 
 SIDECAR_SUFFIXES: dict[SidecarKind, str] = {
@@ -39,6 +41,7 @@ SIDECAR_SUFFIXES: dict[SidecarKind, str] = {
     SidecarKind.SNAPSHOTS: ".json",
     SidecarKind.NODES: ".json",
     SidecarKind.REVIEWS: ".json",
+    SidecarKind.PUBLIC_ROWS: ".json",
 }
 
 

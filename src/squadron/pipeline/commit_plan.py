@@ -58,6 +58,9 @@ class CommitSubject(StrEnum):
     CODE = "code"
     DEVLOG = "devlog"
     FIX = "fix"  # slice 423: every changed path, message from the fix report
+    # slice 429: a revision after a review of a fix; every changed path but review files,
+    # message from the step. Planned by ``fix_revision_commit_plan``, never by candidates.
+    FIX_REVISION = "fix-revision"
 
 
 class CommitTargetError(ValueError):
@@ -330,6 +333,10 @@ def _candidates(
         case CommitSubject.FIX:
             # A fix commit stages the tree's changed paths (fix_commit_plan), never candidates.
             raise CommitTargetError("a fix commit has no candidate paths; use fix_commit_plan")
+        case CommitSubject.FIX_REVISION:
+            raise CommitTargetError(
+                "a fix-revision commit has no candidate paths; use fix_revision_commit_plan"
+            )
     return [*paths, _candidate(DEVLOG_FILE, cwd, root)]
 
 

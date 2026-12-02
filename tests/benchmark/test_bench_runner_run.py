@@ -18,8 +18,14 @@ from squadron.benchmark.bench_plan import (
 )
 from squadron.benchmark.bench_runner import StartedBenchmark, begin_benchmark, run_benchmark
 from squadron.metrology.benchmark_models import CandidateRejection
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, BenchmarkStatus, ProducerOutcome
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    BenchmarkStatus,
+    ProducerOutcome,
+    ReplayArm,
+)
 from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
+from tests.benchmark.support import producer_only_arms
 from tests.benchmark.test_bench_runner_begin import NOW, OPUS, OPUS_REF, Env
 from tests.benchmark.test_fix_case_runner import fix_case
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
@@ -52,6 +58,7 @@ class Scenario(Env):
     def make_plan(self) -> BenchmarkPlan:
         existing = [record_id for record_id, _ in self.store.replays_for(self._benchmark_id())]
         return build_plan(
+            arms_for=producer_only_arms,
             set_name="fixes",
             set_version=1,
             case_ids=self.case_ids,
@@ -61,12 +68,14 @@ class Scenario(Env):
         )
 
     def _benchmark_id(self) -> str:
-        return build_plan(
+        return build_plan(arms_for=producer_only_arms,
             set_name="fixes", set_version=1, case_ids=[], configs=self.configs,
             samples=self.samples, existing_record_ids=(),
         ).benchmark_id  # fmt: skip
 
-    def replay(self, case: Any, config: BenchConfig, sample: int) -> ImplementationReplay | CaseDrop:
+    def replay(
+        self, case: Any, config: BenchConfig, sample: int, arm: ReplayArm
+    ) -> ImplementationReplay | CaseDrop:
         self.calls.append((case.case_id, sample, config.alias))
         self.events.add(f"replay:{config.alias}:{sample}")
         if case.case_id in self.drop_cases:
@@ -77,7 +86,9 @@ class Scenario(Env):
             )
         index = self.case_ids.index(case.case_id)
         cost = self.costs.get((index, sample, config.alias), self.default_cost)
-        record_id = replay_record_id(self.plan.benchmark_id, case.case_id, config_key(config), sample)
+        record_id = replay_record_id(
+            self.plan.benchmark_id, case.case_id, config_key(config), sample, ReplayArm.PRODUCER_ONLY
+        )
         record = make_replay().model_copy(
             update={
                 "benchmark_id": self.plan.benchmark_id,
@@ -130,11 +141,11 @@ class TestSpendIsPersistedAsItGoes:
         stored_at_start: list[float] = []
         original = scenario.replay
 
-        def observing(case: Any, config: BenchConfig, sample: int) -> Any:
+        def observing(case: Any, config: BenchConfig, sample: int, arm: ReplayArm) -> Any:
             run = scenario.store.get_run(scenario.plan.benchmark_id)
             assert run is not None
             stored_at_start.append(run.spent_usd)
-            return original(case, config, sample)
+            return original(case, config, sample, arm)
 
         started = scenario.start(run_cap=100)
         try:
@@ -150,12 +161,12 @@ class TestSpendIsPersistedAsItGoes:
         calls = 0
         original = scenario.replay
 
-        def failing(case: Any, config: BenchConfig, sample: int) -> Any:
+        def failing(case: Any, config: BenchConfig, sample: int, arm: ReplayArm) -> Any:
             nonlocal calls
             calls += 1
             if calls == 3:
                 raise RuntimeError("store failed")
-            return original(case, config, sample)
+            return original(case, config, sample, arm)
 
         started = scenario.start(run_cap=100)
         try:
@@ -326,7 +337,7 @@ class TestCaseFilter:
     ) -> None:
         first = scenario.case_ids[0]
         full = scenario.plan
-        limited = build_plan(
+        limited = build_plan(arms_for=producer_only_arms,
             set_name="fixes", set_version=1, case_ids=scenario.case_ids, configs=scenario.configs,
             samples=scenario.samples, existing_record_ids=(), only_cases=[first],
         )  # fmt: skip
@@ -338,7 +349,7 @@ class TestCaseFilter:
         self, scenario: Scenario
     ) -> None:
         first = scenario.case_ids[0]
-        scenario.plan = build_plan(
+        scenario.plan = build_plan(arms_for=producer_only_arms,
             set_name="fixes", set_version=1, case_ids=scenario.case_ids, configs=scenario.configs,
             samples=scenario.samples, existing_record_ids=(), only_cases=[first],
         )  # fmt: skip
@@ -359,7 +370,7 @@ class TestCaseFilter:
         from squadron.benchmark.bench_plan import BenchmarkRefusal
 
         with pytest.raises(BenchmarkRefusal, match="case-nope"):
-            build_plan(
+            build_plan(arms_for=producer_only_arms,
                 set_name="fixes", set_version=1, case_ids=scenario.case_ids,
                 configs=scenario.configs, samples=1, existing_record_ids=(),
                 only_cases=["case-nope"],
@@ -371,7 +382,7 @@ class TestSampleFilter:
         self, scenario: Scenario
     ) -> None:
         full = scenario.plan
-        limited = build_plan(
+        limited = build_plan(arms_for=producer_only_arms,
             set_name="fixes", set_version=1, case_ids=scenario.case_ids, configs=scenario.configs,
             samples=scenario.samples, existing_record_ids=(), only_samples=[0],
         )  # fmt: skip
@@ -384,7 +395,7 @@ class TestSampleFilter:
         from squadron.benchmark.bench_plan import BenchmarkRefusal
 
         with pytest.raises(BenchmarkRefusal, match="--sample"):
-            build_plan(
+            build_plan(arms_for=producer_only_arms,
                 set_name="fixes", set_version=1, case_ids=scenario.case_ids,
                 configs=scenario.configs, samples=2, existing_record_ids=(), only_samples=[2],
             )  # fmt: skip
@@ -452,7 +463,7 @@ class TestRetryHarness:
                 }
             )
             scenario.store.write_replay(planned.record_id, record)
-        limited = build_plan(
+        limited = build_plan(arms_for=producer_only_arms,
             set_name="fixes", set_version=1, case_ids=scenario.case_ids, configs=scenario.configs,
             samples=scenario.samples, existing_record_ids=(),
             only_cases=[scenario.case_ids[0]], only_samples=[0],
@@ -474,7 +485,7 @@ class TestStoreFailure:
 
         world = World(tmp_path)
         case = fix_case()
-        plan = build_plan(
+        plan = build_plan(arms_for=producer_only_arms,
             set_name="fixes", set_version=1, case_ids=[case.case_id], configs=[CONFIG], samples=2,
             existing_record_ids=(),
         )  # fmt: skip
@@ -497,7 +508,7 @@ class TestStoreFailure:
         with caplog.at_level(logging.ERROR), pytest.raises(ReplayStoreError):
             run_benchmark(
                 started, plan, {case.case_id: case},
-                lambda c, cfg, sample: replay_one(c, cfg, sample, world.deps()),
+                lambda c, cfg, sample, arm: replay_one(c, cfg, sample, arm, world.deps()),
                 world.store, lambda: NOW, lambda planned, result: None,
             )  # fmt: skip
         started.lock.release()

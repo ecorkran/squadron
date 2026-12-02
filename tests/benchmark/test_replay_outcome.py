@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from squadron.benchmark.replay_outcome import (
+    _ABSENCE,  # pyright: ignore[reportPrivateUsage]
     STDERR_TAIL_CHARS,
     ProducerClassification,
     classify_producer_run,
@@ -241,3 +242,11 @@ class TestRunWithoutAFrozenText:
         assert classify_producer_run(process(), state, BEFORE, AFTER, ISSUE_SHA).outcome == (
             ProducerOutcome.FROZEN_TEXT_MISMATCH
         )
+
+
+def test_every_producer_outcome_has_an_absence_entry() -> None:
+    assert set(_ABSENCE) == set(ProducerOutcome)
+
+
+def test_review_failed_is_a_harness_absence() -> None:
+    assert _ABSENCE[ProducerOutcome.REVIEW_FAILED] is AbsenceClass.HARNESS

@@ -28,9 +28,16 @@ from squadron.benchmark.grading_config import (
     check_review_timeout,
     check_target_difference,
 )
+from squadron.benchmark.public_harness import PublicHarnessError
 from squadron.benchmark.report_tables import UnregisteredCaseKind
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
 from squadron.cli.commands.benchmark_common import repo_root_for, stderr_exit
+from squadron.cli.commands.benchmark_grade_public import (
+    PublicGradeRequest,
+    grade_public_benchmark,
+    split_public,
+)
+from squadron.cli.commands.benchmark_report_public import public_report_text
 from squadron.config.keys import (
     BENCHMARK_GRADING_REVIEW_MODEL_KEY,
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
@@ -58,6 +65,7 @@ _REFUSED_ERRORS = (
     BuildHalted,
     MissingCredentialError,
     MissingHarnessHomeError,
+    PublicHarnessError,
 )
 
 
@@ -202,6 +210,16 @@ def _grade(services_factory: GradeServicesFactory, options: GradeOptions) -> int
     repos = [repo_root_for(runner, path) for path in given]
     services = services_factory(repos[0])
     loaded = load_benchmark(services, options.benchmark_id)
+    if split_public(loaded.cases):
+        request = PublicGradeRequest(
+            options.max_cost,
+            options.review_model,
+            options.review_cost,
+            options.keep,
+            options.only_cases,
+            options.retry_harness,
+        )
+        return grade_public_benchmark(services, loaded.run, loaded.cases, loaded.replays, request)
     return _execute(services, options, loaded, repos)
 
 
@@ -266,6 +284,8 @@ def _report(
 ) -> str:
     services = services_factory(repo_root_for(SubprocessRunner(), repo))
     loaded = load_benchmark(services, benchmark_id)
+    if split_public(loaded.cases):
+        return public_report_text(services, loaded.run, loaded.cases, loaded.replays, as_json)
     grades = [grade for _, grade in services.grade_store.grades_for(benchmark_id)]
     slice_store = SliceCaseRecordStore(services.store)
     grader = latest_grader(grades)

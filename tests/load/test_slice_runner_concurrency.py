@@ -14,6 +14,7 @@ from pathlib import Path
 
 from squadron.benchmark.slice_runner import SliceCaseRunner
 from squadron.core.process_runner import SubprocessRunner
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from tests.benchmark.slice_qualify_support import typical_setup
 from tests.benchmark.slice_repos import two_parent_landing
 from tests.benchmark.slice_runner_support import (
@@ -53,7 +54,15 @@ def test_eight_concurrent_runs_register_under_their_own_homes_and_branches(tmp_p
     started = time.monotonic()
     with ThreadPoolExecutor(max_workers=RUNS) as pool:
         futures = [
-            pool.submit(runner.run, slice_case(), CONFIG, sandbox, CAPS, f"implreplay-{n}")
+            pool.submit(
+                runner.run,
+                slice_case(),
+                CONFIG,
+                sandbox,
+                CAPS,
+                f"implreplay-{n}",
+                ReplayArm.PRODUCER_ONLY,
+            )
             for n, sandbox in enumerate(sandboxes)
         ]
         for future in futures:

@@ -71,7 +71,9 @@ def test_every_built_in_step_type_declares_its_answer() -> None:
         (_step(StepTypeName.COMPACT), False),
         (_step(StepTypeName.BRANCH, op="enter"), True),
         (_step(StepTypeName.DEVLOG), True),
-        (_step(StepTypeName.REVIEW, template="code"), True),
+        # Only a review of a slice reads cf (slice 429 D4); a slice-less one reviews a diff.
+        (_step(StepTypeName.REVIEW, template="code"), False),
+        (_step(StepTypeName.REVIEW, template="code", slice="1"), True),
         (_step(StepTypeName.SUMMARY), True),
     ],
 )
@@ -81,12 +83,19 @@ def test_single_steps(step: StepConfig, expected: bool) -> None:
 
 def test_loop_answers_for_its_body() -> None:
     quiet = _step(StepTypeName.LOOP, max=2, steps=[{"dispatch": {"prompt": "hi"}}])
-    needy = _step(
+    # A slice-less review in the body adds no cf need (slice 429 D4).
+    slice_less_review = _step(
         StepTypeName.LOOP,
         max=2,
         steps=[{"dispatch": {"prompt": "hi"}}, {"review": {"template": "code"}}],
     )
+    needy = _step(
+        StepTypeName.LOOP,
+        max=2,
+        steps=[{"dispatch": {"prompt": "hi"}}, {"review": {"template": "code", "slice": "1"}}],
+    )
     assert any_step_needs_context_forge([quiet]) is False
+    assert any_step_needs_context_forge([slice_less_review]) is False
     assert any_step_needs_context_forge([needy]) is True
 
 
@@ -150,4 +159,14 @@ async def test_pipeline_with_a_cf_step_still_fails_the_preflight(
 ) -> None:
     with pytest.raises(typer.Exit) as exit_info:
         await _run(name, {"slice": "1"}, unregistered_dir)
+    assert exit_info.value.exit_code == 1
+
+
+@pytest.mark.asyncio
+async def test_sq_run_review_outside_a_cf_project_is_refused_before_the_first_step(
+    unregistered_dir: Path,
+) -> None:
+    # review.yaml's step passes ``slice: "{slice}"``, so the built-in still needs cf (slice 429 D4).
+    with pytest.raises(typer.Exit) as exit_info:
+        await _run("review", {"slice": "1"}, unregistered_dir)
     assert exit_info.value.exit_code == 1

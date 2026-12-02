@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -81,6 +82,40 @@ class TestLeaked:
         assert result.hits[0].tool == call.tool
         assert result.tool_calls_seen == 2
         assert result.rules_version == LEAK_RULES_VERSION
+
+    @pytest.mark.parametrize(
+        ("rule", "call"),
+        [
+            (
+                LeakRule.GIT_OR_HOST,
+                ToolCall("WebFetch", {"url": "https://github.com/owner/repo/pull/9"}),
+            ),
+            (
+                LeakRule.GIT_OR_HOST,
+                ToolCall(
+                    "WebFetch",
+                    {"url": "https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified"},
+                ),
+            ),
+            (LeakRule.OWN_PACKAGE, ToolCall("Bash", {"command": f"pip download {DISTRIBUTION}"})),
+            (
+                LeakRule.OWN_PACKAGE,
+                ToolCall("Bash", {"command": f"uv run --with {DISTRIBUTION} pytest"}),
+            ),
+            (
+                LeakRule.OWN_PACKAGE,
+                ToolCall("WebFetch", {"url": f"https://pypi.org/simple/{DISTRIBUTION}/"}),
+            ),
+        ],
+        ids=["github-fetch", "dataset-fetch", "pip-download", "uv-run-with", "index-url"],
+    )
+    def test_each_public_case_route_is_leaked(
+        self, rules: LeakRules, tmp_path: Path, rule: LeakRule, call: ToolCall
+    ) -> None:
+        public = replace(rules, dataset_path=("SWE-bench", "SWE-bench_Verified"))
+        result = _scan_calls(public, tmp_path, call)
+        assert result.verdict == LeakVerdict.LEAKED
+        assert [hit.rule for hit in result.hits] == [rule]
 
     def test_one_call_can_hit_two_rules(self, rules: LeakRules, tmp_path: Path) -> None:
         call = ToolCall("Bash", {"command": f"cat ~/x && uvx {DISTRIBUTION}"})

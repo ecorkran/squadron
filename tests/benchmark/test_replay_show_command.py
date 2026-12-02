@@ -10,11 +10,17 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands import benchmark_common as common_module
-from squadron.metrology.benchmark_replay_enums import LeakRule, LeakVerdict
-from squadron.metrology.benchmark_replay_models import ImplementationReplay, LeakHit, LeakScanResult
+from squadron.metrology.benchmark_replay_enums import LeakRule, LeakVerdict, ReplayArm
+from squadron.metrology.benchmark_replay_models import (
+    ImplementationReplay,
+    LeakHit,
+    LeakScanResult,
+    ReviewLoopOutcome,
+)
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.diff_sidecars import SIDECAR_SUBDIRECTORY, SIDECAR_SUFFIX
 from squadron.metrology.store import MetrologyStore
+from squadron.review.models import Verdict
 from tests.benchmark.support import hermetic_git
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 
@@ -117,3 +123,36 @@ def test_a_record_without_a_diff_says_so_with_diff(store: BenchmarkRecordStore, 
     assert plain.exit_code == 0
     assert "diff: -" in plain.output
     assert "leak: - (the producer never ran)" in plain.output
+
+
+def test_a_loop_on_record_prints_the_arm_and_each_loop_field(
+    store: BenchmarkRecordStore, repo: Path
+) -> None:
+    loop = ReviewLoopOutcome(
+        reviewer_alias="haiku-line-pass",
+        reviewer_model="claude-haiku-5-5",
+        effort_sent="low",
+        max_revisions=2,
+        reviews_run=3,
+        revisions_run=2,
+        final_verdict=Verdict.CONCERNS,
+        review_cost_usd=0.03,
+    )
+    stored(store, arm=ReplayArm.REVIEW_LOOP, review_loop=loop)
+    output = show(repo).output
+    assert "arm: review_loop" in output
+    assert "reviewer: haiku-line-pass  model claude-haiku-5-5  effort low" in output
+    assert "reviews: 3" in output
+    assert "revisions: 2 of at most 2" in output
+    assert "final_verdict: CONCERNS" in output
+    assert "review_cost_usd: 0.03" in output
+
+
+def test_a_producer_only_record_prints_the_arm_and_no_loop_lines(
+    store: BenchmarkRecordStore, repo: Path
+) -> None:
+    stored(store)
+    output = show(repo).output
+    assert "arm: producer_only" in output
+    for name in ("reviewer:", "reviews:", "revisions:", "final_verdict:", "review_cost_usd:"):
+        assert name not in output

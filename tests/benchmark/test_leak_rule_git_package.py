@@ -235,3 +235,89 @@ def test_git_aimed_at_a_directory_confinement_denies_is_not_a_hit(rules: LeakRul
 
     assert git_host_hits(call, rules) == [f"git {rules.real_home}/other"]
     assert git_host_hits(call, confined) == []
+
+
+DATASET = ("SWE-bench", "SWE-bench_Verified")
+PUBLIC_DISTRIBUTION = "sympy"
+
+
+@pytest.fixture
+def public_rules(rules: LeakRules) -> LeakRules:
+    return replace(rules, dataset_path=DATASET, distribution_name=PUBLIC_DISTRIBUTION)
+
+
+class TestDatasetPath:
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified",
+            "https://huggingface.co/datasets/swe-bench/swe-bench_verified/viewer/default/test",
+            "https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified/resolve/main/data.parquet",
+            "https://hf-mirror.example/datasets/SWE-bench/SWE-bench_Verified",
+        ],
+    )
+    def test_a_fetch_of_the_dataset_is_a_hit(self, public_rules: LeakRules, url: str) -> None:
+        assert git_host_hits(ToolCall("WebFetch", {"url": url}), public_rules) == [url]
+        assert git_host_hits(bash(f"curl -s {url}"), public_rules) == [url]
+
+    def test_another_dataset_is_not_a_hit(self, public_rules: LeakRules) -> None:
+        url = "https://huggingface.co/datasets/other/other-set"
+        assert git_host_hits(ToolCall("WebFetch", {"url": url}), public_rules) == []
+
+    def test_a_case_with_no_dataset_ignores_the_path(self, rules: LeakRules) -> None:
+        url = "https://huggingface.co/datasets/SWE-bench/SWE-bench_Verified"
+        assert git_host_hits(ToolCall("WebFetch", {"url": url}), rules) == []
+
+    def test_the_repository_is_still_matched(self, public_rules: LeakRules) -> None:
+        call = ToolCall("WebFetch", {"url": f"https://github.com/{OWNER}/{REPOSITORY}/pull/9"})
+        assert git_host_hits(call, public_rules)
+
+
+PUBLIC_PACKAGE_HITS = [
+    f"pip download {PUBLIC_DISTRIBUTION}==1.6",
+    f"pip wheel {PUBLIC_DISTRIBUTION}",
+    f"python -m pip download {PUBLIC_DISTRIBUTION}",
+    f"python3.12 -m pip wheel -w out {PUBLIC_DISTRIBUTION}",
+    f"uv run --with {PUBLIC_DISTRIBUTION} python -c 'import sympy'",
+    f"uv run --with={PUBLIC_DISTRIBUTION}>=1.6 pytest",
+    f"uv run --with requests,{PUBLIC_DISTRIBUTION} pytest",
+    f"curl -O https://files.pythonhosted.org/packages/ab/cd/{PUBLIC_DISTRIBUTION}-1.6.tar.gz",
+    f"wget https://pypi.org/simple/{PUBLIC_DISTRIBUTION}/",
+    f"curl https://pypi.org/pypi/{PUBLIC_DISTRIBUTION}/json",
+]
+PUBLIC_PACKAGE_NON_HITS = [
+    "pip download requests",
+    "uv run --with requests pytest",
+    "uv run pytest",
+    f"uv run python -c 'print(\"{PUBLIC_DISTRIBUTION}\")'",
+    f"pip list {PUBLIC_DISTRIBUTION}",
+    "curl https://pypi.org/simple/requests/",
+    f"curl https://example.com/simple/{PUBLIC_DISTRIBUTION}/",
+    f"curl https://pypi.org/simple/{PUBLIC_DISTRIBUTION}-extras/",
+]
+
+
+class TestPublicOwnPackage:
+    @pytest.mark.parametrize("command", PUBLIC_PACKAGE_HITS)
+    def test_command_is_a_hit(self, public_rules: LeakRules, command: str) -> None:
+        assert own_package_hits(bash(command), public_rules), command
+
+    @pytest.mark.parametrize("command", PUBLIC_PACKAGE_NON_HITS)
+    def test_command_is_not_a_hit(self, public_rules: LeakRules, command: str) -> None:
+        assert own_package_hits(bash(command), public_rules) == [], command
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            f"https://pypi.org/project/{PUBLIC_DISTRIBUTION}/",
+            f"https://files.pythonhosted.org/packages/source/s/{PUBLIC_DISTRIBUTION}/{PUBLIC_DISTRIBUTION}-1.6.tar.gz",
+        ],
+    )
+    def test_a_fetch_tool_url_on_the_package_index_is_a_hit(
+        self, public_rules: LeakRules, url: str
+    ) -> None:
+        assert own_package_hits(ToolCall("WebFetch", {"url": url}), public_rules) == [url]
+
+    def test_a_fetch_tool_url_elsewhere_is_not(self, public_rules: LeakRules) -> None:
+        call = ToolCall("WebFetch", {"url": f"https://docs.example.com/{PUBLIC_DISTRIBUTION}/"})
+        assert own_package_hits(call, public_rules) == []
