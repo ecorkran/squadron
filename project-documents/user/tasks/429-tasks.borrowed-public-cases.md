@@ -232,43 +232,50 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `test: prove a confined producer reaches the testbed relay`
 
 ### Task 16: `ContainerSandbox` enter (D5)
-- [ ] `benchmark/sandbox.py`: define `STAGE_SUFFIX = ".stage"` and the two container label keys, root and sandbox id (Task 19 adds the sweep that uses them)
-- [ ] `benchmark/container_sandbox.py`: `ContainerSandbox(case_row, image_ref, sandbox_id, runner, harness_env, install_timeout_s, suite_timeout_s, root)` satisfies `ReplaySandbox`. `__enter__` runs D5 steps 1–8:
-  1. Lock with `write_sandbox_lock`, before any docker call
-  2. `docker create`, then `docker cp` of the working directory into `<path>.stage`, then `docker rm` of the created container
-  3. `git diff --numstat <base_commit> HEAD` in the stage; any line other than `0 0` → `SandboxError` naming the files
-  4. `HistoryFreeSandbox` on the staged repository at that `HEAD` (it rewrites the same lock)
-  5. Copy the staged files the tree lacks, then remove the stage
-  6. `git status` clean, HEAD left detached; prepare the scrubbed home and `<id>.out`
-  7. `docker run -d --network none`, named with the sandbox id and labelled with the root and sandbox id, the tree mounted at the working directory
-  8. `CLAUDE.md` and `AGENTS.md` (the D5 text), listed with `REVIEWS_DIR` in `.git/info/exclude`; the wrapper in `home/bin` (interpreter `sys.executable`); the relay on `home/testbed.sock`
-- [ ] A tracked `CLAUDE.md` or `AGENTS.md` raises `InstructionFileTracked` (a `SandboxError` subclass) naming the file, before anything is written
-- [ ] Every docker call goes through `checked` or `checked_output` with its timeout. Any failure, including `ProcessNotFoundError` for a missing `docker` and an `OSError` from a copy, a write or the bind, logs a WARNING naming the step and leaves as `SandboxError` after removing, in order, the container, the stage, the tree, home, out and the lock
-  - [ ] Success: pyright is clean
+- [x] `benchmark/sandbox.py`: define `STAGE_SUFFIX = ".stage"` and the two container label keys, root and sandbox id (Task 19 adds the sweep that uses them)
+- [x] `benchmark/container_sandbox.py`: `ContainerSandbox(case_row, image_ref, sandbox_id, runner, harness_env, install_timeout_s, suite_timeout_s, root)` satisfies `ReplaySandbox`. `__enter__` runs D5 steps 1–8:
+  1. [x] Lock with `write_sandbox_lock`, before any docker call
+  2. [x] `docker create`, then `docker cp` of the working directory into `<path>.stage`, then `docker rm` of the created container
+  3. [x] `git diff --numstat <base_commit> HEAD` in the stage; any line other than `0 0` → `SandboxError` naming the files
+  4. [x] `HistoryFreeSandbox` on the staged repository at that `HEAD` (it rewrites the same lock)
+  5. [x] Copy the staged files the tree lacks, then remove the stage
+  6. [x] `git status` clean, HEAD left detached; prepare the scrubbed home and `<id>.out`
+  7. [x] `docker run -d --network none`, named with the sandbox id and labelled with the root and sandbox id, the tree mounted at the working directory
+  8. [x] `CLAUDE.md` and `AGENTS.md` (the D5 text), listed with `REVIEWS_DIR` in `.git/info/exclude`; the wrapper in `home/bin` (interpreter `sys.executable`); the relay on `home/testbed.sock`
+- [x] A tracked `CLAUDE.md` or `AGENTS.md` raises `InstructionFileTracked` (a `SandboxError` subclass) naming the file, before anything is written
+- [x] Every docker call goes through `checked` or `checked_output` with its timeout. Any failure, including `ProcessNotFoundError` for a missing `docker` and an `OSError` from a copy, a write or the bind, logs a WARNING naming the step and leaves as `SandboxError` after removing, in order, the container, the stage, the tree, home, out and the lock
+  - [x] Success: pyright is clean
+  - Note: (1) the container's Python/Docker identity read is a ninth enter step, so a failure there also cleans up.
+  - Note: (2) `ContainerSandbox` takes keyword-only arguments; `install_timeout_s` bounds the docker calls and `suite_timeout_s` is the relay's command timeout.
+  - Note: (3) the tracked-instruction-file check runs before the container starts rather than at step 8, which still happens before anything is written.
+  - Note: (4) the created staging container is named `<id>-stage` and carries the same labels.
+  - Note: (5) identity platform is `<os>/<arch> on <host arch>` and `lockfile_sha256` is the image id without its `sha256:` prefix.
 
 ### Task 17: `ContainerSandbox` identity, producer environment and exit (D5)
-- [ ] `identity` comes from `checked_output` of `docker image inspect`, the container's Python and `docker version`, plus the platform (the D5 mapping). `start_sha` is the staged `HEAD`. `checkout_branch(name)` creates the branch in the tree as `BenchmarkSandbox.checkout_branch` does. `container_output(command_text, timeout_s) -> str` runs a command in the container through `checked_output` with `testbed_relay.exec_argv`
-- [ ] `producer_env` calls `producer_environment` (linking `git`, `uv` and the wrapper, never `docker`, and passing no Docker variable) and `confine_producer` with the wrapper and `sys.executable` added to the entry points
-- [ ] `__exit__` stops the relay and removes the container, kept or not. Then it removes the tree, home, out and lock unless the sandbox is kept. If `docker rm` fails, it logs a WARNING and leaves the tree and lock for the sweep
-  - [ ] Success: pyright is clean; the file stays near 300 lines (put the instruction text and exclude writing in a small helper module if it grows past that)
+- [x] `identity` comes from `checked_output` of `docker image inspect`, the container's Python and `docker version`, plus the platform (the D5 mapping). `start_sha` is the staged `HEAD`. `checkout_branch(name)` creates the branch in the tree as `BenchmarkSandbox.checkout_branch` does. `container_output(command_text, timeout_s) -> str` runs a command in the container through `checked_output` with `testbed_relay.exec_argv`
+- [x] `producer_env` calls `producer_environment` (linking `git`, `uv` and the wrapper, never `docker`, and passing no Docker variable) and `confine_producer` with the wrapper and `sys.executable` added to the entry points
+- [x] `__exit__` stops the relay and removes the container, kept or not. Then it removes the tree, home, out and lock unless the sandbox is kept. If `docker rm` fails, it logs a WARNING and leaves the tree and lock for the sweep
+  - [x] Success: pyright is clean
+  - [x] Success: the file stays near 300 lines (put the instruction text and exclude writing in a small helper module if it grows past that)
+  - Note: `container_sandbox.py` is 331 lines. The instruction text and exclude writing are in `container_instructions.py`, and the staging checks, copy and identity construction in `container_stage.py`; what is left is the enter steps, the exit and the environment, which belong together.
 
 ### Task 18: `ContainerSandbox` tests (D5 Test Cases)
-- [ ] Tests `tests/benchmark/test_container_sandbox.py` with `DockerScript` and a fixture "image" repository (a real git repo whose `HEAD` adds a mode change on top of a base commit, has later commits and tags, and ignored build files), plus a variant whose `HEAD` also changes a file's content. Cases:
-  1. The tree has one commit and no tags, and holds the ignored build files
-  2. The content-change variant → `SandboxError`, with no stage, tree, container or lock left
-  3. `cp` or `run` failing or timing out → `SandboxError`, a WARNING naming the step, and cleanup happened
-  4. `docker` missing → `SandboxError` and a WARNING
-  5. `OSError` while copying staged files (patch the copy), and an over-long socket path → `SandboxError` and a WARNING
-  6. A case-only filename clash leaving `git status` dirty → `SandboxError`
-  7. A tracked `CLAUDE.md` → `InstructionFileTracked`, not overwritten
-  8. The instruction files and wrapper never appear in `git status` or in a commit
-  9. `checkout_branch(PRODUCER_BRANCH)` succeeds after enter
-  10. `producer_env` has no `docker` on `PATH` and no `DOCKER_*` variable
-  11. Exit by exception removes the container
-  12. `docker rm` failing on exit leaves the tree and lock, with a WARNING
-  13. `start_sha` is the staged `HEAD`
-  14. The lock exists when `docker create` runs (`DockerScript` checks on create)
-  - [ ] Success: tests pass
+- [x] Tests `tests/benchmark/test_container_sandbox.py` with `DockerScript` and a fixture "image" repository (a real git repo whose `HEAD` adds a mode change on top of a base commit, has later commits and tags, and ignored build files), plus a variant whose `HEAD` also changes a file's content. Cases:
+  1. [x] The tree has one commit and no tags, and holds the ignored build files
+  2. [x] The content-change variant → `SandboxError`, with no stage, tree, container or lock left
+  3. [x] `cp` or `run` failing or timing out → `SandboxError`, a WARNING naming the step, and cleanup happened
+  4. [x] `docker` missing → `SandboxError` and a WARNING
+  5. [x] `OSError` while copying staged files (patch the copy), and an over-long socket path → `SandboxError` and a WARNING
+  6. [x] A case-only filename clash leaving `git status` dirty → `SandboxError` (skips on a case-sensitive FS; ran and passed on macOS)
+  7. [x] A tracked `CLAUDE.md` → `InstructionFileTracked`, not overwritten
+  8. [x] The instruction files and wrapper never appear in `git status` or in a commit
+  9. [x] `checkout_branch(PRODUCER_BRANCH)` succeeds after enter
+  10. [x] `producer_env` has no `docker` on `PATH` and no `DOCKER_*` variable
+  11. [x] Exit by exception removes the container
+  12. [x] `docker rm` failing on exit leaves the tree and lock, with a WARNING
+  13. [x] `start_sha` is the staged `HEAD`
+  14. [x] The lock exists when `docker create` runs (`DockerScript` checks on create)
+  - [x] Success: tests pass (20 passing; `uv run pytest tests/replay tests/benchmark tests/metrology` gave 3528 passed, 1 skipped, 9 deselected)
 
 **Commit**: `feat: add the container sandbox`
 

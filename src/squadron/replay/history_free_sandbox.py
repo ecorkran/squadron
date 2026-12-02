@@ -60,6 +60,24 @@ def run_command(
     )
 
 
+def run_checked(
+    runner: ProcessRunner,
+    *argv: str,
+    cwd: Path | None = None,
+    timeout_s: float | None = None,
+) -> str:
+    """Run *argv* and return its stdout; a non-zero exit, a timeout or a missing program
+    raises ``SandboxError`` (carrying stderr when there is some)."""
+    command = " ".join(argv)
+    try:
+        result = run_command(runner, argv, cwd, timeout_s)
+    except PROCESS_FAILURES as exc:
+        raise SandboxError(f"{command}: {exc}") from exc
+    if result.returncode != 0:
+        raise SandboxError(f"{command} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
 def write_sandbox_lock(runner: ProcessRunner, root: Path, sandbox_id: str) -> None:
     """Write ``<root>/<sandbox_id>.lock`` (this process's pid and start time).
 
@@ -155,14 +173,7 @@ class HistoryFreeSandbox:
         self, *argv: str, cwd: Path | None = None, timeout_s: float | None = None
     ) -> str:
         """Run a command and return its stdout; a failure raises ``SandboxError``."""
-        command = " ".join(argv)
-        try:
-            result = run_command(self._runner, argv, cwd, timeout_s)
-        except PROCESS_FAILURES as exc:
-            raise SandboxError(f"{command}: {exc}") from exc
-        if result.returncode != 0:
-            raise SandboxError(f"{command} failed: {result.stderr.strip()}")
-        return result.stdout
+        return run_checked(self._runner, *argv, cwd=cwd, timeout_s=timeout_s)
 
     def cleanup(self) -> None:
         """Remove the directory, then the lock. Never raises."""

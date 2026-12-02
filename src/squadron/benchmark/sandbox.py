@@ -33,6 +33,11 @@ from squadron.replay.sandbox import sweep_orphans
 HOME_SUFFIX = ".home"
 OUT_SUFFIX = ".out"
 SIBLING_SUFFIXES = (HOME_SUFFIX, OUT_SUFFIX)
+#: The container sandbox's staging directory beside its tree (slice 429 D5).
+STAGE_SUFFIX = ".stage"
+#: Labels every container of a benchmark sandbox carries: the benchmark root and the sandbox id.
+CONTAINER_ROOT_LABEL = "squadron.benchmark.root"
+CONTAINER_SANDBOX_LABEL = "squadron.benchmark.sandbox"
 #: ``sq benchmark recall``'s working directories under the benchmark root. The recall lock
 #: guards them, not a lock of their own, so the orphan sweep must never remove them.
 RECALL_SANDBOXES = "recall-sandboxes"
