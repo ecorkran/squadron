@@ -3,25 +3,28 @@ docType: review
 layer: project
 reviewType: slice
 slice: borrowed-public-cases
+conventionsSource: none
 projectRules: [general.md]
 project: squadron
 verdict: FAIL
-verdictSource: derived
+verdictSource: stated
 sourceDocument: project-documents/user/slices/429-slice.borrowed-public-cases.md
-aiModel: haiku-xhigh-x2
-aiRecipe: true
-recipeComplete: true
+aiModel: claude-haiku-5-5
+aiProfile: sdk
 status: complete
 dateCreated: 20261202
 dateUpdated: 20261202
-reviewedSha: 90e5866ffd870af2de84eac735774f4cc87589df
-reviewedBlob: 3e852f630f4892dd22db858689114da7d0aaa3b6
+reviewedSha: 33b7cc3a4d68de6c7ca894c87317efc31b98bd92
+reviewedBlob: 8886d1a346bc257d4a7686596c2fb2996811a017
 reviewedBlobCurrent: false
+revision_number: 1
+toolsGiven: [read_file, list_files, grep]
+toolCallsMade: 64
 injected:
   - key: input
     path: "project-documents/user/slices/429-slice.borrowed-public-cases.md"
-    chars: 32761
-    sha256: 89cfa15ea2a2e3545d0a1dc0e54ed64380490159ec4a48cec9dd05e42f33ae9b
+    chars: 43770
+    sha256: 8ffec25aaa6ffe36a83357866c557c253ea5ce89f3a58db29a067f1406a4b22b
     whole: true
   - key: against
     path: "project-documents/user/architecture/420-arch.model-benchmark.md"
@@ -29,802 +32,418 @@ injected:
     sha256: 05ab78ac9a6210fe0b237051eb22ad759365c1ec7dc0937e17518dec44b6bc16
     whole: true
 filesRead:
+  - "src/squadron/benchmark/sandbox.py"
+  - "src/squadron/replay/history_free_sandbox.py"
   - "src/squadron/benchmark/case_runners.py"
+  - "src/squadron/benchmark/replay_outcome.py"
+  - "src/squadron/metrology/benchmark_models.py"
+  - "src/squadron/metrology/benchmark_replay_models.py"
+  - "src/squadron/metrology/benchmark_environment.py"
+  - "src/squadron/metrology/benchmark_replay_enums.py"
   - "src/squadron/pipeline/steps/fix.py"
   - "src/squadron/pipeline/producer_only.py"
-  - "src/squadron/data/pipelines/fix.yaml"
-  - "src/squadron/benchmark/replay_one.py"
-  - "src/squadron/metrology/benchmark_models.py"
-  - "src/squadron/metrology/benchmark_replay_enums.py"
-  - "src/squadron/benchmark/leak_rules.py"
-  - "src/squadron/benchmark/leak_rule_source.py"
-  - "src/squadron/metrology/benchmark_replay_models.py"
-  - "src/squadron/benchmark/replay_records.py"
-  - "src/squadron/benchmark/leak_scan.py"
-  - "src/squadron/benchmark/bench_plan.py"
-  - "src/squadron/benchmark/leak_git_package.py"
-  - "src/squadron/benchmark/fix_case_candidate.py"
-  - "src/squadron/data/pipelines/implement.yaml"
-  - "src/squadron/pipeline/steps/review.py"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/pipeline/fix_commit.py"
-  - "src/squadron/metrology/benchmark_environment.py"
-  - "src/squadron/benchmark/report_tables.py"
-  - "src/squadron/benchmark/bench_report.py"
-  - "src/squadron/benchmark/grade_matrix.py"
-  - "src/squadron/metrology/grade_models.py"
-  - "tests/pipeline/test_context_forge_need.py"
-  - "tests/benchmark/test_replay_one.py"
-  - "src/squadron/benchmark/instruction_files.py"
-  - "tests/benchmark/test_mixed_kinds.py"
-  - "src/squadron/pipeline/executor.py"
-  - "src/squadron/pipeline/loop_commit.py"
-  - "src/squadron/replay/history_free_sandbox.py"
-  - "tests/pipeline/test_builtin_pipelines.py"
-  - "project-documents/user/architecture/420-slices.model-benchmark.md"
-  - "src/squadron/benchmark/sandbox.py"
-  - "src/squadron/benchmark/scrubbed_env.py"
   - "src/squadron/benchmark/confinement.py"
-  - "src/squadron/benchmark/replay_outcome.py"
-  - "src/squadron/benchmark/pause_answer.py"
-  - "src/squadron/pipeline/state.py"
-  - "src/squadron/pipeline/actions/fix_context.py"
-  - "src/squadron/review/template_inputs.py"
-  - "src/squadron/cli/commands/benchmark_grade.py"
-  - "src/squadron/benchmark/grade_plan.py"
+  - "src/squadron/benchmark/replay_one.py"
+  - "src/squadron/benchmark/replay_records.py"
+  - "src/squadron/benchmark/bench_plan.py"
   - "src/squadron/benchmark/production_deps.py"
   - "src/squadron/replay/sandbox.py"
+  - "src/squadron/benchmark/scrubbed_env.py"
+  - "src/squadron/data/pipelines/fix.yaml"
+  - "src/squadron/data/pipelines/implement.yaml"
+  - "src/squadron/pipeline/steps/review.py"
+  - "src/squadron/pipeline/commit_plan.py"
+  - "src/squadron/pipeline/fix_commit.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/benchmark/leak_rule_source.py"
+  - "tests/pipeline/test_context_forge_need.py"
+  - "src/squadron/config/keys.py"
+  - "src/squadron/data/recipes/haiku-line-pass.yaml"
+  - "src/squadron/pipeline/actions/review_recipe.py"
+  - "src/squadron/metrology/store.py"
+  - "src/squadron/pipeline/executor.py"
 searches:
-  - "list_files squadron/benchmark/**/*.py in ."
-  - "grep class CaseKind|class ReplaySandbox|class ReplayArm|class LeakRule|LEAK_RULES_VERSION\\s*=|def replay_one|def build_plan|def format_bound|def register_case_runner|def register_case_table|def bootstrap_mean_interval|def normalize_remote_url|def instruction_files|class EnvironmentIdentity|class Implemen\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "grep class CaseKind|class ReplayArm|class LeakRule|LEAK_RULES_VERSION\\s*=|def replay_one|def build_plan|def format_bound|def register_case_runner|def register_case_table|def bootstrap_mean_interval|def instruction_files|class EnvironmentIdentity|class ImplementationReplay|class CaseKindRunner|producer_on\u2026 in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files **/*.py in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "list_files **/fix*.yaml in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep reference_sha in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def replay_record_id|def config_key|def plan_|class BenchConfig|def build_plan|arm|def format_bound|max_cost|per_replay in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/bench_plan.py"
-  - "grep reference_sha|host_owner|host_repo in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep WRAPPER|wrapper|sudo|xargs|\"env\"|\"timeout\"|bash|sh -c|def invocations|def _program|program in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/leak_shell.py"
-  - "grep Using: |--producer-only|review_loop|fix-reviewed|public|PUBLIC in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep needs_context_forge|def validate|slice|class ReviewStepType|max-revisions|review-model|revise-code in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps"
-  - "grep producer.only|producer_only|ProducerOnly in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep start_head|start head|FIX_CONTEXT|head_sha|base|diff in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep head|HEAD|rev-parse|start in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/fix_context.py"
-  - "grep class ReviewAction|def execute|slice|diff|needs_context|context_forge|cf in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep class StepTarget|def path|def _dir|squadron/|reviews|\\.squadron|runs_dir|\\.add\\(|git\", \"add|\"add\"|add -A|add\", \"-A\"|stage in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep REVIEWS_DIR\\s*=|stage_all=|stage_all =|CommitSubject.FIX|def build_commit_plan|FIX: in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep REVIEWS_DIR in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files **/benchmark*.py in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep suite_timeout_s|public_grade|benchmark\\.[a-z_]+|COST_CAP_KEY\\s*=|timeout_s\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep typer\\.Option\\(|\"--[a-z-]+\"|def |Typer\\(|add_typer|\\.command\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_run.py"
-  - "grep \"--[a-z-]+\"|def |add_typer|\\.command\\(|kind|CaseKind|fix|slice in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_grade.py"
-  - "grep --diff|def |\\.command\\(|\"--[a-z-]+\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_replay_show.py"
-  - "grep MIN|minimum|too few|FEW|= 5|< 5|five in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/paired_stats.py"
-  - "grep def build_matrix|class GradeMatrix|def load_grades|grades_for|class GraderIdentity|def grader_identity|too few|TOO_FEW_CASES in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def build_matrix|def grade_plan|def build_report|def _report|build_tables|ReportInputs\\( in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep needs_context_forge|LEAK_RULES_VERSION|CaseKind\\)|list\\(CaseKind|for kind in CaseKind|set\\(CaseKind|LeakRule\\)|list\\(LeakRule|ProducerOutcome\\)|len\\(list\\(ProducerOutcome|class .*Sandbox.*:|ReplaySandbox\\b in /Users/manta/source/repos/manta/squadron/tests"
-  - "list_files src/squadron/data/**/* in /Users/manta/source/repos/manta/squadron"
-  - "grep fix\\.yaml|implement\\.yaml|built.in pipeline|BUILTIN|builtin_pipelines|list_builtin|\"fix\" in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def sweep_orphans|def benchmark_root|def replays_root|lock|def keep|class BenchmarkSandbox|def start_sha|start_sha|def __enter__ in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep 42[789]|borrowed|public|SWE-bench in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/420-slices.model-benchmark.md"
-  - "grep mix|mixed|one kind|kinds in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep commit_each_iteration|CommitSubject\\.|stage_all in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep def round_commit_params|CommitScopeUnknownError|UnmappedTemplateError|BuiltinReviewTemplate|subject in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/review_revise.py"
-  - "grep def round_commit_params in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def run\\(|timeout in /Users/manta/source/repos/manta/squadron/src/squadron/core/process_runner.py"
-  - "grep implement-plan|slices-plan|tasks-plan|judge-cycle in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep fix|EXPECTED|== \\{|sorted\\(|len\\( in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_builtin_pipelines.py"
-  - "grep no run cap|run_cap|require.*cap|max-cost in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep leak_rules_for\\s*=|leak_rules_for=|LeakRuleSource\\(|\\.rules_for in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep 429|428|427 in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/420-slices.model-benchmark.md"
-  - "list_files squadron/benchmark/**/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep producer_only_config|class CaseKind|class ReplayArm|class ReplaySandbox|def replay_one|class CaseKindRunner|def register_case_runner|def register_case_table|def bootstrap_mean_interval|def format_bound|def build_plan|class ScrubbedEnvironment|class EnvironmentIdentity|def instruction_files|def norma\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "list_files src/squadron/benchmark/**/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep def replay_one|class BenchmarkSandbox|class LeakRule|LEAK_RULES_VERSION\\s*=|class ImplementationReplay|class ReplayOutcome|class ReplayOutcome|environment_failed|class ReplayAbsence|def record_id|def replay_record_id|class BenchmarkCase\\b|class CaseKind\\b|def build_plan|def format_bound|def instruct\u2026 in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep prior_round_results in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files **/{fix,implement,fix-reviewed}.yaml in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
-  - "grep needs_context_forge|def expand|def validate|slice|start_head|fix-context|FIX_CONTEXT|diff_base|merge.base|base_ref in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/review.py"
-  - "grep def (run|execute|_review|review)\\w*|start_head|START_HEAD|fix_start|head_before in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep def _base_inputs|RUN_START_HEAD|start_head|\"diff\"|DIFF_PARAM|def _resolve_rules|head in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep class FailureKind in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/failure_kind.py"
-  - "grep RUN_START_HEAD|START_HEAD_KEY\\s*= in /Users/manta/source/repos/manta/squadron/src"
-  - "grep CODE\\b.*=|\"code\"|required_inputs|ReviewInput\\(|name=\"diff\"|name=\"input\" in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep @(benchmark_app|bench\\w*|\\w+)\\.command|add_typer|\\\"--samples\\\"|\\\"--max-cost-per-replay\\\"|\\\"--keep\\\"|\\\"--producer-only\\\"|\\\"--arm\\\"|\\\"--diff\\\"|\\\"--sample\\\"|\\\"--max-cost\\\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
+  - "grep class CaseKind|class ReplayArm|class ProducerOutcome|RUN_START_HEAD|^REVIEWS_DIR|def normalize_remote_url|def bootstrap_mean_interval|producer_only_config|class CommitSubject|LEAK_RULES_VERSION|class HistoryFreeSandbox|class EnvironmentIdentity|def instruction_files|public_pull_timeout_s|suite_timeo\u2026 in /Users/manta/source/repos/manta/squadron"
+  - "list_files squadron/benchmark/*.py in /Users/manta/source/repos/manta/squadron"
+  - "list_files **/*{slice,429,428,425}*.md in /Users/manta/source/repos/manta/squadron/project-documents/user"
+  - "list_files src/squadron/benchmark/{replay_records,bench_plan,leak_rule_source,leak_rules,leak_git_package,production_deps,qualify,instruction_files,scrubbed_env,fix_case_candidate,paired_stats,transcripts}.py in /Users/manta/source/repos/manta/squadron"
   - "list_files src/squadron/cli/commands/benchmark*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep max_cost is None|max_cost_usd is None|requires? .*--max-cost|--max-cost.*required|refus\\w* .*cap|no cap in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def _execute|def load_benchmark|kind|CaseKind in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_grade.py"
-  - "grep build_tables|GradeMatrix\\(|def build_report|register_case_table|register_case_runner|def grade_matrix|included_cases\\s*= in /Users/manta/source/repos/manta/squadron/src"
-  - "grep PRODUCER_ONLY|producer.only|--producer-only|producer_only in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep class RowKey|def row_key_of|class GradeMatrix|def _cell|def _exclusion|ImplementationGrade\\b in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/grade_matrix.py"
-  - "grep LEAK_RULES_VERSION|LeakRule\\b|ProducerOutcome|CaseKind\\b|needs_context_forge|producer_only_config|register_case_runner|register_case_table|RowKey\\( in /Users/manta/source/repos/manta/squadron/tests"
-  - "list_files **/*.py in /Users/manta/source/repos/manta/squadron/tests/benchmark"
-  - "grep needs_context_forge|review|is True|is False in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_context_forge_need.py"
-  - "grep producer_only|review|unknown|known_keys|_ALLOWED|config_without|\"fix\" in /Users/manta/source/repos/manta/squadron/tests/pipeline/steps/test_fix_step.py"
-  - "grep LEAK_RULES_VERSION|rules_version|== 4|LeakRule in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep LEAK_RULES_VERSION|rules_version\\s*==|OWN_PACKAGE|GIT_OR_HOST in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep class \\w*(Sandbox|Runner)\\w*|start_sha|def checkout_branch|def producer_env in /Users/manta/source/repos/manta/squadron/tests/benchmark/test_replay_one.py"
-  - "grep mix|mixed|CaseKind in /Users/manta/source/repos/manta/squadron/tests/benchmark/test_mixed_kinds.py"
-  - "grep CaseKind\\b.*(list|values|==|len)|for kind in CaseKind|\\[k\\.value for k in CaseKind|set\\(CaseKind\\) in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep suite_timeout|max_cost_usd|public_grade|BENCHMARK_\\w*_KEY\\s*=\\s*\"|planned_samples in /Users/manta/source/repos/manta/squadron/src/squadron/config/keys.py"
-  - "list_files src/squadron/data/benchmark/**/* in /Users/manta/source/repos/manta/squadron"
-  - "grep GIT_OR_HOST|host_owner|host_repo|github|_HOST|def scan|def _git_or_host|def _host in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/leak_scan.py"
-  - "grep too few|MIN_\\w+\\s*=|def bootstrap_mean_interval|def paired_difference|minimum in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/paired_stats.py"
-  - "grep def git_host_hits|def own_package_hits|def path_hits in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep rules_version|LEAK_RULES_VERSION in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep leak_rules_for|LeakRuleSource\\(|rules_for in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def branch_problem in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def sweep_orphans|\\.lock|glob\\( in /Users/manta/source/repos/manta/squadron/src/squadron/replay/sandbox.py"
-  - "grep ^interfaces:|interfaces: in /Users/manta/source/repos/manta/squadron/project-documents"
-  - "grep 433 in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/420-slices.model-benchmark.md"
-  - "grep def is_orphan|def read_lock in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def _reference_problem in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/grade_matrix.py"
-  - "grep ^\\d+\\. \\[[ x]\\] \\*\\*\\((421|423|424|425|428)\\) in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/420-slices.model-benchmark.md"
-turns: 161
-promptTokens: 14599030
-cachedTokens: 14092056
-cacheWriteTokens: 506796
-completionTokens: 332653
-durationSeconds: 1488.1
-costUsd: 1.724487
+  - "list_files src/squadron/data/**/*.yaml in /Users/manta/source/repos/manta/squadron"
+  - "grep def qualification_for|environment in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/qualify.py"
+  - "grep def fix_commit_plan|REVIEWS_DIR|diff base|merge.base|no diff|missing|RUN_START_HEAD|start_head|def run|slice.*required|needs a slice in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep \"--producer-only\"|\"--sample\"|\"--samples\"|\"--keep\"|\"--max-cost-per-replay\"|\"--diff\"|\"--arm\"|\"--io-dir\"|\"--repo\"|\"--count\"|\"--seed\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
+  - "grep diff|slice|cf|reviews_dir|save in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep def changed_paths|status|ls-files|--porcelain|untracked|others in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/fix_git.py"
+  - "grep class StepTarget|def filename_stem|REVIEWS_DIR|project-documents|reviews in /Users/manta/source/repos/manta/squadron/src/squadron/review/save_target.py"
+  - "grep GIT_OR_HOST|OWN_PACKAGE|PATH|def |LEAK_RULES|rules_version|class LeakRules|pip|download|wheel in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/leak_rules.py"
+  - "grep GIT_OR_HOST|OWN_PACKAGE|pip|download|wheel|def |github|owner|host in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/leak_git_package.py"
+  - "grep project_id in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/benchmark_store.py"
+  - "grep def derive_project_id|def normalize_remote_url|class ProjectId in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
+  - "grep list_cases\\(|list_fix_qualifications\\(|list_slice_qualifications\\(|def get_case|def get_case_set|def case_set in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def checkout_branch|def requalify|def producer_env|def resume\\( in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep CaseKind\\.|ProducerOutcome\\)|for outcome in ProducerOutcome|set\\(ProducerOutcome|len\\(ProducerOutcome|in ProducerOutcome in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep test_known_keys|context_forge|needs_context_forge in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep def test_known_keys|needs_context_forge|def test_.*(slice|cf).*|list\\(CaseKind\\)|set\\(CaseKind|list\\(ProducerOutcome\\)|set\\(ProducerOutcome|len\\(list\\(ProducerOutcome|ProducerOutcome\\)\\)|_ABSENCE|action_results|prior_round_results in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep MIN_|minimum|too few cases|def bootstrap_mean_interval|BOOTSTRAP|seed in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/paired_stats.py"
+  - "grep def run\\(|timeout in /Users/manta/source/repos/manta/squadron/src/squadron/core/process_runner.py"
+  - "grep BENCHMARK_INSTALL_TIMEOUT_KEY|BENCHMARK_SUITE_TIMEOUT_KEY|\"benchmark\\.(install|suite)_timeout_s\"|benchmark\\.install_timeout_s|benchmark\\.suite_timeout_s in /Users/manta/source/repos/manta/squadron/src/squadron/config"
+  - "grep markers|live|pyright|\\[tool\\.pyright\\]|typeCheckingMode in /Users/manta/source/repos/manta/squadron/pyproject.toml"
+  - "grep record|metrology|write_|store in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_recipe.py"
+  - "grep def record_context|record_sink|RecipeSinkMissingError|def recipe_record_sink|project_id in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep recipe_sink|RecipeRecordSink|def resolve_store_dir|record_sink in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "list_files project-documents/user/**/*model-benchmark*.md in /Users/manta/source/repos/manta/squadron"
+  - "list_files project-documents/user/slices/42[5-9]-*.md in /Users/manta/source/repos/manta/squadron"
+  - "grep review-model|review-cost|--keep|--max-cost|def grade|def report|case_kind|CaseKind in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_grade.py"
+  - "grep 429|428|borrowed|public in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/420-slices.model-benchmark.md"
+  - "grep \\*\\*\\((421|423|424|425|428|426|427)\\)\\*\\*|\\(42[1-8]\\) |\\[[ x]\\] \\*\\*\\((421|423|424|425|428)\\) in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/420-slices.model-benchmark.md"
+  - "grep def execute_pipeline|resume|def _run_pipeline|execute_pipeline\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+sectionsInDocument: 42
+sectionsCovered: 42
+effort: xhigh
+turns: 65
+promptTokens: 5350724
+cachedTokens: 5050983
+cacheWriteTokens: 299689
+completionTokens: 191130
+durationSeconds: 929.9
+costUsd: 0.874043
+costBasis: provider
 runId: run-20261202-p4-b65b6bfe
 squadronVersion: 0.24.49
 findings:
   - id: F001
     severity: fail
-    category: integration
-    summary: "Public replays are refused in the leak source, after the producer has run"
-    location: "src/squadron/benchmark/leak_rule_source.py:95"
+    category: containment
+    summary: "The producer can reach the Docker socket, so the D11 guarantee is neither enforced nor tested"
+    location: "src/squadron/benchmark/scrubbed_env.py:193"
   - id: F002
-    severity: fail
-    category: security
-    summary: "The `testbed` wrapper hides commands from the leak scan, and the container has network"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:203"
+    severity: concern
+    category: containment
+    summary: "Copying \"every staged file the tree lacks\" can import the later history"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:218"
   - id: F003
-    severity: fail
-    category: pipeline
-    summary: "`fix-reviewed` cannot commit its revisions as the design describes"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:178"
+    severity: concern
+    category: accuracy
+    summary: "`checked()` takes no timeout, so the 4 GB `docker cp` is killed at 120 seconds"
+    location: "src/squadron/replay/history_free_sandbox.py:49-52"
   - id: F004
     severity: concern
-    category: data-integrity
-    summary: "Review markdown and untracked test output enter the stored diff"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:228"
+    category: architecture
+    summary: "Requalification compares image and harness only, against the architecture's environment-identity rule"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:231"
+    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
   - id: F005
     severity: concern
-    category: duplication
-    summary: "The new `UPSTREAM` rule duplicates `GIT_OR_HOST`, and its test expects the wrong rule"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:270"
+    category: architecture
+    summary: "The grader identity leaves out the environment the architecture says it must carry"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:272"
+    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
   - id: F006
     severity: concern
-    category: security
-    summary: "The leak rules do not cover the package registry"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:270"
+    category: architecture
+    summary: "A patch that does not apply is a harness absence, against the architecture's config-caused rule"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:268"
+    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
   - id: F007
     severity: concern
-    category: integration
-    summary: "Protocol changes do not reach `replay_one`, and the test doubles break"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:189"
+    category: accuracy
+    summary: "`RUN_START_HEAD` is re-recorded on every invocation, so a review after a resume reads an empty range"
+    location: "src/squadron/pipeline/executor.py:611-612"
   - id: F008
     severity: concern
-    category: testing
-    summary: "Existing tests pin the context-forge rule that line 182 changes"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:182"
+    category: accuracy
+    summary: "The no-change rule fails in production: a revision commit stages the review file the previous round wrote"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:199"
   - id: F009
     severity: concern
-    category: state
-    summary: "An enter that fails or is killed can leave the full history on disk"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:193"
+    category: integration
+    summary: "Recipe reviewers do not fit the loop-on record, and later review calls' effort is not recorded"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:249"
+    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
   - id: F010
     severity: concern
     category: error-handling
-    summary: "No timeouts are named for the Docker calls, including the 25-minute pull"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:166"
+    summary: "A missing image or a stopped daemon turns every replay into an absence that nothing reports"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:224"
   - id: F011
     severity: concern
-    category: state
-    summary: "Import resumption needs the image id, which exists only after the pull"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:167"
+    category: error-handling
+    summary: "The harness subprocess has no overall timeout, and a process timeout has no grade row"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:261"
   - id: F012
     severity: concern
-    category: cost-rule
-    summary: "\"No cap flag\" for public grading conflicts with the architecture's cost rule"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:249"
-    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
+    category: state-recovery
+    summary: "A grade interrupted partway repeats its whole group"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:262"
   - id: F013
     severity: concern
-    category: integration
-    summary: "\"A case set holds one kind\" contradicts existing mixed-kind sets"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:158"
+    category: state-recovery
+    summary: "The sweep's \"lock is gone\" condition is wrong, and the staging directory and sweep changes are under-specified"
+    location: "src/squadron/replay/sandbox.py:211-212"
   - id: F014
     severity: concern
-    category: dependencies
-    summary: "Slice 428 is relied on but is not a dependency"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:154"
+    category: proportionality
+    summary: "Every replay copies the whole image directory again"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:215"
   - id: F015
     severity: concern
-    category: documentation
-    summary: "Walkthrough step 8 cannot run as written"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:391"
+    category: integration
+    summary: "The branch is created twice, so every public replay fails on the second checkout"
+    location: "src/squadron/benchmark/case_runners.py:208"
   - id: F016
     severity: concern
     category: proportionality
-    summary: "Proportionality: cut an abstraction with one implementation and duplicated records"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:92"
+    summary: "`ContainerSandbox` and `PublicCaseRunner` duplicate existing classes and omit a confinement step"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:96"
   - id: F017
     severity: concern
-    category: state
-    summary: "Re-importing with a larger count is not defined"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:164"
+    category: error-handling
+    summary: "The relay's failure modes are not enumerated"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:315"
   - id: F018
     severity: concern
-    category: testing
-    summary: "Test Cases omit lines for behaviour the design already decides"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:393"
+    category: error-handling
+    summary: "Timeouts on `docker exec` do not stop the process inside the container"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:315"
   - id: F019
     severity: concern
-    category: scope
-    summary: "The component inventory omits modules the design must change"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:101"
+    category: integration
+    summary: "`_usage` changes cost and cap for existing fix and slice replays, outside the success criteria"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:250"
   - id: F020
-    severity: fail
-    category: security
-    summary: "The Docker socket is exposed to the confined producer, which reopens the answer"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:427"
-    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
+    severity: concern
+    category: proportionality
+    summary: "Several mechanisms are heavier than the slice needs"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:495"
   - id: F021
-    severity: fail
-    category: integration
-    summary: "Public grades cannot reach the report"
-    location: "src/squadron/benchmark/grade_matrix.py:231"
+    severity: concern
+    category: proportionality
+    summary: "Prose repeats the Test Cases section and narrates the superseded D11 design"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:302"
   - id: F022
-    severity: fail
-    category: correctness
-    summary: "The grader identity includes the image, which differs for every case"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:248"
+    severity: note
+    category: accuracy
+    summary: "The file table omits `leak_scan.py`, where `LEAK_RULES_VERSION` is defined"
+    location: "src/squadron/benchmark/leak_scan.py:35"
   - id: F023
-    severity: fail
-    category: correctness
-    summary: "The loop arm's cost, turns and per-replay cap count only the last round"
-    location: "src/squadron/benchmark/replay_outcome.py:119"
+    severity: note
+    category: accuracy
+    summary: "428 is a prerequisite here but not in the plan's dependency list"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:11"
   - id: F024
-    severity: concern
-    category: correctness
-    summary: "A reviewer failure after the fix commit is classified as a producer failure"
-    location: "src/squadron/benchmark/replay_outcome.py:146"
+    severity: note
+    category: accuracy
+    summary: "The verdict and seed come from `compare_pair`, not `bootstrap_mean_interval`"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:284"
   - id: F025
-    severity: concern
-    category: integration
-    summary: "`testbed` cannot run as written"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:203"
+    severity: note
+    category: accuracy
+    summary: "`live` is not a registered pytest marker"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:391"
   - id: F026
-    severity: concern
-    category: correctness
-    summary: "Qualification does not run in the replay's environment"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:166"
-    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
+    severity: note
+    category: under-specification
+    summary: "`benchmark.public_pull_timeout_s` has no stated default"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:123"
   - id: F027
-    severity: concern
+    severity: note
     category: integration
-    summary: "`sq benchmark grade` and `report` refuse as walkthrough step 6 runs them"
-    location: "src/squadron/benchmark/grade_plan.py:141"
+    summary: "`--repo` means a path in the other benchmark commands but `OWNER/NAME` here"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:177"
   - id: F028
-    severity: concern
-    category: under-specification
-    summary: "The review's diff base is unspecified, and the code needs a default"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:181"
-  - id: F029
-    severity: concern
-    category: testing
-    summary: "An existing test pins the fix step's keys, and adding `review` fails it"
-    location: "tests/pipeline/steps/test_fix_step.py:33"
-  - id: F030
-    severity: concern
-    category: correctness
-    summary: "The fix prompt labels the PR number as an issue"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:271"
-  - id: F031
-    severity: concern
-    category: grading-integrity
-    summary: "Producer edits to the set's test files are overwritten without being counted"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:251"
-  - id: F032
-    severity: concern
-    category: observability
-    summary: "The loop-on record omits the reviewer's effort and prompt identity"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:226"
-  - id: F033
-    severity: concern
-    category: integration
-    summary: "433 is dropped in the plan, but the design names it as a consumer"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:321"
-    conflictsWith: "project-documents/user/architecture/420-slices.model-benchmark.md"
-  - id: F034
-    severity: concern
-    category: under-specification
-    summary: "Import has no rule for when the candidates run out"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:166"
-  - id: F035
-    severity: concern
-    category: proportionality
-    summary: "Proportionality: sections and mechanisms to cut or compress"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md"
-  - id: F036
-    severity: note
-    category: documentation
-    summary: "`EnvironmentIdentity` needs two more fields"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:205"
-  - id: F037
-    severity: note
-    category: documentation
-    summary: "`ReplaySandbox` names two different classes"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:78"
-  - id: F038
-    severity: note
-    category: documentation
-    summary: "`--repo` means something different across commands"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:164"
-  - id: F039
-    severity: note
-    category: documentation
-    summary: "\"Keeps the pull short\" holds only by chance"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:361"
-  - id: F040
-    severity: note
-    category: documentation
-    summary: "Existing fix and slice reports change once the leak version goes up"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:349"
-  - id: F041
-    severity: note
-    category: state
-    summary: "Harness containers left by a killed grade are not in the sweep"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:236"
-  - id: F042
-    severity: note
-    category: proportionality
-    summary: "D1 and Special Considerations restate other documents"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:133"
-  - id: F043
-    severity: pass
-    category: alignment
-    summary: "Scope and dependencies match the plan and the 20261202 amendment"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:71"
-  - id: F044
-    severity: pass
-    category: alignment
-    summary: "Public cases get no checks, judge or pooling"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:61"
-  - id: F045
-    severity: pass
-    category: alignment
-    summary: "`fix` stays unchanged, and the producer-only seam exists"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:179"
-  - id: F046
-    severity: note
-    category: consistency
-    summary: "`--repo` already means a path in other benchmark commands"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:363"
-  - id: F047
     severity: note
     category: architecture
-    summary: "Test lists sit in the row, not on the case"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:154"
-    conflictsWith: "project-documents/user/architecture/420-arch.model-benchmark.md"
-  - id: F048
+    summary: "The export script names SWE-bench fields outside the two modules the design allows"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:105"
+  - id: F029
     severity: note
-    category: design-detail
-    summary: "`build_plan` has no arm dimension"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:222"
-  - id: F049
+    category: integration
+    summary: "The records of recipe reviews inside a sandboxed run have no stated destination"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:135"
+  - id: F030
     severity: note
-    category: sequencing
-    summary: "Sequencing with 428"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:154"
-  - id: F050
+    category: under-specification
+    summary: "Public cases' `project_id` is the upstream repository, and the record key is not named"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:347"
+  - id: F031
     severity: note
-    category: operations
-    summary: "The container may run as root"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:197"
-  - id: F051
-    severity: note
-    category: completeness
-    summary: "`EnvironmentIdentity` requires `language`"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:205"
-  - id: F052
+    category: under-specification
+    summary: "`uv` needs the package index on first use"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:77"
+  - id: F032
     severity: pass
-    category: dependencies
-    summary: "Prerequisites and the producer-only seam exist as stated"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:71"
-  - id: F053
+    category: accuracy
+    summary: "Walkthrough flags and the test updates named for the `review` step match the code"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:404-437"
+  - id: F033
     severity: pass
-    category: correctness
-    summary: "D6's start-sha change is needed and correctly described"
-    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:214"
+    category: accuracy
+    summary: "The replay-side claims about existing code hold"
+    location: "project-documents/user/slices/429-slice.borrowed-public-cases.md:127"
 ---
 
 # Review: slice — slice 429
 
 **Verdict:** FAIL
-**Model:** haiku-xhigh-x2
-
-## Recipe
-
-Recipe `haiku-xhigh-x2`; complete: yes.
-
-| Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
-|---|---|---|---|---|---|---|
-| review haiku-xhigh, 1 of 2 | review | haiku-xhigh | claude-haiku-5-5 | ok | 31 findings | $0.8146 |
-| review haiku-xhigh, 2 of 2 | review | haiku-xhigh | claude-haiku-5-5 | ok | 31 findings | $0.9038 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 44 → 35 findings | $0.0061 |
+**Model:** claude-haiku-5-5
 
 ## Findings
 
-### [FAIL] Public replays are refused in the leak source, after the producer has run
+### [FAIL] The producer can reach the Docker socket, so the D11 guarantee is neither enforced nor tested
 
-`production_deps.py:196` wires `leak_rules_for` to `LeakRuleSource.rules_for`. For any non-slice case, `_owner_and_name` (lines 95-102) calls `_issue_repository`, which runs `candidate_from_case` (`fix_case_candidate.py:43-46`). That parses `provenance.source_ref` as `#N` and runs `git show -s --format=%cI <reference_sha>` in squadron's own checkout. The design's `source_ref` (line 155, "set name, instance id and dataset revision") does not parse, and `reference_sha` is a row hash (line 153), not a commit. The call halts and lines 108-109 raise `BenchmarkRefusal`. `_name` would also read `pyproject.toml` at the public `start_sha` from squadron's repo (lines 133-138). `_leak_result` runs after `_produce` (`replay_one.py:199`, `:237`), and `replay_one` catches only `EnvironmentResolutionError` and `SandboxError` (`:246`). So the producer has run and been paid for, and no record is written. The claims at lines 153 and 189 are wrong. The design must say where a public case's host repository and distribution name come from, and the leak source must branch on `CaseKind.PUBLIC`.
+Line 226 says the producer's PATH is the sandbox `bin` plus the system directories and that `docker` is not on it. Line 383 makes "cannot reach the Docker socket" a success criterion. The code puts `SYSTEM_PATH_DIRS` (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`; scrubbed_env.py:22) on the producer's PATH, and `/usr/bin/curl` is in those directories. `confinement_settings` (confinement.py:83-102) sets read and write rules for paths and no Unix-socket rule. Unless the OS sandbox blocks that connect, which line 488 lists as unknown, a producer command can run `curl --unix-socket <docker socket>` and mount any host path, including the store that holds the gold patch. Test line 458 checks only PATH and the environment, so that breach would pass it. This does not reopen the PM's ruling. It says the mechanism does not enforce the ruling. Establish that a confined producer command cannot connect to the Docker socket on the target platform, then add a test that checks the connection itself.
 
-Also raised in run 2: "Production wiring builds every public replay from squadron's checkout" (src/squadron/benchmark/production_deps.py:191)
+### [CONCERN] Copying "every staged file the tree lacks" can import the later history
 
-Reviewer: haiku-xhigh, run 1
+The staged repository is the image's whole working directory, `.git` included, and line 157 says it holds 58 commits that are not reachable from `HEAD`, plus 75 tags. The tree's `.git` holds only the start commit, fetched at depth 1 (history_free_sandbox.py:153-157). Read literally, step 5 copies later objects, refs and tags into the tree. Step 6's `git status` does not inspect `.git`, so nothing catches it, and line 217 promises no later history. State that the copy takes only git-ignored paths and never `.git`, and add a test that after enter `git log --all` and `git for-each-ref` list only the start commit.
 
-### [FAIL] The `testbed` wrapper hides commands from the leak scan, and the container has network
+### [CONCERN] `checked()` takes no timeout, so the 4 GB `docker cp` is killed at 120 seconds
 
-The scan judges the program a tool call runs. `leak_shell.py:22-24` unwraps only a fixed list (`env`, `sudo`, `timeout`, `xargs`, …) and `sh -c`. `testbed` is not on it. So `testbed curl https://github.com/<owner>/<repo>/…` or `testbed git fetch <url>` parses as program `testbed` and matches neither `git_host_hits` nor `own_package_hits` (`leak_git_package.py:165-213`). Line 452 says the container uses default networking, so the producer can reach the upstream repository, or a later PyPI release, from inside the container, and the scan reports `no_leak_detected`. The architecture says a run that reaches for the answer is not graded (420 arch, Principles). Either the scanner must unwrap `testbed` (and `docker exec`) to the command it runs, or the container runs without network. The design must state which, and what it does for tests that need network.
+Line 224 says every docker call goes through `HistoryFreeSandbox.checked` under `install_timeout_s`, and `docker pull` under `public_pull_timeout_s`. `checked(*argv, cwd)` has no timeout parameter. It calls `run_command`, which passes the module constant `SANDBOX_COMMAND_TIMEOUT_SECONDS = 120` (lines 34, 49-52, 125-131). Any `docker cp` of the image directory that runs past 120 seconds raises `SandboxError`, and `replay_one` records `environment_failed` (replay_one.py:246-247). Every replay would fail this way. Give `checked` a timeout parameter with the existing default, and state it in D5.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Requalification compares image and harness only, against the architecture's environment-identity rule
 
-### [FAIL] `fix-reviewed` cannot commit its revisions as the design describes
+Line 231 reuses a stored qualification when the image id and harness version match. Architecture line 90 requires a qualification to name the environment identity it ran under, and requires a run to re-qualify a case whose environment identity differs. Line 230 defines that identity as language, lockfile hash, interpreter version, Docker server version, platform and scrub version (metrology/benchmark_environment.py:19-45). A Docker upgrade or a different interpreter would therefore reuse a qualification the architecture says must be redone. The existing path compares the full identity digest (benchmark/qualify.py:23-35), and the 422 plan entry says the same. Store the `EnvironmentIdentity` on `PublicQualification`, which line 351 omits, and compare its digest.
 
-Line 178 builds `fix-reviewed` from `implement.yaml`'s revise loop. That loop sets `commit_each_iteration: true` (`implement.yaml:32`), and its review names `slice: "{slice}"` (`:36`). Each round's commit goes through `round_commit_params` (`loop_commit.py:43-57`), which needs a `slice` or `plan` target and raises `CommitScopeUnknownError` without one. A fix run has neither, so the first round fails the loop. Dropping `commit_each_iteration` leaves every revision uncommitted, so the start-to-HEAD diff at line 228 would miss them. The design must say how a slice-less loop commits each round, or how it ends its revisions.
+### [CONCERN] The grader identity leaves out the environment the architecture says it must carry
 
-Reviewer: haiku-xhigh, run 1
+Line 272 defines the grader identity as the harness version and dataset revision, and leaves out the image because "it differs for every case". Architecture line 151 says environment identity is part of the grader identity, and the 20261202 amendment (line 69) says the environment identity names the image. Line 272 handles a mismatched image per grade, but the report then pools grades from different images under one identity, and test line 474 requires that. Either carry the image id in the grader identity, or raise the departure with the PM.
 
-### [CONCERN] Review markdown and untracked test output enter the stored diff
+### [CONCERN] A patch that does not apply is a harness absence, against the architecture's config-caused rule
 
-A review with no slice saves under `Path(cwd) / REVIEWS_DIR` (`review.py:798`; `REVIEWS_DIR = project-documents/user/reviews`, `review/persistence.py:40`), which is inside the sandbox tree. The fix commit commits every path `git.changed_paths` reports (`fix_commit.py:107-119`), and a `code` round commit stages everything (`commit_plan.py:259`). So a loop-on diff carries reviewer markdown the producer did not write. Untracked files from container test runs that the repository does not ignore are committed the same way. Line 204 excludes only the instruction file and the wrapper, so the two arms differ by more than the loop. Keep review output out of the tree, and state the rule for files the producer did not edit. Test line: "a loop-on diff contains no file the reviewer wrote."
+Line 268 records `diff_apply_failed` as a harness absence, which drops the case from every config. Architecture line 107 makes a config-caused failure a fail for that config, and lists the harness causes as environment resolution, grader timeout and leak. A producer's unusable diff is config-caused, so a config that emits unusable diffs is never charged for them. Classify it as a config fail, or state which harness fault would make it a harness absence, and test that case.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] `RUN_START_HEAD` is re-recorded on every invocation, so a review after a resume reads an empty range
 
-### [CONCERN] The new `UPSTREAM` rule duplicates `GIT_OR_HOST`, and its test expects the wrong rule
+Line 200 says `RUN_START_HEAD` is "recorded when the run starts". The executor writes it on every `execute_pipeline` call (executor.py:611-612). A resume reaches `execute_pipeline` through `_run_pipeline` with a run id (cli/commands/run.py:439). A review after a resume would therefore take the current HEAD, which already includes the fix and the revisions, as its base. The review finds nothing reviewable and refuses (pipeline/actions/review.py:533-540), so the replay becomes a harness absence (line 252). This only happens when a resumed run reviews again, for example a production resume that continues revising after the checkpoint. Record the start head once in run state, and say so in D4.
 
-`git_host_hits` already reports any git, gh, curl or wget call, and any URL, whose path holds the case's `<owner>/<repo>` as consecutive segments on any host (`leak_git_package.py:131-180`, using the `host_owner` and `host_repo` the leak source supplies). The new rule repeats that for code hosts. Its own test line (line 410) expects rule `upstream`, but the existing rule would report `git_or_host`. Only the Hugging Face dataset match is new. Extend the existing rule with the dataset path and drop `leak_upstream.py`. `LEAK_RULES_VERSION` still goes up, because the rule changes.
+### [CONCERN] The no-change rule fails in production: a revision commit stages the review file the previous round wrote
 
-Also raised in run 2: "The leak rule duplicates `GIT_OR_HOST`, and the version bump affects existing reports" (project-documents/user/slices/429-slice.borrowed-public-cases.md:270)
+Line 199 says a round that changed nothing makes no commit. In production each round's review saves its file under `project-documents/user/reviews/` (pipeline/actions/review.py:798, `REVIEWS_DIR`), after that round's commit. The next `FIX_REVISION` commit stages every changed path, and untracked files count (pipeline/fix_git.py:26-27), so it commits the review file even when the revision changed nothing. Only the benchmark's `.git/info/exclude` (line 229) makes test line 468 pass. Also, `fix_commit_plan` refuses an empty change set (pipeline/fix_commit.py:110-111), so `FIX_REVISION` needs its own planner, which the design does not mention. Decide whether revision commits carry review files. If not, exclude the reviews directory from their staging and give them their own no-change path.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Recipe reviewers do not fit the loop-on record, and later review calls' effort is not recorded
 
-### [CONCERN] The leak rules do not cover the package registry
+The default `review-model` is copied from `implement.yaml` (line 197; src/squadron/data/pipelines/implement.yaml:8). That value is `haiku-line-pass`, a recipe with two reviewers, `haiku-xhigh` and `haiku` (src/squadron/data/recipes/haiku-line-pass.yaml:2). A loop-on replay therefore makes at least two review calls at different efforts. `review_loop` holds one reviewer alias, one effort and one prompt identity, all taken from the first call. The later stage's effort is not recorded, but architecture line 22 requires every run to record the effort it actually sent. Record each review stage's reviewer, effort and prompt identity.
 
-UPSTREAM covers code hosts and Hugging Face only. A later release of the same package on PyPI contains the fix. `own_package_hits` matches `pip install`, `uv add`, `uvx`, `uv tool` and `pipx` (`leak_git_package.py:194-200`), so `pip download sympy==<later>` is not a hit, and no rule reads the registry. The container has network (line 452). The architecture's "answer stays out of reach" needs the registry route closed for public cases. Add the download verbs for the case's distribution, and say what covers a registry fetch made through `testbed`.
+### [CONCERN] A missing image or a stopped daemon turns every replay into an absence that nothing reports
 
-Reviewer: haiku-xhigh, run 1
+Line 224 says a run whose image is not local fails at enter. `replay_one` records an enter failure as `environment_failed`, a harness absence (replay_one.py:246-247), and line 281 drops the case from every row. A run on a machine without the images, or a daemon that stops mid-run, therefore finishes with every case dropped and no error. Only a daemon that is down before the first dispatch is refused (line 372, test line 482). Check each case's image locally before any dispatch and refuse, naming the missing images. State what a daemon outage mid-run does.
 
-### [CONCERN] Protocol changes do not reach `replay_one`, and the test doubles break
+### [CONCERN] The harness subprocess has no overall timeout, and a process timeout has no grade row
 
-Line 189 says `replay_one` and the leak scan are "unchanged apart from D6." D7 needs the arm in the record id (line 223), in the runner (line 221) and in the record fields (lines 224-226). Today `replay_one(case, config, sample, deps)` (`replay_one.py:224-226`), `CaseKindRunner.run` (`case_runners.py:105-114`) and `build_record` / `ReplayFields` (`replay_records.py:34-88`) carry no arm. `ReplaySandbox` gains `start_sha` (line 214), but the protocol (`case_runners.py:58-81`) lacks it, and `_diff_ref` reads `case.start_sha` (`replay_one.py:98`). `Requalification` (`case_runners.py:94`) must add `PublicQualification`, since `_requalified` reads `.outcome`, `.rejection` and `.detail` (`replay_one.py:130-135`). Existing doubles lack these members, for example `FakeSandbox` in `tests/benchmark/test_replay_one.py:61-77`. Name each signature change and each double to update.
+Line 261 passes `benchmark.suite_timeout_s` as the harness's per-instance timeout. `ProcessRunner.run` requires its own timeout (core/process_runner.py:76-81), and the design sets none for the whole harness process. A hung harness, such as a stuck image build, blocks the grade indefinitely, or raises `ProcessTimedOutError`, which no row of the table (lines 264-270) names. Give the process an overall bound, and map its timeout to an explicit grade.
 
-Also raised in run 2: "Protocol additions break the existing test doubles" (tests/benchmark/test_replay_one.py:61)
+### [CONCERN] A grade interrupted partway repeats its whole group
 
-Reviewer: haiku-xhigh, run 1
+Lines 260-262 evaluate one (config, arm, sample) group in one harness run, then write one `PublicGrade` per instance from its report. The design does not say when those records are written. If they are written after the run, an interruption leaves nothing recorded, and a rerun evaluates the whole group again. That contradicts line 398, "a rerun skips what is recorded". Write each instance's grade as its report is read, or run the harness once per instance.
 
-### [CONCERN] Existing tests pin the context-forge rule that line 182 changes
+### [CONCERN] The sweep's "lock is gone" condition is wrong, and the staging directory and sweep changes are under-specified
 
-Line 182 removes cf for a review with no slice. `tests/pipeline/test_context_forge_need.py:74` asserts that a `review` step with `template="code"` and no slice needs cf, and lines 82-90 assert the same for a loop whose review names no slice. Both fail under the change. Test Cases (line 413) adds the new case and does not list these pins for update. Name them.
+Line 144 and test line 460 say the sweep removes a sandbox "whose lock is gone". The sweep judges the lock's owner: it removes a sandbox when `is_orphan(read_lock(lock))` is true (replay/sandbox.py:211-212). A kill leaves the lock in place, as line 223 correctly says, so a test written from line 460 checks a state a kill never produces. Two more gaps. Line 215 names the staging directory after the sandbox id, but the tree is `root/<id>` (history_free_sandbox.py:94), so the staging directory needs its own suffix in `SIBLING_SUFFIXES` (benchmark/sandbox.py:39). And the container removal runs inside a sweep documented as never raising (replay/sandbox.py:171-181), so it must be best-effort, and fix and slice runs must not need Docker. Correct lines 144 and 460 and state these.
 
-Also raised in run 2: "An existing test expects a slice-less review to need Context Forge" (tests/pipeline/test_context_forge_need.py:84)
+### [CONCERN] Every replay copies the whole image directory again
 
-Reviewer: haiku-xhigh, run 1
+Each replay enters a new `ContainerSandbox`, which copies the image's working directory out (line 215), builds the tree from the copy, and copies the build files in again (line 218). By the design's own figure (line 489) that is about 4 GB per enter, and each tree then holds the same build files. Across 200 replays (line 520) that is roughly 800 GB of copying, and the 900-second install timeout (config/keys.py:643-646) that bounds each copy is never sized against it. Build the staged copy once per case per run, and give each replay its own `HistoryFreeSandbox` from that copy.
 
-### [CONCERN] An enter that fails or is killed can leave the full history on disk
+### [CONCERN] The branch is created twice, so every public replay fails on the second checkout
 
-D5 copies `/testbed` in step 1 and replaces `.git` in step 3. The image repository holds 58 commits not reachable from HEAD and 75 tags (line 144), so the copy has the full history. The design does not say the lock is written before the copy. `HistoryFreeSandbox.__enter__` writes the lock first and cleans up on failure (`history_free_sandbox.py:104-114`). Python does not call `__exit__` when `__enter__` raises. So a failed check at step 2 or 4, or a kill between steps 1 and 3, leaves the full history with no lock for the sweep to find. Write the lock before step 1, and clean up on any enter failure.
+Step 6 (line 219) checks out `benchmark-replay` on enter. `FixCaseRunner.run` already calls `sandbox.checkout_branch(PRODUCER_BRANCH)` before dispatch (case_runners.py:208). `git checkout -b` on an existing branch fails, `checkout_branch` raises `SandboxError` (benchmark/sandbox.py:119-126, history_free_sandbox.py:125-133), and `replay_one` records that as `environment_failed` (replay_one.py:246-247). If `PublicCaseRunner` reuses `FixCaseRunner.run`, which D4 and the duplication finding below both point toward, every public replay fails this way. Assign the checkout to one place and say which.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] `ContainerSandbox` and `PublicCaseRunner` duplicate existing classes and omit a confinement step
 
-### [CONCERN] No timeouts are named for the Docker calls, including the 25-minute pull
+`PublicCaseRunner` (line 96) would repeat `FixCaseRunner`'s `run`, `resume`, `_env` and `classify` (case_runners.py:192-249). `ContainerSandbox` (line 210) would repeat `BenchmarkSandbox`'s lock, home, producer environment, confinement write and cleanup (benchmark/sandbox.py:176-219). None of D5's enter and exit steps writes the confinement. Without it, `under_confinement` finds no denied roots (replay_one.py `_leak_result`). Repeating the code breaks the project's no-duplication rule. Parameterize `FixCaseRunner` by pipeline and arms, and build `ContainerSandbox` as a `BenchmarkSandbox` with a different tree source.
 
-`ProcessRunner.run` requires a `timeout` on every call (`core/process_runner.py:76-81`). The design gives one for the harness (line 237) and implies one for gold qualification (line 166). It names none for `docker pull`, `docker create`/`cp`, `docker run` or `docker exec` through `testbed`. The trial pull took 25 minutes (line 137). `replay_one` catches only `SandboxError` (`replay_one.py:246-247`), so `ContainerSandbox` must map `ProcessTimedOutError` and `ProcessNotFoundError` to `SandboxError`. Line 200 does not say so. Name each timeout as a config key or a constant.
+### [CONCERN] The relay's failure modes are not enumerated
 
-Also raised in run 2: "Failure handling is missing for new I/O paths" (project-documents/user/slices/429-slice.borrowed-public-cases.md:166)
+Lines 311-315 cover the happy path, a timeout and a disconnect. They do not say what the wrapper returns when the container has exited or `docker exec` fails, how a malformed request is answered, whether output is capped (a command that prints without limit), whether requests run concurrently, or what the producer sees when the relay thread dies. Each is a new message path, and the project rules require an explicit handling strategy for each. Add them, with the exit code each produces.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Timeouts on `docker exec` do not stop the process inside the container
 
-### [CONCERN] Import resumption needs the image id, which exists only after the pull
+Line 315 says a command past `benchmark.suite_timeout_s` is stopped. The relay can stop only the host-side `docker exec` client. As I understand Docker's exec behavior (not tested here), killing that client does not stop the process it started, so a hung test keeps running in the container and shares it with the next `testbed` call. Specify an in-container kill, such as a `timeout` wrapper inside the exec or killing the process by its pid, and add a test that the process is gone after the timeout.
 
-A qualification is keyed on image id and harness version (lines 166-167, schema line 310). The image id is known only once the image is local. So a rerun cannot check for a prior record without first pulling the image the record is meant to skip. Line 355 requires that a rerun skips what is recorded. Either key the check on something available without a pull, or state what a rerun costs.
+### [CONCERN] `_usage` changes cost and cap for existing fix and slice replays, outside the success criteria
 
-Reviewer: haiku-xhigh, run 1
+Line 250 changes `_usage` to read every round. Today it reads each step's `action_results` only (benchmark/replay_outcome.py:117-123). `spent_usd` drives the per-replay cap and the pause answer (replay_one.py:156), so for fix and slice replays that have prior rounds, the change alters cost, cap and pause behavior. The success criteria (line 392) protect only the plan, record ids and diffs. State the change for existing kinds and add a test that pins their cost, or confine the change to the loop-on arm.
 
-### [CONCERN] "No cap flag" for public grading conflicts with the architecture's cost rule
+### [CONCERN] Several mechanisms are heavier than the slice needs
 
-Line 249 removes the cap for public grading and prints a $0.00 bound. The 20261129 amendment says "The cost rule is unchanged: every measured run prints its bound first and stops at a cap," and the Spend principle says grading runs "with their own caps." The current grade command refuses without one (`grade_plan.py:142`). Keep a run cap on public grading (it can be $0.00 in effect), or amend the architecture first. Also say what `--review-model`, `--review-cost` and `--keep` do for a public benchmark (`benchmark_grade.py:211-244`).
+Cut or defer these before building:
+(a) The request-and-reply file fallback (line 495) is a second protocol that nothing designs. Decide it only if the first implementation task shows the socket is blocked.
+(b) `arm` on every `CaseKindRunner.run`, and `arms` on every runner and double (lines 113-114, 127). Only the public runner has two arms. The `--arm` refusal can read the case-kind table in `bench_plan`.
+(c) "Provides to Other Slices" (lines 359-361) generalizes `ReplayArm` and `ContainerSandbox` for kinds that no slice plans (line 363). Drop it.
+(d) `public-cases show` (line 335) is not in the plan's success criteria. Keep it only if the walkthrough needs it.
 
-Also raised in run 2: ""Needs no cap flag" conflicts with the architecture's cost rule" (project-documents/user/slices/429-slice.borrowed-public-cases.md:249)
+### [CONCERN] Prose repeats the Test Cases section and narrates the superseded D11 design
 
-Reviewer: haiku-xhigh, run 1
+D11 (lines 302-304) narrates the rejected first version and its fallback, which belongs in the PM ruling record. D3's "candidates run out" (line 184) and D5's failure list (lines 223-224) restate Test Cases lines 445 and 449-450. Lines 325-327 restate project rules. Keep the decided behavior in the decision, and the expected result in the Test Case line only.
 
-### [CONCERN] "A case set holds one kind" contradicts existing mixed-kind sets
+### [NOTE] The file table omits `leak_scan.py`, where `LEAK_RULES_VERSION` is defined
 
-Line 158 states the rule for every set, then enforces it only for `public`. Existing code mixes kinds: `tests/benchmark/test_mixed_kinds.py` builds a set of one fix case and one slice case, and the runner registry is keyed by kind for that reason (`case_runners.py:149-160`). If the rule is general, it changes fix and slice sets, and line 349 says those must not change. If it covers public only, say so.
+Line 119 says `LEAK_RULES_VERSION` changes in `leak_rule_source.py`, `leak_rules.py` or `leak_git_package.py`. It is defined at leak_scan.py:35. Add that file to the table.
 
-Also raised in run 2: ""A case set holds one kind" contradicts the existing mixed-kind sets" (tests/benchmark/test_mixed_kinds.py:66)
+### [NOTE] 428 is a prerequisite here but not in the plan's dependency list
 
-Reviewer: haiku-xhigh, run 1
+The frontmatter (line 11) and line 74 make 428 a dependency. The plan entry for 429 lists `[421, 423, 424, 425]` (project-documents/user/architecture/420-slices.model-benchmark.md). The plan's order puts 428 first, so this is a bookkeeping gap. Update the plan's list or note the ordering here.
 
-### [CONCERN] Slice 428 is relied on but is not a dependency
+### [NOTE] The verdict and seed come from `compare_pair`, not `bootstrap_mean_interval`
 
-Line 154 says "428 removes the hidden fields, and this slice does not use them," and D2 sets those fields to empty on every public case (lines 149-154). The Dependencies list (lines 6-10) omits 428, and the slice plan's entry for 429 lists [421, 423, 424, 425]. The 20261129 amendment orders 427, 428, 429. If 428 lands first, the case constructor and `IDENTITY_FIELDS` change (`benchmark_models.py:65-76`). If it lands later, the empty fields must be removed. Declare 428 as a dependency and name the constructor change.
+Line 284 cites `bootstrap_mean_interval` for the verdict. That function returns only an interval and takes a seed. The verdict (`too_few_cases`, `not_distinguishable`, sign) comes from `compare_pair` (benchmark/paired_stats.py:88-103), seeded by `pair_seed` (line 62). Name those.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] `live` is not a registered pytest marker
 
-### [CONCERN] Walkthrough step 8 cannot run as written
+Line 391 asks for a test marked `live`. `pyproject.toml` registers `real_history`, `network` and `host_cf` (lines 100-104) and not `live`. Register it with the test.
 
-`fix.yaml:7` defaults `commit-to` to `target`, which reads Context Forge (`fix.py:84-87` says a `current` run needs none). A scratch repository is not a cf project, so the step fails unless the command passes `-p commit-to=current`. The API contract (line 297) lists no `-p issue-file=`, but the step says "with an issue file," and `issue` is required (`fix.yaml:4`). Put the exact command in step 8, with `-p commit-to=current -p issue-file=<path>`, and add the issue-file parameter to the API line.
+### [NOTE] `benchmark.public_pull_timeout_s` has no stated default
 
-Reviewer: haiku-xhigh, run 1
+The key is added to `config/keys.py`, but no default is given. Line 489 records a 25-minute pull, so a default below that would reject a real candidate with a pull timeout. Give the default and its basis.
 
-### [CONCERN] Proportionality: cut an abstraction with one implementation and duplicated records
+### [NOTE] `--repo` means a path in the other benchmark commands but `OWNER/NAME` here
 
-Cut the `PublicCaseSource` protocol and its one implementation (line 92). Excluded line 60 rules out every other set, so the protocol is an abstraction nothing uses. A constants module meets "every SWE-bench name is defined once." The `PublicCaseSource` record (lines 157, 309) repeats what the case already holds (`project_id`, `start_sha`, `provenance.source_ref`), and its row hash is what `reference_sha` already is (line 153). Fold what the case does not hold into `PublicQualification`. `benchmark.public_grade_workers` (line 237) is a config key with no measured need. `leak_upstream.py` goes with the D10 cut.
+`sq benchmark run`, `grade`, `replay-show` and `fix-cases` take `--repo` as a repository path (cli/commands/benchmark_run.py:275 and others). Line 177 uses the same flag for `OWNER/NAME`. Use a distinct name.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] The export script names SWE-bench fields outside the two modules the design allows
 
-### [CONCERN] Re-importing with a larger count is not defined
+Line 325 says every SWE-bench name lives in `public_source.py` or `public_harness.py`. `export_public_rows.py`, which runs under the harness's `uv` environment, must name the dataset and its fields, and it cannot import squadron. State that exception, or pass the names in as arguments. Also state how the script is located and invoked, which the design does not.
 
-`import --set NAME --count N` (line 164) and the test "a larger count → the earlier cases plus new ones" (line 395) do not say what happens to an existing set name. Case sets are versioned, and the version is part of the record id (`benchmark_models.py:179-216`; architecture Principles, "Cases are immutable and versioned"). Say whether a larger count writes version N+1, and what a smaller count does.
+### [NOTE] The records of recipe reviews inside a sandboxed run have no stated destination
 
-Reviewer: haiku-xhigh, run 1
+A recipe review needs a record sink, which the executor builds from the run's cwd and the store setting (pipeline/executor.py:666; metrology/store.py:74-83). Inside a benchmark sandbox the cwd is the tree, and the sandbox's `config.toml` is a copy of the user's (benchmark/scrubbed_env.py:18). Depending on the store setting, loop-on reviews' records either land in the sandbox home and are lost, or land in the real store and mix into real-work reports, which architecture 20261118 says read them. State which, and test it.
 
-### [CONCERN] Test Cases omit lines for behaviour the design already decides
+### [NOTE] Public cases' `project_id` is the upstream repository, and the record key is not named
 
-The design decides these in prose but has no Test Cases line for them: a pull failure and a pull timeout, which reject the candidate with that reason (line 166); a harness timeout, which grades `grader_timeout` (line 246); a `docker cp` or `docker run` failure, which is `environment_failed` (line 200); and a requalification that fails inside a run, which is a `CaseDrop` (line 206). Pull failures and timeouts happen in normal use on the trial's link (line 137), so those lines are the fix.
+`BenchmarkCase.project_id` is the upstream repository's identity (line 163). The storage table says every new payload is "keyed on ProjectId" (line 347) without saying which. `list_cases` filters on the case's project (metrology/benchmark_store.py:82-89). Nothing lists public cases by project today, but name the key used for `PublicQualification` and `PublicGrade`.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] `uv` needs the package index on first use
 
-### [CONCERN] The component inventory omits modules the design must change
+Line 77 says a run and a grade need no network once the images are local. `uv run --with` installs the pinned harness from the package index on first use, so a grade on a fresh machine needs it. Say so, or state the pre-install step.
 
-The "Elsewhere" list omits modules the design changes: `leak_rule_source.py` (F1), `case_runners.py` (the protocol), `replay_one.py` and `replay_records.py` (arm and `start_sha`), `production_deps.py` (wiring), `grade_plan.py` and `benchmark_grade.py` (the cap and public dispatch), `benchmark/sandbox.py` (the container sweep), `config/keys.py` (new keys), and `cli/commands/benchmark_replay_show.py` (the review-loop fields that walkthrough step 5 expects). The list should be the full set of changed files.
+### [PASS] Walkthrough flags and the test updates named for the `review` step match the code
 
-Reviewer: haiku-xhigh, run 1
+`--samples`, `--sample`, `--max-cost-per-replay`, `--keep`, `replay-show --diff`, `sq run --io-dir` and `--producer-only` all exist. `FixStepType.producer_only_config` is the seam the design describes (pipeline/steps/fix.py:108-110), and `fix.yaml` has the `commit-to` and `issue-file` parameters the walkthrough uses. The tests named at lines 480-481 exist and pin the behavior the design changes (tests/pipeline/test_context_forge_need.py:74, 82-90; tests/pipeline/steps/test_fix_step.py:33).
 
-### [FAIL] The Docker socket is exposed to the confined producer, which reopens the answer
+### [PASS] The replay-side claims about existing code hold
 
-The risk at line 420 says the `testbed` wrapper needs the Docker socket, which sits under the real home that confinement denies. The mitigation at line 427 adds the socket to the producer's allowed paths for public sandboxes. A reachable Docker socket lets the producer start a container that mounts any host path. That reaches the store, which line 269 says holds the gold patch, and the user's checkout. Nothing limits the socket to `testbed`; the producer can call `docker` directly. The leak scan reads transcript tool calls only, so it cannot see a mount written in a script or a variable. Architecture line 86 says the answer stays out of reach, and line 153 says replays run at the same trust level as `P6`. This design breaks both. Route `testbed` through a host-side relay that is the only holder of the socket and accepts only `testbed <command>`. Remove the claim at line 452 that the trust level is unchanged.
-
-Also raised in run 1: "The Docker socket fallback gives the producer host-level access" (project-documents/user/slices/429-slice.borrowed-public-cases.md:427)
-
-Reviewer: haiku-xhigh, run 2
-
-### [FAIL] Public grades cannot reach the report
-
-D9 (line 256) builds the table from the report's inputs, with case inclusion "following 425 D13." The 425 report reads only `ImplementationGrade` records.
-- `_report` refuses when a benchmark has no 425 grades (`benchmark_grade.py:271-275`). A public benchmark never has them.
-- `build_matrix` keeps only grades with the report's grader digest (`grade_matrix.py:202`). `_exclusion` marks a case `INCOMPLETE` when any sample lacks a grade (`grade_matrix.py:290-293`), so every public case would be excluded.
-- `kinds_present` takes kinds from `matrix.included_cases` (`report_tables.py:72-74`). `report_public_table` would never run.
-- `RowKey` has no arm (`grade_matrix.py:39-47`). Loop-off and loop-on replays of one config and sample share a row, and the second one raises `ValueError` (`grade_matrix.py:231-238`). D9's "a row is a config identity and an arm" cannot be built on this code.
-
-Decide how `PublicGrade` enters the report. Either give the public kind its own matrix path with arm in the row key, or extend the matrix to accept it. Either way, state the change.
-
-Also raised in run 1: "Public grades cannot enter the 425 report path as written" (src/squadron/benchmark/bench_report.py:190)
-
-Reviewer: haiku-xhigh, run 2
-
-### [FAIL] The grader identity includes the image, which differs for every case
-
-D8 defines the grader identity as the digest of the harness version, dataset revision and image id. Each SWE-bench instance has its own image (D2, D5), so each case has its own digest. `build_matrix` keeps only grades whose digest matches the report's (`grade_matrix.py:202`), and line 248 says other identities are not shown. The report would show only the cases that share one image. Make the identity the harness version plus dataset revision. Keep the image id on each `PublicGrade` (line 238) and check it per case.
-
-Reviewer: haiku-xhigh, run 2
-
-### [FAIL] The loop arm's cost, turns and per-replay cap count only the last round
-
-D7 (line 227) says `cost_usd`, `turns` and `wall_seconds` cover the whole run in both arms. `_usage` builds its rows from `step.action_results` only (`replay_outcome.py:119-120`). A loop's earlier rounds are in `prior_round_results` (`pipeline/state.py:129-132`), and `stats/usage_report.py:171-173` reads both. In `fix-reviewed`, the `revise-code` loop's earlier revise and review rounds would be dropped from the record's cost and turns. `spent_usd` (`replay_outcome.py:187-190`) also feeds the pause loop's cap (`replay_one.py:154-157`). The loop arm would look cheaper than it is. Sum over `[*prior_round_results, action_results]` as `usage_report` does, and add a test with a two-round loop.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] A reviewer failure after the fix commit is classified as a producer failure
-
-D7 (line 229) makes a failed review call after the fix commit a `review_failed` harness absence. `classify_producer_run` checks cost cap, then pause, then `COMPLETED and moved` for `COMMITTED` (`replay_outcome.py:165-184`). Anything else is `PRODUCER_FAILED`, a config absence. A review action's failure carries no `FailureKind` (`failure_kind.py:26-37`), and `_exception_result` stamps metadata only for a part-provider failure (`actions/review.py:268-270`). Without a change, a reviewer outage counts against the writer. Name the detection, the placement before `PRODUCER_FAILED`, and the `_ABSENCE` entry (`replay_outcome.py:44-53`).
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] `testbed` cannot run as written
-
-The wrapper runs `docker exec`. The producer's PATH is the adapter's path entries, the home's `bin`, and `/usr/bin:/bin:/usr/sbin:/sbin` (`scrubbed_env.py:185-201`, `SYSTEM_PATH_DIRS` at line 22). Only `git` and `uv` are linked into `bin` (`scrubbed_env.py:235-244`). On a Mac, the Docker CLI usually lives in `/usr/local/bin` or inside Docker.app, so it is missing unless linked through `producer_env(..., tools=("docker",))` (`scrubbed_env.py:133-153`, `sandbox.py:176`). `PASS_THROUGH_VARIABLES` (lines 23-32) drops `DOCKER_HOST` and `DOCKER_CONTEXT`. `ContainerSandbox` also has no adapter to supply `path_entries` (`sandbox.py:194`) or the environment identity at line 205. State the tool link, the pass-through variables, and where the container sandbox gets its path and identity.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Qualification does not run in the replay's environment
-
-D3 qualifies by running the harness on the gold patch (line 166, requalification at line 206). Architecture line 90 requires a case to pass "in the sandbox environment," and line 151 requires qualification to run in "the same environment the replays use." The replay differs from the harness container: the rebuilt one-commit repo, the mounted tree, the scrubbed PATH, `TZ=UTC`, the clean-tree check, and the instruction-file write. Those failures appear only at replay. A repo that tracks `CLAUDE.md` or `AGENTS.md` (test case at line 401) would qualify and then fail every replay with `environment_failed`. Make qualification build the `ContainerSandbox` and run the gold patch through `testbed`, or at least run the sandbox entry checks.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] `sq benchmark grade` and `report` refuse as walkthrough step 6 runs them
-
-Walkthrough step 6 (lines 384-389) runs both with no flags. `_grade` → `_execute` → `_plan` → `plan_grading` refuses without `--max-cost` (`grade_plan.py:141-142`), without a grading reviewer (lines 145-149), without a review time limit (lines 150-151), and without a `--repo` matching each case's project (`_check_projects`, lines 155-161). `_report` refuses without 425 grades (`benchmark_grade.py:271-275`). Line 235 says public grading "runs `public_grade.py` and nothing from 425's sandbox grader," but it never says the dispatch happens before `_plan` or `_report`. State where dispatch by kind happens.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] The review's diff base is unspecified, and the code needs a default
-
-Line 181 says the review "reads [the start head] when the run has one and the step names no slice and no diff." The review action does not do this now. The `code` template requires a `diff` input (`review/template_inputs.py:69-71`). `_base_inputs` supplies none without a diff or slice (`actions/review.py:471-485`), so the step fails with a missing-input `KeyError`. The start head exists in two places: `fix-context`'s output (`fix_context.py:115`) and the run-level `RUN_START_HEAD` (`control_params.py:26`, set at `executor.py:612`). Name one. State that the review runs before the fix commit, as architecture line 131 says `implement`'s embedded review does. Otherwise `start..HEAD` is empty.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] An existing test pins the fix step's keys, and adding `review` fails it
-
-`test_known_keys` asserts exactly `{"issue", "model", "issue-file", "commit-to"}`. Adding `review` at line 177 fails it, and `_ALLOWED_KEYS` (`steps/fix.py:27`) rejects unknown keys. Name the test as one this change updates.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] The fix prompt labels the PR number as an issue
-
-D10 passes "the number that ends the instance id," which "identifies the upstream pull request." The `fix` pipeline treats that number as an issue. `fix-context` renders it into the prompt as the issue number (`fix_context.py:111`). On GitHub, issues and PRs share one number space. So the producer is told to work on "issue N," and an issue lookup of N returns the PR, which is the leak the rule exists to stop. State what number the prompt carries, or drop it from the prompt, since the frozen text is the problem statement.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Producer edits to the set's test files are overwritten without being counted
-
-Architecture line 88 requires that producer edits to existing tests be "counted and reported, never silently honored." Line 251 overwrites them with no count and no report. Have the grade record count the producer's edits to the set's test files, and have the report show them.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] The loop-on record omits the reviewer's effort and prompt identity
-
-Architecture line 22 requires every run to record the effort it sent, and line 80 names prompt identity as part of comparability. The `review_loop` fields at line 226 include the reviewer's alias and model, but not its effort or prompt identity. `classify` reads both from the first dispatch only (`replay_outcome.py:122-127`). Add both to `review_loop` and name their source.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] 433 is dropped in the plan, but the design names it as a consumer
-
-Line 321 says `PublicGrade` records are what "433's answers table can read." The plan dropped 433 on 20261119 (`420-slices.model-benchmark.md:170` and `:295`). The frontmatter `interfaces: []` (line 11) is therefore right only if nothing consumes this slice. The convention lists downstream consumers (`project-documents/ai-project-guide/file-naming-conventions.md:155`). Remove the 433 reference, or name a live consumer and list it.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Import has no rule for when the candidates run out
-
-Line 166 qualifies candidates "in order until N qualify," but not what happens if they run out. That is normal use: the walkthrough's `--count 2 --repo sympy/sympy` (line 363) draws from a filtered pool where rejections are expected. Specify the outcome (a refusal naming the qualified count and reasons, or a smaller set with a stated count), and add a Test Cases line.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Proportionality: sections and mechanisms to cut or compress
-
-The plan's effort is 4/5, and its success criteria are narrower than this design. Cut or defer:
-1. `leak_upstream.py` and `LeakRule.UPSTREAM`. They duplicate `GIT_OR_HOST` (see above).
-2. D5 steps 1-4 (lines 193-196) rebuild a one-commit repo, which `HistoryFreeSandbox` already does (`replay/history_free_sandbox.py:151-157`). Stage the copy and compose `HistoryFreeSandbox` over it. Keep its lock-first ordering (`:104-114`), which its docstring requires.
-3. The turns and wall-time columns in D9 item 3 (line 260). The plan asks for cost and cost per passing case.
-4. The per-reviewer row split with a warning (line 230). Refuse a resumed benchmark whose reviewer differs.
-5. The "Rejected" paragraphs (lines 170, 184, 207-209) restate reasoning. One line each is enough.
-6. "Interfaces Required" (lines 78-82) restates existing names. "Special Considerations" (line 452) restates the containment rule from architecture line 153.
-7. `public-cases list` (line 292). The plan requires `show`; `list` could be an option on `show`.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] `EnvironmentIdentity` needs two more fields
-
-`benchmark_environment.py:19-30` also requires `language` and `scrub_spec_version`. Line 205 lists five fields. Name their values for a public case.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] `ReplaySandbox` names two different classes
-
-Line 78 does not say which one. The benchmark protocol is `benchmark/case_runners.py:58`, and the 177 replay sandbox is `replay/sandbox.py:58`. Name the benchmark one.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] `--repo` means something different across commands
-
-On `public-cases import`, `--repo OWNER/NAME` (lines 164-165) names a GitHub repository. On `sq benchmark run` and `grade`, `--repo` is a local path (`benchmark_run.py:275`). Use a different flag name for the import filter.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] "Keeps the pull short" holds only by chance
-
-The trial image helps only if `sympy__sympy-20590` is among the first two qualified candidates in seed order. Each other candidate pulls its own image, and line 137 puts one pull at 25 minutes. Say that the first run may pull more than one image.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Existing fix and slice reports change once the leak version goes up
-
-`LEAK_RULES_VERSION` goes up (line 270), and `bench_report.py:240-244` counts every replay under an older version as a stale leak scan. Every existing fix and slice benchmark report therefore gains a warning. Line 349 says records and diffs stay the same, and the report output will change. Say so.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Harness containers left by a killed grade are not in the sweep
-
-The sweep removes only containers labelled with a sandbox id (line 124). The SWE-bench harness creates its own per-instance containers. That code is outside this repository, so I could not verify it. If a grade is killed, those containers may remain. Say whether the design relies on the harness cleaning up after itself.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] D1 and Special Considerations restate other documents
-
-The trial table (lines 133-141) and Special Considerations (lines 452-453) restate the plan and the architecture. Replace them with links and keep only the decision the trial produced.
-
-Reviewer: haiku-xhigh, run 1
-
-### [PASS] Scope and dependencies match the plan and the 20261202 amendment
-
-Dependencies 421, 423, 424 and 425 (lines 6-10, 71) match the plan's entry for 429. The four scope items match the 20261202 amendment: the optional `review` on `fix`, `fix-reviewed`, the container on the image, and harness-only grading.
-
-Reviewer: haiku-xhigh, run 1
-
-### [PASS] Public cases get no checks, judge or pooling
-
-Lines 61-63 exclude lint, snapshot, grading review, pairwise judging and pooling with history cases, as the 20261129 and 20261202 amendments require.
-
-Reviewer: haiku-xhigh, run 1
-
-### [PASS] `fix` stays unchanged, and the producer-only seam exists
-
-`fix.yaml` stays unchanged (line 179). `FixStepType.producer_only_config` is the seam (`fix.py:108-110`), and `producer_only_definition` narrows a pipeline to its one top-level producer (`pipeline/producer_only.py:94-105`). So `fix-reviewed` with `--producer-only` keeps `fix` and drops the loop, as line 180 says.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] `--repo` already means a path in other benchmark commands
-
-`sq benchmark grade` takes `--repo PATH` (`benchmark_grade.py:230-234`). Line 164 uses `--repo OWNER/NAME` on `public-cases import`. Use a different flag name.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Test lists sit in the row, not on the case
-
-Architecture line 99 says a case names its test sets explicitly. Line 154 keeps the lists in the row. Amendment line 70 grades public cases by the set's harness only, so the departure is probably acceptable. Say that it departs from line 99 and why.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] `build_plan` has no arm dimension
-
-`build_plan` (`bench_plan.py:158-168`) takes cases, configs and samples only. `--arm` needs an `only_arms` filter alongside `only_cases` and `only_samples`. The id can stay unchanged if arms are added to the replay list only.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Sequencing with 428
-
-Line 154 says 428 removes the hidden fields. Amendment line 53 orders the work 427, 428, 429. If 428 lands first, the empty-field rule here is moot. If this slice lands first, `BenchmarkCase` still has the fields. State which.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] The container may run as root
-
-The tree is mounted read-write (line 197). Unless the container runs as the host user, the files it creates are root-owned on a Linux host, and removing the tree may fail. Name the user.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] `EnvironmentIdentity` requires `language`
-
-`EnvironmentIdentity` has a required `language` field (`metrology/benchmark_environment.py:24`). Line 205 names every other field. Name it (Python for SWE-bench Verified).
-
-Reviewer: haiku-xhigh, run 2
-
-### [PASS] Prerequisites and the producer-only seam exist as stated
-
-421, 423, 424 and 425 are marked complete in the plan (`420-slices.model-benchmark.md:39, 81, 93, 113`). `ProducerStep.producer_only_config` (`pipeline/producer_only.py:31`), `FixStepType.producer_only_config` (`steps/fix.py:108`), `fix-context`'s start head (`fix_context.py:115`), `register_case_runner`, `register_case_table`, `bootstrap_mean_interval`, `format_bound`, `replay_one`, `instruction_files`, the `--producer-only` flag (`cli/commands/run.py:1328`) and `replay-show --diff` (`benchmark_replay_show.py:83`) all exist.
-
-Reviewer: haiku-xhigh, run 2
-
-### [PASS] D6's start-sha change is needed and correctly described
-
-`replay_one._diff_ref` diffs `case.start_sha` (`replay_one.py:98`), so the change to `sandbox.start_sha` is needed. Equality with `BenchmarkSandbox` holds once that property is added (`HistoryFreeSandbox` has one at `history_free_sandbox.py:96-98`).
-
-Reviewer: haiku-xhigh, run 2
+`replay_one` diffs from `case.start_sha` (replay_one.py:98), as D6 says. `_usage` reads only `action_results` (replay_outcome.py:117-123), as D7 says. `_ABSENCE` and the `classify_producer_run` order match D7 (replay_outcome.py:44-53, 165-184). The test doubles that line 127 names exist: `FakeSandbox` in tests/benchmark/test_replay_one.py:73 and tests/benchmark/test_fix_case_runner.py:80, and `SandboxDouble` in tests/benchmark/slice_runner_support.py:154-165. The two runner doubles that define `requalify` are in test_bench_refusals.py:55 and test_replay_one.py:125.
 
 ### Run Digest
 
-- Response length: 32827 chars
+- Response length: 34639 chars
 - Response is newline-free: no
-- Tool calls made: not offered
-- Tool calls failed: not computed
-- Stop reason: not computed
+- Tool calls made: 64
+- Tool calls failed: 0
+- Stop reason: end_turn
 - Output budget: backend default
-- System prompt: not computed
-- Settings sources: not computed
-- Reasoning characters: not computed
-- Effort: backend default
-- Turns: 161
-- Tokens — prompt / cached / cache write / completion / reasoning: 14599030 / 14092056 / 506796 / 332653 / not computed
-- Duration: 1488.1 s
-- Cost: $1.72
-- `## Summary` located: not computed
-- `## Findings` located: not computed
-- Finding-shaped matches — whole response: not computed
-- Finding-shaped matches — inside fences: not computed
-- Finding-shaped matches — in findings section: not computed
-- Finding-shaped matches — surviving validation: not computed
+- System prompt: preset+append
+- Settings sources: none
+- Reasoning characters: 0
+- Effort: xhigh
+- Turns: 65
+- Tokens — prompt / cached / cache write / completion / reasoning: 5350724 / 5050983 / 299689 / 191130 / not computed
+- Duration: 929.9 s
+- Cost: $0.87 (provider)
+- `## Summary` located: yes
+- `## Findings` located: yes
+- Finding-shaped matches — whole response: 33
+- Finding-shaped matches — inside fences: 0
+- Finding-shaped matches — in findings section: 33
+- Finding-shaped matches — surviving validation: 33
