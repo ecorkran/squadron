@@ -412,6 +412,7 @@ If the confined call is refused at the relay socket, write `BLOCKED:` here with 
 
 ### Task 35: Docs
 - [ ] `commands/sq/benchmark.md`: mention public sets under `run` (two arms, Docker needed), `grade` (the harness, `$0.00`, refused options) and `report` (rows per config and arm). `docs/PIPELINES.md` already covers `fix-reviewed` (Task 6); add `sq benchmark` there only if it lists benchmark commands
+- [ ] `CHANGELOG.md` under `Unreleased`: `### Added` for public cases (`sq benchmark public-cases import`, public `run`/`grade`/`report`) and the `fix-reviewed` pipeline; `### Changed` for the review step: a standalone `review` step reads `slice` only from its own config (a pipeline `slice` param no longer reaches it), needs cf only then, and a slice-less `code` review covers the diff since the run's first head
   - [ ] Success: every option in `sq benchmark public-cases import --help` appears in the file; `tests/cli/test_benchmark_slash_command.py` passes
 
 **Commit**: `docs: document public benchmark commands`
