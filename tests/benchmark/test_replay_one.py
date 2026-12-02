@@ -13,7 +13,7 @@ from types import TracebackType
 import pytest
 
 from squadron.benchmark.adapter import EnvironmentFailureReason, EnvironmentResolutionError
-from squadron.benchmark.bench_plan import BenchConfig, Caps
+from squadron.benchmark.bench_plan import BenchConfig, Caps, config_key, replay_record_id
 from squadron.benchmark.case_runners import ProducerRun, ReplaySandbox
 from squadron.benchmark.leak_rules import LeakRules, build_leak_rules
 from squadron.benchmark.pause_answer import MAX_PAUSES_ANSWERED, STANDING_PAUSE_ANSWER
@@ -29,7 +29,12 @@ from squadron.metrology.benchmark_models import (
     FixQualification,
     QualificationOutcome,
 )
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, LeakVerdict, ProducerOutcome
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    LeakVerdict,
+    ProducerOutcome,
+    ReplayArm,
+)
 from squadron.metrology.benchmark_replay_models import CaseDrop, DiffRef, ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
@@ -41,6 +46,7 @@ from squadron.providers.base import ProfileName
 from tests.benchmark.support import Handler, RunnerCall, ScriptedRunner, failed, ok
 from tests.benchmark.test_fix_case_runner import fix_case
 from tests.benchmark.test_replay_outcome import dispatch, fix_context, fix_run, usage
+from tests.benchmark.test_replay_review_loop import loop_on, review, revision
 from tests.metrology.test_benchmark_models import environment, qualification
 from tests.stats.producer_support import action, prompt_identity
 
@@ -115,6 +121,7 @@ class Factory:
 class FakeRunner:
     pipeline = "fix"
     producer_step = "fix"
+    arms = (ReplayArm.PRODUCER_ONLY,)
 
     def __init__(
         self, qualified: FixQualification | CandidateRejection, process: ProcessResult | None = None
@@ -122,6 +129,7 @@ class FakeRunner:
         self.qualified = qualified
         self.requalified = 0
         self.runs = 0
+        self.arms_run: list[ReplayArm] = []
         self._process = process or ProcessResult(("sq",), 0, "", "")
         #: Called with the sandbox just before the producer "runs", to act as the producer.
         self.before_run: Callable[[ReplaySandbox], None] | None = None
@@ -142,8 +150,10 @@ class FakeRunner:
         sandbox: ReplaySandbox,
         caps: Caps,
         record_id: str,
+        arm: ReplayArm,
     ) -> ProducerRun:
         self.runs += 1
+        self.arms_run.append(arm)
         if self.before_run is not None:
             self.before_run(sandbox)
         return self._process
@@ -252,8 +262,10 @@ class World:
             requalify_cache=self.requalify_cache,
         )
 
-    def replay(self, sample: int = 0) -> ImplementationReplay | CaseDrop:
-        return replay_one(fix_case(), CONFIG, sample, self.deps())
+    def replay(
+        self, sample: int = 0, arm: ReplayArm = ReplayArm.PRODUCER_ONLY
+    ) -> ImplementationReplay | CaseDrop:
+        return replay_one(fix_case(), CONFIG, sample, arm, self.deps())
 
 
 @pytest.fixture
@@ -579,3 +591,47 @@ class TestStoreFailures:
         assert isinstance(record, ImplementationReplay)
         assert record.outcome == ProducerOutcome.ENVIRONMENT_FAILED
         assert world.runner.runs == 0
+
+
+class TestArm:
+    def test_a_review_loop_replay_records_its_arm_and_its_arm_id(self, world: World) -> None:
+        world.state = fix_run([ctx(), dispatch(), action("commit")])
+        record = world.replay(arm=ReplayArm.REVIEW_LOOP)
+        assert isinstance(record, ImplementationReplay)
+        expected = replay_record_id(
+            world.deps().benchmark_id, fix_case().case_id, config_key(CONFIG), 0, ReplayArm.REVIEW_LOOP
+        )
+        assert record.arm is ReplayArm.REVIEW_LOOP
+        assert record.run_id == expected and expected.endswith(f"-{ReplayArm.REVIEW_LOOP.value}")
+        assert world.store.get_replay(expected) == record
+
+    def test_a_loop_on_record_carries_the_review_loop_summary(self, world: World) -> None:
+        world.state = loop_on([[*revision(), review("PASS")]], context=ctx())
+        record = world.replay(arm=ReplayArm.REVIEW_LOOP)
+        assert isinstance(record, ImplementationReplay)
+        assert record.review_loop is not None
+        assert (record.review_loop.reviews_run, record.review_loop.revisions_run) == (2, 1)
+        assert record.cost_usd == pytest.approx(0.4 + 0.3 + 2 * 0.01)
+
+    def test_a_producer_only_record_has_no_review_loop(self, world: World) -> None:
+        world.state = fix_run([ctx(), dispatch(), action("commit")])
+        record = committed(world)
+        assert record.review_loop is None
+
+    def test_the_runner_receives_the_arm(self, world: World) -> None:
+        world.replay(arm=ReplayArm.REVIEW_LOOP)
+        assert world.runner.arms_run == [ReplayArm.REVIEW_LOOP]
+
+    def test_a_producer_only_replay_keeps_the_pre_arm_id(self, world: World) -> None:
+        record = world.replay()
+        assert isinstance(record, ImplementationReplay)
+        assert (
+            record.arm is ReplayArm.PRODUCER_ONLY and ReplayArm.REVIEW_LOOP.value not in record.run_id
+        )
+
+    def test_an_environment_failure_records_the_arm(self, world: World) -> None:
+        world.git_handler = lambda call: failed(call.argv, 128, "fatal: not a repo")
+        record = world.replay(arm=ReplayArm.REVIEW_LOOP)
+        assert isinstance(record, ImplementationReplay)
+        assert record.outcome == ProducerOutcome.ENVIRONMENT_FAILED
+        assert record.arm is ReplayArm.REVIEW_LOOP

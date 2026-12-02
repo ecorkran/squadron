@@ -49,6 +49,7 @@ from squadron.cli.commands.benchmark_run_report import (
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.providers.base import ProfileName
 
@@ -135,6 +136,16 @@ def _auth_state(services: RunServices, configs: list[BenchConfig]) -> Mapping[Pr
     return services.auth_check(aliases) if aliases else {}
 
 
+def _arms(services: RunServices, case: BenchmarkCase) -> tuple[ReplayArm, ...]:
+    """The arms *case*'s kind replays under; planning has already refused a kind with no runner."""
+    runner = services.runners(case.kind)
+    if runner is None:
+        raise BenchmarkRefusal(
+            f"case {case.case_id} is of kind '{case.kind.value}', which has no case runner"
+        )
+    return runner.arms
+
+
 def _make_plan(
     services: RunServices,
     options: RunOptions,
@@ -153,6 +164,7 @@ def _make_plan(
         configs=configs,
         samples=samples,
         existing_record_ids=existing,
+        arms_for=lambda case_id: _arms(services, cases[case_id]),
         only_cases=options.only_cases,
         only_samples=options.only_samples,
     )

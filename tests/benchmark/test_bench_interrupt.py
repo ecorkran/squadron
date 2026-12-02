@@ -15,7 +15,7 @@ from squadron.benchmark.bench_runner import begin_benchmark, run_benchmark
 from squadron.benchmark.sandbox import sweep_benchmark_orphans
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
-from squadron.metrology.benchmark_replay_enums import BenchmarkStatus
+from squadron.metrology.benchmark_replay_enums import BenchmarkStatus, ReplayArm
 from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
 from tests.benchmark.interrupt_support import (
     CAPS,
@@ -26,6 +26,7 @@ from tests.benchmark.interrupt_support import (
     record_for,
     scenario,
 )
+from tests.benchmark.support import producer_only_arms
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 READY_TIMEOUT_S = 120
@@ -84,7 +85,7 @@ def test_a_killed_benchmark_is_reported_interrupted_and_resumes_with_the_remaini
     assert not (root / f"{CHILD_SANDBOX}.home").exists()
 
     # What the CLI does on the rerun: plan again, with the records the killed run left.
-    pending_plan = build_plan(
+    pending_plan = build_plan(arms_for=producer_only_arms,
         set_name="fixes", set_version=1, case_ids=list(world.cases), configs=[CONFIG], samples=1,
         existing_record_ids=[rid for rid, _ in world.store.replays_for(world.plan.benchmark_id)],
     )  # fmt: skip
@@ -92,7 +93,7 @@ def test_a_killed_benchmark_is_reported_interrupted_and_resumes_with_the_remaini
     calls: list[str] = []
 
     def replay(
-        case: BenchmarkCase, config: BenchConfig, sample: int
+        case: BenchmarkCase, config: BenchConfig, sample: int, arm: ReplayArm
     ) -> ImplementationReplay | CaseDrop:
         calls.append(case.case_id)
         record_id = record_for(world.plan, world.store, case)

@@ -33,7 +33,12 @@ from squadron.cli.commands.benchmark_run_report import ReplayReporter
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import CandidateRejection
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, LeakVerdict, ProducerOutcome
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    LeakVerdict,
+    ProducerOutcome,
+    ReplayArm,
+)
 from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay, LeakScanResult
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.store import MetrologyStore
@@ -46,6 +51,12 @@ TRANSCRIPT_PROFILES = {ProfileName.SDK, ProfileName.OPENAI_OAUTH}
 CLEAN_LEAK = LeakScanResult(
     verdict=LeakVerdict.NO_LEAK_DETECTED, rules_version=1, tool_calls_seen=3, hits=(), detail=""
 )
+
+
+class _KindRunner:
+    """A runner double for planning: it only declares its arms."""
+
+    arms = (ReplayArm.PRODUCER_ONLY,)
 
 
 class Harness:
@@ -75,10 +86,14 @@ class Harness:
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
 
-    def replay_function(self, context: ReplayContext) -> Callable[[Any, BenchConfig, int], Any]:
+    def replay_function(
+        self, context: ReplayContext
+    ) -> Callable[[Any, BenchConfig, int, ReplayArm], Any]:
         self.contexts.append(context)
 
-        def replay(case: Any, config: BenchConfig, sample: int) -> ImplementationReplay | CaseDrop:
+        def replay(
+            case: Any, config: BenchConfig, sample: int, arm: ReplayArm
+        ) -> ImplementationReplay | CaseDrop:
             self.events.append(f"replay:{config.alias}:{sample}")
             if self.store_failure:
                 raise ReplayStoreError("cannot store the diff")
@@ -90,7 +105,9 @@ class Harness:
                     reason=CandidateRejection.NO_TEST_CHANGE,
                     environment_digest="digest",
                 )
-            record_id = replay_record_id(context.benchmark_id, case.case_id, config_key(config), sample)
+            record_id = replay_record_id(
+                context.benchmark_id, case.case_id, config_key(config), sample, ReplayArm.PRODUCER_ONLY
+            )
             committed = self.outcome is ProducerOutcome.COMMITTED
             record = make_replay().model_copy(
                 update={
@@ -121,7 +138,7 @@ class Harness:
             lock_root=self.lock_root,
             sweep=lambda runner, root: None,
             clock=lambda: NOW,
-            runners=lambda kind: object(),  # type: ignore[arg-type,return-value]
+            runners=lambda kind: _KindRunner(),  # type: ignore[arg-type,return-value]
             transcript_sources=lambda profile: object() if profile in TRANSCRIPT_PROFILES else None,  # type: ignore[arg-type,return-value]
             read_config=self.config.get,
             auth_check=self.auth_check,
@@ -335,7 +352,9 @@ class TestOutput:
         config = BenchConfig("opus", "claude-opus-5-5", "sdk", None)
 
         def planned(sample: int) -> PlannedReplay:
-            return PlannedReplay("case-x", sample, config, f"implreplay-{sample}")
+            return PlannedReplay(
+                "case-x", sample, config, f"implreplay-{sample}", ReplayArm.PRODUCER_ONLY
+            )
 
         committed = make_replay()
         silent = committed.model_copy(update={"outcome": ProducerOutcome.NO_RUN_STATE})
@@ -344,6 +363,15 @@ class TestOutput:
         reminders = [line for line in printed if "sq benchmark auth-check" in line]
         assert len(reminders) == 1
         assert printed.index(reminders[0]) == 2  # right after the first no_run_state line
+
+    @pytest.mark.parametrize("arm", list(ReplayArm))
+    def test_each_replay_line_names_its_arm(self, arm: ReplayArm) -> None:
+        printed: list[str] = []
+        config = BenchConfig("opus", "claude-opus-5-5", "sdk", None)
+        ReplayReporter(printed.append)(
+            PlannedReplay("case-x", 0, config, "implreplay-0", arm), make_replay()
+        )
+        assert printed[0].split()[:2] == ["implreplay-0", arm.value]
 
     def test_unpriced_replays_are_counted_and_their_config_is_not_bounded(
         self, harness: Harness

@@ -20,7 +20,12 @@ from squadron.benchmark.bench_plan import BenchConfig, BenchmarkPlan, Caps, Plan
 from squadron.benchmark.sandbox import SIBLING_SUFFIXES
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, BenchmarkStatus, ProducerOutcome
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    BenchmarkStatus,
+    ProducerOutcome,
+    ReplayArm,
+)
 from squadron.metrology.benchmark_replay_models import BenchmarkRun, CaseDrop, ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
@@ -134,7 +139,7 @@ def begin_benchmark(
 
 
 #: Replays one (case, config, sample) of the plan: ``replay_one`` with its deps bound.
-ReplayFunction = Callable[[BenchmarkCase, BenchConfig, int], ImplementationReplay | CaseDrop]
+ReplayFunction = Callable[[BenchmarkCase, BenchConfig, int, ReplayArm], ImplementationReplay | CaseDrop]
 #: Told of each finished replay or dropped case, to print one line for it.
 ReplayListener = Callable[[PlannedReplay, ImplementationReplay | CaseDrop], None]
 
@@ -194,7 +199,7 @@ def run_benchmark(
         if tally.spent_usd >= cap:
             stopped_at_cap = True
             break
-        result = replay(cases[planned.case_id], planned.config, planned.sample)
+        result = replay(cases[planned.case_id], planned.config, planned.sample, planned.arm)
         on_result(planned, result)
         if isinstance(result, CaseDrop):
             drops[planned.case_id] = result

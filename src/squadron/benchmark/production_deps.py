@@ -198,7 +198,7 @@ def _replay_function_factory(
             process_runner=runner,
             clock=lambda: datetime.now(UTC),
         )
-        return lambda case, config, sample: replay_one(case, config, sample, deps)
+        return lambda case, config, sample, arm: replay_one(case, config, sample, arm, deps)
 
     return replay_function
 

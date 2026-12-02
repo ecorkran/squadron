@@ -29,6 +29,7 @@ from squadron.metrology.benchmark_replay_models import BenchmarkRun
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.metrology.store import MetrologyStore
+from tests.benchmark.support import producer_only_arms
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
 CAPS = Caps(run_cap_usd=40.0, per_replay_cap_usd=1.5, per_replay_source="--max-cost-per-replay")
@@ -39,6 +40,7 @@ OPUS_REF = ProducerConfigRef(alias="opus", model="claude-opus-5-5", profile="sdk
 def _plan() -> BenchmarkPlan:
     case_ids = [f"case-{hashlib.sha256(str(n).encode()).hexdigest()[:16]}" for n in range(2)]
     return build_plan(
+        arms_for=producer_only_arms,
         set_name="fixes",
         set_version=1,
         case_ids=case_ids,

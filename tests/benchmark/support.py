@@ -14,6 +14,12 @@ from typing import Any
 
 from squadron.benchmark.adapter import SandboxContext
 from squadron.core.process_runner import ProcessResult
+from squadron.metrology.benchmark_replay_enums import ReplayArm
+
+
+def producer_only_arms(case_id: str) -> tuple[ReplayArm, ...]:
+    """``build_plan``'s ``arms_for`` for kinds that replay once, producer-only."""
+    return (ReplayArm.PRODUCER_ONLY,)
 
 
 @dataclass(frozen=True)

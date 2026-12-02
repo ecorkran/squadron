@@ -26,6 +26,8 @@ from squadron.metrology.benchmark_models import (
     CaseKind,
     FixQualification,
 )
+from squadron.metrology.benchmark_replay_enums import ReplayArm
+from squadron.metrology.public_case_models import PublicQualification
 from squadron.metrology.slice_case_models import SliceQualification
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
@@ -95,14 +97,19 @@ class SqInvoker(Protocol):
 
 
 #: What re-qualifying a case gives: a stored or fresh qualification record of its kind, or the
-#: rejection that ends it (fix cases only; slice cases record their rejection).
-Requalification = FixQualification | SliceQualification | CandidateRejection
+#: rejection that ends it (fix cases only; slice and public cases record their rejection).
+Requalification = FixQualification | SliceQualification | PublicQualification | CandidateRejection
 
 #: What running the producer returns: the finished ``sq`` process.
 ProducerRun = ProcessResult
 
 
 class CaseKindRunner(Protocol):
+    @property
+    def arms(self) -> tuple[ReplayArm, ...]:
+        """The arms each replay of this kind runs under, in schedule order."""
+        ...
+
     def requalify(self, case: BenchmarkCase, environment: EnvironmentIdentity) -> Requalification:
         """The case's qualification in *environment*, or the rejection that ends it."""
         ...
@@ -114,8 +121,9 @@ class CaseKindRunner(Protocol):
         sandbox: ReplaySandbox,
         caps: Caps,
         record_id: str,
+        arm: ReplayArm,
     ) -> ProducerRun:
-        """Run the producer for *case* in *sandbox* under *config*; never grades."""
+        """Run the producer for *case* in *sandbox* under *config* and *arm*; never grades."""
         ...
 
     def resume(
@@ -174,6 +182,7 @@ class FixCaseRunner:
 
     pipeline = FIX_PIPELINE
     producer_step = FIX_PRODUCER_STEP
+    arms = (ReplayArm.PRODUCER_ONLY,)
 
     def __init__(
         self,
@@ -201,7 +210,9 @@ class FixCaseRunner:
         sandbox: ReplaySandbox,
         caps: Caps,
         record_id: str,
+        arm: ReplayArm,
     ) -> ProducerRun:
+        # Fix cases have one arm, so *arm* changes nothing.
         number = issue_number(case)
         if number is None:
             raise ValueError(

@@ -30,6 +30,7 @@ from squadron.benchmark.yield_report import (
 )
 from squadron.core.process_runner import ProcessResult, SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind, QualificationOutcome
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.slice_case_models import SliceCandidateRejection
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
@@ -49,6 +50,7 @@ class _Runner:
     def __init__(self, pipeline: str) -> None:
         self.pipeline = pipeline
         self.producer_step = pipeline
+        self.arms = (ReplayArm.PRODUCER_ONLY,)
         self.seen: list[str] = []
 
     def run(
@@ -58,6 +60,7 @@ class _Runner:
         sandbox: ReplaySandbox,
         caps: Caps,
         record_id: str,
+        arm: ReplayArm,
     ) -> ProcessResult:
         self.seen.append(case.case_id)
         return ProcessResult(argv=("sq",), returncode=0, stdout="", stderr="")
@@ -80,7 +83,7 @@ def test_a_mixed_case_set_runs_judges_and_reports_each_kind_apart(
         runner = case_runner_for(case.kind)
         assert runner is not None
         for config in (CONFIG,):
-            runner.run(case, config, sandbox, CAPS, "implreplay-x")  # type: ignore[arg-type]
+            runner.run(case, config, sandbox, CAPS, "implreplay-x", ReplayArm.PRODUCER_ONLY)  # type: ignore[arg-type]
     assert fix_runner.seen == [fix_case.case_id]
     assert slice_runner.seen == [slice_case.case_id]
 

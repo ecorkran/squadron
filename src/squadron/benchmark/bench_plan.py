@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import asdict, dataclass
 
 from squadron.config.keys import COST_CAP_KEY
 from squadron.metrology.benchmark_models import CASE_ID_PREFIX
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.benchmark_replay_models import REPLAY_ID_PREFIX
 from squadron.pipeline.run_spend import positive_usd
 from squadron.providers.base import ProfileName
@@ -83,14 +84,19 @@ def _segment(identifier: str, prefix: str, digits: int, what: str) -> str:
     return identifier[start : start + digits]
 
 
-def replay_record_id(benchmark: str, case_id: str, key: str, sample: int) -> str:
-    """``implreplay-<benchmark 12>-<case 12>-<config hash 8>-s<sample>``."""
+def replay_record_id(benchmark: str, case_id: str, key: str, sample: int, arm: ReplayArm) -> str:
+    """``implreplay-<benchmark 12>-<case 12>-<config hash 8>-s<sample>``, plus ``-<arm>``.
+
+    The producer-only arm's id carries no arm suffix, so every record made before arms
+    existed keeps its id; any other arm appends ``-`` and the arm's value.
+    """
     parts = (
         _segment(benchmark, BENCHMARK_ID_PREFIX, BENCHMARK_SEGMENT_DIGITS, "benchmark id"),
         _segment(case_id, CASE_ID_PREFIX, CASE_SEGMENT_DIGITS, "case id"),
         _sha256_hex(key)[:CONFIG_SEGMENT_DIGITS],
     )
-    return f"{REPLAY_ID_PREFIX}{'-'.join(parts)}-s{sample}"
+    base = f"{REPLAY_ID_PREFIX}{'-'.join(parts)}-s{sample}"
+    return base if arm is ReplayArm.PRODUCER_ONLY else f"{base}-{arm.value}"
 
 
 @dataclass(frozen=True)
@@ -136,6 +142,7 @@ class PlannedReplay:
     sample: int
     config: BenchConfig
     record_id: str
+    arm: ReplayArm
 
 
 @dataclass(frozen=True)
@@ -145,7 +152,7 @@ class BenchmarkPlan:
     set_version: int
     configs: tuple[BenchConfig, ...]
     samples: int
-    #: Every replay of the benchmark, case-major, then sample, then config.
+    #: Every replay of the benchmark, case-major, then sample, then config, then arm.
     replays: tuple[PlannedReplay, ...]
     #: The replays without a record yet, in the same order.
     pending: tuple[PlannedReplay, ...]
@@ -163,6 +170,7 @@ def build_plan(
     configs: Sequence[BenchConfig],
     samples: int,
     existing_record_ids: Collection[str],
+    arms_for: Callable[[str], Sequence[ReplayArm]],
     only_cases: Collection[str] | None = None,
     only_samples: Collection[int] | None = None,
 ) -> BenchmarkPlan:
@@ -172,6 +180,7 @@ def build_plan(
     cases and sample indexes. Neither changes the benchmark id, so the records they make
     count toward the full benchmark: one sample can be run first and the rest later. A case
     id that is not in the set, or a sample index the benchmark does not have, is a refusal.
+    ``arms_for(case_id)`` gives the arms a case is replayed under; each is its own replay.
     """
     if only_cases is not None:
         unknown = sorted(set(only_cases) - set(case_ids))
@@ -190,10 +199,13 @@ def build_plan(
     keys = [config_key(config) for config in configs]
     identifier = benchmark_id(set_name, set_version, keys, samples)
     replays = tuple(
-        PlannedReplay(case_id, sample, config, replay_record_id(identifier, case_id, key, sample))
+        PlannedReplay(
+            case_id, sample, config, replay_record_id(identifier, case_id, key, sample, arm), arm
+        )
         for case_id in case_ids
         for sample in sample_indexes
         for config, key in zip(configs, keys, strict=True)
+        for arm in arms_for(case_id)
     )
     pending = tuple(r for r in replays if r.record_id not in existing_record_ids)
     return BenchmarkPlan(identifier, set_name, set_version, tuple(configs), samples, replays, pending)

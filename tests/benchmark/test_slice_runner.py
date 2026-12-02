@@ -18,6 +18,7 @@ from squadron.benchmark.slice_runner import (
 )
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind, CaseProvenance
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.pipeline.git_ops import branch_work_count
 from squadron.pr.branch import parse_slice_branch
 from squadron.replay.history_free_sandbox import SandboxError
@@ -71,7 +72,9 @@ def test_the_producer_runs_with_the_exact_argv_cwd_and_scrubbed_env(
     recorder, invoker = CfRecorder(events), Invoker(events)
     sandbox = _sandbox(tmp_path, detached=True)
 
-    _runner(tmp_path, recorder, invoker).run(slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1")
+    _runner(tmp_path, recorder, invoker).run(
+        slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.PRODUCER_ONLY
+    )
 
     ((argv, cwd, env),) = invoker.calls
     assert argv == [
@@ -92,7 +95,9 @@ def test_registration_happens_before_the_producer_and_under_the_same_env(
     recorder, invoker = CfRecorder(events), Invoker(events)
     sandbox = _sandbox(tmp_path, detached=True)
 
-    _runner(tmp_path, recorder, invoker).run(slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1")
+    _runner(tmp_path, recorder, invoker).run(
+        slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.PRODUCER_ONLY
+    )
 
     assert events.items[-1] == "sq run"
     assert [event.split()[1] for event in events.items[:-1]] == ["init", "config", "set"]
@@ -114,7 +119,9 @@ def test_a_tree_on_a_branch_registers_that_branch_and_works_on_the_slice_branch(
     recorder, invoker = CfRecorder(events), Invoker(events)
     sandbox = _sandbox(tmp_path, detached=False, branch="main")
 
-    _runner(tmp_path, recorder, invoker).run(slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1")
+    _runner(tmp_path, recorder, invoker).run(
+        slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.PRODUCER_ONLY
+    )
 
     assert sandbox.created_branches == [SLICE_BRANCH]
     assert sandbox.branch() == SLICE_BRANCH
@@ -127,7 +134,9 @@ def test_a_detached_tree_gets_a_base_target_and_the_branch_cf_names_for_the_slic
     recorder, invoker = CfRecorder(events), Invoker(events)
     sandbox = _sandbox(tmp_path, detached=True, name="sandbox-9")
 
-    _runner(tmp_path, recorder, invoker).run(slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1")
+    _runner(tmp_path, recorder, invoker).run(
+        slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.PRODUCER_ONLY
+    )
 
     base = f"{BASE_BRANCH_PREFIX}sandbox-9"
     assert sandbox.created_branches == [base, SLICE_BRANCH]
@@ -147,7 +156,9 @@ def test_a_tree_without_the_slice_design_is_a_harness_absence_and_no_producer(
     (sandbox.tree / DESIGN).unlink()
 
     with pytest.raises(SandboxError, match=f"{SLICE_INDEX}-slice"):
-        _runner(tmp_path, recorder, invoker).run(slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1")
+        _runner(tmp_path, recorder, invoker).run(
+            slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.PRODUCER_ONLY
+        )
 
     assert invoker.calls == []
 
@@ -159,7 +170,9 @@ def test_a_failing_registration_is_a_harness_absence_with_an_error_log_and_no_pr
     sandbox = _sandbox(tmp_path, detached=True)
 
     with caplog.at_level(logging.ERROR), pytest.raises(SandboxError, match="cf exploded"):
-        _runner(tmp_path, recorder, invoker).run(slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1")
+        _runner(tmp_path, recorder, invoker).run(
+            slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.PRODUCER_ONLY
+        )
 
     assert invoker.calls == []
     assert any(
@@ -172,7 +185,9 @@ def test_no_cf_project_rm_is_ever_issued(tmp_path: Path, events: Events) -> None
     recorder, invoker = CfRecorder(events), Invoker(events)
     sandbox = _sandbox(tmp_path, detached=True)
 
-    _runner(tmp_path, recorder, invoker).run(slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1")
+    _runner(tmp_path, recorder, invoker).run(
+        slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.PRODUCER_ONLY
+    )
 
     assert not any(call.argv[1:3] == ("project", "rm") for call in recorder.calls)
     assert not any(call.argv[1:3] == ("project", "list") for call in recorder.calls)
@@ -203,7 +218,7 @@ def test_a_fix_case_runner_never_asks_for_extra_tools(tmp_path: Path, events: Ev
         candidate_for=lambda case: None,  # type: ignore[arg-type,return-value]
     )
 
-    runner.run(fix_case, CONFIG, sandbox, CAPS, "implreplay-f1")
+    runner.run(fix_case, CONFIG, sandbox, CAPS, "implreplay-f1", ReplayArm.PRODUCER_ONLY)
 
     assert sandbox.tool_requests == [()]
     assert not (sandbox.home / "bin" / "cf").exists()
@@ -224,6 +239,8 @@ def test_a_config_without_a_profile_is_refused_before_anything_runs(
     unresolved = CONFIG.__class__(alias="x", model="m", profile=None, effort_configured=None)
 
     with pytest.raises(ValueError, match="no provider profile"):
-        _runner(tmp_path, recorder, invoker).run(slice_case(), unresolved, sandbox, CAPS, "r")
+        _runner(tmp_path, recorder, invoker).run(
+            slice_case(), unresolved, sandbox, CAPS, "r", ReplayArm.PRODUCER_ONLY
+        )
 
     assert recorder.calls == [] and invoker.calls == []

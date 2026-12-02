@@ -261,7 +261,7 @@ Status: decided
 Status: decided
 
 - `ReplayArm` has `producer_only` and `review_loop`. A `CaseKindRunner` declares the arms its kind has. Fix and slice runners declare `producer_only` alone, so every other replay still stops at the producer's commit.
-- A plan's replays are case × sample × config × arm. The benchmark id formula is unchanged: arms follow from the case kind. `build_plan` takes case ids only today; it gains `arms_for: Mapping[str, tuple[ReplayArm, ...]]`, which `benchmark_run` builds from each case's runner. `PlannedReplay` gains `arm`, `ReplayFunction` gains an arm parameter, and `run_benchmark` passes it.
+- A plan's replays are case × sample × config × arm. The benchmark id formula is unchanged: arms follow from the case kind. `build_plan` takes case ids only today; it gains `arms_for: Callable[[str], Sequence[ReplayArm]]` (case id to arms), which `benchmark_run` builds from each case's runner. The per-replay output line names the arm. `PlannedReplay` gains `arm`, `ReplayFunction` gains an arm parameter, and `run_benchmark` passes it.
 - `replay_one` and `CaseKindRunner.run` take the arm. A `producer_only` replay keeps today's record id. A `review_loop` replay's id is the same id with an arm segment appended, so existing records and their grades are untouched.
 - `ImplementationReplay` gains two optional fields, read as their defaults from older records:
   - `arm`, default `producer_only`.

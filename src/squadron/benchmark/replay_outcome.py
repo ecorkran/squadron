@@ -10,9 +10,11 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
+from squadron.benchmark.replay_review_loop import review_loop_outcome, step_actions
 from squadron.benchmark.transcripts import as_mapping
 from squadron.core.process_runner import ProcessResult
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
+from squadron.metrology.benchmark_replay_models import ReviewLoopOutcome
 from squadron.metrology.replay_models import PromptIdentity
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.executor import ExecutionStatus
@@ -21,7 +23,7 @@ from squadron.pipeline.fix_keys import ISSUE_SOURCE_KEY, ISSUE_TEXT_SHA256_KEY, 
 from squadron.pipeline.state import RUNNING_STATUS, RunState
 from squadron.replay.outcome import action_failure_kind, prompt_identity
 from squadron.stats.producer_units import action_metadata, effort_sent_value, first_action
-from squadron.stats.usage_report import action_usage_row, usage_totals
+from squadron.stats.usage_report import report_rows, usage_totals
 
 #: How much of the child's stderr a failure detail keeps (its tail, where the cause is).
 STDERR_TAIL_CHARS = 500
@@ -39,6 +41,8 @@ class ProducerClassification:
     turns: int | None
     effort_sent: str | None
     prompt: PromptIdentity | None
+    #: What the loop-on arm's review loop did; ``None`` when the run has no review action.
+    review_loop: ReviewLoopOutcome | None = None
 
 
 _ABSENCE: dict[ProducerOutcome, AbsenceClass | None] = {
@@ -57,8 +61,7 @@ _ABSENCE: dict[ProducerOutcome, AbsenceClass | None] = {
 
 def _actions(state: RunState) -> Iterator[Mapping[str, object]]:
     for step in state.completed_steps:
-        for round_actions in (*step.prior_round_results, step.action_results):
-            yield from round_actions
+        yield from step_actions(step)
 
 
 def _stderr_tail(process: ProcessResult) -> str:
@@ -107,6 +110,13 @@ def awaits_human(state: RunState) -> bool:
     )
 
 
+def _review_failed(state: RunState) -> bool:
+    return any(
+        action.get("action_type") == ActionType.REVIEW and action.get("success") is False
+        for action in _actions(state)
+    )
+
+
 def _detail(label: str, state: RunState | None, process: ProcessResult) -> str:
     parts = [label]
     if state is not None and (error := _failure_error(state)):
@@ -117,9 +127,12 @@ def _detail(label: str, state: RunState | None, process: ProcessResult) -> str:
 
 
 def _usage(state: RunState) -> tuple[float | None, int | None, str | None, PromptIdentity | None]:
-    """Cost, turns, effort sent and prompt identity of the run's actions and first dispatch."""
-    rows = [action_usage_row(state.run_id, step.step_name, a) for step in state.completed_steps
-            for a in step.action_results]  # fmt: skip
+    """Cost, turns, effort sent and prompt identity over every round of every step.
+
+    A loop-on run's revisions and reviews are rounds of a loop step; reading only each step's
+    last round would leave them out of the cost and so out of the per-replay cap.
+    """
+    rows = report_rows(state)
     totals = usage_totals(row.record for row in rows if row.record is not None)
     dispatch = next(
         (a for s in state.completed_steps if (a := first_action(s, ActionType.DISPATCH))), None
@@ -142,6 +155,7 @@ def _result(
         turns=turns,
         effort_sent=effort,
         prompt=prompt,
+        review_loop=None if state is None else review_loop_outcome(state),
     )
 
 
@@ -176,6 +190,10 @@ def classify_producer_run(
             ProducerOutcome.BLOCKED, _detail("paused awaiting a human", state, process), state
         )
     moved = head_after != head_before
+    if moved and _review_failed(state):
+        return _result(
+            ProducerOutcome.REVIEW_FAILED, _detail("a review action failed", state, process), state
+        )
     if state.status == ExecutionStatus.COMPLETED and moved:
         return _result(ProducerOutcome.COMMITTED, None, state)
     refused = state.status == ExecutionStatus.FAILED and FailureKind.FIX_REPORT in kinds

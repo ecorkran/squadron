@@ -27,6 +27,7 @@ from squadron.metrology.benchmark_models import (
     CaseKind,
     FixQualification,
 )
+from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
 from tests.benchmark.test_fix_case_runner import fix_case
@@ -51,6 +52,7 @@ class _Runner:
 
     pipeline = "fix"
     producer_step = "fix"
+    arms = (ReplayArm.PRODUCER_ONLY,)
 
     def requalify(
         self, case: BenchmarkCase, environment: EnvironmentIdentity
@@ -64,6 +66,7 @@ class _Runner:
         sandbox: ReplaySandbox,
         caps: Caps,
         record_id: str,
+        arm: ReplayArm,
     ) -> ProducerRun:
         raise AssertionError("a planning check must not run a producer")
 
@@ -180,3 +183,20 @@ class TestRefusals:
         _check()
         with pytest.raises(BenchmarkRefusal):
             _check(sources=_sources())
+
+
+class TestPublicOnly:
+    def _kinds(self, *kinds: CaseKind) -> None:
+        cases = [fix_case().model_copy(update={"kind": kind}) for kind in kinds]
+        _check(cases=cases, runners=_runners(*kinds))
+
+    def test_public_with_fix_is_refused_naming_both_kinds(self) -> None:
+        with pytest.raises(BenchmarkRefusal) as caught:
+            self._kinds(CaseKind.PUBLIC, CaseKind.FIX)
+        assert CaseKind.PUBLIC.value in str(caught.value) and CaseKind.FIX.value in str(caught.value)
+
+    def test_public_alone_is_planned(self) -> None:
+        self._kinds(CaseKind.PUBLIC)
+
+    def test_fix_with_slice_is_planned(self) -> None:
+        self._kinds(CaseKind.FIX, CaseKind.SLICE)

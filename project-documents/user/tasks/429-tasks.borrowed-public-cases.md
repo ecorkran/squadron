@@ -336,37 +336,41 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `feat: add sq benchmark public-cases import and show`
 
 ### Task 23: Arms in the plan, the record id and the public-only rule (D2, D7)
-- [ ] `case_runners.py`: `CaseKindRunner.arms` (a tuple of `ReplayArm`); `Requalification` adds `PublicQualification`. `FixCaseRunner` and `SliceCaseRunner` declare `(ReplayArm.PRODUCER_ONLY,)`
-- [ ] `bench_plan.py`: `replay_record_id(..., arm)`. `producer_only` gives today's id; `review_loop` appends `-` plus the arm value. `PlannedReplay.arm`. `build_plan(..., arms_for)`: replays are case × sample × config × arm. `benchmark_run._make_plan` builds `arms_for` from `services.runners(case.kind).arms`
-- [ ] `bench_refusals.check_plan`: refuse a set that holds `public` together with any other kind, naming both kinds
-- [ ] Mechanical updates to the runner doubles and plan callers (`test_bench_plan_ids.py` and others) per the rule
-- [ ] Tests: a fix-only and a fix-plus-slice plan give the same replays, order, benchmark id and record ids as before (pin one known id from `test_bench_plan_ids.py`); a public case with both arms doubles the replays and the stated bound; `public` mixed with `fix` → refused; `fix` with `slice` → planned
-  - [ ] Success: `tests/benchmark` and `tests/cli` pass; pyright is clean
+- [x] `case_runners.py`: `CaseKindRunner.arms` (a tuple of `ReplayArm`); `Requalification` adds `PublicQualification`. `FixCaseRunner` and `SliceCaseRunner` declare `(ReplayArm.PRODUCER_ONLY,)`
+- [x] `bench_plan.py`: `replay_record_id(..., arm)`. `producer_only` gives today's id; `review_loop` appends `-` plus the arm value. `PlannedReplay.arm`. `build_plan(..., arms_for)`: replays are case × sample × config × arm. `benchmark_run._make_plan` builds `arms_for` from `services.runners(case.kind).arms`
+- [x] `bench_refusals.check_plan`: refuse a set that holds `public` together with any other kind, naming both kinds
+- [x] Mechanical updates to the runner doubles and plan callers (`test_bench_plan_ids.py` and others) per the rule
+- [x] Tests: a fix-only and a fix-plus-slice plan give the same replays, order, benchmark id and record ids as before (pin one known id from `test_bench_plan_ids.py`); a public case with both arms doubles the replays and the stated bound; `public` mixed with `fix` → refused; `fix` with `slice` → planned
+  - [x] Success: `tests/benchmark` and `tests/cli` pass; pyright is clean
+  - Note: `build_plan` takes `arms_for: Callable[[str], Sequence[ReplayArm]]` (case id to arms), not a Mapping; the design D7 was updated to match. `replay_record_id(..., arm)` and `PlannedReplay.arm` are required. The runner doubles and plan callers got `arms` and `arms_for` (`tests/benchmark/support.producer_only_arms`). The pre-arm record id is pinned in `test_bench_plan_ids.py` (`implreplay-20627a8e4673-0123456789ab-b50bb3b0-s0`), computed from the pre-change code. The public-only rule is `bench_refusals._check_public_only`; tests are in `test_bench_refusals.py` (`TestPublicOnly`), `test_bench_plan_ids.py` (`TestPlanArms`) and `test_bench_caps.py` (both arms double the bound).
 
 ### Task 24: The arm through the replay (D7)
-- [ ] `case_runners.py`: `run(..., arm)`; the fix and slice runners ignore it
-- [ ] `bench_runner.py` and `production_deps._replay_function_factory`: `ReplayFunction` takes the arm, and `run_benchmark` passes `planned.arm`. The per-replay line names the arm
-- [ ] `replay_one.py` and `replay_records.py`: `replay_one(case, config, sample, arm, deps)` computes the id with the arm and passes the arm to `runner.run`. `ReplayFields` and `build_record` carry `arm` and `review_loop` (set by Task 25). `environment_failed_record` takes the arm
-- [ ] Mechanical updates to the doubles and callers (`test_bench_runner_run.py`, `test_replay_one.py` and others) per the rule
-- [ ] Tests: a `review_loop` replay's record carries the arm and its id; the runner receives the arm; an environment failure records the arm
-  - [ ] Success: `tests/benchmark` and `tests/cli` pass; pyright is clean
+- [x] `case_runners.py`: `run(..., arm)`; the fix and slice runners ignore it
+- [x] `bench_runner.py` and `production_deps._replay_function_factory`: `ReplayFunction` takes the arm, and `run_benchmark` passes `planned.arm`. The per-replay line names the arm
+- [x] `replay_one.py` and `replay_records.py`: `replay_one(case, config, sample, arm, deps)` computes the id with the arm and passes the arm to `runner.run`. `ReplayFields` and `build_record` carry `arm` and `review_loop` (set by Task 25). `environment_failed_record` takes the arm
+- [x] Mechanical updates to the doubles and callers (`test_bench_runner_run.py`, `test_replay_one.py` and others) per the rule
+- [x] Tests: a `review_loop` replay's record carries the arm and its id; the runner receives the arm; an environment failure records the arm
+  - [x] Success: `tests/benchmark` and `tests/cli` pass; pyright is clean
+  - Note: `ReplayFields` carries `arm` (required) and `review_loop` (default None); `run(..., arm)` is on the protocol, and the fix and slice runners ignore it. The per-replay line now reads `<record id>  <arm>  <outcome> ...`; no existing assertion changed because of it (the line gained a field). Tests: `TestArm` in `test_replay_one.py`, `test_each_replay_line_names_its_arm` in `test_benchmark_run_command.py`.
 
 ### Task 25: Usage over every round, `review_failed` and the loop summary (D7)
-- [ ] `replay_outcome._usage` reads every round (`prior_round_results` and `action_results`) of every step. `spent_usd` follows
-- [ ] `classify_producer_run`: after the cost cap and the pause, and before `committed`, a moved head plus a failed review action gives `REVIEW_FAILED`
-- [ ] `benchmark/replay_review_loop.py`: `review_loop_outcome(state) -> ReviewLoopOutcome | None` (`None` when the run has no review action). The reviewer alias and max revisions come from `state.params`; the param names are constants defined here, which `public_runner.py` and the tests import. The model and effort come from the first review call's metadata. It counts reviews and revisions, takes the last verdict, and sums the review actions' cost. `ProducerClassification` gains `review_loop`, which `_result` fills from the state, and `replay_one._finish` passes it into `ReplayFields`
-- [ ] Tests:
-  1. A loop-on state with two revision rounds → `cost_usd` and `turns` are the sum over the fix, both revisions and every review
-  2. A failed review after the fix commit → `review_failed`, harness
-  3. Reaching the cap in a revision → `cost_cap`, config
-  4. A producer-only state classifies and costs as before (existing `test_replay_outcome.py` passes)
-  5. The summary's counts, verdict and review cost from a scripted state
-  - [ ] Success: tests pass
+- [x] `replay_outcome._usage` reads every round (`prior_round_results` and `action_results`) of every step. `spent_usd` follows
+- [x] `classify_producer_run`: after the cost cap and the pause, and before `committed`, a moved head plus a failed review action gives `REVIEW_FAILED`
+- [x] `benchmark/replay_review_loop.py`: `review_loop_outcome(state) -> ReviewLoopOutcome | None` (`None` when the run has no review action). The reviewer alias and max revisions come from `state.params`; the param names are constants defined here, which `public_runner.py` and the tests import. The model and effort come from the first review call's metadata. It counts reviews and revisions, takes the last verdict, and sums the review actions' cost. `ProducerClassification` gains `review_loop`, which `_result` fills from the state, and `replay_one._finish` passes it into `ReplayFields`
+- [x] Tests:
+  1. [x] A loop-on state with two revision rounds → `cost_usd` and `turns` are the sum over the fix, both revisions and every review
+  2. [x] A failed review after the fix commit → `review_failed`, harness
+  3. [x] Reaching the cap in a revision → `cost_cap`, config
+  4. [x] A producer-only state classifies and costs as before (existing `test_replay_outcome.py` passes)
+  5. [x] The summary's counts, verdict and review cost from a scripted state
+  - [x] Success: tests pass
+  - Note: `_usage` now reads `stats.usage_report.report_rows` (the single row source, every round). `replay_review_loop.py` defines `REVIEW_MODEL_PARAM`, `MAX_REVISIONS_PARAM`, `step_actions`, `ReviewLoopStateError` and `review_loop_outcome`. A missing or non-integer param raises `ReviewLoopStateError`; a first review call with no recorded model uses the alias and logs a WARNING. The final verdict is the last review action that carried a verdict. Tests are in `tests/benchmark/test_replay_review_loop.py` (17) and `test_replay_one.py`.
 
 ### Task 26: `replay-show` prints the arm and loop summary
-- [ ] `cli/commands/benchmark_replay_show.py`: print the arm, and for a loop-on replay the reviewer, reviews and revisions run, the final verdict and the review cost
-- [ ] Tests: a loop-on record prints each field; a producer-only record prints the arm and no loop lines; existing output is otherwise unchanged
-  - [ ] Success: tests pass
+- [x] `cli/commands/benchmark_replay_show.py`: print the arm, and for a loop-on replay the reviewer, reviews and revisions run, the final verdict and the review cost
+- [x] Tests: a loop-on record prints each field; a producer-only record prints the arm and no loop lines; existing output is otherwise unchanged
+  - [x] Success: tests pass
+  - Note: `replay-show` prints `arm:` always, and `reviewer`, `reviews`, `revisions`, `final_verdict`, `review_cost_usd` for a loop-on record. Two tests were added to `test_replay_show_command.py`.
 
 **Commit**: `feat: run replays per arm, record loop-on usage and show the arm`
 

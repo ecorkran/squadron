@@ -20,6 +20,21 @@ def _text(value: object) -> str:
     return NONE if value is None else str(value)
 
 
+def _loop_fields(replay: ImplementationReplay) -> list[tuple[str, str]]:
+    """The review loop's summary lines; none for a producer-only replay."""
+    loop = replay.review_loop
+    if loop is None:
+        return []
+    return [
+        ("reviewer", f"{loop.reviewer_alias}  model {loop.reviewer_model}  "
+                     f"effort {_text(loop.effort_sent)}"),
+        ("reviews", f"{loop.reviews_run}"),
+        ("revisions", f"{loop.revisions_run} of at most {loop.max_revisions}"),
+        ("final_verdict", _text(loop.final_verdict and loop.final_verdict.value)),
+        ("review_cost_usd", _text(loop.review_cost_usd)),
+    ]  # fmt: skip
+
+
 def _print_record(record_id: str, replay: ImplementationReplay) -> None:
     config = replay.config
     fields = [
@@ -30,6 +45,8 @@ def _print_record(record_id: str, replay: ImplementationReplay) -> None:
         ("config", f"{config.alias}  model {config.model}  profile {_text(config.profile)}"),
         ("effort_sent", _text(config.effort_sent)),
         ("pipeline", f"{replay.pipeline} / {replay.producer_step}  (run {replay.run_id})"),
+        ("arm", replay.arm.value),
+        *_loop_fields(replay),
         ("outcome", replay.outcome.value),
         ("absence", _text(replay.absence and replay.absence.value)),
         ("detail", _text(replay.failure_detail)),
