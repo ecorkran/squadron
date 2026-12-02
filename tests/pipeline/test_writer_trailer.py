@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from squadron.core.models import Effort
 from squadron.pipeline.models import DISPATCH_MODEL_KEY, ActionResult
+from squadron.pipeline.usage_capture import stamp_effort_sent
 from squadron.pipeline.writer_trailer import with_writer_trailers, writer_models
 
 SONNET = "claude-sonnet-5-5"
@@ -64,6 +66,26 @@ def test_a_failed_dispatch_still_counts() -> None:
 
 def test_a_reviewer_is_not_a_writer() -> None:
     assert writer_models({"a": _dispatch(SONNET), "b": _review(OPUS)}) == (SONNET,)
+
+
+def _dispatch_at(model: str, effort: Effort | None) -> ActionResult:
+    result = _dispatch(model)
+    stamp_effort_sent(result.metadata, effort)
+    return result
+
+
+def test_the_effort_a_dispatch_sent_follows_its_model() -> None:
+    assert writer_models({"a": _dispatch_at(SONNET, Effort.high)}) == (f"{SONNET} (high)",)
+
+
+def test_a_dispatch_that_sent_no_effort_names_the_model_alone() -> None:
+    assert writer_models({"a": _dispatch_at(SONNET, None)}) == (SONNET,)
+
+
+def test_one_model_at_two_efforts_is_two_writers() -> None:
+    prior = {"a": _dispatch_at(SONNET, Effort.high), "b": _dispatch_at(SONNET, Effort.xhigh)}
+
+    assert writer_models(prior) == (f"{SONNET} (high)", f"{SONNET} (xhigh)")
 
 
 def test_no_dispatch_and_a_dispatch_with_no_model_name_nobody() -> None:

@@ -11,6 +11,7 @@ from collections.abc import Mapping
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.models import DISPATCH_MODEL_KEY, ActionResult
+from squadron.pipeline.usage_capture import read_effort_sent
 
 # The key agent sessions already write, so one reader covers both kinds of commit.
 WRITER_TRAILER_KEY = "Co-Authored-By"
@@ -19,6 +20,8 @@ WRITER_TRAILER_KEY = "Co-Authored-By"
 def writer_models(prior_outputs: Mapping[str, ActionResult]) -> tuple[str, ...]:
     """The models dispatched since the run's last commit, in dispatch order, no repeats.
 
+    Each is the model id, followed by the effort in parentheses when the dispatch sent
+    one (``claude-sonnet-5-5 (high)``), so the same model at two efforts is two writers.
     ``prior_outputs`` is in execution order. A dispatch that failed still counts: it may
     have edited files before it failed. An earlier commit already carried the work of
     the dispatches before it.
@@ -30,7 +33,8 @@ def writer_models(prior_outputs: Mapping[str, ActionResult]) -> tuple[str, ...]:
         if result.action_type == ActionType.DISPATCH and (
             model := result.metadata.get(DISPATCH_MODEL_KEY)
         ):
-            models.append(str(model))
+            effort = read_effort_sent(result.metadata)
+            models.append(str(model) if effort is None else f"{model} ({effort.value})")
     return tuple(dict.fromkeys(reversed(models)))
 
 
