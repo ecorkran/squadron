@@ -2,14 +2,17 @@
 
 Both are ``ProcessRunner``s that handle only their own program and pass every other
 argv to an inner runner, a real ``SubprocessRunner`` by default, so git runs for real
-in fixture repositories. Both record every call they handle.
+in fixture repositories. Both record every call they handle. ``public_row`` is a stored
+dataset row, built from the row captured from the real dataset.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from squadron.core.process_runner import (
     ProcessNotFoundError,
@@ -18,6 +21,10 @@ from squadron.core.process_runner import (
     ProcessTimedOutError,
     SubprocessRunner,
 )
+
+#: Real harness 5.0.2 output and the trial instance's row (see its README).
+PUBLIC_HARNESS_FIXTURES = Path(__file__).parent / "fixtures" / "public_harness"
+PUBLIC_ROW_FIXTURE = PUBLIC_HARNESS_FIXTURES / "row_sympy__sympy-20590.json"
 
 DOCKER_PROGRAM = "docker"
 HARNESS_PROGRAM = "uv"
@@ -181,3 +188,10 @@ class HarnessScript:
         if self._outcome is None:
             return docker_ok(argv)
         return _resolve(self._outcome, call)
+
+
+def public_row(**overrides: Any) -> dict[str, Any]:
+    """The captured row of ``sympy__sympy-20590``, with *overrides* replacing its fields."""
+    row: dict[str, Any] = json.loads(PUBLIC_ROW_FIXTURE.read_text(encoding="utf-8"))
+    row.update(overrides)
+    return row

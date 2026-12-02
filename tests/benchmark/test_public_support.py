@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
 from squadron.core.process_runner import ProcessNotFoundError, ProcessTimedOutError
 from tests.benchmark.public_support import (
+    PUBLIC_HARNESS_FIXTURES,
     DockerScript,
     HarnessScript,
     docker_failed,
@@ -15,6 +17,7 @@ from tests.benchmark.public_support import (
     docker_ok,
     docker_subcommand,
     docker_timeout,
+    public_row,
 )
 
 
@@ -83,3 +86,21 @@ def test_harness_outcome_can_fail_or_time_out(tmp_path: Path) -> None:
     timing_out = HarnessScript(outcome=docker_timeout())
     with pytest.raises(ProcessTimedOutError):
         _run(timing_out, "uv", "run", cwd=str(tmp_path))
+
+
+def test_public_row_is_the_captured_row_with_overrides() -> None:
+    row = public_row(instance_id="other__repo-1")
+
+    assert row["instance_id"] == "other__repo-1"
+    assert row["repo"] == "sympy/sympy"
+    assert public_row()["instance_id"] == "sympy__sympy-20590"
+
+
+def test_captured_harness_fixtures_are_real_output() -> None:
+    gold = json.loads((PUBLIC_HARNESS_FIXTURES / "gold_report.json").read_text())
+    summary = json.loads((PUBLIC_HARNESS_FIXTURES / "notapplied_summary.json").read_text())
+    log = (PUBLIC_HARNESS_FIXTURES / "notapplied_run_instance.log").read_text()
+
+    assert gold["sympy__sympy-20590"]["resolved"] is True
+    assert summary["error_ids"] == ["sympy__sympy-20590"]
+    assert ">>>>> Patch Apply Failed" in log

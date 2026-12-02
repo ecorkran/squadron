@@ -289,7 +289,7 @@ Status: decided
 |---|---|
 | resolved | pass |
 | patch applied, not resolved | fail |
-| patch did not apply | `diff_apply_failed`, harness |
+| patch did not apply (no `report.json`; the instance is in the run summary's `error_ids` and its `run_instance.log` holds the harness's `>>>>> Patch Apply Failed` line) | `diff_apply_failed`, harness |
 | infrastructure or ambiguous failure, or no report | `grader_infra_failure`, harness |
 | timeout | `grader_timeout`, harness |
 

@@ -110,6 +110,9 @@ markers = [
 # include is tracked with the ruff rule-set adoption above (issue #50) rather
 # than done piecemeal.
 include = ["src"]
+# The dataset export script runs in the SWE-bench harness's environment and imports its
+# libraries, which squadron's environment does not have (slice 429).
+exclude = ["src/squadron/data/benchmark"]
 # Resolve imports from the project's own venv however pyright is started. Without this a
 # bare `.venv/bin/pyright` uses the first python on PATH and reports every dependency missing.
 venvPath = "."
