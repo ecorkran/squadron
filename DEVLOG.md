@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261201
 
+### Slice 427: Defect Attribution from Git History — Design Complete
+
+- **Delivered:** `user/slices/427-slice.defect-attribution-from-git-history.md` (`cf validate design` passes); the slice plan entry records the three settled open questions.
+- **Decisions:** the command is `sq stats defects <repo>...`, in `stats/`, with no store records. The writer is the commit's `Co-Authored-By` name with the e-mail and any trailing parenthetical such as `(1M context)` removed. A fix commit is a subject starting with a fix word. Source files outside tests count. The age correction is a fixed window (`--window-days`, default 30): fixes within H days per 1,000 lines from commits at least H days old, with `metrology.min_evidence_n` as the floor on matured commits.
+- **Measured in design:** blame costs 0.05 s a call (about a minute for squadron). In 101 sampled squadron fixes, half the changed lines were fixed within 7.4 days and a quarter only after 112.
+- **Surprise:** the pipeline commit action writes no trailer. 12 of 13 `feat: implement slice N` commits are untagged and hold 58,228 Python lines, so `(no trailer)` is squadron's largest writer group. Attributing them is outside the slice (plan: "writers whose commits carry no trailer").
+
 ### Release 0.24.48
 
 - **Contents:** a slice's merge commit lists the issues its design closes, so GitHub closes them on push (#411); `sq run --resume` and `--step-done` run in the run's recorded working directory (#398).

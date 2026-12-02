@@ -241,7 +241,7 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
      - Commits with no model trailer are reported as their own group, never left out.
      - The command makes no model call and no network call, and writes nothing to the repositories it reads.
    - **Not in this slice:** a controlled comparison (428), writers whose commits carry no trailer, and reverts or rewrites that no fix commit names.
-   - **Open for design:** whether the trailer names the writer in a pipeline run or only the session that committed; how a fix commit is identified in a project that does not use the `fix:` type; the age correction.
+   - **Settled in design (20261201):** the trailer names the model of the session that committed, which in a pipeline run is the dispatched writer; the pipeline's own commit action writes no trailer, so its commits are in the no-trailer group (D1). A fix commit is one whose subject starts with a fix word (D2). The age correction is a fixed window, 30 days by default (D5). The command is `sq stats defects`.
    - **Dependencies:** none in this plan.
    - **Risk Level:** Med (the result is observational: models got different work at different times, so a difference in rate is a lead, not a controlled result)
    - **Relative Effort:** 2/5
