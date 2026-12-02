@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A pipeline's tasks commit now also stages the slice design when it changed, as a parent document. A tasks review's resolution often updates the design, and those edits used to be left out of the commit with a warning.
+
 ## [0.24.49] - 20261201
 
 ### Added

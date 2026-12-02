@@ -135,12 +135,12 @@ def test_untracked_file_inside_an_untracked_directory_is_found(repo: Path) -> No
 def test_tasks_candidates_and_message(repo: Path) -> None:
     _write(repo, TASKS_FILE)
     _write(repo, TASKS_REVIEW, _review("PASS"))
-    _write(repo, DESIGN_FILE)  # a design edit is not a tasks candidate
+    _write(repo, DESIGN_FILE)  # the review's resolution may update the design
 
     plan = _plan(repo, _target(CommitSubject.TASKS, template="tasks"))
 
-    assert set(plan.paths) == {TASKS_FILE, TASKS_REVIEW}
-    assert plan.left_out == (DESIGN_FILE,)
+    assert set(plan.paths) == {TASKS_FILE, TASKS_REVIEW, DESIGN_FILE}
+    assert plan.left_out == ()
     assert plan.message == "docs: add slice 105 tasks (review: PASS)"
 
 

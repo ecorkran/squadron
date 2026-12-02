@@ -336,7 +336,11 @@ def _candidates(
 def _slice_candidates(
     target: CommitTarget, cwd: Path, root: Path, cf_client: CfClientProtocol
 ) -> list[_Candidate]:
-    """The slice artifact, its review, and the slice plan file."""
+    """The slice artifact, its review, and its parent documents.
+
+    Parents are staged as context: the slice plan always, and the slice design for a
+    tasks commit, since a tasks review's resolution routinely edits the design.
+    """
     from squadron.events.builtin.artifact_paths import artifact_paths
     from squadron.pipeline.steps.phase import ArtifactKind
 
@@ -344,6 +348,10 @@ def _slice_candidates(
     kind = ArtifactKind.DESIGN if target.subject is CommitSubject.DESIGN else ArtifactKind.TASKS
     found = [_candidate(p, cwd, root, is_artifact=True) for p in artifact_paths(kind, info)]
     found += _review_candidates(target, info, cwd, root)
+    if kind is ArtifactKind.TASKS:
+        found += [
+            _candidate(p, cwd, root, is_context=True) for p in artifact_paths(ArtifactKind.DESIGN, info)
+        ]
     slice_plan = str(cf_client.get_project().slice_plan)
     if slice_plan:
         # cf reports the plan as a bare stem; tolerate one that already has its suffix.
