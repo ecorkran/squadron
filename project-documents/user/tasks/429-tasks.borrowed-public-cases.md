@@ -470,9 +470,10 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `feat: report public benchmarks per config and arm`
 
 ### Task 35: Docs
-- [ ] `commands/sq/benchmark.md`: mention public sets under `run` (two arms, Docker needed), `grade` (the harness, `$0.00`, refused options) and `report` (rows per config and arm). `docs/PIPELINES.md` already covers `fix-reviewed` (Task 6); add `sq benchmark` there only if it lists benchmark commands
-- [ ] `CHANGELOG.md` under `Unreleased`: `### Added` for public cases (`sq benchmark public-cases import`, public `run`/`grade`/`report`) and the `fix-reviewed` pipeline; `### Changed` for the review step: a standalone `review` step reads `slice` only from its own config (a pipeline `slice` param no longer reaches it), needs cf only then, and a slice-less `code` review covers the diff since the run's first head
-  - [ ] Success: every option in `sq benchmark public-cases import --help` appears in the file; `tests/cli/test_benchmark_slash_command.py` passes
+- [x] `commands/sq/benchmark.md`: mention public sets under `run` (two arms, Docker needed), `grade` (the harness, `$0.00`, refused options) and `report` (rows per config and arm). `docs/PIPELINES.md` already covers `fix-reviewed` (Task 6); add `sq benchmark` there only if it lists benchmark commands
+- [x] `CHANGELOG.md` under `Unreleased`: `### Added` for public cases (`sq benchmark public-cases import`, public `run`/`grade`/`report`) and the `fix-reviewed` pipeline; `### Changed` for the review step: a standalone `review` step reads `slice` only from its own config (a pipeline `slice` param no longer reaches it), needs cf only then, and a slice-less `code` review covers the diff since the run's first head
+  - [x] Success: every option in `sq benchmark public-cases import --help` appears in the file; `tests/cli/test_benchmark_slash_command.py` passes
+  - Note: `commands/sq/benchmark.md` now covers public sets under `run` (two arms, Docker), `grade` (the harness, `$0.00`, refused options) and `report` (rows per config and arm); `public-cases import` was already listed. `docs/PIPELINES.md` lists no benchmark commands, so it is unchanged (`fix-reviewed` is covered there since Task 6). CHANGELOG Unreleased has two Added bullets (public cases, `fix-reviewed`) and one Changed bullet (the review step). tests/cli/test_benchmark_slash_command.py: 12 passed.
 
 **Commit**: `docs: document public benchmark commands`
 

@@ -16,9 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Public benchmark cases: `sq benchmark public-cases import --set NAME --count N --seed S [--repo OWNER/NAME]` qualifies a seeded sample of SWE-bench Verified (each image pulled, entered in a container sandbox, and its gold patch resolved by the dataset's own harness) into a case set, and `public-cases show CASE_ID` prints a case. `sq benchmark run` replays a public set under two arms, producer only and producer plus the review loop; `grade` grades each replay with the set's harness at a `$0.00` bound; `report` shows one row per config and arm, with paired comparisons and cost, and no composite score. Docker and `uv` are needed.
+- The `fix-reviewed` pipeline: the `fix` step with a built-in review, followed by a revise loop until the review passes.
 - `sq stats defects [PATHS]...` charges the lines that later fix commits changed to the model named in the `Co-Authored-By` trailer of the commit that wrote them, and reports per writer the lines written, lines fixed, and a rate per 1,000 lines over a fixed window (`--window-days`, default 30). It reads git history only: no model call and no network.
 
 ### Changed
+- A standalone `review` step reads `slice` only from its own config (a pipeline `slice` param no longer reaches it) and needs cf only then; a slice-less `code` review covers the diff since the run's first head.
 - A pipeline's tasks commit now also stages the slice design when it changed, as a parent document. A tasks review's resolution often updates the design, and those edits used to be left out of the commit with a warning.
 
 ## [0.24.49] - 20261201
