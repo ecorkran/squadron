@@ -7,7 +7,6 @@ runs the harness.
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from collections.abc import Callable, Mapping
@@ -160,7 +159,7 @@ def _show_lines(case_id: str, services: PublicCasesServices) -> list[str]:
         raise BenchmarkRefusal(f"no case {case_id}")
     if case.kind is not CaseKind.PUBLIC:
         raise BenchmarkRefusal(f"case {case_id} is a {case.kind.value} case, not a public one")
-    row: dict[str, Any] = json.loads(services.store.rows.get(case.reference_sha))
+    row = services.store.row(case.reference_sha)
     qualified = services.store.qualifications_for_case(case_id)
     lines = [
         f"case {case.case_id}",

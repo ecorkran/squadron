@@ -8,9 +8,10 @@ another type under one of these ids raises rather than being read as absent.
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Sequence
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from squadron.metrology.benchmark_replay_models import REPLAY_ID_PREFIX
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
@@ -50,6 +51,11 @@ class PublicCaseRecordStore:
         self._store = records.metrology_store
         #: A set's dataset rows as JSON, content-addressed below the store root.
         self.rows = ContentSidecars(self._store.store_dir, SidecarKind.PUBLIC_ROWS)
+
+    def row(self, digest: str) -> dict[str, Any]:
+        """The stored dataset row with sha256 *digest*; the sidecar verifies its bytes."""
+        row: dict[str, Any] = json.loads(self.rows.get(digest))
+        return row
 
     # --------------------------------------------------------- qualifications
 

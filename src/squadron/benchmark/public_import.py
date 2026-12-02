@@ -102,6 +102,23 @@ class PublicImportDeps:
     report: Callable[[str], None]
 
 
+class GoldEvaluationDeps(Protocol):
+    """What a gold evaluation uses; ``PublicImportDeps`` satisfies it, and so does the smaller
+    set a run builds when it only re-evaluates a case's gold patch."""
+
+    @property
+    def runner(self) -> ProcessRunner: ...
+
+    @property
+    def evaluate(self) -> EvaluateFunction: ...
+
+    @property
+    def read_reports(self) -> ReadReportsFunction: ...
+
+    @property
+    def suite_timeout_s(self) -> float: ...
+
+
 @dataclass(frozen=True)
 class GoldEvaluation:
     """What the harness said of the gold patch: ``rejection`` is ``None`` when it resolved."""
@@ -132,7 +149,7 @@ def _order_key(seed: int, instance: str) -> str:
     return hashlib.sha256(f"{seed}{SEED_SEPARATOR}{instance}".encode()).hexdigest()
 
 
-def evaluate_gold(row: Mapping[str, Any], deps: PublicImportDeps) -> GoldEvaluation:
+def evaluate_gold(row: Mapping[str, Any], deps: GoldEvaluationDeps) -> GoldEvaluation:
     """Run the harness on the row's gold patch alone, in a temporary log directory."""
     instance = public_harness.instance_id(row)
     with tempfile.TemporaryDirectory(prefix="sq-gold-") as scratch:

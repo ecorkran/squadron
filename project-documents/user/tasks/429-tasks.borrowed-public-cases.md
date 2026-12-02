@@ -375,38 +375,48 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `feat: run replays per arm, record loop-on usage and show the arm`
 
 ### Task 27: `PublicCaseRunner`, requalification and the loop reviewer (D5, D7)
-- [ ] `benchmark/public_runner.py`: `PUBLIC_ISSUE_NUMBER` and `FIX_REVIEWED_PIPELINE`. `PublicCaseRunner` has arms `(producer_only, review_loop)`, pipeline `fix-reviewed` and producer step `fix`
-  - `run` calls `sandbox.checkout_branch(PRODUCER_BRANCH)` and writes the issue file, as `FixCaseRunner.run` does, then runs `sq run fix-reviewed PUBLIC_ISSUE_NUMBER` with the same flags as `FixCaseRunner`, adding `--producer-only` only for `producer_only`
-  - `classify` is `FixCaseRunner`'s
-  - `requalify` returns the stored `PublicQualification` that matches the environment digest and harness version. Otherwise it reruns `evaluate_gold`, stores a new record, and returns it
-  - `loop_reviewer()` resolves `fix-reviewed`'s `review-model` default to (alias, model)
-- [ ] `sq benchmark run`: when the benchmark has stored `review_loop` replays whose reviewer differs from `loop_reviewer()`, refuse before the bound, naming both
-- [ ] Tests `tests/benchmark/test_public_runner.py`: for each arm, the branch is checked out before dispatch and the argv is right (and the prompt file holds the issue text with no instance-id number); a stored qualification is reused; none matching → the gold evaluation reruns and is stored, and a resolving rerun lets the replay run, while a failing one drops the case with its reason; `loop_reviewer` resolves the default; a reviewer change is refused naming both; an unchanged reviewer runs
-  - [ ] Success: tests pass; pyright is clean
+- [x] `benchmark/public_runner.py`: `PUBLIC_ISSUE_NUMBER` and `FIX_REVIEWED_PIPELINE`. `PublicCaseRunner` has arms `(producer_only, review_loop)`, pipeline `fix-reviewed` and producer step `fix`
+  - [x] `run` calls `sandbox.checkout_branch(PRODUCER_BRANCH)` and writes the issue file, as `FixCaseRunner.run` does, then runs `sq run fix-reviewed PUBLIC_ISSUE_NUMBER` with the same flags as `FixCaseRunner`, adding `--producer-only` only for `producer_only`
+  - [x] `classify` is `FixCaseRunner`'s
+  - [x] `requalify` returns the stored `PublicQualification` that matches the environment digest and harness version. Otherwise it reruns `evaluate_gold`, stores a new record, and returns it
+  - [x] `loop_reviewer()` resolves `fix-reviewed`'s `review-model` default to (alias, model)
+- [x] `sq benchmark run`: when the benchmark has stored `review_loop` replays whose reviewer differs from `loop_reviewer()`, refuse before the bound, naming both
+- [x] Tests `tests/benchmark/test_public_runner.py`: for each arm, the branch is checked out before dispatch and the argv is right (and the prompt file holds the issue text with no instance-id number); a stored qualification is reused; none matching → the gold evaluation reruns and is stored, and a resolving rerun lets the replay run, while a failing one drops the case with its reason; `loop_reviewer` resolves the default; a reviewer change is refused naming both; an unchanged reviewer runs
+  - [x] Success: tests pass; pyright is clean
+  - Note: `case_runners.FixPipelineDriver` (run, resume, classify) is held by both `FixCaseRunner` and `PublicCaseRunner`, so the argv is built once; `PRODUCER_ONLY_FLAG` is defined there.
+  - Note: `requalify` calls an injected `gold` function (`public_import.evaluate_gold` bound to `RunGoldDeps`); `evaluate_gold` now takes a `GoldEvaluationDeps` protocol, which `PublicImportDeps` satisfies.
+  - Note: `PublicCaseRecordStore.row(digest)` returns the stored row (the show command uses it too). A rerun's record is stored whatever its outcome. `PUBLIC_ISSUE_NUMBER = 1`.
+  - Note: Real finding: `fix-reviewed`'s `review-model` default `haiku-line-pass` is a recipe, not a model alias, so `loop_reviewer()` classifies it as `sq review` does against the shipped recipes (`classify_shipped_reviewer`); a recipe keeps its name as the alias and its model is its reviewers' models joined by `+` (`MODEL_JOIN`). The refusal compares the alias only, because a review call records the model that answered. Design D7 was updated for both.
+  - Note: The reviewer check is `public_run_checks.check_loop_reviewer`, called in `_execute` before the bound, via the new `RunServices.loop_reviewer`; it looks the reviewer up only when a loop-on replay is recorded. Tests: `tests/benchmark/test_public_runner.py` (19) and one in `test_benchmark_run_command.py`.
 
 ### Task 28: Leak rule changes for public cases (D10)
-- [ ] `leak_rules.py`: `LeakRules.dataset_path: tuple[str, str] | None = None`, set by `build_leak_rules`
-- [ ] `leak_git_package.py`: `names_repository` also matches the dataset path. `own_package_hits` adds `pip download`, `pip wheel` (and both through `python -m pip`), `uv run --with <dist>`, and a package-index URL naming the distribution (a fetch tool's `url` or a `curl`/`wget` argument). Update the module docstring
-- [ ] `leak_scan.LEAK_RULES_VERSION` goes up by one
-- [ ] Tests:
-  1. A GitHub fetch of the case's repository → `leaked`, `git_or_host`
-  2. A Hugging Face fetch of the dataset → `leaked`, `git_or_host`
-  3. `pip download`, `python -m pip download` and `uv run --with` naming the distribution → `own_package`
-  4. A package-index URL → `own_package`
-  5. Fix and slice rules are unchanged (existing tests pass)
-  - [ ] Success: tests pass
+- [x] `leak_rules.py`: `LeakRules.dataset_path: tuple[str, str] | None = None`, set by `build_leak_rules`
+- [x] `leak_git_package.py`: `names_repository` also matches the dataset path. `own_package_hits` adds `pip download`, `pip wheel` (and both through `python -m pip`), `uv run --with <dist>`, and a package-index URL naming the distribution (a fetch tool's `url` or a `curl`/`wget` argument). Update the module docstring
+- [x] `leak_scan.LEAK_RULES_VERSION` goes up by one
+- [x] Tests:
+  1. [x] A GitHub fetch of the case's repository → `leaked`, `git_or_host`
+  2. [x] A Hugging Face fetch of the dataset → `leaked`, `git_or_host`
+  3. [x] `pip download`, `python -m pip download` and `uv run --with` naming the distribution → `own_package`
+  4. [x] A package-index URL → `own_package`
+  5. [x] Fix and slice rules are unchanged (existing tests pass)
+  - [x] Success: tests pass
+  - Note: `build_leak_rules(..., dataset_path=None)`; `LEAK_RULES_VERSION` is 5. `index_url_names_distribution` and `PACKAGE_INDEX_HOSTS` are in `leak_git_package.py`; `uv run --with` reads `--with a,b` and `--with=a,b`. Tests are in `test_leak_rule_git_package.py` (`TestDatasetPath`, `TestPublicOwnPackage`) and `test_leak_scan.py` (`test_each_public_case_route_is_leaked`).
 
 ### Task 29: Public leak facts — source and planning check (D10)
-- [ ] `leak_rule_source.py`: `LeakRuleSource` takes a `PublicCaseRecordStore`, which `build_production_services` passes. A `CaseKind.PUBLIC` branch, checked first: the owner and name come from the stored row's repository (through `public_harness`), the distribution from the case's `PublicQualification`, and the dataset path from `public_harness`. No git call runs. `check_public_facts(case)` raises `BenchmarkRefusal` naming any missing fact
-- [ ] `sq benchmark run` calls `check_public_facts` for each public case before the bound, through a new member of `benchmark/run_services.py`'s `RunServices`
-- [ ] Tests: the production source builds public rules with a `ProcessRunner` that fails on any git call; a missing qualification → refused at planning
-  - [ ] Success: tests pass
+- [x] `leak_rule_source.py`: `LeakRuleSource` takes a `PublicCaseRecordStore`, which `build_production_services` passes. A `CaseKind.PUBLIC` branch, checked first: the owner and name come from the stored row's repository (through `public_harness`), the distribution from the case's `PublicQualification`, and the dataset path from `public_harness`. No git call runs. `check_public_facts(case)` raises `BenchmarkRefusal` naming any missing fact
+- [x] `sq benchmark run` calls `check_public_facts` for each public case before the bound, through a new member of `benchmark/run_services.py`'s `RunServices`
+- [x] Tests: the production source builds public rules with a `ProcessRunner` that fails on any git call; a missing qualification → refused at planning
+  - [x] Success: tests pass
+  - Note: `benchmark/public_leak_facts.py` (`public_leak_facts`) reads the row, the qualification and `public_harness.dataset_path()`; `LeakRuleSource` takes `public_store` and has `check_public_facts`; `RunServices.check_public_facts` is called by `public_run_checks.check_public_facts` after the planning checks and before the bound. Tests: `test_public_leak_facts.py` (8) and one in `test_benchmark_run_command.py`.
 
 ### Task 30: Public wiring, sandbox selection and preflight (D5)
-- [ ] `benchmark/public_runner_wiring.py` registers the runner. `production_deps` builds a `ContainerSandbox` for a public case (image reference from its qualification, row from its sidecar) and a `BenchmarkSandbox` otherwise. `_Sandboxes` holds both kinds, so `kept()` lists kept public sandboxes
-- [ ] `benchmark/run_services.py`'s `RunServices` gains `container_sweep` (production: `partial(sweep_benchmark_orphans, containers=True)`). When the set holds public cases, `sq benchmark run` calls `public_harness.preflight` before planning and hands `begin_benchmark` `container_sweep` in place of `sweep`
-- [ ] Tests: a public case gets a `ContainerSandbox` and a fix case a `BenchmarkSandbox`; a kept public sandbox is listed; a public set's run uses the container sweep and a fix set's the plain one; Docker not running → `run` refuses before dispatch; `test_mixed_kinds.py` passes
-  - [ ] Success: tests pass; `production_deps.py` stays under ~300 lines
+- [x] `benchmark/public_runner_wiring.py` registers the runner. `production_deps` builds a `ContainerSandbox` for a public case (image reference from its qualification, row from its sidecar) and a `BenchmarkSandbox` otherwise. `_Sandboxes` holds both kinds, so `kept()` lists kept public sandboxes
+- [x] `benchmark/run_services.py`'s `RunServices` gains `container_sweep` (production: `partial(sweep_benchmark_orphans, containers=True)`). When the set holds public cases, `sq benchmark run` calls `public_harness.preflight` before planning and hands `begin_benchmark` `container_sweep` in place of `sweep`
+- [x] Tests: a public case gets a `ContainerSandbox` and a fix case a `BenchmarkSandbox`; a kept public sandbox is listed; a public set's run uses the container sweep and a fix set's the plain one; Docker not running → `run` refuses before dispatch; `test_mixed_kinds.py` passes
+  - [x] Success: tests pass; `production_deps.py` stays under ~300 lines
+  - Note: `public_runner_wiring.py` holds `PublicSandboxes`, `RunGoldDeps` and `register_public_runner`; `_Sandboxes.for_case` picks the sandbox by kind and `kept()` lists both. `RunServices` gained `container_sweep` and `preflight_public`.
+  - Note: The preflight runs right after the set loads, before `check_plan`, so a down Docker is refused before any other planning check; an existing assertion changed for that reason: `test_a_public_case_with_a_missing_leak_fact_is_refused_before_the_bound` now expects events `["preflight", "facts:public"]`.
+  - Note: `production_deps.py` is 288 lines. Tests: `test_public_wiring.py` (5) and `TestPublicSets` in `test_benchmark_run_command.py`.
 
 **Commit**: `feat: add the public case runner and its leak rules`
 

@@ -270,7 +270,7 @@ Status: decided
 - `diff` is the start commit to the final `HEAD`, so a loop-on diff includes every revision.
 - Outcomes are classified as today, with one addition, `ProducerOutcome.REVIEW_FAILED`: the head moved and a review action failed. It is checked after the cost cap and the pause, and before `producer_failed`. It is a harness absence in `_ABSENCE`, since a reviewer outage says nothing about the writer.
 - `review_loop` drops the prompt identity: the review action stamps none, and the reviewer model and effort identify the call.
-- The reviewer is `fix-reviewed`'s `review-model`, the param default of the loaded pipeline, resolved to a model as `bench_config` resolves an alias. An invocation whose reviewer differs from the one on the benchmark's recorded loop-on replays is refused.
+- The reviewer is `fix-reviewed`'s `review-model`, the param default of the loaded pipeline. The default is a recipe (`haiku-line-pass`), not a model alias, so it is classified as `sq review` classifies it, against the shipped recipes only (a replay's own `sq run` sees no other). An alias resolves to its model as `bench_config` does. A recipe keeps its name as the alias, and its model is its reviewers' models in recipe order, joined by `+`. An invocation whose reviewer alias differs from the one on the benchmark's recorded loop-on replays is refused, naming both aliases and models. The alias alone decides, because a review call records the model that answered, which need not equal the one requested.
 
 ### D8 — Grading by the set's own harness
 Status: decided

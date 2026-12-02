@@ -23,7 +23,7 @@ from squadron.benchmark.leak_rule_source import (
 )
 from squadron.benchmark.transcripts import ToolCall
 from squadron.core.process_runner import ProcessResult
-from tests.benchmark.support import RunnerCall, ScriptedRunner, failed, ok
+from tests.benchmark.support import RunnerCall, ScriptedRunner, failed, ok, public_store_in
 from tests.benchmark.test_fix_case_runner import fix_case
 
 PYPROJECT_TEXT = '[project]\nname = "Widget_Pkg"\nversion = "1"\n'
@@ -59,6 +59,7 @@ def source(runner: ScriptedRunner, tmp_path: Path) -> LeakRuleSource:
         runner=runner,
         repo_root=tmp_path / "checkout",
         host=FakeHost(),  # type: ignore[arg-type]
+        public_store=public_store_in(tmp_path / "public-store"),
         real_home=tmp_path / "home",
         install_location=installed_package_location(),
         uv_cache=Path("/cache/uv"),

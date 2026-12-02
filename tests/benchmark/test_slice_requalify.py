@@ -32,7 +32,7 @@ from tests.benchmark.slice_runner_support import (
     registration_factory,
     slice_case,
 )
-from tests.benchmark.support import ScriptedRunner
+from tests.benchmark.support import ScriptedRunner, public_store_in
 from tests.benchmark.test_production_deps import FakeHost, handler
 
 
@@ -134,6 +134,7 @@ def test_a_slice_replay_gets_leak_rules_from_the_checkouts_own_remote(tmp_path: 
         runner=runner,
         repo_root=tmp_path / "checkout",
         host=FakeHost(),  # type: ignore[arg-type]
+        public_store=public_store_in(tmp_path / "public-store"),
         real_home=tmp_path / "home",
         install_location=installed_package_location(),
         uv_cache=Path("/cache/uv"),
@@ -161,6 +162,7 @@ def test_a_checkout_with_no_served_remote_refuses_a_slice_replay(tmp_path: Path)
         runner=ScriptedRunner(handle),
         repo_root=tmp_path / "checkout",
         host=FakeHost(),  # type: ignore[arg-type]
+        public_store=public_store_in(tmp_path / "public-store"),
         real_home=tmp_path / "home",
         install_location=installed_package_location(),
         uv_cache=Path("/cache/uv"),

@@ -110,6 +110,12 @@ def _field(row: Mapping[str, Any], name: str, kind: type) -> Any:
     return value
 
 
+def dataset_path() -> tuple[str, str]:
+    """The dataset's ``(owner, name)`` path segments on the dataset host."""
+    owner, name = PUBLIC_DATASET_NAME.split("/", 1)
+    return owner, name
+
+
 def instance_id(row: Mapping[str, Any]) -> str:
     return _field(row, ROW_INSTANCE_ID, str)
 

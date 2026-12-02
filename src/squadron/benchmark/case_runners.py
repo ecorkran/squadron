@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -41,6 +42,8 @@ COMMIT_TO_CURRENT = "current"
 PRODUCER_BRANCH = "benchmark-replay"
 #: Every producer run skips ``pipeline.on_pause_command``: the benchmark answers its own pauses.
 NO_PAUSE_HOOK = "--no-pause-hook"
+#: Strips a pipeline down to its producer step; the producer-only arm passes it.
+PRODUCER_ONLY_FLAG = "--producer-only"
 
 
 def resume_argv(sq_path: str, record_id: str, answer: str, max_cost_usd: float) -> list[str]:
@@ -172,12 +175,82 @@ def case_runner_for(kind: CaseKind) -> CaseKindRunner | None:
     return _RUNNERS.get(kind)
 
 
+@dataclass(frozen=True)
+class FixPipelineDriver:
+    """Runs, resumes and classifies a pipeline whose producer is the ``fix`` step.
+
+    The fix runner and the public runner differ in the pipeline they name and whether the
+    review loop is stripped, not in how a producer is started, so both hold one of these.
+    """
+
+    #: The absolute path of the installed ``sq``, resolved once at harness start because the
+    #: scrubbed ``PATH`` cannot reach it.
+    sq_path: str
+    invoker: SqInvoker
+    pipeline: str
+
+    def run(
+        self,
+        number: int,
+        case: BenchmarkCase,
+        config: BenchConfig,
+        sandbox: ReplaySandbox,
+        caps: Caps,
+        record_id: str,
+        *,
+        producer_only: bool,
+    ) -> ProducerRun:
+        env = self._env(config, sandbox)
+        (sandbox.output_dir / ISSUE_FILE_NAME).write_bytes(case.task_text.encode("utf-8"))
+        sandbox.checkout_branch(PRODUCER_BRANCH)
+        argv = [
+            self.sq_path, "run", self.pipeline, str(number),
+            "-m", config.alias,
+            *([PRODUCER_ONLY_FLAG] if producer_only else []),
+            "--max-cost", str(caps.per_replay_cap_usd),
+            "-p", f"{ISSUE_FILE_PARAM}={ISSUE_FILE_NAME}",
+            "-p", f"{COMMIT_TO_PARAM}={COMMIT_TO_CURRENT}",
+            "--io-dir", str(sandbox.output_dir),
+            "--run-id", record_id,
+            NO_PAUSE_HOOK,
+        ]  # fmt: skip
+        return self.invoker(argv, cwd=sandbox.tree, env=env)
+
+    def resume(
+        self,
+        config: BenchConfig,
+        sandbox: ReplaySandbox,
+        record_id: str,
+        answer: str,
+        max_cost_usd: float,
+    ) -> ProducerRun:
+        argv = resume_argv(self.sq_path, record_id, answer, max_cost_usd)
+        return self.invoker(argv, cwd=sandbox.tree, env=self._env(config, sandbox))
+
+    @staticmethod
+    def _env(config: BenchConfig, sandbox: ReplaySandbox) -> dict[str, str]:
+        if config.profile is None:
+            raise ValueError(f"model alias '{config.alias}' resolves to no provider profile")
+        return sandbox.producer_env(ProfileName(config.profile))
+
+    @staticmethod
+    def classify(
+        case: BenchmarkCase,
+        process: ProcessResult,
+        state: RunState | None,
+        head_before: str,
+        head_after: str,
+    ) -> ProducerClassification:
+        # The run must have used the frozen issue text, so its hash is part of the verdict.
+        issue_sha256 = hashlib.sha256(case.task_text.encode("utf-8")).hexdigest()
+        return classify_producer_run(process, state, head_before, head_after, issue_sha256)
+
+
 class FixCaseRunner:
     """Runs ``sq run fix`` producer-only on a fix case, and re-qualifies it from 422's store.
 
-    Every collaborator is injected: the absolute path of the installed ``sq`` (resolved once at
-    harness start, because the scrubbed ``PATH`` cannot reach it), the invoker, 422's
-    ``QualifyDeps`` and the function that rebuilds a candidate from a case.
+    Every collaborator is injected: the driver (the installed ``sq``, the invoker and the
+    pipeline name), 422's ``QualifyDeps`` and the function that rebuilds a candidate from a case.
     """
 
     pipeline = FIX_PIPELINE
@@ -192,8 +265,7 @@ class FixCaseRunner:
         qualify_deps: QualifyDeps,
         candidate_for: Callable[[BenchmarkCase], FixCandidate],
     ) -> None:
-        self._sq_path = sq_path
-        self._invoker = invoker
+        self._driver = FixPipelineDriver(sq_path, invoker, FIX_PIPELINE)
         self._deps = qualify_deps
         self._candidate_for = candidate_for
 
@@ -218,22 +290,7 @@ class FixCaseRunner:
             raise ValueError(
                 f"fix case {case.case_id} has no readable issue ref: {case.provenance.source_ref!r}"
             )
-        if config.profile is None:
-            raise ValueError(f"model alias '{config.alias}' resolves to no provider profile")
-        (sandbox.output_dir / ISSUE_FILE_NAME).write_bytes(case.task_text.encode("utf-8"))
-        sandbox.checkout_branch(PRODUCER_BRANCH)
-        argv = [
-            self._sq_path, "run", FIX_PIPELINE, str(number),
-            "-m", config.alias,
-            "--producer-only",
-            "--max-cost", str(caps.per_replay_cap_usd),
-            "-p", f"{ISSUE_FILE_PARAM}={ISSUE_FILE_NAME}",
-            "-p", f"{COMMIT_TO_PARAM}={COMMIT_TO_CURRENT}",
-            "--io-dir", str(sandbox.output_dir),
-            "--run-id", record_id,
-            NO_PAUSE_HOOK,
-        ]  # fmt: skip
-        return self._invoker(argv, cwd=sandbox.tree, env=self._env(config, sandbox))
+        return self._driver.run(number, case, config, sandbox, caps, record_id, producer_only=True)
 
     def resume(
         self,
@@ -243,14 +300,7 @@ class FixCaseRunner:
         answer: str,
         max_cost_usd: float,
     ) -> ProducerRun:
-        argv = resume_argv(self._sq_path, record_id, answer, max_cost_usd)
-        return self._invoker(argv, cwd=sandbox.tree, env=self._env(config, sandbox))
-
-    @staticmethod
-    def _env(config: BenchConfig, sandbox: ReplaySandbox) -> dict[str, str]:
-        if config.profile is None:
-            raise ValueError(f"model alias '{config.alias}' resolves to no provider profile")
-        return sandbox.producer_env(ProfileName(config.profile))
+        return self._driver.resume(config, sandbox, record_id, answer, max_cost_usd)
 
     def classify(
         self,
@@ -260,6 +310,4 @@ class FixCaseRunner:
         head_before: str,
         head_after: str,
     ) -> ProducerClassification:
-        # The run must have used the frozen issue text, so its hash is part of the verdict.
-        issue_sha256 = hashlib.sha256(case.task_text.encode("utf-8")).hexdigest()
-        return classify_producer_run(process, state, head_before, head_after, issue_sha256)
+        return self._driver.classify(case, process, state, head_before, head_after)

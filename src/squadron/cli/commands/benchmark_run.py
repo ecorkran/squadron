@@ -37,6 +37,12 @@ from squadron.benchmark.bench_runner import (
 )
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.production_deps import build_production_services
+from squadron.benchmark.public_run_checks import (
+    check_loop_reviewer,
+    check_public_facts,
+    check_public_preflight,
+    has_public_cases,
+)
 from squadron.benchmark.replay_deps import ReplayStoreError
 from squadron.benchmark.run_services import ReplayContext, RunServices
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
@@ -179,6 +185,7 @@ def _execute(
 ) -> int:
     """Lock, print the bound, replay, print the summary; return the exit code."""
     plan = make_plan()
+    check_loop_reviewer(services, plan.benchmark_id)
     unpriced = services.unpriced_aliases([c.alias for c in plan.configs])
 
     def print_bound() -> None:
@@ -198,7 +205,7 @@ def _execute(
         store=services.store,
         root=services.lock_root,
         process_runner=services.process_runner,
-        sweep=services.sweep,
+        sweep=services.container_sweep if has_public_cases(cases.values()) else services.sweep,
         report=typer.echo,
         print_bound=print_bound,
         clock=services.clock,
@@ -228,10 +235,12 @@ def _run(services_factory: ServicesFactory, options: RunOptions, repo: Path | No
     )
     requested_samples = _resolve_samples(options.samples, services)
     name, version, cases = _load_cases(services, options.set_name, options.set_version)
+    check_public_preflight(services, cases.values())
     samples = check_plan(
         list(cases.values()), configs, requested_samples, services.runners,
         services.transcript_sources, _auth_state(services, configs),
     )  # fmt: skip
+    check_public_facts(services, cases.values())
     return _execute(
         services,
         options,

@@ -15,6 +15,14 @@ from typing import Any
 from squadron.benchmark.adapter import SandboxContext
 from squadron.core.process_runner import ProcessResult
 from squadron.metrology.benchmark_replay_enums import ReplayArm
+from squadron.metrology.benchmark_store import BenchmarkRecordStore
+from squadron.metrology.public_case_store import PublicCaseRecordStore
+from squadron.metrology.store import MetrologyStore
+
+
+def public_store_in(directory: Path) -> PublicCaseRecordStore:
+    """A public store over a fresh record store rooted at *directory*."""
+    return PublicCaseRecordStore(BenchmarkRecordStore(MetrologyStore(store_dir=directory)))
 
 
 def producer_only_arms(case_id: str) -> tuple[ReplayArm, ...]:
