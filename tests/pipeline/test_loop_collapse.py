@@ -291,6 +291,24 @@ def test_the_message_never_reads_the_replaced_commit_messages(temp_git_repo: Pat
     assert "999" not in message
 
 
+def test_the_collapse_keeps_the_writers_named_on_the_replaced_commits(temp_git_repo: Path) -> None:
+    _commit(temp_git_repo, {DESIGN_FILE: "v1\n"})
+    base = _head(temp_git_repo)
+    agent = "Claude Sonnet 5.5 <noreply@anthropic.com>"
+    _commit(temp_git_repo, {DESIGN_FILE: "v2\n"}, f"docs: agent commit\n\nCo-Authored-By: {agent}")
+    _commit(temp_git_repo, {DESIGN_FILE: "v3\n"}, "docs: round\n\nCo-Authored-By: claude-opus-5-5")
+    _commit(temp_git_repo, {DESIGN_FILE: "v4\n"}, f"docs: again\n\nco-authored-by: {agent}")
+    last = _round(temp_git_repo, "v5\n", "PASS")
+    ledger = LoopCommitLedger(base_sha=base, tip_sha=last, commit_count=4)
+
+    message = collapse_message(ledger, _loop_params(), str(temp_git_repo), _cf())
+
+    assert message == (
+        "docs: revise slice 105 design (review: PASS)\n\n"
+        f"Co-Authored-By: {agent}\nCo-Authored-By: claude-opus-5-5"
+    )
+
+
 # ---------------------------------------------------------------------------
 # The writes: backup ref, new commit, compare-and-swap (D2, D5, D6)
 # ---------------------------------------------------------------------------

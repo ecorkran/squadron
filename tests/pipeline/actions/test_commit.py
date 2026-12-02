@@ -12,7 +12,7 @@ from squadron.integrations.context_forge import ProjectInfo, SliceEntry, TaskEnt
 from squadron.pipeline.actions.commit import CommitAction
 from squadron.pipeline.actions.protocol import Action
 from squadron.pipeline.git_ops import GitEnvironmentError, GitStateUnknownError
-from squadron.pipeline.models import ActionContext
+from squadron.pipeline.models import DISPATCH_MODEL_KEY, ActionContext, ActionResult
 from tests.conftest import run_test_git
 
 SLICE = 105
@@ -277,6 +277,32 @@ async def test_code_on_its_slice_branch_stages_everything(
     assert result.outputs["committed"] is True
     assert result.outputs["message"] == "feat: implement slice 105"
     assert _porcelain(temp_git_repo) == ""
+
+
+@pytest.mark.asyncio
+async def test_a_commit_names_the_model_dispatched_before_it(
+    action: CommitAction, temp_git_repo: Path
+) -> None:
+    run_test_git(temp_git_repo, "checkout", "-q", "-b", SLICE_BRANCH)
+    _write(temp_git_repo, "src/feature.py")
+    context = _context(temp_git_repo, params=_code_params())
+    context.prior_outputs["dispatch-0"] = ActionResult(
+        success=True,
+        action_type="dispatch",
+        outputs={},
+        metadata={DISPATCH_MODEL_KEY: "claude-sonnet-5-5"},
+    )
+
+    result = await action.execute(context)
+
+    assert result.outputs["message"] == (
+        "feat: implement slice 105\n\nCo-Authored-By: claude-sonnet-5-5"
+    )
+    # Read back the way `sq stats defects` will: as git parses the trailer.
+    parsed = run_test_git(
+        temp_git_repo, "log", "-1", "--format=%(trailers:key=Co-Authored-By,valueonly)"
+    )
+    assert parsed.strip() == "claude-sonnet-5-5"
 
 
 @pytest.mark.asyncio

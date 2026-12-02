@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The commits a pipeline makes itself (`feat: implement slice N`, round commits, a fix pipeline's `fix:`) now end with a `Co-Authored-By: <model id>` line for each model dispatched since the run's previous commit, so git records which model wrote the work. A loop's collapsed commit keeps the `Co-Authored-By` lines of the commits it replaces, including ones the agent wrote. Commits made by `sq run --prompt-only` are not stamped: squadron dispatches no model there.
+
 ## [0.24.48] - 20261201
 
 ### Added

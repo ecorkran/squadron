@@ -78,7 +78,12 @@ from squadron.pipeline.failure_kind import (
     usage_limit_stamp,
 )
 from squadron.pipeline.git_ops import GitEnvironmentError
-from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.models import (
+    DISPATCH_MODEL_KEY,
+    ActionContext,
+    ActionResult,
+    ValidationError,
+)
 from squadron.pipeline.parent_conflict import (
     conflicting_files,
     parent_conflict_ruling,
@@ -810,7 +815,7 @@ class DispatchAction:
 
         metadata: dict[str, object] = {
             PROMPT_METADATA_KEY: resolved_prompt.identity(),
-            "model": model_id,
+            DISPATCH_MODEL_KEY: model_id,
             "profile": "sdk-session",
             "background_tasks_waited": session.background_tasks_waited,
             "background_tasks_stopped": session.background_tasks_stopped,
@@ -1226,7 +1231,7 @@ class DispatchAction:
         # than reporting a misleading zero (design D5).
         metadata: dict[str, object] = {
             PROMPT_METADATA_KEY: resolved_prompt.identity(),
-            "model": model_id,
+            DISPATCH_MODEL_KEY: model_id,
             "profile": profile_name,
             **tool_telemetry,
         }

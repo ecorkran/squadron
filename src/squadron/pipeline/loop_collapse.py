@@ -26,6 +26,7 @@ from squadron.pipeline.git_ops import (
     read_integration_target,
 )
 from squadron.pipeline.loop_ledger import LoopCommitLedger
+from squadron.pipeline.writer_trailer import WRITER_TRAILER_KEY, with_writer_trailers
 from squadron.review.git_utils import run_git
 from squadron.review.persistence import CfClientProtocol
 
@@ -158,7 +159,8 @@ def collapse_message(
 
     Subject and scope come from the loop's own commit params, never from the commit
     messages being replaced. What the range did to the document (added or revised) and
-    which review it carries come from git, as the commit action reads them.
+    which review it carries come from git, as the commit action reads them. The writer
+    trailers of the replaced commits are carried over, so the collapse keeps who wrote it.
     """
     target = commit_target_from_params(commit_params, 0)
     if target is None:
@@ -182,7 +184,21 @@ def collapse_message(
         review_staged=bool(reviews),
         review_verdict=staged_verdict([Path(cwd) / review.path for review in reviews]),
     )
-    return compose_message(target, facts)
+    return with_writer_trailers(compose_message(target, facts), _range_writers(ledger, cwd))
+
+
+def _range_writers(ledger: LoopCommitLedger, cwd: str) -> tuple[str, ...]:
+    """The writer trailer values on the commits being replaced, oldest first, no repeats."""
+    listed = run_checked(
+        [
+            "log",
+            "--reverse",
+            f"--format=%(trailers:key={WRITER_TRAILER_KEY},valueonly,unfold)",
+            f"{ledger.base_sha}..{ledger.tip_sha}",
+        ],
+        cwd,
+    )
+    return tuple(dict.fromkeys(line.strip() for line in listed.splitlines() if line.strip()))
 
 
 def _changed_paths(base_sha: str, cwd: str) -> dict[str, str]:

@@ -2088,6 +2088,9 @@ async def _run_loop_rounds(
             # writes across iterations are meant to overwrite.
             for action_index, result in enumerate(inner_result.action_results):
                 key = f"{inner_step_index}-{result.action_type}-{action_index}"
+                # Re-inserted, not overwritten in place: the dict must stay in execution
+                # order, so a reader can tell what ran since the last commit.
+                running_prior.pop(key, None)
                 running_prior[key] = result
 
             # Publish the inner step's verdict-bearing result under its step
@@ -2202,6 +2205,7 @@ async def _run_loop_rounds(
             # Same key scheme as the inner-step loop above; len(inner_steps)
             # is one past the last real inner_step_index, so it can't collide.
             commit_key = f"{len(inner_steps)}-{commit_result.action_type}-0"
+            running_prior.pop(commit_key, None)
             running_prior[commit_key] = commit_result
             _report_round(observer, step.name, iteration, iteration_action_results)
             # A failed round commit ends the loop: continuing would let the next

@@ -42,6 +42,7 @@ from squadron.pipeline.git_ops import (
 )
 from squadron.pipeline.guarded_commit import GUARDED_PARAM, guarded_plan
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
+from squadron.pipeline.writer_trailer import with_writer_trailers, writer_models
 from squadron.pr.branch import parse_slice_branch
 from squadron.review.git_utils import run_git
 
@@ -127,7 +128,7 @@ class CommitAction:
             return ActionResult(
                 success=True, action_type=self.action_type, outputs={"committed": False}
             )
-        return self._stage_and_commit(plan, cwd, target)
+        return self._stage_and_commit(plan, cwd, target, writer_models(context.prior_outputs))
 
     def _fix_commit(self, context: ActionContext, cwd: Path) -> ActionResult:
         """A fix commit: the plan and every refusal come from ``fix_commit`` (slice 423)."""
@@ -137,7 +138,9 @@ class CommitAction:
                 {FAILURE_KIND_KEY: planned.failure_kind.value} if planned.failure_kind else None
             )
             return self._failure(planned.message, metadata)
-        result = self._stage_and_commit(planned.plan, cwd, None, literal_paths=True)
+        result = self._stage_and_commit(
+            planned.plan, cwd, None, writer_models(context.prior_outputs), literal_paths=True
+        )
         if result.success:
             result.metadata["fix_report"] = planned.report.model_dump()
         return result
@@ -165,10 +168,12 @@ class CommitAction:
         plan: CommitPlan,
         cwd: Path,
         target: CommitTarget | None,
+        writers: tuple[str, ...],
         *,
         literal_paths: bool = False,
     ) -> ActionResult:
-        """Stage and commit ``plan``. ``literal_paths`` makes git read every path as a file
+        """Stage and commit ``plan``, naming ``writers`` in the message's trailers (the
+        models whose dispatched work it holds). ``literal_paths`` makes git read every path as a file
         name, not a pathspec: a fix's paths are whatever the agent created, and a name such
         as ``:(exclude)x.txt`` would otherwise be read as pathspec magic and left out."""
         cwd_text = str(cwd)
@@ -182,7 +187,8 @@ class CommitAction:
 
         # Limiting the commit to the planned paths keeps anything already in the
         # index (a stray `git add` by the operator) out of this commit.
-        commit_args = [*git_options, "commit", "-m", plan.message]
+        message = with_writer_trailers(plan.message, writers)
+        commit_args = [*git_options, "commit", "-m", message]
         if not plan.stage_all:
             commit_args += ["--", *plan.paths]
         committed = _run_or_unknown(commit_args, cwd_text, "git commit")
@@ -201,7 +207,7 @@ class CommitAction:
             outputs={
                 "committed": True,
                 "sha": sha,
-                "message": plan.message,
+                "message": message,
                 **commit_target_outputs(target),
             },
         )

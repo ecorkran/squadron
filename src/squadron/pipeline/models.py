@@ -47,6 +47,10 @@ class ActionResult:
     provenance: str | None = None
 
 
+# The metadata key a dispatch result carries the model it sent its prompt to under.
+DISPATCH_MODEL_KEY = "model"
+
+
 def prior_output_key(step_name: str, action_type: str, index: int) -> str:
     """The ``prior_outputs`` key for a step's *index*-th action result.
 
