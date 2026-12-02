@@ -98,9 +98,14 @@ New modules in `squadron/benchmark/`:
 Also new:
 
 - `metrology/public_case_models.py`: `PublicQualification`, `PublicGrade`.
+- `metrology/public_case_store.py`: `PublicCaseRecordStore`, shaped like `SliceCaseRecordStore`. It holds the public records and the `public_rows` sidecar kind. `benchmark_store.py` (293 lines) and `grade_store.py` (297) are at the size limit, so the records do not go there.
+- `benchmark/public_runner_wiring.py`: registers the public runner, as `slice_runner_wiring.py` does for slice cases. `production_deps.py` is 256 lines, so the registration does not go there. `production_deps` picks the sandbox by kind, and its `_Sandboxes` builds and remembers both kinds, so `--keep` lists kept public sandboxes.
+- `benchmark/confinement.py`: `confine_producer`, moved out of `BenchmarkSandbox` so both sandboxes share it (D11).
 - `data/pipelines/fix-reviewed.yaml` (D4).
 - `cli/commands/benchmark_public_cases.py`.
-- `data/benchmark/export_public_rows.py`: a short script that runs inside the harness's `uv` environment and writes the sampled rows as JSON. It is package data, not an importable squadron module.
+- `data/benchmark/export_public_rows.py`: a short script that runs inside the harness's `uv` environment and writes the sampled rows as JSON. It is package data, found at run time through `squadron.data.data_dir()`, not an importable squadron module. It is excluded from pyright because it imports the harness's libraries.
+
+Paths below are relative to `src/squadron/`, except the last three rows (`pyproject.toml`, `commands/sq/benchmark.md` and `docs/PIPELINES.md`), which are relative to the repository root.
 
 Existing files changed:
 
@@ -111,17 +116,25 @@ Existing files changed:
 | `benchmark/case_runners.py` | `ReplaySandbox.start_sha`; `CaseKindRunner.arms` and an `arm` parameter on `run`; `Requalification` gains `PublicQualification` |
 | `benchmark/replay_one.py`, `replay_records.py` | `replay_one` takes the arm and diffs from `sandbox.start_sha`; `ReplayFields` and `build_record` carry `arm` and `review_loop` |
 | `benchmark/replay_outcome.py` | usage over every loop round, `review_failed`, the review-loop summary (D7) |
-| `benchmark/bench_plan.py` | arms in the replay list and the record id; the public-only set rule (D2) |
+| `benchmark/bench_plan.py` | arms in the replay list and the record id (D7) |
+| `benchmark/bench_refusals.py` | the public-only set rule, in `check_plan` (D2) |
 | `benchmark/sandbox.py` | `BenchmarkSandbox.start_sha`; the `.stage` suffix in `SIBLING_SUFFIXES`; the orphan sweep lists containers by label (D5) |
 | `benchmark/bench_runner.py` | uses `sandbox.py`'s `SIBLING_SUFFIXES` in place of its own copy |
-| `benchmark/production_deps.py` | picks the sandbox and the leak facts by case kind, registers `PublicCaseRunner` |
+| `benchmark/production_deps.py` | picks the sandbox by case kind and builds both kinds in `_Sandboxes`; `PublicCaseRunner` is registered in `public_runner_wiring.py`, not here |
 | `benchmark/leak_rule_source.py`, `leak_rules.py`, `leak_git_package.py`, `leak_scan.py` | public-case facts, the dataset match, the download verbs, `LEAK_RULES_VERSION` (D10) |
 | `cli/commands/benchmark_grade.py` | dispatch by kind in `grade` and `report` (D8, D9) |
 | `cli/commands/benchmark_replay_show.py` | prints the arm and the review-loop summary |
 | `config/keys.py` | `benchmark.public_pull_timeout_s`, default 3600 |
 | `pipeline/steps/fix.py`, `pipeline/steps/review.py`, `pipeline/actions/review.py` | the `review` key, the cf rule, the default diff base (D4) |
-| `pipeline/commit_plan.py`, `pipeline/steps/commit.py`, `pipeline/actions/commit.py`, `pipeline/fix_commit.py` | `CommitSubject.FIX_REVISION` and its plan function (D4) |
+| `pipeline/commit_plan.py`, `pipeline/commit_message.py`, `pipeline/steps/commit.py`, `pipeline/actions/commit.py`, `pipeline/fix_commit.py` | `CommitSubject.FIX_REVISION`, its plan function, and the commit step's `commit_subject` form (D4) |
+| `pipeline/control_params.py`, `pipeline/executor.py` | the reserved param `RUN_FIRST_HEAD`, set by the executor (D4) |
 | `data/pipelines/review.yaml` | its review step passes `slice: "{slice}"` (D4) |
+| `replay/history_free_sandbox.py` | `checked_output`, an optional `timeout_s` on both command methods, and `write_sandbox_lock` (D5) |
+| `metrology/models.py`, `metrology/content_sidecars.py`, `metrology/grade_models.py` | the two public record types and their optional fields, `SidecarKind.PUBLIC_ROWS`, `GradeAbsence.GRADER_INFRA_FAILURE` (D2, D8) |
+| `benchmark/run_services.py`, `cli/commands/benchmark_run.py`, `cli/commands/benchmark.py` | the public leak-facts check, the container sweep and the preflight in `run`; registering the `public-cases` group (D3, D5, D10) |
+| `pyproject.toml` | the `live_docker` marker and its default deselection; pyright excludes `src/squadron/data/benchmark` |
+| `commands/sq/benchmark.md` | the new subcommands and public sets under `run`, `grade` and `report` |
+| `docs/PIPELINES.md` | the `fix` step's `review` key and `fix-reviewed` |
 
 Test doubles that must gain the new members: `FakeSandbox` in `tests/benchmark/test_replay_one.py` and `test_fix_case_runner.py`, `SandboxDouble` in `slice_runner_support.py` (`start_sha`), and the runner doubles in `test_replay_one.py`, `test_mixed_kinds.py` and `test_bench_refusals.py` (`arms`, `arm`).
 
@@ -140,7 +153,7 @@ Docker is driven through the existing `ProcessRunner` and the `docker` CLI. No D
 ### State Management
 
 - The metrology store holds every record. Cases, replays and grades are resumable as they are for other kinds: a rerun skips what has a record.
-- Sandboxes live under `benchmark_root()` as today. Each container is named after its sandbox id and labelled with it. The staging directory is the sandbox path with the `.stage` suffix, which is in `SIBLING_SUFFIXES`, so the sweep pairs it with its sandbox's lock. The orphan sweep also lists containers by that label and removes each one whose sandbox has no live lock, whether or not its directory exists. If `docker` is missing or the listing fails, the sweep logs a WARNING and goes on with the directories.
+- Sandboxes live under `benchmark_root()` as today. Each container is named after its sandbox id and carries two labels: the benchmark root and the sandbox id. The staging directory is the sandbox path with the `.stage` suffix (`STAGE_SUFFIX` in `sandbox.py`), which is in `SIBLING_SUFFIXES`, so the sweep pairs it with its sandbox's lock. A sweep called with `containers=True` also lists containers that carry this root's label, so it never reaches another root's containers, and removes each one whose sandbox has no live lock, whether or not its directory exists. There, a missing `docker` or a failed listing logs a WARNING and the directories are still swept. A sweep without `containers=True` makes no docker call. The public paths (import, a run whose set holds public cases, public grading) get the container sweep as their own two-argument callable, `partial(sweep_benchmark_orphans, containers=True)`; fix and slice paths keep calling `sweep(runner, root)`.
 - The relay is a thread of the `sq benchmark run` process, so it ends with that process.
 - The harness writes its logs to a temporary directory outside `benchmark_root()`, removed when the group's grades are written. A failed harness run logs the end of its output at WARNING.
 - Images are never removed by squadron.
@@ -167,7 +180,7 @@ Status: decided
   - `provenance.source_ref`: the set name, instance id and dataset revision.
 - Because `reference_sha` is in the case identity, a changed row makes a new case, as the architecture requires.
 - The row is a content sidecar keyed by that hash, because a `PASS_TO_PASS` list can run to hundreds of names and records stay coarse. What the case does not hold (image reference, image id, distribution name) is on its `PublicQualification`.
-- A set that holds a public case holds only public cases: `public-cases import` builds such sets, and planning refuses a set that mixes `public` with another kind. Fix and slice cases still mix as today.
+- A set that holds a public case holds only public cases: `public-cases import` builds such sets, and planning refuses a set that mixes `public` with another kind. The refusal is in `bench_refusals.check_plan`, not in `bench_plan.py`. Fix and slice cases still mix as today.
 - Rejected: a separate record type for public cases. Case sets, plans and replay records key on `BenchmarkCase`.
 
 ### D3 — Import: seeded sample, qualified in the sandbox and by the gold patch
@@ -179,7 +192,10 @@ Status: decided
   1. Its image pulls within `benchmark.public_pull_timeout_s` (default 3600; the trial's pull took 1500 s).
   2. A `ContainerSandbox` enters on it (D5), so every check a replay depends on has passed, and the container reports exactly one editable distribution installed from the working directory. Its name is recorded.
   3. The harness resolves the gold patch within `benchmark.suite_timeout_s`.
-- Each attempt writes a `PublicQualification`: instance id, row digest, image reference, image id, environment identity digest, harness version, dataset revision, distribution name, wall seconds, and `outcome`, `rejection` and `detail` as `FixQualification` names them. Its id comes from the instance id, the row digest, the image reference, the harness version and the environment identity digest (empty when no sandbox was entered). Import skips a candidate that has a record matching the first four, which are known before a pull. So a rerun pulls no image for a recorded candidate, and a changed row is qualified again.
+- Each attempt produces a `PublicQualification` (stored only as the next bullets say): instance id, row digest, image reference, image id, environment identity digest, harness version, dataset revision, distribution name, wall seconds, and `outcome`, `rejection` and `detail` as `FixQualification` names them. Its id comes from the instance id, the row digest, the image reference, the harness version and the environment identity digest (empty when no sandbox was entered). Import skips a candidate that has a record matching the first four, which are known before a pull. So a rerun pulls no image for a recorded candidate, and a changed row is qualified again.
+- Import runs the orphan sweep, containers included, before the first candidate.
+- Only a qualified record or a final rejection is stored, and only those are skipped by the next import. The final rejections are `FINAL_REJECTIONS` (in the metrology models): gold not resolved, no editable distribution, several editable distributions, instruction file tracked. A rejection a retry can change (pull failed, pull timeout, sandbox failed, gold timeout, harness failed) is logged at WARNING and counted but not stored, so the next import tries that candidate again.
+- A tracked `CLAUDE.md` or `AGENTS.md` raises `InstructionFileTracked`, a `SandboxError` subclass defined in `container_sandbox.py`, which qualification records as `instruction_file_tracked`.
 - If the candidates run out before N qualify, import writes no set and ends with an error giving the qualified count and the rejections by reason. The qualification records stay, so a rerun with a smaller count or more repositories repeats no work.
 - Importing into an existing set name writes the set's next version, holding the first N qualified candidates in seed order, whether N is larger or smaller than before. Earlier versions and their results stay. If the list equals the latest version, nothing is written.
 - On success import prints each case id with its instance id.
@@ -197,7 +213,9 @@ The plan left open what the fix pipeline runs after the producer. Today it runs 
 - A new built-in pipeline, `fix-reviewed`, is the `fix` step with `review`, followed by a `revise-code` loop with `implement.yaml`'s controls: until `review.pass`, accepting `review.concerns_or_better`, `skip_if_met`, `on_exhaust: checkpoint`, with `max-revisions` and `review-model` as params whose defaults match `implement.yaml`.
 - The loop's body is a revise dispatch fed by the review, then a `commit` step, then a review. It does not use `commit_each_iteration`: that option takes its commit scope from a slice or plan, which a fix has not, and it commits after the review, which would leave each round's revision out of the review's diff.
 - The body's commit has a new subject, `CommitSubject.FIX_REVISION`. The commit action routes it, as it routes `FIX` to `_fix_commit`, to a new plan function, `fix_revision_commit_plan` in `pipeline/fix_commit.py`. That function needs no slice and no fix report. It stages every changed path except those under `REVIEWS_DIR`, so no review file enters a commit or the next review's diff, in production or in a sandbox. The message is the commit step's explicit `message` parameter, which `fix-reviewed.yaml` sets to `fix: revise after review`. A round that changed nothing makes no commit and does not fail, as the commit action already behaves.
-- A review with no slice and no `diff` takes the run's start head (`RUN_START_HEAD`, which the executor records when the run starts) as its diff base, so it reads every commit of the run: the fix, then each revision. A review with no slice, no `diff` and no start head fails with the missing-input error it gives today.
+- **The commit step.** The `commit` step type (`pipeline/steps/commit.py`) is today the guarded commit of named paths (#292): it requires `paths`, needs cf, and refuses when HEAD moved since the run started, which the fix commit always does. It gains a second form, `commit: { commit_subject: fix-revision, message: ... }`, with `commit_subject` added to the step's known keys. That form needs no `paths` and no cf, and expands to an unguarded commit action carrying the subject and message. Giving both `paths` and `commit_subject`, or any other subject, is a validation error. The commit action routes `FIX_REVISION` before its guard check. `sq _commit --subject fix-revision --message M` builds the same plan, because it runs the action. The `match` statements on `CommitSubject` in `commit_plan._candidates` and `commit_message.compose_message` gain a `FIX_REVISION` case that raises, as `FIX` does.
+- **A review's slice.** A review action receives the pipeline's params merged under its own config, so today a slice-less review step still resolves a pipeline `slice` param through cf. A review's slice is now its own step config's `slice` only: the review step and the `fix` step's review always write `slice` into the action config, `None` when the step has none, so a pipeline `slice` param no longer reaches a slice-less review. That makes "needs cf only with `slice` in the step config" exact. `review.yaml`'s new `slice:` line therefore carries the slice as well as restoring the preflight.
+- **The review's diff base.** The `code` review template requires no input, so a slice-less review with no `diff` covers the working tree today. `RUN_START_HEAD` is set at every invocation, a resume included, because the guarded commit needs that, so it cannot be the base. The default base is a new reserved param, `RUN_FIRST_HEAD` (in `control_params.py`), which the executor sets only when the run's params lack it, so a resume keeps the fresh run's head. The default applies only to a review with no `slice`, `plan`, `diff`, `files` or `input` param whose template declares a `diff` input. It writes the bare SHA, which `normalize_diff_spec` turns into `<sha>...HEAD`, so the review reads every commit of the run: the fix, then each revision. Without a first head the review behaves as it does today.
 - `fix.yaml` is unchanged, so a production `sq run fix` still runs no review.
 - Both arms run `fix-reviewed`. The producer-only arm adds `--producer-only`, which strips the review and skips the loop, so the two arms share one prompt and one pipeline.
 - A `review` step that names no slice no longer requires Context Forge, because a public repository is not a cf project. A review with a slice still does. `review.yaml` takes its slice as a pipeline param, so its step now passes `slice: "{slice}"` as the other pipelines do, and `sq run review` keeps its up-front refusal.
@@ -211,17 +229,18 @@ Status: decided
 
 On enter:
 
-1. Write the sandbox lock.
+1. Write the sandbox lock, before `docker create`, so a concurrent sweep never takes the stage for an orphan. Failure cleanup removes it last.
 2. Copy the image's working directory out of a created, never started container into the staging directory, the sandbox path with the `.stage` suffix.
-3. Check that the staged repository's `HEAD` and the case's `base_commit` differ in file modes only.
+3. Check that the staged repository's `HEAD` and the case's `base_commit` differ in file modes only: `git diff --numstat <base_commit> HEAD` in the stage, where every line must read `0 0`. Any other line is a content difference and refuses.
 4. Enter a `HistoryFreeSandbox` whose source is the staged repository and whose start commit is that `HEAD`. The tree is one commit with no later history and no tags.
 5. Copy into the tree every staged file the tree lacks (the installed build files, which git ignores), then remove the staging directory.
-6. Check that `git status` is clean, and check out the branch `benchmark-replay`.
+6. Check that `git status` is clean. HEAD stays detached at the staged `HEAD`, as `HistoryFreeSandbox` leaves it; the runner's `checkout_branch(PRODUCER_BRANCH)` creates the branch `benchmark-replay`.
 7. Start a detached container (`docker run -d`) from the image with the tree mounted at the working directory and with no network, running until the sandbox exits.
 8. Write the instruction file and the `testbed` wrapper, and start the relay (D11).
 
 - A failure at any step leaves `__enter__` as a `SandboxError`, including an `OSError` from a file copy, a write or the relay's socket bind. Before it leaves, the container is removed, then the staging directory, the tree and the lock, so no copy of the later history outlives a failed enter. A kill leaves the lock, and the sweep removes the rest.
-- Every `docker` call goes through `HistoryFreeSandbox.checked`, which turns a non-zero exit, a timeout and a missing program into `SandboxError`. `replay_one` already records that as `environment_failed`, a harness absence. `docker create`, `cp`, `run`, `rm` and `inspect` run under `benchmark.install_timeout_s`. `docker pull` runs only at import, under `benchmark.public_pull_timeout_s`; a run whose image is not local fails the enter.
+- Every `docker` call goes through `HistoryFreeSandbox.checked` (or `checked_output`, which returns stdout, for the identity calls), which turn a non-zero exit, a timeout and a missing program into `SandboxError`. Both take an optional `timeout_s`; `None` keeps `SANDBOX_COMMAND_TIMEOUT_SECONDS`. `replay_one` already records the error as `environment_failed`, a harness absence. `docker create`, `cp`, `run`, `rm` and `inspect` run under `benchmark.install_timeout_s`. `docker pull` runs only at import, under `benchmark.public_pull_timeout_s`; a run whose image is not local fails the enter.
+- `ContainerSandbox` prepares the scrubbed home and `<id>.out` as `BenchmarkSandbox` does. The sandbox also lists `REVIEWS_DIR` in `.git/info/exclude`, so no review file reaches a sandbox diff even if a revise round runs `git add -A`. Containers carry two labels: the benchmark root and the sandbox id.
 - On exit the relay stops and the container is removed, in a kept sandbox too. Then the tree and the lock are removed as today. If `docker rm` fails, a WARNING is logged and both stay for the sweep.
 - **The producer runs on the host**, in the scrubbed environment, as for every other kind. It edits the mounted tree and runs git there. There is no language adapter: its `PATH` is the sandbox home's `bin` (`git`, `uv`, `testbed`) and the system directories. `docker` is not linked into `bin`, and no Docker variable is passed through.
 - **The container has no network.** Nothing inside it can fetch the upstream repository or a later release. A test that needs the network fails for the producer in every config and arm alike; the grade comes from the harness, which runs its own containers.
@@ -242,15 +261,16 @@ Status: decided
 Status: decided
 
 - `ReplayArm` has `producer_only` and `review_loop`. A `CaseKindRunner` declares the arms its kind has. Fix and slice runners declare `producer_only` alone, so every other replay still stops at the producer's commit.
-- A plan's replays are case × sample × config × arm. The benchmark id formula is unchanged: arms follow from the case kind.
+- A plan's replays are case × sample × config × arm. The benchmark id formula is unchanged: arms follow from the case kind. `build_plan` takes case ids only today; it gains `arms_for: Mapping[str, tuple[ReplayArm, ...]]`, which `benchmark_run` builds from each case's runner. `PlannedReplay` gains `arm`, `ReplayFunction` gains an arm parameter, and `run_benchmark` passes it.
 - `replay_one` and `CaseKindRunner.run` take the arm. A `producer_only` replay keeps today's record id. A `review_loop` replay's id is the same id with an arm segment appended, so existing records and their grades are untouched.
 - `ImplementationReplay` gains two optional fields, read as their defaults from older records:
   - `arm`, default `producer_only`.
-  - `review_loop`, default `None`: reviewer alias and model, the effort sent and the prompt identity of the first review call (read from its action metadata with the helpers the producer's dispatch uses), max revisions, reviews run, revisions run, the final verdict, and the review calls' cost.
+  - `review_loop`, default `None`: reviewer alias and model, the effort sent (read from the first review call's action metadata), max revisions, reviews run, revisions run, the final verdict, and the review calls' cost.
 - `cost_usd`, `turns` and `wall_seconds` cover the whole run in both arms. `_usage` in `replay_outcome.py` reads only each step's last round today; it changes to read every round (`prior_round_results` and `action_results`), which `spent_usd` and so the per-replay cap inherit.
 - `diff` is the start commit to the final `HEAD`, so a loop-on diff includes every revision.
 - Outcomes are classified as today, with one addition, `ProducerOutcome.REVIEW_FAILED`: the head moved and a review action failed. It is checked after the cost cap and the pause, and before `producer_failed`. It is a harness absence in `_ABSENCE`, since a reviewer outage says nothing about the writer.
-- The reviewer is `fix-reviewed`'s `review-model`. An invocation whose reviewer differs from the one on the benchmark's recorded loop-on replays is refused.
+- `review_loop` drops the prompt identity: the review action stamps none, and the reviewer model and effort identify the call.
+- The reviewer is `fix-reviewed`'s `review-model`, the param default of the loaded pipeline, resolved to a model as `bench_config` resolves an alias. An invocation whose reviewer differs from the one on the benchmark's recorded loop-on replays is refused.
 
 ### D8 — Grading by the set's own harness
 Status: decided
@@ -259,7 +279,11 @@ Status: decided
 - The cost rule holds: `--max-cost` is required as for any grade. Public grading makes no model call, so the command prints the evaluation count and a $0.00 bound. `--review-model`, `--review-cost` and `--keep` are refused for a public benchmark, since nothing they control runs.
 - One harness run per (config, arm, sample) group: a predictions file with one entry per committed replay, evaluated against a JSON dataset file written from the stored rows.
 - The harness is invoked as a subprocess through `uv` with `PUBLIC_HARNESS_VERSION` pinned, with one worker, and with `benchmark.suite_timeout_s` as its per-instance timeout. The whole subprocess is bounded by that timeout times the group's instance count, plus `benchmark.install_timeout_s`. Past that bound the harness is killed and every instance without a report is graded `grader_timeout`.
-- Each instance's report becomes a `PublicGrade`: replay id, case, config, arm, sample, `resolved`, the passed and total counts of both test lists, the number of the set's test files the replay's diff edits, absence, harness version, image id, wall seconds.
+- Each instance's report becomes a `PublicGrade`: benchmark id, replay id, case, config, arm, sample, `resolved`, the passed and total counts of both test lists, the number of the set's test files the replay's diff edits, absence, harness version, image id, wall seconds. The benchmark id lets a benchmark's grades be found exactly. The grade's id holds the replay id and the grader digest, so a replay's grade under the current grader is found by id.
+- `GradeAbsence.GRADER_INFRA_FAILURE` is added, class harness.
+- Each (config, arm, sample) group gets a harness run id and a log directory derived from the benchmark and the group. Before a run, the containers carrying that run id and the directory are removed, so a killed earlier run leaves nothing behind.
+- `--retry-harness` deletes a public benchmark's harness-absent `PublicGrade` records, so they are graded again. `--case` limits the instances graded.
+- Public grading runs the Docker and `uv` preflight before any `PublicGrade` is written.
 
 | Harness result | Grade |
 |---|---|
@@ -286,12 +310,13 @@ A row is a config identity (425 D13) and an arm. A case is compared when every r
 
 - The report opens with one fixed line saying that public cases may be in training data and that differences are the result.
 - No composite is computed.
+- `--json` is kept, so the public report has a JSON form of the same model.
 
 ### D10 — Leak rules for a public case
 Status: decided
 
 - The architecture's rules stay: the producer has no GitHub credentials, and the store, which now holds the gold patch, is already a leak path.
-- `LeakRuleSource` branches on `CaseKind.PUBLIC`. The code host owner and name come from the stored row's repository, and the distribution name from the case's `PublicQualification`. Nothing is read from squadron's checkout for the case, and no git command runs on `reference_sha`. A missing fact refuses at planning, before any producer runs.
+- `LeakRuleSource` branches on `CaseKind.PUBLIC`. The code host owner and name come from the stored row's repository, and the distribution name from the case's `PublicQualification`. Nothing is read from squadron's checkout for the case, and no git command runs on `reference_sha`. A missing fact refuses at planning, before any producer runs: for public cases, `sq benchmark run` calls `LeakRuleSource.check_public_facts(case)` before it prints the bound, through a new member of `benchmark/run_services.py`'s `RunServices`. `LeakRuleSource` takes the `PublicCaseRecordStore` to read the row and the qualification.
 - `GIT_OR_HOST` already reports any git, `gh`, fetch or URL that names the case's `<owner>/<repo>`, so no new rule is added for the repository. The same match is extended to the set's dataset path on Hugging Face.
 - `OWN_PACKAGE` gains the download verbs (`pip download`, `pip wheel`, the same through `python -m pip`, and `uv run --with`) for the case's distribution, and a URL on the package index that names it. A fetch through `testbed` has no network to use (D5).
 - `LEAK_RULES_VERSION` goes up.
@@ -310,9 +335,10 @@ The design that follows from the ruling:
 
 - The relay is a thread of the `sq benchmark run` process, started by `ContainerSandbox` on enter and stopped on exit. It is bound to one container when it starts and takes no container name from a request.
 - It listens on a Unix socket, `testbed.sock` in the sandbox home, which the confinement already lets the producer's commands read and write. A path longer than the platform's socket limit fails the enter before the bind.
-- `testbed` is a script in the sandbox home's `bin`. It sends its arguments and its current directory to the relay and returns the command's output and exit code. It has no other function.
+- `testbed` is a Python script in the sandbox home's `bin`, whose shebang is the interpreter running `sq` (`sys.executable`). It sends its arguments and its current directory to the relay and returns the command's output and exit code. It has no other function. That interpreter and the wrapper are entry points passed to `confine_producer`, which runs them through `toolchain_paths`. `BenchmarkSandbox._confine_producer` becomes `confinement.confine_producer`, and the credential-and-tools part of its `producer_env` becomes `sandbox.producer_environment`; both sandboxes call the two.
 - The relay accepts a request only when the directory is inside the tree. It then runs the command with `docker exec` in the matching container directory, with the set's environment activated.
 - The command runs in the container as the leader of its own process group, and the relay learns its pid. A command that passes `benchmark.suite_timeout_s` is stopped and the wrapper exits non-zero with a message saying so. If the wrapper disconnects, the relay stops the command. Stopping is a second `docker exec` that kills the process group, because killing the `docker exec` client leaves the process running in the container. A connection that sends no complete request within `RELAY_REQUEST_TIMEOUT_S`, a constant in `testbed_relay.py`, is closed. All three are logged at WARNING.
+- The relay joins argv with `shlex.join`, so each argument stays one word. It runs each command in a worker thread and sees a disconnect by polling the client socket. Its `docker exec` argv builder (`exec_argv`) is shared with the sandbox's own in-container commands.
 
 ## Implementation Details
 
@@ -332,7 +358,7 @@ sq run fix-reviewed ISSUE [-p issue-file=PATH] [-p commit-to=current|target] [-p
 
 ### Database / Storage Schema
 
-All are new optional sibling payloads in the metrology store, keyed on `ProjectId`, with no migration.
+All are new optional sibling payloads in the metrology store, keyed on `ProjectId`, with no migration. The two public records and the `public_rows` sidecar kind are read and written by `PublicCaseRecordStore` in `metrology/public_case_store.py`, because `benchmark_store.py` (293 lines) and `grade_store.py` (297) are at the size limit.
 
 | Record | Id | Key fields |
 |---|---|---|
@@ -378,6 +404,8 @@ No slice in the plan consumes these yet.
 - [ ] One test marked live builds a real `ContainerSandbox` on a pulled image and runs a command through the relay.
 - [ ] Fix and slice benchmarks produce the same plan, record ids and stored diffs as before this slice.
 - [ ] `sq benchmark` reference docs and the fix pipeline docs cover the new commands and pipeline.
+- [ ] The project has no `live` marker; a `live_docker` marker is added and deselected by default, as `real_history` is.
+- [ ] The harness fixtures are captured from real harness 5.0.2 runs on the trial case and committed under `tests/benchmark/fixtures/public_harness/`; no harness output is invented.
 
 ### Integration Requirements
 
@@ -472,6 +500,13 @@ None of the commands below exist yet except `run`, `grade` and `report`.
 - `tests/pipeline/test_context_forge_need.py`: the slice-less `review` case and the slice-less loop case → updated to expect no cf need.
 - `tests/pipeline/steps/test_fix_step.py::test_known_keys` → updated to include `review`.
 - Docker daemon not running → `import` and `run` refuse before any pull or dispatch.
+- `checkout_branch(PRODUCER_BRANCH)` succeeds after the sandbox enters.
+- Image `HEAD` differs from `base_commit` in content → the sandbox refuses (`git diff --numstat` shows a line other than `0 0`).
+- A candidate rejected by a pull timeout → tried again by the next import.
+- A confined producer cannot reach the Docker socket.
+- A sweep in one root leaves another root's containers.
+- A review after a resume still diffs from the run's first head.
+- A slice-less review in a pipeline with a `slice` param makes no cf call.
 
 ## Risk Assessment
 
