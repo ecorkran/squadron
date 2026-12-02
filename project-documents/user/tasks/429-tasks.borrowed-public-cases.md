@@ -125,30 +125,33 @@ revision_number: 1
 **Commit**: `feat: add the fix-reviewed pipeline`
 
 ### Task 7: Walkthrough step 8 — `fix-reviewed` outside cf
-- [ ] Run walkthrough step 8 in a scratch git repository that is not a cf project (a one-file Python project with a failing behavior described in `issue.md`, in a directory outside the repository), on a branch, using the default model: `sq run fix-reviewed 1 -p issue-file=issue.md -p commit-to=current --io-dir <absolute dir>`, then the same with `--producer-only` in a second copy
-  - [ ] Success: the first run leaves a fix commit (plus any revision commits) and an uncommitted review file under `project-documents/user/reviews/`; the second leaves a fix commit and no review file. Note the costs for the DEVLOG
-- [ ] Any defect found here is fixed with a test under the task it belongs to. If nothing was fixed, skip the commit below; the check-offs go with the next commit
+- [x] Run walkthrough step 8 in a scratch git repository that is not a cf project (a one-file Python project with a failing behavior described in `issue.md`, in a directory outside the repository), on a branch, using the default model: `sq run fix-reviewed 1 -p issue-file=issue.md -p commit-to=current --io-dir <absolute dir>`, then the same with `--producer-only` in a second copy
+  - [x] Success: the first run leaves a fix commit (plus any revision commits) and an uncommitted review file under `project-documents/user/reviews/`; the second leaves a fix commit and no review file. Note the costs for the DEVLOG
+- [x] Any defect found here is fixed with a test under the task it belongs to. If nothing was fixed, skip the commit below; the check-offs go with the next commit
+  - Note: ran in /tmp scratch repos. Run 1 (with review): fix commit ed552f0 (one commit, no revision commits), uncommitted project-documents/user/reviews/0-review.code.fix-0.md with verdict PASS, so the revise loop ran 0 rounds. Cost: producer $0.0738, review $0.0056. Run 2 (--producer-only): fix commit e826c44, no project-documents directory, producer $0.0739. No defects found, so no fix commit; check-offs go with the Task 9 commit. The revise dispatch (feedback: review, no prompt) was not exercised because the review passed. A recipe review record was not written (scratch repo has no git remote or metrology.project_id), a pre-existing metrology message that the run reported as ok.
 
 **Commit**: `fix: correct defects found in walkthrough step 8`
 
 ### Task 8: Records — case kind, arms, loop-on fields, outcomes (D2, D7, D8)
-- [ ] `metrology/benchmark_models.py`: `CaseKind.PUBLIC = "public"`
-- [ ] `metrology/benchmark_replay_enums.py`: `ReplayArm` (`producer_only`, `review_loop`) and `ProducerOutcome.REVIEW_FAILED = "review_failed"`. In `replay_outcome._ABSENCE`, `REVIEW_FAILED` maps to harness (the classification itself is Task 25)
-- [ ] `metrology/benchmark_replay_models.py`: `ReviewLoopOutcome` (reviewer alias and model, effort sent, max revisions, reviews run, revisions run, final verdict, review cost). `ImplementationReplay` gains `arm: ReplayArm = ReplayArm.PRODUCER_ONLY` and `review_loop: ReviewLoopOutcome | None = None`
-- [ ] `metrology/grade_models.py`: `GradeAbsence.GRADER_INFRA_FAILURE`, class harness in `GRADE_ABSENCE_CLASS`
-- [ ] Tests: a stored replay JSON from before this slice (take one from an existing test fixture) reads as `producer_only` with no loop; a loop-on replay round-trips; every `ProducerOutcome` has an absence entry and every `GradeAbsence` has a class (extend the existing pins)
-  - [ ] Success: tests pass; `tests/metrology` and `tests/benchmark` pass
+- [x] `metrology/benchmark_models.py`: `CaseKind.PUBLIC = "public"`
+- [x] `metrology/benchmark_replay_enums.py`: `ReplayArm` (`producer_only`, `review_loop`) and `ProducerOutcome.REVIEW_FAILED = "review_failed"`. In `replay_outcome._ABSENCE`, `REVIEW_FAILED` maps to harness (the classification itself is Task 25)
+- [x] `metrology/benchmark_replay_models.py`: `ReviewLoopOutcome` (reviewer alias and model, effort sent, max revisions, reviews run, revisions run, final verdict, review cost). `ImplementationReplay` gains `arm: ReplayArm = ReplayArm.PRODUCER_ONLY` and `review_loop: ReviewLoopOutcome | None = None`
+- [x] `metrology/grade_models.py`: `GradeAbsence.GRADER_INFRA_FAILURE`, class harness in `GRADE_ABSENCE_CLASS`
+- [x] Tests: a stored replay JSON from before this slice (take one from an existing test fixture) reads as `producer_only` with no loop; a loop-on replay round-trips; every `ProducerOutcome` has an absence entry and every `GradeAbsence` has a class (extend the existing pins)
+  - [x] Success: tests pass; `tests/metrology` and `tests/benchmark` pass
+  - Note: `ReviewLoopOutcome.final_verdict` is `squadron.review.models.Verdict | None` (metrology already imports that enum). `GRADER_INFRA_FAILURE` needed no table edit: `GRADE_ABSENCE_CLASS` is computed and maps everything but `PRODUCER_ENV_UNRESOLVABLE` to harness. Existing pins updated mechanically: the `ProducerOutcome` value list and `len(GradeAbsence)` 11 to 12.
 
 ### Task 9: Public qualification and grade records (D3, D8, Storage Schema)
-- [ ] `metrology/public_case_models.py`:
+- [x] `metrology/public_case_models.py`:
   - `PublicRejection`: pull failed, pull timeout, sandbox failed, no editable distribution, several editable distributions, instruction file tracked, gold not resolved, gold timeout, harness failed. `FINAL_REJECTIONS` is the frozenset of the four final ones (D3)
   - `PublicQualification`, with the D3 fields, `outcome` / `rejection` / `detail` validated as `FixQualification` does, `case_id` when qualified, and `created_at`. Its id comes from instance id, row digest, image reference, harness version and environment digest. `public_candidate_key(...)` gives the four pre-pull fields
   - `PublicGrade`, with the D8 fields plus `benchmark_id`, and an id from the replay id and grader digest (the `implementation_grade_id` shape). Grading and the report find a replay's grade under the current grader by this id
-- [ ] `metrology/benchmark_replay_models.py`: `CaseDrop.reason` adds `PublicRejection`
-- [ ] `metrology/models.py`: record types `public_qualification` and `public_grade`, the two optional `MetrologyRecord` fields, and the docstring. `metrology/content_sidecars.py`: `SidecarKind.PUBLIC_ROWS` with suffix `.json`
-- [ ] `metrology/public_case_store.py` (`PublicCaseRecordStore`): `rows` sidecars; write and get by id for both records; `qualifications_for_candidate(key)`; `qualifications_for_case(case_id)`; `grades_for(benchmark_id)`, matching `benchmark_id` exactly; `delete_grades(ids)`. A write failure logs at ERROR and raises the store error; a record of another type under these ids raises
-- [ ] Tests `tests/metrology/test_public_case_store.py`: round trips; the validators; the same instance with a changed row digest gives a new id; a candidate-key lookup finds a record whatever its environment digest; `grades_for` returns no grade of another benchmark whose id shares the replay-id prefix; a failing write logs at ERROR and raises; the row sidecar is content-addressed
-  - [ ] Success: tests pass; pyright is clean
+- [x] `metrology/benchmark_replay_models.py`: `CaseDrop.reason` adds `PublicRejection`
+- [x] `metrology/models.py`: record types `public_qualification` and `public_grade`, the two optional `MetrologyRecord` fields, and the docstring. `metrology/content_sidecars.py`: `SidecarKind.PUBLIC_ROWS` with suffix `.json`
+- [x] `metrology/public_case_store.py` (`PublicCaseRecordStore`): `rows` sidecars; write and get by id for both records; `qualifications_for_candidate(key)`; `qualifications_for_case(case_id)`; `grades_for(benchmark_id)`, matching `benchmark_id` exactly; `delete_grades(ids)`. A write failure logs at ERROR and raises the store error; a record of another type under these ids raises
+- [x] Tests `tests/metrology/test_public_case_store.py`: round trips; the validators; the same instance with a changed row digest gives a new id; a candidate-key lookup finds a record whatever its environment digest; `grades_for` returns no grade of another benchmark whose id shares the replay-id prefix; a failing write logs at ERROR and raises; the row sidecar is content-addressed
+  - [x] Success: tests pass; pyright is clean
+  - Note: `PublicQualification` has no `project_id` (D3 lists none; public rows are project-independent). Its id is `pubqual-<sha256 of the four candidate fields, 16>-<environment digest 12 or pre>`. `public_grade_id` lives in `public_case_store.py`, like `implementation_grade_id` in `grade_store.py`, because `REPLAY_ID_PREFIX` is in `benchmark_replay_models`, which imports `public_case_models` for `PublicRejection` (an import cycle otherwise). `PublicGrade` also stores `grader_digest`, `config`, `detail` and a derived `absence_class` property. The test-list count class is `PassCount` (a `Test*` name would be collected by pytest).
 
 **Commit**: `feat: add public case records, arms and loop-on replay fields`
 

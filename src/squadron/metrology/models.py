@@ -30,6 +30,7 @@ from squadron.metrology.grade_records import (
 from squadron.metrology.levels import ArtifactLevel
 from squadron.metrology.project_id import ProjectId as ProjectId  # re-exported
 from squadron.metrology.project_id import ProjectIdSource as ProjectIdSource  # re-exported
+from squadron.metrology.public_case_models import PublicGrade, PublicQualification
 from squadron.metrology.recall_case_models import RealBugCase, RecallCaseSet
 from squadron.metrology.recall_label_models import RecallLabels
 from squadron.metrology.recall_run_models import RecallRun
@@ -80,6 +81,10 @@ RECORD_TYPE_SAMPLE_SIZE_ESTIMATE = "sample_size_estimate"
 RECORD_TYPE_SLICE_QUALIFICATION = "slice_qualification"
 RECORD_TYPE_DIFF_JUDGMENT = "diff_judgment"
 RECORD_TYPE_OVER_SIZE_CASE = "over_size_case"
+#: Written by 429's public cases: a qualification per (candidate, environment), a grade per
+#: (replay, grader).
+RECORD_TYPE_PUBLIC_QUALIFICATION = "public_qualification"
+RECORD_TYPE_PUBLIC_GRADE = "public_grade"
 #: Written by 430's reviewer recall: one record per case, case-set version, (case, run)
 #: and (case, labeler).
 RECORD_TYPE_RECALL_CASE = "recall_case"
@@ -277,7 +282,8 @@ class MetrologyRecord(BaseModel):
     422 writes ``"fix_qualification"``; 424 writes ``"benchmark_run"`` and
     ``"implementation_replay"``; 425 writes ``"reference_grade"``,
     ``"implementation_grade"`` and ``"sample_size_estimate"``; 426 writes
-    ``"slice_qualification"``, ``"diff_judgment"`` and ``"over_size_case"``; 430 writes
+    ``"slice_qualification"``, ``"diff_judgment"`` and ``"over_size_case"``; 429 writes
+    ``"public_qualification"`` and ``"public_grade"``; 430 writes
     ``"recall_case"``, ``"recall_case_set"``, ``"recall_run"`` and ``"recall_labels"``; 434 writes
     ``"recipe_review"``; review ingest (#374) writes ``"document_review"``. Each addition
     is an optional sibling field, so the envelope shape stays backward compatible and
@@ -307,6 +313,8 @@ class MetrologyRecord(BaseModel):
     slice_qualification: SliceQualification | None = None
     diff_judgment: DiffJudgment | None = None
     over_size_case: OverSizeCase | None = None
+    public_qualification: PublicQualification | None = None
+    public_grade: PublicGrade | None = None
     recall_case: RealBugCase | None = None
     recall_case_set: RecallCaseSet | None = None
     recall_run: RecallRun | None = None

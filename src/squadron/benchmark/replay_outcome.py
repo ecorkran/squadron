@@ -50,6 +50,8 @@ _ABSENCE: dict[ProducerOutcome, AbsenceClass | None] = {
     ProducerOutcome.COMMITTED: None,
     ProducerOutcome.NO_COMMIT: AbsenceClass.CONFIG,
     ProducerOutcome.PRODUCER_FAILED: AbsenceClass.CONFIG,
+    # A reviewer outage says nothing about the writer (slice 429 D7).
+    ProducerOutcome.REVIEW_FAILED: AbsenceClass.HARNESS,
 }
 
 

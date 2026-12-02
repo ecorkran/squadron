@@ -16,6 +16,15 @@ class ProducerOutcome(StrEnum):
     COMMITTED = "committed"
     NO_COMMIT = "no_commit"
     PRODUCER_FAILED = "producer_failed"
+    #: The head moved and a review action failed (slice 429 D7): a reviewer outage.
+    REVIEW_FAILED = "review_failed"
+
+
+class ReplayArm(StrEnum):
+    """Which pipeline a replay ran (slice 429 D7)."""
+
+    PRODUCER_ONLY = "producer_only"
+    REVIEW_LOOP = "review_loop"
 
 
 class AbsenceClass(StrEnum):
