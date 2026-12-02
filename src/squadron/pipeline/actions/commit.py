@@ -30,7 +30,11 @@ from squadron.pipeline.commit_plan import (
 )
 from squadron.pipeline.control_params import RUN_START_HEAD
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY
-from squadron.pipeline.fix_commit import FixCommitRefusal, fix_plan_from_context
+from squadron.pipeline.fix_commit import (
+    FixCommitRefusal,
+    fix_plan_from_context,
+    fix_revision_commit_plan,
+)
 from squadron.pipeline.git_ops import (
     ConfigReader,
     GitEnvironmentError,
@@ -99,6 +103,8 @@ class CommitAction:
             return self._failure(str(exc))
         if target is not None and target.subject is CommitSubject.FIX:
             return self._fix_commit(context, cwd)
+        if target is not None and target.subject is CommitSubject.FIX_REVISION:
+            return self._fix_revision_commit(context, cwd)
         explicit_paths = _explicit_paths(context.params)
 
         if context.params.get(GUARDED_PARAM):
@@ -144,6 +150,24 @@ class CommitAction:
         if result.success:
             result.metadata["fix_report"] = planned.report.model_dump()
         return result
+
+    def _fix_revision_commit(self, context: ActionContext, cwd: Path) -> ActionResult:
+        """A revision after a review (slice 429 D4): unguarded, the step's own message."""
+        message = context.params.get(MESSAGE_PARAM)
+        if not isinstance(message, str) or not message.strip():
+            return self._failure("a fix-revision commit needs a 'message'")
+        try:
+            plan = fix_revision_commit_plan(cwd, message)
+        except CommitTargetError as exc:
+            return self._failure(str(exc))
+        if not plan.paths:
+            _logger.warning("commit: step %s produced no changes to commit", context.step_name)
+            return ActionResult(
+                success=True, action_type=self.action_type, outputs={"committed": False}
+            )
+        return self._stage_and_commit(
+            plan, cwd, None, writer_models(context.prior_outputs), literal_paths=True
+        )
 
     def _planned(self, target: CommitTarget, cwd: Path, context: ActionContext) -> CommitPlan | str:
         """The plan for a scoped commit, or the refusal text when its placement is wrong."""

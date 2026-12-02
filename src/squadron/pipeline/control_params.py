@@ -24,6 +24,10 @@ RUN_IO_DIR = "run_io_dir"
 # Set by the executor at the start of each invocation (fresh run or resume): the HEAD a
 # guarded ``commit`` step requires to be unchanged (#292).
 RUN_START_HEAD = "run_start_head"
+# The HEAD the run first started from (slice 429 D4). ``sq run`` records it in the run's
+# params when it creates the run, so a resume keeps it; the executor sets it only when the
+# params lack one. A slice-less review with no diff of its own reads every commit since.
+RUN_FIRST_HEAD = "run_first_head"
 # Set by ``sq run --producer-only`` (slice 424). Kept in the run's params so a resume
 # re-applies the producer-only transform and never grows the other steps back.
 RUN_PRODUCER_ONLY = "run_producer_only"
@@ -40,6 +44,7 @@ RESERVED_PARAMS: dict[str, str] = {
     RUN_MAX_COST: "--max-cost",
     RUN_IO_DIR: "--io-dir",
     RUN_START_HEAD: "nothing (sq run records it when the run starts)",
+    RUN_FIRST_HEAD: "nothing (sq run records it when the run is created)",
     RUN_PRODUCER_ONLY: "--producer-only",
     PARENT_CONFLICT_RULING: "--instructions (on a parent-conflict pause)",
 }

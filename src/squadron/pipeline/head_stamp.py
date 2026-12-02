@@ -12,6 +12,7 @@ import asyncio
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.protocol import Action
+from squadron.pipeline.control_params import RUN_FIRST_HEAD
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.review.git_utils import run_git
 
@@ -29,6 +30,16 @@ def read_head(cwd: str) -> str | None:
     if result is None or result.returncode != 0:
         return None
     return result.stdout.strip()
+
+
+def record_first_head(params: dict[str, object], cwd: str) -> None:
+    """Put the HEAD a new run starts from in its params, so every resume keeps it.
+
+    Called once, when the run is created. A repository git cannot read leaves the params
+    alone, and the executor then has no first head either.
+    """
+    if (head := read_head(cwd)) is not None:
+        params.setdefault(RUN_FIRST_HEAD, head)
 
 
 async def execute_stamped(action: Action, context: ActionContext, action_type: str) -> ActionResult:

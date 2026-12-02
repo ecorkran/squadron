@@ -31,7 +31,8 @@ def test_step_type_is_registered_under_its_name() -> None:
 
 
 def test_known_keys() -> None:
-    assert FixStepType().known_keys == {"issue", "model", "issue-file", "commit-to"}
+    # "review" joined the keys in slice 429 D4.
+    assert FixStepType().known_keys == {"issue", "model", "issue-file", "commit-to", "review"}
 
 
 @pytest.mark.parametrize("issue", ["301", "#301", 301, " #7 "])
@@ -162,3 +163,65 @@ def test_expand_of_the_producer_only_config_equals_expand_of_the_input() -> None
     config = _valid(**{"issue-file": "issue.md", "model": "opus"})
 
     assert step_type.expand(step_type.producer_only_config(config)) == step_type.expand(config)
+
+
+# --- the optional review (slice 429 D4) ---
+
+
+def test_expand_with_a_review_ends_commit_then_review_with_no_slice() -> None:
+    actions = FixStepType().expand(_valid(review={"template": "code", "model": "haiku"}))
+
+    assert [action_type for action_type, _ in actions] == [
+        ActionType.FIX_CONTEXT,
+        ActionType.DISPATCH,
+        ActionType.COMMIT,
+        ActionType.REVIEW,
+    ]
+    assert actions[-1] == (
+        ActionType.REVIEW,
+        {"template": "code", "model": "haiku", "slice": None},
+    )
+
+
+def test_a_string_review_names_the_template_and_no_model() -> None:
+    actions = FixStepType().expand(_valid(review="code"))
+
+    assert actions[-1] == (ActionType.REVIEW, {"template": "code", "model": None, "slice": None})
+
+
+def test_expand_without_a_review_is_unchanged() -> None:
+    actions = FixStepType().expand(_valid())
+
+    assert [action_type for action_type, _ in actions] == [
+        ActionType.FIX_CONTEXT,
+        ActionType.DISPATCH,
+        ActionType.COMMIT,
+    ]
+
+
+def test_producer_only_config_drops_the_review_and_keeps_the_rest() -> None:
+    config = _valid(model="opus", review={"template": "code"})
+
+    stripped = FixStepType().producer_only_config(config)
+
+    assert stripped.config == {"issue": "301", "commit-to": "target", "model": "opus"}
+    assert "review" in config.config  # the input is not mutated
+    assert FixStepType().expand(stripped) == FixStepType().expand(_valid(model="opus"))
+
+
+@pytest.mark.parametrize("review", [3, ["code"], {"model": "haiku"}])
+def test_a_bad_review_value_is_a_validation_error(review: object) -> None:
+    errors = FixStepType().validate(_valid(review=review))
+
+    assert [e.field for e in errors] == ["review"]
+
+
+@pytest.mark.parametrize(
+    "review", ["code", {"template": "code"}, {"template": "code", "model": "haiku"}]
+)
+def test_a_review_value_in_either_shape_validates(review: object) -> None:
+    assert FixStepType().validate(_valid(review=review)) == []
+
+
+def test_a_review_does_not_make_the_step_need_context_forge() -> None:
+    assert FixStepType().needs_context_forge(_valid(review="code")) is False

@@ -1,12 +1,14 @@
 """Fix step type: fix an issue with a test, a change, the gates and one commit (slice 423 D1).
 
 Expands to ``fix-context`` (issue text, preconditions, prompt), ``dispatch`` (the agent)
-and ``commit`` with the ``fix`` subject (the checked report becomes one commit).
+and ``commit`` with the ``fix`` subject (the checked report becomes one commit). An optional
+``review`` key (slice 429 D4), shaped as ``implement``'s is, adds a review of that commit.
 """
 
 from __future__ import annotations
 
 import re
+from typing import cast
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.commit_plan import SUBJECT_PARAM, CommitSubject
@@ -24,7 +26,8 @@ from squadron.pipeline.steps import StepTypeName, register_step_type
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM
 
 MODEL_KEY = "model"
-_ALLOWED_KEYS = frozenset({ISSUE_PARAM, MODEL_KEY, ISSUE_FILE_PARAM, COMMIT_TO_PARAM})
+REVIEW_KEY = "review"
+_ALLOWED_KEYS = frozenset({ISSUE_PARAM, MODEL_KEY, ISSUE_FILE_PARAM, COMMIT_TO_PARAM, REVIEW_KEY})
 # A value that is exactly one ``{name}`` token is a param still to be bound (the loader
 # validates before params are bound); the resolved value is checked when the action runs.
 _PLACEHOLDER = re.compile(r"\{[A-Za-z0-9_.\-]+\}")
@@ -32,6 +35,26 @@ _PLACEHOLDER = re.compile(r"\{[A-Za-z0-9_.\-]+\}")
 
 def _is_placeholder(value: object) -> bool:
     return isinstance(value, str) and _PLACEHOLDER.fullmatch(value.strip()) is not None
+
+
+def _review_problem(review: object) -> str | None:
+    """Why *review* is not a template name or a dict with a ``template`` key, if it is not."""
+    if isinstance(review, dict):
+        if "template" not in cast(dict[str, object], review):
+            return "review dict must contain 'template' key"
+        return None
+    if not isinstance(review, str):
+        return "'review' must be a string or dict with 'template' key"
+    return None
+
+
+def _review_config(review: object) -> dict[str, object]:
+    """The review action's config. ``slice`` is always ``None``: a fix has no slice, and
+    a pipeline ``slice`` param must not reach this review (slice 429 D4)."""
+    if isinstance(review, str):
+        return {"template": review, "model": None, "slice": None}
+    review_dict = cast(dict[str, object], review)
+    return {"template": review_dict["template"], "model": review_dict.get("model"), "slice": None}
 
 
 class FixStepType:
@@ -66,6 +89,8 @@ class FixStepType:
         model = cfg.get(MODEL_KEY)
         if model is not None and not isinstance(model, str):
             errors.append(self._error(MODEL_KEY, f"'{MODEL_KEY}' must be a string, got {model!r}"))
+        if REVIEW_KEY in cfg and (problem := _review_problem(cfg[REVIEW_KEY])) is not None:
+            errors.append(self._error(REVIEW_KEY, problem))
         for key in sorted(set(cfg) - _ALLOWED_KEYS):
             errors.append(self._error(key, f"unknown key '{key}'; fix accepts {sorted(_ALLOWED_KEYS)}"))
         return errors
@@ -94,7 +119,7 @@ class FixStepType:
         }
         if ISSUE_FILE_PARAM in cfg:
             context_params[ISSUE_FILE_PARAM] = cfg[ISSUE_FILE_PARAM]
-        return [
+        actions: list[tuple[str, dict[str, object]]] = [
             (ActionType.FIX_CONTEXT, context_params),
             # RULES_STEP_PARAM marks the dispatch as a write step (Codex runs it
             # workspace-write) and picks the project rules a fix gets (#330).
@@ -104,10 +129,15 @@ class FixStepType:
             ),
             (ActionType.COMMIT, {SUBJECT_PARAM: CommitSubject.FIX}),
         ]
+        if REVIEW_KEY in cfg:
+            # After the fix commit, because the review reads its diff from commits.
+            actions.append((ActionType.REVIEW, _review_config(cfg[REVIEW_KEY])))
+        return actions
 
     def producer_only_config(self, config: StepConfig) -> StepConfig:
-        """A copy of *config*: ``fix`` has no embedded review to strip (slice 423 D1)."""
-        return config_without_keys(config, ())
+        """A copy of *config* without its review (slice 424 D2, slice 429 D4): the
+        producer-only arm stops at the fix commit."""
+        return config_without_keys(config, (REVIEW_KEY,))
 
     def _error(self, field: str, message: str) -> ValidationError:
         return ValidationError(field=field, message=message, action_type=self.step_type)

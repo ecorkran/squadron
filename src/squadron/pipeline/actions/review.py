@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
@@ -28,6 +28,7 @@ from squadron.pipeline.actions.tool_support import (
     resolve_allowed_tools,
     tool_isolation_failure,
 )
+from squadron.pipeline.control_params import RUN_FIRST_HEAD
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.parent_conflict import parent_conflict_ruling
 from squadron.pipeline.resolver import (
@@ -95,6 +96,10 @@ from squadron.review.templates import (
 )
 
 _logger = logging.getLogger(__name__)
+
+# The params that say what a review is about. With none of them, a run's first head is
+# the default diff base (slice 429 D4).
+_SUBJECT_PARAM_KEYS = ("slice", "plan", "diff", "files", "input")
 
 _INPUT_PASSTHROUGH_KEYS = (
     "diff",
@@ -282,7 +287,7 @@ class ReviewAction:
         template_name = str(context.params["template"])
         template = self._load_template(template_name)
 
-        inputs = self._base_inputs(context)
+        inputs = self._base_inputs(context, template)
 
         # Auto-resolve template inputs from slice number when not explicit.
         # Mirrors CLI behavior: `sq review slice 154` resolves input/against
@@ -468,12 +473,13 @@ class ReviewAction:
     def _explicit_profile(context: ActionContext) -> str | None:
         return str(context.params["profile"]) if "profile" in context.params else None
 
-    def _base_inputs(self, context: ActionContext) -> dict[str, str]:
+    def _base_inputs(self, context: ActionContext, template: ReviewTemplate) -> dict[str, str]:
         cwd = context.cwd
         inputs: dict[str, str] = {"cwd": cwd}
         for key in _INPUT_PASSTHROUGH_KEYS:
             if key in context.params:
                 inputs[key] = str(context.params[key])
+        _default_diff_to_first_head(inputs, context.params, template)
 
         # A step-supplied bare ref needs merge-base semantics exactly as the
         # CLI's --diff does (issue #89). Interface parity is the point: `sq run`
@@ -918,6 +924,24 @@ class ReviewAction:
             return None, [inputs]
 
         return info, resolve_template_input_parts(template_name, info, inputs.get("cwd", ""), inputs)
+
+
+def _default_diff_to_first_head(
+    inputs: dict[str, str], params: Mapping[str, object], template: ReviewTemplate
+) -> None:
+    """Review every commit of the run when the review names nothing to review (slice 429 D4).
+
+    Applies only to a review with no ``slice``, ``plan``, ``diff``, ``files`` or ``input``
+    whose template takes a ``diff`` and whose run recorded its first head. The bare sha
+    then goes through ``normalize_diff_spec`` like any step-supplied ref.
+    """
+    names_a_subject = any(params.get(key) is not None for key in _SUBJECT_PARAM_KEYS)
+    takes_diff = any(
+        spec.name == "diff" for spec in (*template.required_inputs, *template.optional_inputs)
+    )
+    first_head = params.get(RUN_FIRST_HEAD)
+    if not names_a_subject and takes_diff and first_head:
+        inputs["diff"] = str(first_head)
 
 
 def _part_label(number: int, count: int, inputs: dict[str, str]) -> str:

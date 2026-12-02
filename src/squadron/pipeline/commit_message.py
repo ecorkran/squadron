@@ -46,6 +46,10 @@ def compose_message(target: CommitTarget, facts: StagedFacts) -> str:
             return f"feat: implement slice {target.slice_index}{_review_clause(facts)}"
         case CommitSubject.FIX:
             raise CommitTargetError("a fix commit's message comes from its report (fix_commit_plan)")
+        case CommitSubject.FIX_REVISION:
+            raise CommitTargetError(
+                "a fix-revision commit's message comes from its step (fix_revision_commit_plan)"
+            )
         case _:
             return _planning_message(target, facts)
 

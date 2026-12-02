@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel, ValidationError
 
+from squadron.pipeline.control_params import RUN_FIRST_HEAD
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loop_ledger import LoopCommitLedger
 from squadron.pipeline.models import ActionResult, prior_output_key
@@ -863,7 +864,9 @@ class StateManager:
     ) -> RunState | None:
         """Find most recent run matching pipeline+params with given status."""
         for run in self.list_runs(pipeline=pipeline_name, status=status):
-            if run.params == params:
+            # The first head is recorded by the run itself, never typed by the caller.
+            stored = {k: v for k, v in run.params.items() if k != RUN_FIRST_HEAD}
+            if stored == params:
                 return run
         return None
 
