@@ -10,6 +10,7 @@ from squadron.config.keys import (
     BENCHMARK_AUTH_PROBE_TIMEOUT_KEY,
     BENCHMARK_INSTALL_TIMEOUT_KEY,
     BENCHMARK_PLANNED_SAMPLES_KEY,
+    BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY,
     BENCHMARK_QUALIFICATION_REPEATS_KEY,
     BENCHMARK_RECALL_FETCH_TIMEOUT_KEY,
     BENCHMARK_SUITE_TIMEOUT_KEY,
@@ -46,6 +47,13 @@ def test_suite_timeout_default_and_override(patch_config_paths: dict[str, Path])
     assert get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY) == 1800
     set_config(BENCHMARK_SUITE_TIMEOUT_KEY, "30")
     assert get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY) == 30
+
+
+def test_public_pull_timeout_default_and_override(patch_config_paths: dict[str, Path]) -> None:
+    assert CONFIG_KEYS[BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY].type_ is int
+    assert get_positive_int_config(BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY) == 3600
+    set_config(BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY, "60")
+    assert get_positive_int_config(BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY) == 60
 
 
 @pytest.mark.parametrize(

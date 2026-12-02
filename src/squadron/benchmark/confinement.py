@@ -117,6 +117,23 @@ def write_confinement(home: Path, settings: str) -> None:
         tomli_w.dump(existing, handle)
 
 
+def confine_producer(home: Path, tree: Path, real_home: Path, entry_points: Iterable[Path]) -> None:
+    """Write the Claude Code confinement for a sandbox into its home's config.
+
+    ``entry_points`` are the executables the producer may run (the linked tools and the
+    tree's interpreters); the toolchain they point at is made readable, nothing else of
+    the real home is.
+    """
+    real_home = real_home.resolve()
+    settings = confinement_settings(
+        real_home=real_home,
+        tree=tree.resolve(),
+        home=home.resolve(),
+        readable=toolchain_paths(sorted(entry_points), real_home),
+    )
+    write_confinement(home, settings)
+
+
 def denied_read_roots(home: Path) -> tuple[Path, ...]:
     """The roots the confinement written into *home* denies reads under; none when unconfined.
 

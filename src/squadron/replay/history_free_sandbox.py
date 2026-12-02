@@ -46,10 +46,35 @@ def lock_path(root: Path, name: str) -> Path:
     return root / f"{name}{LOCK_SUFFIX}"
 
 
-def run_command(runner: ProcessRunner, argv: Sequence[str], cwd: Path | None) -> ProcessResult:
+def run_command(
+    runner: ProcessRunner,
+    argv: Sequence[str],
+    cwd: Path | None,
+    timeout_s: float | None = None,
+) -> ProcessResult:
+    """Run *argv*; ``timeout_s`` of ``None`` keeps ``SANDBOX_COMMAND_TIMEOUT_SECONDS``."""
     return runner.run(
-        argv, cwd=None if cwd is None else str(cwd), timeout=SANDBOX_COMMAND_TIMEOUT_SECONDS
+        argv,
+        cwd=None if cwd is None else str(cwd),
+        timeout=SANDBOX_COMMAND_TIMEOUT_SECONDS if timeout_s is None else timeout_s,
     )
+
+
+def write_sandbox_lock(runner: ProcessRunner, root: Path, sandbox_id: str) -> None:
+    """Write ``<root>/<sandbox_id>.lock`` (this process's pid and start time).
+
+    Raises ``SandboxError`` when the process identity cannot be read or the file cannot be
+    written. Shared by every sandbox kind, so a sweep reads them all alike.
+    """
+    try:
+        lock = current_process_lock(runner)
+    except ProcessIdentityUnresolvable as exc:
+        raise SandboxError(str(exc)) from exc
+    path = lock_path(root, sandbox_id)
+    try:
+        path.write_text(lock.to_json())
+    except OSError as exc:
+        raise SandboxError(f"cannot write sandbox lock {path}: {exc}") from exc
 
 
 def remove_tree(path: Path) -> None:
@@ -105,7 +130,7 @@ class HistoryFreeSandbox:
         self._root.mkdir(parents=True, exist_ok=True)
         built = False
         try:
-            self._write_lock()
+            write_sandbox_lock(self._runner, self._root, self._sandbox_id)
             self._build_repository()
             built = True
         finally:
@@ -122,31 +147,27 @@ class HistoryFreeSandbox:
         if not self._kept:
             self.cleanup()
 
-    def checked(self, *argv: str, cwd: Path | None = None) -> None:
+    def checked(self, *argv: str, cwd: Path | None = None, timeout_s: float | None = None) -> None:
         """Run a command; a failure raises ``SandboxError`` carrying its stderr."""
+        self.checked_output(*argv, cwd=cwd, timeout_s=timeout_s)
+
+    def checked_output(
+        self, *argv: str, cwd: Path | None = None, timeout_s: float | None = None
+    ) -> str:
+        """Run a command and return its stdout; a failure raises ``SandboxError``."""
         command = " ".join(argv)
         try:
-            result = run_command(self._runner, argv, cwd)
+            result = run_command(self._runner, argv, cwd, timeout_s)
         except PROCESS_FAILURES as exc:
             raise SandboxError(f"{command}: {exc}") from exc
         if result.returncode != 0:
             raise SandboxError(f"{command} failed: {result.stderr.strip()}")
+        return result.stdout
 
     def cleanup(self) -> None:
         """Remove the directory, then the lock. Never raises."""
         remove_tree(self.path)
         unlink_quietly(lock_path(self._root, self._sandbox_id))
-
-    def _write_lock(self) -> None:
-        try:
-            lock = current_process_lock(self._runner)
-        except ProcessIdentityUnresolvable as exc:
-            raise SandboxError(str(exc)) from exc
-        path = lock_path(self._root, self._sandbox_id)
-        try:
-            path.write_text(lock.to_json())
-        except OSError as exc:
-            raise SandboxError(f"cannot write sandbox lock {path}: {exc}") from exc
 
     def _build_repository(self) -> None:
         sandbox = str(self.path)

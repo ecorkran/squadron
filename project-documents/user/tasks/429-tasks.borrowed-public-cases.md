@@ -188,11 +188,11 @@ revision_number: 1
 **Commit**: `refactor: take the replay diff from the sandbox's start commit`
 
 ### Task 13: Sandbox plumbing — command output and timeout, shared producer setup, config key
-- [ ] `replay/history_free_sandbox.py`: `checked_output(*argv, cwd=None, timeout_s: float | None = None) -> str` returns stdout and raises `SandboxError` as `checked` does; `checked` gains the same `timeout_s` and calls it. `None` keeps `SANDBOX_COMMAND_TIMEOUT_SECONDS`. Extract `_write_lock` into a module function `write_sandbox_lock(runner, root, sandbox_id)`, which `__enter__` calls
-- [ ] `benchmark/confinement.py`: `confine_producer(home, tree, real_home, entry_points)`, moved from `BenchmarkSandbox._confine_producer`; it passes the entry points through `toolchain_paths`, as today. `benchmark/sandbox.py`: `producer_environment(root, sandbox_id, profile, harness_env, tools) -> ScrubbedEnvironment`, the grant-and-tools part of `BenchmarkSandbox.producer_env`. `BenchmarkSandbox.producer_env` now calls both with the same entry points
-- [ ] `config/keys.py`: `benchmark.public_pull_timeout_s`, int, default 3600, described as covering the image pull and the row export
-- [ ] Tests: `checked_output` returns stdout and raises on failure; both pass a given timeout and keep the default otherwise; `BenchmarkSandbox` writes the same confinement and environment as before; the key's default and type (update `tests/benchmark/test_config_keys.py` mechanically)
-  - [ ] Success: tests pass; `tests/replay` passes
+- [x] `replay/history_free_sandbox.py`: `checked_output(*argv, cwd=None, timeout_s: float | None = None) -> str` returns stdout and raises `SandboxError` as `checked` does; `checked` gains the same `timeout_s` and calls it. `None` keeps `SANDBOX_COMMAND_TIMEOUT_SECONDS`. Extract `_write_lock` into a module function `write_sandbox_lock(runner, root, sandbox_id)`, which `__enter__` calls
+- [x] `benchmark/confinement.py`: `confine_producer(home, tree, real_home, entry_points)`, moved from `BenchmarkSandbox._confine_producer`; it passes the entry points through `toolchain_paths`, as today. `benchmark/sandbox.py`: `producer_environment(root, sandbox_id, profile, harness_env, tools) -> ScrubbedEnvironment`, the grant-and-tools part of `BenchmarkSandbox.producer_env`. `BenchmarkSandbox.producer_env` now calls both with the same entry points
+- [x] `config/keys.py`: `benchmark.public_pull_timeout_s`, int, default 3600, described as covering the image pull and the row export
+- [x] Tests: `checked_output` returns stdout and raises on failure; both pass a given timeout and keep the default otherwise; `BenchmarkSandbox` writes the same confinement and environment as before; the key's default and type (update `tests/benchmark/test_config_keys.py` mechanically)
+  - [x] Success: tests pass; `tests/replay` passes
 
 **Commit**: `refactor: add sandbox command output and timeout, shared producer setup and the pull timeout key`
 
