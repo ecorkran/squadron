@@ -230,8 +230,8 @@ class ContainerSandbox:
 
     def _check_head(self) -> None:
         """The staged HEAD may differ from the base commit in file modes only."""
-        numstat = self._git(self._stage, "diff", "--numstat", self._base_commit, "HEAD")
-        require_mode_only(numstat, self._base_commit)
+        raw_diff = self._git(self._stage, "diff", "--raw", "--no-abbrev", self._base_commit, "HEAD")
+        require_mode_only(raw_diff, self._base_commit)
         self._start_sha = self._git(self._stage, "rev-parse", "HEAD").strip()
 
     def _build_tree(self) -> None:

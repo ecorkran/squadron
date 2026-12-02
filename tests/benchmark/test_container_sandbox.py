@@ -44,6 +44,7 @@ from tests.conftest import run_test_git
 IMAGE = "registry.example/case-image:latest"
 SANDBOX_ID = "sbx-1"
 BUILD_FILE = "build/lib.so"
+LOGO = "logo.png"
 IMAGE_ID = "sha256:" + "ab" * 32
 
 
@@ -60,12 +61,20 @@ class Image:
     head: str
 
 
-def build_image(parent: Path, *, content_change: bool = False, case_clash: bool = False) -> Image:
+def build_image(
+    parent: Path,
+    *,
+    content_change: bool = False,
+    binary_change: bool = False,
+    case_clash: bool = False,
+) -> Image:
     repo = parent / "image-testbed"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     (repo / ".gitignore").write_text("build/\n")
     (repo / "app.py").write_text("print('a')\n")
+    # A binary file that changes mode only: numstat reports it as "-  -", like a real change.
+    (repo / LOGO).write_bytes(b"\x89PNG\x00\x01\x02")
     git(repo, "add", "-A")
     if case_clash:
         # Two paths that differ only in case, with different content, so a file system that
@@ -76,9 +85,12 @@ def build_image(parent: Path, *, content_change: bool = False, case_clash: bool 
     git(repo, "commit", "-q", "-m", "base")
     base = git(repo, "rev-parse", "HEAD")
     (repo / "app.py").chmod(0o755)
+    (repo / LOGO).chmod(0o755)
     if content_change:
         (repo / "app.py").write_text("print('changed')\n")
-    git(repo, "add", "app.py")  # not -a: a clash file has no working-tree copy to stage
+    if binary_change:
+        (repo / LOGO).write_bytes(b"\x89PNG\x00\x09")
+    git(repo, "add", "app.py", LOGO)  # not -a: a clash file has no working-tree copy to stage
     git(repo, "commit", "-q", "-m", "image head")
     head = git(repo, "rev-parse", "HEAD")
     git(repo, "tag", "v1")
@@ -161,6 +173,22 @@ def test_the_tree_has_one_commit_no_tags_and_the_ignored_build_files(world: Worl
         assert (sandbox.tree / BUILD_FILE).read_text() == "compiled\n"
         assert sandbox.start_sha == world.image.head
         assert not (world.root / f"{SANDBOX_ID}.stage").exists()
+
+
+def test_a_mode_only_change_of_a_binary_file_is_accepted(world: World) -> None:
+    with world.sandbox() as sandbox:
+        assert sandbox.start_sha == world.image.head
+        assert git(sandbox.tree, "status", "--porcelain") == ""
+
+
+def test_a_content_change_of_a_binary_file_is_refused(parent: Path) -> None:
+    image_parent = parent / "variant"
+    image_parent.mkdir()
+    variant = make_world(image_parent, build_image(image_parent, binary_change=True))
+    with pytest.raises(SandboxError, match=r"logo\.png"):
+        with variant.sandbox():
+            pytest.fail("must not enter")
+    assert variant.leftovers() == []
 
 
 def test_the_lock_exists_when_docker_create_runs(world: World) -> None:

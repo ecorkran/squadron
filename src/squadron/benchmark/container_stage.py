@@ -12,26 +12,36 @@ from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.snapshot_models import SourceLanguage
 from squadron.replay.history_free_sandbox import SandboxError
 
-#: ``git diff --numstat`` of a file that changed only in mode.
-MODE_ONLY_NUMSTAT = ("0", "0")
+#: The status ``git diff --raw`` gives a file that exists on both sides.
+MODIFIED_STATUS = "M"
 SHA256_PREFIX = "sha256:"
 
 
-def require_mode_only(numstat: str, base_commit: str) -> None:
-    """Raise ``SandboxError`` naming every file whose line in *numstat* is not a mode change.
+def require_mode_only(raw_diff: str, base_commit: str) -> None:
+    """Raise ``SandboxError`` naming every file *raw_diff* shows changed in more than its mode.
 
-    The image's HEAD may differ from the dataset's base commit in file modes only; any other
-    difference means the image is not the repository the case describes.
+    *raw_diff* is ``git diff --raw --no-abbrev``. The image's HEAD may differ from the dataset's
+    base commit in file modes only, which is a modified file whose blob id is unchanged. Raw
+    output, not ``--numstat``, because numstat reports every binary file as ``-  -``, mode-only
+    or not. Any other difference means the image is not the repository the case describes.
     """
-    changed = [
-        fields[2]
-        for fields in (line.split("\t", 2) for line in numstat.splitlines())
-        if len(fields) == 3 and tuple(fields[:2]) != MODE_ONLY_NUMSTAT
-    ]
+    changed = [path for path in map(_content_change, raw_diff.splitlines()) if path is not None]
     if changed:
         raise SandboxError(
             f"the image's HEAD differs from base commit {base_commit} in content: " + ", ".join(changed)
         )
+
+
+def _content_change(line: str) -> str | None:
+    """The path when raw diff *line* is more than a mode change, else ``None``."""
+    meta, _, path = line.partition("\t")
+    fields = meta.split()
+    if len(fields) != 5:
+        return path or line  # not a raw diff entry: refuse rather than guess
+    _old_mode, _new_mode, old_blob, new_blob, status = fields
+    if status == MODIFIED_STATUS and old_blob == new_blob:
+        return None
+    return path
 
 
 def copy_missing_files(stage: Path, tree: Path) -> None:

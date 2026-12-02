@@ -236,7 +236,7 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 - [x] `benchmark/container_sandbox.py`: `ContainerSandbox(case_row, image_ref, sandbox_id, runner, harness_env, install_timeout_s, suite_timeout_s, root)` satisfies `ReplaySandbox`. `__enter__` runs D5 steps 1–8:
   1. [x] Lock with `write_sandbox_lock`, before any docker call
   2. [x] `docker create`, then `docker cp` of the working directory into `<path>.stage`, then `docker rm` of the created container
-  3. [x] `git diff --numstat <base_commit> HEAD` in the stage; any line other than `0 0` → `SandboxError` naming the files
+  3. [x] `git diff --raw --no-abbrev <base_commit> HEAD` in the stage; any line that is not a modified file with an unchanged blob id → `SandboxError` naming the files (Task 19's live run found `--numstat` reports binary mode-only changes as `-  -`; design D5 updated)
   4. [x] `HistoryFreeSandbox` on the staged repository at that `HEAD` (it rewrites the same lock)
   5. [x] Copy the staged files the tree lacks, then remove the stage
   6. [x] `git status` clean, HEAD left detached; prepare the scrubbed home and `<id>.out`
@@ -280,12 +280,16 @@ Decision (Task 15 first run): the confined `testbed` call was refused (`testbed:
 **Commit**: `feat: add the container sandbox`
 
 ### Task 19: Orphan sweep for stages and containers (D5, State Management)
-- [ ] `benchmark/sandbox.py`: add `STAGE_SUFFIX` to `SIBLING_SUFFIXES`. `sweep_benchmark_orphans` gains a keyword `containers: bool = False`. When True it lists containers carrying this root's label (`docker ps -a --filter label=<root key>=<root>`) and removes each whose sandbox has no live lock, whether or not its directory exists; a missing `docker` or a failed listing logs a WARNING and the directories are swept anyway. When False it makes no docker call. Public paths receive `partial(sweep_benchmark_orphans, containers=True)` as their sweep, which keeps the `OrphanSweep` two-argument shape; fix and slice paths, and the tests that patch their sweep, are unchanged
-- [ ] `benchmark/bench_runner.py`: use `sandbox.SIBLING_SUFFIXES` in place of its own `_SIBLING_SUFFIXES`
-- [ ] Tests: a live sandbox's `.stage` during another process's sweep is left alone; a labelled container with no directory and no lock is removed; one with a live lock stays; the listing names only this root's label; `containers=False` makes no docker call; `containers=True` with no `docker` → directories swept and a WARNING; the swept count in `bench_runner` does not count `.stage` directories
-  - [ ] Success: tests pass
-- [ ] Live test in `tests/benchmark/test_container_sandbox_live.py` (`live_docker`): a real `ContainerSandbox` on the trial image. `testbed python -c "print(1)"` through the relay prints 1. A command that opens a network connection fails. After exit, `docker ps -a --filter label=...` lists nothing
-  - [ ] Success: `uv run pytest -m live_docker tests/benchmark/test_container_sandbox_live.py -v` passes
+- [x] `benchmark/sandbox.py`: add `STAGE_SUFFIX` to `SIBLING_SUFFIXES`. `sweep_benchmark_orphans` gains a keyword `containers: bool = False`. When True it lists containers carrying this root's label (`docker ps -a --filter label=<root key>=<root>`) and removes each whose sandbox has no live lock, whether or not its directory exists; a missing `docker` or a failed listing logs a WARNING and the directories are swept anyway. When False it makes no docker call. Public paths receive `partial(sweep_benchmark_orphans, containers=True)` as their sweep, which keeps the `OrphanSweep` two-argument shape; fix and slice paths, and the tests that patch their sweep, are unchanged
+- [x] `benchmark/bench_runner.py`: use `sandbox.SIBLING_SUFFIXES` in place of its own `_SIBLING_SUFFIXES`
+- [x] Tests: a live sandbox's `.stage` during another process's sweep is left alone; a labelled container with no directory and no lock is removed; one with a live lock stays; the listing names only this root's label; `containers=False` makes no docker call; `containers=True` with no `docker` → directories swept and a WARNING; the swept count in `bench_runner` does not count `.stage` directories
+  - [x] Success: tests pass
+- [x] Live test in `tests/benchmark/test_container_sandbox_live.py` (`live_docker`): a real `ContainerSandbox` on the trial image. `testbed python -c "print(1)"` through the relay prints 1. A command that opens a network connection fails. After exit, `docker ps -a --filter label=...` lists nothing
+  - [x] Success: `uv run pytest -m live_docker tests/benchmark/test_container_sandbox_live.py -v` passes
+  - Note: (1) the container listing uses `docker ps -a --filter label=<root key>=<root> --format` with the sandbox label, and `sweep_benchmark_orphans(..., containers=True)` removes containers before sweeping directories; `partial(sweep_benchmark_orphans, containers=True)` is wired into the public paths by Task 22, since none exist yet.
+  - Note: (2) Tests are in `tests/benchmark/test_container_sweep.py` (9) and `test_bench_runner_begin.py` (stage count); live test `tests/benchmark/test_container_sandbox_live.py` passed in 5.0s.
+  - Note: (3) The live run found a real defect in Task 16's HEAD check: `git diff --numstat` reports binary files with mode-only changes as `-  -`, so the sympy image was refused. The check now uses `git diff --raw --no-abbrev` (modified file, unchanged blob id); two tests added (binary mode-only accepted, binary content change refused); design D5 updated.
+  - Gates: `pytest tests/replay tests/benchmark tests/metrology tests/cli` 5005 passed, 1 skipped, 10 deselected; ruff clean; pyright 0 errors.
 
 **Commit**: `feat: sweep container sandboxes and their staging directories`
 

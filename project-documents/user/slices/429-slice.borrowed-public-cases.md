@@ -231,7 +231,7 @@ On enter:
 
 1. Write the sandbox lock, before `docker create`, so a concurrent sweep never takes the stage for an orphan. Failure cleanup removes it last.
 2. Copy the image's working directory out of a created, never started container into the staging directory, the sandbox path with the `.stage` suffix.
-3. Check that the staged repository's `HEAD` and the case's `base_commit` differ in file modes only: `git diff --numstat <base_commit> HEAD` in the stage, where every line must read `0 0`. Any other line is a content difference and refuses.
+3. Check that the staged repository's `HEAD` and the case's `base_commit` differ in file modes only: `git diff --raw --no-abbrev <base_commit> HEAD` in the stage, where every line must be a modified file (`M`) whose old and new blob ids are equal. Any other line is a content difference and refuses. (Not `--numstat`: it reports every binary file as `-  -`, mode-only or not, and the sympy image has binary files with mode changes.)
 4. Enter a `HistoryFreeSandbox` whose source is the staged repository and whose start commit is that `HEAD`. The tree is one commit with no later history and no tags.
 5. Copy into the tree every staged file the tree lacks (the installed build files, which git ignores), then remove the staging directory.
 6. Check that `git status` is clean. HEAD stays detached at the staged `HEAD`, as `HistoryFreeSandbox` leaves it; the runner's `checkout_branch(PRODUCER_BRANCH)` creates the branch `benchmark-replay`.
@@ -501,7 +501,7 @@ None of the commands below exist yet except `run`, `grade` and `report`.
 - `tests/pipeline/steps/test_fix_step.py::test_known_keys` → updated to include `review`.
 - Docker daemon not running → `import` and `run` refuse before any pull or dispatch.
 - `checkout_branch(PRODUCER_BRANCH)` succeeds after the sandbox enters.
-- Image `HEAD` differs from `base_commit` in content → the sandbox refuses (`git diff --numstat` shows a line other than `0 0`).
+- Image `HEAD` differs from `base_commit` in content → the sandbox refuses (`git diff --raw` shows a line that is not a modified file with an unchanged blob id).
 - A candidate rejected by a pull timeout → tried again by the next import.
 - A confined producer cannot reach the Docker socket.
 - A sweep in one root leaves another root's containers.

@@ -331,6 +331,15 @@ class TestSweep:
         assert "swept 2 orphaned sandboxes" in env.reports
         started.lock.release()
 
+    def test_the_count_does_not_include_stage_directories(self, env: Env) -> None:
+        (env.root / "sandbox-a").mkdir(parents=True)
+        (env.root / "sandbox-a.stage").mkdir()
+        (env.root / "sandbox-b.stage").mkdir()
+        env.swept_dirs = ["sandbox-a"]
+        started = env.begin()
+        assert started.swept_sandboxes == 1
+        started.lock.release()
+
     def test_nothing_to_sweep_is_reported_as_zero(self, env: Env) -> None:
         started = env.begin()
         assert started.swept_sandboxes == 0

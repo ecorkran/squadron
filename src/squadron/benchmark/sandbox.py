@@ -8,6 +8,7 @@ enter and every exit removes all of them unless ``keep()`` was called (slice 421
 
 from __future__ import annotations
 
+import logging
 import shutil
 import uuid
 from collections.abc import Mapping, Sequence
@@ -25,16 +26,24 @@ from squadron.benchmark.adapter import (
 )
 from squadron.benchmark.confinement import confine_producer
 from squadron.benchmark.scrubbed_env import CredentialGrant, ScrubbedEnvironment
+from squadron.core.process_lock import is_orphan, read_lock
 from squadron.core.process_runner import ProcessRunner
 from squadron.providers.base import ProfileName
-from squadron.replay.history_free_sandbox import HistoryFreeSandbox
+from squadron.replay.history_free_sandbox import (
+    PROCESS_FAILURES,
+    HistoryFreeSandbox,
+    lock_path,
+    run_command,
+)
 from squadron.replay.sandbox import sweep_orphans
+
+_logger = logging.getLogger(__name__)
 
 HOME_SUFFIX = ".home"
 OUT_SUFFIX = ".out"
-SIBLING_SUFFIXES = (HOME_SUFFIX, OUT_SUFFIX)
 #: The container sandbox's staging directory beside its tree (slice 429 D5).
 STAGE_SUFFIX = ".stage"
+SIBLING_SUFFIXES = (HOME_SUFFIX, OUT_SUFFIX, STAGE_SUFFIX)
 #: Labels every container of a benchmark sandbox carries: the benchmark root and the sandbox id.
 CONTAINER_ROOT_LABEL = "squadron.benchmark.root"
 CONTAINER_SANDBOX_LABEL = "squadron.benchmark.sandbox"
@@ -51,15 +60,60 @@ def benchmark_root() -> Path:
     return Path.home() / ".config" / "squadron" / "benchmark"
 
 
-def sweep_benchmark_orphans(runner: ProcessRunner, root: Path | None = None) -> None:
-    """Remove benchmark sandboxes (tree, home, out, lock) whose owner process is gone."""
+def sweep_benchmark_orphans(
+    runner: ProcessRunner, root: Path | None = None, *, containers: bool = False
+) -> None:
+    """Remove benchmark sandboxes (tree, home, out, stage, lock) whose owner process is gone.
+
+    With ``containers`` it also removes this root's labelled containers whose sandbox has no
+    live lock, whether or not its directory still exists (slice 429 D5). Without it no docker
+    call is made, so fix and slice paths never touch docker.
+    """
+    sandbox_root = root if root is not None else benchmark_root()
+    if containers:
+        _sweep_containers(runner, sandbox_root)
     sweep_orphans(
         runner,
-        root if root is not None else benchmark_root(),
+        sandbox_root,
         sweep_cf_projects=False,
         sibling_suffixes=SIBLING_SUFFIXES,
         guarded_elsewhere=RECALL_DIRS,
     )
+
+
+def _sweep_containers(runner: ProcessRunner, root: Path) -> None:
+    """Remove labelled containers of *root* whose sandbox lock is not live. Never raises."""
+    listing = (
+        "docker", "ps", "-a",
+        "--filter", f"label={CONTAINER_ROOT_LABEL}={root}",
+        "--format", f'{{{{.Names}}}}\t{{{{.Label "{CONTAINER_SANDBOX_LABEL}"}}}}',
+    )  # fmt: skip
+    try:
+        result = run_command(runner, listing, None)
+    except PROCESS_FAILURES as exc:
+        _logger.warning("could not list benchmark containers to sweep: %s", exc)
+        return
+    if result.returncode != 0:
+        _logger.warning("could not list benchmark containers: %s", result.stderr.strip())
+        return
+    for line in result.stdout.splitlines():
+        name, _, sandbox_id = line.partition("\t")
+        if not name or not sandbox_id:
+            continue
+        if not is_orphan(runner, read_lock(lock_path(root, sandbox_id))):
+            continue
+        _logger.warning("removing orphaned benchmark container %s", name)
+        _remove_container(runner, name)
+
+
+def _remove_container(runner: ProcessRunner, name: str) -> None:
+    try:
+        result = run_command(runner, ("docker", "rm", "-f", name), None)
+    except PROCESS_FAILURES as exc:
+        _logger.warning("could not remove benchmark container %s: %s", name, exc)
+        return
+    if result.returncode != 0:
+        _logger.warning("could not remove benchmark container %s: %s", name, result.stderr.strip())
 
 
 class BenchmarkSandbox:
