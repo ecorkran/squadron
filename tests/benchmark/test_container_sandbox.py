@@ -26,6 +26,7 @@ from squadron.benchmark.case_runners import PRODUCER_BRANCH
 from squadron.benchmark.confinement import CLAUDE_SETTINGS_KEY
 from squadron.benchmark.container_sandbox import ContainerSandbox, InstructionFileTracked
 from squadron.benchmark.sandbox import CONTAINER_ROOT_LABEL, CONTAINER_SANDBOX_LABEL
+from squadron.benchmark.scrubbed_env import SYSTEM_PATH_DIRS
 from squadron.core.process_runner import ProcessResult
 from squadron.providers.base import ProfileName
 from squadron.replay.history_free_sandbox import SandboxError
@@ -341,8 +342,13 @@ def test_the_producer_environment_has_no_docker_and_may_connect_only_to_the_rela
         assert (sandbox.home / "bin" / "testbed").is_file()
         assert not (sandbox.home / "bin" / "docker").exists()
         assert not any(name.upper().startswith("DOCKER") for name in environment)
-        bin_directories = [Path(entry) for entry in environment["PATH"].split(":")]
-        assert not any((directory / "docker").exists() for directory in bin_directories)
+        # The system directories are the host's: on Linux they can hold docker itself
+        # (/usr/bin/docker). Squadron adds no directory with docker; the confinement
+        # denies the socket (test_testbed_relay_live.py proves that live).
+        added = [
+            Path(entry) for entry in environment["PATH"].split(":") if entry not in SYSTEM_PATH_DIRS
+        ]
+        assert not any((directory / "docker").exists() for directory in added)
         config = sandbox.home / ".config" / "squadron" / "config.toml"
         with config.open("rb") as handle:
             settings = json.loads(tomllib.load(handle)[CLAUDE_SETTINGS_KEY])

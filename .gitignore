@@ -67,6 +67,7 @@ test/unit/temp_dir/
 
 # Django stuff:
 *.log
+!tests/benchmark/fixtures/public_harness/*.log
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
