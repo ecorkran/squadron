@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 20261202
+
 ### Added
 - Public benchmark cases: `sq benchmark public-cases import --set NAME --count N --seed S [--repo OWNER/NAME]` qualifies a seeded sample of SWE-bench Verified (each image pulled, entered in a container sandbox, and its gold patch resolved by the dataset's own harness) into a case set, and `public-cases show CASE_ID` prints a case. `sq benchmark run` replays a public set under two arms, producer only and producer plus the review loop; `grade` grades each replay with the set's harness at a `$0.00` bound; `report` shows one row per config and arm, with paired comparisons and cost, and no composite score. Docker and `uv` are needed.
 - The `fix-reviewed` pipeline: the `fix` step with a built-in review, followed by a revise loop until the review passes.

@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261202
 
+### Release 0.25.0
+
+- **Contents:** slice 427 (Defect Attribution, `sq stats defects`); slice 429 (Borrowed Public Cases: SWE-bench Verified import, container sandbox and testbed relay, two-arm replay, harness grading, per-config/arm report); the `fix-reviewed` pipeline; tasks commits stage the slice design; fix limiting `--retry-harness` deletions to the selected cases.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
