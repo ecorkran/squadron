@@ -21,7 +21,7 @@ import typer
 from squadron.benchmark import public_harness
 from squadron.benchmark.bench_plan import BenchmarkRefusal
 from squadron.benchmark.container_sandbox import ContainerSandbox
-from squadron.benchmark.public_import import PublicImportDeps
+from squadron.benchmark.public_import import DockerDiskFullError, PublicImportDeps
 from squadron.benchmark.public_import_set import PublicImportError, import_cases
 from squadron.benchmark.sandbox import benchmark_root, generate_sandbox_id, sweep_benchmark_orphans
 from squadron.cli.commands.benchmark_common import open_store, repo_root_for, stderr_exit
@@ -56,6 +56,7 @@ ServicesFactory = Callable[[Path], PublicCasesServices]
 #: Failures reported as ``Error: <message>`` with exit 1, not a traceback.
 _REFUSED_ERRORS = (
     BenchmarkRefusal,
+    DockerDiskFullError,
     PublicImportError,
     public_harness.PublicHarnessError,
     public_harness.PublicRowError,

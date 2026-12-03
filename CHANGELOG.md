@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sq benchmark public-cases import` stops with a clear error when Docker runs out of disk space, instead of rejecting every remaining candidate.
+
 ## [0.25.2] - 20261203
 
 ### Fixed

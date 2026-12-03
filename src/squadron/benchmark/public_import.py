@@ -54,6 +54,18 @@ from squadron.replay.history_free_sandbox import SandboxError
 
 _logger = logging.getLogger(__name__)
 
+#: What docker reports when its own disk is full (the kernel's ENOSPC text).
+DISK_FULL_TEXT = "no space left on device"
+DISK_FULL_MESSAGE = (
+    "docker has no disk space left; the import stopped at {image}. Free space or raise "
+    "Docker's disk limit, then run the import again. docker said: {detail}"
+)
+
+
+class DockerDiskFullError(RuntimeError):
+    """Docker's disk is full: no later candidate can pull either, so the import stops."""
+
+
 BUILT_BY = "sq benchmark public-cases import"
 #: The repository's remote, from which the case's project identity is derived.
 GITHUB_REMOTE = "https://github.com/{repository}"
@@ -292,6 +304,8 @@ class _Attempt:
             return self._rejected(PublicRejection.PULL_FAILED, f"docker is not usable: {exc}")
         if result.returncode != 0:
             tail = result.stderr.strip()[-DETAIL_CHARS:]
+            if DISK_FULL_TEXT in result.stderr.lower():
+                raise DockerDiskFullError(DISK_FULL_MESSAGE.format(image=image, detail=tail))
             return self._rejected(
                 PublicRejection.PULL_FAILED, f"docker pull exited {result.returncode}: {tail}"
             )

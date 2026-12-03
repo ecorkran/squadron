@@ -16,6 +16,7 @@ from squadron.benchmark import public_harness
 from squadron.benchmark.container_sandbox import InstructionFileTracked
 from squadron.benchmark.public_import import (
     GOLD_RUN_ID,
+    DockerDiskFullError,
     evaluate_gold,
     order_candidates,
     row_digest,
@@ -175,6 +176,15 @@ class TestRejections:
         assert env.entered == []
         assert rejection.value in caplog.text
         assert (env.docker.calls_to("pull")[0].timeout) == 111.0
+
+    def test_a_pull_that_fills_dockers_disk_stops_the_import(self, env: Env) -> None:
+        # Found by the django-50 import: every later candidate failed the same way in a
+        # second each, so the import used up its candidates instead of stopping.
+        stderr = "Error response from daemon: mkdir /var/lib/x/ingest/31: no space left on device"
+        env.docker.script("pull", docker_failed(code=1, stderr=stderr))
+        with pytest.raises(DockerDiskFullError, match="no space left on device"):
+            env.qualify()
+        assert env.stored() == []
 
     def test_the_pull_names_the_images_platform(self, env: Env) -> None:
         # Found by the walkthrough on an arm64 host: a pull with no platform has no manifest.
