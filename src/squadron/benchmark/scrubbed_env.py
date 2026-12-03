@@ -5,11 +5,15 @@ from __future__ import annotations
 import copy
 import hashlib
 import shutil
+import tomllib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import tomli_w
+
 from squadron.benchmark.auth_carryover import AUTH_CARRYOVER_FILES, AUTH_OPTIONAL_VARIABLES
+from squadron.config.keys import CODEX_PERSIST_THREADS_KEY
 from squadron.providers.base import ProfileName
 from squadron.providers.profiles import get_profile
 
@@ -223,6 +227,18 @@ class ScrubbedEnvironment:
         for name in SQUADRON_CONFIG_SEED:
             if (source_dir / name).is_file():
                 shutil.copy2(source_dir / name, target_dir / name)
+        self._keep_codex_threads(target_dir / SQUADRON_CONFIG_SEED[0])
+
+    @staticmethod
+    def _keep_codex_threads(config_path: Path) -> None:
+        """Have the producer's Codex save its session file: the leak scan reads it."""
+        existing: dict[str, object] = {}
+        if config_path.is_file():
+            with config_path.open("rb") as handle:
+                existing = dict(tomllib.load(handle))
+        existing[CODEX_PERSIST_THREADS_KEY] = True
+        with config_path.open("wb") as handle:
+            tomli_w.dump(existing, handle)
 
     def _write_gitconfig(self) -> None:
         (self.home / ".gitconfig").write_text(

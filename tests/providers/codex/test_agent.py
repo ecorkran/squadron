@@ -108,6 +108,21 @@ class TestClientLifecycle:
         assert kwargs["model"] == "gpt-5.3-codex"
         assert kwargs["cwd"] == "/tmp/test-project"
 
+    def test_thread_is_ephemeral_by_default(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
+        # A saved thread shows up in the Codex and ChatGPT desktop sidebars: one per call.
+        _send(agent, "hi")
+        assert fake_sdk.client.thread_start.call_args.kwargs["ephemeral"] is True
+
+    def test_thread_is_saved_when_configured(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
+        from squadron.config.manager import get_typed_config
+
+        def config(key: str, type_: type) -> object:
+            return True if key == "codex.persist_threads" else get_typed_config(key, type_)
+
+        with patch(_CONFIG, side_effect=config):
+            _send(agent, "hi")
+        assert fake_sdk.client.thread_start.call_args.kwargs["ephemeral"] is False
+
     def test_base_instructions_absent_when_unset(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
         _send(agent, "hi")
         assert fake_sdk.client.thread_start.call_args.kwargs["base_instructions"] is None

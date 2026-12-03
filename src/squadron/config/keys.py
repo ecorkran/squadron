@@ -19,6 +19,7 @@ class ConfigKey:
 FOREGROUND_IDLE_TIMEOUT_KEY = "pipeline.foreground_idle_timeout_s"
 RUN_HEARTBEAT_INTERVAL_KEY = "pipeline.run_heartbeat_interval_s"
 CF_CLI_TIMEOUT_KEY = "cf.cli_timeout_s"
+CODEX_PERSIST_THREADS_KEY = "codex.persist_threads"
 BENCHMARK_AUTH_PROBE_TIMEOUT_KEY = "benchmark.auth_probe_timeout_s"
 BENCHMARK_INSTALL_TIMEOUT_KEY = "benchmark.install_timeout_s"
 BENCHMARK_SUITE_TIMEOUT_KEY = "benchmark.suite_timeout_s"
@@ -789,6 +790,16 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "Wall-clock cap in seconds on short Codex runtime calls: runtime start "
             "plus the account lookup (sq auth status, post-login) or logout "
             "(sq auth logout), and interrupting a timed-out turn."
+        ),
+    ),
+    CODEX_PERSIST_THREADS_KEY: ConfigKey(
+        name=CODEX_PERSIST_THREADS_KEY,
+        type_=bool,
+        default=False,
+        description=(
+            "Save each Codex thread squadron starts under ~/.codex/sessions. Off, a "
+            "thread leaves no session file and no entry in the Codex or ChatGPT "
+            "desktop sidebar. Benchmark sandboxes turn it on for the leak scan."
         ),
     ),
 }

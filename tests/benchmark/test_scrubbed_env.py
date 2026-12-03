@@ -25,6 +25,7 @@ from squadron.benchmark.scrubbed_env import (
     MissingHarnessToolError,
     ScrubbedEnvironment,
 )
+from squadron.config.keys import CODEX_PERSIST_THREADS_KEY
 from squadron.core.process_runner import ProcessResult, SubprocessRunner
 from squadron.providers.base import ProfileName
 
@@ -106,6 +107,14 @@ def test_seed_copies_only_existing_seed_files(tmp_path: Path, harness_env: dict[
     ]
     assert set(path.name for path in config.iterdir()) <= set(SQUADRON_CONFIG_SEED)
     assert BENCHMARK_GIT_USER_EMAIL in (env.home / ".gitconfig").read_text()
+
+
+def test_seed_keeps_codex_threads_saved(tmp_path: Path, harness_env: dict[str, str]) -> None:
+    # The leak scan reads Codex's saved session files from the sandbox home.
+    env = make_env(tmp_path, harness_env, CredentialGrant.none())
+    env.prepare()
+    config = tomllib.loads((env.home / ".config" / "squadron" / "config.toml").read_text())
+    assert config == {"a": 1, CODEX_PERSIST_THREADS_KEY: True}
 
 
 def test_path_order_and_tool_links(tmp_path: Path, harness_env: dict[str, str]) -> None:

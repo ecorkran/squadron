@@ -8,6 +8,7 @@ import time
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
+from squadron.config.keys import CODEX_PERSIST_THREADS_KEY
 from squadron.config.manager import get_typed_config
 from squadron.core.models import AgentConfig, AgentState, Message, MessageType
 from squadron.core.teardown import close_best_effort
@@ -235,6 +236,9 @@ class CodexAgent:
                 cwd=self._config.cwd or os.getcwd(),
                 approval_mode=ApprovalMode.deny_all,
                 base_instructions=self._config.instructions or None,
+                # A saved thread is listed in the Codex and ChatGPT desktop apps: one
+                # sidebar entry per squadron call.
+                ephemeral=not get_typed_config(CODEX_PERSIST_THREADS_KEY, bool),
             )
         except CodexError as exc:
             await self._close_client()
