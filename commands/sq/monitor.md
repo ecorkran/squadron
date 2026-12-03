@@ -32,10 +32,12 @@ Tell the user in one line which run you are monitoring: its run id, pipeline, an
 
 Run:
 ```bash
-sq runs wait <run-id> --json
+sq runs wait <run-id> --json --timeout 3000
 ```
 
-A pipeline step can run for hours. If your shell limits how long a command may run, start this one in the background and wait for it to finish. Do not poll the run, re-run the wait, or read run-state files while it waits.
+Exit 4 (`timed_out`) means the run is still going: run the same wait again, without reporting anything. Every other exit code goes to Step 3. A pipeline step can run for hours; each wait ends within 50 minutes, under the session's one-hour prompt-cache lifetime, so the next wait reads the cached conversation instead of writing it all again.
+
+If your shell limits how long a command may run, start the wait in the background and wait for it to finish. Do not poll the run or read run-state files between waits.
 
 ## Step 3: Act on how it ended
 

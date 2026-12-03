@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `/sq:monitor` waits in 50-minute chunks (`sq runs wait --timeout 3000`, re-waiting on exit 4), so a long pipeline step no longer outlives the session's prompt cache.
+
 ## [0.25.0] - 20261202
 
 ### Added

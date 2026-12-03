@@ -1190,3 +1190,13 @@ def test_monitor_skips_summary_for_paused_or_failed_runs(relative: str) -> None:
     content = (get_commands_source() / relative).read_text()
     step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
     assert "Step 6" not in step3, f"{relative}: Step 3 routes a stopped run to the summary step"
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_waits_in_chunks_under_the_prompt_cache_ttl(relative: str) -> None:
+    """One blocking wait outlives the 1-hour prompt cache; chunked waits keep it warm (#412)."""
+    content = (get_commands_source() / relative).read_text()
+    step2 = content.split("## Step 2", 1)[1].split("## Step 3", 1)[0]
+    assert "sq runs wait <run-id> --json --timeout 3000" in step2, relative
+    assert "Exit 4" in step2, f"{relative}: Step 2 does not say what a timed-out wait means"
+    assert "re-run the wait" not in step2, f"{relative}: Step 2 still forbids waiting again"
