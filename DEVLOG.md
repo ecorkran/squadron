@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261202
+dateUpdated: 20261203
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261202
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261203
+
+### Release 0.25.1
+
+- **Contents:** `/sq:monitor` waits in 50-minute chunks under the prompt-cache TTL (#412).
 
 ## 20261202
 
