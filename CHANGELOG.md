@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.2] - 20261203
+
 ### Fixed
 - Codex calls (the `sol`, `terra` and `luna` aliases) no longer leave a saved thread behind, so reviews stop filling the Codex and ChatGPT desktop sidebars. Set `codex.persist_threads = true` to keep them.
 

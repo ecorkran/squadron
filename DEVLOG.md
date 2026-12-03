@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261203
 
+### Release 0.25.2
+
+- **Contents:** Codex threads start ephemeral, so calls stop filling the Codex and ChatGPT desktop sidebars; `codex.persist_threads` keeps them (benchmark sandboxes set it).
+
 ### Release 0.25.1
 
 - **Contents:** `/sq:monitor` waits in 50-minute chunks under the prompt-cache TTL (#412).
