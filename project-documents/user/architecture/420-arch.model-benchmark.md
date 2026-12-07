@@ -86,6 +86,8 @@ From slice 428's design:
 - **An over-size pair is not judged; its case is.** The rule that an oversized prompt excludes the whole case is withdrawn.
 - **Leak detection decides nothing for slice cases.** Public cases keep their rule: a leaked public replay is not graded.
 - **Re-qualification before a replay is removed for every kind,** with the case-drop record.
+- **A case is its start commit and its task text.** "Cases are immutable and versioned" is amended: the hidden set, the superseded set and the grader commands are no longer part of a case's identity, because no test set is part of a case any more. Grader commands belong to the language adapter. (Slice 428 D2.)
+- **A harness absence drops the replay's pairs, not the case.** (PM ruling, 20261207.) "Absent is not zero" is amended for slice cases: an absence the writer caused (crash, no commit, cost cap, blocked) forfeits its pairs as a loss. An absence the harness caused (environment failed, review failed, registration failed) skips that replay's pairs: no writer is charged or credited, and the case's other pairs are still judged.
 
 ## Design Goals
 
