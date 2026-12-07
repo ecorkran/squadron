@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 420-arch.model-benchmark.md
 project: squadron
 dateCreated: 20261104
-dateUpdated: 20261202
+dateUpdated: 20261207
 status: not_started
 ---
 
@@ -246,19 +246,28 @@ PM decision after 426. The replay stack (421–426) stays as built and gets no f
    - **Risk Level:** Med (the result is observational: models got different work at different times, so a difference in rate is a lead, not a controlled result)
    - **Relative Effort:** 2/5
 
-21. [ ] **(428) Task-Group Cases Graded Without Hidden Tests** — Added 20261129 (PM). The index is reused: the Design Review Recall slice that held it was dropped 20261115 and never had files. A new kind of benchmark case built from one task group of a completed slice, the commit at a task file's `**Commit**:` marker. The start is that commit's parent, the task is the group's text from the task file as it stood at the parent, and the reference is the commit. The hidden-test requirement is removed. Fix-case qualification kept 1 of 108 candidates (`sq benchmark yield`, 20261129), and 75 were rejected because the fix's own test patches project internals. A replay is graded by the tests that existed at the start, which must still pass, and by 426's blind pairwise judge against the reference and against the other configuration. Fix cases qualify and are graded the same way, and the hidden-test qualification and grading code is deleted, not switched off.
-   - **Value:** User-facing. A controlled comparison of writers on real, spec-driven work, with far more cases than the nine slice cases: the 20261129 survey counted 720 task files in 14 projects, 184 of them in squadron.
+21. [ ] **(428) Head-to-Head Slice Comparison** — Added 20261129 (PM) as task-group cases; replaced 20261207 (PM). The benchmark stops qualifying cases and stops grading against tests. Every writer builds the same completed slice from the design and task file as they stood at its start, and a blind judge compares the results in pairs, with the code that was actually shipped as one more contestant. A case with a flaw (a spec that was revised later, something missing from the sandbox) is the same for every writer, so it adds noise and no bias, and it is kept.
+   - **Why (20261207):** a month of work gave no answer to "which model writes the best code". Every filter was defensible alone and together they left almost nothing: fix cases kept 1 of 108, slice cases 9 of 15 with 4 of the 9 failing in the sandbox, and qualification took about an hour a candidate. The cases that survive are the simple ones: sonnet resolved 86% of the public set, which separates nothing. The test grade was also wrong on real work: on slice 946 it counted 7 and 33 regressions that were fakes the writers had correctly updated.
+   - **Value:** User-facing. A ranking of writers on slice-sized work from the PM's own projects, and for each writer how often its result beats what was shipped.
+   - **Deleted, not switched off:**
+     - Hidden-test discovery, the fairness rule, hidden-test injection and hidden-test grading.
+     - Slice qualification's sandbox stages (suite runs at the fork and the tip, the regression signal, flaky and superseded sets) and the re-qualification before each replay. A slice is a case when git shows a design and a task file at its start and a change to source code. A slice that landed more than once uses its first landing. Nothing else rejects it.
+     - The regression grade as a pass or fail. The suite, lint and type counts of a result are measured and reported beside the ranking, and never remove a result from it.
+     - The leak scan as a disqualifier. A flag is printed beside the replay in the report. The 20261207 flags were `gh issue create` and a `git` call in a temporary directory, neither a read of the answer.
+     - The judge's refusal of a whole case when one replay is absent. An absent replay loses its own pairs, as a forfeit does today.
    - **Success Criteria:**
-     - `sq benchmark` builds task-group cases from a project's completed slices, and the yield report counts them with their rejections by reason.
-     - A replay of a task-group case gives the writer that group's text only and records the diff.
-     - Grading runs the start commit's tests on the result and judges pairs blind. No step needs a test from the reference commit.
-     - Fix cases qualify and are graded without a hidden test, and the hidden-test stages are gone from the code.
-   - **Not in this slice:** whole-slice replays, concurrent replays (Future Work 3), projects that are not Python (Future Work 1), the public set (429).
-   - **Open for design:** how the judge's noise floor is measured and reported; what happens to stored records that carry hidden-test verdicts. (A start-commit test that the reference changed or removed is already left out by the architecture's superseded set.)
-   - **Departs from:** the architecture's fairness rule (a case needs a hidden test that reaches the project only through its packaging boundary) and this section's rule that no task runs against a project's own history. PM decision 20261129.
-   - **Dependencies:** [421, 424, 425, 426]
-   - **Risk Level:** High (a judge replaces a mechanical grade, and every replay costs model dollars)
-   - **Relative Effort:** 4/5
+     - `sq benchmark slice-cases build --repo A --repo B` records each slice's landing itself and writes one set from several projects, with no model call and no suite run. The PM names the repositories; any Python project with completed slices can be one. Squadron, amoeba, trading-data and migratory alone yield more than 100 cases (the 20261207 survey found about 170 slices that landed once), and there are more repositories than those.
+     - `sq benchmark run` replays a slice case with `P6`'s review and revise steps on, which is how the PM works. The commit the first review read is stored too, so the report gives each writer before and after review with no extra replay.
+     - `sq benchmark judge` compares, for each case, every writer's result with every other writer's and with the shipped code, blind and in both orders. A pair whose two orders disagree is a tie, and the share of such pairs is printed as the judge's noise. The judge refuses to run when its model is one of the writers' models.
+     - The judge gives its pick and up to five reasons. Each reason names one concrete difference and quotes the lines from each side that show it. The PM checks a sample of pairs by reading those reasons and excerpts, not the diffs: for each reason, is it true and does it matter, and then would the PM make the same pick. A pair takes minutes. The report prints how often the PM agreed with the pick and what share of the reasons were true.
+     - `sq benchmark report` gives the ranking with intervals, each writer's win rate against the shipped code, the effect of review, cost per slice, and the measured counts and leak flags beside them.
+     - A first ranking exists: 15 slices from at least two projects, the Claude models (sonnet, opus, fable and haiku), one sample each.
+   - **Not in this slice:** writers that are not Claude models (the PM's question is about the Claude models on the Ultra plan; OpenRouter writers would also need a dollar cap that stops a dispatch and a higher turn limit), task-group cases (withdrawn), concurrent replays (Future Work 3), projects that are not Python (Future Work 1), the public set (429).
+   - **Settled in design (20261207):** the case id formula is unchanged, so stored public cases and their results still load; fix cases, 426's slice cases, the qualification records and the old grades do not, and `sq benchmark prune-legacy` removes them (D2, D3). Fix cases are removed as a case kind (D4). A replay runs `P6` with a new `sq run --until revise-code`, so DEVLOG, merge and summary do not run (D5). A pair too large for the judge is not judged and is counted; the case's other pairs are judged (D8). The judge also compares each writer before review with itself after (D8). `sq benchmark slice-cases sample` draws the first ranking's 15 cases (D13).
+   - **Departs from:** the architecture's fairness rule, its rule that the grade comes from the start commit's suite, its leak rule and "objective before opinion": the judge is now the result and the measured counts sit beside it. Also the 20261115 rule that no task runs against a project's own history. PM decisions 20261129 and 20261207.
+   - **Dependencies:** [421, 424, 426, 429]
+   - **Risk Level:** High (the result rests on a judge; the PM's blind sample is the check on it)
+   - **Relative Effort:** 3/5
 
 22. [x] **(429) Borrowed Public Cases** — Added 20261129 (PM). The index is reused: the Task Breakdown Review Recall slice that held it was dropped 20261115 and never had files. A case kind loaded from a public set of real repository issues that are graded by the repository's own tests (SWE-bench Verified is the candidate), so writer configurations can be compared on about 50 test-graded cases. Each configuration runs each case twice: the writer alone, as `--producer-only` does today, and with the fix pipeline's review steps left on. The slice adds a loader for the public cases, a sandbox for repositories that are not set up like the PM's projects, and grading by handing the recorded diffs to the public set's own grader.
    - **Value:** User-facing. Answers whether a cheap writer with the review loop matches an expensive writer alone, and what each costs per passing case.

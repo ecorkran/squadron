@@ -7,7 +7,7 @@ project: squadron
 parent: ../project-guides/001-initiative-plan.squadron.md
 dependencies: [140, 300, 320, 400]
 dateCreated: 20261104
-dateUpdated: 20261202
+dateUpdated: 20261207
 status: not_started
 ---
 
@@ -68,6 +68,24 @@ From slice 429's design, after its one-case trial passed.
 - **429 adds a production pipeline.** The `fix` step takes an optional `review`, and a new `fix-reviewed` pipeline is that step followed by `implement`'s revise loop. `sq run fix` is unchanged. A `review` step that names no slice no longer needs Context Forge.
 - **A public case's environment is its published image.** The producer still runs on the host in the scrubbed environment, on a one-commit copy of the image's tree, and runs the repository's tests in a container through a wrapper. The environment identity names the image.
 - **Public cases are graded by the set's harness only.** No checks, snapshot, grading review or pairwise judge runs on them.
+
+## Amendment (20261207)
+
+PM decision. Slice 428 is replaced. The benchmark no longer qualifies cases or grades them against tests: writers are compared with each other. Where this amendment and the text below or above disagree, this amendment holds.
+
+- **Cases are not filtered.** A completed slice is a case when git shows its design and task file at the start and a change to source code. The fairness rule, the hidden set, the regression signal and re-qualification are removed. Task-group cases are withdrawn.
+- **The judge is the result.** A blind judge compares every writer's result with every other's and with the shipped code, in both orders. The suite, lint and type counts are measured and reported beside the ranking and remove nothing from it. "Objective before opinion" no longer orders the report.
+- **A flawed case is kept.** Every writer gets the same case, so a flaw adds noise and no bias. A leak flag is reported beside a replay and does not remove it.
+- **The check on the judge is the PM.** The judge quotes the lines behind each reason for its pick. The PM checks a sample of pairs from those reasons and excerpts, and the report prints the agreement.
+
+From slice 428's design:
+
+- **Fix cases are removed as a case kind.** A fix case was defined by its hidden test, and nothing is left that builds or grades one. The `fix` and `fix-reviewed` pipelines stay, and public cases still replay through them.
+- **A slice replay leaves the review loop on and stops after it.** `sq run --until STEP` is a new run mode beside `--producer-only`. A slice replay runs `P6` through its revise loop and stops before DEVLOG, merge and summary. "Every other replay still stops at the producer's committed tree" (20261129) now holds for no case kind.
+- **The shipped code is ranked.** It is a row in the ranking, where it was a reference line.
+- **An over-size pair is not judged; its case is.** The rule that an oversized prompt excludes the whole case is withdrawn.
+- **Leak detection decides nothing for slice cases.** Public cases keep their rule: a leaked public replay is not graded.
+- **Re-qualification before a replay is removed for every kind,** with the case-drop record.
 
 ## Design Goals
 

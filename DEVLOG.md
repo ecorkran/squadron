@@ -11,6 +11,15 @@ A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
+## 20261207
+
+### Slice 428: Head-to-Head Slice Comparison — Design Complete
+
+- **Delivered:** `user/slices/428-slice.head-to-head-slice-comparison.md` (passes `cf validate design`), committed with the PM's 20261207 replacement of entry 428 and the architecture's Amendment (20261207), which gained a "From slice 428's design" list.
+- **Key decisions:** the case id formula is unchanged (removed fields hash as empty lists), so stored public cases and results still load, and `sq benchmark prune-legacy` removes what does not (D2, D3). Fix cases are removed as a case kind (D4). Slice replays run `P6` with a new `sq run --until revise-code`; the commit action gains a `head` output so the tree the first review read is stored (D5, D6). Over-size is per pair; an absent replay forfeits only its own pairs; the judge may not be a writer's model; the judge prompt is revised to give up to five quoted reasons, and each quote is looked up in its diff (D8). `sq benchmark judge-check` has the PM mark each reason true and mattering, then same pick (D10). `grade` only measures counts (D9). The report bypasses `GradeMatrix` (D11).
+- **Pending:** design review and task breakdown. No `pending-pm` decisions. D4 goes further than the plan entry's deletion list states outright; the PM should read it.
+- **To confirm in implementation:** the run-state field that tells a loop-exhaustion pause from a writer's question (first task of group 4).
+
 ## 20261203
 
 ### Release 0.25.2
