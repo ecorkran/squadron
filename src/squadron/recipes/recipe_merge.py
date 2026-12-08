@@ -3,8 +3,9 @@
 Findings: reviewer 1's kept, reviewer 2's kept, then the NOTE/PASS findings in reviewer
 order; each names its reviewer (and a failed comb it passed through) in its description.
 A repeated reviewer's findings name their run (slice 435). With an OK dedupe stage, each
-group of duplicates is one finding, in its representative's place (D6); a failed dedupe
-leaves every finding unmerged (D7).
+group of duplicates is one finding (D6), and the groups come before the findings raised
+once: agreement is the strongest sign a finding is real (2026-12-08, ``e7.py`` of the
+20261122-martian results). A failed dedupe leaves every finding unmerged (D7).
 Dropped findings appear nowhere. The reviser's feedback is built from the review
 action's findings (``ReviewResult.findings``), not read from the review file. Findings
 the category filter did not keep (437 D5, D6) are not in that list: they appear only in
@@ -23,7 +24,7 @@ from collections.abc import Iterable
 from squadron.core.tool_calls import ToolCallRecord
 from squadron.metrology.recall_run_models import CombVerdict, RecallFinding, StageKind, StageOutcome
 from squadron.metrology.recipe_review_models import DedupeMember
-from squadron.recipes.dedupe import merge_group, representative
+from squadron.recipes.dedupe import RunSources, merge_group, representative, run_key
 from squadron.recipes.recipe_outcome import (
     RecipeOutcome,
     RecipeStageResult,
@@ -91,25 +92,31 @@ def _dedupe_groups(outcome: RecipeOutcome) -> tuple[tuple[DedupeMember, ...], ..
 
 
 def _kept(outcome: RecipeOutcome) -> list[ReviewFinding]:
-    """Kept findings in recipe order; each dedupe group once, in its representative's place."""
-    groups = _dedupe_groups(outcome)
-    sources = {r.repeat: r.source for r in outcome.reviewers}
-    group_of = {(m.repeat, m.finding_id): group for group in groups for m in group}
-    kept: list[ReviewFinding] = []
+    """Each dedupe group once, then the findings raised once; both in recipe order."""
+    sources: RunSources = {(r.reviewer, r.repeat): r.source for r in outcome.reviewers}
+    group_of = {
+        (run_key(member), member.finding_id): group
+        for group in _dedupe_groups(outcome)
+        for member in group
+    }
+    agreed: list[ReviewFinding] = []
+    raised_once: list[ReviewFinding] = []
     for reviewer in outcome.reviewers:
+        run = (reviewer.reviewer, reviewer.repeat)
         for finding in reviewer.kept:
-            group = group_of.get((reviewer.repeat, finding.finding_id))
+            marked = _mark(reviewer, finding.finding_id, reviewer.source[finding.finding_id])
+            group = group_of.get((run, finding.finding_id))
             if group is None:
-                kept.extend(_from(reviewer, (finding,)))
-            elif representative(group, sources) == DedupeMember(
-                repeat=reviewer.repeat, finding_id=finding.finding_id
-            ):
-                kept.append(_mark(reviewer, finding.finding_id, merge_group(group, sources)))
-    return kept
+                raised_once.append(marked)
+                continue
+            shown = representative(group, sources)
+            if (run_key(shown), shown.finding_id) == (run, finding.finding_id):
+                agreed.append(merge_group(group, sources, marked))
+    return agreed + raised_once
 
 
 def merged_findings(outcome: RecipeOutcome) -> list[ReviewFinding]:
-    """Kept findings per reviewer in recipe order (duplicates merged), then NOTE/PASS."""
+    """Kept findings (duplicates merged and first), then NOTE/PASS, each in recipe order."""
     return _kept(outcome) + [f for r in outcome.reviewers for f in _from(r, r.uncombed)]
 
 

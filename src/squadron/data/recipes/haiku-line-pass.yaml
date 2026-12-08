@@ -4,6 +4,7 @@ reviewer_options:
   haiku:
     tools: false
     rules: line-pass.rules.md
+dedupe: haiku
 keep_categories:
   - correctness
   - security-hygiene

@@ -541,12 +541,24 @@ def test_no_dedupe_call_when_one_repeat_failed(deduped: Recipe, tmp_path: Path) 
     assert outcome.complete
 
 
-def test_no_dedupe_call_with_fewer_than_two_gating_findings(deduped: Recipe, tmp_path: Path) -> None:
+def test_no_dedupe_call_when_one_run_has_no_gating_finding(deduped: Recipe, tmp_path: Path) -> None:
     scripted = _dedupe_script(_groups("unused"), second=review_result([A_NOTE]))
-    scripted.script["rev-a"][0] = review_result([A1])
+    scripted.script["rev-a"][0] = review_result([A1, A2])
     outcome = _run(deduped, scripted, tmp_path, dedupe_call=call_dedupe)
     assert DEDUPE_ALIAS not in scripted.aliases()
     assert outcome.stages[-1].outcome is StageOutcome.OK
+
+
+def test_no_dedupe_call_and_incomplete_when_one_of_two_reviewers_failed(
+    recipe_aliases: object, tmp_path: Path
+) -> None:
+    recipe = Recipe(name="pair", reviewers=("rev-a", "rev-b"), dedupe="comb-1")
+    scripted = ScriptedReviewCall(
+        {"rev-a": [review_result([A1, A2])], "rev-b": [provider_error()], "comb-1": [_groups("unused")]}
+    )
+    outcome = _run(recipe, scripted, tmp_path, dedupe_call=call_dedupe)
+    assert "comb-1" not in scripted.aliases()
+    assert not outcome.complete
 
 
 def test_a_dedupe_recipe_without_a_dedupe_call_raises_before_any_call(

@@ -568,7 +568,8 @@ async def test_line_pass_recipe_file_record_and_calls(
     assert "x-debt" in table and "h-other" in table
     record = _record(sink)
     assert record.keep_categories is not None and record.review_file == str(review_file)
-    by_alias = {call.alias: call for call in scripted.calls}
+    by_alias = {call.alias: call for call in scripted.calls if call.template == "code"}
+    assert [call.alias for call in scripted.calls if call.template == "dedupe"] == ["haiku"]
     shipped = (shipped_recipes_dir() / "line-pass.rules.md").read_text(encoding="utf-8")
     step_rules = by_alias["haiku-xhigh"].rules_content
     assert step_rules is not None and STEP_RULES in step_rules
@@ -591,7 +592,9 @@ async def test_failed_line_pass_with_a_gating_finding_warns_and_fails(
     assert "harness_failure" in text and "recipeComplete: false" in text
     record = _record(sink)
     assert not record.complete
-    assert [s.outcome for s in record.stages if s.alias == "haiku"] == [StageOutcome.HARNESS_FAILURE]
+    failed = [s.alias for s in record.stages if s.outcome is StageOutcome.HARNESS_FAILURE]
+    assert failed == ["haiku"]
+    assert not record.stages[-1].made_call  # one reviewer left: nothing to dedupe
     assert _recipe_metadata(result)["complete"] is False
 
 

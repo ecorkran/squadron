@@ -253,20 +253,42 @@ def _groups(text: str) -> Scripted:
     return review_result([], Verdict.PASS, raw=text, cost=0.001)
 
 
-def test_each_group_once_with_its_also_raised_line(deduped: Recipe, tmp_path: Path) -> None:
+def test_each_group_once_and_first_with_its_other_write_up(deduped: Recipe, tmp_path: Path) -> None:
     result = _deduped(deduped, tmp_path, _groups('{"groups": [["A1", "B1"]]}'))
 
-    assert [f.title for f in result.findings] == ["only-one", "shared-fail", "only-two", "a-note"]
-    merged = result.findings[1]
-    assert 'Also raised in run 1: "shared-concern" (src/app.py:3)' in merged.description
-    assert merged.description.endswith("Reviewer: rev-a, run 2")
-    assert result.findings[0].description.endswith("Reviewer: rev-a, run 1")
+    assert [f.title for f in result.findings] == ["shared-fail", "only-one", "only-two", "a-note"]
+    merged = result.findings[0]
+    assert merged.description == (
+        "shared-fail detail\n\nReviewer: rev-a, run 2\n\n"
+        'Also raised in run 1: "shared-concern" (src/app.py:3)\n\nshared-concern detail'
+    )
+    assert result.findings[1].description.endswith("Reviewer: rev-a, run 1")
     rows = [
         line for line in result.raw_output.splitlines() if line.startswith(("| review", "| dedupe"))
     ]
     assert len(rows) == 3
     assert rows[2].startswith("| dedupe rev-b | dedupe | rev-b |")
     assert "4 → 3 findings" in rows[2] and "$0.0010" in rows[2]
+
+
+def test_two_reviewers_findings_merge_and_the_agreed_one_is_first(
+    recipe_aliases: object, tmp_path: Path
+) -> None:
+    recipe = Recipe(name="pair", reviewers=("rev-a", "rev-b"), dedupe="comb-1")
+    scripted = ScriptedReviewCall(
+        {
+            "rev-a": [review_result([review_finding("only-a", Severity.FAIL), review_finding("deep")])],
+            "rev-b": [review_result([review_finding("quick"), review_finding("only-b")])],
+            "comb-1": [_groups('{"groups": [["A2", "B1"]]}')],
+        }
+    )
+    result = merge_recipe(run_scripted(recipe, scripted, tmp_path), recipe.name, "code", {})
+
+    assert [f.title for f in result.findings] == ["deep", "only-a", "only-b"]
+    assert result.findings[0].description == (
+        'deep detail\n\nReviewer: rev-a\n\nAlso raised by rev-b: "quick" (src/app.py:3)\n\nquick detail'
+    )
+    assert "4 → 3 findings" in result.raw_output
 
 
 def test_the_merged_verdict_equals_the_unmerged_verdict(deduped: Recipe, tmp_path: Path) -> None:

@@ -25,7 +25,7 @@ RUN1 = [review_finding("shared-concern"), review_finding("only-one")]
 RUN2 = [review_finding("shared-fail", Severity.FAIL), review_finding("only-two")]
 #: The stage labels and the findings, in order, both entry points must write.
 STAGE_LABELS = ["review haiku-xhigh, 1 of 2", "review haiku-xhigh, 2 of 2", "dedupe haiku"]
-FINDING_TITLES = ["only-one", "shared-fail", "only-two"]
+FINDING_TITLES = ["shared-fail", "only-one", "only-two"]
 RECIPE_ROWS = [
     "| review haiku-xhigh, 1 of 2 | review | haiku-xhigh | vendor/x | ok | 2 findings | $0.0100 |",
     "| review haiku-xhigh, 2 of 2 | review | haiku-xhigh | vendor/x | ok | 2 findings | $0.0100 |",

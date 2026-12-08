@@ -10,8 +10,9 @@ Slice 437 adds two optional keys: ``reviewer_options`` (alias to ``tools`` / ``r
 D1-D3) and ``keep_categories`` (the category filter, D5).
 
 Slice 435 adds ``repeat`` (a reviewer option, 1 or 2, D1) and ``dedupe`` (the alias that
-groups a repeated reviewer's duplicate findings, D3). A repeated reviewer needs one review
-stage per repeat; a recipe with ``dedupe`` needs one dedupe stage, last.
+groups the duplicate findings of two reviewer runs, D3: one reviewer run twice, or two
+reviewers). A repeated reviewer needs one review stage per repeat; a recipe with ``dedupe``
+needs one dedupe stage, last.
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ KEEP_CATEGORIES_COMBS_ISSUE = "#392"
 _LOADER_SET_OPTIONS = ("rules_path", "rules_content")
 #: The most runs of one reviewer a recipe may ask for: what was measured (435 D1).
 MAX_REPEAT = 2
+#: The reviewer runs a dedupe compares: the measured prompt has a first and a second.
+DEDUPE_RUNS = 2
 
 
 class RecipeError(Exception):
@@ -97,7 +100,7 @@ class Recipe(BaseModel):
     combs: tuple[str, ...] = ()
     reviewer_options: Mapping[str, ReviewerOptions] = Field(default_factory=dict)
     keep_categories: tuple[ReviewCategory, ...] | None = None
-    #: The alias that groups duplicate findings of a reviewer run twice (435 D3).
+    #: The alias that groups the duplicate findings of two reviewer runs (435 D3).
     dedupe: str | None = None
 
     def __hash__(self) -> int:
@@ -177,10 +180,12 @@ class Recipe(BaseModel):
             return
         if not self.dedupe:
             raise ValueError("dedupe is empty; omit it for no dedupe")
-        if len(self.reviewers) != 1 or not repeated:
+        if self.combs or self.pool:
+            raise ValueError("dedupe with combs or pool: true is not supported")
+        if sum(self.repeats(alias) for alias in self.reviewers) != DEDUPE_RUNS:
             raise ValueError(
-                f"dedupe needs exactly one reviewer with repeat: {MAX_REPEAT} "
-                f"(reviewers: {list(self.reviewers)})"
+                f"dedupe needs exactly two reviewer runs: one reviewer with repeat: {MAX_REPEAT}, "
+                f"or two reviewers (reviewers: {list(self.reviewers)})"
             )
 
 

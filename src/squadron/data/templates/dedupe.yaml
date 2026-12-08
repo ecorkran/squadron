@@ -1,6 +1,7 @@
 # The dedupe prompt measured on 2026-11-29 (slice 435 D4, D5): SYSTEM and INSTRUCTIONS of
 # project-documents/user/reference/review-recall-results/20261129-dedupe/dedupe_spike.py,
-# copied unchanged. A changed prompt is measured again with that script before it ships.
+# copied unchanged. Measured again on two reviewers' findings on code (2026-12-08, e7.py in
+# review-recall-results/20261122-martian). A changed prompt is measured again with that script before it ships.
 # Deliberately NO tool_exclude_patterns: the call has no tools and reads nothing; the
 # findings arrive in the prompt.
 name: dedupe

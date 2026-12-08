@@ -260,7 +260,10 @@ H_OTHER = review_finding("h-other", Severity.CONCERN, ReviewCategory.OTHER.value
 def _line_pass_script() -> dict[str, list[Scripted]]:
     return {
         "haiku-xhigh": [review_result([X_GATE, X_DEBT])],
-        "haiku": [review_result([H_GATE, H_OTHER], Verdict.FAIL)],
+        "haiku": [
+            review_result([H_GATE, H_OTHER], Verdict.FAIL),
+            review_result([], Verdict.PASS, raw='{"groups": [["A1", "B1"]]}'),
+        ],
     }
 
 
@@ -289,7 +292,10 @@ def test_line_pass_recipe_review_file_record_and_calls(
     assert len([line for line in table.splitlines() if line.startswith("| haiku")]) == 2
     ((record, _raw),) = sink.writes
     assert record.keep_categories is not None and ReviewCategory.CORRECTNESS in record.keep_categories
-    by_alias = {call.alias: call for call in scripted.calls}
+    findings = text.split("## Findings", 1)[1]
+    assert findings.count("### [") == 1 and "### [FAIL] h-gate" in findings
+    assert 'Also raised by haiku-xhigh: "x-gate"' in findings and "x-gate detail" in findings
+    by_alias = {call.alias: call for call in scripted.calls if call.template == "code"}
     assert by_alias["haiku"].no_tools is True
     shipped_rules = (shipped_recipes_dir() / "line-pass.rules.md").read_text(encoding="utf-8")
     rules = by_alias["haiku"].rules_content
@@ -308,7 +314,7 @@ def test_line_pass_review_ingest_records_no_not_gating_finding(
     ingest_reviews(PROJECT, repo, [review_file], store, IngestResult())
     (record,) = store.list_code_reviews(PROJECT)
     summaries = " ".join(finding.summary for finding in record.findings)
-    assert "x-gate" in summaries and "h-gate" in summaries
+    assert summaries == "h-gate"  # x-gate is merged into it
     assert "x-debt" not in summaries and "h-other" not in summaries
 
 

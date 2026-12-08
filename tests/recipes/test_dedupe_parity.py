@@ -17,11 +17,15 @@ import pytest
 
 from squadron.metrology.recall_run_models import RecallFinding, content_key
 from squadron.recipes.dedupe import (
+    DedupeRun,
     LabeledFinding,
+    RunKey,
     label_findings,
     merge_group,
     parse_groups,
     render_labeled_findings,
+    representative,
+    run_key,
 )
 from squadron.review.models import ReviewFinding, Severity
 from squadron.review.parsers import verdict_from_findings
@@ -41,6 +45,7 @@ SAMPLE_CASES = (
     "squadron-362-design",
 )
 REPLY_SUFFIX = ".reply.txt"
+REVIEWER = "haiku-xhigh"
 
 
 def _script() -> ModuleType:
@@ -92,7 +97,7 @@ def _labeled(case: dict[str, Any]) -> tuple[LabeledFinding, ...]:
     for label, raw in case["findings"].items():
         run = runs[label[0]]
         run.append(_recall(f"F{len(run) + 1}", raw))
-    labeled = label_findings(runs["A"], runs["B"])
+    labeled = label_findings(DedupeRun(REVIEWER, 1, runs["A"]), DedupeRun(REVIEWER, 2, runs["B"]))
     assert [item.label for item in labeled] == list(case["findings"])
     return labeled
 
@@ -150,18 +155,22 @@ def test_dedupe_never_changes_the_verdict(name: str) -> None:
     case = _case(name)
     labeled = _labeled(case)
     by_label = {item.label: item for item in labeled}
-    sources: dict[int, dict[str, ReviewFinding]] = {1: {}, 2: {}}
+    sources: dict[RunKey, dict[str, ReviewFinding]] = {(REVIEWER, 1): {}, (REVIEWER, 2): {}}
     for item in labeled:
-        sources[item.member.repeat][item.member.finding_id] = _review_finding(
+        sources[run_key(item.member)][item.member.finding_id] = _review_finding(
             case["findings"][item.label]
         )
     reply = (REPLIES / f"{name}{REPLY_SUFFIX}").read_text(encoding="utf-8")
     groups = parse_groups(reply, {label: item.member for label, item in by_label.items()})
 
     grouped = {label for group in groups for label in group}
-    merged = [merge_group([by_label[label].member for label in group], sources) for group in groups]
+    merged: list[ReviewFinding] = []
+    for group in groups:
+        members = [by_label[label].member for label in group]
+        shown = representative(members, sources)
+        merged.append(merge_group(members, sources, sources[run_key(shown)][shown.finding_id]))
     merged += [
-        sources[item.member.repeat][item.member.finding_id]
+        sources[run_key(item.member)][item.member.finding_id]
         for item in labeled
         if item.label not in grouped
     ]

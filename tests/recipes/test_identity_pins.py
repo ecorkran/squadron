@@ -7,7 +7,9 @@ stage outputs and ``recipe_review`` records still match. The files are named exp
 (no directory glob) so a recipe added later never enters the pin set.
 
 ``haiku-line-pass`` (it has ``reviewer_options``) was recorded before slice 435 and guards
-that a recipe without ``repeat`` or ``dedupe`` keeps its hash and stage keys.
+that a recipe without ``repeat`` or ``dedupe`` keeps its hash and stage keys. It got a
+``dedupe`` on 2026-12-08, so it is pinned without it: the recipe as the case-set benchmark
+scores it, whose reviewers' stored outputs must still match.
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from squadron.models import aliases
-from squadron.recipes.recipe import load_recipe
+from squadron.recipes.recipe import Recipe, load_recipe
 from squadron.recipes.recipe_record import recipe_hash
 from squadron.recipes.recipe_search import shipped_recipes_dir
 from squadron.recipes.stage_config import planned_stages
@@ -146,18 +148,18 @@ def built_in_aliases_only(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(aliases, "load_user_aliases", lambda: {})
 
 
-def _recipe_path(name: str) -> Path:
+def _recipe(name: str) -> Recipe:
     directory = shipped_recipes_dir() if name in SHIPPED_NAMES else REFERENCE_DIR
-    return directory / f"{name}.yaml"
+    return load_recipe(directory / f"{name}.yaml").model_copy(update={"dedupe": None})
 
 
 @pytest.mark.parametrize("name", sorted(PINS))
 def test_recipe_hash_is_unchanged(name: str) -> None:
-    assert recipe_hash(load_recipe(_recipe_path(name))) == PINS[name][0]
+    assert recipe_hash(_recipe(name)) == PINS[name][0]
 
 
 @pytest.mark.parametrize("name", sorted(PINS))
 def test_stage_config_keys_are_unchanged(name: str) -> None:
-    recipe = load_recipe(_recipe_path(name))
+    recipe = _recipe(name)
     keys = [config.config_key for config in planned_stages(recipe, REVIEW_TEMPLATE_HASH)]
     assert keys == PINS[name][1]

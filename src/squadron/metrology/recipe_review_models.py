@@ -33,10 +33,12 @@ RECIPE_REVIEW_ID_PREFIX = "rrev-"
 
 
 class DedupeMember(BaseModel):
-    """One finding in a dedupe group: its repeat and its id in that repeat's review stage."""
+    """One finding in a dedupe group: its reviewer run and its id in that run's review stage."""
 
     model_config = ConfigDict(frozen=True)
 
+    #: ``None`` in records written when only a reviewer run twice could be deduped.
+    reviewer: str | None = None
     repeat: int
     finding_id: str
 

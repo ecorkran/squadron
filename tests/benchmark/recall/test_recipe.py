@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from squadron.benchmark.recall.recipe_dirs import benchmark_recipe_dirs
+from squadron.benchmark.recall.recipe_dirs import benchmark_recipe_dirs, load_benchmark_recipes
 from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.recall_run_models import StageKind
 from squadron.recipes.recipe import (
@@ -110,10 +110,12 @@ def test_repeat_and_dedupe_refusals_name_the_key(
         "name: r\nreviewers: [haiku-xhigh, sol]\n"
         "reviewer_options:\n  sol: {repeat: 2}\ndedupe: haiku\n",
         "name: r\nreviewers: [haiku-xhigh]\ndedupe: haiku\n",
+        "name: r\nreviewers: [haiku-xhigh, sol]\ncombs: [luna]\ndedupe: haiku\n",
+        "name: r\nreviewers: [haiku-xhigh, sol]\npool: true\ndedupe: haiku\n",
     ],
-    ids=["two reviewers", "no reviewer options"],
+    ids=["three runs", "one run", "combs", "pool"],
 )
-def test_dedupe_without_one_repeated_reviewer_is_refused(tmp_path: Path, text: str) -> None:
+def test_dedupe_without_exactly_two_plain_runs_is_refused(tmp_path: Path, text: str) -> None:
     with pytest.raises(RecipeError, match="dedupe"):
         load_recipe(_write(tmp_path, text))
 
@@ -195,6 +197,13 @@ def test_haiku_line_pass_loads_from_the_shipped_directory_with_its_options() -> 
         ReviewCategory.CONSISTENCY_ROT,
         ReviewCategory.TYPE_CONTRACT_DEBT,
     )
+
+
+def test_the_benchmark_scores_haiku_line_pass_without_its_dedupe() -> None:
+    shipped = load_recipe(SHIPPED_DIR / "haiku-line-pass.yaml")
+    assert shipped.dedupe == "haiku"
+    (scored,) = load_benchmark_recipes(["haiku-line-pass"], REPO_ROOT)
+    assert scored == shipped.model_copy(update={"dedupe": None})
 
 
 def test_shipped_x2_recipe_runs_haiku_xhigh_twice_then_dedupes() -> None:

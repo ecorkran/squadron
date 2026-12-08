@@ -2,7 +2,7 @@
 
 Shared by the action's recipe tests and the reviser's findings test, so both read the same
 scripted outputs: ``haiku-xhigh`` raises one gating and one not-gating CONCERN, ``haiku`` (the
-no-tools line pass) one gating FAIL and one finding in ``other``.
+no-tools line pass) one gating FAIL and one finding in ``other``. The dedupe merges nothing.
 """
 
 from __future__ import annotations
@@ -44,7 +44,10 @@ NOT_GATING_TITLES = ("x-debt", "h-other")
 def line_pass_script(**overrides: list[Scripted]) -> dict[str, list[Scripted]]:
     script: dict[str, list[Scripted]] = {
         "haiku-xhigh": [review_result([X_GATE, X_DEBT])],
-        "haiku": [review_result([H_GATE, H_OTHER], Verdict.FAIL)],
+        "haiku": [
+            review_result([H_GATE, H_OTHER], Verdict.FAIL),
+            review_result([], Verdict.PASS, raw='{"groups": []}'),
+        ],
     }
     script.update(overrides)
     return script
