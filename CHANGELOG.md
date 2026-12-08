@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- A pipeline now tells each agent it dispatches that it is running one step of a pipeline, so the agent does not start its own review, next phase or merge, and asks when it is stuck instead of ending. Steps that take files or an earlier reply as input, or that must reply in a set format, are sent their prompt unchanged.
+
 ### Fixed
 - `sq benchmark public-cases import` stops with a clear error when Docker runs out of disk space, instead of rejecting every remaining candidate.
 

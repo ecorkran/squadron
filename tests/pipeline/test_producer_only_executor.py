@@ -16,6 +16,7 @@ from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition
 from squadron.pipeline.producer_only import producer_only_definition
 from squadron.pipeline.state import StateManager
+from squadron.pipeline.step_notice import PIPELINE_STEP_NOTICE
 from tests.pipeline.conftest import phase_artifact_cf_client
 
 BUILD_CONTEXT_TEXT = "context for slice 7: implement the tasks"
@@ -101,7 +102,7 @@ async def test_the_dispatch_gets_the_same_prompt_as_in_a_full_run(tmp_path: Path
     assert (
         only_recorder.implement_prompts
         == full_recorder.implement_prompts
-        == [f"{BUILD_CONTEXT_TEXT}\n\n{BLOCKED_RULES}"]
+        == [f"{PIPELINE_STEP_NOTICE}\n\n{BUILD_CONTEXT_TEXT}\n\n{BLOCKED_RULES}"]
     )
     only_hash = hashlib.sha256(only_recorder.implement_prompts[0].encode()).hexdigest()
     full_hash = hashlib.sha256(full_recorder.implement_prompts[0].encode()).hexdigest()

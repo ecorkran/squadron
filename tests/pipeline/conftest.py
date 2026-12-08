@@ -15,12 +15,20 @@ from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import ActionResult, PipelineDefinition
 from squadron.pipeline.sdk_turns import SessionReply
 from squadron.pipeline.state import StateManager
+from squadron.pipeline.step_notice import PIPELINE_STEP_NOTICE
 
 if TYPE_CHECKING:
     from squadron.pipeline.sdk_session import SDKExecutionSession
 
 # Test-only pipelines; kept out of the shipped data/pipelines directory.
 FIXTURE_PIPELINES_DIR = Path(__file__).parent / "fixtures" / "pipelines"
+
+
+def below_step_notice(prompt: str) -> str:
+    """The part of *prompt* under the pipeline step notice, which must open it."""
+    notice, _, rest = prompt.partition("\n\n")
+    assert notice == PIPELINE_STEP_NOTICE
+    return rest
 
 
 def load_fixture_pipeline(name: str) -> PipelineDefinition:

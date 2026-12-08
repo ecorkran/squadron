@@ -91,6 +91,7 @@ from squadron.pipeline.parent_conflict import (
 )
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError
+from squadron.pipeline.step_notice import with_pipeline_step_notice
 from squadron.pipeline.text_tail import tail_text
 from squadron.pipeline.usage_capture import (
     copy_usage_metadata,
@@ -966,9 +967,20 @@ class DispatchAction:
 
         directed = self._apply_ruling(context, self._apply_override(context, prompt))
         delivered = self._apply_pre_emption_fragment(context, directed)
-        return ResolvedPrompt(
-            self._apply_blocked_rules(context, delivered), source, cf_version, guide_version
-        )
+        noticed = self._apply_step_notice(context, self._apply_blocked_rules(context, delivered))
+        return ResolvedPrompt(noticed, source, cf_version, guide_version)
+
+    @staticmethod
+    def _apply_step_notice(context: ActionContext, prompt: str) -> str:
+        """Open the prompt with the pipeline step notice.
+
+        Not for a step built from files or an earlier reply, or one whose reply is its
+        product: the prompt is the step's own text and nothing else (slice 949 D2), and
+        a reply that must be JSON cannot be a question.
+        """
+        if uses_io_prompt(context.params) or has_reply_contract(context.params):
+            return prompt
+        return with_pipeline_step_notice(prompt)
 
     @staticmethod
     def _apply_blocked_rules(context: ActionContext, prompt: str) -> str:

@@ -12,6 +12,7 @@ from squadron.pipeline.actions.dispatch import DispatchAction
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, PARENT_CONFLICT_RULING
 from squadron.pipeline.models import ActionResult
 from tests.pipeline.actions.dispatch_helpers import DISPATCH_MODULE, make_context
+from tests.pipeline.conftest import below_step_notice
 
 _PARENT = "docs/arch.md"
 _RULING = "The parent wins."
@@ -51,7 +52,7 @@ def _prompt(review: ActionResult | None = None, **params: object) -> str:
         prior_outputs={"r:review-0": review or _review()},
         cwd=str(Path.cwd()),
     )
-    return DispatchAction()._resolve_prompt(context).text  # pyright: ignore[reportPrivateUsage]
+    return below_step_notice(DispatchAction()._resolve_prompt(context).text)  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.fixture(autouse=True)

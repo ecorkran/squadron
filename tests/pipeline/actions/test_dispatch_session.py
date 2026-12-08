@@ -13,6 +13,7 @@ from squadron.pipeline.failure_kind import FailureKind
 from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.sdk_session import DispatchStalledError, SDKExecutionSession
+from squadron.pipeline.step_notice import with_pipeline_step_notice
 from squadron.pipeline.usage_capture import UsageCapture
 from squadron.providers.errors import ProviderError
 from tests.pipeline.conftest import session_reply
@@ -129,7 +130,7 @@ async def test_session_dispatch_calls_dispatch_with_prompt(
     session = _make_session()
     ctx = _make_context(session=session, params={"prompt": "design the slice"})
     await action.execute(ctx)
-    session.dispatch.assert_called_once_with("design the slice")
+    session.dispatch.assert_called_once_with(with_pipeline_step_notice("design the slice"))
 
 
 @pytest.mark.asyncio

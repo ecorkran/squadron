@@ -34,6 +34,7 @@ from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.sdk_session import SDKExecutionSession
 from squadron.pipeline.sdk_turns import SessionReply
+from squadron.pipeline.step_notice import PIPELINE_STEP_NOTICE, with_pipeline_step_notice
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.phase import RULES_STEP_PARAM
 from squadron.pipeline.usage_capture import UsageCapture
@@ -305,7 +306,7 @@ async def test_implement_dispatch_fails_when_items_stay_unchecked(
     assert result.metadata[FAILURE_KIND_KEY] == FailureKind.UNFINISHED_TASKS.value
     # #406: the run pauses with the agent's last words as the question, no "?" needed.
     assert pauses_run(result.metadata)
-    assert "reply to implement" in str(result.metadata[AGENT_QUESTION_KEY])
+    assert f"reply to {PIPELINE_STEP_NOTICE[:10]}" in str(result.metadata[AGENT_QUESTION_KEY])
     assert "1 unchecked task item(s)" in (result.error or "")
     assert "1.1 open" in (result.error or "")
     assert any(
@@ -426,5 +427,5 @@ async def test_the_implement_prompt_ends_with_the_blocked_rules(tmp_path: Path) 
     await DispatchAction().execute(_implement_context(session, tmp_path))
 
     sent = str(session.dispatch.await_args_list[0].args[0])
-    assert sent.startswith("implement it")
+    assert sent.startswith(with_pipeline_step_notice("implement it"))
     assert sent.endswith(BLOCKED_RULES)

@@ -11,6 +11,7 @@ import squadron
 from squadron.pipeline.actions.dispatch import DispatchAction
 from squadron.pipeline.actions.prompt_identity import PromptSource
 from squadron.pipeline.models import ActionResult
+from squadron.pipeline.step_notice import with_pipeline_step_notice
 from tests.pipeline.actions.dispatch_helpers import make_context
 from tests.pipeline.actions.test_dispatch_pre_emption import (
     _write_real_fragment,  # pyright: ignore[reportPrivateUsage]
@@ -56,7 +57,7 @@ def test_build_context_source_carries_versions() -> None:
 
     assert resolved.source is PromptSource.BUILD_CONTEXT
     identity = resolved.identity()
-    assert identity["sha256"] == _sha(resolved.text) == _sha("Built context")
+    assert identity["sha256"] == _sha(resolved.text) == _sha(with_pipeline_step_notice("Built context"))
     assert identity["source"] == "build_context"
     assert identity["squadron_version"] == squadron.__version__
     assert identity["cf_version"] == "0.19.13"
@@ -74,7 +75,7 @@ def test_any_action_type_may_supply_the_build_context_prompt() -> None:
     resolved = _resolve(params={}, prior_outputs={"fix:fix-context-0": supplied})
 
     assert resolved.source is PromptSource.BUILD_CONTEXT
-    assert resolved.text == "Fix issue 301"
+    assert resolved.text == with_pipeline_step_notice("Fix issue 301")
 
 
 def test_result_with_stdout_but_no_operation_is_not_a_prompt() -> None:
@@ -94,7 +95,7 @@ def test_most_recent_build_context_result_wins_across_action_types() -> None:
 
     resolved = _resolve(params={}, prior_outputs={"a-cf-op-0": older, "b-fix-context-0": newer})
 
-    assert resolved.text == "newer"
+    assert resolved.text == with_pipeline_step_notice("newer")
 
 
 def test_build_context_without_guide_file_records_none() -> None:
@@ -111,7 +112,7 @@ def test_explicit_source_has_no_cf_or_guide_version() -> None:
 
     identity = resolved.identity()
     assert resolved.source is PromptSource.EXPLICIT
-    assert identity["sha256"] == _sha("Do the thing")
+    assert identity["sha256"] == _sha(with_pipeline_step_notice("Do the thing"))
     assert identity["cf_version"] is None
     assert identity["guide_version"] is None
     assert identity["squadron_version"] == squadron.__version__
