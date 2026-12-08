@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from squadron.metrology.recall_run_models import RecallFinding, StageKind, StageOutcome
 from squadron.providers.errors import ProviderError
 from squadron.recipes.dedupe import DedupeReplyError, DedupeRun, LabeledFinding, label_findings
-from squadron.recipes.recipe import RequiredStage
+from squadron.recipes.recipe import DEDUPE_RUNS, RequiredStage
 from squadron.recipes.recipe_outcome import ReviewerOutcome
 from squadron.recipes.stage_config import RecipePlan
 from squadron.recipes.stage_run import StageRun, stage_result
@@ -41,7 +41,7 @@ async def run_dedupe_stage(
     """Group the duplicates of the two runs' kept findings; the stage goes in ``run.progress``."""
     required = RequiredStage(StageKind.DEDUPE, alias, ())
     ok_runs = _ok_runs(run, outcomes)
-    if len(ok_runs) < 2 or not all(outcome.kept for outcome in ok_runs):
+    if len(ok_runs) < DEDUPE_RUNS or not all(outcome.kept for outcome in ok_runs):
         run.record(stage_result(run, required, outcome=StageOutcome.OK))
         return
     dedupe_call = run.call.dedupe_call

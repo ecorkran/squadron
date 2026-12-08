@@ -188,7 +188,8 @@ def _also_raised(member: DedupeMember, group: Sequence[DedupeMember], sources: R
     one_reviewer = len({other.reviewer for other in group}) == 1
     by = f"in run {member.repeat}" if one_reviewer else f"by {member.reviewer}"
     finding = _source(member, sources)
-    return f'Also raised {by}: "{finding.title}" ({finding.location})\n\n{finding.description}'
+    where = f" ({finding.location})" if finding.location else ""
+    return f'Also raised {by}: "{finding.title}"{where}\n\n{finding.description}'
 
 
 @dataclass(frozen=True)

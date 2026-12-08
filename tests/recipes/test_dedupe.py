@@ -153,6 +153,17 @@ def test_another_reviewers_finding_is_named_by_its_reviewer_and_kept_whole() -> 
     assert merged.description == ('deep text\n\nAlso raised by rev-b: "quick" (a.py:2)\n\nquick text')
 
 
+def test_a_finding_with_no_location_is_named_without_one() -> None:
+    unplaced = _finding("quick", Severity.CONCERN, "")
+    unplaced.location = None
+    sources: RunSources = {
+        ("rev-a", 1): {"F1": _finding("deep", Severity.CONCERN, "a.py:1")},
+        ("rev-b", 1): {"F1": unplaced},
+    }
+    merged = _merge([_member(1, "F1"), _member(1, "F1", "rev-b")], sources)
+    assert merged.description == 'deep text\n\nAlso raised by rev-b: "quick"\n\nquick text'
+
+
 def test_a_tie_goes_to_run_one() -> None:
     merged = _merge([LABELS["B2"], LABELS["A2"]], SOURCES)
     assert merged.title == "one-b"

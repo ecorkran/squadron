@@ -61,8 +61,10 @@ for url, name, labeled in work:
         mine = a in ours and ours.get(a) == ours.get(b); judge = judge_group.get(at[a]) is not None and judge_group.get(at[a]) == judge_group.get(at[b])
         n[f"pairs merged by {'both' if mine and judge else 'haiku only' if mine else 'judge only' if judge else 'neither'}"] += 1
         if mine != judge: print(f"{'HAIKU ONLY' if mine else 'JUDGE ONLY'} {name} {a}/{b}\n    {title[a]}\n    {title[b]}")
-    real = {l for l in title if at[l] is not None and titles[at[l]] in matched}
-    for g in groups: n["groups"] += 1; n["groups matching a golden comment"] += any(l in real or any(judge_group.get(at[l]) == judge_group.get(at[r]) for r in real) for l in g); n["removed"] += len(g) - 1
+    # A golden comment names one matched title; a title the judge grouped with it reports the same bug.
+    real_groups = {judge_group[k] for k, t in enumerate(titles) if t in matched and k in judge_group}
+    real = {l for l in title if at[l] is not None and (titles[at[l]] in matched or judge_group.get(at[l]) in real_groups)}
+    for g in groups: n["groups"] += 1; n["groups matching a golden comment"] += any(l in real for l in g); n["removed"] += len(g) - 1
     for l in title:
         if l not in ours: n["raised once"] += 1; n["raised once matching a golden comment"] += l in real
 for key, value in n.items(): print(f"{key:44}{value}")

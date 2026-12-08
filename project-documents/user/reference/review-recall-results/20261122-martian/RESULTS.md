@@ -252,7 +252,7 @@ One bug per PR and hand corrections: a gap of two or three is not a difference. 
 | | Findings | Match a golden comment |
 |---|---|---|
 | Raised by both reviewers (haiku's groups) | 46 | 39 (85%) |
-| Raised once | 221 | 52 (24%) |
+| Raised once | 221 | 55 (25%) |
 | `haiku-xhigh-x2`: raised in both runs | 250 | 82 (33%) |
 | `haiku-xhigh-x2`: raised in one run | 190 | 20 (11%) |
 
