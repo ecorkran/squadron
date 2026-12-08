@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261207
+dateUpdated: 20261208
 ---
 
 # Development Log
@@ -10,6 +10,16 @@ dateUpdated: 20261207
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261208
+
+### Slice 428: Head-to-Head Slice Comparison — Task Breakdown Complete
+
+- **Delivered:** `user/tasks/428-tasks.head-to-head-slice-comparison.md` (36 tasks, 409 lines, one file), checked against the code.
+- **Order changed from the design's suggestion:** the grade path still runs the trace plugin and hidden-test injection, and the kept slice runner and build import `slice_qualify*`, so the slice path is rewritten and grading reduced before those modules are deleted. Task 1 writes this order and the other corrections into the design (`classify_producer_run`, `RequalifyCache` in `replay_deps`, `P6` step names, the `python_test_side` home, the suite split, the 0.25.2 public case fixture, which does not exist yet).
+- **Interim:** between Task 20 and Task 32, `sq benchmark report` on a slice benchmark refuses with a named error.
+- **For the PM to check before Phase 6:** Task 36's caps were set in the breakdown: `--max-cost-per-replay 20 --max-cost 1200` for the run, grade `--max-cost 30`, judge `--judge-cost 0.50 --max-cost 250`. Task 29 makes one recorded `sol` call for the reply fixture. Task 36 backs up the store before `prune-legacy --yes`.
+- **Next:** task review, then Phase 6.
 
 ## 20261207
 
