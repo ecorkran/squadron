@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261122
+dateUpdated: 20261208
 status: draft
 ---
 
@@ -186,3 +186,80 @@ Same 50 PRs, same strict profile, same judge (Claude Sonnet 4.5 on OpenRouter), 
 - Two runs of the same reviewer differ by 6.5 points of recall for sonnet-high and 2.1 for opus-high. No pair of single runs in this table closer than that is separated.
 - `sq-linepass-lane-t` (the lane filter on `haiku-line-pass`) sends the same 315 comments as `sq-linepass-t`, because every finding of that recipe is already in a lane category, and scores the same 64.0% / 33.7%. In `sq-linepass-t` the extract step failed on one PR (getsentry/sentry#93824, an upstream rate limit), so that entry was judged without that PR's comments; the lane entry has all 50.
 - Judging the six entries scored on this date cost $22.16 on OpenRouter. The two run-1 entries were judged earlier the same day.
+
+## Added 2026-12-08: haiku-line-pass on Greptile's 50 bugs, and what agreement is worth
+
+No new reviews and no judge calls: everything here is from stored reviews and stored judge results, plus 41 plain-haiku dedupe calls.
+
+### Against the outside tools
+
+`haiku-line-pass` beside the harness's stored entries (strict profile, same judge model; `haiku-line-pass` is the `sq-linepass-lane-t` entry):
+
+| Tool | Recall | Precision | False flags | Critical + high |
+|---|---|---|---|---|
+| haiku-line-pass | 64.0% | 33.7% | 175 | 50/66 |
+| augment | 61.9% | 49.4% | 88 | 46/66 |
+| copilot-v2 | 61.9% | 31.4% | 188 | 44/66 |
+| coderabbit | 60.4% | 31.8% | 180 | 42/66 |
+| cubic-v2 | 59.7% | 52.9% | 74 | 42/66 |
+| qodo-extended-v2 | 58.3% | 53.6% | 70 | 42/66 |
+| greptile-v4-1 | 50.4% | 44.9% | 86 | 35/66 |
+| greptile-v5 | 48.2% | 34.0% | 130 | 41/66 |
+| bugbot | 46.0% | 52.0% | 59 | 38/66 |
+| devin | 44.6% | 66.0% | 32 | 34/66 |
+| claude-code | 42.4% | 34.3% | 113 | 28/66 |
+
+### Greptile's 50 bugs
+
+`e5.py` for every entry, then corrected by hand on the rows where it pairs Greptile's bug with a golden comment about something else. "Greptile's page" is that page's own count, by its own rule.
+
+| Entry | e5.py | Corrected | Greptile's page |
+|---|---|---|---|
+| cubic-v2 | 39 | 35 | |
+| haiku-line-pass pair, November run 1 (`sq-haiku-line-lane-t`) | 32 | 32 | |
+| haiku-line-pass pair, November run 2 (`sq-haiku-line-lane-2-t`) | 33 | 31 | |
+| haiku-line-pass (`sq-linepass-lane-t`) | 30 | 30 | |
+| qodo-extended-v2 | 29 | 30 | |
+| copilot-v2 | 30 | 28 | 26 |
+| augment | 32 | 27 | |
+| greptile-v4-1 | 27 | 27 | 41 |
+| coderabbit | 28 | 26 | 22 |
+| bugbot | 24 | 24 | 29 |
+| greptile-v5 | 24 | 22 | |
+
+Corrections, read by one reader (Claude) against each entry's finding titles. An entry not named in a row kept its `e5.py` result.
+
+| Greptile row | Bug | Now missed | Now caught |
+|---|---|---|---|
+| sentry 9 | Invalid queue.ShutDown handling | | cubic |
+| cal.com 2 | Backup codes not invalidated | copilot, augment, qodo, greptile-v4-1 | |
+| cal.com 4 | SQL injection | pair run 2, bugbot, cubic | |
+| cal.com 7 | Timing attack | copilot, coderabbit, augment, cubic, greptile-v4-1, greptile-v5 | |
+| cal.com 9 | Case bypass in the blacklist | | coderabbit, cubic, qodo |
+| cal.com 10 | Unreliable `updatedAt` | pair run 2 | |
+| grafana 3 | Undefined endpoint constants | coderabbit, augment, cubic | |
+| grafana 4 | Double interpolation | cubic | all three haiku-line-pass entries, greptile-v4-1, copilot, qodo, bugbot |
+| grafana 8 | Deadlock in annotation deletion | augment, cubic, greptile-v5 | |
+| keycloak 10 | Missing null check | | greptile-v4-1, bugbot |
+| discourse 6 | String mutation with `<<` | all three haiku-line-pass entries, copilot, coderabbit, bugbot, augment, cubic | |
+
+One bug per PR and hand corrections: a gap of two or three is not a difference. The line pass adds little to haiku-xhigh alone here (30 of 50 in November).
+
+### Agreement between the two reviewers
+
+`e7.py` sends each review's two finding lists to plain haiku with the shipped `dedupe` prompt, unchanged, and compares its groups with the judge's grouping of the same titles and with the golden comments.
+
+| | Findings | Match a golden comment |
+|---|---|---|
+| Raised by both reviewers (haiku's groups) | 46 | 39 (85%) |
+| Raised once | 221 | 52 (24%) |
+| `haiku-xhigh-x2`: raised in both runs | 250 | 82 (33%) |
+| `haiku-xhigh-x2`: raised in one run | 190 | 20 (11%) |
+
+- By the judge's grouping of `haiku-line-pass` the split is the same: 27 of 32 raised by both reviewers (84%), 59 of 239 raised once (25%).
+- Merging takes the 50 reviews from 315 findings to 267 with none dropped. The judge already merges repeats, so the scores above do not change.
+- Of the 50 pairs haiku merged, the judge also merged 35. Most of the other 15 are the same defect on reading; about three are loose (cal.com 8330, sentry-greptile 2, grafana 94942). A merged finding therefore keeps both write-ups whole.
+- One reply of 41 could not be used (a finding in two groups); that review stays unmerged.
+- Agreement orders findings; it is not a filter. Severity is weaker: 49% of FAIL findings match and 22% of CONCERN, and keeping only FAIL would lose 50 of the 89 hits, 22 of them critical or high.
+
+`haiku-line-pass` now has `dedupe: haiku`, and recipe reviews list merged findings first.
