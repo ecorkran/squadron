@@ -15,20 +15,21 @@ projectState: Slices 421–427 and 429 are implemented (src/squadron/benchmark h
 dateCreated: 20261208
 dateUpdated: 20261208
 status: not_started
-turns: 51
-promptTokens: 5411616
-cachedTokens: 5235581
-cacheWriteTokens: 175947
-completionTokens: 72473
-durationSeconds: 972.1
-costUsd: 10.411511
-usageRounds: 1
-pricedRounds: 1
+turns: 53
+promptTokens: 5789234
+cachedTokens: 5612007
+cacheWriteTokens: 177133
+completionTokens: 72822
+durationSeconds: 972.3
+costUsd: 10.503288
+usageRounds: 2
+pricedRounds: 2
 usageByModel:
   claude-opus-5-5:
-    rounds: 1
-    costUsd: 10.411510799999997
-    completionTokens: 72473
+    rounds: 2
+    costUsd: 10.503287999999996
+    completionTokens: 72822
+revision_number: 1
 ---
 
 ## Context Summary
