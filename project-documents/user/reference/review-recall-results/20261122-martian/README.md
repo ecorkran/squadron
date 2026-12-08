@@ -18,6 +18,7 @@ Squadron's code reviewers run on the 50 public PRs of [Code Review Bench](https:
 - `comb.py`: the code comb of `../20261113-comb/comb.yaml`, one call per review. Decisions in `comb/<comb>/`; `comb/luna-r+opus-high/` is opus-high over what luna-r kept.
 - `convert.py`: adds one squadron entry to the harness's `benchmark_data.json`. `judge.sh` runs the harness's extract, dedup and judge steps for that entry with a judge model on OpenRouter.
 - `e7.py`, `dedupe/line-pass/`: does plain haiku merge the findings both `haiku-line-pass` reviewers raised (2026-12-08), and its stored replies.
+- `e8.py`, `labels/`: do effect, trigger and certainty labels rank findings better than FAIL and agreement (2026-12-08), and the stored replies of haiku, sonnet-high and opus-high.
 - `harness-results/`: the harness's result files for the squadron entries, copied from the harness checkout.
 
 ## Notes

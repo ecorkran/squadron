@@ -1,0 +1,4 @@
+{
+ "reply": "{\"findings\": {\"1\": {\"effect\": \"crash\", \"trigger\": \"edge\", \"certainty\": \"certain\", \"introduced\": \"yes\"}}}",
+ "cost_usd": 0.11693329999999999
+}

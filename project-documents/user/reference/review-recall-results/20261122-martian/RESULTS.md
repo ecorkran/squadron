@@ -263,3 +263,45 @@ One bug per PR and hand corrections: a gap of two or three is not a difference. 
 - Agreement orders findings; it is not a filter. Severity is weaker: 49% of FAIL findings match and 22% of CONCERN, and keeping only FAIL would lose 50 of the 89 hits, 22 of them critical or high.
 
 `haiku-line-pass` now has `dedupe: haiku`, and recipe reviews list merged findings first.
+
+## Added 2026-12-08: which findings to show, and asking "how bad is it"
+
+`haiku-line-pass`, the same stored run, its repeats merged by plain haiku (267 findings). A finding is "real" when it matches a golden comment of any type; bugs are the strict 139.
+
+| Shown | Findings | Real | Bugs | Critical + high |
+|---|---|---|---|---|
+| everything | 267 | 94 (35%) | 89 | 50 |
+| FAIL only | 72 | 46 (64%) | 44 | 29 |
+| raised by both reviewers only | 46 | 39 (85%) | 41 | 25 |
+| FAIL or both reviewers | 91 | 60 (66%) | 60 | 38 |
+
+### FAIL is not severity
+
+The review prompt defines FAIL as "must be fixed before proceeding" and never asks how bad a defect is. Of the real bugs each reviewer found, the share it marked FAIL:
+
+| Reviewer | Critical + high | Medium + low |
+|---|---|---|
+| haiku-line-pass | 28 of 50 | 11 of 39 |
+| fable-high | 24 of 52 | 7 of 37 |
+| sonnet-high, run 1 | 21 of 50 | 8 of 38 |
+| opus-high, run 1 | 21 of 42 | 7 of 38 |
+
+### The experiment (`e8.py`)
+
+One call per PR with the diff and its findings, no tools. The model labels each finding's effect, trigger, certainty and whether the change introduced it, without seeing FAIL, CONCERN or agreement. The score and the bar were fixed before any reply was read: beat "FAIL or both reviewers" (60 bugs, 38 critical or high) with the same 91 findings.
+
+| Ranked by | Labeler cost | AUC, real | AUC, critical + high | Top 91: bugs | Top 91: critical + high |
+|---|---|---|---|---|---|
+| random order | | 0.50 | 0.50 | 32 | 18 |
+| FAIL, then CONCERN | | 0.67 | 0.69 | 49 | 31 |
+| agreement and FAIL | | 0.76 | 0.77 | 60 | 38 |
+| haiku's labels | $0.43 | 0.54 | 0.52 | 32 | 18 |
+| sonnet-high's labels | $4.14 | 0.66 | 0.59 | 44 | 25 |
+| opus-high's labels | $7.57 | 0.64 | 0.55 | 42 | 22 |
+| sonnet-high's labels with agreement and FAIL | | 0.76 | 0.70 | 52 | 30 |
+| opus-high's labels with agreement and FAIL | | 0.75 | 0.68 | 50 | 28 |
+
+- The labels did not reach the bar. Every labeler ranks worse than FAIL alone on critical and high bugs, and adding labels to agreement and FAIL makes the top 91 worse.
+- The labels line up with their findings on reading, so this is not a mix-up in the script. The key's severity does not follow them: findings labeled "rare" are critical or high more often than those labeled "normal" (27% against 11% for opus-high).
+- The clearest single label is opus-high's "none" (the claim is wrong, or nothing happens): 20 findings, 1 real. At about $0.15 a PR it costs more than the review.
+- One rubric, one set of weights, one run of reviews. The weights were not tuned afterwards, because tuning them on the same 50 PRs would prove nothing.
