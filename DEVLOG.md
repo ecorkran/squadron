@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261203
+dateUpdated: 20261207
 ---
 
 # Development Log
@@ -12,6 +12,10 @@ A lightweight, append-only record of development activity. Newest entries first.
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261207
+
+### Release 0.25.3
+
+- **Contents:** the pipeline step notice (every pipeline dispatch tells the agent it is one step of a pipeline; file-input and set-format steps excepted), and the fix that stops `sq benchmark public-cases import` when Docker's disk is full. No issue numbers.
 
 ### Slice 428: Head-to-Head Slice Comparison — Design Complete
 
