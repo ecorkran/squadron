@@ -3,25 +3,28 @@ docType: review
 layer: project
 reviewType: tasks
 slice: head-to-head-slice-comparison
+conventionsSource: none
 projectRules: [general.md]
 project: squadron
-verdict: FAIL
-verdictSource: derived
+verdict: CONCERNS
+verdictSource: stated
 sourceDocument: project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md
-aiModel: haiku-xhigh-x2
-aiRecipe: true
-recipeComplete: true
+aiModel: claude-haiku-5-5
+aiProfile: sdk
 status: complete
 dateCreated: 20261208
 dateUpdated: 20261208
-reviewedSha: f6cd4d34cc16f720b4850f9bfc62add76c79963f
-reviewedBlob: c46f4710f7d22f151f59f421ba035dea93f5a984
+reviewedSha: db0ca889a434dc1aef455a3c888947b23bb03cb3
+reviewedBlob: 4cdffb61b1e06bcf9d3f4e430f40bdce4d4c34fd
 reviewedBlobCurrent: false
+revision_number: 1
+toolsGiven: [read_file, list_files, grep]
+toolCallsMade: 82
 injected:
   - key: input
     path: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md"
-    chars: 62919
-    sha256: 29e1be0889b2ad5484ba11972c0f90cba5e87c0446867b9e930b5138815a95b8
+    chars: 62938
+    sha256: e7c3217124070f761978d9529a1fef1968d020412959376eb5985de1d64b5869
     whole: true
   - key: against
     path: "project-documents/user/slices/428-slice.head-to-head-slice-comparison.md"
@@ -29,765 +32,400 @@ injected:
     sha256: afd24eaf6f74d8179e9b61d254f3403c9bfca9a6aa7ee144a1f979ec75574a85
     whole: true
 filesRead:
-  - "src/squadron/benchmark/paired_stats.py"
-  - "src/squadron/benchmark/grade_runner.py"
-  - "src/squadron/data/pipelines/P6.yaml"
-  - "src/squadron/benchmark/slice_task.py"
   - "src/squadron/benchmark/slice_discovery.py"
-  - "src/squadron/cli/commands/metrology_quality.py"
+  - "src/squadron/benchmark/slice_task.py"
+  - "src/squadron/benchmark/slice_case_build.py"
+  - "src/squadron/benchmark/slice_qualify_run.py"
   - "src/squadron/metrology/slice_range.py"
-  - "src/squadron/benchmark/replay_outcome.py"
-  - "src/squadron/benchmark/replay_one.py"
-  - "src/squadron/metrology/benchmark_replay_enums.py"
-  - "src/squadron/pipeline/run_outcome.py"
-  - "src/squadron/benchmark/slice_runner.py"
-  - "src/squadron/benchmark/replay_records.py"
+  - "src/squadron/cli/commands/benchmark_slice.py"
+  - "src/squadron/metrology/slice_range_models.py"
+  - "src/squadron/benchmark/paired_stats.py"
   - "src/squadron/benchmark/grade_one.py"
-  - "src/squadron/benchmark/replay_review_loop.py"
-  - "src/squadron/benchmark/public_runner.py"
-  - "src/squadron/benchmark/public_run_checks.py"
-  - "src/squadron/benchmark/bench_refusals.py"
-  - "src/squadron/metrology/benchmark_replay_models.py"
-  - ".git/packed-refs"
+  - "src/squadron/benchmark/grade_checks.py"
   - "src/squadron/cli/commands/benchmark_grade.py"
-  - "src/squadron/benchmark/slice_runner_wiring.py"
-  - "src/squadron/benchmark/production_deps.py"
+  - "src/squadron/cli/commands/benchmark_judge.py"
+  - "src/squadron/cli/commands/benchmark_run.py"
+  - "src/squadron/cli/commands/benchmark_common.py"
+  - "src/squadron/pipeline/run_outcome.py"
+  - "src/squadron/benchmark/replay_outcome.py"
+  - "src/squadron/data/pipelines/P6.yaml"
+  - "src/squadron/benchmark/slice_runner.py"
+  - "src/squadron/benchmark/replay_one.py"
+  - "src/squadron/benchmark/diff_pairs.py"
+  - "src/squadron/benchmark/diff_judge_plan.py"
+  - "tests/cli/test_benchmark_report.py"
+  - "src/squadron/cli/commands/run.py"
   - "src/squadron/pipeline/control_params.py"
   - "src/squadron/pipeline/item_resume.py"
-  - "src/squadron/benchmark/public_import.py"
-  - "src/squadron/pipeline/producer_only.py"
-  - "src/squadron/cli/commands/run_producer_only.py"
-  - "src/squadron/metrology/grade_models.py"
-  - "src/squadron/benchmark/report_public.py"
-  - "src/squadron/benchmark/slice_case_build.py"
-  - "src/squadron/benchmark/python_fairness.py"
-  - "src/squadron/metrology/benchmark_store.py"
-  - "tests/benchmark/test_public_runner.py"
-  - "src/squadron/benchmark/diff_judge_plan.py"
-  - "src/squadron/benchmark/python_suite.py"
-  - "src/squadron/pipeline/actions/branch.py"
+  - "src/squadron/benchmark/replay_review_loop.py"
 searches:
-  - "grep RESERVED_PARAMS|def producer_only_definition|def narrow_for_params|class CheckpointKind|def run_outcome|def _checkpoint_kind|LOOP_EXHAUSTED in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep classify_producer_run|class ProducerOutcome|_ABSENCE\\b|class RequalifyCache|RequalifyCache|absence_and_detail in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep harness_absent|def case_judgeable|def combine|def judge_pair|def fit\\b|def forfeit_for|def forfeit_judgment|def pairs_for|def check_size|JudgeHalted|_write_over_size in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep _collect_node_ids|def derive_project_id|class RepoOption|RepoOption\\b|make_sandbox_factory|def is_test_side|def is_test_source|fix_case_adapter_for|class FixCaseAdapter|PythonFixCaseAdapter|run_for_harness in /Users/manta/source/repos/manta/squadron/src"
-  - "grep class GradeResult|hidden_|injection_|regression_|def passed|suite_|producer_new|lint_total|type_total|test_edits|config_edits|restore_tests|restore_test_files in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
-  - "grep _merges_on_branch|BRANCH_CONTAINS_MERGES|multiple_landing|MULTIPLE_LANDINGS|NO_SLICE_PLAN_AT_FORK|def task_text_at|def parse_source_ref|_SOURCE_REF|def has_code_change|def record_slice_ranges|def load_context|slice_yield|def qualify_slice_candidate in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep class LoopReviewer|MODEL_JOIN|class ReviewModelClassifier|ReviewModelClassifier\\b|def classify_shipped_reviewer|def resolve_loop_reviewer|def refuse_changed_reviewer|def check_loop_reviewer|def _enter_slice_branch|BASE_BRANCH_PREFIX|SLICE_PRODUCER_STEP|SLICE_PIPELINE\\s*=|arms\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep requalif|Requalification|CaseDrop|case_drops|_requalified|MAX_PAUSES_ANSWERED|def _produce|_diff_ref|def absence_and_detail in /Users/manta/source/repos/manta/squadron/src"
-  - "grep class ReplayArm|REVIEW_LOOP|class ReviewLoopOutcome|class ImplementationReplay|class DiffRef|class ProducerConfigRef|tool_use|max_output_tokens|squadron_version in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
-  - "list_files src/squadron/benchmark/{slice_discovery,slice_task,slice_case_build,slice_qualify*,slice_yield,slice_runner,slice_runner_wiring,replay_review_loop,public_runner,public_run_checks,bench_refusals,bench_runner,bench_report*,report_tables,report_fix_table,report_slice_table,pairwise_*,report_models,repo\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "list_files src/squadron/{pytest_trace,pipeline/until.py,cli/commands/run_until.py,cli/commands/benchmark_judge_check.py,cli/commands/benchmark_prune.py,benchmark/pytest_trace}/** in /Users/manta/source/repos/manta/squadron"
-  - "grep \\.passed\\b|GradeMatrix|Exclusion|REFERENCE_FAILED|failed_reference_detail|pair_row|row_key_of|from squadron\\.benchmark\\.grade_matrix|from squadron\\.benchmark\\.report_rows|from squadron\\.benchmark\\.report_models|from squadron\\.benchmark\\.pairwise_models|latest_grader in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep restore_tests|restore_test_files|_grade_steps|run_hidden|run_regression|record_baseline|load_baseline|take_baseline|inject_hidden|REFERENCE_FAILED_GRADE|def grade_one|def _grade_steps in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ^def |^class |^[A-Z_]+ =  in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/paired_stats.py"
-  - "grep UnregisteredCaseKind|def report|fix-cases|def yield|CaseKind\\.FIX|FixCaseRunner|FIX_PIPELINE|_register_fix_runner|_issue_repository|_load_cases|public-cases import|slice-cases build in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep PerCaseSamples|estimate_sample_count|_pair_estimate|separability|import.*grade_estimate|from squadron.benchmark.grade_estimate in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files tests/**/{test_fix_case_runner,runner_support,bench_config_support,report_support,interrupt_support,test_python_grading,test_grade_one,test_grade_one_hidden,test_grade_one_regression,test_grade_runner_resume,test_paired_stats,test_slice_requalify,test_mixed_kinds,test_public_runner,test_bench_report\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "list_files tests/**/{test_fix_case_runner,report_support,diff_judge_support,pairwise_support,test_benchmark_judge,test_public_wiring,test_replay_one,test_bench_runner_run,test_production_deps,test_benchmark_run_command,test_bench_refusals,test_public_leak_facts,test_public_runner,interrupt_support,test_run_out\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "list_files tests/**/{fixtures/*judge*,fixtures/slice_diff*,fixtures/judge_replies/*,fixtures/report_golden*,fixtures/fixfair_*,fixtures/git_log_samples*,fixtures/public_case*,fixtures/*.txt,*public_case*fixture*,*.json} in /Users/manta/source/repos/manta/squadron/tests/metrology"
-  - "list_files tests/benchmark/fixtures/** in /Users/manta/source/repos/manta/squadron"
-  - "grep harness_absent|case_judgeable|requalif|CaseDrop|case_drops|Requalification|REFERENCE_FAILED|reference_failed|OverSizeCase|over_size_case|over_size\\(|sample_size_estimate|SampleSizeEstimate|estimate_for|write_estimate|qualification_repeats|target_pass_rate|check_target_difference in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep hidden_|injection_|regression_|suite_|producer_new|\\.passed\\b|GradeResult\\( in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep superseded_tests|excluded_tests|grader_commands|hidden_tests|hidden_fixtures|fix_case_adapter_for|FixCaseAdapter|PythonFixCaseAdapter|is_test_side|is_test_source|derive_project_id|RepoOption|make_sandbox_factory in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep slice_qualification|SliceQualification|fix_qualification|FixQualification|QualificationOutcome|CandidateRejection|TestRejection|HiddenTestVerdict|fix_qualification_record_id|BRANCH_CONTAINS_MERGES|MULTIPLE_LANDINGS|multiple_landings|NO_SLICE_PLAN_AT_FORK|no_slice_plan_at_fork|NO_REGRESSION_SIGNAL in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def open_store|def resolve_store_dir|def build_production_services|def build_production_grade_services|def judge_deps|class _Sandboxes|class LeakRuleSource|def make_deps|def subject_diff|def repo_root_for|class ReferenceDiffReader|def grader_commands_for|def trace_plugin_dir|def copy_trace_plugin|PL\u2026 in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep benchmark\\.target_pass_rate_difference|benchmark\\.qualification_repeats|benchmark\\.judge_max_prompt_chars|target_pass_rate|qualification_repeats|judge_max_prompt_chars|def check_target_difference in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep class OverSizeCase|class OverSizePair|class DiffJudgment|class LeakHit|class SliceCandidateRejection|class JudgeReason|excerpt|MAX_|class JudgeCheck|class SliceQualification|class CandidateRejection|class TestRejection|class HiddenTestVerdict|class QualificationOutcome|class FixQualification in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
-  - "grep over_size|OverSize|fix_qualification|slice_qualification|sample_size_estimate|def write_|def .*_for\\(|def latest_|def delete_record|def record_location|qualification in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
-  - "grep ^\\s*(name|step|type):|^\\s*- (name|step|type):|on_exhaust|^\\w+:\\s*$ in /Users/manta/source/repos/manta/squadron/data/pipelines"
-  - "grep revise-code|devlog-4|summary-6|branch-5|close-out in /Users/manta/source/repos/manta/squadron"
-  - "grep ^\\s*(sol|fable|opus|sonnet|haiku)\\s*=|^\\[aliases\\]|^\\[models|^aliases|sol\\s*= in /Users/manta/source/repos/manta/squadron/data"
-  - "grep WINNER|REASON|Reply|reply format|^## |pick in /Users/manta/source/repos/manta/squadron/data/benchmark/pairwise-diff-judge.md"
-  - "grep --samples|--max-cost-per-replay|--retry-harness|--producer-only|--keep|--repo|--set|--judge-cost|--judge-model|--review-model|--max-cost\\b|--no-pause-hook|--prompt-file|_dispatch-run in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep pytest_trace|executionEnvironments|addopts|tracing|trace in /Users/manta/source/repos/manta/squadron/pyproject.toml"
-  - "list_files {commands/sq/benchmark.md,commands/agents/sq-benchmark/SKILL.md,docs/PIPELINES.md,CHANGELOG.md,project-documents/user/reference/head-to-head,project-documents/user/slices/428-slice.head-to-head-slice-comparison.md,project-documents/user/slices/archive/*.md} in /Users/manta/source/repos/manta/squadron"
-  - "grep WINNER|REASON|^#|pick|quote in /Users/manta/source/repos/manta/squadron/src/squadron/data/benchmark/pairwise-diff-judge.md"
-  - "grep archive|def record_slice_ranges|def _design|slices/|def _list|\\.target\\b|load_context in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/slice_range.py"
-  - "grep archive|slices/|slice-ranges|load_context|\\.target in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep user/slices|slices/|archive|slice_index_of|def list_|def discover|design_files|_DESIGN in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files project-documents/user/slices/**/*.md in /Users/manta/source/repos/manta/squadron"
-  - "grep merge-base|merge_base|fork_sha|fork=|def _fork|first.parent|landing|def _indices|slices_dir|DESIGN|ARTIFACT in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/slice_range.py"
-  - "list_files project-documents/user/slices/{archive,archived}/** in /Users/manta/source/repos/manta/squadron"
-  - "grep def review_loop_outcome|def resolve_loop_reviewer|effort_sent|LoopReviewer\\(|ReviewLoopOutcome\\(|def _loop_outcome in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep check_loop_reviewer|refuse_changed_reviewer|resolve_loop_reviewer|bench_refusals|def check_|def refuse in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep \"sha\"|'sha'|committed|def .*commit in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep loop_reviewer|def check_public_facts|def preflight_public|class RunServices|class JudgeServices|LoopReviewer in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep \\.absence\\b|absence_class|AbsenceClass\\.HARNESS|\\.leak\\b|leak\\.verdict|LeakVerdict in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep grader_commands|GraderCommand in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep extra\\s*=|ConfigDict\\(|model_config in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
-  - "grep repo_root_for|repos\\b|class GradingAdapter|class PythonGradingAdapter|def normalize\\b|project_id|derive_project|def config\\(|GradingAdapter\\b in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep v0\\.25\\.2|v0\\.25\\.1 in /Users/manta/source/repos/manta/squadron/.git"
-  - "grep def config\\(|import.*report_support|from tests\\.benchmark\\.report_support|report_support\\.config in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep pairwise_support|diff_judge_support|slice_case_support|public_import_support|grading_fixtures|grade_support|runner_support|slice_runner_support|slice_pipeline_support|interrupt_support in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep --repo|RepoOption|repo_root|open_store\\(|build_production_grade_services|build_production_services|judge_deps\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_grade.py"
-  - "list_files /Users/manta/source/repos/manta/squadron/.git/refs/tags/v0.25* in ."
-  - "grep --repo|RepoOption|repo_root_for|--judge-model|--judge-cost in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_judge.py"
-  - "grep --repo|RepoOption|repo_root_for|def run_command|def run\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_run.py"
-  - "grep ^def |typer\\.Option\\(|narrow_for_params|producer_only|--producer-only in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep . in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep typer\\.Option\\(|@benchmark_slice|def |--keep|sweep|make_sandbox|build_deps|yield in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_slice.py"
-  - "grep make_sandbox_factory|RepoOption|--repo|requalif|CaseDrop|case_drops|harness_absent|GradeResult|hidden_|superseded|judge|run_slice|SliceCaseRunner in /Users/manta/source/repos/manta/squadron/tests/load"
-  - "grep test_fix_case_runner in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep async def _run_pipeline|def _run_pipeline|async def _load_run_definition|def _run_pipeline_sdk|async def _run_pipeline_sdk in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep over_size_record|slice_world in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep adapter|class FixCaseAdapter|class FixPipelineDriver|def collect|def inject_hidden|def restore_test_files|def is_test_side|def is_test_source in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/fairness.py"
-  - "grep adapter in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/production_deps.py"
-  - "grep adapter: |adapter=|class FixCaseRunner|self\\._adapter|def __init__ in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/fix_case_runner.py"
-  - "grep WaitOutcome\\b|^from |^import  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/run_outcome.py"
-  - "grep adapter:|adapter\\s*:|class QualifyDeps in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep case_judgeable|harness_absent in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep dataclasses|replace\\(|def producer_only_definition|return ProducerOnlySelection in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/producer_only.py"
-  - "grep ^\\s*(sol|fable|opus|sonnet|haiku)\\s*=|^\\[aliases\\]|^\\[aliases\\.|^(sol|fable|opus|sonnet|haiku)\\b in /Users/manta/source/repos/manta/squadron/src/squadron/data"
-  - "grep max-cost-per-replay|--samples|--retry-harness|store_dir|metrology\\.store_dir|STORE_DIR in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep prompt-file|\"--model\"|\"--profile\"|def dispatch_run|typer\\.Option\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/dispatch_run.py"
-  - "grep _pairs\\b|2\\s*\\*\\s*share|2 \\* share|compare_pair in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/pairwise_report.py"
-  - "grep fairness|requalif|CaseDrop|case_drops in /Users/manta/source/repos/manta/squadron/src"
-  - "grep QUALIFICATION_REPEATS_KEY|TARGET_PASS_RATE_DIFFERENCE_KEY|JUDGE_MAX_PROMPT_CHARS_KEY|qualification_repeats|target_pass_rate in /Users/manta/source/repos/manta/squadron"
-  - "grep fairness|requalif|CaseDrop|case_drops in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep def collect|def grader_commands|def restore_test_files|def inject_hidden|class GradingAdapter|class PythonGradingAdapter in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep NO_SLICE_PLAN_AT_FORK|no_slice_plan_at_fork|no_regression_signal|def parse_source_ref|def task_text_at in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def classify_producer_run|class RequalifyCache|def absence_and_detail|harness_absent|def combine|def judge_pair|def fit\\b|_collect_node_ids in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def derive_project_id|class RepoOption|RepoOption\\b|def make_sandbox_factory|def is_test_side|def is_test_source|fix_case_adapter_for|class FixCaseAdapter|run_for_harness in /Users/manta/source/repos/manta/squadron/src"
+  - "grep RESERVED_PARAMS|RUN_UNTIL|producer_only_definition|narrow_for_params|def producer_only|class CheckpointKind|LOOP_EXHAUSTED|def _checkpoint_kind|def run_outcome in /Users/manta/source/repos/manta/squadron/src"
+  - "grep classify_producer_run|absence_and_detail|class RequalifyCache|class ProducerOutcome|_ABSENCE\\b|class AbsenceClass|MAX_PAUSES_ANSWERED in /Users/manta/source/repos/manta/squadron/src"
+  - "grep harness_absent|case_judgeable|def combine|def judge_pair|def fit\\b|def check_size|class JudgePlan in /Users/manta/source/repos/manta/squadron/src"
+  - "grep _collect_node_ids|inject_hidden|def run_hidden|def run_regression|record_baseline|load_baseline|take_baseline|failed_reference_detail|REFERENCE_FAILED in /Users/manta/source/repos/manta/squadron/src"
   - "list_files src/squadron/benchmark/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep RESERVED_PARAMS|producer_only_definition|def narrow_for_params|UNTIL|RUN_UNTIL|class CheckpointKind|LOOP_EXHAUSTED|AGENT_QUESTION|AWAITS_HUMAN|USAGE_LIMIT|usage_limit|def _checkpoint_kind|resets_at in /Users/manta/source/repos/manta/squadron/src"
-  - "grep class ProducerOutcome|class AbsenceClass|_ABSENCE\\b|MAX_PAUSES_ANSWERED|awaits_human|agent_question|standing in /Users/manta/source/repos/manta/squadron/src"
-  - "grep SLICE_PIPELINE|SLICE_PRODUCER_STEP|BASE_BRANCH_PREFIX|_enter_slice_branch|producer-only|no-pause-hook|review-model|REVIEW_LOOP|ReviewLoopOutcome|def _diff_ref in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def resolve_loop_reviewer|def refuse_changed_reviewer|class LoopReviewer|MODEL_JOIN|class ReviewModelClassifier|def classify_shipped_reviewer|def check_loop_reviewer|import .*public_runner|from squadron.benchmark.public_runner in /Users/manta/source/repos/manta/squadron/src"
-  - "grep class ProducerConfigRef|squadron_version|tool_use|max_output_tokens in /Users/manta/source/repos/manta/squadron/src"
-  - "grep narrow_for_params|narrow_definition|_load_run_definition|def _run_pipeline|def _run_pipeline_sdk|def _handle_prompt_only_init|dry_run|PRODUCER_ONLY_FLAG|producer_only in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep ^(def |class |[A-Z_]+ = )|^    [a-z_]+: |separability|PerCaseSamples in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/paired_stats.py"
-  - "grep restore_test|def restore_|lint_total|type_total|config_edits|test_edits|suite_passed|producer_new|grader_identity|class GradeResult|hidden_|regression_|def passed|injection_ in /Users/manta/source/repos/manta/squadron/src"
-  - "grep GradeResult\\b|ReferenceGrade\\b|ImplementationGrade\\b|grade_one\\b|from squadron.benchmark.grade_one|import .*grade_one in /Users/manta/source/repos/manta/squadron/src"
-  - "grep GRADE|grade_record|RECORD_TYPE|_grade\\b.*=|public in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/models.py"
-  - "grep write_grade|write_reference_grade|grade_one\\(|build_production_grade_services|grade_one|ImplementationGrade|reference_grade|implementation_grade in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep class PublicGrade|GradeResult|ImplementationGrade|hidden_|regression_|\\.passed\\b in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/public_case_models.py"
-  - "grep PublicGrade\\b|public_grade\\b|grade_one|GradeResult in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files tests/**/{test_run_outcome,test_control_params,test_run_producer_only*,test_slice_requalify,test_mixed_kinds,test_report_public,test_public_grade,test_public_leak_facts,test_public_runner,test_replay_one,test_replay_outcome,test_slice_runner,test_slice_pipeline_end_to_end,test_bench_refusals}*.py in /Users/manta/source/repos/manta/squadron"
-  - "list_files tests/**/{test_slice_case_build,test_slice_discovery,test_slice_build_end_to_end,test_benchmark_slice_build,test_slice_case_sample,test_grade_one_hidden,test_grade_one_regression,test_python_grading_inject,test_python_grading_clashes,test_paired_stats_estimate,test_grade_runner_resume,test_grade_one\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "list_files tests/**/{test_fix_case_runner,test_python_fairness,test_python_boundary,test_python_trace*,test_trace_*,test_test_sets,test_test_first,test_python_injection_parse,test_slice_qualify*,test_slice_yield,test_real_commit_verdicts,test_file_states,test_diff_classify,test_case_build,test_issue_freeze,tes\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "list_files {tests/load/test_slice_runner_concurrency.py,tests/cli/test_benchmark_report_public.py,tests/cli/test_benchmark_slash_command.py,tests/cli/test_benchmark_judge.py,tests/cli/test_benchmark_grade.py,tests/cli/test_benchmark_report.py,tests/cli/test_benchmark_run_command.py,tests/benchmark/test_benchma\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "grep report_golden|from tests\\.benchmark\\.report_support|from tests\\.benchmark\\.test_fix_case_runner|test_fix_case_runner import|report_support import|import report_support|report_support\\.config|bench_config_support in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep derive_project_id|class RepoOption|RepoOption|def open_store|def resolve_store_dir|def build_production_grade_services|def build_production_services|def judge_deps|def build_production_judge|class _Sandboxes|class LeakRuleSource|def repo_root_for|class ReferenceDiffReader|repos:  in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files src/squadron/cli/commands/benchmark*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep pairwise_support|diff_judge_support|ReportWorld|fixture_world|make_world|def test_|slice|public in /Users/manta/source/repos/manta/squadron/tests/cli/test_benchmark_report.py"
-  - "grep pairwise_support|diff_judge_support|pairwise_support import|from tests.benchmark.pairwise_support|from tests.benchmark.diff_judge_support in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep repo_root_for|def subject_diff in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep from squadron\\.benchmark\\.(report_rows|grade_matrix|report_models|pairwise_models|pairwise_report|bench_report|report_tables|pair_row|separability|grade_estimate|qualify_stages|file_states|diff_classify) import|import squadron\\.benchmark\\.(report_rows|grade_matrix) in /Users/manta/source/repos/manta/squadron"
-  - "grep latest_grader|UnregisteredCaseKind|CaseKind\\.FIX|FIX_PIPELINE|FixCaseRunner|_register_fix_runner|_issue_repository|case_drops|CaseDrop\\b in /Users/manta/source/repos/manta/squadron"
-  - "grep latest_grader|UnregisteredCaseKind|CaseKind\\.FIX|FIX_PIPELINE|FixCaseRunner|_register_fix_runner|_issue_repository|case_drops|CaseDrop\\b|write_estimate|EstimateInputs|estimate_for|latest_estimate in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep latest_grader|UnregisteredCaseKind|CaseKind\\.FIX|FixCaseRunner|case_drops|CaseDrop\\b|write_estimate|EstimateInputs|sample_size_estimate|estimate in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep public_runner import|from squadron\\.benchmark\\.public_runner import|import \\(|LoopReviewer|resolve_loop_reviewer|refuse_changed_reviewer|classify_shipped_reviewer|ReviewModelClassifier|MODEL_JOIN in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep loop_reviewer|LoopReviewer|resolve_loop_reviewer|refuse_changed_reviewer|from squadron\\.benchmark\\.public_runner import in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep _merges_on_branch|BRANCH_CONTAINS_MERGES|def has_code_change|def record_slice_ranges|def load_context|def build_slice_cases|def write_case|def write_case_set|def order_candidates|def _order_key|sha256\\(|OverSizeCase|over_size_case|def write_over_size|def over_size_cases_for|def case_judgeable|def fo\u2026 in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def |RepoOption|make_sandbox_factory|build_deps|slice_yield|keep|sweep|suite|repeats|install|set_name|--set|@app|\\.command\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/benchmark_slice.py"
-  - "grep RequalifyCache|NO_REGRESSION_SIGNAL|no_regression_signal|class PythonGradingAdapter|class Python\\w*Adapter|def grader_commands_for|class GraderCommand|check_target_difference|target_pass_rate_difference|BENCHMARK_QUALIFICATION_REPEATS_KEY|qualification_repeats|class GradingAdapter|class .*Protocol in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files {commands/sq/benchmark.md,commands/agents/sq-benchmark/SKILL.md,docs/PIPELINES.md,CHANGELOG.md,project-documents/user/architecture/420-arch.model-benchmark.md,project-documents/user/reference/head-to-head,tests/metrology/fixtures,tests/benchmark/runner_support.py,tests/benchmark/bench_config_support\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "grep grader_commands|case\\.grader_commands|def build_public_case|SEED_SEPARATOR =|def get_case\\b|def write_case_set|def get_case_set|check_loop_reviewer|def inject_hidden|inject_hidden in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep Absent is not zero in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/420-arch.model-benchmark.md"
-  - "grep _dispatch-run|aliases\\.sol|^\\[aliases\\.sol\\]|sol\\s*=|fix-cases build|executionEnvironments|pytest_trace|addopts in /Users/manta/source/repos/manta/squadron"
-  - "grep requalif|absence_and_detail|case_judgeable|harness_absent|REFERENCE_FAILED|test_grade_one_reference|def test_.*drop|judge-cost|judge_cost|max-cost-per-replay|max_cost_per_replay|leak.*absence|absence.*leak in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def pairs_for|def diff_prompt|class LeakHit|excerpt|def public_report_text|def make_report_command|class DiffJudgment|def judge_check|JudgeCheck|def _judge_pair|def normalize\\b|PairState|FIRST_REVIEW|first_review in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def two_landings_of_one_slice|def branch_with_target_merge|def no_design_at_fork|def no_task_file_at_fork|def docs_only_slice|def no_landing|two_landings_of_one_slice|branch_with_target_merge|no_task_file_at_fork|docs_only_slice in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep \"--samples\"|\"--retry-harness\"|\"--judge-model\"|\"--prompt-file\"|\"--profile\"|\"--set\"|\"--count\"|\"--seed\"|\"--keep\"|\"--producer-only\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep review_loop|ReviewLoopOutcome|loop_reviewer|resolve_loop_reviewer in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/public_runner.py"
-  - "grep item_params\\(|def resume_item|def item_resume|ResumeRequest\\(|def resume_run|item_resume import|from squadron.pipeline.item_resume in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep exhausted\\b.*[:=]|class ProducerConfigRef|class ProducerConfigRef\\(|tool_use: |max_output_tokens: |squadron_version: |class StepState in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep HarnessFailure|harness_failure|trace_plugin_dir|copy_trace_plugin|PLUGIN_SUBDIR|is_test_side|is_test_source|_configured_testpaths in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep pytest_trace|trace_plugin|plugin_dir|squadron_suite|reporter|fixcase_plugin in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep PythonFixCaseAdapter|python_fairness import|from squadron\\.benchmark\\.python_fairness|from squadron\\.benchmark\\.python_boundary|from squadron\\.benchmark\\.python_injection|fix_case|FixCase in /Users/manta/source/repos/manta/squadron"
-  - "grep candidate_from_case\\(|candidate_from_case,|issue_number\\( in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep def checkout_branch|ENTER|op == \"enter\"|BranchOp\\.ENTER|def _enter|clean|integration_target|read_integration_target in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "list_files tests/benchmark/**/*.py in /Users/manta/source/repos/manta/squadron"
+  - "list_files src/squadron/metrology/*.py in /Users/manta/source/repos/manta/squadron"
+  - "list_files tests/**/*.py in /Users/manta/source/repos/manta/squadron/tests/cli"
+  - "grep def (two_landings_of_one_slice|branch_with_target_merge|no_design_at_fork|no_task_file_at_fork|docs_only_slice|no_landing)|two_landings_of_one_slice|branch_with_target_merge|no_task_file_at_fork|docs_only_slice in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep def load_context|def derive_project_id|def resolve_store_dir|def open_store|def repo_root_for|def stderr_exit|RepoOption|def make_sandbox_factory in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def normalize|def is_dropped|def order_candidates|def build_public_case|def compute_case_id|def bootstrap_mean_interval|def compare_pair|def pair_seed|def fit|def derive_project_id in /Users/manta/source/repos/manta/squadron/src"
+  - "grep RequalifyCache|class Requalification|Requalification\\b|def requalify|_requalified|class CaseDrop|case_drops|restore_test|def restore|class GraderCommand|def grader_commands_for|class PythonGradingAdapter|class GradingAdapter|def grader_commands in /Users/manta/source/repos/manta/squadron/src"
+  - "grep LoopReviewer|MODEL_JOIN|ReviewModelClassifier|classify_shipped_reviewer|resolve_loop_reviewer|refuse_changed_reviewer|def check_loop_reviewer|class ProducerConfigRef|squadron_version|max_output_tokens|tool_use:|class ImplementationReplay|first_review|class DiffRef|class ReviewLoopOutcome|class Repla\u2026 in /Users/manta/source/repos/manta/squadron/src"
+  - "grep class DiffJudgment|class OverSizeCase|over_size_case|class JudgeCheck|def forfeit_for|def forfeit_judgment|class Judgeability|class PairState|FIRST_REVIEW_SUFFIX|judge_max_prompt_chars|qualification_repeats|target_pass_rate_difference|check_target_difference in /Users/manta/source/repos/manta/squadron/src"
+  - "grep ^(from|import|def |class |[A-Z_]+ =) in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/grade_estimate.py"
+  - "grep paired_stats|separability|grade_estimate|estimate_for|latest_estimate|write_estimate in /Users/manta/source/repos/manta/squadron/src"
+  - "grep repo_root|repos\\[|repos\\.get|class _Sandboxes|def make_deps|def repo_root_for|class LeakRuleSource|class ReferenceDiffReader in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
+  - "grep repo_root|repos|open_store|build_production_services|build_production_grade_services|judge_deps|RepoOption|def _issue_repository|CaseKind\\.FIX|fix-cases|yield in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
+  - "grep on_exhaust|exhausted: bool|\\.exhausted\\b|exhausted= in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep \"committed\"|COMMITTED_KEY|\"sha\"|SHA_KEY|class CommitOutputKey|committed: in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep definition\\.|PipelineDefinition\\(|P6|def narrow_until|producer_only_definition|dataclasses\\.replace|^from|^import in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/producer_only.py"
+  - "grep revise-code|close-out|devlog-4|summary-6|branch-5|implement-1 in /Users/manta/source/repos/manta/squadron/src/squadron/data"
+  - "grep hidden_tests|hidden_fixtures|superseded_tests|excluded_tests|grader_commands in /Users/manta/source/repos/manta/squadron/src"
+  - "grep hidden_tests|hidden_fixtures|superseded_tests|excluded_tests|grader_commands in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep pytest_trace|executionEnvironments|addopts|trace|suite in /Users/manta/source/repos/manta/squadron/pyproject.toml"
+  - "list_files **/pytest_trace/**/*.py in /Users/manta/source/repos/manta/squadron/src"
+  - "grep harness|case_judgeable|harness_absent|def test_ in /Users/manta/source/repos/manta/squadron/tests/benchmark/test_diff_judge_refusals.py"
+  - "grep from squadron\\.benchmark\\.(report_models|pairwise_models|grade_matrix|report_rows|bench_report|bench_report_render|report_tables|pairwise_report|pairwise_render|report_fix_table|report_slice_table|paired_stats|pair_row|grade_plan|grade_estimate)\\b in /Users/manta/source/repos/manta/squadron/src"
+  - "grep report_support|pairwise_support|bench_report|pairwise_report|report_tables|report_golden|slice_qualify_support|run_trace_plugin|fixfair_|git_log_samples|test_fix_case_runner|fix_case\\b|FakeSandbox|RecordingInvoker|from tests\\.benchmark\\.grading_fixtures|interrupt_support in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep squadron\\.benchmark\\.(fairness|python_fairness|python_boundary|python_injection|test_first|test_sets|trace_verdict|qualify_survivors|qualify|qualify_sandbox|qualify_stages|qualify_types|file_states|diff_classify|fix_discovery|fix_case_candidate|case_build|issue_freeze|yield_report|yield_measured|sep\u2026 in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep ^from squadron\\.benchmark\\.(pairwise|report|bench_report|grade_estimate|registry|fairness|python_fairness|python_injection|qualify|slice_qualify|fix_case)|^from tests\\.benchmark\\.(report_support|pairwise|diff_judge|bench_config|test_fix) in /Users/manta/source/repos/manta/squadron/tests/benchmark"
+  - "grep report_support|ReportWorld in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep pairwise_support|diff_judge_support|over_size_record|bench_config_support in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep def _canonical_identity|def build\\b|def compute_case_id|hidden_tests|superseded_tests|grader_commands in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/benchmark_models.py"
+  - "grep build_public_case|grader_commands|hidden_tests|superseded_tests|order_candidates|sha256 in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/public_import.py"
+  - "list_files tests/metrology/fixtures/**/*public* in /Users/manta/source/repos/manta/squadron"
   - "grep v0\\.25\\.2|v0\\.25\\.3 in /Users/manta/source/repos/manta/squadron/.git"
-  - "list_files tests/metrology/fixtures/*.json in /Users/manta/source/repos/manta/squadron"
-  - "list_files .git/{refs/tags/*,packed-refs,HEAD,config} in /Users/manta/source/repos/manta/squadron"
-  - "grep ^v?0\\.25\\.[0-9] in /Users/manta/source/repos/manta/squadron/CHANGELOG.md"
-  - "grep def _grade_steps|def take_baseline|def record_baseline|def load_baseline|def run_hidden|def run_regression|def failed_reference_detail|REFERENCE_FAILED_GRADE\\s*=|def grade_estimate|class SampleSizeEstimate|class PairEstimate|def estimate_sample_count|^def z_total|class Exclusion|class GradeMatrix|de\u2026 in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep merge-base|merge_base|def fork|fork_sha|first.parent|--first-parent|def _fork|landing in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep resets_at|usage_limit|USAGE_LIMIT|failure_detail in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/benchmark_replay_models.py"
-  - "grep merge-base|merge_base|fork_sha|first-parent|--first-parent|parent in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/slice_range.py"
-  - "grep from squadron\\.cli|import squadron\\.cli in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep def load_context|target|class QualityContext in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/metrology_quality_support.py"
-  - "grep def resolve_diff_base|def _exit_git_failed|raise typer\\.Exit|sys\\.exit|raise SystemExit|typer\\.Exit\\(|class .*Exit in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def resolve_diff_base|def _exit_git_failed in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep model_validator|field_validator|extra=|ConfigDict|compute_case_id|def build\\(|case_id ==|case_id !=|must match|does not match in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/benchmark_models.py"
-turns: 197
-promptTokens: 19587301
-cachedTokens: 18816582
-cacheWriteTokens: 770553
-completionTokens: 405570
-durationSeconds: 1688.1
-costUsd: 2.429407
+  - "list_files {commands/sq/benchmark.md,commands/agents/sq-benchmark/SKILL.md,docs/PIPELINES.md,CHANGELOG.md,tests/cli/test_benchmark_slash_command.py,data/benchmark/pairwise-diff-judge.md,tests/benchmark/fixtures/slice_diff.diff,src/squadron/data/benchmark/pairwise-diff-judge.md,src/squadron/data/recipes/haiku-l\u2026 in /Users/manta/source/repos/manta/squadron"
+  - "grep ^version|^name = |squadron-ai in /Users/manta/source/repos/manta/squadron/pyproject.toml"
+  - "list_files .git/{packed-refs,refs/tags/*,HEAD,config} in /Users/manta/source/repos/manta/squadron"
+  - "grep 0\\.25\\.2|0\\.25\\.3|Unreleased in /Users/manta/source/repos/manta/squadron/CHANGELOG.md"
+  - "grep ^\\[aliases\\.(sol|sonnet|opus|fable|haiku)\\]|^\\[aliases\\.sol\\]|^\\[aliases\\.fable\\]|^\\[aliases\\.haiku\\] in /Users/manta/source/repos/manta/squadron/src/squadron/data/models.toml"
+  - "grep \\.passed\\b|hidden_|regression_|RECORD_TYPE_(REFERENCE|IMPLEMENTATION|PUBLIC)_?GRADE|RECORD_TYPE_.*GRADE|reference_grade|implementation_grade|public_grade in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def is_test_side|def is_test_source|class HarnessFailure|def harness_failure|def trace_plugin_dir|def copy_trace_plugin|PLUGIN_SUBDIR =|class PythonFixCaseAdapter|class FixCaseAdapter|def fix_case_adapter_for|def _register_fix_runner|def _issue_repository|FIX_PIPELINE =|class FixCaseRunner|class Fix\u2026 in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep from tests\\.benchmark\\.test_fix_case_runner import|import test_fix_case_runner in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep load_pipeline\\(|load_definition|dry_run|dry-run|narrow_for_params|producer_only|def _handle_prompt_only_init|RESUME|def run_command|def _run_definition in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep hidden|regression|estimate|grader_commands|requalif|CaseDrop|case_drops|passed\\b|import in /Users/manta/source/repos/manta/squadron/tests/load/test_benchmark_grading_volume.py"
+  - "grep CaseDrop|case_drops|requalif|Requalif in /Users/manta/source/repos/manta/squadron/tests"
+  - "list_files tests/**/{test_run_outcome,test_control_params,test_replay_outcome,test_report_public,test_public_grade,test_diff_prompt,test_config_keys,test_benchmark_report_public,test_slice_pipeline_end_to_end,test_public_import,test_grade_runner,test_bench_runner_begin}.py in /Users/manta/source/repos/manta/squadron"
+  - "list_files tests/**/{slice_range_repos,slice_repos,slice_pipeline_grading,slice_pipeline_support,slice_runner_support,slice_case_support,public_import_support,grading_fixtures,grade_support,runner_support,bench_config_support,report_support,pairwise_support,interrupt_support}.py in /Users/manta/source/repos/manta/squadron"
+  - "grep _dispatch-run|prompt-file|\"--profile\"|hidden=True in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
+  - "grep class QualityContext|target: str|\\.target\\b|def slice_ranges|load_context\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
+  - "grep def review_loop_outcome|review_loop_outcome\\(|review_loop=|ReviewLoopOutcome\\(|loop_reviewer|\\.review_loop\\b in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
+  - "grep extra=|model_config|class GradeResult|class ReferenceGrade|class ImplementationGrade|result: GradeResult|absence:  in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
+  - "grep model_validator|field_validator|def _check|compute_case_id\\(|case_id != |does not match|mismatch in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/benchmark_models.py"
+sectionsInDocument: 38
+sectionsCovered: 38
+effort: xhigh
+turns: 83
+promptTokens: 9681594
+cachedTokens: 9353901
+cacheWriteTokens: 327605
+completionTokens: 182599
+durationSeconds: 758.2
+costUsd: 1.145157
+costBasis: provider
 runId: run-20261208-p5-372af785
 squadronVersion: 0.25.3
 findings:
   - id: F001
-    severity: fail
-    category: error-handling
-    summary: "A git failure in the case build never raises, so Tasks 10 and 11 cannot pass as written"
-    location: "src/squadron/metrology/slice_range.py:181-205"
+    severity: concern
+    category: sequencing
+    summary: "Task 1 commits the design to the target branch before the slice branch exists"
+    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:65-68"
   - id: F002
     severity: concern
     category: sequencing
-    summary: "Task 22 breaks pyright before Task 23 removes the only caller that needs the fix adapter"
-    location: "src/squadron/benchmark/production_deps.py:159-192"
+    summary: "Task 20 leaves kept tests importing the helpers it deletes"
+    location: "tests/cli/test_benchmark_report.py:15-23"
   - id: F003
     severity: concern
-    category: sequencing
-    summary: "Task 1 commits the design correction to the target branch before the slice branch exists"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:64"
+    category: commit-marker
+    summary: "The Task 26 commit lands with a dangling caller"
+    location: "src/squadron/benchmark/diff_judge_runner.py:143"
   - id: F004
     severity: concern
-    category: completeness
-    summary: "Task 13 leaves the reviewer lookup's signature and wiring unnamed"
-    location: "src/squadron/benchmark/run_services.py:71"
+    category: error-handling
+    summary: "A git failure in the build is printed as a slice reason, not raised"
+    location: "src/squadron/metrology/slice_range.py:75-81"
   - id: F005
     severity: concern
-    category: claim-accuracy
-    summary: "Tasks 13 and 16 say slice reviewer records are built \"as public replays do\", and they are not"
-    location: "src/squadron/benchmark/replay_review_loop.py:71"
+    category: correctness
+    summary: "Before-review contestants collide with a writer's final results"
+    location: "src/squadron/benchmark/diff_pairs.py:136-142"
   - id: F006
     severity: concern
-    category: completeness
-    summary: "Task 14 leaves a `requalify` helper behind, and the grep criteria cannot pass in kept modules"
-    location: "src/squadron/benchmark/public_runner.py:164"
+    category: existing-code
+    summary: "Task 16 says public replays build the review-loop summary a way they don't"
+    location: "src/squadron/benchmark/replay_review_loop.py:71-96"
   - id: F007
     severity: concern
-    category: completeness
-    summary: "Task 21 does not name the readers of `GradeResult.passed` or the estimate it removes"
-    location: "src/squadron/benchmark/grade_runner.py:67-96"
+    category: sequencing
+    summary: "Adding RUN_UNTIL to RESERVED_PARAMS drops the stop on an item resume"
+    location: "src/squadron/pipeline/item_resume.py:276-289"
   - id: F008
     severity: concern
-    category: claim-accuracy
-    summary: "Task 15 names `run_outcome` as the way to get `CheckpointKind`, but that function has a different shape"
-    location: "src/squadron/pipeline/run_outcome.py:54"
+    category: existing-code
+    summary: "Task 5's premise about where narrow_for_params runs is wrong"
+    location: "src/squadron/cli/commands/run.py:1619-1630"
   - id: F009
     severity: concern
-    category: design
-    summary: "Task 4 adds `run_until` to `RESERVED_PARAMS` without a flag value, and the obvious constant creates an import cycle"
-    location: "src/squadron/pipeline/control_params.py:40"
+    category: correctness
+    summary: "Task 21 reorders the snapshot after the test restore without saying so"
+    location: "src/squadron/benchmark/grade_checks.py:184-189"
   - id: F010
     severity: concern
-    category: correctness
-    summary: "Task 10 does not say which landing or function the new build uses"
-    location: "src/squadron/benchmark/slice_discovery.py:87"
+    category: existing-code
+    summary: "Task 21 leaves the callers of the removed GradeResult fields unnamed"
+    location: "src/squadron/benchmark/grade_result.py:14-26"
   - id: F011
     severity: concern
-    category: claim-accuracy
-    summary: "Task 27 places `case_judgeable` in the wrong file"
-    location: "src/squadron/benchmark/diff_pairs.py:80"
+    category: existing-code
+    summary: "Task 21 names the estimate and target-difference deletions but not their callers"
+    location: "src/squadron/cli/commands/benchmark_grade.py:183-197"
   - id: F012
     severity: concern
-    category: scope
-    summary: "`report` keeps its `--repo` option, which the design removes"
-    location: "src/squadron/cli/commands/benchmark_grade.py:321"
+    category: data-retention
+    summary: "The grade legacy rule keeps old absent grades that D3 names as legacy"
+    location: "src/squadron/metrology/grade_records.py:35-48"
   - id: F013
     severity: concern
-    category: sizing
-    summary: "Task 24 bundles too many deletions into one commit"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:268"
+    category: CLI-contract
+    summary: "Task 7 leaves report's --repo in place, though D12 removes it"
+    location: "src/squadron/cli/commands/benchmark_grade.py:282-285"
   - id: F014
     severity: concern
-    category: sizing
-    summary: "Task 31 is one task covering a model, a build, a ranking, a footer and nine tests"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:353"
+    category: existing-code
+    summary: "Task 13 changes a signature whose callers it does not name"
+    location: "src/squadron/benchmark/public_runner.py:143-144"
   - id: F015
     severity: concern
-    category: format
-    summary: "Thirteen task sub-lists lack the required checkboxes"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:50"
+    category: consistency
+    summary: "Stale user-facing text after hidden-test grading is deleted"
+    location: "src/squadron/cli/commands/benchmark_grade.py:170-175"
   - id: F016
     severity: concern
-    category: error-handling
-    summary: "Task 33 does not say what `prune-legacy` does with an unreadable record file"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:381"
+    category: test-coverage
+    summary: "The ranking arithmetic has no test"
+    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:354-370"
   - id: F017
-    severity: fail
-    category: design-consistency
-    summary: "Task 19 refuses resuming any benchmark whose replays predate the running version, contradicting the public-path criterion"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:221"
+    severity: concern
+    category: sizing
+    summary: "Task 21 bundles too much for one task"
+    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:237-249"
   - id: F018
-    severity: concern
-    category: test-coverage
-    summary: "Task 20 says to keep public cases in a test file that has none, and deletes the helper that file imports"
-    location: "tests/cli/test_benchmark_report.py:22"
+    severity: note
+    category: scope
+    summary: "paired_stats keeps two constants the design deletes"
+    location: "src/squadron/benchmark/paired_stats.py:24-27"
   - id: F019
-    severity: concern
-    category: test-coverage
-    summary: "Task 14 gives the wrong count of requalification tests"
-    location: "tests/benchmark/test_public_runner.py:174"
+    severity: note
+    category: existing-code
+    summary: "Task 27 places case_judgeable in the wrong file"
+    location: "src/squadron/benchmark/diff_pairs.py:73-85"
   - id: F020
-    severity: concern
-    category: dead-code
-    summary: "Task 21 leaves two dead estimate constants in `paired_stats`"
-    location: "src/squadron/benchmark/paired_stats.py:25"
+    severity: note
+    category: existing-code
+    summary: "Task 22 describes is_test_side as a module function; it is a method"
+    location: "src/squadron/benchmark/python_fairness.py:93-104"
   - id: F021
-    severity: concern
-    category: resume
-    summary: "An `--until` stop is lost when the run is resumed through `--item`"
-    location: "src/squadron/pipeline/item_resume.py:283"
-  - id: F022
-    severity: concern
-    category: data-flow
-    summary: "Nothing carries `resets_at` from the replay to `bench_runner`"
-    location: "src/squadron/metrology/benchmark_replay_models.py#ImplementationReplay"
-  - id: F023
-    severity: concern
-    category: error-handling
-    summary: "The build takes its target from a CLI helper that can fall back silently"
-    location: "src/squadron/review/git_utils.py:405"
-  - id: F024
-    severity: concern
+    severity: note
     category: sequencing
-    summary: "Task 22 leaves importers that survive until Tasks 23–24 and are broken by its own moves"
-    location: "src/squadron/benchmark/python_fairness.py:33"
+    summary: "Tasks 21 and 22 disagree on what the grade split uses"
+    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:251-256"
+  - id: F022
+    severity: note
+    category: scope
+    summary: "Task 10 leaves dead helpers and leaves store and runner inputs unspecified"
+    location: "src/squadron/benchmark/slice_task.py:114-130"
+  - id: F023
+    severity: note
+    category: sequencing
+    summary: "Task 16 must check out the base branch, not only create it"
+    location: "src/squadron/benchmark/slice_runner.py:165-178"
+  - id: F024
+    severity: note
+    category: existing-code
+    summary: "Task 25 leaves the identity property reading the removed fields"
+    location: "src/squadron/metrology/benchmark_models.py:137-143"
   - id: F025
-    severity: concern
-    category: test-coverage
-    summary: "Test Case on quotes marked for the PM has no test"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:339"
+    severity: note
+    category: sizing
+    summary: "Task 3 is a separate task for a check Task 15 can carry"
+    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:79-82"
   - id: F026
-    severity: concern
-    category: dead-code
-    summary: "Items that should be removed by the steps that make them dead are not named"
-    location: "src/squadron/benchmark/slice_runner.py:59"
+    severity: note
+    category: existing-code
+    summary: "Task 7 says grade and judge need --repo made repeatable, but they already are"
+    location: "src/squadron/cli/commands/benchmark_grade.py:248-253"
   - id: F027
     severity: note
-    category: dead-code
-    summary: "Task 21 leaves two dead constants above the lines it deletes"
-    location: "src/squadron/benchmark/paired_stats.py:25"
+    category: coverage
+    summary: "Walkthrough does not run grade-public or run on a public set"
+    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:402-412"
   - id: F028
     severity: note
-    category: dead-code
-    summary: "Dead code left after Tasks 10 and 24"
-    location: "src/squadron/benchmark/slice_task.py:114"
+    category: coverage
+    summary: "A load test the plan does not name imports code Task 21 changes"
+    location: "tests/load/test_benchmark_grading_volume.py:16-20"
   - id: F029
-    severity: note
-    category: claim-accuracy
-    summary: "The archive listing in Task 10 has no archive to read and no reader for one"
-    location: "src/squadron/benchmark/slice_task.py:98"
-  - id: F030
-    severity: note
-    category: test-coverage
-    summary: "`pairwise_support.py` is dead once Tasks 14 and 20 run, and it imports a module Task 20 deletes"
-    location: "tests/benchmark/pairwise_support.py:12"
-  - id: F031
-    severity: note
-    category: test-coverage
-    summary: "A load test pins the judge's pair counts and is not named"
-    location: "tests/load/test_diff_judge_load.py:46"
-  - id: F032
-    severity: note
-    category: completeness
-    summary: "Task 16 does not say what the cf registration receives as its target"
-    location: "src/squadron/benchmark/slice_runner.py:121"
-  - id: F033
-    severity: note
-    category: claim-accuracy
-    summary: "Task 7 describes `--repo` on `grade` and `judge` as new; both already take it, and `derive_project_id` takes a string"
-    location: "src/squadron/cli/commands/benchmark_grade.py:248"
-  - id: F034
-    severity: note
-    category: claim-accuracy
-    summary: "Task 12's ordering key is a private helper with a different separator"
-    location: "src/squadron/benchmark/public_import.py:161"
-  - id: F035
-    severity: note
-    category: process
-    summary: "Commit steps do not name paths, and the working tree already has unrelated edits"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:64"
-  - id: F036
-    severity: pass
-    category: claim-accuracy
-    summary: "Most named code exists where the task file says, and the checked claims match"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md"
-  - id: F037
     severity: pass
     category: coverage
-    summary: "Every line of the design's Test Cases section has a task test"
-    location: "project-documents/user/slices/428-slice.head-to-head-slice-comparison.md:415"
-  - id: F038
+    summary: "Every design success criterion has a task"
+    location: "project-documents/user/slices/428-slice.head-to-head-slice-comparison.md:341-368"
+  - id: F030
     severity: pass
-    category: claim-accuracy
-    summary: "The tag Task 2 needs exists"
-    location: ".git/refs/tags/v0.25.2"
-  - id: F039
-    severity: note
-    category: sequencing
-    summary: "Task 1 commits the design on the target before creating the slice branch"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:64"
-  - id: F040
-    severity: note
-    category: ambiguity
-    summary: "Task 29 names an \"edited copy\" that is not in the repo, and a field the schema does not have"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:322"
-  - id: F041
-    severity: note
-    category: ambiguity
-    summary: "Task 30's `--count` on a rerun is ambiguous"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:337"
-  - id: F042
-    severity: note
-    category: test-coverage
-    summary: "Two report behaviours have no test"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:357"
-  - id: F043
-    severity: note
-    category: ambiguity
-    summary: "Several steps leave a file choice open or name a private helper"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:161"
-  - id: F044
-    severity: note
-    category: ambiguity
-    summary: "Task 15 has no public path to the checkpoint kind"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:185"
-  - id: F045
-    severity: note
-    category: ambiguity
-    summary: "Task 17 does not name the classification and record fields it adds"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:208"
-  - id: F046
-    severity: note
-    category: ambiguity
-    summary: "Task 25 does not say how the removed identity fields are hashed"
-    location: "src/squadron/metrology/benchmark_models.py:137"
-  - id: F047
-    severity: note
-    category: proportionality
-    summary: "Proportionality: two tasks could be merged"
-    location: "project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:78"
+    category: coverage
+    summary: "Every design Test Cases line is covered by a test task"
+    location: "project-documents/user/slices/428-slice.head-to-head-slice-comparison.md:415-476"
 ---
 
 # Review: tasks — slice 428
 
-**Verdict:** FAIL
-**Model:** haiku-xhigh-x2
-
-## Recipe
-
-Recipe `haiku-xhigh-x2`; complete: yes.
-
-| Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
-|---|---|---|---|---|---|---|
-| review haiku-xhigh, 1 of 2 | review | haiku-xhigh | claude-haiku-5-5 | ok | 28 findings | $1.1197 |
-| review haiku-xhigh, 2 of 2 | review | haiku-xhigh | claude-haiku-5-5 | ok | 25 findings | $1.3053 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 32 → 26 findings | $0.0044 |
+**Verdict:** CONCERNS
+**Model:** claude-haiku-5-5
 
 ## Findings
 
-### [FAIL] A git failure in the case build never raises, so Tasks 10 and 11 cannot pass as written
+### [CONCERN] Task 1 commits the design to the target branch before the slice branch exists
 
-`record_slice_ranges` does not raise on a git failure. `resolve_slice_landings` catches `_GitCallFailed`, logs a WARNING and returns `RangeUnresolvedReason.GIT_ERROR` (slice_range.py:75-81). `_merge_outcome` stores that as the slice's `reason` (:214-215). The CLI checks it afterwards with `_exit_if_git_failed` (cli/commands/metrology_quality.py:73). Task 10 (line 139) says "A git failure raises a named error; no set version is written", and Task 11 item 9 (line 155) expects a named error, a non-zero exit and no set version. Built as written, a failed landing lookup becomes an ordinary per-slice reason, the build finishes, and `write_case_set` writes a set that silently lacks those slices. Task 10 must say to check each result's `reason` for `GIT_ERROR` and raise before the set is written. Failures in `run_git` for the design-file listing do raise `SliceHarnessError` (slice_task.py:53-54), so the two paths behave differently and the plan should say so.
+The commit marker (line 65) comes before the `git checkout -b` step (line 67). The design correction therefore lands on the target branch, and the slice branch is cut after it. Create or switch to the slice branch first, then edit and commit there, or state that the commit goes to the target.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Task 20 leaves kept tests importing the helpers it deletes
 
-### [CONCERN] Task 22 breaks pyright before Task 23 removes the only caller that needs the fix adapter
+Task 20 deletes `report_support.py` (line 229) and keeps `tests/cli/test_benchmark_report.py` for its public cases (line 232). That file imports `ReportWorld` and `fixture_world` from `report_support` (line 22), `render_json`/`render_text` from `bench_report_render` (line 15), `BenchmarkReport` from `report_models` (line 17) and `estimate_for` from `test_bench_report_review` (line 23). `tests/benchmark/pairwise_support.py:12` also imports `ReportWorld` from `report_support`, and it stays until Task 26 (line 294). Task 2 moves only `config()` (line 72). The commit marker at line 235 therefore does not run green. Name a kept support module for `ReportWorld`, `fixture_world` and `make_world`, and move them in Task 2 or Task 20.
 
-Task 22 (line 253) deletes `fix_case_adapter_for` and says to "repoint any remaining caller to the grading adapter". The live caller is `_register_fix_runner`, which builds `QualifyDeps(adapter=fix_case_adapter_for(...))` (production_deps.py:175). `QualifyDeps.adapter` is typed `FixCaseAdapter` (qualify_types.py:72), and that protocol has `collect` (fairness.py:129). `GradingAdapter` has `restore_test_files` and `inject_hidden` (grading_adapter.py:51-70) and no `collect`, so the repoint does not type-check. Task 23 (line 260) removes `_register_fix_runner` after Task 22's pyright criterion (line 255). Swap Tasks 22 and 23, or have Task 22 drop the fix-runner registration.
+### [CONCERN] The Task 26 commit lands with a dangling caller
 
-Reviewer: haiku-xhigh, run 1
+Task 26 deletes the over-size-case store methods (line 293). `diff_judge_runner.py:49` (the writer protocol) and `:143` (`store.write_over_size_case(record)`) still use them until Task 28 changes the runner (lines 313-314). The commit marker at line 311 comes after Task 27, so that commit carries the broken reference, and Task 26's own "pyright is clean" criterion (line 295) cannot hold. Move the writer change into Task 26, or move the marker to after Task 28.
 
-### [CONCERN] Task 1 commits the design correction to the target branch before the slice branch exists
+### [CONCERN] A git failure in the build is printed as a slice reason, not raised
 
-Task 1 reads the target and checks it out (line 48), edits the design there, and commits (line 64). Only after that does `git checkout -b 428-slice…` run (line 66). The first commit therefore lands on the target, and the slice branch starts from it. Create or switch to the slice branch first, then edit and commit on it.
+`record_slice_ranges` never raises on a failed git call. `resolve_slice_landings` logs a WARNING and returns `RangeUnresolvedReason.GIT_ERROR`, which comes back in `SliceRangeResult.reason`. Task 10 says each slice either builds or prints its reason (line 140), and separately that a git failure raises a named error. D1 requires that a git call that does not answer stops the build with no set version (design line 156). As written, `GIT_ERROR` is printed as a reason and the set is still written without that slice. Task 10 should say that `GIT_ERROR`, and the `SliceHarnessError` from `slice_task`'s `run_git` calls, raise the named error. Test 11.9 (line 156) should assert that path.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Before-review contestants collide with a writer's final results
 
-### [CONCERN] Task 13 leaves the reviewer lookup's signature and wiring unnamed
+`pairs_for` keys replays by config identity and then by sample (`by_config[...][contestant.sample] = contestant`). A before-review contestant (`<replay id>@first-review`) has the same config and sample as its final result, so it overwrites that final result and silently drops that writer's pairs. `contestants_for` also raises `ValueError` on a harness absence (`diff_pairs.py:112-113`), but Task 27 (line 299) requires such a side to be skipped. Task 27 should name how before-review contestants are kept apart (a separate kind or key) and how a skipped side is represented. Test 1 (line 302) would catch this only if the implementer counted pairs.
 
-`RunServices.loop_reviewer` is a zero-argument `Callable[[], LoopReviewer]`. `check_loop_reviewer` calls `services.loop_reviewer()` (public_run_checks.py:45). It is wired as `loop_reviewer=public_runner.loop_reviewer` (production_deps.py:287), and the method is `PublicCaseRunner.loop_reviewer` (public_runner.py:143-144), which hard-codes `fix-reviewed` through `resolve_loop_reviewer(self._pipelines, …)`. Task 13 (line 170) asks `check_loop_reviewer` to resolve the reviewer for the case kind's pipeline "through the runner registered for the kind", but names none of these three. Name the new signature and the wiring change.
+### [CONCERN] Task 16 says public replays build the review-loop summary a way they don't
 
-Also raised in run 2: "Slice benchmarks would check the reviewer against `fix-reviewed`, not `P6`" (src/squadron/benchmark/production_deps.py:287)
+Task 16 (line 199) says to build the slice `ReviewLoopOutcome` "as public replays do, with the reviewer from `resolve_loop_reviewer`". Public replays don't. `review_loop_outcome(state)`, called from `replay_outcome.py:158`, takes the alias from the `review-model` param and the model and effort from the first review call's metadata (lines 81-96). D5 (design line 189) says a recipe's model must not come from that metadata. The change to `review_loop_outcome`, or a reviewer override after classification, is not named, and Task 16's test 3 (line 204) fails as written.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Adding RUN_UNTIL to RESERVED_PARAMS drops the stop on an item resume
 
-### [CONCERN] Tasks 13 and 16 say slice reviewer records are built "as public replays do", and they are not
+Task 4 (line 85) adds `RUN_UNTIL` to `RESERVED_PARAMS`. `item_params` pops every reserved key from the stored params and logs "dropped stored …; a decision sets them" (lines 283-289). An item resume of an `--until` run would lose its stop, keep going past `revise-code`, and log a WARNING that says the opposite. D5 (design line 186) says a resume keeps the stop, and no test covers an item resume. Exempt `RUN_UNTIL` from `item_params`, or state that an item resume ends it, and add a test. Also, values in `RESERVED_PARAMS` are display strings (`control_params.py:40-50`). Put `"--until STEP"` there; do not import `UNTIL_FLAG` from `until.py`, because `until.py` imports `RUN_UNTIL` and that forms a cycle.
 
-Task 16 (line 198) says to build the slice `ReviewLoopOutcome` "as public replays do, with the reviewer from `resolve_loop_reviewer(SLICE_PIPELINE, …)`". No replay does that. Every replay gets its record from `review_loop_outcome(state)` (replay_outcome.py:158). That function takes `reviewer_alias` from the `review-model` param and `reviewer_model` from the first review call's metadata (replay_review_loop.py:81-95). `resolve_loop_reviewer` is only used by the refusal check (public_run_checks.py:45, via public_runner.py:143). Changing `review_loop_outcome` also changes public records, which breaks the design's criterion that the public report is unchanged. The plan must say whether the change is scoped to slice replays. Design D5's claim about public replays (design line 189) is also wrong.
+### [CONCERN] Task 5's premise about where narrow_for_params runs is wrong
 
-Also raised in run 2: ""As public replays do" is not what public replays do" (src/squadron/benchmark/replay_review_loop.py:71)
+`narrow_for_params` is called only at `run.py:258`, `:390` and `:510`. The dry-run path (`:1512`) and the prompt-only path (`:955`) call `apply_producer_only` directly. The standard path loads the definition at `:1619` and calls `apply_producer_only` at `:1628`, with no `narrow_for_params`, and reaches `_run_pipeline` later. Task 5 (line 93) names sites by a premise that is false for three of them. List the load sites by line and say where `--until` is applied on the standard and dry-run paths.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Task 21 reorders the snapshot after the test restore without saying so
 
-### [CONCERN] Task 14 leaves a `requalify` helper behind, and the grep criteria cannot pass in kept modules
+Task 21 (line 239) orders the steps: prepare, restore, run the suite, split counts, snapshot, suppressions. Today the snapshot comes before `restore_tests` (`grade_one.py:117-118`), and the docstring at `grade_checks.py:186-188` says the snapshot "measures the producer's tree, test code included". With the new order, the lint and type totals stored on every grade measure the restored tests. D9 (design lines 224-226) keeps the snapshot and does not move it. Keep the snapshot first, or state the new meaning.
 
-Task 14 removes `PublicCaseRunner.requalify` (line 175), but `_requalified_again` (public_runner.py:164) and the docstring at :115 survive. `public_runner.py` is kept, so the criterion at line 179 fails. Kept modules also contain "fairness" or "CaseDrop" in comments: `adapter.py:4`, `grading_adapter.py:4-5`, `python_tree_files.py:3`, `registry.py:35` and `replay_one.py:5`. Tasks 14 (line 179), 22 (line 255), 24 (line 274) and 35 (line 403) all require empty greps over `src/`. Name the helper and these comments.
+### [CONCERN] Task 21 leaves the callers of the removed GradeResult fields unnamed
 
-Reviewer: haiku-xhigh, run 1
+Task 21 removes `hidden_*`, `regression_*` and `passed` from `GradeResult`. It doesn't name the other code that reads them: `grade_result.build_result` (lines 14-26), `grade_run.GradeRun` (fields at `grade_run.py:64-70`), the grade summary (`grade_runner.py:74-96` uses `result.passed` and the hidden and regression counts), and `benchmark_grade.summary_lines` (`passed`/`failed` at `benchmark_grade.py:152-153`). Its own success grep (`grep -rn "hidden_\|regression_\|def passed" src/squadron/benchmark/grade_*`) would still match `grade_result.py` and `grade_run.py`. The task also does not say what "passed" counts after the change.
 
-### [CONCERN] Task 21 does not name the readers of `GradeResult.passed` or the estimate it removes
+### [CONCERN] Task 21 names the estimate and target-difference deletions but not their callers
 
-Task 21 removes the `passed` property (grade_models.py:295), but `_result_text` reads `result.passed` (grade_runner.py:74) and `_tally` reads `record.result.passed` (:95). The printed grade summary depends on those. Task 21 also deletes `grade_estimate` but does not name its importer, `grade_runner.py:22`, or the `estimate_note` field (:64). The grade command imports `EstimateInputs` (benchmark_grade.py:21), prints `summary.passed` (:153) and reads `check_target_difference` (:183). None of these is named. D9 says the grade measures and never decides, so Task 21 should say what replaces the pass/fail tally and the estimate line.
+Task 21 (line 241) deletes `grading_config.check_target_difference`, `grade_estimate` and the estimate store methods. Not named: `benchmark_grade.py` imports `check_target_difference` (line 29), reads `benchmark.target_pass_rate_difference` (line 183), builds `EstimateInputs` (lines 184-189) and passes `estimate=` to `run_grading` (line 197). `grade_runner.py:22` and `:197` write the estimate, and `grade_deps.py:139` declares it in the protocol.
 
-Also raised in run 2: "Task 21 deletes `grade_estimate` but names none of its callers" (src/squadron/benchmark/grade_runner.py:197)
+### [CONCERN] The grade legacy rule keeps old absent grades that D3 names as legacy
 
-Reviewer: haiku-xhigh, run 1
+Task 33 (line 382) treats a grade as legacy only if it fails validation under the new `GradeResult`. The models set only `frozen=True` (`grade_records.py:43`), so pydantic ignores removed fields. An old absent grade (`result=None`) still validates and is kept. D3 (design line 171) says every `reference_grade` and `implementation_grade` from `grade_one` is legacy. Pick one rule and state it; otherwise old absent grades stay in the store.
 
-### [CONCERN] Task 15 names `run_outcome` as the way to get `CheckpointKind`, but that function has a different shape
+### [CONCERN] Task 7 leaves report's --repo in place, though D12 removes it
 
-Task 15 (line 185) says to "compute the state's `CheckpointKind` with `run_outcome`". `run_outcome` takes a `WaitOutcome` argument (run_outcome.py:54-57) and returns a dict. The kind is `checkpoint_document(state, load_definition)["kind"]` (:126, :142), and the classifier `_checkpoint_kind` at :159 is private. The task should name `checkpoint_document` and state how to build its arguments, or say to make `_checkpoint_kind` public.
+D12 (design line 258) and the API contract (line 303) give `report` no `--repo`. The current `report` takes `--repo` and resolves the store from it (`_report`, line 285). Task 7 covers only `run`, `grade` and `judge`, and Task 32 (line 374) touches `report` only for `--judge-model`. Name the removal.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Task 13 changes a signature whose callers it does not name
 
-### [CONCERN] Task 4 adds `run_until` to `RESERVED_PARAMS` without a flag value, and the obvious constant creates an import cycle
+Making `resolve_loop_reviewer` take a pipeline name breaks `PublicRunner.loop_reviewer` (lines 143-144), which feeds `RunServices.loop_reviewer` (`run_services.py:71`) and `production_deps.py:287`. `public_runner_wiring.py:20` and `:100` import `classify_shipped_reviewer`. Task 13 names none of these. It also gives `check_loop_reviewer(services, benchmark_id)` (`public_run_checks.py:33`) no way to see the case kind, so the implementer has to read the cases from the store. Say how.
 
-`RESERVED_PARAMS` maps each key to the CLI flag text for its rejection message (control_params.py:40-56). Task 4 (line 84) adds `RUN_UNTIL = "run_until"` with no value. The flag constant `UNTIL_FLAG` is to live in `pipeline/until.py` (line 85), and `narrow_until_for_params` there imports `RUN_UNTIL` from `control_params` (line 86). If `control_params` imports `UNTIL_FLAG`, the two modules import each other. The task should give the value (`"--until"`) directly or move `UNTIL_FLAG` into `control_params`.
+### [CONCERN] Stale user-facing text after hidden-test grading is deleted
 
-Also raised in run 2: "Task 4 cannot give `RUN_UNTIL` a `RESERVED_PARAMS` value without a cycle or a duplicated literal" (src/squadron/pipeline/control_params.py:40)
+`kept_lines` says a kept sandbox "holds the reference's hidden tests" (line 173), and the `--keep` help says "hidden tests included" (line 262). After Tasks 21 and 24 this is wrong, and no task names these strings. The success-criteria greps (`hidden_tests`, `hidden_`) do not match the words.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] The ranking arithmetic has no test
 
-### [CONCERN] Task 10 does not say which landing or function the new build uses
+Task 31 sets the ranking rules: per-case mean over scored pairs (win 1, tie or disagreement 0.5, loss 0), the mean over cases, the interval, Bradley-Terry strength, ordering and the "not distinguishable" mark. Its tests (lines 361-369) check exclusions, counts, sections and absences. None asserts a score, an interval, an order, a Bradley-Terry strength or a "not distinguishable" mark, though the success criterion (design line 354) depends on them. Add a test on built records for each.
 
-`discover` takes `newest = landings[-1]` (slice_discovery.py:87) and rejects multi-landing slices (:88-94). Task 10 (line 137) says the build uses the first, oldest landing. The task does not say whether the build calls `discover` (slice_case_build.py:74 does today) or new code. Also, `load_context(cwd: str | None)` (metrology_quality_support.py:54) and `record_slice_ranges(repo_root: str, …)` (slice_range.py:183) take strings, but Task 10 (line 139) passes a `Path`. Say which function picks the landing and convert the paths.
+### [CONCERN] Task 21 bundles too much for one task
 
-Reviewer: haiku-xhigh, run 1
+Task 21 rewrites the grade steps (suite split, restore, snapshot order), removes fields and the failed-reference path, deletes the estimate stack across grade, metrology and config, and adds four tests plus mechanical updates to about eight test files. Split the estimate deletion into its own task, and split the suite-split rewrite from the field removal.
 
-### [CONCERN] Task 27 places `case_judgeable` in the wrong file
+### [NOTE] paired_stats keeps two constants the design deletes
 
-Task 27 (line 299) says to delete `case_judgeable` from `diff_judge_plan.py`. The function is defined in `diff_pairs.py:80`. `diff_judge_plan.py` only imports it (:19) and calls it (:181). Correct the location, and note that the import and call go too.
+"From `PerCaseSamples` to the end" leaves `PROJECTED_SAMPLE_COUNTS` and `MIN_SAMPLES_FOR_VARIANCE` (lines 25 and 27), which the design lists for deletion (design line 286). Name them.
 
-Also raised in run 2: "Task 27 names the wrong file for `case_judgeable`" (src/squadron/benchmark/diff_pairs.py:80)
+### [NOTE] Task 27 places case_judgeable in the wrong file
 
-Reviewer: haiku-xhigh, run 1
+Task 27 (line 300) says to delete `case_judgeable` from `diff_judge_plan.py`. It is defined here with `Judgeability` (lines 73-85) and imported by the plan (`diff_judge_plan.py:19`). The module docstring (lines 5-6) still describes the whole-case refusal.
 
-### [CONCERN] `report` keeps its `--repo` option, which the design removes
+### [NOTE] Task 22 describes is_test_side as a module function; it is a method
 
-`report_command` takes `--repo` and passes it to `_report` (benchmark_grade.py:321-328). D12 (design line 258) says `report` and `judge-check` "take none", and the API (design line 303) has no `--repo`. Neither Task 7 nor Task 32 (line 373) removes it.
+`is_test_side` and `is_test_source` are methods on `PythonFixCaseAdapter`, not module functions. Moving them into `python_test_side.py` means making them functions and updating the callers in `python_suppressions` and `python_grading`, which Task 22 does not say.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] Tasks 21 and 22 disagree on what the grade split uses
 
-### [CONCERN] Task 24 bundles too many deletions into one commit
+Task 22 (line 252) says to repoint "the grade split (Task 21)" to `python_test_side`. Task 21 says the split is by file existence at the start and never names a classifier. Design D9 (line 224) says the split is classified by `is_test_side`. If Task 21 uses the classifier, it depends on a module Task 22 creates. Say which.
 
-Task 24 has five bullets (lines 269-273) that delete about 25 modules and their tests, four metrology types, two store method groups, envelope fields and record constants, a config key, a pyproject entry and fixtures, all in one commit. The design's own mitigation is "Deletion goes in groups, each ending with the full benchmark and CLI tests" (design line 489). Split it: (a) the qualification modules and their tests; (b) the metrology types, store methods, envelope fields and config key; (c) the trace plugin, its pyproject entry and fixtures.
+### [NOTE] Task 10 leaves dead helpers and leaves store and runner inputs unspecified
 
-Reviewer: haiku-xhigh, run 1
+Removing the rejection leaves `_plan_lists`, `_write_plans`, and their `plan_file_for` and `ARCHITECTURE_DIR` uses unused, although the design says deletion is real (design line 280). Separately, `build_slice_cases(repos, set_name, store, on_line)` (task line 140) does not say which store it takes. `record_slice_ranges` needs a `MetrologyStore` (`metrology_quality.py:65` passes `ctx.store`), while writing cases needs `BenchmarkRecordStore`. `has_code_change` also needs a runner and a timeout.
 
-### [CONCERN] Task 31 is one task covering a model, a build, a ranking, a footer and nine tests
+### [NOTE] Task 16 must check out the base branch, not only create it
 
-Task 31 (lines 353-369) covers the models, the build, comparability, completeness, the ranking with intervals and Bradley–Terry, the side measures, the footer and nine tests. Each file must stay "near 300 lines". Split it into comparability and completeness; the ranking and the against-shipped and effect-of-review tables; and the side measures and footer. This also matches the design's three-file split (design line 248, D11).
+`_enter_slice_branch` creates the base branch through `_checkout`, which checks it out. Task 16 (line 198) says "keep only creating" it. A plain branch create leaves HEAD detached, so P6's `branch: enter` would not fork from the base. Say to check it out. `_slice_branch` (lines 191-198) also becomes unused.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] Task 25 leaves the identity property reading the removed fields
 
-### [CONCERN] Thirteen task sub-lists lack the required checkboxes
+The `identity` computation and the validator both read `IDENTITY_FIELDS` through `getattr`. Removing the five fields makes that raise `AttributeError` unless `IDENTITY_FIELDS` and that computation change. Task 25 names only `_canonical_identity`. The validator does make test 2 (line 284) fail validation, so the expected outcome is right; the path to it is not stated.
 
-The convention is a checkbox on every item and subitem. These lists have none: Task 1 (lines 50-61), Task 6 (98-104), Task 8 (119-122), Task 11 (147-157), Task 15 (189-192), Task 16 (201-203), Task 21 (242-245), Task 25 (282-285), Task 27 (301-307), Task 29 (324-330), Task 30 (340-348), Task 31 (360-368) and Task 33 (384-388). Without boxes, the task-checker cannot record those tests as done.
+### [NOTE] Task 3 is a separate task for a check Task 15 can carry
 
-Also raised in run 2: "Task file items and subitems lack checkboxes" (project-documents/user/tasks/428-tasks.head-to-head-slice-comparison.md:97)
+Task 3 confirms `run_outcome`'s checkpoint kinds and adds two states that the tests in Task 15 would build anyway. It can fold into Task 15's test list. Its fallback (fix `_checkpoint_kind`) is already in D5.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] Task 7 says grade and judge need --repo made repeatable, but they already are
 
-### [CONCERN] Task 33 does not say what `prune-legacy` does with an unreadable record file
+`grade` (`benchmark_grade.py:248-253`) and `judge` (`benchmark_judge.py:217-222`) already take `list[Path]`. Only `run` is singular (`benchmark_run.py:294-297`). The real change for those two is the option type and the store-directory source.
 
-Task 33 reads every record file raw with `json.loads` (line 381). It does not say what happens to a file that is not JSON or is not an envelope. If the delete pass treats it as legacy, the prune deletes data it could not read. If it skips it silently, the store's "Skipping unreadable metrology record" WARNING (named in line 385) stays. The task should say: skip it, log a WARNING that names the file, and never delete it. Add a test that a corrupt file is listed, logged and kept.
+### [NOTE] Walkthrough does not run grade-public or run on a public set
 
-Reviewer: haiku-xhigh, run 1
+Design line 367 requires `run`, `grade-public` and `report` on a public set to behave as in 0.25.2. Walkthrough step 8 checks only `report`. The `test_public_*` tests cover the code paths, but no walkthrough step runs the commands against the fixture.
 
-### [FAIL] Task 19 refuses resuming any benchmark whose replays predate the running version, contradicting the public-path criterion
+### [NOTE] A load test the plan does not name imports code Task 21 changes
 
-Task 19 implements design D11 (design line 245): before any dispatch on a benchmark that already holds replays, `run` refuses when a stored replay's `squadron_version` differs from the running version. Each replay stores that version (`src/squadron/benchmark/replay_records.py:101`). Every public benchmark recorded before this release carries an older version, so after the upgrade `sq benchmark run` refuses to resume it. The design's Integration requirement (design line 367) says public `run` must behave as in 0.25.2, with re-qualification as the only exception. No task reconciles the two. The PM must decide which rule holds before Task 19 starts. Task 36's "rerun to resume" depends on the same decision.
+It imports `grade_one`, `grade_support` and `grading_fixtures`, and no task names it. The mechanical-update rule covers it, but nothing checks it. The design restates no NFR, so no new load test is needed.
 
-Reviewer: haiku-xhigh, run 2
+### [PASS] Every design success criterion has a task
 
-### [CONCERN] Task 20 says to keep public cases in a test file that has none, and deletes the helper that file imports
+Each functional, technical and integration criterion maps to a task: the build (Task 11), the 100-case count (Task 35 step 2), `--until` (Tasks 5-6), replay fields (Tasks 16-17), the leak flag (Task 18), judging and refusal (Tasks 27-28), reasons (Task 29), `judge-check` (Task 30), the report (Tasks 31-32), prune (Task 33) and the first ranking (Task 36). The removed-name greps are in Tasks 24 and 35.
 
-Task 20 (line 231) says to keep "the public cases" of this file. All six tests run against `fixture_world`, imported from `report_support.py` at line 22. Two of them (lines 97–105) check the estimate that Task 21 deletes. Task 20 also deletes `report_support.py` (line 228), so the file breaks at import. `pairwise_support.py` imports `report_support` at line 12 and loses its last live importers in Task 20, but no task deletes it. The design's Migration Plan (design line 290) says `report_support` is "rewritten for the new report", not deleted, so Task 20 and the design disagree.
+### [PASS] Every design Test Cases line is covered by a test task
 
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Task 14 gives the wrong count of requalification tests
-
-Task 14 (line 178) says to delete "`test_public_runner`'s three requalification tests". `TestRequalify` (lines 174–237) holds six test functions, seven cases with the parametrize at line 208, all calling `requalify` or `_requalified`. Line 35 imports `_requalified`, which Task 14 removes. Deleting three leaves four failing tests. Lines 191 and 211 pin the drop behaviour that D7 reverses and need the note Task 14 asks for. The other four test removed methods and go with the removal.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Task 21 leaves two dead estimate constants in `paired_stats`
-
-Task 21 (line 240) deletes `paired_stats` from `PerCaseSamples` (line 106) to the end. `PROJECTED_SAMPLE_COUNTS` (line 25) and `MIN_SAMPLES_FOR_VARIANCE` (line 27) sit above that point, so they survive. The design's Migration Plan (design line 286) names both for deletion. Only the `z_total` import (line 18) is named in the task.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] An `--until` stop is lost when the run is resumed through `--item`
-
-`item_params` drops every stored reserved key with a warning (line 283), and `resume_item` calls it (line 155). Once `RUN_UNTIL` is reserved (Task 4), an item resume of an `--until` run stops running steps after `revise-code`, so devlog, the merge (P6 has `merge: "true"`) and summary all run. Task 5 (line 91) refuses `--until` only with `--producer-only`. `check_producer_only_flags` (`src/squadron/cli/commands/run_producer_only.py:40-61`) refuses `--producer-only` with `--from`, `--item` and `--flagged` for this reason. Design D5 (line 186) says a resume keeps the stop, so Task 5 should refuse the same flags.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Nothing carries `resets_at` from the replay to `bench_runner`
-
-Task 15 (line 187) has `bench_runner` print "the replay id and `resets_at` from the checkpoint document". `resets_at` is computed by `checkpoint_document` (`src/squadron/pipeline/run_outcome.py:154`), which `replay_one` never stores. `ImplementationReplay` has no reset field, and `bench_runner` sees only the record. The task has to name a carrier, and the Task 15 test (line 192) asserts the printed line.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] The build takes its target from a CLI helper that can fall back silently
-
-Task 10 (line 139) reads the target with `load_context(repo).target`. `load_context` (`src/squadron/cli/commands/metrology_quality_support.py:54`) lives in the CLI layer, and `squadron.benchmark` imports nothing from `squadron.cli` today. It takes `cwd: str | None`, but the build passes a `Path`, which fails pyright. It resolves the target through `resolve_diff_base`, which returns `DEFAULT_DIFF_BASE` when cf is unavailable or the read fails. That is a silent fallback, which the project rules forbid, and it could read a repo's slices at the wrong target without an error. The task should name a benchmark-side reader that raises.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Task 22 leaves importers that survive until Tasks 23–24 and are broken by its own moves
-
-Task 22 (line 252) deletes `copy_trace_plugin` from `python_tree_files`. `python_fairness.py:33` and `python_boundary.py:24` still import it, and both modules are deleted only in Task 24. Task 22 also moves `HarnessFailure` and `harness_failure` out of `fairness.py`, but `file_states.py:23`, `qualify_sandbox.py:37`, `qualify_stages.py:21`, `slice_qualify.py:18` and `test_first.py:23` import them from there and survive until Tasks 23–24. The Task 22 gate ("tests pass") cannot hold at its commit. Repoint those importers in Task 22, or move the deletions into the same group.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Test Case on quotes marked for the PM has no test
-
-Design Test Cases (design line 459) requires a quote not in its side's diff to be "stored as not found and marked for the PM". Task 29 test 5 (line 328) covers the storage. Task 30's `present()` (line 337) marks unfound quotes, but no judge-check test (lines 339–348) asserts the mark.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Items that should be removed by the steps that make them dead are not named
-
-After Task 14, `candidate_for` (`slice_runner.py:90`, wired at `slice_runner_wiring.py:54`) and `candidate_from_case` (`slice_runner.py:59-68`) have no callers. After Task 16, `_slice_branch` (line 191) has none. After Task 10, `_plan_lists` (`slice_task.py:114`) has none. `SliceCandidateRejection.BRANCH_CONTAINS_MERGES` and `NO_SLICE_PLAN_AT_FORK` (`metrology/slice_case_models.py:44,47`) are produced only by checks Task 10 removes. Task 24 names only "the slice rejection values only qualification used". The design requires deletion to be real (design line 280).
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Task 21 leaves two dead constants above the lines it deletes
-
-`PROJECTED_SAMPLE_COUNTS` (line 25) and `MIN_SAMPLES_FOR_VARIANCE` (line 27) sit above `PerCaseSamples` (line 106), so Task 21's "lines from `PerCaseSamples` to the end" (line 240) leaves them. The design's Migration Plan names both (design line 286). Add them to Task 21's list.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Dead code left after Tasks 10 and 24
-
-`_plan_lists` and `_write_plans` (slice_task.py:114-129) exist only for the plan check that Task 10 removes. The slice rejection values `MULTIPLE_LANDINGS`, `BRANCH_CONTAINS_MERGES`, `NO_SLICE_PLAN_AT_FORK` and `NO_REGRESSION_SIGNAL` (slice_case_models.py:43-49) are used only by code those tasks remove. Task 24 (line 271) refers to "the slice rejection values only qualification used", which does not clearly name them. List them.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] The archive listing in Task 10 has no archive to read and no reader for one
-
-Task 10 (line 139) lists design files "under `project-documents/user/slices/` and its archive". No `slices/archive/` exists in this repository. The kept fork reader `_ls_tree` lists only direct children (slice_task.py:98-104). An archived design would therefore come back as `no_design_at_fork`. Drop the archive from the listing, or make the reader recurse into it.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] `pairwise_support.py` is dead once Tasks 14 and 20 run, and it imports a module Task 20 deletes
-
-`pairwise_support.py` imports `ReportWorld` and `config` from `report_support` (line 12). Its users, `test_bench_report_kinds.py`, `test_mixed_kinds.py`, `test_pairwise_render.py` and `test_pairwise_report.py`, are deleted by Tasks 14 and 20. Task 2 repoints its `config` import, and Task 26 (line 293) edits `over_size_record`, which no kept test calls. Delete the module in Task 20.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] A load test pins the judge's pair counts and is not named
-
-`test_diff_judge_load.py` asserts `judged == 200` and `judged == 10` (lines 46, 62) on today's pair plan. Task 27's pair set reverses that. The general rule covers the change, but naming the file under Task 27 makes the count change visible.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Task 16 does not say what the cf registration receives as its target
-
-`_enter_slice_branch` returns the target branch, and `register(sandbox.tree, sandbox.tree.name, target, index)` receives it (slice_runner.py:121-123). Task 16 (line 197) keeps only the base-branch creation. It does not say what the registration should get in place of the returned value.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Task 7 describes `--repo` on `grade` and `judge` as new; both already take it, and `derive_project_id` takes a string
-
-`grade` already declares a repeatable `--repo` (benchmark_grade.py:248-253), and so does `judge` (benchmark_judge.py:220). Task 7 (line 112) reads as if they do not. Only the shared option type changes. Separately, `derive_project_id(cwd: str)` (identity.py:135) takes a string, while Task 7 (line 110) calls it with a path.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Task 12's ordering key is a private helper with a different separator
-
-Task 12 (line 161) gives the key as `sha256(f"{seed}:{case_id}")` and says to reuse `public_import.order_candidates`' key helper. The helper is the private `_order_key(seed, instance)` (public_import.py:161-162). It joins with `SEED_SEPARATOR` and takes an instance id. Make it public and state the separator, or spell out the key in the task.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Commit steps do not name paths, and the working tree already has unrelated edits
-
-The git status at session start shows `DEVLOG.md` and a `cases.json` under `reference/` as modified. The commit markers name no paths, so a broad `git add` would commit them into slice work, including the Task 1 commit on the target. Name the paths for each commit.
-
-Reviewer: haiku-xhigh, run 1
-
-### [PASS] Most named code exists where the task file says, and the checked claims match
-
-I checked these against the code and they match: P6's step names (P6.yaml:21-47 give `branch-0` through `summary-6`); `run_outcome` and `LOOP_EXHAUSTED` (run_outcome.py:159-174); `classify_producer_run`, `_ABSENCE` and `ProducerOutcome` (replay_outcome.py:48-59, 162); `absence_and_detail` (replay_records.py:33); `JudgePlan.harness_absent` (diff_judge_plan.py:83); `combine`, `judge_pair` and `fit`; `RequalifyCache` (replay_deps.py:43); `parse_source_ref` (slice_qualify_run.py:47); `derive_project_id` (identity.py:135); `RepoOption` and `make_sandbox_factory` (benchmark_fix_cases.py:49, 54); `run_for_harness` and `HarnessFailure` (fairness.py:77-94); the trace helpers (python_tree_files.py:94-101); `config()` (report_support.py:41) and its nine `fix_case` importers; the metrology names, config keys and `BenchmarkCase` fields; the pyproject `executionEnvironments` entry (pyproject.toml:124-127); and the model aliases (models.toml).
-
-Reviewer: haiku-xhigh, run 1
-
-### [PASS] Every line of the design's Test Cases section has a task test
-
-I mapped each of the 60 lines in the design's Test Cases section (lines 417-476) to a named test. Each has a task test that asserts it, with the signal the design names.
-
-Reviewer: haiku-xhigh, run 1
-
-### [PASS] The tag Task 2 needs exists
-
-`v0.25.2` exists as a loose ref, so Task 2's temporary worktree and the 0.25.2 public-case fixture step can run.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Task 1 commits the design on the target before creating the slice branch
-
-The commit (line 64) comes before `git checkout -b` (line 66), so the design correction lands on the target. Recent commits on `main` include docs, so this may be intended. Confirm it.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Task 29 names an "edited copy" that is not in the repo, and a field the schema does not have
-
-Line 322 says to render `slice_diff.diff` against "an edited copy", which must be created first. Test 6 (line 329) asserts `reasons_dropped`, but Task 26 (line 291) names `first_reasons_dropped` and `second_reasons_dropped`.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Task 30's `--count` on a rerun is ambiguous
-
-Line 337 has `sample_pairs` skip checked pairs. Line 343 expects a rerun to continue at the sixth pair. It is unclear whether `--count` then means N new checks or N in total.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Two report behaviours have no test
-
-Design D11 (design line 248) says adjacent rows whose paired interval spans zero are marked "not distinguishable". No Task 31 test checks it. Design line 464 says a leaked replay's flag is printed. Task 31 test 8 counts the flag but does not check the printed output.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Several steps leave a file choice open or name a private helper
-
-Task 12 (line 161) says "`slice_case_build.py` or a new `slice_case_sample.py`"; it also reuses `public_import._order_key`, which is private. Task 19 (line 221) says "`bench_refusals.py` (or `public_run_checks.py`)". Pick one of each.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Task 15 has no public path to the checkpoint kind
-
-`run_outcome` returns a dict with string kinds and takes a `WaitOutcome` argument (`src/squadron/pipeline/run_outcome.py:54-59`). `_checkpoint_kind` is private (line 159). Name `checkpoint_document(state, load_pipeline)["kind"]` or a public helper.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Task 17 does not name the classification and record fields it adds
-
-The task adds `first_review_commit_sha` to the returned classification, but never names `ProducerClassification` (`replay_outcome.py:34`) or `ReplayFields` (`replay_records.py:44`), where the fields go.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Task 25 does not say how the removed identity fields are hashed
-
-`_identity_id` (line 137) and `build` (line 176) read the identity fields by name. After the five fields are removed, those reads raise `AttributeError` unless they are dropped from the field list and `[]` is hashed for them. The task says only that the hash must not change.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Proportionality: two tasks could be merged
-
-Task 3 is a one-test confirmation whose only consumer is Task 15, so it could fold into Task 15. Tasks 34 and 35 could also merge. The file's 36 tasks fit the slice, so no split is needed.
-
-Reviewer: haiku-xhigh, run 2
+I mapped all 60 lines to a test task. Examples: the first-landing case to Task 11.1, the usage-limit pause to Task 15.4, the judge-check interrupt to Task 30.7, the reason quote bounds to Task 29.6. None is uncovered.
 
 ### Run Digest
 
-- Response length: 26564 chars
+- Response length: 35680 chars
 - Response is newline-free: no
-- Tool calls made: not offered
-- Tool calls failed: not computed
-- Stop reason: not computed
+- Tool calls made: 82
+- Tool calls failed: 0
+- Stop reason: end_turn
 - Output budget: backend default
-- System prompt: not computed
-- Settings sources: not computed
-- Reasoning characters: not computed
-- Effort: backend default
-- Turns: 197
-- Tokens — prompt / cached / cache write / completion / reasoning: 19587301 / 18816582 / 770553 / 405570 / not computed
-- Duration: 1688.1 s
-- Cost: $2.43
-- `## Summary` located: not computed
-- `## Findings` located: not computed
-- Finding-shaped matches — whole response: not computed
-- Finding-shaped matches — inside fences: not computed
-- Finding-shaped matches — in findings section: not computed
-- Finding-shaped matches — surviving validation: not computed
+- System prompt: preset+append
+- Settings sources: none
+- Reasoning characters: 0
+- Effort: xhigh
+- Turns: 83
+- Tokens — prompt / cached / cache write / completion / reasoning: 9681594 / 9353901 / 327605 / 182599 / not computed
+- Duration: 758.2 s
+- Cost: $1.15 (provider)
+- `## Summary` located: yes
+- `## Findings` located: yes
+- Finding-shaped matches — whole response: 30
+- Finding-shaped matches — inside fences: 0
+- Finding-shaped matches — in findings section: 30
+- Finding-shaped matches — surviving validation: 30
