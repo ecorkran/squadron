@@ -167,3 +167,22 @@ The harness checkout and the 50 sandboxes are in `~/.config/squadron/martian-202
 - Stored-data re-cut of the 1,281 design reviews: scripts in `../20261122-recut/`.
 - Four cheap reviewers on amoeba slice 260's task file: `../20261122-recut/amoeba260/` (`hits.json`). 7 of 17 key items, 8 with one borderline, for $1.73; six focused reviewers had found 10 for $4.21.
 - Issues filed: #388 (reading floor), #389 (recipes).
+
+## Added 2026-12-07: sonnet-high, opus-high and two haiku recipes
+
+Same 50 PRs, same strict profile, same judge (Claude Sonnet 4.5 on OpenRouter), titles only. Reviews are in `out/` under the labels below; judge results are merged into `harness-results/`.
+
+| Entry (harness name) | Recall | Precision | Hits | False flags | Critical+high found |
+|---|---|---|---|---|---|
+| sonnet-high, run 1 (`sq-sonnet-t`) | 63.3% | 28.6% | 88 | 220 | 50/66 |
+| sonnet-high, run 2 (`sq-sonnet2-t`) | 56.8% | 27.1% | 79 | 212 | 49/66 |
+| opus-high, run 1 (`sq-opus-t`) | 57.6% | 26.1% | 80 | 226 | 42/66 |
+| opus-high, run 2 (`sq-opus2-t`) | 59.7% | 26.5% | 83 | 230 | 48/66 |
+| recipe `haiku-line-pass` (`sq-linepass-t`) | 64.0% | 33.7% | 89 | 175 | 49/66 |
+| recipe `haiku-xhigh-x2` (`sq-x2-t`) | 67.6% | 21.2% | 94 | 350 | 51/66 |
+| recipe `haiku-xhigh-x2`, behavior-lane categories only (`sq-x2-lane-t`) | 62.6% | 31.3% | 87 | 191 | 50/66 |
+
+- sonnet-high is Claude Sonnet 5.5 and opus-high is Claude Opus 5.5, both at high effort.
+- Two runs of the same reviewer differ by 6.5 points of recall for sonnet-high and 2.1 for opus-high. No pair of single runs in this table closer than that is separated.
+- `sq-linepass-lane-t` (the lane filter on `haiku-line-pass`) sends the same 315 comments as `sq-linepass-t`, because every finding of that recipe is already in a lane category, and scores the same 64.0% / 33.7%. In `sq-linepass-t` the extract step failed on one PR (getsentry/sentry#93824, an upstream rate limit), so that entry was judged without that PR's comments; the lane entry has all 50.
+- Judging the six entries scored on this date cost $22.16 on OpenRouter. The two run-1 entries were judged earlier the same day.
