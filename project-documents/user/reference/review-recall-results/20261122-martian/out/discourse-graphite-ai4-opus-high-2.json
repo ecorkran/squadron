@@ -1,0 +1,401 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`raw_html` cook method stores and shows unsanitized remote HTML (stored XSS)",
+      "description": "`Post#cook` now returns `raw` unchanged when `cook_method == raw_html`.\n\n- **RSS path:** `Jobs::PollFeed#poll_feed` (`app/jobs/scheduled/poll_feed.rb:36-37`) unescapes the feed body with `CGI.unescapeHTML` and passes it straight to `TopicEmbed.import`. Nothing sanitizes it, so `<script>`, `onerror=` and `<iframe>` all survive.\n- **HTTP path:** `TopicEmbed.import_remote` limits tags to a Readability whitelist but allows `href` and `src` with any value, so `javascript:` URLs survive.\n- **Imported-from footer:** `TopicEmbed.import` (`app/models/topic_embed.rb:13`) puts `url` into `<a href='#{url}'>` without escaping. A feed item link containing `'` can inject attributes.\n- **Where it renders:** the content shows on the forum and inside the embed iframe (`app/views/embed/best.html.erb:19`, `raw post.cooked`).\n- **Later edits:** posts stay `raw_html` after import. Any later edit through `PostRevisor` by the owner (`embed_by_username`) or by staff is also shown as raw HTML.\n\nFix: run the content through a whitelist sanitizer before storing it or before returning it from `cook` (Rails `sanitize`, or the existing `PrettyText`/`Sanitize` pipeline). Use `ERB::Util.h` on the URL in the footer.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/models/post.rb:131-133",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Protocol-relative URLs are rewritten to the wrong address",
+      "description": "`absolutize_urls` treats every `href`/`src` that starts with `/` as relative, then strips all leading slashes. So `//cdn.example.com/a.png` becomes `http://host/cdn.example.com/a.png`.\n\nThe port handling is also wrong: it compares against 80/443 instead of `uri.default_port`, so `https://host:80` or `http://host:443` lose their port.\n\nFix: use `URI.join(url, href)` and skip values that start with `//`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/topic_embed.rb:64-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`end if` typo in ERB template",
+      "description": "`<%- end if %>` makes Ruby read the next compiled statement (the output-buffer append for the logo line) as the `if` modifier's condition. It only works because that append returns a truthy value. It should be `<%- end %>`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/views/embed/best.html.erb:6",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Crash when an embed's post has been deleted",
+      "description": "If the `TopicEmbed` row exists but `embed.post` is nil (post or topic hard-deleted), `PostRevisor.new(nil).revise!` raises `NoMethodError`. Since `PollFeed` sets `retry: false`, one bad item aborts the whole feed run.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/topic_embed.rb:32-38",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Nil feed content crashes the poller",
+      "description": "Many RSS items only have `description`, not `content`. Then `i.content.scrub` raises on nil, and the loop has no per-item rescue, so one bad item stops the rest of the import.\n\nFix: fall back with `i.content || i.description`, skip empty items, and rescue and log per item.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/jobs/scheduled/poll_feed.rb:36",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`import` mutates the caller's string",
+      "description": "`contents << ...` changes the argument in place. A frozen string would raise, and a caller reusing the string gets the footer appended again. Use `contents = contents + ...` (or `dup`).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/topic_embed.rb:13",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`Kernel#open` used on URLs",
+      "description": "`open(SiteSetting.feed_polling_url)` here and `open(url)` in `TopicEmbed.import_remote` (`app/models/topic_embed.rb:48`) go through `Kernel#open`, which runs a shell command for strings starting with `|`.\n\n- The feed URL is admin-controlled.\n- `import_remote` is reachable through the Disqus importer, which takes URLs from the XML export with no host check. `TopicRetriever` does check the host first.\n\nFix: use `URI.parse(url).open` (or `Net::HTTP`), with timeouts and a response size limit.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/jobs/scheduled/poll_feed.rb:29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unauthenticated requests trigger unthrottled job and feed work",
+      "description": "Every `embed/best` request for an unknown `embed_url` queues a `RetrieveTopic` job. The only gate is the `Referer` header, which non-browser clients can set to anything.\n\n- The Redis throttle in `TopicRetriever#retrieved_recently?` is keyed per URL, so changing the path or query string gets around it.\n- Each retrieval also runs a full synchronous `Jobs::PollFeed.new.execute({})` (`lib/topic_retriever.rb:40-43`), re-downloading and re-importing the whole feed.\n\nFix: throttle per IP or globally before queuing the job, and don't poll the whole feed on each miss.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "app/controllers/embed_controller.rb:15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "JS string in the layout escaped with the HTML escaper",
+      "description": "`'<%= request.referer %>'` is placed inside a `<script>` string with only HTML escaping. A referer containing `\\` or a line separator breaks the script.\n\nThe referer is also the wrong value to pass: `postMessage` only needs an origin. Pass `\"#{scheme}://#{SiteSetting.embeddable_host}\"` through `escape_javascript`/`j`.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/views/layouts/embed.html.erb:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Weak origin check in embed.js",
+      "description": "`discourseUrl.indexOf(e.origin) === -1` is a substring test, so a prefix origin passes (e.g. `https://forum.example.co` for `https://forum.example.com/`). The impact is limited to resizing the iframe, but the check should compare exact origins.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/assets/javascripts/embed.js:17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`force: true` added to migrations, including an existing one",
+      "description": "Adding `force: true` to an existing migration rewrites history and silently drops `top_topics` if the migration is re-run. The new `create_topic_embeds` migration (`db/migrate/20131217174004_create_topic_embeds.rb:3`) does the same.\n\nThe diff also includes an unrelated whitespace and trailing-newline change to `20131210181901_migrate_word_counts.rb`. Revert both of these unrelated edits.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "db/migrate/20131223171005_create_top_topics.rb:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Disqus importer loses features silently",
+      "description": "The change removes the `--category` option and stops passing `created_at`, so imported topics get the current time and no category. It also now makes a remote HTTP fetch per thread, with no error handling around network failures. None of this is mentioned as intended.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/tasks/disqus.thor:146-148",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Critical paths are untested",
+      "description": "These have no tests:\n- `absolutize_urls` edge cases (protocol-relative URLs, ports, absolute URLs)\n- `import_remote`\n- the `PollFeed#poll_feed` body\n- the `RetrieveTopic` job, including staff `no_throttle`\n- the Redis throttle in `TopicRetriever#retrieved_recently?`, which is always stubbed\n- `Post#cook` with `raw_html` in the Post spec\n- the update path when `embed.post` is missing\n- views that render without errors\n\n`spec/jobs/poll_feed_spec.rb:2` requires the unrelated `jobs/regular/process_post`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/models/topic_embed_spec.rb",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused dependency and invalid header value",
+      "description": "- `require_dependency 'email/sender'` is unused in `RetrieveTopic`.\n- `PollFeed#feed_key` (`app/jobs/scheduled/poll_feed.rb:20-22`) is never used.\n- `X-Frame-Options: ALLOWALL` (`app/controllers/embed_controller.rb:28`) is not a valid value. Browsers simply ignore it, so removing the header (or using CSP `frame-ancestors`) would say what is meant.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/jobs/regular/retrieve_topic.rb:1",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Controller spec matches inline job execution",
+      "description": "In tests, `Jobs.enqueue` runs inline when `SiteSetting.queue_jobs?` is false (`app/jobs/base.rb:162`). So the expectation that `TopicRetriever.new` is called through `RetrieveTopic` is valid.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/controllers/embed_controller_spec.rb:40-46",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`cook_method` default matches the enum",
+      "description": "`Enum` starts at 1 by default (`lib/enum.rb:14`), so `default: 1` maps to `:regular`. `String#scrub` is covered on Ruby 2.0 by `lib/freedom_patches/scrub.rb`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "db/migrate/20131219203905_add_cook_method_to_posts.rb:3",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`raw_html` cook method stores and shows unsanitized remote HTML (stored XSS)",
+      "location": "app/models/post.rb:131-133",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Protocol-relative URLs are rewritten to the wrong address",
+      "location": "app/models/topic_embed.rb:64-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`end if` typo in ERB template",
+      "location": "app/views/embed/best.html.erb:6",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Crash when an embed's post has been deleted",
+      "location": "app/models/topic_embed.rb:32-38",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Nil feed content crashes the poller",
+      "location": "app/jobs/scheduled/poll_feed.rb:36",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`import` mutates the caller's string",
+      "location": "app/models/topic_embed.rb:13",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`Kernel#open` used on URLs",
+      "location": "app/jobs/scheduled/poll_feed.rb:29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Unauthenticated requests trigger unthrottled job and feed work",
+      "location": "app/controllers/embed_controller.rb:15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "JS string in the layout escaped with the HTML escaper",
+      "location": "app/views/layouts/embed.html.erb:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Weak origin check in embed.js",
+      "location": "app/assets/javascripts/embed.js:17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "`force: true` added to migrations, including an existing one",
+      "location": "db/migrate/20131223171005_create_top_topics.rb:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Disqus importer loses features silently",
+      "location": "lib/tasks/disqus.thor:146-148",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Critical paths are untested",
+      "location": "spec/models/topic_embed_spec.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused dependency and invalid header value",
+      "location": "app/jobs/regular/retrieve_topic.rb:1",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "pass",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Controller spec matches inline job execution",
+      "location": "spec/controllers/embed_controller_spec.rb:40-46",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`cook_method` default matches the enum",
+      "location": "db/migrate/20131219203905_add_cook_method_to_posts.rb:3",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4",
+    "diff": "57292dacc6f3a016168a52e2d084014866d0691f...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:29:27.590372",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "lib/enum.rb",
+    "lib/post_creator.rb",
+    "config/locales/server.en.yml",
+    ".ruby-version.sample",
+    "lib/post_revisor.rb"
+  ],
+  "searches": [
+    "grep embeddable_host|feed_polling|embed_by_username in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4",
+    "grep ^\\s+embed:|imported_from|start_discussion in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4/config/locales",
+    "grep def self.enqueue|queue_jobs|Sidekiq::Testing|inline in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4",
+    "grep cook\\(|cooked = in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4",
+    "list_files .ruby-version* in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4",
+    "grep best in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4/lib/topic_view.rb",
+    "grep scrub|^ruby  in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai4"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 25589,
+  "diff_chars_injected": 25589,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 16,
+    "in_fences": 0,
+    "in_section": 16,
+    "surviving": 16
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 125993,
+  "cached_tokens": 115793,
+  "cache_write_tokens": 10190,
+  "completion_tokens": 9226,
+  "reasoning_tokens": null,
+  "duration_seconds": 91.62384162499802,
+  "cost_usd": 0.2905898,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,197 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`queued` default is evaluated once at import time, not per instance",
+      "description": "`queued: datetime = timezone.now()` runs `timezone.now()` once, when the class is defined. Every `AssignmentSource` built without an explicit `queued` therefore gets the same timestamp: the moment the worker or web process imported the module. That could be hours or days in the past. Nothing reads `queued` yet (no `.queued` / `\"queued\"` usage under `src/sentry/integrations`), so nothing breaks today. But the field exists to record when a sync was queued, and any future consumer will get wrong data without noticing. Use `queued: datetime = field(default_factory=timezone.now)`. `test_to_dict` only checks `result.get(\"queued\") is not None`, which is why the test passes despite the bug. Add a test that creates two instances a short time apart and checks that their timestamps differ.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Invalid `assignment_source_dict` is silently dropped, turning off loop protection",
+      "description": "`from_dict` catches `ValueError`/`TypeError` and returns `None` without logging. In `sync_assignee_outbound` (`src/sentry/integrations/tasks/sync_assignee_outbound.py:53-56`), a `None` source means `should_sync` skips the same-integration check. So a malformed or version-skewed payload (for example, a renamed field during a deploy) quietly brings back the sync loop this PR is meant to stop. At minimum, log a warning with the bad keys when parsing fails. Then a regression in the payload format can be spotted instead of showing up as assignee ping-pong between Sentry and Jira.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:31-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Missing tests for the unassign path, the other-integration path, and `should_sync` directly",
+      "description": "The only new behavioral test covers `assign` with a source that matches the target integration. Three things are untested:\n- **`deassign` with a matching source.** `src/sentry/models/groupassignee.py:238` now passes the source through, and inbound unassign (`src/sentry/integrations/utils/sync.py:94-99`) is just as able to cause a loop.\n- **A source from a *different* integration.** The comment at `src/sentry/integrations/mixins/issues.py:387-389` says other integrations should still receive the change. That positive case is the easiest one to break and has no test.\n- **`IssueSyncIntegration.should_sync` and `sync_group_assignee_inbound` called directly.** A test should confirm that inbound sync actually attaches the integration as the source, from end to end.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/models/test_groupassignee.py:179-236",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`assignment_source` parameter on abstract `sync_status_outbound` has no callers",
+      "description": "The abstract signature gained `assignment_source`, but the only caller (`src/sentry/integrations/tasks/sync_status_outbound.py:43-44`) never passes it, and `should_sync(\"outbound_status\")` there is called without a source. The concrete implementations don't declare it either. `ExampleIntegration.sync_status_outbound` (`src/sentry/integrations/example/integration.py:161`) doesn't even accept `**kwargs`. So the parameter is speculative and makes it look like status sync is protected from loops when it isn't. Either remove it or connect status sync properly in a follow-up.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:411-418",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Base `IssueBasicIntegration.should_sync` parameter name differs from the docstring/feature terminology",
+      "description": "The parameter is called `sync_source` in `should_sync`, but `assignment_source` everywhere else (the manager, utils, task, and `sync_status_outbound`). Also, `should_sync` is generic across attributes (`comment`, `outbound_status`, \u2026) while the type is named `AssignmentSource`. It still works, but one name used throughout would make the flow easier to follow.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:66",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Loop check is placed correctly and fails closed for the matching integration",
+      "description": "The check runs after the `key`/`org_integration` guards and compares `sync_source.integration_id` with `self.org_integration.integration_id`, which is the right identity to compare. `should_sync` is defined only in this mixin (no overrides in `src/`), so every integration picks up the check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:382-394",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`queued` default is evaluated once at import time, not per instance",
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Invalid `assignment_source_dict` is silently dropped, turning off loop protection",
+      "location": "src/sentry/integrations/services/assignment_source.py:31-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Missing tests for the unassign path, the other-integration path, and `should_sync` directly",
+      "location": "tests/sentry/models/test_groupassignee.py:179-236",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`assignment_source` parameter on abstract `sync_status_outbound` has no callers",
+      "location": "src/sentry/integrations/mixins/issues.py:411-418",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Base `IssueBasicIntegration.should_sync` parameter name differs from the docstring/feature terminology",
+      "location": "src/sentry/integrations/mixins/issues.py:66",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Loop check is placed correctly and fails closed for the matching integration",
+      "location": "src/sentry/integrations/mixins/issues.py:382-394",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754",
+    "diff": "9c0f7a3ad204b707657c158f02629c045247f422...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:50.856272",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [],
+  "files_read": [
+    "src/sentry/conf/server.py",
+    "src/sentry/integrations/tasks/sync_assignee_outbound.py",
+    "src/sentry/integrations/utils/sync.py",
+    "tests/sentry/models/test_groupassignee.py"
+  ],
+  "searches": [
+    "grep def sync_assignee_outbound in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src",
+    "grep CELERY_TASK_SERIALIZER|CELERY_ACCEPT_CONTENT|task_serializer|accept_content in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src/sentry/conf/server.py",
+    "grep should_sync\\(|sync_status_outbound\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src",
+    "grep \\.queued\\b|\"queued\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src/sentry/integrations"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17215,
+  "diff_chars_injected": 17215,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 95125,
+  "cached_tokens": 77674,
+  "cache_write_tokens": 17441,
+  "completion_tokens": 4148,
+  "reasoning_tokens": null,
+  "duration_seconds": 44.69080149999354,
+  "cost_usd": 0.2388843,
+  "cost_basis": "provider"
+}

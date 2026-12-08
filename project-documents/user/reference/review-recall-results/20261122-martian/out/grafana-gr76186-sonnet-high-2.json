@@ -1,0 +1,159 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new ContextualLoggerMiddleware or for the logger-wrapper FromContext",
+      "description": "This change moves context enrichment out of the metrics middleware and into a new `ContextualLoggerMiddleware`. It also changes `LoggerMiddleware` to read request details from the context instead of from `pluginCtx`. The directory has no `contextual_logger_middleware_test.go` and no `logger_middleware_test.go`. `grafanaInfraLogWrapper.FromContext` in `pkg/plugins/log/logger.go:48` is also untested. The only test touched is a rename in `metrics_middleware_test.go`.\n\nThe log fields `endpoint`, `pluginId`, `dsName`, `dsUID`, `uname` and `traceID` are no longer set where the \"Plugin Request Completed\" line is built. They now depend on the context middleware running first in `CreateMiddlewares`. A test should check that these fields still appear on the resulting log line, and that a reordered or missing middleware would be caught.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "TestLogger.FromContext discards recorded calls",
+      "description": "`TestLogger.FromContext` returns a fresh `NewTestLogger()`. Anything logged through it, which is what `LoggerMiddleware.logRequest` now does, never reaches the original fake's `InfoLogs`, `ErrorLogs` and so on. A test that injects `TestLogger` into `NewLoggerMiddleware` and checks `InfoLogs.Calls` would always see zero. This matches how the fake's `New` already behaves. Returning `f` would make the fake usable for the code path this PR introduces. Returning `f` is the safer behavior for a test double.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/plugins/log/fake.go:46-48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The fallback branch in FromContext is effectively unreachable",
+      "description": "`ConcreteLogger.FromContext` (`pkg/infra/log/log.go:203`) returns either `cl` or `cl.New(...)`. Both are `*ConcreteLogger`, so the type assertion cannot fail today. The `d.New()` fallback is defensive. It would also drop the context if the infra implementation ever changed. A short comment, or a direct typed accessor, would make the intent clearer.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/plugins/log/logger.go:49-52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Behavior preserved for traceID, and the rename is consistent",
+      "description": "I removed the explicit `tracing.TraceIDFromContext` call, and `traceID` is still logged. `pkg/infra/tracing/tracing.go:91` registers a contextual log provider that adds `traceID`, and `FromContext` applies all registered providers. The old `instrumentContext` logic moved over unchanged. The new middleware sits after `MetricsMiddleware` and before `LoggerMiddleware` in `pluginsintegration.go`, so the context is enriched before the log line is written. The `InstrumentationMiddleware` to `MetricsMiddleware` rename updated every reference I found. The test function is still named `TestInstrumentationMiddleware` in `metrics_middleware_test.go:21`, which is minor naming drift. The `interface{}` to `any` cleanup in `ifaces.go` is safe.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go:58",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new ContextualLoggerMiddleware or for the logger-wrapper FromContext",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "TestLogger.FromContext discards recorded calls",
+      "location": "pkg/plugins/log/fake.go:46-48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The fallback branch in FromContext is effectively unreachable",
+      "location": "pkg/plugins/log/logger.go:49-52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Behavior preserved for traceID, and the rename is consistent",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go:58",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186",
+    "diff": "a3126fd883832b0cc42f4b4576a1ccd2a25d402b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:26:20.904522",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 11,
+  "injected": [],
+  "files_read": [
+    "pkg/plugins/log/logger.go",
+    "pkg/infra/log/log.go",
+    "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go",
+    "pkg/plugins/log/fake.go",
+    "pkg/infra/tracing/tracing.go"
+  ],
+  "searches": [
+    "grep FromContext\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg/infra/log",
+    "grep plog\\.Logger|log\\.Logger = |NewTestLogger|NewLoggerMiddleware|InstrumentationMiddleware in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg",
+    "grep RegisterContextualLogProvider|ctxLogProviders in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg",
+    "list_files pkg/services/pluginsintegration/clientmiddleware/*_test.go in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186",
+    "grep \\) New\\(.*\\) (plog\\.|log\\.)?Logger \\{ in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21622,
+  "diff_chars_injected": 21622,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 12,
+  "prompt_tokens": 144073,
+  "cached_tokens": 133222,
+  "cache_write_tokens": 10839,
+  "completion_tokens": 3755,
+  "reasoning_tokens": null,
+  "duration_seconds": 30.661208958015777,
+  "cost_usd": 0.09545540000000001,
+  "cost_basis": "provider"
+}

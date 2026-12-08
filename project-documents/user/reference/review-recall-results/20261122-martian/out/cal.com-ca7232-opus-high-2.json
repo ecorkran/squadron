@@ -1,0 +1,305 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "One failed SendGrid call stops all cancellations in the cron, so cancelled emails can still be sent",
+      "description": "The cron cancels reminders one after another inside a single `try`. The delete queries are only collected in `workflowRemindersToDelete`, and Prisma doesn't run them until `await Promise.all(...)` on line 74. So if any one `client.request` throws (an expired or unknown `batch_id`, a rate limit, a 5xx), three things happen:\n- Every reminder after it in the loop is skipped.\n- None of the reminders already cancelled in this run get their rows deleted, because `Promise.all` is never reached.\n- The error is only logged with `console.log`.\n\nIf one bad row keeps failing, it can block every cancellation on every 15-minute run (`.github/workflows/cron-scheduleEmailReminders.yml:8`). Line 34 then deletes those rows once their date passes, and SendGrid sends emails for bookings that were cancelled. Put the `try/catch` around each reminder, and delete each row once its own cancel succeeds.\n\nThe query on lines 44-51 also doesn't filter on `method: WorkflowMethods.EMAIL` or `NOT: { referenceId: null }`. Today only the email path sets `cancelled: true`, but the cron sends `reminder.referenceId` to SendGrid without checking it.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:53-77",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Reminder cancellation runs in the background without being awaited",
+      "description": "Before this change, the reminder DB deletes were added to `prismaPromises` and awaited. Now `deleteScheduledEmailReminder` and `deleteScheduledSMSReminder` are called inside `forEach` and nothing awaits them. That includes the `cancelled: true` update the whole deferred-cancel design depends on.\n- On serverless, the function can be frozen once the response is sent. The update may never be saved, the cron never sees the reminder, and the email goes out.\n- Callers can't tell whether cancellation worked, because failures only reach `console.log`.\n\nThe same thing happens in:\n- `packages/trpc/server/routers/viewer/bookings.tsx:488-494`, where the old `await Promise.all(remindersToDelete)` was removed.\n- `packages/trpc/server/routers/viewer/workflows.tsx:376-382`, where `await Promise.all(deleteReminderPromise)` was removed.\n- `workflows.tsx:576`, which uses `forEach(async ...)`.\n\nCollect the promises with `.map` and await `Promise.all` before going on.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:484-497",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `try/catch` around reminder cancellation in handleNewBooking never catches anything",
+      "description": "The `forEach` calls async functions without awaiting them, so their rejections never reach this `catch`. Both helpers also swallow their own errors. As a result, `log.error(\"Error while canceling scheduled workflow reminders\", ...)` can never run. Either await `Promise.all(reminders.map(...))` or remove the wrapper.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:964-975",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`immediateDelete` cancels at SendGrid but leaves the database row, and callers choose between two strategies inconsistently",
+      "description": "- **Misleading name:** with `immediateDelete = true`, the function sends the SendGrid cancel and returns. It never deletes the `WorkflowReminder` row.\n- **Leftover rows:** in the reschedule path (`handleNewBooking.ts:968`), the old booking's rows stay with `scheduled: true` and `cancelled` unset. The cron cleans them up only after their date passes.\n- **Lost cleanup step:** the old code also sent `DELETE /v3/user/scheduled_sends/{id}`, and that was removed without comment.\n- **Undocumented choice:** callers pick between immediate and deferred cancel with no stated rule. Deleting a workflow or step and rescheduling through `handleNewBooking` are immediate. Cancelling a booking, requesting a reschedule, editing a step and deactivating an event type are deferred. The likely reason is SendGrid's limit on cancelled batches, but nothing in the code says so.\n\nUse clearer naming (for example an options object or two separate functions) and add a short doc comment on the deferred design.\n\nAlso, when a booking is rescheduled after \"request reschedule\", the same reminders get cancelled twice: they're already `cancelled: true` from `bookings.tsx`, and `handleNewBooking` cancels them again. This is harmless, but it shows the two paths overlap.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:197-236",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Workflow deletion races with cascade delete, and an SMS row stays if the Twilio cancel fails",
+      "description": "- **Race on workflow delete:** in `workflows.tsx:212-225`, the un-awaited SMS cancellations run at the same time as `ctx.prisma.workflow.deleteMany`. That delete cascades through `WorkflowStep` to `WorkflowReminder` (`onDelete: Cascade`, `schema.prisma:643`). So `prisma.workflowReminder.delete` in `deleteScheduledSMSReminder` will often hit a missing row (P2025) and log a misleading error.\n- **Row left behind:** `twilio.cancelSMS` and the row delete share one `try`. If the Twilio call fails (for example, the message was already sent), the row is never deleted. The old code deleted it regardless.\n\nUse `deleteMany` so a missing row isn't an error, and delete the row whether or not the Twilio cancel succeeds.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts:177-190",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Type-only imports changed to value imports, which breaks the project's lint rule",
+      "description": "`packages/config/eslint-preset.js:35-43` sets `@typescript-eslint/consistent-type-imports` to `\"error\"` with `prefer: \"type-imports\"`.\n- **handleNewBooking.ts:** this change replaced `import type { App, Credential, EventTypeCustomInput, Prisma }` with a value import, even though `App`, `Credential` and `EventTypeCustomInput` are only used as types.\n- **workflows.tsx (lines 1-10):** `PrismaPromise` moved from `import type` to a value import but is only used as a type (line 342). `Prisma` is now imported but never used, and the import list is missing its trailing comma.\n- **scheduleEmailReminders.ts (line 10):** `Prisma` and `WorkflowReminder` are value imports used only as types. They also come from `@calcom/prisma/client`, while line 2 of the same file uses `@prisma/client`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1-10",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Internal Prisma type used for the delete array",
+      "description": "`Prisma.Prisma__WorkflowReminderClient<WorkflowReminder, never>[]` uses Prisma's generated internal client type, which is fragile. If you keep the batched approach, use `prisma.$transaction` or the public `PrismaPromise<WorkflowReminder>[]`. The per-item handling suggested above removes the need for it.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:54",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`cancelled` column is nullable and has no default",
+      "description": "`cancelled Boolean?` (`schema.prisma:644`) is a true/false flag that can also be null. `Boolean @default(false)` would be clearer and would make `cancelled: false` filters behave as expected.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/prisma/migrations/20230217230604_add_cancelled_to_workflow_reminder/migration.sql:2",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Commented-out code lost its indentation",
+      "description": "The large commented-out `testAction` block was reformatted to remove all indentation. This adds unrelated noise to the diff and makes the dead code harder to read. Revert it, or delete the block.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/workflows.tsx:901-965",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new cancellation flow",
+      "description": "The change adds a schema column, a deferred-cancel state machine and new cron behaviour, but no tests. No test file references `deleteScheduledEmailReminder`, `deleteScheduledSMSReminder` or the cron handler. At minimum, these cases need coverage:\n- each branch of `deleteScheduledEmailReminder` (no reference ID, immediate, deferred);\n- the SMS helper;\n- the cron cancel loop, including a partial-failure case.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts#deleteScheduledEmailReminder",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The WorkflowStepContainer change only simplifies the layout",
+      "description": "The old wrapper rendered when `isPhoneNumberNeeded || isSenderIdNeeded`, but it only ever contained the phone-number section. The sender ID and sender name inputs are in a separate block that always renders (lines 463-492). Dropping the extra condition and the fragment only removes an empty gray box that appeared when a sender ID was needed but a phone number wasn't. The rest of the behaviour is unchanged.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/components/WorkflowStepContainer.tsx:390-462",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "One failed SendGrid call stops all cancellations in the cron, so cancelled emails can still be sent",
+      "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:53-77",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Reminder cancellation runs in the background without being awaited",
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:484-497",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "The `try/catch` around reminder cancellation in handleNewBooking never catches anything",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:964-975",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`immediateDelete` cancels at SendGrid but leaves the database row, and callers choose between two strategies inconsistently",
+      "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:197-236",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Workflow deletion races with cascade delete, and an SMS row stays if the Twilio cancel fails",
+      "location": "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts:177-190",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Type-only imports changed to value imports, which breaks the project's lint rule",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1-10",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Internal Prisma type used for the delete array",
+      "location": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:54",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`cancelled` column is nullable and has no default",
+      "location": "packages/prisma/migrations/20230217230604_add_cancelled_to_workflow_reminder/migration.sql:2",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Commented-out code lost its indentation",
+      "location": "packages/trpc/server/routers/viewer/workflows.tsx:901-965",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new cancellation flow",
+      "location": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts#deleteScheduledEmailReminder",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The WorkflowStepContainer change only simplifies the layout",
+      "location": "packages/features/ee/workflows/components/WorkflowStepContainer.tsx:390-462",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232",
+    "diff": "a08cf3a0e6140dddf8d0371b96b8282e46bd052f...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:30:42.133118",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 21,
+  "injected": [],
+  "files_read": [
+    "packages/features/ee/workflows/api/scheduleEmailReminders.ts",
+    "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts",
+    "packages/features/bookings/lib/handleNewBooking.ts",
+    ".github/workflows/cron-scheduleEmailReminders.yml",
+    "packages/trpc/server/routers/viewer/workflows.tsx",
+    "packages/features/ee/workflows/components/WorkflowStepContainer.tsx",
+    "packages/features/bookings/lib/handleCancelBooking.ts",
+    "packages/trpc/server/routers/viewer/bookings.tsx",
+    "packages/config/eslint-preset.js"
+  ],
+  "searches": [
+    "grep model WorkflowReminder in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232/packages/prisma/schema.prisma",
+    "grep setApiKey|scheduleEmailReminders in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232",
+    "grep PrismaPromise|Prisma\\. in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232/packages/trpc/server/routers/viewer/workflows.tsx",
+    "grep isSenderIdNeeded|sender in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232/packages/features/ee/workflows/components/WorkflowStepContainer.tsx",
+    "grep deleteScheduled(Email|SMS)Reminder\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232",
+    "grep consistent-type-imports in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232/packages/config",
+    "grep \\bPrisma\\b|^import|^\\} from in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca7232/packages/trpc/server/routers/viewer/bookings.tsx"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 27759,
+  "diff_chars_injected": 27759,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 22,
+  "prompt_tokens": 322802,
+  "cached_tokens": 297879,
+  "cache_write_tokens": 24903,
+  "completion_tokens": 12186,
+  "reasoning_tokens": null,
+  "duration_seconds": 121.00670179195004,
+  "cost_usd": 0.5038904,
+  "cost_basis": "provider"
+}

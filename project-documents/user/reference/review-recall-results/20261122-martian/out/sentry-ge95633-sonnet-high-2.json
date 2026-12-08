@@ -1,0 +1,254 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Strategy `close()` shuts down the factory-owned shared queue pool, so the strategy can't survive a rebalance",
+      "description": "`ResultsStrategyFactory.__init__` creates one `FixedQueuePool` (result_consumer.py:131-137). Every call to `create_with_partitions` hands that same pool to a new `SimpleQueueProcessingStrategy` (result_consumer.py:244-259). Arroyo calls `close()` and `join()` on the current strategy on every partition revoke or rebalance. Here `close()` and `join()` call `self.queue_pool.shutdown()`, which sets the worker flags, calls `queue.shutdown()` on every queue and joins the workers. The pool belongs to the factory, so after the first rebalance the next strategy gets a dead pool.\n\nAfter that, `FixedQueuePool.submit` raises `queue.ShutDown` from `work_queue.put`. `SimpleQueueProcessingStrategy.submit` catches it with the blanket `except Exception`. The handler logs the error, then calls `add_offset` and `complete_offset` on the message. The commit loop then commits that offset, so the message is silently dropped and its offset advances. The pool is not rebuilt after a shutdown. Nothing in the tests covers a close followed by a re-create. The ownership boundary needs a fix: either the strategy doesn't shut down a pool it doesn't own, or the factory builds a pool per strategy. The offset tracker state for revoked partitions also stays in the shared pool.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:335-345",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failures are converted into committed offsets, which can lose messages",
+      "description": "When `submit` hits any exception, including a failed enqueue, it marks the offset complete so it can be committed. A message that never reached a worker is therefore treated as processed, which is silent data loss. The handler also swallows every exception, including the shutdown error described above. The `SimpleQueueProcessingStrategy` docstring says \"Only commits offsets after successful processing\". That contradicts both this path and the worker's `finally`, which completes the offset even when the processor raised. Decide whether the semantics are at-most-once. If they are, document that. For enqueue failures, re-raise or use `MessageRejected` rather than committing.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:300-310",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Docstring promises backpressure, but the queues are unbounded",
+      "description": "The strategy docstring claims \"Natural backpressure when queues fill up\". Every queue is `queue.Queue()` with no `maxsize`, and `submit` never raises `MessageRejected`. If a worker is slower than the Kafka consumer, memory use is unbounded. Bound the queues and translate `queue.Full` into `MessageRejected`, or remove the claim.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:160-170, 185",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Offset tracker blocks forever on any non-contiguous offset",
+      "description": "`get_committable_offsets` stops at the first offset in the range that isn't in `all_offsets`. Kafka offsets can have legitimate gaps from compaction, transaction markers or filtered messages. The tests (`test_offset_gaps_block_commits`) encode this as intended. On a topic with such gaps, the partition would never commit again. The shipped `uptime-results` topic may not have gaps today, but the invariant is fragile. Commit tracking should be based on submitted messages in order, for example a per-partition ordered structure that commits up to the lowest outstanding offset. It should not assume offsets are dense.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:64-95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No final commit on close and no join of workers' pending offsets",
+      "description": "`close()` sets the shutdown event, joins the commit thread and then shuts the pool down. Offsets completed after the last commit tick (up to 1s earlier), and everything completed during `queue_pool.shutdown()`, are never committed. After a rebalance those messages are redelivered and processed twice. `terminate()` doesn't stop the commit thread cleanly either. `join()` just calls `close()`, ignores `timeout` and runs the shutdown a second time. Do one last `get_committable_offsets` and commit after the workers drain.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:335-345",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`OffsetTracker` has thread-safety gaps",
+      "description": "`_get_partition_lock` is a check-then-act on a plain dict. `setdefault` is atomic under the GIL, so the lock itself is fine. But `add_offset`, `complete_offset` and `mark_committed` access `defaultdict`s keyed by partition. Two threads can insert new keys concurrently while `get_committable_offsets` iterates `list(self.all_offsets.keys())`. This works in CPython but depends on GIL behaviour. A single lock would be simpler, since per-partition locking buys little here. Also, `mark_committed` rebuilds the whole `all_offsets` set on every commit.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:38-62",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests are timing-dependent, and one contradicts its own docstring",
+      "description": "The docstring says \"errors in processing don't block offset commits for other messages\". The test then asserts that nothing was committed: `len(committed_offsets) == 0 or test_partition not in committed_offsets`. It passes only because the commit loop waits 1s and the test stops after about 0.3s. It asserts nothing about the actual behaviour. The `ResultProcessor.__call__` it patches also swallows exceptions itself. Several other tests poll with `time.sleep` loops and then assert, so they are potentially flaky. `test_stats_reporting` asserts `total_items > 0` right after submitting, which races with the workers. `test_thread_queue_parallel_graceful_shutdown` asserts only that `queue_pool is None`. There is no test for close followed by re-create, which would have caught the first finding. The Kafka integration test ends with `except Exception: pass` in cleanup, and `commit_count` is redundant with `commits_made`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py (`test_thread_queue_parallel_error_handling`)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Naming and consistency details",
+      "description": "The Sentry transaction name is `monitors.{identifier}.worker_{n}`, a prefix copied from other code. The hardcoded `20` default appears in both `FixedQueuePool` and the factory (`max_workers or 20`). `queue_pool: FixedQueuePool | None` is unparameterised. `hash(group_key)` is per-process randomised (PYTHONHASHSEED). Ordering within one process is fine, but queue assignment is not stable across restarts or processes, so the \"consistent hashing\" docstring overstates it. `wait_until_empty` is unused. The `message` field on `WorkItem` is stored but never used. The mode-dispatch flags (`thread_queue_parallel`) add another boolean flag next to `batched_parallel` and `parallel`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:136-139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Mode wiring is otherwise coherent",
+      "description": "The new CLI choice, the `Literal` type, the `+1` conversion to the next-offset-to-read commit value, and `shutdown()` on the factory are all consistent. Moving `self.result_processor` creation earlier in `__init__` is needed for the pool and is safe. `queue.ShutDown` is available because the project requires Python 3.13.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/consumers/__init__.py:121",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Strategy `close()` shuts down the factory-owned shared queue pool, so the strategy can't survive a rebalance",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:335-345",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Failures are converted into committed offsets, which can lose messages",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:300-310",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring promises backpressure, but the queues are unbounded",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:160-170, 185",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Offset tracker blocks forever on any non-contiguous offset",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:64-95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "No final commit on close and no join of workers' pending offsets",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:335-345",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`OffsetTracker` has thread-safety gaps",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:38-62",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests are timing-dependent, and one contradicts its own docstring",
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py (`test_thread_queue_parallel_error_handling`)",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Naming and consistency details",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:136-139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Mode wiring is otherwise coherent",
+      "location": "src/sentry/consumers/__init__.py:121",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge95633",
+    "diff": "112cf3f92ec72740869418155d2e30463da01b1d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:25:30.393740",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 5,
+  "injected": [],
+  "files_read": [
+    "src/sentry/remote_subscriptions/consumers/queue_consumer.py",
+    "src/sentry/remote_subscriptions/consumers/result_consumer.py"
+  ],
+  "searches": [
+    "grep python_requires|requires-python|python_version|python =|^python in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge95633",
+    "grep parallel_executor|batched_parallel in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge95633/src/sentry/remote_subscriptions/consumers/result_consumer.py",
+    "grep def __call__ in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge95633/src/sentry/remote_subscriptions/consumers/result_consumer.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 55882,
+  "diff_chars_injected": 55882,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 6,
+  "prompt_tokens": 93561,
+  "cached_tokens": 86834,
+  "cache_write_tokens": 6721,
+  "completion_tokens": 5174,
+  "reasoning_tokens": null,
+  "duration_seconds": 38.35663816600572,
+  "cost_usd": 0.089541,
+  "cost_basis": "provider"
+}

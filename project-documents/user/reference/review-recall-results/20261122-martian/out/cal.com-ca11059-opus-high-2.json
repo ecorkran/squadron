@@ -1,0 +1,364 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Google refresh now saves a `SafeParseReturnType` wrapper as the credential key",
+      "description": "`googleCredentialSchema.parse(...)` used to return the token object. It was replaced with `parseRefreshTokenResponse(...)`, which returns the whole safe-parse result (`{ success, data }`). That result is then saved directly as `data: { key }`. After the first token refresh, the stored Google credential becomes `{ success: true, data: {...} }`. The next call to `googleCredentialSchema.parse(credential.key)` at line 75 then fails, so every Google Calendar user with a refreshed token breaks. The code should save `key.data`, or the helper should return the data rather than the parse result.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:97-101",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "When the provider omits `refresh_token`, the helper overwrites it with the literal string `\"refresh_token\"`",
+      "description": "If the parsed response has no `refresh_token`, the helper sets it to the placeholder `\"refresh_token\"`. This happens even when credential sync is off. In Office365 (`office365calendar/lib/CalendarService.ts:51-57, 263-264`), `refresh_token` is optional because Microsoft often doesn't return one. Before this change, spreading the parsed data kept the stored refresh token. Now the placeholder overwrites the real token and is saved to the database, so the next refresh fails. The helper should leave the field unset so callers keep the existing token.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:25-27",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`minimumTokenResponseSchema` uses computed keys that both become `\"[object Object]\"`",
+      "description": "`[z.string().toString()]` and `[z.string().optional().toString()]` don't create wildcard keys. Both evaluate to the property name `\"[object Object]\"`, and the second one replaces the first. So the actual schema is `{ access_token: string, \"[object Object]\"?: unknown }`. Because `z.object` strips unknown keys, sync mode throws away `expiry_date`/`expires_in`, scope and everything else except `access_token`. To get the intended shape, use `z.object({ access_token: z.string() }).passthrough()` (or `.catchall(...)`).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:5-11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The sync endpoint returns a raw `Response`, but most callers expect a different shape",
+      "description": "In sync mode, `refreshOAuthTokens` returns the raw `fetch` `Response`. Only the fetch-based callers (Office365, Teams, Zoom, Webex, Lark) can handle that. The others break when sync is on:\n- **Google** (`googlecalendar/lib/CalendarService.ts:94`) reads `res?.data`, which is `undefined`, so `token.access_token` throws.\n- **HubSpot** (`hubspot/lib/CalendarService.ts:177-202`) treats the result as a `HubspotToken`, so `expiresIn` and `accessToken` are undefined and junk gets saved.\n- **Zoho CRM and Bigin** (`zohocrm/lib/CalendarService.ts`, `zoho-bigin/lib/CalendarService.ts:96`) read `.data.error` on a `Response`, which throws.\n\nThe function is also typed `() => any` / `Promise<any>`, which hides all of these mismatches from the compiler. It needs a normalised return type, such as parsed JSON, that every caller agrees on.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:5-15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Zoho Bigin sends the credential ID as `calcomUserId`",
+      "description": "`credentialId` is passed as the `userId` argument, so the sync endpoint gets a credential ID labelled `calcomUserId`. The parent app would return tokens for whichever user happens to have that ID, which could be the wrong user, or none. It should pass the credential's `userId`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/zoho-bigin/lib/CalendarService.ts:85-94",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Salesforce calls the token endpoint on every client build, uses a fragile status check, and skips the sync path",
+      "description": "- **Refresh on every construction:** `getClient` now calls the refresh endpoint every time the service is constructed, whether or not the token has expired. That's an extra network call and DB write per use.\n- **Fresh token never used:** the new token is saved, but `jsforce.Connection` is still built from the old `credentialKey.access_token`.\n- **Fragile status check:** `response.statusText !== \"OK\"` breaks over HTTP/2 (empty `statusText`) and returns 400 for upstream errors. Use `response.ok` instead.\n- **Dead check:** `parseRefreshTokenResponse` already throws on failure, so the `!accessTokenParsed.success` branch never runs.\n- **Sync not wired in:** this code doesn't go through `refreshOAuthTokens`, so it never uses the sync endpoint even though it calls the sync-aware parser.\n- **Wrong `prisma` instance:** `prisma` isn't imported. It resolves to the ambient `var prisma` from `packages/prisma/index.ts:8`, but `globalThis.prisma` is only set when `NODE_ENV !== \"production\"` (`packages/prisma/index.ts:58-60`). In production it's `undefined`, so `prisma.credential.update` throws. Add `import prisma from \"@calcom/prisma\"`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/salesforce/lib/CalendarService.ts:75-108",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Webhook compares the secret with a non-constant-time check and accepts any HTTP method",
+      "description": "- **Timing:** the secret is compared with `!==`, which can leak timing information. Use `crypto.timingSafeEqual` on equal-length buffers.\n- **Header type:** `req.headers[...]` can be a `string[]`, and that isn't handled.\n- **Method:** the handler doesn't check `req.method`, so GET and other methods reach the credential-writing code. It should allow only POST.\n- **Untrusted keys:** the decrypted `keys` are saved as-is, with no schema check.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "apps/web/pages/api/webhook/app-credential.ts:17-29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Bad input on the webhook returns 500s instead of 4xx",
+      "description": "`schema.parse(req.body)` throws a ZodError on a bad body. `symmetricDecrypt` and `JSON.parse` throw on a bad ciphertext, wrong key or invalid JSON. None of these are caught, so callers get a generic 500 instead of a 400. Use `safeParse` and wrap the decrypt step in a try/catch that returns 400.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "apps/web/pages/api/webhook/app-credential.ts:31,57-59",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Office365 lost its error logging, and its `.success` check is now dead code",
+      "description": "The `console.error` that logged the Zod error and the Microsoft response was removed. `parseRefreshTokenResponse` now throws a generic `\"Invalid refreshed tokens were returned\"` with no diagnostic detail. Because the helper throws, `tokenResponse.success && ...` is always true, which is dead code that misleads readers. The same applies to Zoom (`zoomvideo/lib/VideoApiAdapter.ts:108`).",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/app-store/office365calendar/lib/CalendarService.ts:263-264",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The app slugs sent to the sync endpoint don't match the real app slugs",
+      "description": "Zoom sends `\"zoomvideo\"`, but its slug is `\"zoom\"` (`zoomvideo/_metadata.ts:16`). The webhook checks `appSlug` against the `App` table, so the parent app gets one slug on refresh and has to send back a different one. Every slug is a hardcoded string literal. Use each app's `metadata.slug` / `config.slug` instead. Relatedly, `zoho-bigin/api/add.ts:17` swaps `appConfig.slug` for a hardcoded `\"zoho-bigin\"` for no reason, which moves in the opposite direction.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:92",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`APP_CREDENTIAL_SHARING_ENABLED` holds a string, not a boolean",
+      "description": "`a && b` on env vars gives `string | undefined` (it holds the encryption key itself). Wrap it in `!!(...)` so it's a real boolean flag. The check \"sharing enabled and `CALCOM_CREDENTIAL_SYNC_ENDPOINT` set\" is also repeated in two helpers. A single `CREDENTIAL_SYNC_ENABLED` constant would remove the duplication.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/constants.ts:103-104",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new security-sensitive webhook or the shared OAuth helpers",
+      "description": "There are no tests for the webhook's auth, validation and create/update branches, or for `refreshOAuthTokens` and `parseRefreshTokenResponse` in both modes. Several of the FAIL findings above, such as the Google key wrapper, the placeholder refresh token and the broken schema keys, would have been caught by simple unit tests.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "apps/web/pages/api/webhook/app-credential.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`.env.example` describes the encryption key in a confusing way",
+      "description": "`.env.example` says the key \"must be 32 bytes\" and suggests `openssl rand -base64 24`. That command does produce 32 characters, and `symmetricDecrypt` reads the key as latin1 (`packages/lib/crypto.ts:33`), so it works. But the comment should say plainly that it's 32 ASCII characters, not 32 random bytes. Also, the empty `/** */` JSDoc at `app-credential.ts:16` should be filled in or removed.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The OAuth utility move and import updates are consistent",
+      "description": "Moving `encode`/`decodeOAuthState` and `createOAuthAppCredential` into `_utils/oauth/` is done consistently. All the callers in the diff, and the relative imports inside the moved files, point to the new paths correctly.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/oauth/createOAuthAppCredential.ts:6-7",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Google refresh now saves a `SafeParseReturnType` wrapper as the credential key",
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:97-101",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "When the provider omits `refresh_token`, the helper overwrites it with the literal string `\"refresh_token\"`",
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:25-27",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`minimumTokenResponseSchema` uses computed keys that both become `\"[object Object]\"`",
+      "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:5-11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The sync endpoint returns a raw `Response`, but most callers expect a different shape",
+      "location": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:5-15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Zoho Bigin sends the credential ID as `calcomUserId`",
+      "location": "packages/app-store/zoho-bigin/lib/CalendarService.ts:85-94",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Salesforce calls the token endpoint on every client build, uses a fragile status check, and skips the sync path",
+      "location": "packages/app-store/salesforce/lib/CalendarService.ts:75-108",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Webhook compares the secret with a non-constant-time check and accepts any HTTP method",
+      "location": "apps/web/pages/api/webhook/app-credential.ts:17-29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Bad input on the webhook returns 500s instead of 4xx",
+      "location": "apps/web/pages/api/webhook/app-credential.ts:31,57-59",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Office365 lost its error logging, and its `.success` check is now dead code",
+      "location": "packages/app-store/office365calendar/lib/CalendarService.ts:263-264",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The app slugs sent to the sync endpoint don't match the real app slugs",
+      "location": "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:92",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`APP_CREDENTIAL_SHARING_ENABLED` holds a string, not a boolean",
+      "location": "packages/lib/constants.ts:103-104",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new security-sensitive webhook or the shared OAuth helpers",
+      "location": "apps/web/pages/api/webhook/app-credential.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`.env.example` describes the encryption key in a confusing way",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "pass",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The OAuth utility move and import updates are consistent",
+      "location": "packages/app-store/_utils/oauth/createOAuthAppCredential.ts:6-7",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca11059",
+    "diff": "fb11da3a7b892c07362ddaaf3e62f002c119e5f8...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:29:46.977204",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "packages/app-store/salesforce/lib/CalendarService.ts",
+    "packages/app-store/googlecalendar/lib/CalendarService.ts",
+    "packages/app-store/zoho-bigin/lib/CalendarService.ts",
+    "packages/lib/crypto.ts",
+    "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts",
+    "packages/app-store/office365calendar/lib/CalendarService.ts",
+    "packages/app-store/hubspot/lib/CalendarService.ts",
+    "packages/app-store/zoho-bigin/api/add.ts",
+    "packages/prisma/index.ts"
+  ],
+  "searches": [
+    "grep prisma in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca11059/packages/app-store/salesforce/lib/CalendarService.ts",
+    "grep var prisma|globalThis.prisma|global.prisma in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca11059/packages/prisma",
+    "grep handleZoomResponse|handleWebexResponse in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca11059/packages/app-store",
+    "grep \"slug\" in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca11059/packages/app-store",
+    "grep slug: in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca11059/packages/app-store",
+    "grep refreshTokenResponseSchema|googleCredentialSchema = in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca11059/packages/app-store"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 45943,
+  "diff_chars_injected": 45943,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 16,
+  "prompt_tokens": 235022,
+  "cached_tokens": 215841,
+  "cache_write_tokens": 19169,
+  "completion_tokens": 7670,
+  "reasoning_tokens": null,
+  "duration_seconds": 74.18252937501529,
+  "cost_usd": 0.3522051,
+  "cost_basis": "provider"
+}

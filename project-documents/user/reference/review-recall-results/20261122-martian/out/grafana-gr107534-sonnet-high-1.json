@@ -1,0 +1,158 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Template variables and ad hoc filters are now applied two or three times per query",
+      "description": "`runSplitQuery` now calls `datasource.applyTemplateVariables(query, scopedVars, filters)` on each target. `DataSourceWithBackend.query()` already does the same per target in `packages/grafana-runtime/src/utils/DataSourceWithBackend.ts:185`, and `LokiDatasource.runQuery` goes through it. So every query is interpolated at least twice.\n\nOn the sharding path it is worse. `runShardSplitQuery` interpolates (`shardQuerySplitting.ts:52`). It then hands a `subRequest` that still carries `scopedVars` and `filters` to `runSplitQuery` (`shardQuerySplitting.ts:163`), which interpolates again. The backend call interpolates a third time. The updated test shows this: it expects `applyTemplateVariables` to be called 5 times (1 from the shard function and 4 from `runSplitQuery`).\n\nTwo things make this more than redundant work:\n- **Ad hoc filters can be duplicated.** `addAdHocFilters` calls `addLabelToQuery` (`modifyQuery.ts:147-214`). That function adds matchers or label filters and does not check whether an equivalent one is already in the query. The old shard code called `interpolateVariablesInQueries(request.targets, request.scopedVars)` and passed no filters. Passing `request.filters` is new, so ad hoc filters can now be applied repeatedly. Expect repeated `| key=\"value\"` filters, or repeated matchers in the stream selector. That is wasteful at best and could change results at worst.\n- **Interpolated values get interpolated again.** A variable value that contains `$name` or `[[name]]` is expanded a second time. The regex escaping from `interpolateQueryExpr` is not re-applied.\n\nA tighter fix would interpolate once in the split layer and stop the downstream layers from repeating it. Alternatively, interpolate only what the splitting logic needs, which is `step` for `calculateStep`, `$__auto` and so on. At a minimum, `runShardSplitQuery` should not interpolate and then delegate to `runSplitQuery`, which interpolates again.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:296-299",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test mock mutates its input and fixes the double-call count",
+      "description": "The new `applyTemplateVariables` mocks change `query.expr` in place and return the same object. The real implementation (`datasource.ts:1110-1141`) returns a new object and leaves its input alone. The mock hides any bug that depends on that difference.\n\nThe assertion `expect(datasource.applyTemplateVariables).toHaveBeenCalledTimes(5)` ties the test to the redundant call pattern described above. It will break, for no behavioural reason, if the redundancy is fixed. The old assertion (`toHaveBeenCalledTimes(1)`) was also an implementation detail, but this one is more fragile. I'd assert the content of the outgoing request instead. The new \"Interpolates queries before execution\" tests already do that.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:56-59",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "New interpolation tests cover the fix but not ad hoc filters",
+      "description": "The new tests check that `$__auto` and `$step` are replaced before the request goes out. That covers the intended fix. Nothing checks the new `request.filters` argument, which is the main new behaviour on the shard path. A test with ad hoc filters would also expose the duplication risk above.\n\nThe new shard test is named \"Interpolates queries before execution\". The existing test \"Interpolates queries before running\" sits a few lines below it, which is confusing. Consider renaming one of them.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/querySplitting.test.ts:75-88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Filter/map order is correct in both entry points",
+      "description": "Both functions now filter out empty and hidden queries before interpolating, so hidden or empty targets are never interpolated. The two functions use opposite filter orders (`hide` then `expr` in `querySplitting.ts`, `expr` then `hide` in `shardQuerySplitting.ts`). This is harmless and was already the case.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:49-52",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Template variables and ad hoc filters are now applied two or three times per query",
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:296-299",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test mock mutates its input and fixes the double-call count",
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:56-59",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New interpolation tests cover the fix but not ad hoc filters",
+      "location": "public/app/plugins/datasource/loki/querySplitting.test.ts:75-88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Filter/map order is correct in both entry points",
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:49-52",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr107534",
+    "diff": "210b2c3bc2290678f944704cab4c36081afde7db...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:16.871421",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "public/app/plugins/datasource/loki/querySplitting.ts",
+    "public/app/plugins/datasource/loki/shardQuerySplitting.ts",
+    "public/app/plugins/datasource/loki/datasource.ts",
+    "packages/grafana-runtime/src/utils/DataSourceWithBackend.ts",
+    "public/app/plugins/datasource/loki/modifyQuery.ts"
+  ],
+  "searches": [
+    "grep applyTemplateVariables|interpolateVariablesInQueries|runSplitQuery|runShardSplitQuery in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep addAdHocFilters in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/datasource.ts",
+    "grep applyTemplateVariables in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr107534/packages/grafana-runtime/src/utils/DataSourceWithBackend.ts",
+    "grep addLabelToQuery in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/modifyQuery.ts"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 6795,
+  "diff_chars_injected": 6795,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 11,
+  "prompt_tokens": 136501,
+  "cached_tokens": 111390,
+  "cache_write_tokens": 25099,
+  "completion_tokens": 5565,
+  "reasoning_tokens": null,
+  "duration_seconds": 43.41317529103253,
+  "cost_usd": 0.1676798,
+  "cost_basis": "provider"
+}

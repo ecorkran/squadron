@@ -1,0 +1,240 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "New ContextualLoggerMiddleware has no tests, and LoggerMiddleware's new behaviour isn't tested either",
+      "description": "The PR adds a new middleware with no `contextual_logger_middleware_test.go`. There is also still no `logger_middleware_test.go`, even though `logRequest` now gets `pluginId`, `endpoint`, `dsName`, `dsUID` and `uname` from the context instead of adding them itself. Nothing checks that:\n- each of QueryData, CallResource, CheckHealth and CollectMetrics adds the expected attributes;\n- `dsName`/`dsUID` are only added when `DataSourceInstanceSettings != nil`, and `uname` only when `User != nil`;\n- `LoggerMiddleware` placed after `ContextualLoggerMiddleware` still logs those fields.\n\nThe old instrumentation test didn't cover the context fields either, so splitting the code out was a good moment to add these tests.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`TestLogger.FromContext` returns a new logger, so tests can't see what was logged",
+      "description": "`FromContext` returns `NewTestLogger()`, a new and unconnected instance. `LoggerMiddleware.logRequest` now always logs through `m.logger.FromContext(ctx).Info(...)` (`logger_middleware.go:58`). So a test that passes a `*TestLogger` to `NewLoggerMiddleware` and checks `InfoLogs.Calls` or `InfoLogs.Ctx` will always see zero calls. This makes the fake useless for the one code path that now uses it. Returning `f` from `FromContext` would keep the recorded calls visible to the test. (`New` has the same pattern, but it isn't on the request path.)",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/plugins/log/fake.go:46-48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "LoggerMiddleware now silently depends on ContextualLoggerMiddleware running first, and nothing documents it",
+      "description": "`LoggerMiddleware` used to be self-contained: it always logged `pluginId`, `endpoint`, `uname`, `dsName`, `dsUID` and `traceID`. Now those fields only appear if `ContextualLoggerMiddleware` ran earlier in the chain. If someone reorders or removes the middlewares in `CreateMiddlewares`, or uses `NewLoggerMiddleware` somewhere else, the \"Plugin Request Completed\" log quietly loses all identifying fields. Nothing fails at compile time or at runtime.\n\nThe old type comment warned that \"this middleware should live at the top of the middleware stack\". That warning was deleted and no replacement was added to `ContextualLoggerMiddleware` or `LoggerMiddleware`. At minimum:\n- add a comment on both types, and at the call site in `CreateMiddlewares`, saying the contextual logger must come before any middleware that logs with `FromContext`;\n- ideally, add a test that checks the order.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/pluginsintegration.go:158-161",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Old names left behind after the rename",
+      "description": "The test file was renamed to `metrics_middleware_test.go`, but the function is still `TestInstrumentationMiddleware`. Likewise, `NewMetricsMiddleware` still names its local variable `imw` (`metrics_middleware.go:77`). Renaming them to `TestMetricsMiddleware` and `mmw` (or `mw`) would finish the rename.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware_test.go:21",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `!ok` fallback in `grafanaInfraLogWrapper.FromContext` can't currently run",
+      "description": "`ConcreteLogger.FromContext` only ever returns `cl` or `cl.New(args...)`, and both are `*log.ConcreteLogger`. So the `!ok` branch is effectively unreachable. Keeping it as a guard is reasonable, but `return d` would be simpler than `d.New()`. `d.New()` goes through `ConcreteLogger.New()` with no arguments, which calls `root.New()` and throws the result away (an existing quirk at `pkg/infra/log/log.go:220-222`), then builds a new wrapper for no reason.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/plugins/log/logger.go:48-56",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The doc comment for `FromContext` is copied from `New`",
+      "description": "The comment reads \"plus the given context\", copied word for word from `New`. But the parameter here is a `context.Context`, not key/value pairs. It would be clearer as something like: \"FromContext returns a new contextual Logger that has this logger's context plus the contextual attributes extracted from ctx (e.g. traceID, values set via log.WithContextualAttributes).\"",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/plugins/log/ifaces.go:22-23",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Exported `ContextualLoggerMiddleware` type has no doc comment, and stream calls are skipped",
+      "description": "The exported type has no doc comment; the constructor has one. Also, SubscribeStream, PublishStream and RunStream just pass the request through without adding context fields. That matches what the old instrumentation middleware did, so it isn't a regression, but a one-line comment would show it's deliberate.\n\nThe new middleware dereferences `req.PluginContext` without the `req == nil` check that `LoggerMiddleware` has. In practice `MetricsMiddleware` runs earlier and already dereferences `req`, so this doesn't add any new risk of a panic.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go:22-24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The rename and moving the context code out are behaviour-preserving",
+      "description": "`MetricsMiddleware` keeps the same metrics, labels and early return when the plugin isn't registered. `instrumentContext` was moved over unchanged. The `interface{}` \u2192 `any` cleanup in `ifaces.go` changes nothing. No other code still refers to the old `NewInstrumentationMiddleware` or `InstrumentationMiddleware` names; the only leftover is the test function name noted above.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware.go",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New ContextualLoggerMiddleware has no tests, and LoggerMiddleware's new behaviour isn't tested either",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`TestLogger.FromContext` returns a new logger, so tests can't see what was logged",
+      "location": "pkg/plugins/log/fake.go:46-48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "LoggerMiddleware now silently depends on ContextualLoggerMiddleware running first, and nothing documents it",
+      "location": "pkg/services/pluginsintegration/pluginsintegration.go:158-161",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Old names left behind after the rename",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware_test.go:21",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The `!ok` fallback in `grafanaInfraLogWrapper.FromContext` can't currently run",
+      "location": "pkg/plugins/log/logger.go:48-56",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The doc comment for `FromContext` is copied from `New`",
+      "location": "pkg/plugins/log/ifaces.go:22-23",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Exported `ContextualLoggerMiddleware` type has no doc comment, and stream calls are skipped",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go:22-24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The rename and moving the context code out are behaviour-preserving",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware.go",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186",
+    "diff": "a3126fd883832b0cc42f4b4576a1ccd2a25d402b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:28:04.533805",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 11,
+  "injected": [],
+  "files_read": [
+    "pkg/plugins/log/logger.go",
+    "pkg/plugins/log/fake.go",
+    "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware_test.go",
+    "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go",
+    "pkg/services/pluginsintegration/pluginsintegration.go"
+  ],
+  "searches": [
+    "grep func \\(cl \\*ConcreteLogger\\) FromContext|func WithContextualAttributes|func RegisterContextualLogProvider|ctxLogProviders in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg/infra/log",
+    "grep RegisterContextualLogProvider\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg",
+    "grep FromContext\\(|plog\\.Logger|log\\.Logger = |Logger = \\(\\* in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg/plugins",
+    "grep \\) New\\(.*\\.\\.\\.(any|interface\\{\\})\\) (plog\\.|log\\.)?Logger in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186/pkg",
+    "list_files pkg/services/pluginsintegration/clientmiddleware/* in .",
+    "grep NewLoggerMiddleware|NewInstrumentationMiddleware|NewContextualLoggerMiddleware|NewMetricsMiddleware|InstrumentationMiddleware in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr76186"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21622,
+  "diff_chars_injected": 21622,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 12,
+  "prompt_tokens": 159242,
+  "cached_tokens": 142379,
+  "cache_write_tokens": 16851,
+  "completion_tokens": 6170,
+  "reasoning_tokens": null,
+  "duration_seconds": 62.63989108300302,
+  "cost_usd": 0.28793499999999994,
+  "cost_basis": "provider"
+}

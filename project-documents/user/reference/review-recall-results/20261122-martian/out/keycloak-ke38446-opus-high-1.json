@@ -1,0 +1,261 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Authenticator deletes a user-storage credential through the local credential store",
+      "description": "`optUserCredentialFound` can now come from `getFederatedCredentialsStream()`. When `allCodesUsed()` is true, the code still calls `authenticatedUser.credentialManager().removeStoredCredentialById(recoveryCodeCredentialModel.getId())`. That method goes to `getStoreForUser(user).removeStoredCredential(...)` (`model/storage/.../UserCredentialManager.java:114-117`), which is the local Keycloak store. For a user-storage credential this does nothing: the ID is unknown locally, or `null` in the test provider (see below). The required action still gets added, so login works. But the credential is never cleaned up in user storage, so `isConfiguredFor` keeps returning true there. Only call `removeStoredCredentialById` when the credential is local. For user storage, use `disableCredentialType`/`CredentialInputUpdater`, or document that the provider must clean up itself.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No way to tell user storage that a code was used; reference provider's codes can be reused and the requested code number is wrong",
+      "description": "The local `RecoveryAuthnCodesCredentialProvider.isValid` only accepts the *next* code and removes it after a successful check (`RecoveryAuthnCodesCredentialProvider.java:106-112`). In the user-storage path:\n- `BackwardsCompatibilityUserStorage.isValid` accepts *any* code in the list (`anyMatch`) and never removes it, so every code works again and again.\n- `getCredentials` (lines 230-252) rebuilds the model from all original codes each time. `RecoveryAuthnCodeInputLoginBean` therefore always asks for code #1, even though any code is accepted.\n- `RecoveryAuthnCodesFormAuthenticator` does nothing after user storage validates a code, so the provider is never told the code was used.\n\nThis is test code, but it is the only reference implementation of the new contract, and the contract itself (raw codes as JSON in `challengeResponse`, provider must handle one-time use and ordering) is not documented anywhere. The provider should consume the code inside `isValid`, the authenticator/SPI Javadoc should say that it must, and the test should log in a second time with the same code and expect a rejection.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:326-340",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New test covers only one successful login",
+      "description": "`testRecoveryKeysSetupAndLogin` checks that setup writes to user storage and that one login succeeds. It does not cover:\n- reusing a code, which would expose the issue above\n- entering a wrong code\n- the second login asking for the next code number\n- using up every code, which would reach the `removeStoredCredentialById` path above\n- removing the credential through the account REST API (`disableCredentialType` at `BackwardsCompatibilityUserStorage.java:217-224` does not handle recovery codes, and `getDisableableCredentialTypesStream` does not list them)\n\nThese are the paths where user storage behaves differently from local storage.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:240-269",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Backwards compatibility\" provider now uses post-4.8.3 APIs",
+      "description": "The class Javadoc says this provider exists to prove that code written for Keycloak 4.8.3 still works. The change adds a `getCredentials` override and depends on `RecoveryAuthnCodesCredentialModel`, `KeycloakModelUtils.generateId()` and `JsonSerialization`, none of which a 4.8.3 provider would use. It also changes existing OTP behaviour: OTP credentials now get a real ID and are returned from `getFederatedCredentialsStream()`, which the existing account-REST OTP tests depend on. So the class no longer tests what it claims to. Put the recovery-codes support in a separate test user-storage provider, or update the Javadoc to match.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:58-63",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`getCredentials` returns a model with a `null` ID and can throw an NPE",
+      "description": "`RecoveryAuthnCodesCredentialModel.createFromValues` never sets an ID, so the ID generated at line 195 is lost and the returned credential has `id == null`. Account REST lookups by ID (`CredentialDeleteHelper.java:64`) will never match it. Also, `getMyUser(user)` can return `null`; the other methods check for that (e.g. `isConfiguredFor` at line 271), but this one dereferences it straight away. The catch block logs without the exception, and the raw `List` type (lines 238 and 332) produces unchecked warnings.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:231-251",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Raw recovery codes are sent to user storage",
+      "description": "`createRecoveryCodesCredential` serializes the plaintext `generatedCodes` and passes them through `updateCredential` to the user-storage provider. Locally only the hashes are stored. Sending raw values is probably needed so external storage can apply its own hashing, the same way OTP sends the raw secret. But the test provider stores the codes in plaintext and compares them in plaintext. Consider hashing them in the reference provider and documenting that providers must not store raw codes.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:115-131",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Hardcoded provider ID string",
+      "description": "`\"keycloak-recovery-authn-codes\"` duplicates `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID`, which lives in `services` and so can't be imported here. This matches the existing `\"keycloak-otp\"` at line 93, but if the factory ID is renamed, this lookup returns `null` without any error. A shared constant in `server-spi` would avoid that. The Javadoc also doesn't describe the parameters, and line 119 has a stray double space.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`Optional.get()` without a presence check",
+      "description": "The old code had the same unchecked `.get()`, so this is not new. But the lookup now also depends on a user-storage provider's `getCredentials`, so a misbehaving provider will surface as a bare `NoSuchElementException` while the login page renders. `orElseThrow` with a clear message would make that easier to diagnose.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:17-21",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test leftovers and duplicated helper",
+      "description": "- `configureBrowserFlowWithRecoveryAuthnCodes` was copied from `RecoveryAuthnCodesAuthenticatorTest`. It still has the `\"delayed-authenticator\"` step (pointless with `delay = 0`) and the typo `\"delayed-suthenticator-config\"`. It also takes `testingClient` as a parameter even though that's already a field.\n- `enterRecoveryCodes` (lines 476-483) duplicates `RecoveryAuthnCodesAuthenticatorTest.java:299-306`, and it calls `org.junit.Assert` by its full name although `org.keycloak.testsuite.Assert` is already imported.\n- The recovery-codes test reuses the username `\"otp1\"`.\n- Several reformat-only changes (`CredentialHelper` indentation, `<p>` in the Javadoc, the `TypeReference` line wrap) make the diff noisier without changing behaviour.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:123-143",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Authenticator deletes a user-storage credential through the local credential store",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "No way to tell user storage that a code was used; reference provider's codes can be reused and the requested code number is wrong",
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:326-340",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New test covers only one successful login",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:240-269",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "\"Backwards compatibility\" provider now uses post-4.8.3 APIs",
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:58-63",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`getCredentials` returns a model with a `null` ID and can throw an NPE",
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:231-251",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Raw recovery codes are sent to user storage",
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:115-131",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Hardcoded provider ID string",
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`Optional.get()` without a presence check",
+      "location": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:17-21",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Test leftovers and duplicated helper",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:123-143",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446",
+    "diff": "a6c923fa91b314e834edb4dcbebd66d413f590b0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:07.604295",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java",
+    "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java",
+    "services/src/main/java/org/keycloak/credential/RecoveryAuthnCodesCredentialProvider.java",
+    "server-spi/src/main/java/org/keycloak/models/credential/RecoveryAuthnCodesCredentialModel.java",
+    "model/storage/src/main/java/org/keycloak/credential/UserCredentialManager.java",
+    "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java",
+    "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java",
+    "services/src/main/java/org/keycloak/authentication/requiredactions/RecoveryAuthnCodesAction.java"
+  ],
+  "searches": [
+    "list_files **/RecoveryAuthnCodes{CredentialProvider,CredentialProviderFactory,CredentialModel}.java in .",
+    "grep getFederatedCredentialsStream in .",
+    "grep getRecoveryAuthnCodeToEnterNumber|enterRecoveryCodes\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446/testsuite/integration-arquillian/tests",
+    "grep getCredentials\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446/server-spi/src/main/java/org/keycloak/credential/CredentialInputUpdater.java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 33382,
+  "diff_chars_injected": 33382,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 272496,
+  "cached_tokens": 225614,
+  "cache_write_tokens": 46868,
+  "completion_tokens": 8528,
+  "reasoning_tokens": null,
+  "duration_seconds": 97.75036420900142,
+  "cost_usd": 0.5922759000000001,
+  "cost_basis": "provider"
+}

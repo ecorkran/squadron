@@ -1,0 +1,280 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`unsubscribe` crashes when the user has no TopicUser row",
+      "description": "`TopicUser.find_by(user_id: current_user.id, topic_id: params[:topic_id])` can return `nil`. This happens for any logged-in user who can see the topic but has never interacted with it, for example someone who follows a forwarded link or types the URL. Line 107 then calls `tu.notification_level` on `nil`, which raises `NoMethodError` and returns a 500. Two fixes would work:\n- Use `TopicUser.change(current_user.id, topic_id, notification_level: ...)`, which creates the row if needed and also publishes the `notification_level_change` MessageBus event.\n- Or use `find_or_initialize_by` and handle a missing level.\n\nCalling `tu.save!` directly also skips the MessageBus publish that `TopicUser.change` does (`app/models/topic_user.rb:112-114`). As a result, the user's other open tabs won't see the new notification state.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:105-113",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "State-changing GET that lowers the level again on every visit",
+      "description": "`GET /t/:slug/:topic_id/unsubscribe` changes data, and each request lowers the level by one step: watching/tracking \u2192 regular \u2192 muted. This causes three problems:\n- **Reload or back button:** visiting the page again mutes a topic the user only meant to stop tracking.\n- **Link scanners:** email security scanners and link prefetchers (Outlook Safe Links, corporate gateways and similar) fetch links in emails. If they carry the user's session, they will unsubscribe the user without the user clicking anything.\n- **CSRF:** a GET request isn't protected by Rails CSRF checks. Any page can embed `<img src=\"/t/x/123/unsubscribe\">` and change a logged-in victim's settings without their knowledge.\n\nA safer design is to make the GET idempotent: set a fixed target level, or render a confirmation page and do the change with a PUT/POST that has a CSRF token. A signed per-user token in the email link would also avoid the session dependency.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:98-116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new endpoint, URL helper or email link",
+      "description": "The diff adds a controller action, two Rails routes, `Topic#unsubscribe_url` and a new `unsubscribe_url` email interpolation, but no tests. The only spec change, `spec/components/email/message_builder_spec.rb:171-172`, adds the new option to keep the existing List-Unsubscribe test passing. It doesn't check that the link appears in the body. Tests should cover:\n- watching/tracking \u2192 regular, and regular \u2192 muted;\n- the missing-`TopicUser` case, which would have caught the FAIL above;\n- an anonymous request being rejected;\n- redirecting when the slug doesn't match;\n- `Topic#unsubscribe_url` output;\n- the rendered email text containing the topic unsubscribe URL.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb#unsubscribe",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unescaped triple-stash output combined with I18n interpolation",
+      "description": "`{{{stopNotificiationsText}}}` puts the result of `I18n.t(\"topic.unsubscribe.stop_notifications\", { title: fancyTitle })` into the page without escaping. This is only safe if `fancyTitle` is always HTML-escaped by the server, and if no translation of `stop_notifications` (`config/locales/client.en.yml:985`) adds unsafe markup. A safer approach is to escape `title` explicitly in the controller, e.g. `Handlebars.Utils.escapeExpression`, or to keep the `<strong>` in the template and use regular `{{}}` output for the title.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Misspelled property name `stopNotificiationsText`",
+      "description": "`stopNotificiationsText` should be `stopNotificationsText`. The misspelling is repeated in the template (`unsubscribe.hbs:3`), so the code works, but the name is hard to grep and easy to get wrong later. The file is also missing a semicolon after `})` on line 9.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Logged-out users clicking the email link get an error instead of a login prompt",
+      "description": "Adding `:unsubscribe` to `ensure_logged_in` means an anonymous click, which is common from email, raises `Discourse::NotLoggedIn`. The user won't be sent to log in and then returned to the unsubscribe page. Consider redirecting to login with a return path, or using a signed token so login isn't needed.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:28",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`List-Unsubscribe` header still points to user preferences",
+      "description": "`unsubscribe_url` is now passed into the template args, but the `List-Unsubscribe` header still uses `user_preferences_url`. This may be intentional, since the per-topic action needs a session. Leaving it as is avoids having mail clients trigger the state-changing GET described above.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "lib/email/message_builder.rb:107",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unrelated reformatting mixed into the feature diff",
+      "description": "`topic_user.rb`, `topic-from-params.js.es6`, `notification.html.erb` and part of `message_builder.rb` only have style changes. In `topic_user.rb:10` the chained `.where` now has a 3-space indent, which doesn't line up with the receiver. This noise makes the functional change harder to review and should go in a separate commit.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/models/topic_user.rb:8-12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Client route, template lookup and URL building are correct",
+      "description": "- **Route matching:** `/t/:slug/:id/unsubscribe` ends in a static segment, so Ember's route recognizer prefers it over `topic.fromParamsNear`'s dynamic `/:nearPost`.\n- **Template lookup:** the resolver decamelizes `topicUnsubscribe` to `topic_unsubscribe` and then tries `topic/unsubscribe` (`resolver.js.es6:158`), so `templates/topic/unsubscribe.hbs` is found.\n- **Email URL:** `Topic#unsubscribe_url` is built on `Topic#url`, which includes `Discourse.base_url` (`app/models/topic.rb:704`), so the link in the email is absolute.\n- **Rails routes:** they include `topic_id: /\\d+/` constraints.\n- **Show response:** the explicit `render :show` in `perform_show_response` is needed so the `unsubscribe` action can reuse it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/routes/app-route-map.js.es6:13",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Dropdown button skips the empty title header",
+      "description": "Wrapping the `<h4 class='title'>` in a `title` check stops the literal \"undefined\" from showing when no title is passed. The unsubscribe page relies on this when it uses `topic-notifications-button` inline.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/components/dropdown-button.js.es6:27-30",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`unsubscribe` crashes when the user has no TopicUser row",
+      "location": "app/controllers/topics_controller.rb:105-113",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "State-changing GET that lowers the level again on every visit",
+      "location": "app/controllers/topics_controller.rb:98-116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new endpoint, URL helper or email link",
+      "location": "app/controllers/topics_controller.rb#unsubscribe",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Unescaped triple-stash output combined with I18n interpolation",
+      "location": "app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Misspelled property name `stopNotificiationsText`",
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Logged-out users clicking the email link get an error instead of a login prompt",
+      "location": "app/controllers/topics_controller.rb:28",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`List-Unsubscribe` header still points to user preferences",
+      "location": "lib/email/message_builder.rb:107",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Unrelated reformatting mixed into the feature diff",
+      "location": "app/models/topic_user.rb:8-12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Client route, template lookup and URL building are correct",
+      "location": "app/assets/javascripts/discourse/routes/app-route-map.js.es6:13",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dropdown button skips the empty title header",
+      "location": "app/assets/javascripts/discourse/components/dropdown-button.js.es6:27-30",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2",
+    "diff": "3e7021da28fff5d055e8c0dd66e3867d03e9e7b2...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:29:15.351615",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 11,
+  "injected": [],
+  "files_read": [
+    "app/controllers/topics_controller.rb",
+    "app/models/topic.rb",
+    "config/locales/client.en.yml",
+    "app/mailers/rejection_mailer.rb",
+    "lib/email/message_builder.rb",
+    "app/assets/javascripts/discourse/ember/resolver.js.es6",
+    "app/assets/javascripts/discourse/routes/app-route-map.js.es6"
+  ],
+  "searches": [
+    "grep unsubscribe in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2",
+    "grep add_unsubscribe_link in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2",
+    "grep templateName|findTemplate|replace\\(/\\\\\\./ in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts/discourse/ember/resolver.js.es6",
+    "grep def perform_show_response|def slugs_do_not_match|def track_visit_to_topic in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai2/app/controllers/topics_controller.rb"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19364,
+  "diff_chars_injected": 19364,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 12,
+  "prompt_tokens": 129924,
+  "cached_tokens": 119002,
+  "cache_write_tokens": 10910,
+  "completion_tokens": 6873,
+  "reasoning_tokens": null,
+  "duration_seconds": 68.74947575002443,
+  "cost_usd": 0.2495923,
+  "cost_basis": "provider"
+}

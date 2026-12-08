@@ -1,0 +1,157 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Five replacements change the light-theme colour instead of only adding a dark variant",
+      "description": "Almost every hunk follows the same pattern. The first argument of `dark-light-choose` is the original `scale-color($primary, \u2026)` value, and the second is the mirrored `$secondary` value. `dark-light-choose` returns its first argument on a light theme (`variables.scss:46-52`). So for these hunks the light-theme output should be identical to before. In five places the first argument differs from the original value, which silently changes the default light theme:\n\n- `mobile/modal.scss:102` (`.custom-message-length`). The original was `$primary 70%`. The new light value is `$primary 30%` and the dark value is `$secondary 70%`, so the two lightness values look swapped. In the light theme the hint text becomes much darker, and in the dark theme it becomes much lighter than the mirror of the original would be. The original `$primary 70%` pairs with `$secondary 30%`, as in `desktop/modal.scss`.\n- `desktop/topic-post.scss:291` (`.topic-meta-data h5 a`). The original was `$primary 30%`. The new value is `$primary 70%` with `$secondary 30%`, which is copied from the 70% rule. In the light theme the author link becomes much lighter, so contrast drops. It should be `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`.\n- `desktop/user.scss:522` (`.group-member-info .name`). The original was `$primary 30%`. The new value is 50%/50%.\n- `mobile/user.scss:497` (`.group-member-info .name`). The original was `$primary 30%`. The new value is 50%/50%.\n- `mobile/topic-post.scss:182` (`h3`). The original was `$primary 20%`. The new value is 50%/50%.\n\nThese look like copy-paste errors from the common 50%/50% replacement. Restore each light value to its original and use the mirrored `$secondary` value for the dark theme: 30\u219270, 20\u219280, and 70\u219230 for `modal.scss`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The same color expression is repeated about 90 times",
+      "description": "The change inlines `dark-light-choose(scale-color($primary, $lightness: N%), scale-color($secondary, $lightness: 100-N%))` at every call site. The mirrored 100-N relationship is only a convention, and the five errors above show it is easy to break by hand. A small helper would remove the duplication and make that mistake impossible. An example is `@function dark-light-scale($lightness) { @return dark-light-choose(scale-color($primary, $lightness: $lightness), scale-color($secondary, $lightness: 100% - $lightness)); }`. The existing `dark-light-diff` takes a similar approach.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The helper is available in every touched stylesheet",
+      "description": "`dark-light-choose` is defined in `common/foundation/variables.scss`. `embed.css.scss` imports that file directly, so its use at line 89 resolves. I did not check the remaining stylesheets individually. Some of them use `dark-light-diff` or `dark-light-choose` already, for example `desktop/topic-post.scss:84`, so they presumably share the same import path.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/embed.css.scss:4",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Whitespace is inconsistent in several one-line rules",
+      "description": "A few single-line rules now end with `; }`, for example `desktop/topic-list.scss:54`, `desktop/queued-posts.scss:14` and `desktop/topic-post.scss:113`. The original rules ended with `;}`. This is cosmetic.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-list.scss:54",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Five replacements change the light-theme colour instead of only adding a dark variant",
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The same color expression is repeated about 90 times",
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The helper is available in every touched stylesheet",
+      "location": "app/assets/stylesheets/embed.css.scss:4",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Whitespace is inconsistent in several one-line rules",
+      "location": "app/assets/stylesheets/desktop/topic-list.scss:54",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai7",
+    "diff": "94be1b55c28fe82f52c94a12cbe906be38ccf496...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:14.491577",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/common/foundation/variables.scss"
+  ],
+  "searches": [
+    "grep @function dark-light-choose|@function dark-light-diff in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep dark-light-choose\\(scale-color\\(\\$primary, \\$lightness: 70%\\), scale-color\\(\\$secondary, \\$lightness: 30%\\)\\) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets/desktop/topic-post.scss",
+    "grep @import|dark-light in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets/embed.css.scss"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 41052,
+  "diff_chars_injected": 41052,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 83732,
+  "cached_tokens": 60122,
+  "cache_write_tokens": 23604,
+  "completion_tokens": 3380,
+  "reasoning_tokens": null,
+  "duration_seconds": 23.21368624997558,
+  "cost_usd": 0.13629070000000001,
+  "cost_basis": "provider"
+}

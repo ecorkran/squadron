@@ -1,0 +1,286 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Mobile flag-modal hint has its light and dark arms swapped",
+      "description": "The original rule was `color: scale-color($primary, $lightness: 70%)`, a muted hint. The new value is `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`. `dark-light-choose` returns its first argument on the light theme (`app/assets/stylesheets/common/foundation/variables.scss:46-52`), so the default theme now gets 30% (near-black) text where it used to get 70%. The desktop rule at `app/assets/stylesheets/desktop/modal.scss:94` is correctly 70% light / 30% dark, so mobile and desktop now disagree. Fix: `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Mobile post `h3` light-theme color changed from 20% to 50%",
+      "description": "The original was `scale-color($primary, $lightness: 20%)`. The new `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))` matches the `h4` rule just below it (line 190), so it looks copied from there. Light-theme headings now render mid-gray instead of near-black. The dark arm also doesn't mirror the original, which should be 80%, as the desktop equivalent does at `app/assets/stylesheets/desktop/topic-post.scss:318`. Fix: `dark-light-choose(scale-color($primary, $lightness: 20%), scale-color($secondary, $lightness: 80%))`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`.topic-meta-data h5 a` light and dark arms are both flipped",
+      "description": "The original was `scale-color($primary, $lightness: 30%)`. The new `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))` uses the 70/30 pair that other rules use, not the mirror of 30%. The light theme gets a pale bold link (70%), and the dark theme gets 30% where the mirror of 30% is 70%. Fix: `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`.name` in group member info changed from 30% to 50% on the light theme",
+      "description": "The original was `scale-color($primary, $lightness: 30%)`. The new `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))` changes the light value, and `.name` now matches the sibling `.title` at line 527, which loses the name/title emphasis. The dark arm should be 70% by the mirror rule. The same change is at `app/assets/stylesheets/mobile/user.scss:497`, so fix both files. This is CONCERN rather than FAIL because it reduces emphasis rather than inverting or breaking the color.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/user.scss:522",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mobile `.custom-message-length` light-mode lightness changed from 70% to 30%",
+      "description": "The original rule was `color: scale-color($primary, $lightness: 70%);`. The new line is `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`, so the light-mode branch now uses 30%. The desktop counterpart in `desktop/modal.scss` uses 70%/30%, so the two files now disagree.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/modal.scss",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Desktop `.topic-post .username a` light-mode lightness changed from 30% to 70%",
+      "description": "The original was `scale-color($primary, $lightness: 30%)`. The new value is `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))`. The light-mode branch is inverted (70% instead of 30%), which makes the username lighter and probably low-contrast.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-post.scss",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Desktop user `.name` light-mode lightness changed from 30% to 50%",
+      "description": "The original was `scale-color($primary, $lightness: 30%)`. The new value is `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`. The `.name` text is now drawn at the same lightness as `.title`, which removes the visual distinction the original rule created.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/user.scss",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mobile user `.name` light-mode lightness changed from 30% to 50%",
+      "description": "Same problem as the desktop `.name` rule. The original was `scale-color($primary, $lightness: 30%)`, and the new light-mode branch is `scale-color($primary, $lightness: 50%)`, which matches `.title` instead of keeping the original emphasis.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/user.scss",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mobile topic-post `h3` light-mode lightness changed from 20% to 50%",
+      "description": "The original was `scale-color($primary, $lightness: 20%)`. The new value is `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`. The heading is noticeably lighter than before, and the desktop equivalent in `desktop/topic-post.scss` still uses 20%/80%, so the two are no longer consistent.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/topic-post.scss",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The dark-mode expression is repeated across more than 100 call sites",
+      "description": "Each call site repeats the full `dark-light-choose(scale-color($primary, \u2026), scale-color($secondary, \u2026))` pair. The three errors above are the kind of mistake that repetition invites, since values get copied from neighboring rules. A named token or mixin per semantic role, such as a muted-text token, would keep each light/dark pair in one place. The inline form already exists in this codebase (for example in `desktop/topic-post.scss` context lines), so this is a suggestion, not a blocker.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "One light-only color remains in a file this change touches",
+      "description": "This line is outside the diff hunks. `.topic-list.categories .category .badge-notification` still sets `scale-color($primary, $lightness: 50%)` with no dark arm, while the other `th` and `td` rules in the same file were converted. Convert it in this change or list it as a follow-up.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/_topic-list.scss:115",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile flag-modal hint has its light and dark arms swapped",
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile post `h3` light-theme color changed from 20% to 50%",
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`.topic-meta-data h5 a` light and dark arms are both flipped",
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`.name` in group member info changed from 30% to 50% on the light theme",
+      "location": "app/assets/stylesheets/desktop/user.scss:522",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile `.custom-message-length` light-mode lightness changed from 70% to 30%",
+      "location": "app/assets/stylesheets/mobile/modal.scss",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Desktop `.topic-post .username a` light-mode lightness changed from 30% to 70%",
+      "location": "app/assets/stylesheets/desktop/topic-post.scss",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Desktop user `.name` light-mode lightness changed from 30% to 50%",
+      "location": "app/assets/stylesheets/desktop/user.scss",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile user `.name` light-mode lightness changed from 30% to 50%",
+      "location": "app/assets/stylesheets/mobile/user.scss",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile topic-post `h3` light-mode lightness changed from 20% to 50%",
+      "location": "app/assets/stylesheets/mobile/topic-post.scss",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The dark-mode expression is repeated across more than 100 call sites",
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "One light-only color remains in a file this change touches",
+      "location": "app/assets/stylesheets/common/base/_topic-list.scss:115",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "94be1b55c28fe82f52c94a12cbe906be38ccf496...HEAD"
+  },
+  "timestamp": "2026-12-07T15:26:49.451411",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/common/base/discourse.scss",
+    "app/assets/stylesheets/common/base/_topic-list.scss"
+  ],
+  "searches": [
+    "grep @function dark-light-choose|@function dark-light-diff in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai7",
+    "grep custom-message-length|dark-light-choose\\([^;]*\\); \\} in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep (color|background|border[-a-z]*|background-color):\\s*(\\w+\\s+)?scale-color\\(\\$primary in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 12,
+  "prompt_tokens": 231541,
+  "cached_tokens": 165635,
+  "cache_write_tokens": 65894,
+  "completion_tokens": 30464,
+  "reasoning_tokens": null,
+  "duration_seconds": 129.51499983406393,
+  "cost_usd": 0.03416935,
+  "cost_basis": null
+}

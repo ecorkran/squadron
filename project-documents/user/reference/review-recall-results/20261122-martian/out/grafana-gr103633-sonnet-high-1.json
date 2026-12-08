@@ -1,0 +1,215 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denial-cache key is ambiguous and shares the permission-cache key prefix",
+      "description": "`userPermDenialCacheKey` builds `ns.perm_<uid>_<action>_<name>_<parent>`. Two problems follow.\n\n- **Ambiguous separators.** Dashboard and folder UIDs can contain `_`, so different `(name, parent)` pairs can produce the same key. For example, `(\"a_b\", \"c\")` and `(\"a\", \"b_c\")` collide. A denial recorded for one resource would then deny the other for the TTL. The collision can only produce false denials, not false allows. It is still a correctness bug in an authorization path.\n- **Shared namespace with `userPermCacheKey`.** Both keys start with `ns.perm_<uid>_<action>`, and both cache wrappers share the same underlying `cache.Cache`. They are only separated by a suffix. Give the denial key its own prefix, such as `.perm_denial_`. Alternatively, make each component unambiguous with a delimiter that can't appear in it, or by hashing.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Denials are cached for the full TTL with no invalidation, so newly granted access is delayed",
+      "description": "When a check is denied, `permDenialCache.Set` stores a denial. Any later `Check` for the same `(user, action, name, folder)` then returns deny before consulting permissions. The denial lasts `shortCacheTTL` and nothing evicts it. A permission granted right after a denied check, for example when a user is added to a team or a dashboard is shared, stays denied until the entry expires. The positive permission cache has the same staleness window, but the denial cache adds a second one. It also takes precedence over a fresh `permCache` entry. Document this trade-off, and consider whether `permCache` writes should evict matching denials.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:116-121, 153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new \"explicit deny\" test does not prove what its comment claims",
+      "description": "The test says \"Allow access to the dashboard to prove this is not checked\". It then sets `permCache` to `{\"dashboards:uid:dash1\": false}`. `checkPermission` looks up `scopeMap[scope]`, so `false` already means deny. The test would pass even if the denial cache were ignored. It should seed `true` so that only the denial entry can cause the deny. There is also no test that a DB-backed denial writes a denial entry, or that a second identical call skips the store. There is no test for the key-collision case either.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:970-995",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `cacheHit` branch in `TestService_getUserPermissions` is now dead",
+      "description": "The cache-hit case was removed because `getUserPermissions` no longer reads the cache. The `cacheHit` field, the `if tc.cacheHit` seeding at line 367, and the `store.calls == 1` branch at line 388 remain. No case sets `cacheHit: true`, so that branch can never run. Remove the unused field and branches. The cache-hit behaviour is now tested at the `Check` and `List` level.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:333-392",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The cache read was moved out of the permission getters into the callers, which duplicates logic",
+      "description": "`getCachedIdentityPermissions` repeats the per-identity-type switch and cache-key derivation from `getIdentityPermissions`. `getUserPermissions` and `getAnonymousPermissions` build the same keys independently to write the cache. A change to key logic in one place can silently drift from the other. In `Check`, an error from `getCachedIdentityPermissions` is treated the same as a cache miss. That includes a real `GetUserIdentifiers` failure, which is not a miss. The failure is silently dropped and retried through `getIdentityPermissions`. This is tolerable, but a short comment would help. Consider a single helper that owns the key derivation for read and write.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:342-368, 123-137, 180-192",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`NoopCache` is exported without documentation and has unused parameters",
+      "description": "`NoopCache` is exported from `authz` but only used inside this file. It has no doc comment explaining why the in-process client disables client-side caching. The reason is that the in-proc server now caches. The receiver is named `lc`, a leftover from `LocalCache`. Unexport it, or add a doc comment, and use a neutral receiver name. Separately, the in-proc client previously shared the 30s local cache through `newRBACClient`. That cache is now removed. The two `authzlib.NewClient(...)` constructions are no longer shared, so the client wiring is duplicated.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Metrics semantics changed for cache usage",
+      "description": "`permissionCacheUsage` is now incremented at the caller level. The denial-cache hit counts as a permission-cache hit. A cached-but-not-allowed result counts as a miss, because it falls through to the DB. Dashboards built on the old per-getter semantics will shift. Consider a separate label or metric for denial hits.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:116-137",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial-cache key is ambiguous and shares the permission-cache key prefix",
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denials are cached for the full TTL with no invalidation, so newly granted access is delayed",
+      "location": "pkg/services/authz/rbac/service.go:116-121, 153-155",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The new \"explicit deny\" test does not prove what its comment claims",
+      "location": "pkg/services/authz/rbac/service_test.go:970-995",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The `cacheHit` branch in `TestService_getUserPermissions` is now dead",
+      "location": "pkg/services/authz/rbac/service_test.go:333-392",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The cache read was moved out of the permission getters into the callers, which duplicates logic",
+      "location": "pkg/services/authz/rbac/service.go:342-368, 123-137, 180-192",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`NoopCache` is exported without documentation and has unused parameters",
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Metrics semantics changed for cache usage",
+      "location": "pkg/services/authz/rbac/service.go:116-137",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr103633",
+    "diff": "40ef92dc7ca499c4a7d70317a74ed9cb7e1c6994...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:45.927813",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 7,
+  "injected": [],
+  "files_read": [
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac.go"
+  ],
+  "searches": [
+    "grep newRBACClient|getIdentityPermissions|getUserPermissions\\(|getAnonymousPermissions\\(|NoopCache|permDenialCache in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep cacheHit in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac/service_test.go",
+    "grep func \\(s \\*Service\\) checkPermission in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 16281,
+  "diff_chars_injected": 16281,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 8,
+  "prompt_tokens": 98559,
+  "cached_tokens": 71978,
+  "cache_write_tokens": 26573,
+  "completion_tokens": 4852,
+  "reasoning_tokens": null,
+  "duration_seconds": 44.40250579098938,
+  "cost_usd": 0.16300920000000002,
+  "cost_basis": "provider"
+}

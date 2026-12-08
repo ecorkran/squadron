@@ -1,0 +1,168 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Mobile `.custom-message` negative margin no longer matches the new small-action layout",
+      "description": "The common `.small-action` rule changed from a floated icon plus a `4em` left-padded description to a flex row. The description now has `padding: 0 1.5%` and sits beside the icon. The mobile override still has `.small-action .small-action-desc .custom-message { margin-left: -40px; }`. That offset only made sense when the description had a `4em` left indent, so it now pulls the custom message left, probably over the icon.\n\nTwo other mobile overrides look stale for the same reason:\n- `p { padding-top: 0 }` at line 517-519 is redundant now that the common `> p { padding-top: 4px }` is gone.\n- `.small-action.time-gap .topic-avatar { margin-top: -5px }` at line 530-532 was tuned for the old float layout. `align-items: center` now centres the row, so the offset may push the icon off-centre.\n\nThese overrides should be revisited or removed with this change. The diff doesn't touch them, and I haven't rendered them to confirm the visual result.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:516-532",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`.contents.clearfix` pseudo-elements become flex items",
+      "description": "`.d-header .contents` is now `display: flex`, but the template still has `class='contents clearfix'`. The `:before` and `:after` clearfix pseudo-elements (`display: table`, empty content) become zero-size flex items at `order: 0`. They are harmless today, but they are dead code and can confuse later `order` or `justify-content` changes. Drop `clearfix` from `.contents`, or leave a comment saying it is intentionally kept. The `.panel` and `.icons` clearfixes are still needed because their children are floated.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/header.hbs:2",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`align-items` and `order` mixins emit invalid or incomplete legacy fallbacks",
+      "description": "`-ms-align-items` is not a real property. `-webkit-box-align` and `-ms-flex-align` use the legacy keywords `start`, `end` and `center`, so passing `flex-start` or `flex-end` would produce invalid declarations in the old syntaxes. Only `center` and `baseline` are used today, so nothing breaks now. The mixin would fail silently if someone passed another value. The new block also differs from the file's style: it uses 4-space indentation in `align-items`, has trailing whitespace on line 120, and has no space after `align-items:` on line 122. A comment on the supported values, or a mapping for the legacy keywords, would make it safer. Generating the prefixes with the project's CSS tooling would be better still, if it has any.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:117-131",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Header flex migration is coherent",
+      "description": "Removing `float` from `.title` and `.panel` and using `margin-left: auto` with `order(3)` on the panel keeps the logo first and the topic info (`order(2)`) in the middle. The panel stays right-aligned. I checked `home-logo` (`classNames: [\"title\"]`), `header-extra-info.hbs`, and the mobile and desktop header overrides. The mobile `.title` sizing and the desktop `.extra-info-wrapper { overflow: hidden }` still work for flex items. `overflow: hidden` also lets the item shrink so the title ellipsis keeps working. The `inline-flex` and `align-items(baseline)` change in `badges.css.scss` is equivalent to the old declarations, with prefixes added.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/header.scss:14-40",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Mobile `.custom-message` negative margin no longer matches the new small-action layout",
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:516-532",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`.contents.clearfix` pseudo-elements become flex items",
+      "location": "app/assets/javascripts/discourse/templates/header.hbs:2",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`align-items` and `order` mixins emit invalid or incomplete legacy fallbacks",
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:117-131",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Header flex migration is coherent",
+      "location": "app/assets/stylesheets/common/base/header.scss:14-40",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai5",
+    "diff": "371dabf43980a4109868f6d4d1160c68e38caaf8...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:27:06.758001",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 21,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/common/base/header.scss",
+    "app/assets/stylesheets/common/foundation/mixins.scss",
+    "app/assets/stylesheets/common/base/topic.scss",
+    "app/assets/stylesheets/common/base/topic-post.scss",
+    "app/assets/stylesheets/common/components/badges.css.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/javascripts/discourse/templates/components/small-action.hbs",
+    "app/assets/javascripts/discourse/templates/header.hbs",
+    "app/assets/javascripts/discourse/templates/components/header-extra-info.hbs",
+    "app/assets/stylesheets/mobile/topic.scss",
+    "app/assets/stylesheets/mobile/header.scss",
+    "app/assets/stylesheets/desktop/header.scss"
+  ],
+  "searches": [
+    "grep @mixin (flexbox|inline-flex|align-items|order)\\b|@include (flexbox|inline-flex|align-items|order)\\b in .",
+    "grep \\.title\\b|\\.contents\\b|extra-info-wrapper|valign-helper in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai5/app/assets",
+    "grep small-action in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai5/app",
+    "grep class=.title|class=.contents|class=.panel|extra-info-wrapper|class=.valign in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai5/app/assets/javascripts/discourse",
+    "grep extra-info-wrapper|d-header|\\.title-wrapper|\\.contents|\\.panel\\b in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai5/app/assets/stylesheets",
+    "grep title in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai5/app/assets/javascripts/discourse/components/home-logo.js.es6"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 3645,
+  "diff_chars_injected": 3645,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 22,
+  "prompt_tokens": 166099,
+  "cached_tokens": 142286,
+  "cache_write_tokens": 23799,
+  "completion_tokens": 7379,
+  "reasoning_tokens": null,
+  "duration_seconds": 59.04217591701308,
+  "cost_usd": 0.18358780000000002,
+  "cost_basis": "provider"
+}

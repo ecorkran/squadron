@@ -1,0 +1,154 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "PASS",
+      "title": "Refactor is a behavior-preserving move with no dangling references",
+      "description": "The occurrence-building code moved to `incident_occurrence.py`, and the incident-threshold logic moved to `incidents.py`. `mark_failed_threshold` was renamed `try_incident_threshold`, and `create_issue_platform_occurrence` was renamed `create_incident_occurrence`. A repo-wide search found no remaining callers of the old names under `src/sentry/monitors` or `tests/sentry/monitors`. The matches in `uptime/` are a different function that happens to share the old name. The external importers (`check_missed.py`, `check_timeout.py`, `monitor_consumer.py` and the tests) only import `mark_failed`, and that import path is unchanged. I read `mark_failed.py` in full, and the remaining body matches the removed code apart from the call rename. Imports are consistent, with no unused leftovers. Moving `SimpleCheckIn` to `sentry/monitors/types.py` avoids a circular import between the two new modules. `types.py` already imports `TypedDict` and `datetime`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Existing tests still patch the correct target",
+      "description": "The tests patch `sentry.issues.producer.produce_occurrence_to_kafka`. `create_incident_occurrence` still imports that function inside the function body, so the patch target remains valid after the move. `test_mark_failed.py` covers the new modules through `mark_failed`, including the threshold, muted, timeout and disabled cases. No test imports the moved helpers directly.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/monitors/logic/test_mark_failed.py:26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead `config` copy in `get_monitor_environment_context` (carried over from the original)",
+      "description": "The function copies `monitor.config` into a local `config` and replaces `schedule_type` with its display value. The returned dict then uses `monitor_environment.monitor.config`, so the copy is never used. The human-readable `schedule_type` therefore never reaches the event context. The code was like this before the move, so it isn't a regression. Since the function now has its own module, it would be a good time to return `config` or delete the dead lines. Any change should be made on purpose, because it alters the event payload.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Minor carried-over polish items",
+      "description": "- The `get_failure_reason` docstring has typos (\"humam readible\").\n- The function has no return type annotation. It returns a lazy translation string.\n- `logger` is defined but unused in both `incident_occurrence.py` and `mark_failed.py`.\n- If `failed_checkins` has no statuses in `HUMAN_FAILURE_STATUS_MAP`, the function returns \" check-ins detected\" with an empty prefix. This case is unlikely in practice.\n\nNone of these block the refactor.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-138",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Refactor is a behavior-preserving move with no dangling references",
+      "location": "src/sentry/monitors/logic/mark_failed.py:8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "pass",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Existing tests still patch the correct target",
+      "location": "tests/sentry/monitors/logic/test_mark_failed.py:26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dead `config` copy in `get_monitor_environment_context` (carried over from the original)",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Minor carried-over polish items",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-138",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528",
+    "diff": "adeea5595aeb6618995b375d4fdf2ba8ff41c476...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:25:05.276817",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 5,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/mark_failed.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|SINGULAR_HUMAN_FAILURE_MAP|mark_failed import|SimpleCheckIn in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528",
+    "grep ^from|^import|TypedDict|datetime in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/types.py",
+    "grep logic\\.mark_failed\\.|logic\\.incident|produce_occurrence_to_kafka|monitors\\.logic in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors",
+    "list_files tests/sentry/monitors/logic/* in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21046,
+  "diff_chars_injected": 21046,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 6,
+  "prompt_tokens": 56059,
+  "cached_tokens": 50017,
+  "cache_write_tokens": 6036,
+  "completion_tokens": 2541,
+  "reasoning_tokens": null,
+  "duration_seconds": 19.77074237499619,
+  "cost_usd": 0.0555812,
+  "cost_basis": "provider"
+}

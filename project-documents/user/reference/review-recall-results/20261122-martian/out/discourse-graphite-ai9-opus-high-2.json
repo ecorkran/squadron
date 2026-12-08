@@ -1,0 +1,217 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "The translation cache ignores the fallback order, so results go stale across sites and after setting changes",
+      "description": "`I18n.translate` caches results with the key `\"#{key}#{config.locale}#{config.backend.object_id}\"` (line 72). With this change, a result for a missing key depends on `SiteSetting.default_locale` too (`config/initializers/i18n.rb:17`), but that value isn't in the key. The cache lives at process level, so in a multisite setup:\n- Say site A's default is `fr` and site B's default is `de`, and a user on either site uses `es`. The first lookup of a key that's missing in `es` stores A's `fr` text. A user on site B then gets that `fr` text instead of `de`.\n- On a single site, changing `default_locale` in admin keeps serving the old fallback text until the LRU entry is evicted. `I18n.reload!` is the only thing that clears it.\n\nFix: put the fallback order in the cache key (for example `I18n.fallbacks[config.locale].join`), or skip the cache when a fallback was used.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:71-76",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fallback locales are only loaded in the controller path, so jobs and services miss them and can cache \"translation missing\"",
+      "description": "`I18n.fallbacks.ensure_loaded!` is only called from `set_locale`. `translate` (translate_accelerator.rb:68) only lazy-loads `config.locale`. The Simple backend never loads the other locales in the fallback list, so it treats them as having no translations.\n\nCode that sets the locale outside a controller never loads the fallback locales:\n- `app/jobs/base.rb:151` (`I18n.locale = SiteSetting.default_locale`)\n- `app/services/post_alerter.rb:138` and `lib/post_destroyer.rb:102` (`I18n.with_locale(...)`)\n- `lib/js_locale_helper.rb:74`\n\nFor example, if the site default isn't English, `:en` may never be loaded in a Sidekiq process, so the fallback silently fails. Calls without arguments then store the \"translation missing\" string in the LRU cache (line 75). That poisons later lookups, including ones from controllers.\n\nFix: make sure fallback locales are loaded inside `I18n.translate` itself, for example by replacing line 68 with `I18n.fallbacks.ensure_loaded!` scoped to `config.locale`. That removes the need for each caller to remember it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/application_controller.rb:159",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new fallback behaviour",
+      "description": "Nothing under `spec/` covers `FallbackLocaleList` (a grep for `fallback` only finds an unrelated stylesheet spec), and nothing covers `I18n.ensure_loaded!` or the change to `set_locale`. This is behaviour that applies to every request and affects the whole app. At minimum, add specs for:\n- the fallback order (user \u2192 site \u2192 en, with duplicates removed)\n- a missing key falling back to the site locale, then to `en`\n- `ensure_loaded!` loading every locale in the list\n- the cache issue in the first finding",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:12-24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Fallbacks now apply in development and test, not just production",
+      "description": "Before, fallbacks were only on in `production.rb`, `profile.rb` and the cloud66 config. The initializer applies them everywhere. That's arguably more consistent, but specs and developers will no longer see \"translation missing\" for keys that are missing in non-English locales. If you want to keep catching those, consider turning fallbacks off in `test`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:8-9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`FallbackLocaleList` subclasses `Hash` but only overrides `[]`",
+      "description": "Subclassing `Hash` gives the class methods like `fetch`, `key?` and `each` that ignore the custom fallback logic. A plain class with just `[]` and `ensure_loaded!` would make the contract clearer.\n\nTwo smaller points:\n- `.uniq.compact` would read better as `.compact.uniq`.\n- `uniq` won't remove a duplicate when `locale` arrives as a string (e.g. from `options[:locale] = \"fr\"`) and the list also has the symbol `:fr`. Converting with `locale.to_sym` first fixes that.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:12-19",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`ensure_loaded!` repeats a check that `load_locale` already does",
+      "description": "`load_locale` already returns early if `@loaded_locales.include?(locale)`, inside the mutex (line 48). The outside check is a harmless fast path. The `@loaded_locales ||= []` line, though, shows that `translate` (line 68) would crash with `NoMethodError` if `reload!` hadn't run first. It would be safer to initialize `@loaded_locales` in one place, which both methods then rely on.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:62-65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Initializer order and config cleanup",
+      "description": "Rails loads initializers in alphabetical order, so `i18n.rb` runs after `02-freedom_patches.rb`, as its comment says. `SiteSetting` is only read lazily inside `[]`, so nothing touches it during boot. Combining `pluralization.rb` into the new file and deleting the three duplicated `config.i18n.fallbacks = true` blocks is a good cleanup. In i18n 0.7.0, `Fallbacks#translate` uses `I18n.fallbacks[locale]`, which matches the overridden `[]`.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:1",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The translation cache ignores the fallback order, so results go stale across sites and after setting changes",
+      "location": "lib/freedom_patches/translate_accelerator.rb:71-76",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Fallback locales are only loaded in the controller path, so jobs and services miss them and can cache \"translation missing\"",
+      "location": "app/controllers/application_controller.rb:159",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new fallback behaviour",
+      "location": "config/initializers/i18n.rb:12-24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Fallbacks now apply in development and test, not just production",
+      "location": "config/initializers/i18n.rb:8-9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`FallbackLocaleList` subclasses `Hash` but only overrides `[]`",
+      "location": "config/initializers/i18n.rb:12-19",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`ensure_loaded!` repeats a check that `load_locale` already does",
+      "location": "lib/freedom_patches/translate_accelerator.rb:62-65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Initializer order and config cleanup",
+      "location": "config/initializers/i18n.rb:1",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai9",
+    "diff": "844814c0682295b170011e30907d99348bed680b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:27:54.041719",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [],
+  "files_read": [
+    "lib/freedom_patches/translate_accelerator.rb",
+    "app/controllers/application_controller.rb",
+    "app/jobs/base.rb",
+    "app/services/post_alerter.rb"
+  ],
+  "searches": [
+    "list_files config/initializers/* in .",
+    "grep I18n\\.(locale\\s*=|with_locale) in .",
+    "grep fallback in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai9/spec",
+    "grep ^\\s+i18n \\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai9/Gemfile.lock"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 4351,
+  "diff_chars_injected": 4351,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 49418,
+  "cached_tokens": 45687,
+  "cache_write_tokens": 3723,
+  "completion_tokens": 5279,
+  "reasoning_tokens": null,
+  "duration_seconds": 58.81834170903312,
+  "cost_usd": 0.1448932,
+  "cost_basis": "provider"
+}

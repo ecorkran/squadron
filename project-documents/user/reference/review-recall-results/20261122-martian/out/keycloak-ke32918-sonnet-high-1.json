@@ -1,0 +1,239 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Update-invalidation decision uses the org-aware wrapper as the \"original\" model",
+      "description": "`update()` gets `idpById` from `getById()`. When the ORGANIZATION feature is on, `getById()` returns the wrapper from `createOrganizationAwareIdentityProviderModel`. That wrapper's `isEnabled()` also depends on the org being enabled, so `LoginFilter.ENABLED` evaluates the org state, not the stored state. `registerIDPLoginInvalidationOnUpdate` then compares this wrapper against the raw `updated` model.\n\nExample: an org-linked, public, stored-enabled, visible IDP sits in the login cache while its org is disabled. An update sets `hideOnLogin=true`. `original` fails the predicate because the org is disabled, and `updated` fails because it is hidden. The method returns early and does not invalidate. The cached ID set still holds the now-hidden IDP.\n\nAfter the org is re-enabled, `getForLogin` (lines 244-252) rebuilds the result from `getById` and never re-applies the login predicate. `OrganizationAwareIdentityProviderBean` only re-checks `isEnabled()`, so the hidden IDP would show on the login page.\n\nThis is a narrow edge case, but it is a stale-cache correctness problem. Compute the decision from the stored, unwrapped state, for example with `idpDelegate.getById(...)`. Alternatively, re-apply `getLoginPredicate()` when materializing cached IDs in `getForLogin`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:89-95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test cleanup registers removal of a non-existent alias, so created IDPs leak",
+      "description": "The cleanup line is `getCleanup().addCleanup(testRealm().identityProviders().get(\"alias\")::remove)`. It uses the literal `\"alias\"` rather than `\"idp-alias-\" + i`, and the same literal is used again at line 425. The cleanup never removes the 21 IDPs this test creates. The same bug already exists at line 303, so it looks copy-pasted. Leftover org-linked and public IDPs can leak into other tests in the class or realm and make them order-dependent. Use the real alias.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Invalidation paths for create and remove of login IDPs are not covered by the new test",
+      "description": "The new `create()` and `remove()` invalidation logic only has a negative test. It adds and removes IDPs that do not qualify for login and asserts the caches survive. Nothing asserts that creating or removing a qualifying login IDP invalidates the caches. If `registerIDPLoginInvalidation` were broken or its predicate wrong, the test would still pass. The org-disabled interaction and the `BROKER_PUBLIC` public-to-private transition are also untested.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:418-432",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`remove()` now always reads the IDP from the delegate",
+      "description": "`idpDelegate.getByAlias(alias)` now runs on every removal, but it was previously only needed in the invalidated-key branch. The extra read is acceptable because it is needed for the login-eligibility check. If `storedIdp` is null (unknown alias), the `isInvalid` branch still calls `registerIDPInvalidation(null)`, which throws an NPE. That NPE existed before this change, but the new code makes the null case more visible.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`getForLogin` duplicates the `getByOrganization` caching logic",
+      "description": "The method is nearly line-for-line the same as `getByOrganization` (lines 167-211). Only the cache key, the search key and the delegate call differ. A shared helper that takes a key, a search key and a `Supplier<Stream<IdentityProviderModel>>` would remove the duplication. `getLoginPredicate()` is also rebuilt up to four times per update (lines 405-409). Caching it in a local variable would be cleaner.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:213-255",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`getLoginPredicate()` now excludes non-public org-linked IDPs",
+      "description": "The added clause matches what `getForLogin` already does in the JPA path (`BROKER_PUBLIC=true` for org IDPs), so the two are consistent. It also changes the base `IdentityProviderBean.federatedProviderPredicate()` (`IdentityProviderBean.java:226`) when organizations are not in use. The Javadoc on `LoginFilter` and `getLoginPredicate` still describes only enabled, link-only and hide-on-login, so the documentation has drifted.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:254",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test style",
+      "description": "`if (i >= 10)` has no braces, and the same remote-lambda assertion block is repeated four times. A helper method such as `assertLoginCachesPresent(boolean)` would shorten the test.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:376",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Re-checking `isEnabled()` in `OrganizationAwareIdentityProviderBean`",
+      "description": "Cached IDs are re-resolved through the org-aware wrapper, and the delegate query does not consider org enablement. The added `idp.isEnabled()` filter correctly drops IDPs whose organization is disabled, so org enable and disable changes do not need cache invalidation.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/organization/forms/login/freemarker/model/OrganizationAwareIdentityProviderBean.java:75-80",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Update-invalidation decision uses the org-aware wrapper as the \"original\" model",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:89-95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test cleanup registers removal of a non-existent alias, so created IDPs leak",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Invalidation paths for create and remove of login IDPs are not covered by the new test",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:418-432",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "`remove()` now always reads the IDP from the delegate",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`getForLogin` duplicates the `getByOrganization` caching logic",
+      "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:213-255",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`getLoginPredicate()` now excludes non-public org-linked IDPs",
+      "location": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:254",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Test style",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:376",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Re-checking `isEnabled()` in `OrganizationAwareIdentityProviderBean`",
+      "location": "services/src/main/java/org/keycloak/organization/forms/login/freemarker/model/OrganizationAwareIdentityProviderBean.java:75-80",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918",
+    "diff": "1ce9ed9e5f512474bfa7e1bd784089083ce4ae3e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:11.013554",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 11,
+  "injected": [],
+  "files_read": [
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java",
+    "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java",
+    "model/jpa/src/main/java/org/keycloak/organization/jpa/JpaOrganizationProvider.java",
+    "services/src/main/java/org/keycloak/forms/login/freemarker/model/IdentityProviderBean.java"
+  ],
+  "searches": [
+    "grep getLoginPredicate|getForLogin\\( in .",
+    "grep setOrganizationId|identityProviders\\(\\)\\.update|BROKER_PUBLIC in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/model",
+    "grep identityProviders\\(\\)\\.get\\(\"alias\"\\) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization",
+    "grep identityProviders\\(\\)\\.remove|removeIdentityProvider|\\.remove\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/model/jpa/src/main/java/org/keycloak/organization/jpa/JpaOrganizationProvider.java",
+    "grep public IdentityProviderModel\\(IdentityProviderModel|new HashMap|new IdentityProviderModel|getConfig\\(\\) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/server-spi/src/main/java/org/keycloak/models/IdentityProviderModel.java",
+    "grep federatedProviderPredicate in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke32918/services/src/main/java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 23352,
+  "diff_chars_injected": 23352,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 12,
+  "prompt_tokens": 194640,
+  "cached_tokens": 158867,
+  "cache_write_tokens": 35761,
+  "completion_tokens": 8307,
+  "reasoning_tokens": null,
+  "duration_seconds": 64.87543995800661,
+  "cost_usd": 0.24314,
+  "cost_basis": "provider"
+}

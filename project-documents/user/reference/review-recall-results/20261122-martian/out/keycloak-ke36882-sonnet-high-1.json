@@ -1,0 +1,205 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Docs say the Operator fails without `rolling-updates`, but no Operator code checks the feature",
+      "description": "The new CAUTION says \"Otherwise, the {project_name} Operator will fail.\" I found nothing in `operator/src/main` that supports this. `UpgradeLogicFactory.create` (`operator/src/main/java/org/keycloak/operator/upgrade/UpgradeLogicFactory.java:35-43`) chooses logic from `UpdateSpec.findUpdateStrategy` only. It never looks at the enabled features, and no operator main code invokes `kc.sh update-compatibility`. The `RECREATE` strategy is therefore not gated by the feature in the operator. The `Dockerfile-custom-image` change and the `UpgradeTest` change add the feature, but nothing in the operator enforces it. Either add the enforcement or reword the caution to say what actually fails, which is the CLI commands.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "docs/guides/operator/advanced-configuration.adoc:446-450",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Feature-disabled tests are weak and leave the `check` subcommand and exit code untested",
+      "description": "`testFeatureNotEnabled` launches `update-compatibility metadata` once. It asserts only the error text and does not check the new exit code (`FEATURE_DISABLED = 4`). The guard is duplicated in `UpdateCompatibilityCheck.run` (`:46`), but no test covers `check` with the feature disabled. This change also moves `RECREATE_UPGRADE_EXIT_CODE` from 4 to 3, and no test asserts either value. The exit code is a documented contract for pipelines. Add a test for `check` with the feature disabled, and assert exit codes 3 and 4.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:46-50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`UpgradeTest` replaces the enabled-features list instead of adding to it",
+      "description": "`setEnabledFeatures(List.of(...))` overwrites any features already set on the CR returned by `getTestKeycloakDeployment`. The `FeatureSpec` null check also suggests the author expected existing state to be preserved. The list is immutable, so later test code cannot append to it either. Merge the new feature into the existing list. Also, the `updateStrategy == null` case returns early and never enables the feature. That is probably intentional, because the default logic doesn't use the CLI, but a short comment would make it clear.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java:112-115",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Feature-disabled guard is copy-pasted and the feature key is hardcoded",
+      "description": "The same four-line guard (check, print, exit, return) is in both `UpdateCompatibilityCheck.run` and `UpdateCompatibilityMetadata.run`. It could be one helper in `AbstractUpdatesCommand`, for example one that returns a boolean or throws. The literal `'rolling-updates'` in `printFeatureDisabled` could use `Profile.Feature.ROLLING_UPDATES.getKey()`. That would stop the message drifting from the feature definition. The constant `FEATURE_DISABLED` in `CompatibilityResult.java:35` also breaks the `*_EXIT_CODE` naming of its siblings.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/AbstractUpdatesCommand.java:83-85",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Exit code 4\u21923 change for recreate is a behavioural change, but it matches the docs",
+      "description": "`RECREATE_UPGRADE_EXIT_CODE` moves from 4 to 3. This frees 4 for the feature-disabled case and avoids clashing with picocli's 1 and 2. The existing doc table in `update-compatibility.adoc` already listed 3 for \"recreate\", so this fixes an earlier mismatch. Since the feature is preview, I consider it acceptable. I found no other consumers of the old value in the repo.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/compatibility/CompatibilityResult.java:31-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Feature flag definition and doc/template updates",
+      "description": "`ROLLING_UPDATES` is correctly declared as `Type.PREVIEW`, and the trailing comma before `;` is valid. The doc callouts, the new exit-code row, the `kc.adoc` macro and the Dockerfile `--features=rolling-updates` flag are consistent with each other and with the new CLI check.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "common/src/main/java/org/keycloak/common/Profile.java:134-136",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docs say the Operator fails without `rolling-updates`, but no Operator code checks the feature",
+      "location": "docs/guides/operator/advanced-configuration.adoc:446-450",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Feature-disabled tests are weak and leave the `check` subcommand and exit code untested",
+      "location": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:46-50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`UpgradeTest` replaces the enabled-features list instead of adding to it",
+      "location": "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java:112-115",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Feature-disabled guard is copy-pasted and the feature key is hardcoded",
+      "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/AbstractUpdatesCommand.java:83-85",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Exit code 4\u21923 change for recreate is a behavioural change, but it matches the docs",
+      "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/compatibility/CompatibilityResult.java:31-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Feature flag definition and doc/template updates",
+      "location": "common/src/main/java/org/keycloak/common/Profile.java:134-136",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "diff": "aee8d895746547ca415ef2333e95018c9627bd71...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:17:31.501316",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/UpdateCompatibilityCheck.java",
+    "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/AbstractUpdatesCommand.java",
+    "docs/guides/server/update-compatibility.adoc",
+    "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java",
+    "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/UpdateCompatibilityMetadata.java",
+    "operator/src/main/java/org/keycloak/operator/upgrade/UpgradeLogicFactory.java"
+  ],
+  "searches": [
+    "grep RECREATE_UPGRADE_EXIT_CODE|FEATURE_DISABLED|ROLLING_UPGRADE_EXIT_CODE in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "grep ROLLING_UPDATES|rolling-updates|isFeatureEnabled in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main",
+    "grep exit|Exit in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main",
+    "grep ROLLING_UPDATES|ROLLING_UPDATE|rolling-update in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "grep exitCode|ExitCode|isFeatureEnabled|Feature\\. in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src",
+    "grep UpdateCompatibility|update-compatibility in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882",
+    "grep getUpdateSpec|getFeatureSpec|UpdateStrategy in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main",
+    "grep update-compatibility|UpdateCompatibility|compatibility in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main",
+    "grep kc\\.sh|rolling|Rolling in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src/main/java",
+    "grep getEnabledFeatures|setEnabledFeatures in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke36882/operator/src"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 15161,
+  "diff_chars_injected": 15161,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 18,
+  "prompt_tokens": 162242,
+  "cached_tokens": 134292,
+  "cache_write_tokens": 27936,
+  "completion_tokens": 6092,
+  "reasoning_tokens": null,
+  "duration_seconds": 61.5853703339817,
+  "cost_usd": 0.18701500000000004,
+  "cost_basis": "provider"
+}

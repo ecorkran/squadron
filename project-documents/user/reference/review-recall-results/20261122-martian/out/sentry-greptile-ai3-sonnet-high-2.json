@@ -1,0 +1,239 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Upsampling eligibility ignores the dataset and query actually being run",
+      "description": "`_get_event_stats` receives `scoped_dataset` and `query`. The eligibility check uses the outer `dataset` and `request.GET[\"query\"]` instead. The dashboard-widget split path calls `_get_event_stats` with `discover` for the errors-only query and for the transactions-only query (`organization_events_stats.py:386`, `427`, `444`). It also calls it with a different `scoped_dataset`. The decision doesn't change per call. If the outer request qualifies, `upsampled_count()` (`sum(sample_weight)`) is applied to every one of those calls. That includes queries built with `event.type:transaction`, where `sample_weight` doesn't exist, so they would fail or return wrong data. The decision should be made from the `scoped_dataset` and `query` arguments passed to `_get_event_stats`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:220-222",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Query-string substring match for \"error-focused\" is unreliable",
+      "description": "`_is_error_focused_query` returns True for any query containing `\"event.type:error\"`. That includes `!event.type:error`, `event.type:error_foo`, and `event.type:error OR event.type:transaction`. The last one is mixed, so upsampling would be applied to non-error data. Parse the query, or reuse the existing event-type detection.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:128-140",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cache is stale-prone and contradicts the module's own docs; the invalidation hook is never called",
+      "description": "The eligibility result is cached for 60 seconds, but `options.get` is already a cheap, locally cached lookup, so the \"performance optimization\" has no demonstrated benefit. It also adds staleness: an allowlist change isn't seen for up to 60 seconds. `_are_all_projects_error_upsampled` documents that it deliberately reads the allowlist fresh each time, which the cache contradicts. `invalidate_upsampling_cache` has no callers in the repo, so it is dead code. Its docstring says it \"should be called when the allowlist changes\", but nothing does that. The key also uses Python `hash()` of a tuple, which can collide, and a collision would return another project set's eligibility. Remove the cache, or key on the actual sorted ids and wire up invalidation. Either way, the tests need a cache clear. They don't clear it now, and the mocked `options` makes cached values from earlier tests leak in.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:25-40, 67-74",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Redundant, repeated transformation logic and misleading comments in the endpoint",
+      "description": "`upsampling_enabled = should_upsample` is a pointless alias. The same `if upsampling_enabled: final_columns = transform...` block is copied into three branches, when one transform before the branches would do. The comments are inaccurate. \"This cached result ensures consistent behavior\", \"allows for better query optimization and caching\" and \"most current schema assumptions\" don't describe what the code does. The RPC branches (`use_rpc`) are unreachable for upsampling, because `_should_apply_sample_weight_transform` returns False for spans_rpc and ourlogs datasets, so the transform in those branches is dead code. Lines 223, 234 and 278 have trailing whitespace, and so do about 7 lines in `error_upsampling.py`. Pre-commit/ruff format would flag these.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:218-233, 275-296",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unverified assumptions about `sample_weight` and lossy aggregation",
+      "description": "The helper's docstrings and comments say the database schema guarantees `sample_weight` for all allowlisted events, with \"no additional null checks\". Nothing in the repo verifies that. Events stored before the allowlist change, or without a valid `client_sample_rate`, won't have a meaningful weight. Wrapping `sum(sample_weight)` in `toInt64` truncates fractional weights. For example, weights from rates like 0.3 are about 3.33, so the sum drifts. Consider `round`, or `ifNull`/fallback to 1 for missing weights.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1041-1052",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test factory helper swallows exceptions and bypasses the allowlist",
+      "description": "`_set_sample_rate_from_error_sampling` uses two bare `except Exception: pass` blocks. `.get()` chains on dicts can't realistically raise, so the first block is noise. The helper also sets `sample_rate` for every project regardless of the allowlist and without the 0\u20131 validation that production does in `event_manager._derive_client_error_sampling_rate` (`event_manager.py:774-798`). The test data path therefore differs from production behavior. Reuse the production logic, or at least validate the range.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/testutils/factories.py:344-358",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test coverage gaps",
+      "description": "There are no tests for `is_errors_query_for_error_upsampled_projects` (caching, cache hit and miss) or `invalidate_upsampling_cache`. No test covers the `top_events` path or the dashboard split path, which is where the dataset/query bug above would appear. `_is_error_focused_query` has no case for negation or mixed queries. The `OrganizationEventsStatsErrorUpsamplingTest.setUp` also reassigns `self.user` after logging in. The mocks patch `options` at module level instead of using `override_options`, which is the Sentry convention.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unrelated message change",
+      "description": "The `topEvents` error message was corrected from \"If topEvents needs\u2026\" to \"topEvents needs\u2026\". That is harmless and now matches `organization_events_timeseries.py:134`. I found no test or other code depending on the old text.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:124",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Upsampling eligibility ignores the dataset and query actually being run",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:220-222",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Query-string substring match for \"error-focused\" is unreliable",
+      "location": "src/sentry/api/helpers/error_upsampling.py:128-140",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Cache is stale-prone and contradicts the module's own docs; the invalidation hook is never called",
+      "location": "src/sentry/api/helpers/error_upsampling.py:25-40, 67-74",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Redundant, repeated transformation logic and misleading comments in the endpoint",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:218-233, 275-296",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Unverified assumptions about `sample_weight` and lossy aggregation",
+      "location": "src/sentry/search/events/datasets/discover.py:1041-1052",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Test factory helper swallows exceptions and bypasses the allowlist",
+      "location": "src/sentry/testutils/factories.py:344-358",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test coverage gaps",
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Unrelated message change",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:124",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3",
+    "diff": "bbe88c499d80cc3c156deba50a92dfa4d23f4c2e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:25:47.211019",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 11,
+  "injected": [],
+  "files_read": [
+    "src/sentry/api/endpoints/organization_events_stats.py",
+    "src/sentry/event_manager.py"
+  ],
+  "searches": [
+    "grep upsampled_count|sample_weight|client_error_sampling in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src",
+    "grep invalidate_upsampling_cache in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3",
+    "grep DatasetConfig|config_class|def timeseries_query in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/snuba/errors.py",
+    "grep class ErrorsDatasetConfig|class ErrorsQueryBuilder|class DiscoverDatasetConfig in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events",
+    "grep def project_ids|def project_id\\b in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/types.py",
+    "grep _get_event_stats\\(|dataset = |scoped_dataset in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/api/endpoints/organization_events_stats.py",
+    "grep topEvents needs to be at least 1 in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3",
+    "grep ^\\s+$ in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai3/src/sentry/api/helpers/error_upsampling.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 24916,
+  "diff_chars_injected": 24916,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 12,
+  "prompt_tokens": 130027,
+  "cached_tokens": 120025,
+  "cache_write_tokens": 9990,
+  "completion_tokens": 5610,
+  "reasoning_tokens": null,
+  "duration_seconds": 42.898407291970216,
+  "cost_usd": 0.10915910000000001,
+  "cost_basis": "provider"
+}

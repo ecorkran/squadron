@@ -1,0 +1,223 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Federated recovery-code credential is removed through the local-store API",
+      "description": "`RecoveryAuthnCodesUtils.getCredential` can now return a credential from the user storage. The code after it still calls `credentialManager().removeStoredCredentialById(recoveryCodeCredentialModel.getId())` when `allCodesUsed()` is true. `UserCredentialManager.removeStoredCredentialById` goes to the local store, so it cannot remove a federated credential. Elsewhere, `CredentialDeleteHelper` looks up federated credentials separately. For a federated credential the removal is therefore at best a no-op. The federated model's id can also be null: the test storage builds it with `createFromValues`, which sets no id. The authenticator should handle the federated case explicitly, or the limitation should be documented.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-89",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unguarded `Optional.get()` calls in the login bean",
+      "description": "The new `Optional<CredentialModel>` is dereferenced with `.get()`. `getNextRecoveryAuthnCode().get()` is also unguarded. The old code had the same problem. The lookup now spans two stores, so \"no credential found\" is more likely, for example when user storage is disabled. It would then fail with a bare `NoSuchElementException`. Use `orElseThrow` with a descriptive message, or handle the missing credential.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:17-21",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test storage swallows the deserialization failure and diverges from real validation",
+      "description": "- **Swallowed exception:** `getCredentials` catches `IOException` and logs `log.error(\"Could not deserialize  credential...\")` without the exception. It then returns a stream that silently lacks the credential, which makes test failures hard to diagnose.\n- **Validation diverges from the real provider:** `isValid` accepts any stored code (`anyMatch`). It never consumes a used code and doesn't enforce the \"next code\" order that `RecoveryAuthnCodesCredentialProvider` enforces.\n- **New OTP behaviour:** `getCredentials` now also returns the OTP credential, which it never did before. Other tests in this class may observe the change.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:231-251",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Thin test coverage for the new federated lookup paths",
+      "description": "- **Happy path only:** `testRecoveryKeysSetupAndLogin` covers one successful flow. It does not cover an invalid code or the fallback to local DB storage in `RecoveryAuthnCodesUtils.getCredential`. It also does not cover `createRecoveryCodesCredential` when user storage declines the credential.\n- **Pointless setup:** the flow includes `delayed-authenticator` with `delay=0`, which tests nothing.\n- **Hardcoded provider id:** the string `\"delayed-authenticator\"` is used even though `DelayedAuthenticatorFactory.PROVIDER_ID` exists.\n- **Typo:** the config alias `\"delayed-suthenticator-config\"` is misspelled.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:240-269",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Raw recovery codes are sent to the user storage in plaintext",
+      "description": "`createRecoveryCodesCredential` serializes the unhashed `generatedCodes` into a `UserCredentialModel` for the storage provider. This mirrors how `createOTPCredential` passes the secret, so it looks intentional. Storage providers should still be told that they receive raw codes and must protect them. A short Javadoc comment would help.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:115-131",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Minor code-quality issues in `CredentialHelper`",
+      "description": "- The provider is looked up eagerly and used only in the `else` branch.\n- The provider id is hardcoded as `\"keycloak-recovery-authn-codes\"`, which `createOTPCredential` also does for its id. The factory constant is not reachable from this module.\n- The `IOException` is wrapped in a bare `RuntimeException` with no message.\n- There is a double space after `recoveryCodesJson =`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:115-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unrelated formatting churn and Javadoc typos",
+      "description": "- The Javadoc on `getCredential` reads \"a optional  credential model\", with a double space and the wrong article.\n- It also describes only the user-storage-first order.\n- The diff includes unrelated whitespace edits: the re-indent of `getConfigurableAuthenticatorFactory`, an added `<p>`, a reformatted `TypeReference` block, a re-indented `.auth(...)`, and `}  else {` with two spaces in the test storage. These make the diff noisier and are not needed for this change.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java:50-55",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Federated recovery-code credential is removed through the local-store API",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-89",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Unguarded `Optional.get()` calls in the login bean",
+      "location": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:17-21",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Test storage swallows the deserialization failure and diverges from real validation",
+      "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:231-251",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Thin test coverage for the new federated lookup paths",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:240-269",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Raw recovery codes are sent to the user storage in plaintext",
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:115-131",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Minor code-quality issues in `CredentialHelper`",
+      "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:115-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Unrelated formatting churn and Javadoc typos",
+      "location": "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java:50-55",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446",
+    "diff": "a6c923fa91b314e834edb4dcbebd66d413f590b0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:17:41.931370",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java",
+    "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java",
+    "services/src/main/java/org/keycloak/authentication/requiredactions/RecoveryAuthnCodesAction.java",
+    "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java",
+    "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java",
+    "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java",
+    "model/storage/src/main/java/org/keycloak/credential/UserCredentialManager.java"
+  ],
+  "searches": [
+    "grep getFederatedCredentialsStream in .",
+    "grep createFromValues|createFromCredentialModel|getNextRecoveryAuthnCode|allCodesUsed in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446/server-spi/src/main/java/org/keycloak/models/credential/RecoveryAuthnCodesCredentialModel.java",
+    "grep public boolean updateCredential in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446/model/storage/src/main/java/org/keycloak/credential/UserCredentialManager.java",
+    "grep RecoveryAuthnCodesCredentialProvider|recovery in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446/services/src/main/java/org/keycloak/credential/RecoveryAuthnCodesCredentialProvider.java",
+    "grep getCredentials\\(|public class BackwardsCompatibilityUserStorage|delayed-authenticator|revertFlows in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446",
+    "grep void revertFlows\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446/testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/forms/BrowserFlowTest.java",
+    "grep Stream<CredentialModel> getCredentials\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/keycloak-ke38446"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 33382,
+  "diff_chars_injected": 33382,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 15,
+  "prompt_tokens": 242274,
+  "cached_tokens": 204262,
+  "cache_write_tokens": 37998,
+  "completion_tokens": 7389,
+  "reasoning_tokens": null,
+  "duration_seconds": 73.45374866598286,
+  "cost_usd": 0.24792930000000002,
+  "cost_basis": "provider"
+}

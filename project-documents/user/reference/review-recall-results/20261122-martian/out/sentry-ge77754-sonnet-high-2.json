@@ -1,0 +1,175 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`queued` default is evaluated once at import time",
+      "description": "`queued: datetime = timezone.now()` is evaluated once, when the module is imported. Every `AssignmentSource` created without an explicit `queued` value, including those from `from_integration`, gets that same import-time timestamp. In a long-running worker or web process the value becomes arbitrarily stale. Nothing reads `queued` yet, but it is serialized into the task payload by `to_dict`, so the data is misleading. Use `field(default_factory=timezone.now)`. `test_to_dict` only asserts that `queued` is not `None`, so it would not catch this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cycle prevention is only wired into assignee sync, and the status-sync signature change is unused",
+      "description": "`sync_status_outbound` on the abstract `IssueSyncIntegration` gains an `assignment_source` parameter. No caller passes it. `tasks/sync_status_outbound.py:43` still calls `should_sync(\"outbound_status\")` with no source, and `utils/sync.py:48` calls `should_sync(key)` the same way. The signature change is dead API surface and suggests status cycles are handled when they are not. Either wire it through or remove it from this change. `ExampleIntegration.sync_status_outbound(self, external_issue, is_resolved, project_id)` (`example/integration.py:161`) also lacks `**kwargs`. That was already the case, but it now diverges from the abstract signature.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:411-420",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task payload relies on the pickle serializer, and `from_dict` swallows errors silently",
+      "description": "`to_dict` uses `asdict`, so the payload carries a `datetime`. This only works because `CELERY_TASK_SERIALIZER = \"pickle\"` (`conf/server.py:739`). A move to JSON would break it, and the round trip is untested. `from_dict` returns `None` on malformed input without logging. In `sync_assignee_outbound` a corrupt payload then silently disables the cycle guard, so the sync goes ahead and can create a loop. Add a log line on the failure path. Consider serializing `queued` explicitly as an ISO string.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:29-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test gaps and typos",
+      "description": "The matching-source case is tested for `assign`, but there is no equivalent test for `deassign`. Nothing tests `sync_group_assignee_inbound` passing the source through. Nothing tests `should_sync` directly for the same-integration and different-integration cases. A test for a different-integration source still syncing would confirm the \"allow other integrations to propagate\" behavior. `test_from_dict_inalid_data` has a typo (\"inalid\"). `test_from_dict_empty_array` actually passes an empty dict.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Positive observations",
+      "description": "The source is threaded cleanly from inbound sync through `assign`/`deassign`, `sync_group_assignee_outbound` and the Celery task into `should_sync`. The `AssignmentSource` parameter defaults to `None` throughout, so existing callers are unaffected. All concrete `sync_assignee_outbound` implementations accept `**kwargs`, so the new `assignment_source=` keyword is compatible.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/integrations/utils/sync.py:93-118",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`queued` default is evaluated once at import time",
+      "location": "src/sentry/integrations/services/assignment_source.py:15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Cycle prevention is only wired into assignee sync, and the status-sync signature change is unused",
+      "location": "src/sentry/integrations/mixins/issues.py:411-420",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Task payload relies on the pickle serializer, and `from_dict` swallows errors silently",
+      "location": "src/sentry/integrations/services/assignment_source.py:29-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test gaps and typos",
+      "location": "tests/sentry/integrations/services/test_assignment_source.py:12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Positive observations",
+      "location": "src/sentry/integrations/utils/sync.py:93-118",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754",
+    "diff": "9c0f7a3ad204b707657c158f02629c045247f422...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:25:13.349066",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 6,
+  "injected": [],
+  "files_read": [
+    "src/sentry/integrations/tasks/sync_assignee_outbound.py"
+  ],
+  "searches": [
+    "grep def sync_assignee_outbound|def sync_status_outbound|def should_sync in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src",
+    "grep def sync_assignee_outbound in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src/sentry/integrations",
+    "grep def should_sync|\\.should_sync\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src",
+    "grep CELERY_TASK_SERIALIZER|task_serializer|CELERY_ACCEPT_CONTENT|accept_content in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src/sentry/conf/server.py",
+    "grep AssignmentSource in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge77754/src"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17215,
+  "diff_chars_injected": 17215,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 7,
+  "prompt_tokens": 70815,
+  "cached_tokens": 63951,
+  "cache_write_tokens": 6856,
+  "completion_tokens": 2783,
+  "reasoning_tokens": null,
+  "duration_seconds": 21.770368375000544,
+  "cost_usd": 0.062486599999999996,
+  "cost_basis": "provider"
+}

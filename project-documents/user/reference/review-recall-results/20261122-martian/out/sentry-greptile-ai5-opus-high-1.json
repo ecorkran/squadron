@@ -1,0 +1,437 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Error events get matched to the wrong IDs because `zip` relies on dict order",
+      "description": "`fetch_error_details` pairs `error_ids` with `events.values()` by position. The result of `nodestore.backend.get_multi` doesn't keep that order, and can be missing entries:\n- `NodeStorage.get_multi` (`src/sentry/nodestore/base.py:174-210`) removes duplicate IDs, fetches only the uncached ones, then runs `items.update(cache_items)`. Cached entries therefore end up last, not in their original position.\n- The Django backend's `_get_bytes_multi` (`src/sentry/nodestore/django/backend.py:48-49`) returns only the rows that exist, in no guaranteed order. Missing IDs are left out rather than returned as `None`.\n\nThe result is that an error's `title`/`message`/`timestamp` can be attached to another error's `id`. Errors can also be dropped or shifted. The `if data is not None` guard doesn't help when keys are absent.\n\nFix: look each one up by key, e.g. `for event_id, node_id in zip(error_ids, node_ids): data = events.get(node_id)`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:107-120",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Error timestamps (seconds) are compared with replay event timestamps (milliseconds)",
+      "description": "`gen_request_data` places errors in the timeline by comparing `error_events[i][\"timestamp\"]` with `event.get(\"timestamp\")`.\n- The error timestamp comes from nodestore event data, which is a float in seconds.\n- The top-level replay event `timestamp` is in milliseconds; the existing fixtures in `tests/sentry/replays/unit/test_event_parser.py` use values like `1674291701348`.\n\nBecause every error timestamp (~1.7e9) is smaller than every event timestamp (~1.7e12), all errors are output before the first breadcrumb. The chronological merge, which is the point of this feature, never happens.\n\nThe tests don't catch this. `test_get_with_error` builds the segment with `float(now.timestamp())` (seconds), and `test_get_request_data` uses small hand-picked numbers. Both should use realistic millisecond timestamps, and the code should convert units before comparing. The Seer log lines will also mix the two formats.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`get_request_data` sorts the caller's list in place",
+      "description": "`error_events.sort(...)` changes the list that `functools.partial(analyze_recording_segments, error_events)` bound in the endpoint. That's harmless today, but it's a hidden side effect on shared state. Use `sorted(error_events, key=...)`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:134-139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Hidden span attributes still appear when there's no search query",
+      "description": "`HIDDEN_ATTRIBUTES` is only applied inside the search-filter branch. When `searchQuery.trim()` is empty, which is the default view, the function returns `sorted` unfiltered, so `is_segment`, `project_id` and `received` are still shown. They only disappear once the user types a search.\n\nApply the hidden-attribute filter before the early return.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx:59-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Reports with neither `age` nor `timestamp` pass validation; the mutual-exclusion check uses truthiness",
+      "description": "In `BrowserReportSerializer`, `age` and `timestamp` are both `required=False`. A report with neither field passes validation, which neither spec allows.\n\n`validate_timestamp` and `validate_age` also check the other field with `self.initial_data.get(...)`, which is a truthiness test. So `age: 0` together with a `timestamp` (or `timestamp: 0` with an `age`) is accepted, even though `min_value=0` explicitly allows 0.\n\nFix: do the check once in `validate()` using `\"age\" in attrs` / `\"timestamp\" in attrs`, require exactly one of the two, and add tests for the missing-both and zero-valued cases.\n\nThis endpoint is unauthenticated and public, and the validation-failure path logs the full `raw_report` at warning level. Logging was already noisy before this change, but it's worth considering a size limit or sampling.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/issues/endpoints/browser_reporting_collector.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "PR comments: one recommended-event lookup per issue, broad catch, and no tests for truncation",
+      "description": "`get_environment_info` calls `issue.get_recommended_event()` for each issue inside `get_comment_body`. That's a Snuba/nodestore round-trip per issue on the comment-workflow path, a classic N+1 pattern.\n\nThe bare `except Exception` logs at `info` level, so real failures (for example Snuba outages) look like \"no environment\".\n\n`_truncate_title` / `ISSUE_TITLE_MAX_LENGTH` have no test coverage; the updated tests only use short titles. Titles are also inserted into Markdown link text (`[**{title}**]`) without escaping, so titles containing `]` or `*` will break the link.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/integrations/source_code_management/commit_context.py:584-606",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`format_comment_subtitle` is now dead code",
+      "description": "Nothing calls `GitHubPRCommentWorkflow.format_comment_subtitle` or `GitlabPRCommentWorkflow.format_comment_subtitle` (`src/sentry/integrations/gitlab/integration.py:240`) any more. Remove them.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:393-395",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unused `_handle_regex_match` left behind after removing the regex experiment",
+      "description": "Since `ParameterizationRegexExperiment` was removed, `parametrize_w_experiments` only calls `experiment.run(content, _incr_counter)`. The nested `_handle_regex_match` is defined but never used.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/grouping/parameterization.py:335-343",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`useTraceItemAttributeKeys` quietly changes how fetching behaves",
+      "description": "The move from `useApiQuery` to `useQuery` drops the explicit `retry: false` and `staleTime: 0`. `DEFAULT_QUERY_CLIENT_CONFIG` (`static/app/utils/queryClient.tsx:19-26`) only sets the refetch flags, so failed attribute-key requests are now retried three times (react-query's default).\n\nOther behaviour changes:\n- `isLoading` now reports `isFetching`, so background refetches show a loading state.\n- The `environment` filter is no longer sent; the comment says this is deliberate.\n\nConfirm these changes are wanted; if not, restore `retry: false`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Analytics event recorded before the feature-flag check",
+      "description": "`preprod_artifact.api.assemble` is recorded before the `organizations:preprod-artifact-assemble` check. Requests that get a 404 are counted as assemble calls, which inflates usage numbers. Record it after the feature gate, or add an attribute for the outcome.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:81-91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`TableWidgetVisualization` checks for undefined `tableData` inconsistently",
+      "description": "`tableData` is a required prop, yet the code uses `tableData?.meta.fields` and `tableData?.data ?? []`. If it really could be undefined, `Object.keys(tableData?.meta.fields)` would throw. Drop the optional chaining, or make the prop optional and handle the undefined case properly.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "static/app/views/dashboards/widgets/tableWidget/tableWidgetVisualization.tsx",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Feature-flagged widget table renders an empty placeholder",
+      "description": "With `use-table-widget-visualization` on, the widget renders `columns={[]}` and empty `data`. Because `[]` isn't nullish, the column fallback doesn't kick in either, so the result is an empty grid. That's fine as a work-in-progress behind a flag, but nobody should turn the flag on yet.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "static/app/views/dashboards/widgetCard/chart.tsx:164-174",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Owner-resolution logic is duplicated in detector create/update",
+      "description": "The step that turns the `owner` actor into `owner_user_id`/`owner_team_id` is written out separately in `update` and `create`. A small helper returning `(user_id, team_id)` would keep them in sync. Org-membership validation is handled by `ActorField` \u2192 `parse_and_validate_actor` (`src/sentry/api/fields/actor.py:19`), and both create and update paths are tested.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/endpoints/validators/base/detector.py:66-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Trace waterfall wrapper lost `height: 100%`",
+      "description": "The removed `FlexBox` set `height: 100%`; its replacement, `<Flex direction=\"column\" flex={1}>`, doesn't. Check visually that the waterfall still fills its container in layouts where the parent isn't a flex container.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "static/app/views/performance/newTraceDetails/traceWaterfall.tsx",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Explore `Visualize` single-yAxis refactor is consistent",
+      "description": "No `Visualize` instance still reads `.yAxes`. The remaining `.yAxes` uses are on `BaseVisualize`/raw saved-query shapes, e.g. `savedQueries/exploreParams.tsx:29`, `utils.tsx:127` and `components/queryTokens.tsx:48`. `fromJSON` now returns an array, and `updateLocationWithAggregateFields` handles that with `flatMap`. `AggregateColumnEditorModal.handleApply` now emits `BaseAggregateField` values, matching the `onColumnsChange` type. `toSpliced` is already used elsewhere in the codebase (`static/app/utils/array/removeAtArrayIndex.tsx`).",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "static/app/views/explore/contexts/pageParamsContext/visualizes.tsx",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Migrations 0917/0920 turned into no-ops point to a migration that exists",
+      "description": "The comments reference `0921_convert_org_saved_searches_to_views_rerevised.py`, and that file exists. The obsolete 0917 test was removed along with them.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/migrations/0920_convert_org_saved_searches_to_views_revised.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Delayed workflow: slow conditions are now loaded once and passed down",
+      "description": "`get_slow_conditions_for_groups` is now called once in `process_delayed_workflows` and passed to both `get_condition_query_groups` and `get_groups_to_fire`, replacing two separate queries. The tests were updated to match. The `event_data` \u2192 `workflow_event_data` change in the log fixes logging the wrong object. `log_context.get_logger` exists (`src/sentry/workflow_engine/utils/log_context.py:71`).",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/delayed_workflow.py",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Error events get matched to the wrong IDs because `zip` relies on dict order",
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:107-120",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Error timestamps (seconds) are compared with replay event timestamps (milliseconds)",
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`get_request_data` sorts the caller's list in place",
+      "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:134-139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Hidden span attributes still appear when there's no search query",
+      "location": "static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx:59-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Reports with neither `age` nor `timestamp` pass validation; the mutual-exclusion check uses truthiness",
+      "location": "src/sentry/issues/endpoints/browser_reporting_collector.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "PR comments: one recommended-event lookup per issue, broad catch, and no tests for truncation",
+      "location": "src/sentry/integrations/source_code_management/commit_context.py:584-606",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`format_comment_subtitle` is now dead code",
+      "location": "src/sentry/integrations/github/integration.py:393-395",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused `_handle_regex_match` left behind after removing the regex experiment",
+      "location": "src/sentry/grouping/parameterization.py:335-343",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`useTraceItemAttributeKeys` quietly changes how fetching behaves",
+      "location": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Analytics event recorded before the feature-flag check",
+      "location": "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:81-91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`TableWidgetVisualization` checks for undefined `tableData` inconsistently",
+      "location": "static/app/views/dashboards/widgets/tableWidget/tableWidgetVisualization.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Feature-flagged widget table renders an empty placeholder",
+      "location": "static/app/views/dashboards/widgetCard/chart.tsx:164-174",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Owner-resolution logic is duplicated in detector create/update",
+      "location": "src/sentry/workflow_engine/endpoints/validators/base/detector.py:66-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Trace waterfall wrapper lost `height: 100%`",
+      "location": "static/app/views/performance/newTraceDetails/traceWaterfall.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "pass",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Explore `Visualize` single-yAxis refactor is consistent",
+      "location": "static/app/views/explore/contexts/pageParamsContext/visualizes.tsx",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "pass",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Migrations 0917/0920 turned into no-ops point to a migration that exists",
+      "location": "src/sentry/migrations/0920_convert_org_saved_searches_to_views_revised.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "pass",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Delayed workflow: slow conditions are now loaded once and passed down",
+      "location": "src/sentry/workflow_engine/processors/delayed_workflow.py",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5",
+    "diff": "86d8b0b23dd8a70397fea820a112bf8af97beae9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:45.095276",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 28,
+  "injected": [],
+  "files_read": [
+    "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py",
+    "src/sentry/replays/usecases/ingest/event_parser.py",
+    "static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx",
+    "static/app/views/explore/utils.tsx",
+    "src/sentry/workflow_engine/endpoints/validators/base/detector.py",
+    "src/sentry/grouping/parameterization.py",
+    "src/sentry/integrations/github/integration.py",
+    "src/sentry/issues/endpoints/browser_reporting_collector.py",
+    "src/sentry/integrations/source_code_management/commit_context.py",
+    "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py",
+    "static/app/views/dashboards/widgetCard/chart.tsx"
+  ],
+  "searches": [
+    "grep def get_multi|def _get_multi|def get_multi_bytes in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/src/sentry/nodestore/base.py",
+    "grep timestamp in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/src/sentry/replays/usecases/ingest/event_parser.py",
+    "grep / 1000|\\* 1000 in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/src/sentry/replays/usecases/ingest",
+    "grep def _get_bytes_multi in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/src/sentry/nodestore",
+    "grep \"timestamp\": 1\\d{9,12} in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/tests/sentry/replays/unit/test_event_parser.py",
+    "grep TextWithQuestionTooltip|QuestionTooltip in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/components/events/groupingInfo/groupingVariant.tsx",
+    "grep import.*Flex|FlexCenter in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/views/settings/organizationAuditLog/auditLogList.tsx",
+    "grep \\.yAxes\\b in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/views/explore",
+    "grep visualiz|Visualize in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/views/explore/savedQueries/exploreParams.tsx",
+    "grep visualization|Visualize in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/views/explore/components/queryTokens.tsx",
+    "grep organization|def to_internal_value in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/src/sentry/api/fields/actor.py",
+    "list_files src/sentry/migrations/092[01]* in .",
+    "grep _handle_regex_match|format_comment_subtitle|parameterization\\.traceparent|def get_logger|toSpliced in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5",
+    "grep onColumnsChange|import.*isVisualize|columns: in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/views/explore/tables/aggregateColumnEditorModal.tsx",
+    "grep _truncate_title|ISSUE_TITLE_MAX_LENGTH|get_environment_info in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/tests",
+    "grep retry|staleTime|refetchOnWindowFocus in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/appQueryClient.tsx",
+    "grep DEFAULT_QUERY_CLIENT_CONFIG in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-greptile-ai5/static/app/utils/queryClient.tsx"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 248902,
+  "diff_chars_injected": 248902,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 17,
+    "in_fences": 0,
+    "in_section": 17,
+    "surviving": 17
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 29,
+  "prompt_tokens": 1550622,
+  "cached_tokens": 1419075,
+  "cache_write_tokens": 131523,
+  "completion_tokens": 13427,
+  "reasoning_tokens": null,
+  "duration_seconds": 128.9434853749699,
+  "cost_usd": 1.6586965000000002,
+  "cost_basis": "provider"
+}

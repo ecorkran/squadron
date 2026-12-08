@@ -1,0 +1,220 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Hung flusher processes are never killed before restart",
+      "description": "The new code only calls `process.kill()` when `isinstance(process, multiprocessing.Process)`. The processes are created with `multiprocessing.get_context(\"spawn\").Process`, which is `SpawnProcess`. In CPython's `multiprocessing/context.py`, `SpawnProcess` subclasses `process.BaseProcess`, not `context.Process`. I checked this in the 3.10 stdlib source: `class Process(process.BaseProcess)` at line 220 and `class SpawnProcess(process.BaseProcess)` at lines 283 and 331. The `isinstance` check is therefore always False for real flusher processes.\n\nThe old code called `self.process.kill()` unconditionally. This diff turns it into a no-op for the \"hang\" cause, where the process is still alive. `_create_process_for_shards` then starts a second flusher for the same shards while the hung one keeps running. Two flushers can then flush and produce the same segments, giving duplicate output and leaked processes. Restarts can repeat up to `MAX_PROCESS_RESTARTS`, so the leak can reach roughly 10 extra processes per index.\n\nThe `except (ValueError, AttributeError)` also hides this. Check `hasattr(process, \"kill\")` or `isinstance(process, multiprocessing.process.BaseProcess)` instead. Also add a test that restarts a hung real process.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:253-259",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`join()` skips terminate on remaining processes and its terminate guard never fires",
+      "description": "The `break` on an expired deadline exits the loop before `terminate()` runs on any remaining processes. Once the deadline passes, the remaining processes are not terminated. In addition, `isinstance(process, multiprocessing.Process)` is False for `SpawnProcess` (see the previous finding), so `terminate()` is never reached for real processes. The processes are `daemon=True`, so this mostly shows up as slow or unclean shutdown. The deadline handling should still be restructured so every process is terminated. The unused `process_index` loop variable should go too.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:336-347",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test's \"give flusher time\" sleep is a no-op, and the new tests are weak",
+      "description": "`test_basic` begins with `monkeypatch.setattr(\"time.sleep\", lambda _: None)`, so the added `time.sleep(0.1)` does nothing. It doesn't give the flusher threads time to run, and it hides a possible race in the test. Use a real wait or a polling loop, for example with the unpatched `sleep` that `test_flusher.py` imports directly.\n\n`test_flusher_processes_limit` only checks counts. It doesn't check which shards map to which process (the round-robin `i % num_processes` assignment). It also doesn't cover the `None` default, `flusher_processes` larger than the shard count, or the restart and unhealthy path in `_ensure_processes_alive`. The updated `test_backpressure` still uses a single shard, so multi-process backpressure and the per-process health logic are untested.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/spans/consumers/process/test_consumer.py:60-64",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Per-process `max_segments_per_shard` and multiplied Redis memory queries change behaviour",
+      "description": "Each process gets its own `SpansBuffer(shards)`. `flush_segments` computes `max_segments_per_shard = ceil(max_flush_segments / len(self.assigned_shards))` (buffer.py:382-384) from that process's subset only. The effective total flush limit and backpressure threshold (`any_shard_at_limit`) therefore scale with the number of processes. This may be intended, but the option semantics have changed silently and nothing documents it.\n\nIn `submit()`, `get_memory_info()` is now called once per buffer. Every buffer uses the same Redis cluster client, so with N processes the same `iter_cluster_memory_usage` call runs N times. This inflates both `used` and `available`, and the ratio comes out the same. It is wasted Redis round-trips on every `submit`. Call it once on a single buffer.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:93",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dead code and inaccurate docs/comments",
+      "description": "`_create_process_for_shard` is never called, so it is dead code. The class docstring says \"Creates one process per shard\", but processes are capped by `max_processes` and shards are shared. The comment \"Determine which shards get their own processes vs shared processes\" is misleading. The comment \"Check if any shard handled by this process is unhealthy\" sits above a single per-process check. The comment \"Update healthy_since for all shards\" is also misleading, because there is one value per process. The `:param topic:` entry in the docstring doesn't match the signature, and `max_processes` is undocumented.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:127-132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Inconsistent and high-cardinality metric tags",
+      "description": "The same logical dimension is tagged `shard` in `spans.buffer.flusher.produce` and `segment_size_bytes`, but `shards` in `wait_produce`. The value is a comma-joined list of shard IDs, so the tag cardinality depends on the shard-to-process assignment and changes on rebalance. `flusher_unhealthy` uses a single integer `shard` tag, and `queue_size` uses `shard_i`. Pick one tag name and one value format, or tag by process index.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/spans/consumers/process/flusher.py:185-199",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "CLI option wiring matches the factory",
+      "description": "`--flusher-processes` defaults to 1 and is passed to `ProcessSpansStrategyFactory(flusher_processes=...)`, which forwards it to `SpanFlusher(max_processes=...)`. The default of 1 matches the previous single-process behaviour. In the flusher, `max_processes or len(assigned_shards)` treats 0 as \"unlimited\" (one process per shard). A negative value would make `min(...)` negative and `i % num_processes` raise. Consider validating with `click.IntRange(min=1)`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/consumers/__init__.py:430-438",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Hung flusher processes are never killed before restart",
+      "location": "src/sentry/spans/consumers/process/flusher.py:253-259",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`join()` skips terminate on remaining processes and its terminate guard never fires",
+      "location": "src/sentry/spans/consumers/process/flusher.py:336-347",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test's \"give flusher time\" sleep is a no-op, and the new tests are weak",
+      "location": "tests/sentry/spans/consumers/process/test_consumer.py:60-64",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Per-process `max_segments_per_shard` and multiplied Redis memory queries change behaviour",
+      "location": "src/sentry/spans/consumers/process/flusher.py:93",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead code and inaccurate docs/comments",
+      "location": "src/sentry/spans/consumers/process/flusher.py:127-132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Inconsistent and high-cardinality metric tags",
+      "location": "src/sentry/spans/consumers/process/flusher.py:185-199",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "CLI option wiring matches the factory",
+      "location": "src/sentry/consumers/__init__.py:430-438",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge93824",
+    "diff": "b38ab546edcc442644b168ffd273b2b36e8ee11d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:17:34.199511",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "src/sentry/spans/consumers/process/flusher.py",
+    "src/sentry/spans/consumers/process/factory.py",
+    "src/sentry/spans/buffer.py",
+    "tests/sentry/spans/consumers/process/test_flusher.py"
+  ],
+  "searches": [
+    "grep assigned_shards|def __init__|def get_memory_info|def record_stored_segments|self\\.client|def client|def flush_segments in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge93824/src/sentry/spans/buffer.py",
+    "grep any_shard_at_limit in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge93824/src/sentry/spans/buffer.py",
+    "list_files **/multiprocessing/context.py in /usr/lib",
+    "list_files **/lib/python3*/multiprocessing/context.py in /opt/homebrew",
+    "grep flusher_processes|flusher-processes|SpanFlusher|backpressure_since|healthy_since|\\.process\\b in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge93824",
+    "grep ^class (Process|SpawnProcess|ForkProcess)\\b in /opt/homebrew/Cellar/python@3.10/3.10.22_1/Frameworks/Python.framework/Versions/3.10/lib/python3.10/multiprocessing/context.py",
+    "grep class \\w*Process\\( in /opt/homebrew/Cellar/python@3.10/3.10.22_1/Frameworks/Python.framework/Versions/3.10/lib/python3.10/multiprocessing/context.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19169,
+  "diff_chars_injected": 19169,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 13,
+  "prompt_tokens": 158266,
+  "cached_tokens": 129932,
+  "cache_write_tokens": 28322,
+  "completion_tokens": 6261,
+  "reasoning_tokens": null,
+  "duration_seconds": 65.1159739170107,
+  "cost_usd": 0.189809,
+  "cost_basis": "provider"
+}

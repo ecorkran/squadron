@@ -1,0 +1,276 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "OAuth `state` is a deterministic value, not a per-session CSRF nonce",
+      "description": "`state` is `pipeline.signature`. `src/sentry/pipeline/base.py:133` computes it as `md5(module.ClassName of each view)`. It is the same for every user and session and is not secret. The tests hardcode it (`9cae5e88803f35ed7970fc131e6e65d3`), which shows it is constant. The `request.GET.get(\"state\") != pipeline.signature` check therefore doesn't bind the OAuth callback to the initiating browser session, so it gives no login-CSRF protection. An attacker can build a callback URL with their own `code` and the known state. Use a random per-pipeline nonce, bound with `bind_state` and compared with `constant_time_compare`.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:401-413",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`KeyError` on integrations without `sender` metadata",
+      "description": "`integration.metadata[\"sender\"][\"login\"]` assumes the key exists. `installation.py:44` shows that `sender` can be absent, because it is only set when the webhook state carries it (`integration.py:376`). A pre-existing integration, or one created without a sender, causes an unhandled `KeyError` and an HTTP 500 instead of the error view. Use `.get(\"sender\", {}).get(\"login\")` and fail closed. Also guard against both sides being `None`. `fetch_state` returns `None` when the user is unauthenticated, and `None != None` is `False`, so a missing sender with a missing user would pass the check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:503",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unhandled failures in the token exchange and user lookup, and a swallowed exception",
+      "description": "`safe_urlopen` is called outside the `try`, so network errors propagate as 500s. `get_user_info` calls `raise_for_status()` (`identity/github/provider.py:16`), so any HTTP failure from GitHub is also uncaught. The `except Exception: payload = {}` block is a blanket catch with no logging, which hides the cause when the OAuth exchange fails. Wrap the whole exchange. Catch specific exceptions (`requests.RequestException`, `ValueError`). Log the failure, then return `error(...)`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:423-436",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Authorization check is skipped when the Integration row doesn't exist yet",
+      "description": "When `Integration.DoesNotExist` is raised, the view calls `pipeline.next_step()` without verifying that the authenticated GitHub user owns the installation. This can happen if the webhook hasn't arrived yet, or if the caller supplies an arbitrary `installation_id`. The OAuth step then doesn't verify ownership. `installation_id` also comes from the query string first (`request.GET.get(\"installation_id\", fetch_state(...))`), so a later request to the setup URL can override the value bound earlier. Consider verifying ownership through GitHub (for example the user's installations) rather than relying only on webhook-provided `sender`. At minimum, prefer the bound state over the request value.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:481-482",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Query parameters built by string interpolation",
+      "description": "`client_id`, `state` and `redirect_uri` are interpolated into the URL without encoding. The redirect URI contains `:` and `/` and works by luck. Use `urlencode`. If `client_id` is `None` or unset, the URL silently contains `\"None\"`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:407-409",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Integration lookups are duplicated and not scoped to the GitHub provider",
+      "description": "`Integration.objects.get(external_id=...)` runs twice, with and without `status=ACTIVE`. Neither query filters on `provider=\"github\"`. An `external_id` collision with another provider could return a different integration, or raise `MultipleObjectsReturned`, which isn't handled. Fetch once, filtering on provider, and branch on the result. A non-active integration currently gets the generic \"Invalid installation request.\" message.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:477-498",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Error helper issues: lazy translation of a variable, no type hints, generic name",
+      "description": "`_(error_short)` wraps a runtime variable in `gettext_lazy`, so these strings are never extracted for translation. Make the constants translatable at definition, as `ERR_*` are. The module-level helpers `error` and `get_document_origin` have untyped parameters, and `error` is a very generic name. Rename it (for example `render_install_error`) and add annotations.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:129-153",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test gaps and brittleness",
+      "description": "The tests don't cover a state mismatch, a failed token exchange, a missing `login` in the user info, or a missing `sender` (the KeyError path). The hardcoded md5 state is brittle, and `responses.calls[2]` depends on call ordering. In `test_installation_not_found`, a \"state\" that doesn't match now triggers the generic error, so the test no longer covers its original not-found scenario. Add targeted tests for each failure branch. Derive the state from the pipeline signature instead of hardcoding it.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/integrations/github/test_integration.py:257",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unrelated refactor in `pipeline_advancer.py`",
+      "description": "Removing `FORWARD_INSTALL_FOR` in favor of `provider_id == \"github\"` is behavior-preserving. It is unrelated to this change, and it removes the extension point. The file also has a stray mid-file `from rest_framework.request import Request` import, which was already there.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/web/frontend/pipeline_advancer.py:37-44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Deployment dependency",
+      "description": "The flow depends on the GitHub App having `github-app.client-id` and `github-app.client-secret` set. The app's callback URL must also match `sentry-extension-setup`. There is no guard or clear error if the options are missing, so document this.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:404-406",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "OAuth `state` is a deterministic value, not a per-session CSRF nonce",
+      "location": "src/sentry/integrations/github/integration.py:401-413",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`KeyError` on integrations without `sender` metadata",
+      "location": "src/sentry/integrations/github/integration.py:503",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Unhandled failures in the token exchange and user lookup, and a swallowed exception",
+      "location": "src/sentry/integrations/github/integration.py:423-436",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Authorization check is skipped when the Integration row doesn't exist yet",
+      "location": "src/sentry/integrations/github/integration.py:481-482",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Query parameters built by string interpolation",
+      "location": "src/sentry/integrations/github/integration.py:407-409",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Integration lookups are duplicated and not scoped to the GitHub provider",
+      "location": "src/sentry/integrations/github/integration.py:477-498",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Error helper issues: lazy translation of a variable, no type hints, generic name",
+      "location": "src/sentry/integrations/github/integration.py:129-153",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test gaps and brittleness",
+      "location": "tests/sentry/integrations/github/test_integration.py:257",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Unrelated refactor in `pipeline_advancer.py`",
+      "location": "src/sentry/web/frontend/pipeline_advancer.py:37-44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Deployment dependency",
+      "location": "src/sentry/integrations/github/integration.py:404-406",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876",
+    "diff": "940aa9f3bb8ee6cadfc6f51262c194d7551976d5...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:25:48.604296",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [],
+  "files_read": [
+    "src/sentry/integrations/github/integration.py",
+    "src/sentry/web/frontend/pipeline_advancer.py"
+  ],
+  "searches": [
+    "grep def get_user_info|def get_oauth_client_id|def get_oauth_authorize_url|def get_oauth_access_token_url in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/identity",
+    "grep def signature|def bind_state|def fetch_state in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/pipeline",
+    "grep signature in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/pipeline/base.py",
+    "grep \"sender\"|sender in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/integrations/github",
+    "grep def safe_urlopen|def safe_urlread in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/http.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19901,
+  "diff_chars_injected": 19901,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 88973,
+  "cached_tokens": 75385,
+  "cache_write_tokens": 13580,
+  "completion_tokens": 5485,
+  "reasoning_tokens": null,
+  "duration_seconds": 41.3272059999872,
+  "cost_usd": 0.11763969999999999,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,176 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Fallback locales are only loaded in the controller path",
+      "description": "`I18n.fallbacks.ensure_loaded!` runs only in `ApplicationController#set_locale`. The translate accelerator loads locale files on demand and only loads `config.locale`. Fallback lookups now read `[locale, default_locale, :en]`, so those other locales must already be loaded.\n\nOther code paths change the locale without calling `ensure_loaded!`:\n- `app/jobs/base.rb:151` sets `I18n.locale = SiteSetting.default_locale`.\n- `app/services/post_alerter.rb:138` calls `I18n.with_locale(user.effective_locale)`.\n- `lib/post_destroyer.rb:102` calls `I18n.with_locale(SiteSetting.default_locale)`.\n- `lib/js_locale_helper.rb:74` sets `I18n.locale`.\n\nOn those paths a missing key silently fails to fall back. This happens whenever `:en` or the site default locale hasn't been loaded earlier in that process. That is plausible in Sidekiq workers, which never run `set_locale`, and in emails sent for a user whose locale differs from the site's.\n\nA more robust option is to do the loading inside the accelerator. For example, `translate` could call `ensure_loaded!` for each locale in `I18n.fallbacks[config.locale]`. Alternatively, override `I18n.locale=` or the backend lookup so the behavior doesn't depend on one controller hook.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/application_controller.rb:159",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new fallback behavior",
+      "description": "The change adds a custom fallback order (user locale, then site default, then `:en`). It also adds `FallbackLocaleList`, `I18n.ensure_loaded!`, and the lazy-loading interaction. A search of `spec` found no tests for any of these. Add specs covering:\n- A key missing in the user locale resolves from the site default, then from `:en`.\n- A fallback locale that hasn't been loaded gets loaded on demand.\n- `FallbackLocaleList#[]` de-duplicates and handles a nil locale.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Translation cache is not aware of the fallback chain",
+      "description": "The no-argument `translate` cache key is `key + config.locale + backend id`. The result now also depends on `SiteSetting.default_locale`, because it is the second link in the fallback chain. If an admin changes the default locale, entries cached under the old fallback keep returning the old string until the cache is cleared or the process restarts. Either clear the cache when `default_locale` changes or include it in the key.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:72",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Global fallbacks setup moved from per-environment config to an initializer",
+      "description": "Removing `config.i18n.fallbacks = true` from the production, profile and cloud66 configs and setting it up in one initializer is a good consolidation. It also applies fallbacks in development and test, which didn't have them before, so some specs may now pass or fail differently.\n\nThe `# order: after 02-freedom_patches.rb` comment is satisfied by Rails' alphabetical loading, because `i18n.rb` sorts after the numbered files. `I18n.backend.class.send(:include, ...)` includes the module into whichever backend class is current at that point, which assumes the backend is still `Simple`. `FallbackLocaleList` is a top-level constant that subclasses `Hash` only to override `[]`. A short comment, or a plain object, would make that intent clearer.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:7-24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`ensure_loaded!` initializes state outside the mutex",
+      "description": "`@loaded_locales ||= []` and the `include?` check run outside `LOAD_MUTEX`. `load_locale` re-checks inside the lock, so loading is safe. The unsynchronized `||=` is a minor race that could replace an array another thread has already started appending to. Initializing inside `load_locale`, or at definition time, would remove it.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:62-65",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Fallback locales are only loaded in the controller path",
+      "location": "app/controllers/application_controller.rb:159",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new fallback behavior",
+      "location": "config/initializers/i18n.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Translation cache is not aware of the fallback chain",
+      "location": "lib/freedom_patches/translate_accelerator.rb:72",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Global fallbacks setup moved from per-environment config to an initializer",
+      "location": "config/initializers/i18n.rb:7-24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`ensure_loaded!` initializes state outside the mutex",
+      "location": "lib/freedom_patches/translate_accelerator.rb:62-65",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai9",
+    "diff": "844814c0682295b170011e30907d99348bed680b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:26:05.332601",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 7,
+  "injected": [],
+  "files_read": [
+    "lib/freedom_patches/translate_accelerator.rb",
+    "config/initializers/i18n.rb",
+    "app/controllers/application_controller.rb"
+  ],
+  "searches": [
+    "grep fallbacks in .",
+    "list_files config/initializers/* in .",
+    "grep I18n\\.(locale\\s*=|with_locale) in .",
+    "grep fallback|ensure_loaded in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai9/spec"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 4351,
+  "diff_chars_injected": 4351,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 8,
+  "prompt_tokens": 34578,
+  "cached_tokens": 29583,
+  "cache_write_tokens": 4989,
+  "completion_tokens": 3332,
+  "reasoning_tokens": null,
+  "duration_seconds": 25.334277749992907,
+  "cost_usd": 0.056606100000000006,
+  "cost_basis": "provider"
+}

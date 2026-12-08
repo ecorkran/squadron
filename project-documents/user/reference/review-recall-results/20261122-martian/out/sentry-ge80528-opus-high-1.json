@@ -1,0 +1,174 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "PASS",
+      "title": "Behavior-preserving extraction with all references updated",
+      "description": "`mark_failed` now hands off to `try_incident_threshold` (`src/sentry/monitors/logic/incidents.py:14`) with the same arguments. Splitting threshold/incident logic from occurrence building gives each module one job, and the old ~250-line mixed module is gone. Existing tests in `tests/sentry/monitors/logic/test_mark_failed.py` still exercise both new modules through `mark_failed`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused `logger` in both new modules",
+      "description": "Both new modules define `logger = logging.getLogger(__name__)`: `incident_occurrence.py:25` and `incidents.py:11`. Neither uses it, so the `logging` import and the logger are dead code in each file. Either remove them or add logging where it would help, such as the early `return False` paths in `try_incident_threshold`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Moved code has an existing bug: `get_monitor_environment_context` throws away its edited `config`",
+      "description": "The function copies the config into `config` and replaces `schedule_type` with its display value. It then returns `\"config\": monitor_environment.monitor.config`, which is the original. So the monitor context sent to Kafka holds the raw integer `schedule_type`, and the copy does nothing. This bug was already there before the move, but this file is new, so it's a cheap moment to fix it: return `config` at line 168.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Moved code has an existing issue: `get_failure_reason` docstring is wrong and has typos",
+      "description": "- **Typos:** \"humam readible\" should be \"human readable\".\n- **Wrong examples:** the docstring lists \"...were detected\" and \"A failed check-in was detected\". The code actually produces `\"%(problem_checkins)s check-ins detected\"` and status-specific singular messages (\"An error check-in was detected\", and so on).\n- **No return type:** the function returns `_StrPromise | str`.\n- **Empty input:** if `failed_checkins` has no ERROR/MISSED/TIMEOUT statuses, the function returns `\" check-ins detected\"`. Today's callers always pass failed check-ins, so this isn't reachable now, but nothing protects against it.\n\nAll of this was already in the old code and isn't caused by this change.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Small leftover issues in `try_incident_threshold`",
+      "description": "These were carried over unchanged:\n- `any([...])` builds a whole list when a generator expression would do.\n- The comment \"within the threshold of commits\" should say \"check-ins\".\n- `cast(list[SimpleCheckIn], <QuerySet>)` claims the value is a list, but it's a `ValuesQuerySet` until it's sliced and turned into a list on line 48.\n\nNone of these change behavior, but they're worth cleaning up now that the function has its own module.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:51",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Behavior-preserving extraction with all references updated",
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused `logger` in both new modules",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Moved code has an existing bug: `get_monitor_environment_context` throws away its edited `config`",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Moved code has an existing issue: `get_failure_reason` docstring is wrong and has typos",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Small leftover issues in `try_incident_threshold`",
+      "location": "src/sentry/monitors/logic/incidents.py:51",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528",
+    "diff": "adeea5595aeb6618995b375d4fdf2ba8ff41c476...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:26.485458",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 5,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/logic/mark_failed.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|mark_failed import|logic\\.mark_failed\\.|get_failure_reason|get_monitor_environment_context|SimpleCheckIn in .",
+    "grep mock\\.patch|patch\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors",
+    "grep ^from sentry\\.monitors|^import in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/models.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21046,
+  "diff_chars_injected": 21046,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 6,
+  "prompt_tokens": 84638,
+  "cached_tokens": 64321,
+  "cache_write_tokens": 20309,
+  "completion_tokens": 3205,
+  "reasoning_tokens": null,
+  "duration_seconds": 34.554785792017356,
+  "cost_usd": 0.2404817,
+  "cost_basis": "provider"
+}

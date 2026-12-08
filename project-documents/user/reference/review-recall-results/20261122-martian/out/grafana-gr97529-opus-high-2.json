@@ -1,0 +1,257 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Requests are still served after `Stop`",
+      "description": "`Stop` still sets `s.initErr` to \"service is stopping\" / \"service is stopped\". Those values only worked because every handler called `s.Init(ctx)`, which returned `s.initErr`. This diff removes that check from `Create`, `Update`, `Delete`, `Read`, `List`, `Watch`, `Search`, `History`, `Origin`, `IsHealthy`, `PutBlob` and `GetBlob`. After `Stop` runs, handlers now go straight to the backend, which has already been stopped by `lifecycle.Stop`. Callers get backend errors instead of a clean \"service is stopping\" error. `IsHealthy` also keeps reporting through `diagnostics` rather than failing. Two fixes would work: add a cheap stopped-state check (for example, an `atomic.Bool`) in the handlers, or remove the `initErr` writes in `Stop` and document that behavior. Also, `s.initErr` is written in `Stop` without synchronization while other goroutines may read it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`TotalDocs` reads the cache map without taking `cacheMu`",
+      "description": "The new log line at `pkg/storage/unified/resource/search.go:216` calls `s.search.TotalDocs()`. It runs after the event goroutine has started (`search.go:207-213`). That goroutine can call `getOrCreateIndex` \u2192 `BuildIndex`, which writes `b.cache[key]` under `cacheMu` (`bleve.go:137-139`). `TotalDocs` loops over `b.cache` with no lock, so a map read and a map write can happen at the same time. In Go that is a data race, and it can crash with \"concurrent map iteration and map write\". The Prometheus collector (`bleve_index_metrics.go:96`) already had the same problem. This diff adds a second caller and makes builds more concurrent. Take `b.cacheMu.RLock()` in `TotalDocs`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:144-154",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removing the `BuildIndex` lock exposes races in `searchSupport.init`",
+      "description": "Before this change, `BuildIndex` held `cacheMu` for the whole build, so the errgroup workers ran one at a time in practice. With the lock narrowed (`bleve.go:88-140`), builds really do run in parallel, as intended. But two problems in the worker body now matter:\n- `_, _, err = s.build(...)` writes the outer `err` from several goroutines.\n- `totalBatchesIndexed++` is incremented without synchronization, so the span attribute will be wrong.\n\nUse `_, _, err := s.build(...)` (a local variable) and an `atomic.Int64` counter.\n\nAlso, `getOrCreateIndex` (`search.go:287-307`) checks for an index and then builds it, with no atomicity. Concurrent requests or watch events for the same key can now build duplicate indexes in parallel. Whichever build finishes last replaces the cache entry, so writes made to the other index are lost. File-backed indexes can also fail on `bleve.New` because the directory already exists. A per-key `singleflight` would fix this. The TODO at line 288 already points at this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:186-193",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Integration test skipped for Postgres with only a TODO",
+      "description": "`TestIntegrationWillRunInstrumentationServerWhenTargetHasNoHttpServer` is now skipped for Postgres, with \"Works locally\" as the reason. This change makes `NewResourceServer` block on lifecycle init plus a full search-index build. That startup-timing change could easily be what breaks the test in CI. Skipping it hides that possible regression instead of explaining it. At minimum, link a tracking issue. Better, investigate whether the timeout or ordering is caused by this change.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/server/module_server_test.go:35-38",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Constructor now blocks on the full index build",
+      "description": "`NewResourceServer` now runs `Init` synchronously. That means lifecycle init, `GetResourceStats`, and building every index above `InitMinCount`. In `sql/service.go:113` this happens inside the dskit `start` before the gRPC server is registered. This fits the \"any failure will block startup\" comment at `search.go:171`, but startup time now grows with index size. Also, `Init` already logs the error at line 314, and the constructor logs it again at line 260, so each failure is logged twice.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test comment is out of date",
+      "description": "\"Issue a health check to ensure the server is initialized\" is no longer true: `IsHealthy` no longer triggers `Init`, because the constructor does it. The call can be removed, or the comment updated.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/storage/unified/apistore/watcher_test.go:127-129",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Trace context now passed down correctly",
+      "description": "`init`, `build` and `GetResourceStats` (`sql/backend.go:126`) now use the `ctx` returned by `tracer.Start`. Child spans therefore link to their parents correctly.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Logger in `handleEvent` fixed",
+      "description": "The import of the CLI package `grafana-cli/logger` is removed, and `handleEvent` now uses the component's own `s.log`. This matches the rest of the file.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:280",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Search index now built before the watcher starts",
+      "description": "The search index now finishes building before the broadcaster watcher starts. If the index fails, the server stops without leaving a watcher goroutine running.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:303-311",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Requests are still served after `Stop`",
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`TotalDocs` reads the cache map without taking `cacheMu`",
+      "location": "pkg/storage/unified/search/bleve.go:144-154",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removing the `BuildIndex` lock exposes races in `searchSupport.init`",
+      "location": "pkg/storage/unified/resource/search.go:186-193",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Integration test skipped for Postgres with only a TODO",
+      "location": "pkg/server/module_server_test.go:35-38",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Constructor now blocks on the full index build",
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Test comment is out of date",
+      "location": "pkg/storage/unified/apistore/watcher_test.go:127-129",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Trace context now passed down correctly",
+      "location": "pkg/storage/unified/resource/search.go:173",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Logger in `handleEvent` fixed",
+      "location": "pkg/storage/unified/resource/search.go:280",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Search index now built before the watcher starts",
+      "location": "pkg/storage/unified/resource/server.go:303-311",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr97529",
+    "diff": "9a5b678d2342f20e62b63fdbbf32d1c630c4e255...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:26:01.104177",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 9,
+  "injected": [],
+  "files_read": [
+    "pkg/storage/unified/resource/server.go",
+    "pkg/storage/unified/search/bleve.go",
+    "pkg/storage/unified/resource/search.go",
+    "pkg/storage/unified/resource/bleve_index_metrics.go",
+    "pkg/storage/unified/sql/server.go",
+    "pkg/storage/unified/sql/service.go",
+    "pkg/storage/unified/apistore/watcher_test.go"
+  ],
+  "searches": [
+    "grep TotalDocs|NewResourceServer\\(|\\.Init\\(ctx\\)|&server\\{ in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr97529/pkg"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 9480,
+  "diff_chars_injected": 9480,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 10,
+  "prompt_tokens": 125028,
+  "cached_tokens": 108674,
+  "cache_write_tokens": 16342,
+  "completion_tokens": 5451,
+  "reasoning_tokens": null,
+  "duration_seconds": 58.24802145897411,
+  "cost_usd": 0.2621866,
+  "cost_basis": "provider"
+}

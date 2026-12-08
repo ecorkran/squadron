@@ -1,0 +1,212 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Shared queue pool is shut down by the strategy, so a rebalance drops messages and commits their offsets",
+      "description": "`ResultsStrategyFactory.__init__` creates one `FixedQueuePool` (result_consumer.py:131-137) that lives as long as the factory. Every `create_with_partitions` call hands that same pool to a new `SimpleQueueProcessingStrategy`. Arroyo calls `close()` and `join()` on the strategy at each partition revocation. Here `close()` and `join()` call `queue_pool.shutdown()`, which sets the worker shutdown flags and shuts down the queues. After the next assignment, the new strategy reuses the dead pool:\n- `FixedQueuePool.submit` calls `work_queue.put()`, which raises `queue.ShutDown`.\n- `SimpleQueueProcessingStrategy.submit` catches the exception (lines ~300-310) and then calls `add_offset` and `complete_offset` for the message.\n- The offset becomes committable, so the message is never processed and is then committed.\n\nThe pool should be owned by the factory, which already has `shutdown()` for this. The strategy's `close()` should stop only its own commit thread. The `except Exception` handler in `submit` should not mark a failed submit as complete.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:336-345",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Failed messages are committed, and the docs and test say the opposite",
+      "description": "The `OrderedQueueWorker.run` `finally` block always calls `complete_offset`, even when `result_processor` raised. A failed message is therefore treated as done and committed, so it is lost. The `SimpleQueueProcessingStrategy` docstring says \"Only commits offsets after successful processing\", which is wrong.\n\n`test_thread_queue_parallel_error_handling` (test_results_consumer.py) asserts `len(committed_offsets) == 0 or test_partition not in committed_offsets`. That test only passes because the commit loop waits 1s before its first commit and the test polls for about 0.3s after processing. It is timing-dependent and contradicts the implementation. Decide on the intended semantics (at-least-once or at-most-once), then fix the code or the docs and test to match.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:144-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Offsets are committed from a background thread",
+      "description": "`_commit_loop` calls Arroyo's `commit` callable from a separate daemon thread. Arroyo's `StreamProcessor` and `KafkaConsumer` offset staging and commit are designed for the consumer thread, and the code does nothing to synchronise with it. A more robust design would collect committable offsets in `poll()` (which runs on the consumer thread) and commit them there. That would also remove the thread and its 5s join timeout.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:236-255",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commits stall permanently on any gap in offsets",
+      "description": "`get_committable_offsets` only advances across contiguous offsets and stops at the first gap. Real Kafka partitions can have gaps (compaction, transaction markers, and filtered messages that never reach `submit`). One gap would stop commits for that partition for good, and `all_offsets` would grow without bound. The tests (`test_offset_gaps_block_commits`, `test_thread_queue_parallel_offset_gaps`) treat this as a feature. A gap can't be told apart from an offset that is still in flight, so this tracker needs a different design. One option is to track only the lowest outstanding offset per partition. Also, `OffsetTracker` state is never cleared for revoked partitions.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:60-95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Shutdown can drop in-flight work, and the docstring promises backpressure the code doesn't have",
+      "description": "- **Shutdown races:** `FixedQueuePool.shutdown` sets `worker.shutdown = True` before shutting down the queues. Workers can therefore exit with queued items still pending. `close()` also stops the commit thread without a final commit of completed offsets, so work that finished is re-processed after a restart. `terminate()` does not join the commit thread.\n- **No backpressure:** The class docstring claims \"Natural backpressure when queues fill up\", but every `queue.Queue()` is unbounded. The consumer will read from Kafka without limit if processing is slower than ingestion.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:127-131, 226-232",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests are timing-dependent and one is probabilistically flaky",
+      "description": "- **Flaky distribution test:** `test_different_groups_distributed` expects 20 string keys to hit all 3 queues. `hash(str)` is randomised per process, so this fails in roughly 0.1% of runs.\n- **Race in stats test:** `test_stats_reporting` asserts `total_items > 0` right after submitting, which races with the workers.\n- **Weak ordering assertions:** `test_preserves_order_within_group` only checks the result count, not the order.\n- **Sleep-based polling:** The uptime tests poll with `time.sleep`, and several of them add arbitrary `sleep(0.2)` calls.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:84-92",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead code and copy-paste leftovers",
+      "description": "- `FixedQueuePool.wait_until_empty` is never used outside its own definition.\n- `WorkItem.message` is stored but never read.\n- The transaction name `monitors.{identifier}.worker_{n}` is crons naming. This module is generic across subscriptions and used by uptime.\n- `queue_pool: FixedQueuePool | None` in result_consumer.py:102 is missing its type parameter.\n- The `--max-workers` help text now says \"parallelism\", but in this mode it sets the number of queues and threads. That could be stated explicitly.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:208-215",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Shared queue pool is shut down by the strategy, so a rebalance drops messages and commits their offsets",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:336-345",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Failed messages are committed, and the docs and test say the opposite",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:144-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Offsets are committed from a background thread",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:236-255",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Commits stall permanently on any gap in offsets",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:60-95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Shutdown can drop in-flight work, and the docstring promises backpressure the code doesn't have",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:127-131, 226-232",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests are timing-dependent and one is probabilistically flaky",
+      "location": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:84-92",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead code and copy-paste leftovers",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:208-215",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge95633",
+    "diff": "112cf3f92ec72740869418155d2e30463da01b1d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:18:26.366399",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 3,
+  "injected": [],
+  "files_read": [
+    "src/sentry/remote_subscriptions/consumers/queue_consumer.py",
+    "src/sentry/remote_subscriptions/consumers/result_consumer.py"
+  ],
+  "searches": [
+    "grep python_requires|requires-python|python_version|python =  in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge95633"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 55882,
+  "diff_chars_injected": 55882,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 4,
+  "prompt_tokens": 59024,
+  "cached_tokens": 33381,
+  "cache_write_tokens": 25639,
+  "completion_tokens": 4848,
+  "reasoning_tokens": null,
+  "duration_seconds": 40.133730667002965,
+  "cost_usd": 0.1566032,
+  "cost_basis": "provider"
+}

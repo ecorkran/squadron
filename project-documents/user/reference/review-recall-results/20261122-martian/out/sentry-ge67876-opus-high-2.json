@@ -1,0 +1,258 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "OAuth `state` is a fixed, guessable value, so there is no CSRF protection",
+      "description": "`OAuthLoginView` uses `pipeline.signature` as the OAuth `state`. That value is `md5_text(*pipe_ids)` of the pipeline view class names (`src/sentry/pipeline/base.py:132-133`), so it is the same for every user and every session. The tests even hardcode it as `\"9cae5e88803f35ed7970fc131e6e65d3\"`.\n\n`state` is meant to tie the GitHub callback to the browser session that started the flow. Here, anyone can build a valid callback URL (`?code=<attacker's code>&state=9cae5e88...`). If a victim's browser opens it, their pipeline records the attacker's GitHub login as `github_authenticated_user`. Line 397-399 also takes `installation_id` straight from the query string, which makes this worse.\n\nFix: generate a random nonce (e.g. `secrets.token_hex`), store it with `pipeline.bind_state(\"oauth_state\", ...)`, and compare it with `constant_time_compare`. This is the same pattern `OAuth2LoginView`/`OAuth2CallbackView` already use. Then update the tests so they don't hardcode the state.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:401-413",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`integration.metadata[\"sender\"]` crashes for integrations that have no sender",
+      "description": "`sender` is only saved when the integration is created by the `installation` webhook (`webhook.py:202-209`, `build_integration` at line 376-377). `build_integration` treats it as optional, and `installation.py:44` explicitly checks `if \"sender\" not in integration.metadata`. Older integrations, or any created without a sender, will raise `KeyError` here and return a 500. Use `integration.metadata.get(\"sender\", {}).get(\"login\")` and return `error(...)` when it is missing.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:501-505",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Network and HTTP errors in the OAuth exchange are not handled",
+      "description": "- `safe_urlopen` (line 423) is called outside the `try`, so a connection error or timeout escapes as a 500.\n- `get_user_info` (line 434) calls `resp.raise_for_status()` (`identity/github/provider.py:16`), so a 401/403 from GitHub (revoked or bad token) raises `HTTPError` instead of showing the error page.\n- The `except Exception: payload = {}` at lines 428-429 silently swallows failures and logs nothing, so a broken token exchange looks the same as a user mistake.\n\nFix: wrap the whole exchange, catch specific exceptions, log with context, and return `error(...)`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:423-436",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Authorize redirect URL is built without URL encoding",
+      "description": "The query string is put together with an f-string, so `redirect_uri` (which contains `://` and `/`) and `client_id` are not encoded. Use `urlencode({\"client_id\": ..., \"state\": ..., \"redirect_uri\": ...})`. `urlencode` is already used for this in the tests and the OAuth2 base views.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:407-409",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`test_installation_not_found` no longer tests what its name says",
+      "description": "The test sets up a 404 for the installation lookup. It now sends a mismatched `state` (`ddd023...`) and asserts \"Invalid installation request.\", so it fails at the state check and never reaches `build_integration`. The original \"The GitHub installation could not be found.\" path (`integration.py:354-356`) is now untested. Split this into a state-mismatch test and a real installation-404 test that uses a valid state.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/integrations/github/test_integration.py:379-396",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Missing tests for the new failure paths",
+      "description": "There are no tests for:\n- a token response without `access_token`\n- a `/user` response without `login`\n- an existing integration with no `sender` (the KeyError above)\n- an integration that exists but isn't `ACTIVE` (line 493-498)\n\nEach is a separate branch in the new security check and should have a test alongside the code.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py#OAuthLoginView",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Module-level `error()` helper: generic name, no types, and dynamic `_()`",
+      "description": "Pulling the repeated failure-page rendering into `error()` and `get_document_origin()` is a good DRY change. Three small issues:\n- `error` is a very generic name for a module-level function. Something like `render_installation_error` is clearer.\n- `request` and `org` have no type hints, and neither does `pipeline` in `OAuthLoginView.dispatch` (line 390), unlike `GitHubInstallation.dispatch`.\n- `_(error_short)` passes a runtime string to `gettext_lazy`, so the short messages won't be picked up for translation. Wrap the literals where they are defined instead.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:129-147",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Integration is looked up twice",
+      "description": "`Integration.objects.get(external_id=installation_id)` runs at line 478 and then again with `status=ACTIVE` at line 494. Keeping the first result and checking `integration.status` would save a query and be simpler to follow. Neither lookup filters on `provider`, which was already the case before this change.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/integrations/github/integration.py:477-498",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`pipeline_advancer.py` cleanup",
+      "description": "The single-item `FORWARD_INSTALL_FOR` constant is replaced with a direct `provider_id == \"github\"` check and the comment moved next to it. Nothing else in the codebase referenced the constant. Behavior is unchanged.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/web/frontend/pipeline_advancer.py:37-43",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "OAuth `state` is a fixed, guessable value, so there is no CSRF protection",
+      "location": "src/sentry/integrations/github/integration.py:401-413",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`integration.metadata[\"sender\"]` crashes for integrations that have no sender",
+      "location": "src/sentry/integrations/github/integration.py:501-505",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Network and HTTP errors in the OAuth exchange are not handled",
+      "location": "src/sentry/integrations/github/integration.py:423-436",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Authorize redirect URL is built without URL encoding",
+      "location": "src/sentry/integrations/github/integration.py:407-409",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`test_installation_not_found` no longer tests what its name says",
+      "location": "tests/sentry/integrations/github/test_integration.py:379-396",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Missing tests for the new failure paths",
+      "location": "src/sentry/integrations/github/integration.py#OAuthLoginView",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Module-level `error()` helper: generic name, no types, and dynamic `_()`",
+      "location": "src/sentry/integrations/github/integration.py:129-147",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Integration is looked up twice",
+      "location": "src/sentry/integrations/github/integration.py:477-498",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`pipeline_advancer.py` cleanup",
+      "location": "src/sentry/web/frontend/pipeline_advancer.py:37-43",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876",
+    "diff": "940aa9f3bb8ee6cadfc6f51262c194d7551976d5...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:26:48.134740",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 9,
+  "injected": [],
+  "files_read": [
+    "src/sentry/integrations/github/integration.py",
+    "src/sentry/integrations/github/installation.py",
+    "src/sentry/integrations/github/webhook.py",
+    "tests/sentry/integrations/github/test_integration.py"
+  ],
+  "searches": [
+    "grep def get_user_info|def get_oauth|class GitHubIdentityProvider in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/identity/github",
+    "grep sender in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/integrations/github",
+    "grep def signature|def next_step|def fetch_state in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/pipeline",
+    "grep signature in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876/src/sentry/pipeline/base.py",
+    "grep FORWARD_INSTALL_FOR in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/sentry-ge67876"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19901,
+  "diff_chars_injected": 19901,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 10,
+  "prompt_tokens": 125072,
+  "cached_tokens": 115283,
+  "cache_write_tokens": 9777,
+  "completion_tokens": 4822,
+  "reasoning_tokens": null,
+  "duration_seconds": 50.490380291012116,
+  "cost_usd": 0.19867579999999999,
+  "cost_basis": "provider"
+}

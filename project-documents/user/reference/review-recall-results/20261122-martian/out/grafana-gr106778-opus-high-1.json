@@ -1,0 +1,305 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Skipped prom-rule hook still allows \"Duplicate\", so it shows up on cloud rules it shouldn't",
+      "description": "When `skipToken` is passed, `useAllGrafanaPromRuleAbilities(undefined)` gets `loading: false` from `useIsGrafanaPromRuleEditable` (line 355). So `MaybeSupported` becomes `AlwaysSupported`, and `Duplicate` comes out as `toAbility(true, AlertingRuleCreate)`. That means `[true, true]` for any user who can create Grafana rules, even though there is no rule. `View` and `Explore` leak the same way.\n\n`AlertRuleMenu.tsx:87-89` computes `canDuplicate = rulerDuplicate || grafanaDuplicate`. For every data-source (Mimir/Prometheus/Loki) rule, the prom hook gets `skipToken`, so \"Duplicate\" appears in these cases:\n- the data source has no ruler (read-only Prometheus), where `isRulerAvailable` is false\n- the user lacks `AlertingRuleExternalWrite` but has `AlertingRuleCreate`\n- the ruler's feature discovery is still loading\n\nThis affects the rule viewer and any other place that uses `AlertRuleMenu`, not only the new list. The skip path should return all `[false, false]`, for example by returning early when `rule` is undefined. Or the menu should only use the prom result when `prometheusRuleType.grafana.rule(promRule)` is true.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:309-318",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "\"Silence notifications\" does nothing in the new list view",
+      "description": "In the list view, `GrafanaRuleListItem` passes only `promRule`, so `canSilence` comes from the prom hook and the menu item shows (`AlertRuleMenu.tsx:126`). Clicking it calls `setShowSilenceDrawer(true)`. But the drawer only renders when `rulerRuleType.grafana.alertingRule(rule)` is true, and `rule` is now always `undefined`. Nothing happens on click. The new test in `GrafanaGroupLoader.test.tsx:186-207` checks that the item exists but never clicks it.\n\nThe drawer needs a path that works from the prom rule (it needs `uid` and labels). Otherwise the item should stay hidden when there is no `rulerRule`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:104",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "List view loses Pause and Delete without notice, and the test treats that as correct",
+      "description": "`canPause` and `canDelete` are now computed from the prom rule, but they're never used when there's no ruler rule. Pause also requires `rulerRuleType.grafana.rule(rulerRule)` (line 123) and Delete requires `rulerRule` (line 165). Users who are allowed to pause or delete lose those actions in the list view.\n\n`GrafanaGroupLoader.test.tsx:205-207` grants update and delete permissions, then asserts exactly 4 menu items, which bakes in the regression. `ui.menuItems.delete` is defined but never used. Either support these actions from `GrafanaPromRuleDTO` (uid plus group identifier is enough for delete), or record the removal as intentional and drop the extra hook work.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:123,165",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Legacy permission hook no longer checks for federated rule groups",
+      "description": "`useAllAlertRuleAbilities(CombinedRule)` used to set `isFederated = isFederatedRuleGroup(rule.group)`. It now forwards to `useAllRulerRuleAbilities`, which hardcodes `isFederated = false` (with a TODO). The old list's `RuleActionsButtons.tsx`, `RuleDetailsButtons.tsx` and `GrafanaRuleQueryViewer.tsx` all use this hook. As a result, Mimir federated rules (`source_tenants`) now count as editable, deletable and duplicable. The `CombinedRule` overload still has `rule.group`, so it should keep that check, for example by passing an `isFederated` override.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:222-245",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`useAllAlertRuleAbilities` can now throw when a data source can't be found",
+      "description": "The hook now calls `groupIdentifier.fromCombinedRule`, which calls `getDatasourceAPIUid`. That function throws `Datasource \"<name>\" not found` (`utils/datasource.ts:303-306`). The old code used `getRulesSourceName`, which never throws. `RuleDetails.test.tsx` had to switch to a real `mimirDataSource()` to avoid the error, which suggests the same thing can crash a render in production if a data source is missing. Either handle the missing data source or note the new requirement.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:227",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Missing React `key` on `GrafanaRuleListItem` in `FilterView`",
+      "description": "The old `<GrafanaRuleLoader key={key} \u2026>` had a key. The new `<GrafanaRuleListItem \u2026>` inside `rules.map` doesn't. This causes a React key warning, and React can't match items correctly as more filtered results stream in. The other branches (lines 165, 168) still pass `key`. Add `key={key}`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157-162",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests mock out the hooks and hide the Duplicate bug",
+      "description": "`beforeEach` forces `useGrafanaPromRuleAbilities` to return `[false, false]` for every action. The real hook returns `[true, hasPermission]` for Duplicate when skipped. So the cloud-rule tests (\"useGrafanaPromRuleAbilities gets skipToken\") check behaviour the real code doesn't have. There are also no unit tests for the new `useAllGrafanaPromRuleAbilities`, `useIsGrafanaPromRuleEditable` or `skipToken` in `useAbilities.test.tsx`. These hooks are the new permission logic and need direct coverage, including the skip case.\n\nThe mock callbacks also use unnamed-unused parameters like `(rule, action)` where the file elsewhere uses `_rule`, which is inconsistent and may trip lint.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/components/rules/RulesTable.test.tsx:61-74",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Rule link no longer includes `returnTo`",
+      "description": "The deleted `GrafanaRuleListItem` built `href` with `createRelativeUrl(..., { returnTo: createReturnTo() })`. The new one drops `returnTo`, so after opening a rule from the list, users are no longer sent back to their filtered list view. Unless this was intentional, restore it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Repeated ability code in `AlertRuleMenu`",
+      "description": "The same five actions are listed twice, then pulled out into ten tuples and combined by hand five times. A small helper would remove about 40 lines and make the merge rule live in one place, which is where the Duplicate bug should be fixed. For example: `const can = (a: Ability, b: Ability) => (a[0] && a[1]) || (b[0] && b[1])`, plus one shared `const ACTIONS = [...]` array.\n\n`useIsGrafanaPromRuleEditable` also mostly repeats the Grafana branch of `useIsRuleEditable`. There's a leftover `// duplicate` comment at `useAbilities.ts:289`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:56-100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused prop, redundant checks and stale naming",
+      "description": "- **Unused prop:** No caller passes `operation` any more (`GrafanaGroupLoader` dropped the \"Creating\" state).\n- **Redundant checks:** `rule` is required, so `rule?.health`, `rule?.lastError`, `rule?.isPaused` and `rule && rule.type === PromRuleType.Alerting` (already narrowed by `alertingRule(rule)`) are unnecessary.\n- **Stale name:** In `prometheusGroupsGenerator.ts`, the variable `cacheAndRulerPreload` no longer preloads anything from the ruler.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:22,42-46,51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Prom-rule `provenance` is supported by the backend",
+      "description": "Adding `provenance?: string` to `GrafanaPromRuleDTOBase` matches `Rule.Provenance` (`json:\"provenance,omitempty\"`) in `pkg/services/ngalert/api/tooling/definitions/prom.go:188`. So `isProvisionedPromRule` correctly blocks edit, delete and pause for provisioned Grafana rules in the new list path.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "public/app/types/unified-alerting-dto.ts:135",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Skipped prom-rule hook still allows \"Duplicate\", so it shows up on cloud rules it shouldn't",
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:309-318",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "\"Silence notifications\" does nothing in the new list view",
+      "location": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:104",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "List view loses Pause and Delete without notice, and the test treats that as correct",
+      "location": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:123,165",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Legacy permission hook no longer checks for federated rule groups",
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:222-245",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`useAllAlertRuleAbilities` can now throw when a data source can't be found",
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:227",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Missing React `key` on `GrafanaRuleListItem` in `FilterView`",
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157-162",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests mock out the hooks and hide the Duplicate bug",
+      "location": "public/app/features/alerting/unified/components/rules/RulesTable.test.tsx:61-74",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Rule link no longer includes `returnTo`",
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Repeated ability code in `AlertRuleMenu`",
+      "location": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:56-100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Unused prop, redundant checks and stale naming",
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:22,42-46,51",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "pass",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Prom-rule `provenance` is supported by the backend",
+      "location": "public/app/types/unified-alerting-dto.ts:135",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778",
+    "diff": "77f49bed799ad25fb591ed9264b02a76e886d3ab...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:21:19.330051",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "public/app/features/alerting/unified/hooks/useAbilities.ts",
+    "public/app/features/alerting/unified/rule-list/FilterView.tsx",
+    "pkg/services/ngalert/api/tooling/definitions/prom.go",
+    "public/app/features/alerting/unified/hooks/useIsRuleEditable.ts",
+    "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.test.tsx",
+    "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx",
+    "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx"
+  ],
+  "searches": [
+    "grep GrafanaRuleLoader|matchRules|cannot-load-rule-details-for in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public",
+    "grep function (useCanSilence|useGrafanaRulesSilenceSupport|useCanSilenceInFolder)|isFederatedRuleGroup in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified",
+    "grep fromCombinedRule|export function getGroupOriginName in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/utils/groupIdentifier.ts",
+    "grep export function getDatasourceAPIUid in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/utils/datasource.ts",
+    "grep provenance|Provenance in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/pkg/services/ngalert/api/tooling/definitions/prom.go",
+    "grep export function isPluginProvidedRule|export function isPluginProvidedGroup|grafana: \\{|alertingRule:|rule: \\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/utils/rules.ts",
+    "grep useAlertRuleAbilit|useAllAlertRuleAbilities in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public/app/features/alerting",
+    "grep function toAbility|const toAbility in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/hooks/useAbilities.ts",
+    "grep getRulesPermissions|create: in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/grafana-gr106778/public/app/features/alerting/unified/utils/access-control.ts"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 61662,
+  "diff_chars_injected": 61662,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 18,
+  "prompt_tokens": 495711,
+  "cached_tokens": 434270,
+  "cache_write_tokens": 61423,
+  "completion_tokens": 11157,
+  "reasoning_tokens": null,
+  "duration_seconds": 109.57519658299861,
+  "cost_usd": 0.8044325000000001,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,176 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Fallback locales are only loaded in `ApplicationController#set_locale`",
+      "description": "`I18n.fallbacks.ensure_loaded!` is the only place the fallback chain (user locale, site default locale, `:en`) gets loaded. `I18n.translate` in `lib/freedom_patches/translate_accelerator.rb:67-68` loads only `config.locale`, because the YAML files are loaded lazily per locale. Other code paths change the locale without going through the controller:\n- `app/jobs/base.rb:151` sets `I18n.locale = SiteSetting.default_locale`.\n- `app/services/post_alerter.rb:138` uses `I18n.with_locale(user.effective_locale)`.\n- `lib/post_destroyer.rb:102` uses `I18n.with_locale(SiteSetting.default_locale)`.\n- `lib/js_locale_helper.rb:74` sets `I18n.locale`.\n\nIn Sidekiq and mailer contexts, a key missing from a non-English locale can fall back to a locale that was never loaded. The result is \"translation missing\" instead of the English text. The loading should happen inside the I18n layer, for example in `translate` or `load_locale`, and not only in one controller hook. Alternatively, call it in the job and `with_locale` paths as well.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/application_controller.rb:159",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fallbacks now apply in every environment, and no tests cover the new behavior",
+      "description": "Fallbacks used to be enabled only in `production.rb`, `profile.rb` and the cloud66 production file. The new initializer enables them in development and test as well. Missing translations in non-English locales will now be hidden in test and dev instead of surfacing. This is a behavior change, and the diff doesn't mention it. The diff adds no specs for any of these:\n- `FallbackLocaleList` ordering.\n- `ensure_loaded!`.\n- The fallback chain resolving a key that is missing in the user locale.\n\nA spec that sets a non-English locale and checks that a missing key resolves from the site default locale or `en` would cover the main contract.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:7-24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Translation cache key ignores the fallback chain",
+      "description": "The LRU cache key is `key + config.locale + backend.object_id`. A fallback result now depends on `SiteSetting.default_locale`. If an admin changes the default locale, cached results for other locales keep the old fallback text until the cache is reset. The cache should be cleared when `default_locale` changes, or the default locale should be part of the key.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:72",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Minor cleanups in the new initializer",
+      "description": "- `FallbackLocaleList#[]` calls `SiteSetting.default_locale.to_sym` before `.compact`. A nil default locale raises `NoMethodError`, so `.compact` only protects against a nil `locale`. Either is fine, but the intent should be explicit.\n- The header comment \"order: after 02-freedom_patches.rb\" is satisfied only because `i18n.rb` sorts after the numbered files. A numeric prefix such as `03-i18n.rb` would state the dependency in the filename.\n- `FallbackLocaleList` is a top-level constant defined inside an initializer. It overrides only `[]`, so `fetch`, `key?` and similar methods on the Hash return inconsistent results. It works because `I18n::Backend::Fallbacks` only uses `[]`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:1-24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Pluralization setup moved into the new initializer",
+      "description": "The removal of `pluralization.rb` and its move into `i18n.rb` looks behavior-preserving. The include of `Pluralization` into `Simple` still happens before the `Fallbacks` include on `I18n.backend.class`. The removal of `config.i18n.fallbacks = true` from the three environment files is consistent with the new initializer.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "config/initializers/pluralization.rb",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Fallback locales are only loaded in `ApplicationController#set_locale`",
+      "location": "app/controllers/application_controller.rb:159",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Fallbacks now apply in every environment, and no tests cover the new behavior",
+      "location": "config/initializers/i18n.rb:7-24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Translation cache key ignores the fallback chain",
+      "location": "lib/freedom_patches/translate_accelerator.rb:72",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Minor cleanups in the new initializer",
+      "location": "config/initializers/i18n.rb:1-24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Pluralization setup moved into the new initializer",
+      "location": "config/initializers/pluralization.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai9",
+    "diff": "844814c0682295b170011e30907d99348bed680b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:19:14.890011",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 7,
+  "injected": [],
+  "files_read": [
+    "lib/freedom_patches/translate_accelerator.rb",
+    "config/initializers/i18n.rb",
+    "app/controllers/application_controller.rb"
+  ],
+  "searches": [
+    "grep fallbacks in .",
+    "list_files config/initializers/* in .",
+    "grep ^\\s+(i18n|rails) \\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai9/Gemfile.lock",
+    "grep I18n\\.(locale\\s*=|with_locale)|default_locale in ."
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 4351,
+  "diff_chars_injected": 4351,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 8,
+  "prompt_tokens": 34762,
+  "cached_tokens": 26401,
+  "cache_write_tokens": 8355,
+  "completion_tokens": 3761,
+  "reasoning_tokens": null,
+  "duration_seconds": 29.95145454100566,
+  "cost_usd": 0.0740419,
+  "cost_basis": "provider"
+}

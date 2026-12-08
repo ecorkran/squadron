@@ -1,0 +1,213 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`website_name` leaks the website of restricted users to anonymous viewers; `include_website_name` is dead code",
+      "description": "ActiveModel::Serializers only checks include hooks named `include_<attr>?`, with the trailing `?`. You can see this convention elsewhere in the file: `include_email?` at line 117, `include_card_image_badge_id?` at line 161, and the generated methods at lines 9, 18 and 27. `include_website_name` has no `?`, so it is never called and `website_name` is always serialized.\n\nThere's a bigger problem than the missing `?`. `website` is in `untrusted_attributes` (line 109), so `scope.restrict_user_fields?(object)` hides it for TL0 users seen by anonymous viewers. That exists to stop spam profiles. `website_name` is not in that list, so the domain and path of a restricted user's website are now exposed. The template also renders the globe block based on `model.website_name` (`user.hbs:66`). For a restricted user, that block now shows with `href={{model.website}}` undefined, next to the leaked name.\n\nFix: add `:website_name` to `untrusted_attributes`. That generates the correct `include_website_name?`, which checks `restrict_user_fields?` and presence. Then delete the hand-written `include_website_name`.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No regression test for the untrusted-attribute rule on the new field",
+      "description": "The TL0/anonymous spec lists the untrusted attributes it expects to be omitted, but the list doesn't include `website_name`. That's why the leak above wasn't caught. Add `website_name` to the list. The fabricated profile also needs a website set, or the test could pass just because the website is blank.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/serializers/user_serializer_spec.rb:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "One branch untested, and it can show the path for unrelated domains",
+      "description": "None of the three new specs cover the \"same depth, sibling subdomain\" branch (`www.example.com` vs `forum.example.com`). The heuristic also just drops the first label and compares the rest, so `foo.co.uk` and `bar.co.uk` (or `a.github.io` and `b.github.io`) count as the same site and display the path even though they're unrelated. Add a spec for the sibling case and one for the false-positive case. Also either accept the limitation in a comment or use a public-suffix-aware comparison.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:144-146",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Repeated URI parsing, a blanket `rescue nil`, and a dense ternary make the method hard to follow",
+      "description": "- **Repeated parsing:** `URI(website.to_s)` can run up to twice per call, and `discourse_host.split('.')` / `website_host.split('.')` are computed several times. Parse once into a local (`uri = URI.parse(website.to_s) rescue nil`) and reuse `uri.host` / `uri.path`.\n- **Blanket rescue:** `rescue nil` in modifier form swallows every `StandardError`, not just `URI::InvalidURIError`.\n- **Readability:** the one-line ternary at line 146 is hard to read. A small predicate such as `same_site?(website_host, discourse_host)`, plus a single `website_host + path` return, would make the three cases clear.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb#website_name",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`\".\" << website_host` builds the string by mutating a literal",
+      "description": "This mutates the `\".\"` literal rather than `website_host`, so it's harmless today. It will raise `FrozenError` if `# frozen_string_literal: true` is ever enabled. `\".#{website_host}\"` is the idiomatic, non-mutating form.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:149",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Websites without a scheme or with a bare trailing slash display oddly",
+      "description": "- **No scheme:** if the stored website has no scheme (e.g. `example.com`), `URI(...).host` is `nil`, so `website_name` is `nil` and the website disappears from the profile. That matches the old JS behaviour (`split(\"/\")[2]`), so it isn't a regression, but nothing in `UserProfile` normalizes the value.\n- **Trailing slash:** for a same-site URL like `http://example.com/`, the result is `example.com/` with the trailing slash.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:138-143",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Docstring fix and front-end cleanup",
+      "description": "The `@property` tag now correctly names `profileBackground`. The controller's `websiteName` computed property was removed and the template updated to match. A grep found no other references to `websiteName`.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`website_name` leaks the website of restricted users to anonymous viewers; `include_website_name` is dead code",
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No regression test for the untrusted-attribute rule on the new field",
+      "location": "spec/serializers/user_serializer_spec.rb:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "One branch untested, and it can show the path for unrelated domains",
+      "location": "app/serializers/user_serializer.rb:144-146",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Repeated URI parsing, a blanket `rescue nil`, and a dense ternary make the method hard to follow",
+      "location": "app/serializers/user_serializer.rb#website_name",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`\".\" << website_host` builds the string by mutating a literal",
+      "location": "app/serializers/user_serializer.rb:149",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Websites without a scheme or with a bare trailing slash display oddly",
+      "location": "app/serializers/user_serializer.rb:138-143",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring fix and front-end cleanup",
+      "location": "app/assets/javascripts/discourse/models/user.js.es6:59",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai6",
+    "diff": "b469a97d8f3cce43213a8e9492b2fde38ee9a33c...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:28:24.303165",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 4,
+  "injected": [],
+  "files_read": [
+    "app/serializers/user_serializer.rb",
+    "spec/serializers/user_serializer_spec.rb"
+  ],
+  "searches": [
+    "grep websiteName|website_name in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai6/app",
+    "grep website in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/discourse-graphite-ai6/app/models/user_profile.rb"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 5126,
+  "diff_chars_injected": 5126,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 5,
+  "prompt_tokens": 36125,
+  "cached_tokens": 30401,
+  "cache_write_tokens": 5718,
+  "completion_tokens": 3100,
+  "reasoning_tokens": null,
+  "duration_seconds": 32.91516574996058,
+  "cost_usd": 0.11422280000000001,
+  "cost_basis": "provider"
+}

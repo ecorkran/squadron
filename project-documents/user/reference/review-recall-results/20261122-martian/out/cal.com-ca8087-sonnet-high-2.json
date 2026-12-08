@@ -1,0 +1,196 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`appStore` dynamic imports run eagerly, so the change adds no lazy loading",
+      "description": "Each entry is `import(\"./x\")` evaluated inside an object literal. All ~29 imports start when `@calcom/app-store` is first loaded, and the map holds the resulting promises. Nothing is deferred until an app is needed. The cost is the same as the old static imports, and the change also adds chunk splitting and async plumbing.\n\nTwo further problems:\n- If any single app module throws during import, its promise rejects at module load. Nothing observes that rejection until someone awaits that key, so it can surface as an unhandled rejection. It can also poison the cached promise for that app for the life of the process.\n- `keyof typeof appStore` is now a map of `Promise<Module>`. Every consumer must remember to `await`. A missed `await` is a type-level footgun that `\"lib\" in app` checks can hide.\n\nLazy loading needs a map of thunks, for example `() => import(\"./x\")`, or an async `getApp(name)` helper that caches per key. Either would also give one place to await.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/app-store/index.ts:1-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`forEach(async ...)` in the reschedule handlers drops errors and doesn't await the deletes",
+      "description": "The same change is in `packages/app-store/wipemycalother/lib/reschedule.ts:125` and `packages/trpc/server/routers/viewer/bookings.tsx:553`.\n\nBefore this change the `forEach` callback ran synchronously. A thrown error from `getCalendar` was caught by the surrounding `try/catch`, which logs it. Now the callback is `async`, and `forEach` ignores the returned promises. Three things follow:\n- A failure in `getCalendar`, `deleteEvent` or `deleteMeeting` becomes an unhandled rejection, and the `try/catch` no longer does anything for the calendar lookup.\n- The handler goes on to send emails and `return true` without waiting for the deletions.\n- The `return` values inside the callback are meaningless.\n\nUse `await Promise.all(bookingRefsFiltered.map(async ...))` inside the `try`, or a `for...of` loop with `await`.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/app-store/vital/lib/reschedule.ts:125-134",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Recurring-cancel path pushes to `apiDeletes` after it has probably been awaited",
+      "description": "The `.forEach(async (credential) => { const calendar = await getCalendar(credential); ... apiDeletes.push(deletedEvent) })` pattern was already fire-and-forget. This diff adds another `await` before the push. Later code presumably does `Promise.all(apiDeletes)`, and these pushes can land after it. The deletions are then never awaited, and their errors are never handled. I did not check the exact position of that `Promise.all`. Because the callback now yields before it reaches the inner loop, the problem is more likely to happen than before.\n\nReplace it with a `for...of` loop with `await`, or collect the promises and push them synchronously. The non-recurring legacy branch at lines 477-483 was converted to `for...of`, so this branch is inconsistent with it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:458-470",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getCalendarCredentials` now returns a promise in `calendar`, but its return type still looks synchronous",
+      "description": "The `calendar` field is now a `Promise<Calendar | null>`. The function itself stays synchronous. Only `getConnectedCalendars` awaits it, at line 48. The callers I found at `packages/trpc/server/routers/viewer.tsx:340,415` and `apps/web/pages/api/availability/calendar.ts:83` pass the result straight to `getConnectedCalendars`, so they work today. The contract is still fragile. Any future consumer that reads `item.calendar` directly gets a promise. A rejected promise created here but never awaited, for example on a path that doesn't reach `getConnectedCalendars`, is also an unhandled rejection.\n\nMake the function async and resolve the calendars inside it, so the return type is a plain `Calendar | null`. The stray blank line added at line 31 is noise.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/core/CalendarManager.ts:23-36",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests added or updated for the sync-to-async contract change",
+      "description": "`getCalendar` and `deleteEvent` changed from sync to async, and `appStore` changed shape. That touches booking, cancellation, reschedule, payment and video paths. The diff contains no test changes. At minimum, add tests for `getCalendar` (unknown type returns null), for `getVideoAdapters`, and for the cancellation flow with a calendar credential.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/app-store/_utils/getCalendar.ts:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`videoClient` sequential awaiting and minor details",
+      "description": "`getVideoAdapters` awaits each app one at a time in a `for` loop. That is harmless while the imports are already in flight, as in the first finding. It would become serial if the imports were made lazy, and `Promise.all` would fix that. `deleteEvent` in `CalendarManager.ts` is now `async` and returns `calendar.deleteEvent(...)` without `await`. That is fine, but it is inconsistent with the rest of the file.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "packages/core/videoClient.ts:21-36",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`appStore` dynamic imports run eagerly, so the change adds no lazy loading",
+      "location": "packages/app-store/index.ts:1-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`forEach(async ...)` in the reschedule handlers drops errors and doesn't await the deletes",
+      "location": "packages/app-store/vital/lib/reschedule.ts:125-134",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Recurring-cancel path pushes to `apiDeletes` after it has probably been awaited",
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:458-470",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`getCalendarCredentials` now returns a promise in `calendar`, but its return type still looks synchronous",
+      "location": "packages/core/CalendarManager.ts:23-36",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests added or updated for the sync-to-async contract change",
+      "location": "packages/app-store/_utils/getCalendar.ts:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "`videoClient` sequential awaiting and minor details",
+      "location": "packages/core/videoClient.ts:21-36",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca8087",
+    "diff": "7fc6518e9a5b42a589a720e6ac3cdd52308baf90...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:27:39.073522",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 7,
+  "injected": [],
+  "files_read": [
+    "packages/core/CalendarManager.ts",
+    "packages/features/bookings/lib/handleCancelBooking.ts",
+    "packages/app-store/vital/lib/reschedule.ts"
+  ],
+  "searches": [
+    "grep getCalendar\\(|appStore\\[|getCalendarCredentials|\\.calendar\\b in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca8087/packages",
+    "grep from \"(@calcom/app-store|\\.\\.?/?.*app-store)\"|appStore\\b in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca8087/apps",
+    "grep import\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca8087/packages/app-store/googlecalendar/index.ts",
+    "grep getCalendarCredentials\\(|app-store\"|app-store/index|from \"\\.\\./app-store\"|calendarCredentials in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca8087"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 20721,
+  "diff_chars_injected": 20721,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 8,
+  "prompt_tokens": 85376,
+  "cached_tokens": 74155,
+  "cache_write_tokens": 11213,
+  "completion_tokens": 4057,
+  "reasoning_tokens": null,
+  "duration_seconds": 30.897796374978498,
+  "cost_usd": 0.0939029,
+  "cost_basis": "provider"
+}

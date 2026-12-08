@@ -1,0 +1,240 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Organization slug condition inverted in `create.handler.ts`",
+      "description": "The old code was `...(!IS_TEAM_BILLING_ENABLED && { slug })` and `...(IS_TEAM_BILLING_ENABLED && { requestedSlug: slug })`. The new code is `IS_TEAM_BILLING_ENABLED ? { slug } : {}` for the slug, with the same flip for `requestedSlug`. The `requestedSlug` branch keeps its old meaning, but the `slug` branch is now the opposite of what it was.\n\n- With billing enabled, the org is created with a live `slug` and also a `requestedSlug`. The slug is meant to be held back until the org is paid for and published. `publish.handler.ts` and `update.handler.ts` both rely on that.\n- With billing disabled, the org gets no `slug` at all.\n\nThis change has nothing to do with the destination-calendar work and looks accidental. Revert it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/organizations/create.handler.ts:151-153",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Null dereference in the Google Meet fallback in `EventManager`",
+      "description": "`const [mainHostDestinationCalendar] = evt.destinationCalendar ?? [];` leaves `mainHostDestinationCalendar` as `undefined` when the array is null or empty. The next line reads `mainHostDestinationCalendar.integration` without `?.`, so it throws a `TypeError`.\n\n- The new code produces empty arrays in many places. Examples are the `: []` fallbacks in `bookingReminder`, `webhook`, `confirm.handler` and `handleCancelBooking`.\n- `handleNewBooking` can also set `null`.\n- Any Google Meet booking with no destination calendar crashes in `create` instead of falling back to Cal Video, which the comment says should happen. Use `mainHostDestinationCalendar?.integration`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:118-119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Google `updateEvent` and `deleteEvent` calendar lookups can never match",
+      "description": "The fallback runs only when `externalCalendarId` is falsy. It then calls `.find((cal) => cal.externalId === externalCalendarId)`, comparing against that same falsy value. It can't find anything useful, so the result is `undefined`. Before this change, the fallback was `event.destinationCalendar?.externalId`.\n\n- In `updateEvent`, `calendarId` is passed as `undefined`, because there is no `\"primary\"` default. This is a regression for bookings that have no stored `externalCalendarId`.\n- In `deleteEvent` it always ends up as `\"primary\"`.\n\nThe fallback should use the main host's destination calendar, or the entry matching the credential.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:254-256, 315-317",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Team destination calendars are dropped when the primary is null, and `createEvent` has a fragile signature",
+      "description": "`destinationCalendar` can be `null`. The later `evt.destinationCalendar?.push(...teamDestinationCalendars)` then does nothing, so collective team members' calendars are silently dropped. It should initialize an array and push into it.\n\nSeparately, `Calendar.createEvent(event, credentialId: number)` is declared with a required second argument. Most other `CalendarService` implementations still declare `createEvent(event)`. That compiles, but only Google uses `credentialId`. Make the parameter optional in the interface so the contract matches what the other services do.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1063-1079",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dynamic-user query no longer selects `organization`",
+      "description": "`IsFixedAwareUser` still requires `organization: { slug: string }`. The rewritten `loadUsers` removed `organization.select.slug` from the dynamic-user `findMany`.\n\n- Anything that reads `organization.slug` on dynamic users now gets `undefined`.\n- The `loadUsers` rewrite also adds try/catch wrapping that turns unexpected errors into a generic 500, with no logging. That is beyond the scope of this change.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:352-356, 725-745",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Duplicated credential-from-DB lookup and extra DB queries in loops",
+      "description": "The same `prisma.credential.findUnique` plus credential-mapping block is copied twice in `EventManager`. Each copy runs once per destination or reference inside a loop. Extract a helper.\n\nIn `updateAllCalendarEvents`, if the credential is neither found nor fetched, `updateEvent(credential, ...)` is called with `undefined`. In `handleCancelBooking`, the credential row fetched from the DB is used without checking it belongs to the user or the team.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:342-372, 520-548; packages/features/bookings/lib/handleCancelBooking.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unrelated edits mixed into the change, and the errors that remain are less visible",
+      "description": "- The `console.error(message)` was removed from the `updateAllCalendarEvents` catch block, so failures there are no longer logged.\n- The \"organiser\" to \"organizer\" string change in `CalendarManager` alters user-visible text. This is an unrelated behaviour change, and tests or snapshots may depend on the old text.\n- `isTeamEventType` was rewritten as a string array check, and the `orginalBookingDuration` rename is cosmetic. Neither belongs in this change.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:593-610; packages/core/CalendarManager.ts:230",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test coverage for the new multi-calendar behavior is thin",
+      "description": "The only test change updates an expected value from `null` to `[]`. There are no tests for the new multi-destination creation, team collective calendars, the Google credential matching, or the empty-array fallbacks. Those are exactly where the bugs above sit.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "apps/web/playwright/webhook.e2e.ts:249",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Organization slug condition inverted in `create.handler.ts`",
+      "location": "packages/trpc/server/routers/viewer/organizations/create.handler.ts:151-153",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Null dereference in the Google Meet fallback in `EventManager`",
+      "location": "packages/core/EventManager.ts:118-119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Google `updateEvent` and `deleteEvent` calendar lookups can never match",
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:254-256, 315-317",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Team destination calendars are dropped when the primary is null, and `createEvent` has a fragile signature",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1063-1079",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Dynamic-user query no longer selects `organization`",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:352-356, 725-745",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Duplicated credential-from-DB lookup and extra DB queries in loops",
+      "location": "packages/core/EventManager.ts:342-372, 520-548; packages/features/bookings/lib/handleCancelBooking.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Unrelated edits mixed into the change, and the errors that remain are less visible",
+      "location": "packages/core/EventManager.ts:593-610; packages/core/CalendarManager.ts:230",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test coverage for the new multi-calendar behavior is thin",
+      "location": "apps/web/playwright/webhook.e2e.ts:249",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967",
+    "diff": "f1d1e891840e495caac89676e8c2efae4bd05489...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-07T15:20:42.223938",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 11,
+  "injected": [],
+  "files_read": [
+    "packages/app-store/googlecalendar/lib/CalendarService.ts",
+    "packages/trpc/server/routers/viewer/organizations/create.handler.ts",
+    "packages/features/bookings/lib/handleNewBooking.ts"
+  ],
+  "searches": [
+    "grep mainHostDestinationCalendar in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967/packages/core/EventManager.ts",
+    "grep destinationCalendar\\??\\.(externalId|integration|credentialId|id|primaryEmail) in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967",
+    "grep createEvent\\( in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967/packages/app-store",
+    "grep IS_TEAM_BILLING_ENABLED in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967/packages/trpc/server/routers/viewer/organizations",
+    "grep destinationCalendar|organization\\b|\\.organization\\??\\. in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967/packages/features/bookings/lib/handleNewBooking.ts",
+    "grep destinationCalendar in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967/packages/emails",
+    "grep destinationCalendar in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967/packages/core/EventManager.ts",
+    "grep organization\\??\\.slug|organization: in /private/tmp/claude-501/s/315581086409/scratchpad/martian-work/sandbox/cal.com-ca10967/packages/features/bookings/lib"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 50324,
+  "diff_chars_injected": 50324,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.2",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 12,
+  "prompt_tokens": 163887,
+  "cached_tokens": 133158,
+  "cache_write_tokens": 30719,
+  "completion_tokens": 4566,
+  "reasoning_tokens": null,
+  "duration_seconds": 33.31544799997937,
+  "cost_usd": 0.18403969999999997,
+  "cost_basis": "provider"
+}
