@@ -13,6 +13,11 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261208
 
+### Release 0.25.4
+
+- **Contents:** `haiku-line-pass` merges the findings both reviewers raised and lists them first (`dedupe` now takes two reviewers; merged findings keep both write-ups), and the fix that blocks timer tools in pipeline sessions. No issue numbers.
+- **Found by:** P5 run `run-20261208-p5-372af785` on slice 428. Its "revise round 1" commit (665cd888) changed only frontmatter: the dispatch took an old wake-up's answer as the revision.
+
 ### Slice 428: Head-to-Head Slice Comparison — Task Breakdown Complete
 
 - **Delivered:** `user/tasks/428-tasks.head-to-head-slice-comparison.md` (36 tasks, 409 lines, one file), checked against the code.
