@@ -13,6 +13,7 @@ from typing import Final, TypedDict
 
 __all__ = [
     "AUTO_MEMORY_DISABLE_ENV",
+    "PIPELINE_BLOCKED_TOOLS",
     "PIPELINE_SETTING_SOURCES",
     "REVIEW_SETTING_SOURCES",
     "SDK_MAX_BUFFER_BYTES",
@@ -24,6 +25,10 @@ __all__ = [
 
 # Pipeline SDK sessions and one-shot SDK dispatch: project conventions only.
 PIPELINE_SETTING_SOURCES: Final[tuple[str, ...]] = ("project",)
+# Timer tools, blocked in the pipeline's persistent session. A timer outlives the step
+# that set it, and the CLI gives the turn it starts no origin, so the next dispatch read
+# that turn as its own reply and the pipeline went on while the real work still ran.
+PIPELINE_BLOCKED_TOOLS: Final[tuple[str, ...]] = ("ScheduleWakeup", "CronCreate")
 # Reviews and judges (every built-in template, and custom ones that omit the
 # key): none. Squadron puts the project's conventions file and the rules that
 # match the review into the prompt itself, the same for every provider. With

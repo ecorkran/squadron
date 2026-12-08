@@ -1581,3 +1581,15 @@ async def test_open_pipeline_session_raises_sdk_buffer_limit() -> None:
         await open_pipeline_session()
 
     assert client_ctor.call_args.kwargs["options"].max_buffer_size == SDK_MAX_BUFFER_BYTES
+
+
+@pytest.mark.asyncio
+async def test_open_pipeline_session_blocks_the_timer_tools() -> None:
+    """A timer set in one step fires in a later one, whose dispatch takes its turn as the reply."""
+    from squadron.pipeline.sdk_session import open_pipeline_session
+
+    with patch(f"{_MOD}.ClaudeSDKClient", return_value=_make_client()) as client_ctor:
+        await open_pipeline_session()
+
+    blocked = client_ctor.call_args.kwargs["options"].disallowed_tools
+    assert {"ScheduleWakeup", "CronCreate"} <= set(blocked)

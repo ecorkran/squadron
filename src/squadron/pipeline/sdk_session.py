@@ -69,6 +69,7 @@ from squadron.providers.sdk.rate_limit import (
 )
 from squadron.providers.sdk.settings import (
     AUTO_MEMORY_DISABLE_ENV,
+    PIPELINE_BLOCKED_TOOLS,
     SDK_MAX_BUFFER_BYTES,
     pipeline_setting_sources,
     sdk_settings_options,
@@ -789,6 +790,7 @@ async def open_pipeline_session(
     base = ClaudeAgentOptions(
         cwd=cwd,
         permission_mode="bypassPermissions",
+        disallowed_tools=list(PIPELINE_BLOCKED_TOOLS),
         system_prompt={"type": "preset", "preset": "claude_code"},
         setting_sources=settings["setting_sources"],  # pyright: ignore[reportArgumentType]
         # Dispatch ends on the CLI's own idle report (slice 947 D12).

@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The default code review (`haiku-line-pass`) merges findings that both of its reviewers raised into one, and lists those first, because they are far more likely to be real (85% matched a known bug on 50 public PRs, against 25% of findings raised once). Nothing is dropped: a merged finding carries both write-ups. `haiku-xhigh-x2` reviews use the same order and now keep the second write-up too.
 - A recipe's `dedupe` also works with two different reviewers, not only with one reviewer at `repeat: 2`.
 
+### Fixed
+- A pipeline no longer mistakes an agent's old timer for its reply. An agent could set itself a wake-up that fired during a later step; the pipeline took that answer as the step's result, reviewed and committed work that had not been done, and then stopped with "could not read the model's context window". Pipeline agents can no longer set timers.
+
 ## [0.25.3] - 20261207
 
 ### Changed
