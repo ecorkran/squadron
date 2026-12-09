@@ -20,6 +20,7 @@ from squadron.benchmark.grade_one import grade_one
 from squadron.benchmark.grade_prepare import prepare_tree
 from squadron.benchmark.grade_run import GradeRun
 from squadron.benchmark.grade_snapshot import make_snapshot_measurer
+from squadron.benchmark.python_grading import PythonGradingAdapter
 from squadron.metrology.benchmark_models import BenchmarkCase, GraderCommand, GraderCommandKind
 from squadron.metrology.benchmark_replay_enums import AbsenceClass
 from squadron.metrology.grade_models import GradeAbsence, ReviewOutcome
@@ -52,10 +53,24 @@ def recording_suite(seen: list[SuiteSelection], outcome: NodeOutcome = NodeOutco
     return suite
 
 
+class FixedCommandsAdapter(PythonGradingAdapter):
+    """The Python adapter reading the grader commands it was given, whatever the tree says."""
+
+    def __init__(self, commands: tuple[GraderCommand, ...]) -> None:
+        self._commands = commands
+
+    def grader_commands(self, tree: Path) -> tuple[GraderCommand, ...]:
+        return self._commands
+
+
 def build(tmp_path: Path, repo: GradingRepo, **kwargs: object) -> tuple[World, bytes]:
-    commands = kwargs.pop("commands", (SUITE, LINT, TYPES))
-    case = make_grading_case(repo, grader_commands=commands)  # type: ignore[arg-type]
-    options: dict[str, object] = {"reviewer": quiet_review, "case": case}
+    commands: tuple[GraderCommand, ...] = kwargs.pop("commands", (SUITE, LINT, TYPES))  # type: ignore[assignment]
+    case = make_grading_case(repo)
+    options: dict[str, object] = {
+        "reviewer": quiet_review,
+        "case": case,
+        "adapter": lambda: FixedCommandsAdapter(commands),
+    }
     options.update(kwargs)
     world = make_world(tmp_path, repo, **options)  # type: ignore[arg-type]
     producer = build_variant(repo, "producer_a", tmp_path / "producer")

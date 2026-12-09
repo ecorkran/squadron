@@ -33,7 +33,7 @@ from squadron.benchmark.python_grading import PythonGradingAdapter
 from squadron.benchmark.tree_reader import GitTreeReader, TreeReader
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_models import BenchmarkCase, GraderCommand
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.grade_models import GradeSubject, ReviewOutcome, SuppressionCounts
 from squadron.metrology.grade_records import ReferenceGrade
@@ -300,6 +300,9 @@ class LoggingAdapter:
     ) -> InjectionResult:
         self._log.append("inject")
         return self._inner.inject_hidden(tree, case, start, reference)
+
+    def grader_commands(self, tree: Path) -> tuple[GraderCommand, ...]:
+        return self._inner.grader_commands(tree)
 
     def count_suppressions(self, diff: bytes) -> SuppressionCounts:
         return self._inner.count_suppressions(diff)

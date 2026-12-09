@@ -136,11 +136,11 @@ Decision: until Task 14 removes re-qualification, `production_deps` hands the sl
 **Commit**: `feat: map each case to its project's checkout and read the store from the command directory`
 
 ### Task 9: Grader commands from the tree being measured (D2, D9)
-- [ ] `benchmark/grading_adapter.py`: add `grader_commands(tree: Path) -> tuple[GraderCommand, ...]` to the protocol; `python_grading.PythonGradingAdapter` implements it with `python_tree_files.grader_commands_for`
-- [ ] `grade_checks.py`: resolve the lint and type commands from the adapter on the tree being graded, not from `run.case.grader_commands`
-- [ ] Update grading doubles that implement the protocol (`grade_support`, `grading_fixtures` among them)
-- [ ] Tests in `tests/benchmark/test_grade_one_snapshot.py` or a new `test_grade_commands.py`: a tree whose `pyproject.toml` sets lint and type commands is measured with those; a case whose stored `grader_commands` differ is still measured with the tree's
-  - [ ] Success: `pytest tests/benchmark -q -k grade` passes; pyright is clean
+- [x] `benchmark/grading_adapter.py`: add `grader_commands(tree: Path) -> tuple[GraderCommand, ...]` to the protocol; `python_grading.PythonGradingAdapter` implements it with `python_tree_files.grader_commands_for`
+- [x] `grade_checks.py`: resolve the lint and type commands from the adapter on the tree being graded, not from `run.case.grader_commands`
+- [x] Update grading doubles that implement the protocol (`grade_support`, `grading_fixtures` among them)
+- [x] Tests in `tests/benchmark/test_grade_one_snapshot.py` or a new `test_grade_commands.py`: a tree whose `pyproject.toml` sets lint and type commands is measured with those; a case whose stored `grader_commands` differ is still measured with the tree's
+  - [x] Success: `pytest tests/benchmark -q -k grade` passes; pyright is clean
 
 **Commit**: `refactor: resolve grader commands from the measured tree`
 

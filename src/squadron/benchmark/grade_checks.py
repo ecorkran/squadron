@@ -86,7 +86,9 @@ def _measurement(snapshot: CodeSnapshot, run: GradeRun, metric: SnapshotMetric) 
 
 def _check_total(run: GradeRun, snapshot: CodeSnapshot, kind: GraderCommandKind) -> int | None:
     """The sum of ``per_file`` for a check the case grades; ``None`` when not measured."""
-    command = next((c for c in run.case.grader_commands if c.kind is kind), None)
+    # The tree being measured says which checks it configures (slice 428 D9), not the case.
+    commands = run.adapter.grader_commands(run.sandbox.tree)
+    command = next((c for c in commands if c.kind is kind), None)
     if command is None:
         return None
     measurement = _measurement(snapshot, run, CHECK_METRICS[kind])

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from squadron.benchmark.tree_reader import TreeReader
-from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_models import BenchmarkCase, GraderCommand
 from squadron.metrology.grade_models import SuppressionCounts
 from squadron.metrology.snapshot_models import SourceLanguage
 
@@ -73,6 +73,13 @@ class GradingAdapter(Protocol):
         """Write the hidden tests beside the producer's files, removing nothing (D3).
 
         *start* is read for the conftest import difference.
+        """
+        ...
+
+    def grader_commands(self, tree: Path) -> tuple[GraderCommand, ...]:
+        """The suite, lint and type commands the *tree* configures (slice 428 D2, D9).
+
+        Read from the tree being measured, never stored on the case.
         """
         ...
 

@@ -25,9 +25,10 @@ from squadron.benchmark.grading_adapter import (
 from squadron.benchmark.python_fairness import PythonFixCaseAdapter
 from squadron.benchmark.python_injection import inject_hidden
 from squadron.benchmark.python_suppressions import count_suppressions
+from squadron.benchmark.python_tree_files import grader_commands_for
 from squadron.benchmark.tree_reader import TreeReader, TreeReadError
 from squadron.config.manager import PROJECT_CONFIG_FILE
-from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_models import BenchmarkCase, GraderCommand
 from squadron.metrology.grade_models import SuppressionCounts
 from squadron.metrology.snapshot_models import SourceLanguage
 
@@ -258,6 +259,9 @@ class PythonGradingAdapter:
         self, tree: Path, case: BenchmarkCase, start: TreeReader, reference: TreeReader
     ) -> InjectionResult:
         return inject_hidden(tree, case, start, reference)
+
+    def grader_commands(self, tree: Path) -> tuple[GraderCommand, ...]:
+        return grader_commands_for(tree)
 
     def count_suppressions(self, diff: bytes) -> SuppressionCounts:
         return count_suppressions(diff)
