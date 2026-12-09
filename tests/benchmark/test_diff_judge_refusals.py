@@ -35,11 +35,6 @@ def _case_between(start_sha: str, reference_sha: str) -> BenchmarkCase:
         start_sha=start_sha,
         reference_sha=reference_sha,
         task_text=base.task_text,
-        hidden_tests=base.hidden_tests,
-        hidden_fixtures=base.hidden_fixtures,
-        superseded_tests=base.superseded_tests,
-        excluded_tests=base.excluded_tests,
-        grader_commands=base.grader_commands,
         provenance=base.provenance,
     )
 

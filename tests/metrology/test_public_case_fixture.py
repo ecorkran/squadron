@@ -20,7 +20,7 @@ def test_the_fixture_loads_under_the_current_model() -> None:
     case = _stored_case()
 
     assert case.kind is CaseKind.PUBLIC
-    assert case.hidden_tests == case.superseded_tests == case.excluded_tests == ()
+    assert case.case_id == "case-9dc9ac21b7ae4853"
 
 
 def test_the_fixture_id_equals_the_id_of_its_content() -> None:

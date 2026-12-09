@@ -1,6 +1,6 @@
 """Benchmark case and case-set records (slice 421 D1, D2).
 
-A ``BenchmarkCase`` is content-addressed: ``case_id`` is derived from the ten identity
+A ``BenchmarkCase`` is content-addressed: ``case_id`` is derived from the identity
 fields and a validator rejects a stored id that does not match, so a hand-edited file fails
 on read instead of becoming a second case under the old id. Provenance is stored but is not
 part of the identity.
@@ -37,13 +37,6 @@ class GraderCommandKind(StrEnum):
     TYPECHECK = "typecheck"
 
 
-class ConftestFixture(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    conftest_path: str
-    fixture_name: str
-
-
 class GraderCommand(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -67,6 +60,12 @@ IDENTITY_FIELDS = (
     "start_sha",
     "reference_sha",
     "task_text",
+)
+
+# Keys the identity hashed before slice 428 D2 removed the test-set fields. They stay in the
+# canonical payload, each an empty list, so a case stored under the old id keeps its id; a
+# stored case that had them non-empty hashes differently and fails the id check on read.
+_RETIRED_IDENTITY_KEYS = (
     "hidden_tests",
     "hidden_fixtures",
     "superseded_tests",
@@ -82,29 +81,15 @@ def _canonical_identity(
     start_sha: str,
     reference_sha: str,
     task_text: str,
-    hidden_tests: tuple[str, ...],
-    hidden_fixtures: tuple[ConftestFixture, ...],
-    superseded_tests: tuple[str, ...],
-    excluded_tests: tuple[str, ...],
-    grader_commands: tuple[GraderCommand, ...],
 ) -> str:
-    """Canonical JSON (sorted keys, no whitespace) of the identity fields, lists sorted."""
+    """Canonical JSON (sorted keys, no whitespace) of the identity fields."""
     payload: dict[str, Any] = {
         "project_id": project_id.value,
         "kind": kind.value,
         "start_sha": start_sha,
         "reference_sha": reference_sha,
         "task_text": task_text,
-        "hidden_tests": sorted(hidden_tests),
-        "hidden_fixtures": sorted(
-            [fixture.conftest_path, fixture.fixture_name] for fixture in hidden_fixtures
-        ),
-        "superseded_tests": sorted(superseded_tests),
-        "excluded_tests": sorted(excluded_tests),
-        "grader_commands": sorted(
-            [[command.kind.value, list(command.argv)] for command in grader_commands],
-            key=lambda item: json.dumps(item),
-        ),
+        **{key: [] for key in _RETIRED_IDENTITY_KEYS},
     }
     return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
@@ -124,11 +109,6 @@ class BenchmarkCase(BaseModel):
     start_sha: str
     reference_sha: str
     task_text: str
-    hidden_tests: tuple[str, ...]
-    hidden_fixtures: tuple[ConftestFixture, ...]
-    superseded_tests: tuple[str, ...]
-    excluded_tests: tuple[str, ...]
-    grader_commands: tuple[GraderCommand, ...]
     provenance: CaseProvenance
 
     def _identity_id(self) -> str:
@@ -150,11 +130,6 @@ class BenchmarkCase(BaseModel):
         start_sha: str,
         reference_sha: str,
         task_text: str,
-        hidden_tests: tuple[str, ...],
-        hidden_fixtures: tuple[ConftestFixture, ...],
-        superseded_tests: tuple[str, ...],
-        excluded_tests: tuple[str, ...],
-        grader_commands: tuple[GraderCommand, ...],
         provenance: CaseProvenance,
     ) -> Self:
         """Construct a case with its derived ``case_id``."""
@@ -164,11 +139,6 @@ class BenchmarkCase(BaseModel):
             "start_sha": start_sha,
             "reference_sha": reference_sha,
             "task_text": task_text,
-            "hidden_tests": hidden_tests,
-            "hidden_fixtures": hidden_fixtures,
-            "superseded_tests": superseded_tests,
-            "excluded_tests": excluded_tests,
-            "grader_commands": grader_commands,
             "provenance": provenance,
         }
         case_id = compute_case_id(**{name: fields[name] for name in IDENTITY_FIELDS})

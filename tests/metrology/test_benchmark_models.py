@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -14,9 +16,6 @@ from squadron.metrology.benchmark_models import (
     CaseKind,
     CaseProvenance,
     CaseSet,
-    ConftestFixture,
-    GraderCommand,
-    GraderCommandKind,
     QualificationOutcome,
     case_set_record_id,
 )
@@ -37,11 +36,6 @@ def base_fields() -> dict[str, Any]:
         "start_sha": "a" * 40,
         "reference_sha": "b" * 40,
         "task_text": "fix it",
-        "hidden_tests": ("t/a.py::one", "t/a.py::two"),
-        "hidden_fixtures": (ConftestFixture(conftest_path="conftest.py", fixture_name="f"),),
-        "superseded_tests": ("t/old.py::x",),
-        "excluded_tests": ("t/flaky.py::y",),
-        "grader_commands": (GraderCommand(kind=GraderCommandKind.SUITE, argv=("pytest", "-q")),),
         "provenance": provenance(),
     }
 
@@ -56,11 +50,6 @@ CHANGES: dict[str, Any] = {
     "start_sha": "c" * 40,
     "reference_sha": "d" * 40,
     "task_text": "different",
-    "hidden_tests": ("t/a.py::one",),
-    "hidden_fixtures": (ConftestFixture(conftest_path="conftest.py", fixture_name="g"),),
-    "superseded_tests": (),
-    "excluded_tests": ("t/flaky.py::z",),
-    "grader_commands": (GraderCommand(kind=GraderCommandKind.LINT, argv=("ruff",)),),
 }
 
 
@@ -79,14 +68,42 @@ def test_provenance_does_not_change_the_id() -> None:
     assert build(provenance=provenance("issue-2")).case_id == build().case_id
 
 
-def test_list_order_does_not_matter() -> None:
-    reordered = build(hidden_tests=("t/a.py::two", "t/a.py::one"))
-    assert reordered.case_id == build().case_id
-
-
 def test_json_round_trip_equals_original() -> None:
     case = build()
     assert BenchmarkCase.model_validate_json(case.model_dump_json()) == case
+
+
+def legacy_case_data(superseded: list[str]) -> dict[str, Any]:
+    """A slice case as 426 stored it: id hashed with the retired test-set keys, one non-empty."""
+    case = build()
+    payload = {
+        "project_id": case.project_id.value,
+        "kind": case.kind.value,
+        "start_sha": case.start_sha,
+        "reference_sha": case.reference_sha,
+        "task_text": case.task_text,
+        "hidden_tests": [],
+        "hidden_fixtures": [],
+        "superseded_tests": superseded,
+        "excluded_tests": [],
+        "grader_commands": [],
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    data = case.model_dump(mode="json")
+    data["case_id"] = f"case-{digest[:16]}"
+    data["superseded_tests"] = superseded
+    return data
+
+
+def test_a_case_with_empty_retired_fields_keeps_its_old_id() -> None:
+    data = legacy_case_data([])
+    assert BenchmarkCase.model_validate(data).case_id == data["case_id"] == build().case_id
+
+
+def test_a_426_case_with_superseded_tests_fails_validation() -> None:
+    with pytest.raises(ValidationError, match="does not match"):
+        BenchmarkCase.model_validate(legacy_case_data(["t/old.py::x"]))
 
 
 def test_wrong_stored_case_id_fails_validation() -> None:

@@ -43,11 +43,6 @@ def slice_case(
         start_sha="f" * 40,
         reference_sha="a" * 40,
         task_text=task,
-        hidden_tests=(),
-        hidden_fixtures=(),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=(),
         provenance=CaseProvenance(
             source_ref=f"slice:{index}@{after_sha}",
             created_at=datetime(2026, 11, 15, tzinfo=UTC),

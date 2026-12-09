@@ -55,11 +55,6 @@ class Fixture:
             start_sha=self.built.landing.fork,
             reference_sha=self.built.landing.tip,
             task_text=base.task_text,
-            hidden_tests=(),
-            hidden_fixtures=(),
-            superseded_tests=(),
-            excluded_tests=(),
-            grader_commands=(),
             provenance=CaseProvenance(
                 source_ref=f"slice:{self.built.index}@{self.built.landing.after}",
                 created_at=NOW,

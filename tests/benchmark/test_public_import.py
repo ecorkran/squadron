@@ -109,13 +109,6 @@ class TestQualified:
         assert case.start_sha == public_harness.base_commit(row)
         assert case.task_text == public_harness.issue_text(row)
         assert case.reference_sha == row_digest(row)
-        assert not (
-            case.hidden_tests
-            or case.hidden_fixtures
-            or case.superseded_tests
-            or case.excluded_tests
-            or case.grader_commands
-        )
         assert REVISION in case.provenance.source_ref and TRIAL_INSTANCE in case.provenance.source_ref
         assert json.loads(env.store.rows.get(row_digest(row))) == row
 

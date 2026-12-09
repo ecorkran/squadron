@@ -197,11 +197,6 @@ class TestReviewerChange:
             start_sha="a" * 40,
             reference_sha="b" * 40,
             task_text="slice task",
-            hidden_tests=(),
-            hidden_fixtures=(),
-            superseded_tests=(),
-            excluded_tests=(),
-            grader_commands=(),
             provenance=world.case.provenance,
         )
         recorded = loop_replay(LoopReviewer("old-alias", "old-model", False))

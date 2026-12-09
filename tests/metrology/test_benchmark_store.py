@@ -11,15 +11,13 @@ from squadron.metrology.benchmark_models import (
     BenchmarkCase,
     CaseKind,
     CaseProvenance,
-    GraderCommand,
-    GraderCommandKind,
     case_set_record_id,
 )
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.store import MetrologyStore
-from tests.metrology.test_benchmark_models import NOW
+from tests.metrology.test_benchmark_models import NOW, legacy_case_data
 
 
 def project(value: str = "proj") -> ProjectId:
@@ -33,11 +31,6 @@ def make_case(task: str = "fix", project_value: str = "proj") -> BenchmarkCase:
         start_sha="a" * 40,
         reference_sha="b" * 40,
         task_text=task,
-        hidden_tests=("t.py::x",),
-        hidden_fixtures=(),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=(GraderCommand(kind=GraderCommandKind.SUITE, argv=("pytest",)),),
         provenance=CaseProvenance(source_ref="issue-1", created_at=NOW, built_by="test"),
     )
 
@@ -91,6 +84,36 @@ class TestCases:
         with caplog.at_level("WARNING"):
             assert store.list_cases(project()) == []
         assert "Skipping unreadable metrology record" in caplog.text
+
+    def _write_legacy_case(self, store: BenchmarkRecordStore, raw: MetrologyStore) -> str:
+        """Put the 426 slice case (non-empty ``superseded_tests``) where 426 wrote it."""
+        seed = make_case()
+        store.write_case(seed)
+        seed_path = raw.record_location(seed.case_id)
+        envelope = json.loads(seed_path.read_text(encoding="utf-8"))
+        data = legacy_case_data(["t/old.py::x"])
+        envelope["benchmark_case"] = data
+        seed_path.unlink()
+        raw.record_location(data["case_id"]).write_text(json.dumps(envelope), encoding="utf-8")
+        return data["case_id"]
+
+    def test_a_legacy_case_is_skipped_by_a_scan_with_a_warning(
+        self,
+        store: BenchmarkRecordStore,
+        raw: MetrologyStore,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        self._write_legacy_case(store, raw)
+        with caplog.at_level("WARNING"):
+            assert store.list_cases(project()) == []
+        assert "Skipping unreadable metrology record" in caplog.text
+
+    def test_a_point_read_of_a_legacy_case_raises(
+        self, store: BenchmarkRecordStore, raw: MetrologyStore
+    ) -> None:
+        legacy_id = self._write_legacy_case(store, raw)
+        with pytest.raises(MetrologyStoreError):
+            store.get_case(legacy_id)
 
     def test_list_cases_filters_by_project(self, store: BenchmarkRecordStore) -> None:
         mine, theirs = make_case(), make_case(project_value="other")

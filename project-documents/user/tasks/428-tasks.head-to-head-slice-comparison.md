@@ -324,13 +324,15 @@ Decision: modules that only the deleted fix path imported were deleted here inst
 **Commit**: `refactor: delete case qualification, the fairness rule and the trace plugin`
 
 ### Task 25: `BenchmarkCase` without the test-set fields (D2)
-- [ ] `metrology/benchmark_models.py`: remove `hidden_tests`, `hidden_fixtures`, `superseded_tests`, `excluded_tests` and `grader_commands` from `BenchmarkCase` and `build`; `IDENTITY_FIELDS` drops the five names, so `_identity_id` no longer reads them as attributes; `_canonical_identity` still hashes those five keys, each as an empty list, so ids do not change. `GraderCommand` stays if the grading adapter uses it
-- [ ] `public_import.build_public_case` and `slice_case_build` stop passing them; update case factories in tests (`slice_case_support`, `public_import_support`, `grading_fixtures`, `runner_support` among them; mechanical)
-- [ ] Tests in `tests/metrology/test_benchmark_models.py` and `test_public_case_fixture.py`:
+- [x] `metrology/benchmark_models.py`: remove `hidden_tests`, `hidden_fixtures`, `superseded_tests`, `excluded_tests` and `grader_commands` from `BenchmarkCase` and `build`; `IDENTITY_FIELDS` drops the five names, so `_identity_id` no longer reads them as attributes; `_canonical_identity` still hashes those five keys, each as an empty list, so ids do not change. `GraderCommand` stays if the grading adapter uses it
+- [x] `public_import.build_public_case` and `slice_case_build` stop passing them; update case factories in tests (`slice_case_support`, `public_import_support`, `grading_fixtures`, `runner_support` among them; mechanical)
+- [x] Tests in `tests/metrology/test_benchmark_models.py` and `test_public_case_fixture.py`:
   1. The 0.25.2 public case fixture → loads, id unchanged
   2. A stored 426 slice case with a non-empty `superseded_tests` → fails validation; a scan skips it with the "Skipping unreadable metrology record" WARNING
   3. Point read of that legacy case (`get_case`) → the store's error
-  - [ ] Success: `grep -rn "hidden_tests" src/` finds only the identity key list; tests pass; pyright is clean
+  - [x] Success: `grep -rn "hidden_tests" src/` finds only the identity key list; tests pass; pyright is clean
+
+- Decision: a stored 426 case with non-empty retired fields fails the existing id-match check (its id was hashed with them); no extra validator. `test_grade_commands`' stored-commands test was deleted with the field; `ConftestFixture` was removed with its last user.
 
 **Commit**: `refactor: drop the test-set fields from benchmark cases`
 

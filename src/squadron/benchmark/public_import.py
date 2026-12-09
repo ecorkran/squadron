@@ -383,11 +383,6 @@ def build_public_case(
         start_sha=public_harness.base_commit(row),
         reference_sha=digest,
         task_text=public_harness.issue_text(row),
-        hidden_tests=(),
-        hidden_fixtures=(),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=(),
         provenance=CaseProvenance(
             source_ref=f"{public_harness.PUBLIC_DATASET_NAME}@{dataset_revision} {instance}",
             created_at=created_at,

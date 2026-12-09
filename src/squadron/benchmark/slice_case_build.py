@@ -188,11 +188,6 @@ def _case_for(index: int, landing: SliceLanding, task: TaskText, project: Projec
         start_sha=landing.fork_sha,
         reference_sha=landing.tip_sha,
         task_text=task.text,
-        hidden_tests=(),
-        hidden_fixtures=(),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=(),
         provenance=CaseProvenance(
             source_ref=source_ref(index, landing.after_sha),
             created_at=datetime.now(UTC),

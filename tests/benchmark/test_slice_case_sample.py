@@ -28,11 +28,6 @@ def _case(project: str, number: int) -> BenchmarkCase:
         start_sha=f"{number:040x}",
         reference_sha=f"{number + 1000:040x}",
         task_text=f"task {project} {number}",
-        hidden_tests=(),
-        hidden_fixtures=(),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=(),
         provenance=CaseProvenance(
             source_ref=f"slice:{number}@{number:040x}",
             created_at=datetime(2026, 11, 1, tzinfo=UTC),
