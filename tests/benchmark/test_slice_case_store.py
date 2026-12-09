@@ -13,7 +13,7 @@ from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.models import MetrologyRecord
 from squadron.metrology.slice_case_models import (
     diff_judgment_id,
-    over_size_case_id,
+    over_size_pair_id,
 )
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.metrology.store import MetrologyStore
@@ -48,12 +48,13 @@ def test_pair_id_is_stable_across_ref_order_and_changes_with_judge() -> None:
     assert forward.startswith("diffjudge-3f9c0a1b2c3d-0123456789ab-")
 
 
-def test_over_size_id_changes_with_judge_prompt_and_alias() -> None:
-    base = over_size_case_id(BENCHMARK_ID, CASE_ID, judge_ref())
+def test_over_size_pair_id_changes_with_judge_prompt_and_alias() -> None:
+    refs = ("x", "y")
+    base = over_size_pair_id(BENCHMARK_ID, CASE_ID, refs, judge_ref())
 
-    assert base != over_size_case_id(BENCHMARK_ID, CASE_ID, judge_ref(alias="other"))
-    assert base != over_size_case_id(BENCHMARK_ID, CASE_ID, judge_ref(prompt_hash="0" * 64))
-    assert base.startswith("oversize-3f9c0a1b2c3d-0123456789ab-")
+    assert base != over_size_pair_id(BENCHMARK_ID, CASE_ID, refs, judge_ref(alias="other"))
+    assert base != over_size_pair_id(BENCHMARK_ID, CASE_ID, refs, judge_ref(prompt_hash="0" * 64))
+    assert base.startswith("oversizepair-3f9c0a1b2c3d-0123456789ab-")
 
 
 def test_diff_judgments_round_trip_and_filter_by_alias(store: SliceCaseRecordStore) -> None:
@@ -84,12 +85,12 @@ def test_diff_judgments_by_alias_span_every_benchmark(store: SliceCaseRecordStor
 def test_an_over_size_record_is_replaced_when_written_again_under_the_same_id(
     store: SliceCaseRecordStore,
 ) -> None:
-    store.write_over_size_case(over_size(limit=1000))
-    store.write_over_size_case(over_size(limit=2000))
+    store.write_over_size_pair(over_size(limit=1000))
+    store.write_over_size_pair(over_size(limit=2000))
 
-    found = store.over_size_cases_for(BENCHMARK_ID)
+    found = store.over_size_pairs_for(BENCHMARK_ID)
     assert [record.max_prompt_chars for record in found] == [2000]
-    assert store.over_size_cases_for(BENCHMARK_ID, "another-alias") == []
+    assert store.over_size_pairs_for(BENCHMARK_ID, "another-alias") == []
 
 
 def test_a_store_file_written_without_the_new_payloads_still_loads(
@@ -100,7 +101,7 @@ def test_a_store_file_written_without_the_new_payloads_still_loads(
 
     envelope = json.loads(path.read_text())
     envelope.pop("diff_judgment", None)
-    envelope.pop("over_size_case", None)
+    envelope.pop("over_size_pair", None)
     path.write_text(json.dumps(envelope))
 
     assert metrology.load_record("fixqual-old").diff_judgment is None

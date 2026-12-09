@@ -1,13 +1,16 @@
 """What a judge invocation will do, and the bound it states first (slice 426 D13-D16).
 
 ``plan_judge`` reads a benchmark's slice cases and replays, builds each case's pairs, and
-refuses, naming what is missing, before anything is dispatched or written. A case whose
-largest prompt is over the limit, or that has a harness-absent replay, is not judged and is
-counted. ``render_bound`` prints the cost bound that must appear before the first call.
+refuses, naming what is missing, before anything is dispatched or written. Each pair has a
+state (D8): judged pairs and forfeits are planned; skipped, unchanged and unknown pairs are
+counted and never written. A pair whose prompt is over the limit and that has no judgment is
+not judged and is counted; the case's other pairs are judged.
+``render_bound`` prints the cost bound that must appear before the first call.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -16,10 +19,11 @@ from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.diff_judge import OverSize, check_size, normalized_diffs
 from squadron.benchmark.diff_pairs import (
     Pair,
+    PairState,
     ReplayInput,
-    case_judgeable,
     contestants_for,
     forfeit_for,
+    pair_state,
     pairs_for,
 )
 from squadron.config.keys import BENCHMARK_JUDGE_MODEL_KEY
@@ -31,6 +35,8 @@ from squadron.metrology.slice_case_models import DiffJudgment, diff_judgment_id
 RUN_CAP_FLAG = "--max-cost"
 JUDGE_MODEL_FLAG = "--judge-model"
 JUDGE_COST_FLAG = "--judge-cost"
+#: The pair states that become records: a judgment, or a forfeit.
+_WRITTEN_STATES = frozenset({PairState.JUDGE, PairState.FORFEIT})
 
 
 class JudgeRefusal(ValueError):
@@ -78,9 +84,13 @@ class JudgePlan:
     figure_source: FigureSource
     limit: int
     cases: tuple[CasePlan, ...]
+    #: Each over-size pair with no judgment (D8), with its case.
     over_size: tuple[tuple[BenchmarkCase, OverSize], ...]
-    #: Each case with a harness-absent replay, and the absence's outcome value.
-    harness_absent: tuple[tuple[BenchmarkCase, str], ...]
+    #: Pairs with no record to write, by state (D8): a harness-absent side, a before/after
+    #: pair with no before-review result, identical normalized diffs.
+    skipped: int
+    unknown: int
+    unchanged: int
 
     @property
     def pairs(self) -> int:
@@ -96,7 +106,7 @@ class JudgePlan:
 
     @property
     def case_count(self) -> int:
-        return len(self.cases) + len(self.over_size) + len(self.harness_absent)
+        return len(self.cases)
 
 
 def largest_call_cost(judgments: Iterable[DiffJudgment]) -> float | None:
@@ -135,6 +145,17 @@ def _check_inputs(max_cost: float | None, judge: ResolvedJudge | None) -> tuple[
     return max_cost, judge
 
 
+def refuse_writer_as_judge(run: BenchmarkRun, judge: ResolvedJudge) -> None:
+    """Refuse a judge whose model is a writer's: it would grade its own work (D8)."""
+    for writer in run.configs:
+        if writer.model == judge.ref.model:
+            raise JudgeRefusal(
+                f"judge '{judge.ref.alias}' resolves to model {judge.ref.model}, the model of "
+                f"writer '{writer.alias}' in benchmark {run.benchmark_id}; "
+                f"pass {JUDGE_MODEL_FLAG} with a model that is not a writer"
+            )
+
+
 def plan_judge(
     *,
     run: BenchmarkRun,
@@ -157,34 +178,42 @@ def plan_judge(
     ``recorded_ids``) is excluded. Nothing is dispatched or written here.
     """
     cap, chosen = _check_inputs(max_cost, judge)
+    refuse_writer_as_judge(run, chosen)
     slice_cases = [case for case in cases.values() if case.kind is CaseKind.SLICE]
     repos.refuse_unmatched(slice_cases)
     figure, source = _per_call_figure(observed_cost, judge_cost)
     planned: list[CasePlan] = []
     over_size: list[tuple[BenchmarkCase, OverSize]] = []
-    absent: list[tuple[BenchmarkCase, str]] = []
+    tally: Counter[PairState] = Counter()
     for case in slice_cases:
         inputs = [
-            ReplayInput(rid, replay, None if replay.diff is None else diff_of(replay.diff))
+            ReplayInput(
+                rid,
+                replay,
+                None if replay.diff is None else diff_of(replay.diff),
+                None if replay.first_review_diff is None else diff_of(replay.first_review_diff),
+            )
             for rid, replay in replays
             if replay.case_id == case.case_id
         ]
-        judgeable = case_judgeable(inputs)
-        if not judgeable.judgeable:
-            absent.append((case, judgeable.reason or "harness absence"))
-            continue
-        pairs = pairs_for(contestants_for(case, inputs, reference_diff_for(case)))
-        too_long = check_size(case, pairs, limit, normalized_diffs(pairs))
-        if too_long is not None:
-            over_size.append((case, too_long))
-            continue
-        pending = tuple(
+        states = [
+            (pair, pair_state(pair))
+            for pair in pairs_for(contestants_for(case, inputs, reference_diff_for(case)))
+        ]
+        tally.update(state for _, state in states)
+        # A pair with a judgment is done: resume skips it before the size check.
+        pending = [
             pair
-            for pair in pairs
-            if diff_judgment_id(run.benchmark_id, case.case_id, (pair.a.ref, pair.b.ref), chosen.ref)
+            for pair, state in states
+            if state in _WRITTEN_STATES
+            and diff_judgment_id(run.benchmark_id, case.case_id, (pair.a.ref, pair.b.ref), chosen.ref)
             not in recorded_ids
-        )
-        planned.append(CasePlan(case, pending))
+        ]
+        too_long = check_size(case, pending, limit, normalized_diffs(pending))
+        over_refs = {item.refs for item in too_long}
+        over_size.extend((case, item) for item in too_long)
+        kept = tuple(pair for pair in pending if (pair.a.ref, pair.b.ref) not in over_refs)
+        planned.append(CasePlan(case, kept))
     return JudgePlan(
         benchmark_id=run.benchmark_id,
         judge=chosen,
@@ -194,7 +223,9 @@ def plan_judge(
         limit=limit,
         cases=tuple(planned),
         over_size=tuple(over_size),
-        harness_absent=tuple(absent),
+        skipped=tally[PairState.SKIPPED],
+        unknown=tally[PairState.UNKNOWN],
+        unchanged=tally[PairState.UNCHANGED],
     )
 
 
@@ -205,13 +236,14 @@ def render_bound(plan: JudgePlan) -> str:
         f"judge {plan.benchmark_id}  judge {judge.ref.alias} ({judge.profile})  "
         f"limit {plan.limit} chars"
     )
-    counts = (
-        f"slice cases {plan.case_count}: {len(plan.cases)} to judge · "
-        f"{len(plan.over_size)} over size · {len(plan.harness_absent)} harness-absent"
-    )
+    counts = f"slice cases {plan.case_count} · {len(plan.over_size)} pairs over size"
     pairs = f"pairs {plan.pairs} ({plan.forfeits} forfeits) → {plan.calls} calls"
+    not_judged = (
+        f"not judged: {plan.skipped} skipped (harness) · {plan.unchanged} unchanged · "
+        f"{plan.unknown} unknown"
+    )
     if plan.calls == 0:
-        return f"{header}\n{counts}\n{pairs}\nnothing to judge"
+        return f"{header}\n{counts}\n{pairs}\n{not_judged}\nnothing to judge"
     figure = plan.per_call_usd
     total = plan.calls * figure
     # The figure is shown as it is multiplied: rounding it to cents would print a total
@@ -226,4 +258,4 @@ def render_bound(plan: JudgePlan) -> str:
     else:
         lines = [f"{pairs} × ${source} = ${total:.2f}, under run cap ${plan.run_cap_usd:.2f}"]
     lines.append("       no per-call cap: a call can cost more than its figure")
-    return "\n".join([header, counts, *lines])
+    return "\n".join([header, counts, not_judged, *lines])

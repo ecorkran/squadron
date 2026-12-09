@@ -15,12 +15,12 @@ from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.models import (
     RECORD_TYPE_DIFF_JUDGMENT,
-    RECORD_TYPE_OVER_SIZE_CASE,
+    RECORD_TYPE_OVER_SIZE_PAIR,
     MetrologyRecord,
 )
 from squadron.metrology.slice_case_models import (
     DiffJudgment,
-    OverSizeCase,
+    OverSizePair,
 )
 
 _logger = logging.getLogger(__name__)
@@ -68,29 +68,29 @@ class SliceCaseRecordStore:
             if record.diff_judgment is not None:
                 yield record.diff_judgment
 
-    # ------------------------------------------------------- over-size cases
+    # ------------------------------------------------------- over-size pairs
 
-    def write_over_size_case(self, over_size: OverSizeCase) -> str:
+    def write_over_size_pair(self, over_size: OverSizePair) -> str:
         """Persist *over_size*; written again under the same id it is replaced (the limit moved)."""
         return self._write(
             over_size.record_id,
             MetrologyRecord(
                 schema_version=_SCHEMA_VERSION,
-                record_type=RECORD_TYPE_OVER_SIZE_CASE,
-                over_size_case=over_size,
+                record_type=RECORD_TYPE_OVER_SIZE_PAIR,
+                over_size_pair=over_size,
             ),
         )
 
-    def over_size_cases_for(
+    def over_size_pairs_for(
         self, benchmark_id: str, judge_alias: str | None = None
-    ) -> list[OverSizeCase]:
+    ) -> list[OverSizePair]:
         """One benchmark's over-size records, of one judge alias when given, sorted by id."""
         found = [
-            record.over_size_case
+            record.over_size_pair
             for _, record in self._store.iter_records()
-            if record.over_size_case is not None
-            and record.over_size_case.benchmark_id == benchmark_id
-            and (judge_alias is None or record.over_size_case.judge.alias == judge_alias)
+            if record.over_size_pair is not None
+            and record.over_size_pair.benchmark_id == benchmark_id
+            and (judge_alias is None or record.over_size_pair.judge.alias == judge_alias)
         ]
         return sorted(found, key=lambda item: item.record_id)
 

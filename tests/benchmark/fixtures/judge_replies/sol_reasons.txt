@@ -1,0 +1,7 @@
+REASON 1: A correctly records unknown strings as OTHER while preserving the original string; B leaves their category missing, violating the task.
+A:
++        return NormalizedCategory(ReviewCategory.OTHER, raw)
+B:
++        return NormalizedCategory(None, raw)
+
+WINNER: A

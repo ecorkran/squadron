@@ -28,10 +28,10 @@ from squadron.benchmark.diff_judge import (
 )
 from squadron.benchmark.diff_judge_budget import JudgeBudget, JudgeCapReached, metered
 from squadron.benchmark.diff_judge_plan import JudgeHalted, JudgePlan, JudgeRefusal, render_bound
-from squadron.benchmark.diff_pairs import Contestant, Pair
+from squadron.benchmark.diff_pairs import Contestant, ContestantKind, Pair
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.errors import MetrologyStoreError
-from squadron.metrology.slice_case_models import DiffJudgment, OverSizeCase
+from squadron.metrology.slice_case_models import DiffJudgment, OverSizePair
 from squadron.replay.judging import JudgeDispatcher
 
 _logger = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ class JudgeStatus(StrEnum):
 
 
 class JudgeStore(DiffJudgmentWriter, Protocol):
-    def write_over_size_case(self, over_size: OverSizeCase) -> str: ...
+    def write_over_size_pair(self, over_size: OverSizePair) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,9 @@ class JudgeRunResult:
     status: JudgeStatus
     summary: JudgeSummary
     over_size: int
-    harness_absent: int
+    skipped: int
+    unknown: int
+    unchanged: int
     spent_usd: float
     unpriced_calls: int
 
@@ -72,7 +74,8 @@ def pair_line(pair: Pair, judgment: DiffJudgment) -> str:
 
 
 def _side(contestant: Contestant) -> str:
-    return contestant.label if contestant.sample is None else f"{contestant.label} s{contestant.sample}"
+    name = contestant.label if contestant.sample is None else f"{contestant.label} s{contestant.sample}"
+    return f"{name} before review" if contestant.kind is ContestantKind.FIRST_REVIEW else name
 
 
 def run_judging(
@@ -121,29 +124,32 @@ def run_judging(
             status=status,
             summary=summary,
             over_size=len(plan.over_size),
-            harness_absent=len(plan.harness_absent),
+            skipped=plan.skipped,
+            unknown=plan.unknown,
+            unchanged=plan.unchanged,
             spent_usd=budget.spent_usd,
             unpriced_calls=budget.unpriced_calls,
         )
 
 
 def _write_over_size(plan: JudgePlan, store: JudgeStore, clock: Callable[[], datetime]) -> None:
-    """One record per over-size case, replaced when the limit moves; a failure halts the run."""
+    """One record per over-size pair, replaced when the limit moves; a failure halts the run."""
     for case, over in plan.over_size:
-        record = OverSizeCase(
+        record = OverSizePair(
             benchmark_id=plan.benchmark_id,
             case_id=case.case_id,
+            a=over.refs[0],
+            b=over.refs[1],
             judge=plan.judge.ref,
-            longest_prompt_chars=over.longest_chars,
-            longest_contestant=over.contestant,
+            prompt_chars=over.prompt_chars,
             max_prompt_chars=plan.limit,
             created_at=clock(),
         )
         try:
-            store.write_over_size_case(record)
+            store.write_over_size_pair(record)
         except MetrologyStoreError as exc:
-            _logger.exception("could not record over-size case %s", case.case_id)
-            raise JudgeHalted(f"could not record over-size case {case.case_id}: {exc}") from exc
+            _logger.exception("could not record over-size pair of case %s", case.case_id)
+            raise JudgeHalted(f"could not record over-size pair of {case.case_id}: {exc}") from exc
 
 
 async def _judge_all(
@@ -172,7 +178,8 @@ def summary_lines(plan: JudgePlan, result: JudgeRunResult) -> list[str]:
     summary = result.summary
     lines = [
         f"judged {summary.judged} pairs, {summary.forfeits} forfeits, {summary.failed} failed; "
-        f"over size {result.over_size}, harness-absent {result.harness_absent}",
+        f"over size {result.over_size}; not judged: {result.skipped} skipped, "
+        f"{result.unchanged} unchanged, {result.unknown} unknown",
         f"spent ${result.spent_usd:.2f} of run cap ${plan.run_cap_usd:.2f}; "
         f"{result.unpriced_calls} calls reported no cost and were counted at "
         f"${plan.per_call_usd:.2f} each",

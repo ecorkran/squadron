@@ -14,6 +14,7 @@ from squadron.benchmark.diff_judge_plan import (
     RUN_CAP_FLAG,
     FigureSource,
     JudgeRefusal,
+    ResolvedJudge,
     largest_call_cost,
 )
 from squadron.benchmark.diff_judge_reference import ReferenceDiffReader
@@ -143,3 +144,28 @@ def test_planning_dispatches_and_writes_nothing(
 
     assert world.store.diff_judgments_for(BENCHMARK_ID) == []
     assert world.sidecars.files == {}
+
+
+def _judge_as(model: str, alias: str) -> ResolvedJudge:
+    return ResolvedJudge(judge_ref(alias=alias).model_copy(update={"model": model}), "openai-oauth")
+
+
+def test_a_judge_whose_alias_is_a_writers_is_refused_naming_both(tmp_path: Path) -> None:
+    with pytest.raises(JudgeRefusal) as refused:
+        plan_of(_world(tmp_path), judge=_judge_as("opus-model", "opus"))
+
+    assert "judge 'opus'" in str(refused.value) and "writer 'opus'" in str(refused.value)
+
+
+def test_a_judge_alias_resolving_to_a_writers_model_is_refused_naming_both(tmp_path: Path) -> None:
+    with pytest.raises(JudgeRefusal) as refused:
+        plan_of(_world(tmp_path), judge=_judge_as("sol-model", "judge-alias"))
+
+    assert "judge 'judge-alias'" in str(refused.value) and "writer 'sol'" in str(refused.value)
+    assert "sol-model" in str(refused.value)
+
+
+def test_a_judge_that_is_not_a_writer_is_accepted(tmp_path: Path) -> None:
+    plan = plan_of(_world(tmp_path), judge=_judge_as("other-model", "other"))
+
+    assert plan.judge.ref.alias == "other"

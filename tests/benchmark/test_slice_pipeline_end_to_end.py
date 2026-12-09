@@ -197,15 +197,20 @@ def test_every_pair_with_the_silent_replay_is_a_forfeit_and_the_rest_are_judged(
         if replay.config.alias == CONFIG_SILENT.alias
     )
     judgments = SliceCaseRecordStore(world.setup.records).diff_judgments_for(BENCHMARK_ID)
-    assert len(judgments) == 6
+    # The "reference" writer replays the shipped diff itself, so its pair against the shipped
+    # code is unchanged: no call, no record (slice 428 D8).
+    assert len(judgments) == 5
     with_silent = [j for j in judgments if silent_id in (j.a, j.b)]
     others = [j for j in judgments if silent_id not in (j.a, j.b)]
     assert len(with_silent) == 3 and all(j.forfeit for j in with_silent)
-    assert len(others) == 3 and not any(j.forfeit for j in others)
-    assert len(judged.dispatcher.prompts) == 6, (
-        "three judged pairs, two orders each, no call for a forfeit"
+    assert len(others) == 2 and not any(j.forfeit for j in others)
+    assert len(judged.dispatcher.prompts) == 4, (
+        "two judged pairs, two orders each, no call for a forfeit or an unchanged pair"
     )
-    assert (judged.result.summary.judged, judged.result.summary.forfeits) == (3, 3)
+    assert (judged.result.summary.judged, judged.result.summary.forfeits) == (2, 3)
+    # Unchanged: that pair, and the two reviewed replays whose review changed nothing; the
+    # silent replay has no before-review result, so its before/after pair is unknown.
+    assert (judged.result.unchanged, judged.result.unknown) == (3, 1)
     bound, *pair_lines = judged.lines
-    assert "pairs 6 (3 forfeits)" in bound, "the bound is the first thing printed"
-    assert len(pair_lines) == 6
+    assert "pairs 5 (3 forfeits)" in bound, "the bound is the first thing printed"
+    assert len(pair_lines) == 5

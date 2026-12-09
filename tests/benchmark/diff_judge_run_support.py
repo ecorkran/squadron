@@ -113,6 +113,9 @@ def make_world(
             inputs += [replay_input(case, alias, sample) for sample in range(1, k + 1)]
         for alias, outcome in (absent or {}).get(label, {}).items():
             inputs.append(replay_input(case, alias, 1, outcome=outcome))
+    run = run.model_copy(
+        update={"configs": tuple({i.replay.config.alias: i.replay.config for i in inputs}.values())}
+    )
     store = SliceCaseRecordStore(BenchmarkRecordStore(MetrologyStore(store_dir=tmp_path / "store")))
     return World(run, built, inputs, store)
 

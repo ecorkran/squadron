@@ -6,6 +6,7 @@ fixture repository so ``--repo`` is real.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from squadron.benchmark.diff_judge_plan import ResolvedJudge
 from squadron.benchmark.diff_judge_services import JudgeServices
 from squadron.cli.app import app
 from squadron.cli.commands import benchmark_common as common_module
@@ -63,7 +65,13 @@ class Fixture:
         )
         records.write_case(self.case)
         records.write_case_set("slices", [self.case.case_id])
-        run = make_run(BENCHMARK_ID).model_copy(update={"case_set": "slices", "case_set_version": 1})
+        run = make_run(BENCHMARK_ID).model_copy(
+            update={
+                "case_set": "slices",
+                "case_set_version": 1,
+                "configs": (config("opus"), config("sol")),
+            }
+        )
         records.write_run(run)
         for alias in ("opus", "sol"):
             content = diff_text(alias)
@@ -173,6 +181,25 @@ def test_each_refusal_exits_1_naming_what_is_missing(
     assert result.exit_code == 1
     assert named in result.output
     assert dispatcher.prompts == []
+
+
+@pytest.mark.parametrize("judge_alias", ["opus", "alias-for-the-same-model"])
+def test_a_judge_that_is_a_writer_exits_1_naming_both_before_any_call(
+    tmp_path: Path, judge_alias: str
+) -> None:
+    fixture, dispatcher = Fixture(tmp_path), ScriptedDispatcher()
+    services = fixture.services(dispatcher, tmp_path)
+    writer_as_judge = ResolvedJudge(
+        JUDGE.ref.model_copy(update={"alias": judge_alias, "model": "opus-model"}), "sdk"
+    )
+    services = dataclasses.replace(services, resolve_judge=lambda alias: writer_as_judge)
+
+    result = _invoke(fixture, services, "--max-cost", "3", "--judge-cost", "0.05")
+
+    assert result.exit_code == 1
+    assert f"judge '{judge_alias}'" in result.output and "writer 'opus'" in result.output
+    assert dispatcher.prompts == []
+    assert fixture.slice_store.diff_judgments_for(BENCHMARK_ID) == []
 
 
 def test_a_case_with_no_matching_repo_exits_1_naming_the_case_and_flag(tmp_path: Path) -> None:

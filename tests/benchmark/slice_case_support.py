@@ -10,7 +10,7 @@ from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.replay_models import JudgeCall, JudgePick, JudgeRef, PairOutcome
 from squadron.metrology.slice_case_models import (
     DiffJudgment,
-    OverSizeCase,
+    OverSizePair,
 )
 from squadron.metrology.snapshot_models import SourceLanguage
 from squadron.pipeline.text_tail import tail_text
@@ -85,13 +85,16 @@ def judgment(
     )
 
 
-def over_size(*, judge: JudgeRef | None = None, limit: int = 1000) -> OverSizeCase:
-    return OverSizeCase(
+def over_size(
+    *, judge: JudgeRef | None = None, limit: int = 1000, a: str = "x", b: str = "y"
+) -> OverSizePair:
+    return OverSizePair(
         benchmark_id=BENCHMARK_ID,
         case_id=CASE_ID,
         judge=judge or judge_ref(),
-        longest_prompt_chars=limit + 1,
-        longest_contestant="reference:" + TIP,
+        a=a,
+        b=b,
+        prompt_chars=limit + 1,
         max_prompt_chars=limit,
         created_at=CREATED,
     )

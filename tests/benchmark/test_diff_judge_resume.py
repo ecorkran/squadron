@@ -12,7 +12,7 @@ from squadron.benchmark.diff_judge_plan import JudgeHalted, JudgeRefusal
 from squadron.benchmark.diff_judge_runner import JUDGE_LOCK_SUFFIX, judge_lock_path
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.errors import MetrologyStoreError
-from squadron.metrology.slice_case_models import DiffJudgment, OverSizeCase
+from squadron.metrology.slice_case_models import DiffJudgment, OverSizePair
 from tests.benchmark.diff_judge_run_support import (
     ScriptedDispatcher,
     World,
@@ -88,26 +88,37 @@ def test_an_over_size_record_is_replaced_when_the_limit_changes(tmp_path: Path) 
         world, plan_of(world, limit=SMALL_LIMIT + 7), ScriptedDispatcher(), lock_root=tmp_path / "l"
     )
 
-    (record,) = world.store.over_size_cases_for(world.run.benchmark_id)
-    assert record.max_prompt_chars == SMALL_LIMIT + 7
-    assert record.case_id == case_named(world, 0).case_id
+    records = world.store.over_size_pairs_for(world.run.benchmark_id)
+    assert len(records) == 2  # the two pairs against the huge shipped diff
+    assert {record.max_prompt_chars for record in records} == {SMALL_LIMIT + 7}
+    assert {record.case_id for record in records} == {case_named(world, 0).case_id}
 
 
-def test_a_case_that_fits_after_the_limit_rises_is_judged_on_the_rerun(tmp_path: Path) -> None:
+def test_a_pair_that_fits_after_the_limit_rises_is_judged_on_the_rerun(tmp_path: Path) -> None:
     world = _world(tmp_path)
     big = case_named(world, 0)
     world.reference_diffs[big.case_id] = b"".join(diff_text(f"big{n}") for n in range(200))
-    run_plan(world, plan_of(world, limit=SMALL_LIMIT), ScriptedDispatcher(), lock_root=tmp_path / "l")
-    assert not [
-        j for j in world.store.diff_judgments_for(world.run.benchmark_id) if j.case_id == big.case_id
-    ]
+    first, _ = run_plan(
+        world, plan_of(world, limit=SMALL_LIMIT), ScriptedDispatcher(), lock_root=tmp_path / "l"
+    )
 
-    run_plan(world, plan_of(world), ScriptedDispatcher(), lock_root=tmp_path / "l")
+    def judged_of_big() -> list[object]:
+        return [
+            j
+            for j in world.store.diff_judgments_for(world.run.benchmark_id)
+            if j.case_id == big.case_id
+        ]
 
-    judged = [
-        j for j in world.store.diff_judgments_for(world.run.benchmark_id) if j.case_id == big.case_id
-    ]
-    assert judged  # the stale over-size record stays; the report's rule counts it as judged
+    assert len(judged_of_big()) == 1  # the writers' pair; the two shipped-code pairs are over size
+    assert first.over_size == 2
+
+    rerun = plan_of(world)
+    assert rerun.over_size == ()
+    assert [len(cp.pairs) for cp in rerun.cases if cp.case.case_id == big.case_id] == [2]
+    run_plan(world, rerun, ScriptedDispatcher(), lock_root=tmp_path / "l")
+
+    # The stale over-size records stay; the report's rule counts a pair with a judgment as judged.
+    assert len(judged_of_big()) == 3
 
 
 class _FailingStore:
@@ -124,7 +135,7 @@ class _FailingStore:
         self.written.append(judgment)
         return judgment.record_id
 
-    def write_over_size_case(self, over_size: OverSizeCase) -> str:
+    def write_over_size_pair(self, over_size: OverSizePair) -> str:
         if self._over_size:
             raise MetrologyStoreError("disk full")
         return over_size.record_id
