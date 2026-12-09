@@ -55,7 +55,7 @@ Included:
 - `sq benchmark report` for a slice benchmark: the head-to-head report.
 - `sq benchmark prune-legacy`: removes stored records the new code cannot load.
 - The deletions listed under Migration Plan.
-- The first ranking run (15 slices, 4 writers, 1 sample).
+- The first ranking run, a pilot (5 slices, 2 writers, 1 sample). The 15-slice, four-writer ranking is out of scope; the PM decides on it after reading the pilot.
 
 Excluded: writers that are not Claude models, task-group cases, concurrent replays, projects that are not Python, and any change to public cases (429) beyond the shared code they touch.
 
@@ -212,7 +212,7 @@ Status: decided
 - An absent replay makes no judge call and affects its own pairs only; the case's other pairs are judged. A writer-caused absence forfeits its pairs, a harness-caused absence skips them (D14). "Forfeit" means only this: a pair lost by a writer-caused absence, stored as today's forfeit `DiffJudgment`. `case_judgeable` and the `harness_absent` case list are deleted. A forfeit against a present side is a loss, and two writer-caused absences in one pair are a `TIE` forfeit, both as today. A pair with a harness-absent side is skipped whatever the other side is.
 - Over-size is per pair. A pair whose prompt exceeds `benchmark.judge_max_prompt_chars` is not judged and is recorded as an `OverSizePair` (benchmark, case, both refs, judge, prompt length, limit). The case's other pairs are judged. Nothing is shortened. A pair counts as over size only while it has no `DiffJudgment`, so raising the limit and rerunning judges it.
 - A pair's outcome is 177's `combine` of its two calls. `INCONSISTENT` (the two orders pick different results, neither a tie) is what "disagree" means: it counts as a tie (0.5 each) in every score, and its share of the pairs with two valid picks is the judge's noise. A win in one order and a tie in the other is a `TIE`, not a disagreement. `INVALID` (a call with no parsable pick) is in no score and not in the noise share; the report counts such pairs.
-- `judge` refuses to start when the judge's resolved model id equals any writer config's model id in the benchmark run, naming both aliases. The first ranking's judge is `sol`, which is not a Claude model.
+- `judge` refuses to start when the judge's resolved model id equals any writer config's model id in the benchmark run, naming both aliases. The first ranking's judge is `sol-r` (GPT through OpenRouter), which is not a Claude model.
 - The packaged prompt `pairwise-diff-judge.md` is revised: the judge gives its pick and up to five reasons, and each reason names one concrete difference and quotes the lines from each side that show it. The reply format is a `REASON n:` line, an `A:` block and a `B:` block of quoted lines per reason, then the final `WINNER:` line as today. The new prompt has a new hash, so these judgments never mix with 426's.
 - Reasons are parsed leniently (any casing, fenced or indented quotes, a missing side allowed) into `JudgeReason(text, quote_a, quote_b, quote_a_found, quote_b_found)` and stored per call on the `DiffJudgment` as `first_reasons` and `second_reasons`. Reason text and each quote have a length bound, constants beside `JudgeReason`, as `LeakHit.excerpt` has. A reason over a bound is not stored and not shortened; the call's `reasons_dropped` count records it and the report prints the total.
 - Each quoted line is looked up in that side's normalized diff, comparing with whitespace collapsed. A quote that is not found is stored as not found and shown so to the PM. The report prints the share of quotes found. This costs no call and catches an invented excerpt before the PM reads it.
@@ -353,7 +353,7 @@ case set all v1
 - [ ] `judge-check` shows a sampled pair's reasons and excerpts with no writer named, records the PM's marks, and the report prints how often the PM agreed with the pick and what share of the reasons were true.
 - [ ] `report` prints the ranking with intervals, win rates against shipped, the effect of review, cost per slice, counts and leak flags.
 - [ ] `prune-legacy` lists, and with `--yes` removes, every record of D3; afterwards a store scan logs no unreadable-record warning.
-- [ ] A first ranking exists in which 15 slices from at least two projects are ranked (complete, with at least one scored pair for every row) with sonnet, opus, fable and haiku, one sample each, and its report is saved under `user/reference/`. If fewer are ranked, the set is redrawn with a larger `--count` under a new name and the same seed, and run.
+- [ ] A first ranking (a pilot) exists in which 5 slices are ranked (complete, with at least one scored pair for every row) with sonnet and opus, one sample each, and its report is saved under `user/reference/`. If fewer are ranked, the set is redrawn with a larger `--count` under a new name and the same seed, and run.
 
 ### Technical Requirements
 
@@ -481,7 +481,7 @@ None of the new commands exists yet. Paths assume the PM's checkouts under `~/so
 
 - The result rests on a judge. A judge that favours length or one writer's style gives a confident wrong ranking.
 - Deleting about thirty modules that kept code imports from can break the public path.
-- A slice-sized `P6` run with review costs dollars and tens of minutes; the first ranking is 60 of them, one after another.
+- A slice-sized `P6` run with review costs dollars and tens of minutes; the first ranking is 10 of them, one after another.
 
 ### Mitigation Strategies
 
