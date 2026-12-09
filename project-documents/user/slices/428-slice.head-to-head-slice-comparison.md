@@ -154,6 +154,7 @@ Status: decided
 - The build finds the slice indexes itself: the design files under `project-documents/user/slices/` (archive included) at the repo's target ref, then `record_slice_ranges` for those indexes. The target is each repo's own `load_context(repo).target`, as `sq metrology slice-ranges` reads it. A slice with no landing is printed with 403's reason.
 - No `SliceQualification` is written. The build prints one line per slice and a count per outcome; rerunning it costs seconds and gives the same case ids.
 - The set version is written once, after every repo's build has finished. A git call that does not answer stops the build with an error and no set version is written. Cases already written stay in the store, in no set.
+- Code facts: `no_slice_plan_at_fork` is raised by `slice_task.task_text_at`; that check is removed there with `_plan_lists`. `no_regression_signal` is defined in `metrology/slice_case_models.py` and used only by `slice_qualify_run` (deleted). The build does not use `slice_discovery.discover`; it is deleted with its result types. `parse_source_ref` is defined in `slice_qualify_run.py` today and moves into `slice_case_build.py`.
 
 ### D2 — `BenchmarkCase` loses the test-set fields and the case id formula does not change
 Status: decided
@@ -164,6 +165,7 @@ Status: decided
 - Grader commands are resolved by the adapter from the tree being measured (D9), where they were stored on the case before.
 - This departs from the architecture's "Cases are immutable and versioned" (`420-arch.model-benchmark.md`), which lists the superseded set and the grader commands as identity content; the 20261207 amendment withdrew only the hidden set. Proposed edit to that line, for the Project Manager: "A case is identified by its content (start commit, task text). Grader commands are read from the tree being measured."
 - Rejected: an identity version field. It would need a migration for public cases, and nothing reads a version.
+- Fixture: no stored public case JSON from 0.25.2 exists in the repo. Task 2 writes one from tag `v0.25.2` to `tests/metrology/fixtures/public_case_v0_25_2.json`; the tests check it against the current model.
 
 ### D3 — `sq benchmark prune-legacy` removes what no longer loads
 Status: decided
@@ -172,6 +174,7 @@ Status: decided
 - Dependent records, each found by what it names itself: a case-set version that lists a case id no loadable case has; a benchmark run whose set version is missing or is such a version; a replay, grade, diff judgment or over-size record whose case is not loadable or whose benchmark run is missing. No test depends on what an earlier pass deleted, so a rerun after a kill at any point finishes the job.
 - `sq benchmark prune-legacy` prints the count per record type and deletes nothing. `--yes` deletes them. It reads the raw envelope (record type and ids), not the deleted models, and the legacy type names are constants in `legacy_prune.py` only.
 - Diff sidecars are left: they are content-addressed and nothing lists them.
+- Legacy grade: a `reference_grade` or `implementation_grade` whose raw `grader.grader_version` is below `GRADER_VERSION`, which D9 raises to 3. Absence-only grades of the old version are legacy too.
 
 ### D4 — Fix cases are removed as a case kind
 Status: decided
@@ -189,6 +192,10 @@ Status: decided
 - The reviewer is `P6`'s `review-model` default, the gate production runs, so the runner's command line names no reviewer. Today that is the recipe `haiku-line-pass`. `ReviewLoopOutcome` records a recipe as 429's public replays do: the alias is the recipe's name and the model is its reviewers' models joined, both from `resolve_loop_reviewer`, not from the first review call's metadata; `effort_sent` is `None` for a recipe. `resolve_loop_reviewer` and `refuse_changed_reviewer` take the pipeline name and move to `replay_review_loop` with `LoopReviewer`, `MODEL_JOIN` and the classifier type, so `public_runner` imports them and no cycle forms. `check_loop_reviewer` resolves the reviewer from the pipeline of the benchmark's case kind (`P6` for slice cases, `fix-reviewed` for public), not always `fix-reviewed`. A benchmark keeps one reviewer.
 - Pauses are told apart by the checkpoint kind `run_outcome` computes (`CheckpointKind`), never by text. `replay_one`'s pause loop tests that kind where it tests `awaits_human` today, which misses a writer's question. `agent_question` and `awaits_human` get the standing answer. `loop_exhausted` is not answered and ends the replay; `classify` checks it before the run status, so with commits on the branch the outcome is `committed` (today a paused run falls through to `producer_failed`), with the loop's last verdict in `review_loop`. `usage_limit` is not answered either: the replay ends with the new outcome `usage_limit`, a harness absence (D14), and the run stops there, printing `resets_at`; `run --retry-harness` runs it again. Every other kind is classified as today.
 - Rejected: full `P6` with `merge=false` (pays for a DEVLOG and a summary per replay); a copied pipeline (424 forbids it).
+- Code facts: the classifier is `replay_outcome.classify_producer_run`. `RequalifyCache` is in `replay_deps.py`. `P6`'s top-level step names are `branch-0`, `implement-1`, `close-out`, `revise-code`, `devlog-4`, `branch-5`, `summary-6` (unnamed steps are `{type}-{index}`); walkthrough step 4's plan lists the first four.
+- `--until` is applied at every place `run.py` loads a definition, as the producer-only transform is: `narrow_for_params` on resume and in `_run_pipeline`/`_run_pipeline_sdk`, `apply_producer_only` on the dry-run, prompt-only and standard paths.
+- The kind of a paused state comes from a new public `run_outcome.checkpoint_kind(state)`, and its reset time from `run_outcome.usage_limit_resets_at(state)`; `classify_producer_run` calls them itself. A usage-limit replay's `failure_detail` holds the reset time; the run stops `partial` (exit `EXIT_PARTIAL`) and `run --retry-harness` runs the replay again.
+- Public replays record their reviewer as today (alias from the `review-model` param, model from the first review call). Slice replays pass the resolved `LoopReviewer` (which gains `recipe: bool`) to `classify_producer_run`, and `review_loop_outcome` takes its alias and model from it, with `effort_sent` `None` for a recipe. `RunServices.loop_reviewer` takes the case kind; the slice runner resolves from `P6` with the same loader, classifier and config resolver the public runner gets.
 
 ### D6 — The tree the first review read is stored on the replay
 Status: decided
@@ -203,6 +210,7 @@ Status: decided
 - `CaseKindRunner.requalify`, the `Requalification` union, `RequalifyCache`, `_requalified` and `CaseDrop` are removed. `BenchmarkRun.case_drops` is removed from the model; stored runs carry it as an ignored extra field. The public runner's gold-patch requalification goes with the protocol method; a public case whose image no longer builds already ends as `environment_failed`. This changes one public result: a case whose gold patch no longer passes under a changed environment was dropped before its replay and is now replayed and graded. The amendment removes re-qualification for every kind; qualification at import (`public_import`) and the stored `PublicQualification` records are unchanged.
 - `absence_and_detail` no longer turns a leak verdict into a harness absence. The verdict and hits stay on the record. The report prints a flag beside the replay, and `scan_unavailable` prints as its own flag.
 - Public cases keep their rule by a check in their own planner: `public_grade_plan.is_gradable` and `report_public._classify` read `replay.leak` directly where they read the absence class today. The leak rule's results do not change.
+- Code fact: `absence_and_detail` is in `replay_records.py`.
 
 ### D8 — Judge pairs, forfeits, over-size and the writer refusal
 Status: decided
@@ -217,6 +225,9 @@ Status: decided
 - Reasons are parsed leniently (any casing, fenced or indented quotes, a missing side allowed) into `JudgeReason(text, quote_a, quote_b, quote_a_found, quote_b_found)` and stored per call on the `DiffJudgment` as `first_reasons` and `second_reasons`. Reason text and each quote have a length bound, constants beside `JudgeReason`, as `LeakHit.excerpt` has. A reason over a bound is not stored and not shortened; the call's `reasons_dropped` count records it and the report prints the total.
 - Each quoted line is looked up in that side's normalized diff, comparing with whitespace collapsed. A quote that is not found is stored as not found and shown so to the PM. The report prints the share of quotes found. This costs no call and catches an invented excerpt before the PM reads it.
 - Rejected for over-size: forfeiting the larger diff (size is not quality), and a bounded view (a judge that sees part of a diff judges something else).
+- Code facts: the harness-absent case list is `JudgePlan.harness_absent` (`diff_judge_plan.py`); `case_judgeable` and `Judgeability` are in `diff_pairs.py`. `combine`, `judge_pair` and the Bradley-Terry fit are in `replay/judge.py`, `replay/judging.py` and `replay/bradley_terry.py`.
+- A pair's state, first match wins: a harness-absent side → skipped; a before/after pair whose replay is absent or has no `first_review_diff` → unknown; a config-absent side → forfeit; identical normalized diffs → unchanged; otherwise judged. Before-review results are their own contestant kind and are paired only with their own replay's final result.
+- Bounds: reason text 1000 characters, each quote 4000.
 
 ### D9 — `sq benchmark grade` measures and never decides
 Status: decided
@@ -226,6 +237,8 @@ Status: decided
 - The grading review and the snapshot stay, as the architecture's breakdown requires, and the report prints them (D11). `grade` keeps `--review-model` and `--max-cost`.
 - Removed from `GradeResult` and the grade steps: every `hidden_*` and `injection_*` field, the `regression_*` fields, `run_hidden`, `run_regression`, the baseline node ids, and the `passed` property. `Exclusion.REFERENCE_FAILED` and the dropping of a case whose reference fails are deleted.
 - A result with no grade prints "not measured" in the report. Grading is optional for the ranking: `judge` and `report` never require it.
+- Code facts: `GradeResult` has no suite fields today; `suite_passed`, `suite_failed` and `suite_errors` are added. The suite run is split by whether each test's file path exists in the start commit's tree (`run.start.list_paths()`). The snapshot is taken before the test restore, as today, so it measures the result's own tree. `restore_tests` is unchanged: it restores each start test file the result modified or deleted, so every start test file runs as at the start commit. `GRADER_VERSION` becomes 3.
+- Baseline node-id collection (`grade_services._collect_node_ids`, which runs the trace plugin) is removed. `inject_hidden` leaves `GradingAdapter` and `python_grading`. `GradingAdapter` gains `grader_commands(tree)`, which `grade_checks` uses instead of `case.grader_commands`. `benchmark.target_pass_rate_difference` is read only for the estimate and is removed with `grading_config.check_target_difference`.
 
 ### D10 — The PM checks a sample of the judge's reasons
 Status: decided
@@ -251,6 +264,7 @@ Status: decided
 - Beside them, per writer and for `shipped`: cost per slice (mean and total, with the review share), turns and wall time (mean, with n), grading-review findings by severity and the snapshot's measures (means), suite failures and errors, new tests passed and failed, test edits, config edits and suppressions, lint and type totals (mean, with n measured), leak flags, absences by outcome with forfeits and skips counted apart.
 - Footer: judge alias, pairs by state (judged, forfeit, skipped, unchanged, over size with the limit, invalid, pending), noise share, cases left out as incomplete, records not comparable, quotes found, and the PM's check (same pick, reasons true, reasons that matter).
 - No composite score. The slice table and fix table of the old report are deleted.
+- Code facts: no comparison of the recorded squadron version exists today; it is new. 426's paired statistic is `paired_stats.compare_pair` over per-case `d = 2·share − 1` with `pair_seed`, as `pairwise_report._pairs` computes it; the head-to-head report computes it itself, since `pairwise_report` is deleted. `h2h_report` may be split into `h2h_report_models.py`, `h2h_report.py` and `h2h_report_render.py` to keep files near 300 lines.
 
 ### D12 — One checkout per project, named by `--repo`
 Status: decided
@@ -258,6 +272,7 @@ Status: decided
 - `run`, `grade` and `judge` take `--repo` more than once. `report` and `judge-check` read stored records only and take none. `case_repos` maps each path's project id (`derive_project_id`) to the path. A case whose project no `--repo` matches is a refusal that names the project, before any dispatch; this is `judge`'s existing rule made common.
 - The sandbox factory, the leak-rule source and the reference diff reader take the case's checkout from that map where they took one `repo_root`.
 - The store and the benchmark settings (timeouts, samples, judge model) are read once, from the directory the command runs in. Today `run`, `grade` and `judge` pass the first `--repo` to `open_store` and to their service factories (`production_deps`, `grade_services`); they pass the command's directory instead, so the order of `--repo` changes nothing.
+- Code facts: `derive_project_id` is in `metrology/identity.py`. `RepoOption` moves from `benchmark_fix_cases.py` to `cli/commands/benchmark_common.py` as a repeatable option. `make_sandbox_factory` is deleted (the build has no sandbox).
 
 ### D13 — `slice-cases sample` picks the first ranking's cases
 Status: decided
@@ -278,6 +293,7 @@ Status: decided
 
 - Every new enum value, record prefix, step name and flag is defined once and imported.
 - Deletion is real: no flag, no dead branch, no compatibility shim for a removed stage. A helper that kept code still needs moves to a kept module (`is_test_side` out of `python_fairness`, `parse_source_ref` into `slice_case_build`, `latest_grader` out of `bench_report` into `grade_plan`, `RepoOption` and the sandbox factory out of `benchmark_fix_cases`, `HarnessFailure` and `harness_failure` out of `fairness` into `python_tree_files`).
+- Helpers that move: `is_test_side` and `is_test_source` move with their private helpers to a new `benchmark/python_test_side.py`. `registry.fix_case_adapter_for` and `FixCaseAdapter` are deleted. `run_for_harness` is deleted with `fairness`.
 
 ## Implementation Details
 
@@ -285,9 +301,13 @@ Status: decided
 
 Deleted modules (with their tests): `fairness`, `python_fairness`, `python_boundary`, `python_injection`, `test_first`, `test_sets`, `trace_verdict`, `pytest_trace/` (and its `pyproject.toml` path entry), `qualify`, `qualify_sandbox`, `qualify_stages`, `qualify_survivors`, `qualify_types`, `file_states`, `diff_classify`, `fix_discovery`, `fix_case_candidate`, `fix_case_runner`'s `FixCaseRunner`, `case_build`, `issue_freeze`, `yield_report`, `yield_measured`, `separability`, `slice_qualify`, `slice_qualify_run`, `slice_qualify_types`, `slice_yield`, `slice_discovery`'s merge and multiple-landing checks, `cli/commands/benchmark_fix_cases.py`; the old report chain: `bench_report`, `bench_report_render`, `report_tables`, `report_fix_table`, `report_slice_table`, `report_models`, `pairwise_report`, `pairwise_models`, `pairwise_render`; and from grading: `grade_estimate` (it estimates from `passed`) with everything only it used: `paired_stats.estimate_sample_count`, `PROJECTED_SAMPLE_COUNTS`, `MIN_SAMPLES_FOR_VARIANCE` and `z_total`, `SampleSizeEstimate`, `grade_store`'s `write_estimate`, `estimate_for` and `latest_estimate`, `grade_records`' estimate record, and the envelope's `sample_size_estimate` field and record type. From `benchmark_models`: `FixQualification`, `CandidateRejection`, `TestRejection`, `HiddenTestVerdict` and `fix_qualification_record_id`; `QualificationOutcome` stays for the public path. `python_failure` stays: it is the suite reporter's harness side. `python_tree_files` stays without its trace-plugin functions: `grader_commands_for` is how D2 resolves grader commands. `grade_matrix` stays with `RowKey`, `row_key_of` and `row_key_of_config`, which the public report reads; `GradeMatrix` and `Exclusion` are deleted. `report_rows` stays with what the public report imports (`mean_or_none`, `NO_VALUE` and the `fmt_*` helpers); its functions over `GradeMatrix`, `Cell`, `ReferenceLookup` and `ConfigIdentity` are deleted with the old report. `pair_row` stays.
 
-Consumers updated in the same slice: `registry` (no fix-case adapter), `production_deps`, `slice_runner_wiring`, `slice_runner`, `slice_case_build`, `fix_case_runner`, `grade_services` (no baseline collection), `grade_one`, `grade_run`, `grade_result`, `grade_prepare`, `grade_checks`, `grade_plan`, `grade_runner`, `python_grading` and `python_suppressions` (the moved classifier), `python_tree_files`, `paired_stats`, `leak_rule_source`, `bench_refusals`, `bench_runner` and `benchmark_run_report` (no case drops), `replay_one`, `replay_deps`, `replay_outcome`, `replay_records`, `replay_review_loop`, `case_runners` (the protocol without `requalify`), `diff_pairs`, `diff_judge_runner`, `public_runner`, `public_import` (stops passing the five test-set fields), `public_grade_plan`, `report_public`, `report_rows`, `cli/commands/benchmark.py`, `benchmark_grade.py`, `benchmark_grade_public.py`, `benchmark_slice.py`, `pipeline/control_params`, and in `metrology`: `benchmark_store` and `slice_case_store` (the qualification and over-size-case methods go), `benchmark_replay_models` (`case_drops`), `benchmark_environment`, `models` (the envelope's `fix_qualification`, `slice_qualification` and `over_size_case` fields and their imports), `grade_store`, `grade_records`, `config/keys`; and `public_run_checks`, `cli/commands/benchmark_common.py` (D12). Config keys with no reader left are removed (`benchmark.qualification_repeats`).
+Consumers updated in the same slice: `registry` (no fix-case adapter), `production_deps`, `slice_runner_wiring`, `slice_runner`, `slice_case_build`, `fix_case_runner`, `grade_services` (no baseline collection), `grade_one`, `grade_run`, `grade_result`, `grade_prepare`, `grade_checks`, `grade_plan`, `grade_runner`, `python_grading` and `python_suppressions` (the moved classifier), `python_tree_files`, `paired_stats`, `leak_rule_source`, `bench_refusals`, `bench_runner` and `benchmark_run_report` (no case drops), `replay_one`, `replay_deps`, `replay_outcome`, `replay_records`, `replay_review_loop`, `case_runners` (the protocol without `requalify`), `diff_pairs`, `diff_judge_runner`, `public_runner`, `public_import` (stops passing the five test-set fields), `public_grade_plan`, `report_public`, `report_rows`, `cli/commands/benchmark.py`, `benchmark_grade.py`, `benchmark_grade_public.py`, `benchmark_slice.py`, `pipeline/control_params`, and in `metrology`: `benchmark_store` and `slice_case_store` (the qualification and over-size-case methods go), `benchmark_replay_models` (`case_drops`), `benchmark_environment`, `models` (the envelope's `fix_qualification`, `slice_qualification` and `over_size_case` fields and their imports), `grade_store`, `grade_records`, `config/keys`; and `public_run_checks`, `cli/commands/benchmark_common.py` (D12), and `slice_task`, `grading_adapter` and `grading_config`. Config keys with no reader left are removed (`benchmark.qualification_repeats`).
 
 Tests that pin removed behavior. Deleted with what they test: the tests of every deleted module, `test_grade_one_hidden`, `test_grade_one_regression`, `test_python_grading_inject`, `test_slice_requalify`, `test_bench_report_*`, `test_report_tables`, `test_mixed_kinds`, `test_fix_*`, `test_paired_stats_estimate`, and `test_public_runner`'s three requalification tests. Rewritten for the new behavior: `test_bench_runner_*`, `test_bench_interrupt`, `test_bench_refusals`, `test_benchmark_run_command`, `test_replay_one`, `test_diff_judge_*`, the remaining `test_grade_*`, `test_slice_case_*`, `test_slice_discovery`, `test_slice_runner`, `test_public_runner`'s reviewer tests (new signatures and home), `tests/cli/test_benchmark_report`, `tests/cli/test_benchmark_slice_build`, `test_slice_pipeline_end_to_end`, `test_slice_build_end_to_end`, `tests/cli/test_benchmark_grade`, `tests/cli/test_benchmark_judge`, `tests/metrology/test_benchmark_models`, `test_benchmark_replay_models` and `test_benchmark_store`. Support modules: `slice_qualify_support` is deleted; `grading_fixtures`, `grade_support`, `interrupt_support`, `pairwise_support`, `diff_judge_support`, `diff_judge_run_support`, `slice_case_support`, `slice_pipeline_support`, `slice_runner_support`, `public_support`, `public_grade_support` and `public_import_support` are updated where they build a removed field, record or method. `report_support` and `slice_pipeline_grading` import the deleted `bench_report` and are rewritten for the new report. `test_public_import`, `test_public_grade` and `test_public_wiring` change only where they name a removed field, method or record.
+
+Test support moves: the helpers in `test_fix_case_runner.py` that kept tests import (`fix_case`, `CAPS`, `CONFIG`, `SQ_PATH`, `FakeSandbox`, `RecordingInvoker`) move to `tests/benchmark/runner_support.py`; `report_support.config()` moves to `tests/benchmark/bench_config_support.py`; `test_python_grading_clashes` is deleted with injection; `test_grade_runner_resume` loses its estimate cases; `tests/load/test_slice_runner_concurrency.py` is updated.
+
+Docs and config: `commands/sq/benchmark.md`, `commands/agents/sq-benchmark/SKILL.md`, and `benchmark_run.py`'s message naming `fix-cases build` are updated. In `pyproject.toml` the pyright `executionEnvironments` entry for `pytest_trace` goes, and the `addopts` comment about tracing squadron's suite is corrected.
 
 The system stays working because every command that survives is exercised by its own tests after each deletion group, and the public path's tests (`test_public_*`, `test_report_public`) must pass with only the changes listed above.
 
@@ -474,6 +494,7 @@ None of the new commands exists yet. Paths assume the PM's checkouts under `~/so
 - `judge-check` sample → holds no tie and no `INCONSISTENT` pair.
 - Judge reply with a quote over its bound → that reason is not stored, `reasons_dropped` is 1, the pick is kept.
 - Build with two repos on different targets → each repo's slices are read at its own target.
+- `--until` with `--producer-only` → refused before anything runs.
 
 ## Risk Assessment
 
@@ -493,16 +514,18 @@ None of the new commands exists yet. Paths assume the PM's checkouts under `~/so
 
 ### Development Approach
 
-Suggested order, each group ending green:
+Order, each group ending green. It differs from the first draft's order because the grade path uses the trace plugin and hidden injection until D9 lands, and the slice path uses `slice_qualify*` until D1 and D5 land:
 
-1. `BenchmarkCase` fields (D2) and `prune-legacy` (D3).
-2. Deletion of the fix-case stack and fix kind (D4), with the helper moves.
-3. Deletion of slice qualification, re-qualification and case drops (D7); the git-only build and `sample` (D1, D13); `case_repos` (D12).
-4. `--until` (D5). First task here: produce an exhausted-loop run state on a fixture project and confirm `run_outcome` reports `loop_exhausted` for it.
-5. The slice runner's review-loop arm and the two record fields (D5, D6); leak as a flag (D7).
-6. Grade reduced to counts (D9).
-7. Judge changes (D8), `judge-check` (D10), the report (D11).
-8. The first ranking: build on the four projects, sample, run, grade, judge, report. The implementer starts the run with its caps and bound and leaves the PM's `judge-check` sample for the PM.
+1. `--until` (D5).
+2. `case_repos` and the store from the command's directory (D12).
+3. Grader commands from the tree (D2, D9).
+4. The git-only build and `sample` (D1, D13).
+5. Reviewer helpers, re-qualification and case-drop removal, pauses by checkpoint kind, the review-loop arm, first-review diff, leak flag, changed-setup refusal (D5, D6, D7, D11).
+6. Old report removal, then the estimate and reference drop, then grade reduced to counts (D9). Between the old report's removal and the head-to-head report, `sq benchmark report` on a slice benchmark refuses with a named error.
+7. Deletion of the fix kind and the qualification stack, then the `BenchmarkCase` fields (D2, D4, D7).
+8. Judge, `judge-check`, report (D8, D10, D11).
+9. `prune-legacy` (D3).
+10. The first ranking: sample, run, grade, judge, report. The implementer starts the run with its caps and bound and leaves the PM's `judge-check` sample for the PM.
 
 Tests use fixture repositories and injected dispatchers throughout; only step 8 calls a model.
 
