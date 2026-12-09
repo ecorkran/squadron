@@ -27,6 +27,7 @@ from squadron.benchmark.bench_plan import (
     config_key,
     replay_record_id,
 )
+from squadron.benchmark.bench_runner import EXIT_PARTIAL
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.public_import import build_public_case, row_digest
@@ -90,6 +91,7 @@ class Harness:
         self.unpriced: set[str] = set()
         self.cost: float | None = 0.5
         self.outcome = ProducerOutcome.COMMITTED
+        self.failure_detail: str | None = None
         self.absence = AbsenceClass.CONFIG
         self.store_failure = False
         self.replay_failure: Exception | None = None
@@ -130,6 +132,7 @@ class Harness:
                     "run_id": record_id,
                     "outcome": self.outcome,
                     "absence": None if committed else self.absence,
+                    "failure_detail": self.failure_detail,
                     "leak": CLEAN_LEAK,
                     "cost_usd": self.cost,
                 }
@@ -573,6 +576,26 @@ class TestOutput:
         assert "deleted 2 harness-absent replay records" in retried.output
         assert "pending 2 of 2" in retried.output
         assert harness.events == ["replay:opus:0", "replay:opus:0"]
+
+    def test_a_usage_limit_stops_the_run_naming_the_replay_and_the_reset_time(
+        self, harness: Harness
+    ) -> None:
+        harness.outcome = ProducerOutcome.USAGE_LIMIT
+        harness.absence = AbsenceClass.HARNESS
+        harness.failure_detail = "usage limit reached; resets at 2027-01-15T08:00:00+00:00"
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == EXIT_PARTIAL
+        assert harness.events == ["replay:opus:0"]  # no later replay was dispatched
+        assert "implreplay-" in result.output
+        assert "resets at 2027-01-15T08:00:00+00:00" in result.output
+        assert "benchmark bench-" in result.output and ": partial" in result.output
+
+        harness.events.clear()
+        retried = harness.invoke("--model", "opus", "--retry-harness", *CAPS)
+        assert "deleted 1 harness-absent replay records" in retried.output
+        assert harness.events == ["replay:opus:0"]
 
     def test_retry_harness_leaves_config_absences_alone(self, harness: Harness) -> None:
         harness.outcome = ProducerOutcome.NO_COMMIT

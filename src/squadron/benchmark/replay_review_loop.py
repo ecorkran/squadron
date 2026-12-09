@@ -141,8 +141,15 @@ def _verdict(action: Mapping[str, object]) -> Verdict | None:
     return None if raw is None else Verdict(str(raw))
 
 
-def review_loop_outcome(state: RunState) -> ReviewLoopOutcome | None:
-    """The loop's summary, ``None`` when the run has no review action."""
+def review_loop_outcome(
+    state: RunState, reviewer: LoopReviewer | None = None
+) -> ReviewLoopOutcome | None:
+    """The loop's summary, ``None`` when the run has no review action.
+
+    With a *reviewer* (a slice replay's, resolved from its pipeline's default) the alias and
+    model come from it, and a recipe's review sends no single effort; without one they are
+    read from the run state's param and the first review call.
+    """
     reviews = [
         (step.step_name, action)
         for step in state.completed_steps
@@ -151,7 +158,7 @@ def review_loop_outcome(state: RunState) -> ReviewLoopOutcome | None:
     ]
     if not reviews:
         return None
-    alias = _param(state, REVIEW_MODEL_PARAM)
+    alias = reviewer.alias if reviewer is not None else _param(state, REVIEW_MODEL_PARAM)
     first = action_metadata(reviews[0][1])
     records = [action_usage_row(state.run_id, name, action).record for name, action in reviews]
     costs = [r.cost_usd for r in records if r is not None and r.cost_usd is not None]
@@ -163,10 +170,12 @@ def review_loop_outcome(state: RunState) -> ReviewLoopOutcome | None:
         for action in step_actions(step)
         if action.get("action_type") == ActionType.DISPATCH
     )
+    model = reviewer.model if reviewer is not None else _model(first, alias, state.run_id)
+    recipe = reviewer is not None and reviewer.recipe
     return ReviewLoopOutcome(
         reviewer_alias=alias,
-        reviewer_model=_model(first, alias, state.run_id),
-        effort_sent=effort_sent_value(first, records[0]),
+        reviewer_model=model,
+        effort_sent=None if recipe else effort_sent_value(first, records[0]),
         max_revisions=_max_revisions(state),
         reviews_run=len(reviews),
         revisions_run=revisions,

@@ -37,12 +37,19 @@ from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.metrology.store import MetrologyStore
-from squadron.pipeline.failure_kind import FailureKind
+from squadron.pipeline.failure_kind import USAGE_LIMIT_RESETS_AT_KEY, FailureKind
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
 from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import Handler, RunnerCall, ScriptedRunner, failed, ok
-from tests.benchmark.test_replay_outcome import dispatch, fix_context, fix_run, usage
+from tests.benchmark.test_replay_outcome import (
+    RESETS_AT_EPOCH,
+    RESETS_AT_ISO,
+    dispatch,
+    fix_context,
+    fix_run,
+    usage,
+)
 from tests.benchmark.test_replay_review_loop import loop_on, review, revision
 from tests.metrology.test_benchmark_models import environment
 from tests.stats.producer_support import action, prompt_identity
@@ -436,6 +443,114 @@ class TestPauseAnswers:
         assert isinstance(record, ImplementationReplay)
         assert record.outcome == ProducerOutcome.BLOCKED
         assert record.pauses_answered == 0 and world.runner.resumes == []
+
+
+def _usage_limited() -> dict[str, object]:
+    limited = dispatch(success=False, error="usage limit", failure_kind=FailureKind.USAGE_LIMIT.value)
+    metadata = limited["metadata"]
+    assert isinstance(metadata, dict)
+    metadata[USAGE_LIMIT_RESETS_AT_KEY] = RESETS_AT_EPOCH
+    return limited
+
+
+class TestPausesByCheckpointKind:
+    def test_a_writer_that_stops_with_a_question_is_answered(self, world: World) -> None:
+        asking = dispatch(
+            success=False, error="which one?", failure_kind=FailureKind.AGENT_QUESTION.value
+        )
+        world.state = fix_run([ctx(), asking], status="paused")
+        world.runner.on_resume = lambda: setattr(
+            world, "state", fix_run([ctx(), asking, dispatch(), action("commit")])
+        )
+
+        record = committed(world)
+
+        assert record.pauses_answered == 1
+        assert [answer for answer, _ in world.runner.resumes] == [STANDING_PAUSE_ANSWER]
+
+    def test_a_loop_that_ran_out_of_rounds_is_recorded_committed_and_not_answered(
+        self, world: World
+    ) -> None:
+        verdicts = [[*revision(), review("FAIL")]]
+        world.state = loop_on(verdicts, status="paused", exhausted=True, context=ctx())
+
+        record = committed(world)
+
+        assert record.outcome == ProducerOutcome.COMMITTED
+        assert record.review_loop is not None and record.review_loop.final_verdict.value == "FAIL"
+        assert record.pauses_answered == 0 and world.runner.resumes == []
+
+    def test_a_usage_limit_ends_the_replay_as_a_harness_absence_with_the_reset_time(
+        self, world: World
+    ) -> None:
+        world.state = fix_run([ctx(), _usage_limited()], status="paused")
+        world.heads = [BEFORE, BEFORE]
+
+        record = world.replay()
+
+        assert isinstance(record, ImplementationReplay)
+        assert (record.outcome, record.absence) == (ProducerOutcome.USAGE_LIMIT, AbsenceClass.HARNESS)
+        assert RESETS_AT_ISO in (record.failure_detail or "")
+        assert record.pauses_answered == 0 and world.runner.resumes == []
+
+
+REVIEW_SHA = "3" * 40
+FIRST_REVIEW_DIFF = "diff --git a/x b/x\n+first review read this\n"
+
+
+class _ReviewedRunner(FakeRunner):
+    """A runner that, like the slice runner, names the commit the first review read."""
+
+    def __init__(self, first_review_sha: str | None) -> None:
+        super().__init__()
+        self._first_review_sha = first_review_sha
+
+    def classify(
+        self,
+        case: BenchmarkCase,
+        process: ProcessResult,
+        state: RunState | None,
+        head_before: str,
+        head_after: str,
+    ) -> ProducerClassification:
+        classification = super().classify(case, process, state, head_before, head_after)
+        return replace(classification, first_review_sha=self._first_review_sha)
+
+
+class TestFirstReviewDiff:
+    def test_a_named_first_review_commit_stores_its_diff_and_both_fields(self, world: World) -> None:
+        world.runner = _ReviewedRunner(REVIEW_SHA)
+        world.git_handler = lambda call: (
+            ok(call.argv, FIRST_REVIEW_DIFF) if call.argv[-1] == REVIEW_SHA else world._git(call)  # pyright: ignore[reportPrivateUsage]
+        )
+
+        record = committed(world)
+
+        assert record.first_review_commit_sha == REVIEW_SHA
+        assert record.first_review_diff is not None
+        assert world.store.diffs.get(record.first_review_diff.sha256) == FIRST_REVIEW_DIFF.encode()
+        start = world.factory.sandboxes[0].start_sha
+        diffs = [c.argv for c in world.git.calls if c.argv[1] == "diff"]
+        assert ("git", "diff", "--binary", start, REVIEW_SHA) in diffs
+        assert ("git", "diff", "--binary", start, "HEAD") in diffs
+        assert record.diff is not None  # the final diff is still the start..HEAD one
+
+    def test_a_runner_that_names_no_commit_leaves_both_fields_empty(self, world: World) -> None:
+        world.runner = _ReviewedRunner(None)
+
+        record = committed(world)
+
+        assert (record.first_review_commit_sha, record.first_review_diff) == (None, None)
+        assert record.diff is not None
+
+    def test_a_stored_replay_without_the_fields_loads(self, world: World) -> None:
+        record = committed(world)
+        stored = record.model_dump(mode="json")
+        del stored["first_review_commit_sha"], stored["first_review_diff"]
+
+        loaded = ImplementationReplay.model_validate(stored)
+
+        assert (loaded.first_review_commit_sha, loaded.first_review_diff) == (None, None)
 
 
 class TestLeak:

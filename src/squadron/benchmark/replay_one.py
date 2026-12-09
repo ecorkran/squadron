@@ -23,11 +23,14 @@ from squadron.benchmark.case_runners import CaseKindRunner, ReplaySandbox
 from squadron.benchmark.confinement import under_confinement
 from squadron.benchmark.instruction_files import instruction_files
 from squadron.benchmark.leak_scan import scan
-from squadron.benchmark.pause_answer import MAX_PAUSES_ANSWERED, STANDING_PAUSE_ANSWER
+from squadron.benchmark.pause_answer import (
+    ANSWERED_CHECKPOINTS,
+    MAX_PAUSES_ANSWERED,
+    STANDING_PAUSE_ANSWER,
+)
 from squadron.benchmark.replay_deps import ReplayOneDeps, ReplayStoreError, store_failure
 from squadron.benchmark.replay_outcome import (
     ProducerClassification,
-    awaits_human,
     spent_usd,
 )
 from squadron.benchmark.replay_records import (
@@ -51,6 +54,7 @@ from squadron.metrology.benchmark_replay_models import (
     LeakScanResult,
 )
 from squadron.metrology.errors import MetrologyStoreError
+from squadron.pipeline.run_outcome import checkpoint_kind
 from squadron.pipeline.state import STATE_READ_ERRORS, RunState, runs_dir_under
 from squadron.pipeline.text_tail import tail_text
 from squadron.providers.base import ProfileName
@@ -89,8 +93,9 @@ def _head(deps: ReplayOneDeps, tree: Path) -> str | None:
     return result.stdout.strip()
 
 
-def _diff_ref(deps: ReplayOneDeps, sandbox: ReplaySandbox, case: BenchmarkCase) -> DiffRef:
-    result = _git(deps, sandbox.tree, "diff", "--binary", sandbox.start_sha, "HEAD")
+def _diff_ref(deps: ReplayOneDeps, sandbox: ReplaySandbox, end: str = "HEAD") -> DiffRef:
+    """The sidecar of ``git diff --binary <start> <end>``; *end* is HEAD unless given."""
+    result = _git(deps, sandbox.tree, "diff", "--binary", sandbox.start_sha, end)
     if isinstance(result, str):
         raise store_failure(sandbox, result)
     if result.returncode != 0:
@@ -100,6 +105,17 @@ def _diff_ref(deps: ReplayOneDeps, sandbox: ReplaySandbox, case: BenchmarkCase) 
         return deps.store.diffs.put(result.stdout.encode("utf-8"))
     except MetrologyStoreError as exc:
         raise store_failure(sandbox, f"diff sidecar write failed: {exc}") from exc
+
+
+def _first_review_diff(
+    deps: ReplayOneDeps,
+    sandbox: ReplaySandbox,
+    classification: ProducerClassification,
+) -> DiffRef | None:
+    """The diff from the start commit to the tree the first review read, stored while the
+    sandbox exists; ``None`` for a runner that names no such commit."""
+    sha = classification.first_review_sha
+    return None if sha is None else _diff_ref(deps, sandbox, sha)
 
 
 def _read_state(deps: ReplayOneDeps, sandbox: ReplaySandbox, record_id: str) -> RunState | None:
@@ -130,7 +146,11 @@ def _produce(
     process = runner.run(case, config, sandbox, deps.caps, record_id, arm)
     state = _read_state(deps, sandbox, record_id)
     answered = 0
-    while state is not None and awaits_human(state) and answered < MAX_PAUSES_ANSWERED:
+    while (
+        state is not None
+        and checkpoint_kind(state) in ANSWERED_CHECKPOINTS
+        and answered < MAX_PAUSES_ANSWERED
+    ):
         # The cap is per ``sq run`` invocation, so a resume gets what is left of the replay's.
         remaining = deps.caps.per_replay_cap_usd - spent_usd(state)
         if remaining <= 0:
@@ -177,7 +197,8 @@ def _finish(
     classification = produced.classification
     moved = produced.head_after != produced.head_before
     leak = _leak_result(deps, case, config, sandbox)
-    diff = _diff_ref(deps, sandbox, case) if moved else None
+    diff = _diff_ref(deps, sandbox) if moved else None
+    first_review_diff = _first_review_diff(deps, sandbox, classification)
     absence, detail = absence_and_detail(classification, leak)
     ref = deps.config_ref_for(config).model_copy(update={"effort_sent": classification.effort_sent})
     fields = ReplayFields(
@@ -197,6 +218,8 @@ def _finish(
         wall_seconds=produced.wall_seconds,
         pauses_answered=produced.pauses_answered,
         review_loop=classification.review_loop,
+        first_review_commit_sha=None if first_review_diff is None else classification.first_review_sha,
+        first_review_diff=first_review_diff,
     )
     record = build_record(deps, runner, case, sample, record_id, fields)
     write_record(deps, record_id, record, sandbox)

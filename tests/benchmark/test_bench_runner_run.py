@@ -16,7 +16,13 @@ from squadron.benchmark.bench_plan import (
     config_key,
     replay_record_id,
 )
-from squadron.benchmark.bench_runner import StartedBenchmark, begin_benchmark, run_benchmark
+from squadron.benchmark.bench_runner import (
+    EXIT_PARTIAL,
+    StartedBenchmark,
+    begin_benchmark,
+    exit_code_for,
+    run_benchmark,
+)
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     BenchmarkStatus,
@@ -49,6 +55,7 @@ class Scenario(Env):
         self.costs: dict[tuple[int, int, str], float | None] = {}
         self.default_cost: float | None = 1.0
         self.outcome = ProducerOutcome.COMMITTED
+        self.absence: AbsenceClass | None = None
         self.calls: list[tuple[str, int, str]] = []
         self.results: list[tuple[PlannedReplay, Any]] = []
         self.plan = self.make_plan()
@@ -88,7 +95,7 @@ class Scenario(Env):
                 "sample": sample,
                 "run_id": record_id,
                 "outcome": self.outcome,
-                "absence": None if self.outcome is ProducerOutcome.COMMITTED else AbsenceClass.CONFIG,
+                "absence": self.absence,
                 "cost_usd": cost,
             }
         )
@@ -391,6 +398,34 @@ class TestSampleFilter:
                 set_name="fixes", set_version=1, case_ids=scenario.case_ids,
                 configs=scenario.configs, samples=2, existing_record_ids=(), only_samples=[2],
             )  # fmt: skip
+
+
+class TestUsageLimit:
+    def test_a_usage_limit_replay_ends_the_run_partial_with_no_later_replay(
+        self, scenario: Scenario
+    ) -> None:
+        scenario.outcome = ProducerOutcome.USAGE_LIMIT
+        scenario.absence = AbsenceClass.HARNESS
+
+        final = scenario.run(run_cap=100)
+
+        assert len(scenario.calls) == 1
+        assert final.status == BenchmarkStatus.PARTIAL
+        assert exit_code_for(final) == EXIT_PARTIAL
+        assert final.spent_usd == 1.0  # the replay that hit the limit is still counted
+
+    def test_a_plain_rerun_skips_it_and_retry_harness_replays_it(self, scenario: Scenario) -> None:
+        from squadron.benchmark.bench_runner import delete_harness_replays
+
+        scenario.outcome = ProducerOutcome.USAGE_LIMIT
+        scenario.absence = AbsenceClass.HARNESS
+        scenario.run(run_cap=100)
+        stored = len(scenario.store.replays_for(scenario.plan.benchmark_id))
+        assert len(scenario.make_plan().pending) == len(scenario.plan.replays) - stored
+
+        assert delete_harness_replays(scenario.store, scenario.plan) == 1
+
+        assert len(scenario.make_plan().pending) == len(scenario.plan.replays)
 
 
 class TestRetryHarness:

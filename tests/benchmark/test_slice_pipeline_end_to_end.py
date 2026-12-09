@@ -2,7 +2,7 @@
 (slice 426, Task 26; Task 41 extends this file with grading, judging and the report).
 
 Sandboxes, git, cf registration under the scrubbed home, uv and pytest are real; the
-runner's ``sq run P6 --producer-only`` call is scripted (``slice_pipeline_support``). The
+runner's ``sq run P6 --until revise-code`` call is scripted (``slice_pipeline_support``). The
 world is built once per module: it installs the fixture project several times.
 """
 
@@ -16,11 +16,13 @@ from pathlib import Path
 import pytest
 
 from squadron.benchmark.bench_report_render import render_text
+from squadron.benchmark.slice_runner import SLICE_UNTIL_STEP
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.grade_records import ImplementationGrade
 from squadron.metrology.grade_store import GradeRecordStore
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
+from squadron.pipeline.until import UNTIL_FLAG
 from tests.benchmark.slice_pipeline_grading import (
     GradedRun,
     Judged,
@@ -102,7 +104,38 @@ def test_each_replay_ran_the_producer_in_its_own_tree_with_the_run_id(world: Sli
     assert len(trees) == 3
     for argv, _ in world.producer.calls:
         assert argv[1:4] == ["run", "P6", "511"]
-        assert "--producer-only" in argv
+        assert f"{UNTIL_FLAG} {SLICE_UNTIL_STEP}".split() == argv[argv.index(UNTIL_FLAG) :][:2]
+        assert "--producer-only" not in argv
+
+
+def test_a_committed_replay_records_the_recipe_review_loop_of_p6(world: SliceWorld) -> None:
+    """The loop's reviewer is P6's own default: a recipe, named with its reviewers' models and
+    sending no single effort."""
+    committed = [
+        replay for _, replay in world.replays_with_ids() if replay.outcome is ProducerOutcome.COMMITTED
+    ]
+
+    assert committed
+    for replay in committed:
+        assert replay.review_loop is not None
+        assert replay.review_loop.reviewer_alias == "haiku-line-pass"
+        assert "+" in replay.review_loop.reviewer_model
+        assert replay.review_loop.effort_sent is None
+
+
+def test_a_committed_replay_records_the_tree_its_first_review_read(world: SliceWorld) -> None:
+    for _, replay in world.replays_with_ids():
+        if replay.outcome is not ProducerOutcome.COMMITTED:
+            assert (replay.first_review_commit_sha, replay.first_review_diff) == (None, None)
+            continue
+        # The scripted implement step committed once and no revision followed, so the first
+        # review read the final tree: both diffs are the same bytes.
+        assert replay.first_review_commit_sha == replay.commit_sha
+        assert replay.first_review_diff is not None and replay.diff is not None
+        records = world.setup.records
+        assert records.diffs.get(replay.first_review_diff.sha256) == records.diffs.get(
+            replay.diff.sha256
+        )
 
 
 def test_the_replays_are_stored_under_the_benchmark(world: SliceWorld) -> None:

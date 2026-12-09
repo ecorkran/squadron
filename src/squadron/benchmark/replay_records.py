@@ -62,6 +62,8 @@ class ReplayFields:
     pauses_answered: int = 0
     #: What the loop-on arm's review loop did; ``None`` on a producer-only replay.
     review_loop: ReviewLoopOutcome | None = None
+    first_review_commit_sha: str | None = None
+    first_review_diff: DiffRef | None = None
 
 
 def build_record(
@@ -98,6 +100,8 @@ def build_record(
         pauses_answered=fields.pauses_answered,
         arm=fields.arm,
         review_loop=fields.review_loop,
+        first_review_commit_sha=fields.first_review_commit_sha,
+        first_review_diff=fields.first_review_diff,
         squadron_version=squadron.__version__,
         created_at=deps.clock(),
     )

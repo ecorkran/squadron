@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 
 from squadron.benchmark.replay_outcome import (
@@ -12,7 +14,7 @@ from squadron.benchmark.replay_outcome import (
 )
 from squadron.core.process_runner import ProcessResult
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
-from squadron.pipeline.failure_kind import FailureKind
+from squadron.pipeline.failure_kind import USAGE_LIMIT_RESETS_AT_KEY, FailureKind
 from squadron.pipeline.fix_keys import ISSUE_SOURCE_KEY, ISSUE_TEXT_SHA256_KEY
 from squadron.pipeline.state import RunState
 from tests.stats.producer_support import action, prompt_identity, run, step, usage
@@ -20,6 +22,8 @@ from tests.stats.producer_support import action, prompt_identity, run, step, usa
 ISSUE_SHA = "a" * 64
 BEFORE, AFTER = "1" * 40, "2" * 40
 RECORD_ID = "implreplay-0123456789ab-0123456789ab-01234567-s0"
+RESETS_AT_EPOCH = 1_800_000_000
+RESETS_AT_ISO = datetime.fromtimestamp(RESETS_AT_EPOCH, UTC).isoformat()
 
 
 def process(returncode: int = 0, stderr: str = "") -> ProcessResult:
@@ -154,12 +158,48 @@ class TestRows:
         assert "codex turn timed out" in (result.failure_detail or "")
 
     def test_paused_for_another_reason_is_producer_failed_not_blocked(self) -> None:
+        stalled = dispatch(success=False, error="odd pause")
+        result = classify(fix_run([fix_context(), stalled], status="paused"), after=BEFORE)
+        assert result.outcome == ProducerOutcome.PRODUCER_FAILED
+
+    def test_a_usage_limit_pause_is_a_harness_absence_holding_the_reset_time(self) -> None:
         limited = dispatch(
             success=False, error="usage limit", failure_kind=FailureKind.USAGE_LIMIT.value
         )
+        metadata = limited["metadata"]
+        assert isinstance(metadata, dict)
+        metadata[USAGE_LIMIT_RESETS_AT_KEY] = RESETS_AT_EPOCH
+
         result = classify(fix_run([fix_context(), limited], status="paused"), after=BEFORE)
+
+        assert (result.outcome, result.absence) == (ProducerOutcome.USAGE_LIMIT, AbsenceClass.HARNESS)
+        assert RESETS_AT_ISO in (result.failure_detail or "")
+
+    def test_a_usage_limit_pause_with_no_reset_time_says_so(self) -> None:
+        limited = dispatch(
+            success=False, error="usage limit", failure_kind=FailureKind.USAGE_LIMIT.value
+        )
+
+        result = classify(fix_run([fix_context(), limited], status="paused"), after=BEFORE)
+
+        assert result.outcome == ProducerOutcome.USAGE_LIMIT
+        assert "resets at not recorded" in (result.failure_detail or "")
+
+    def test_a_loop_that_ran_out_of_rounds_with_commits_is_committed(self) -> None:
+        loop = step("revise-0", "loop", [dispatch(), action("commit")], status="paused", exhausted=True)
+        state = run(RECORD_ID, [loop], pipeline="fix", status="paused")
+
+        result = classify_producer_run(process(), state, BEFORE, AFTER, None)
+
+        assert (result.outcome, result.absence) == (ProducerOutcome.COMMITTED, None)
+
+    def test_a_loop_that_ran_out_of_rounds_without_commits_is_not_committed(self) -> None:
+        loop = step("revise-0", "loop", [dispatch()], status="paused", exhausted=True)
+        state = run(RECORD_ID, [loop], pipeline="fix", status="paused")
+
+        result = classify_producer_run(process(), state, BEFORE, BEFORE, None)
+
         assert result.outcome == ProducerOutcome.PRODUCER_FAILED
-        assert "usage_limit" in (result.failure_detail or "")
 
     def test_failed_fix_report_run_with_head_moved_is_not_committed(self) -> None:
         refusal = action("commit", success=False, failure_kind=FailureKind.FIX_REPORT.value)

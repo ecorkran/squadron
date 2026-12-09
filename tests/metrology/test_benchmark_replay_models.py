@@ -238,6 +238,7 @@ class TestEnums:
             "no_commit",
             "producer_failed",
             "review_failed",
+            "usage_limit",
         ]
 
     def test_replay_arm_values(self) -> None:

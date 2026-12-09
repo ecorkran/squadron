@@ -1,7 +1,7 @@
 """The slice-case replay world of the fixture project (slice 426, Tasks 26 and 41).
 
 Real: sandboxes, git, cf registration under the scrubbed home, uv installs, pytest and the
-stores. Scripted: the runner's one ``sq run P6 <index> --producer-only`` call, which
+stores. Scripted: the runner's one ``sq run P6 <index> --until revise-code`` call, which
 ``ScriptedProducer`` answers the way the producer would (commit, no commit), and no model is
 called. The transcript source reports one transcript file with one harmless command.
 """
@@ -79,9 +79,23 @@ class ScriptedProducer:
         elif alias == CONFIG_BREAKING.alias:
             self._break_a_test(cwd, env)
         if alias != CONFIG_SILENT.alias:
-            actions.append(action("commit"))
+            actions.append(action("commit", outputs={"committed": True, "sha": self._head(cwd, env)}))
+            actions.append(
+                action("review", model="m-reviewer", verdict="PASS", usage_record=usage(cost=0.1))
+            )
         self._write_state(record_id, actions, Path(env["HOME"]))
         return ProcessResult(tuple(argv), 0, "", "")
+
+    def _head(self, tree: Path, env: Mapping[str, str]) -> str:
+        result = self._runner.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(tree),
+            timeout=GIT_TIMEOUT_S,
+            env=env,
+            replace_env=True,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
 
     def _git(self, tree: Path, env: Mapping[str, str], *args: str, stdin: str | None = None) -> None:
         result = self._runner.run(
@@ -110,6 +124,8 @@ class ScriptedProducer:
 
     def _write_state(self, record_id: str, actions: list[dict[str, object]], home: Path) -> None:
         state = run(record_id, [step(RUN_STEP, RUN_STEP, actions)], pipeline="P6")
+        declared = {"slice": 511, "review-model": "haiku-line-pass", "max-revisions": "2"}
+        state = state.model_copy(update={"params": declared})
         path = runs_dir_under(home) / state_file_name(record_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(state.model_dump(mode="json")))
@@ -146,7 +162,7 @@ def replay_world(tmp_path: Path) -> SliceWorld:
     deps = _replay_deps(tmp_path, setup, slice_runner, process_runner)
     replays: dict[str, ImplementationReplay] = {}
     for config in CONFIGS:
-        result = replay_one(case, config, 0, ReplayArm.PRODUCER_ONLY, deps)
+        result = replay_one(case, config, 0, ReplayArm.REVIEW_LOOP, deps)
         replays[config.alias] = result
     return SliceWorld(setup, case, producer, replays)
 

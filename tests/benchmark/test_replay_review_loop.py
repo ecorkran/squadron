@@ -82,6 +82,7 @@ def loop_on(
     status: str = "completed",
     params: dict[str, object] | None = None,
     context: dict[str, object] | None = None,
+    exhausted: bool = False,
 ) -> RunState:
     """A ``fix-reviewed`` state: the fix step with its review, then a loop of *rounds*."""
     fix = step(
@@ -94,6 +95,7 @@ def loop_on(
         prior_rounds=rounds[:-1],
         iteration=len(rounds),
         status=status,
+        exhausted=exhausted,
     )
     state = run(RECORD_ID, [fix, loop], pipeline="fix-reviewed", status=status)
     declared = {REVIEW_MODEL_PARAM: REVIEWER_ALIAS, MAX_REVISIONS_PARAM: "2"}
@@ -300,3 +302,38 @@ def test_an_unchanged_reviewer_runs() -> None:
     replays = [_loop_replay(REVIEWER), make_replay()]
 
     refuse_changed_reviewer(SLICE_PIPELINE, REVIEWER, replays)  # type: ignore[list-item]
+
+
+# --- A slice replay names its reviewer from the pipeline's default (slice 428 D5) ---
+
+
+def _classify_with(reviewer: LoopReviewer | None):  # type: ignore[no-untyped-def]
+    return classify_producer_run(process(), two_revisions(), BEFORE, AFTER, ISSUE_SHA, reviewer)
+
+
+def test_a_recipe_reviewer_names_the_recipe_and_its_joined_models_and_sends_no_effort() -> None:
+    recipe = LoopReviewer("haiku-line-pass", f"claude-haiku-5-5{MODEL_JOIN}claude-haiku-5-5", True)
+
+    loop = _classify_with(recipe).review_loop
+
+    assert loop is not None
+    assert (loop.reviewer_alias, loop.reviewer_model) == (recipe.alias, recipe.model)
+    assert loop.effort_sent is None
+
+
+def test_an_alias_reviewer_names_its_model_and_keeps_the_effort_the_call_sent() -> None:
+    alias = LoopReviewer("haiku-xhigh", "claude-haiku-5-5", False)
+
+    loop = _classify_with(alias).review_loop
+
+    assert loop is not None
+    assert (loop.reviewer_alias, loop.reviewer_model) == ("haiku-xhigh", "claude-haiku-5-5")
+    assert loop.effort_sent == "low"  # what the scripted review call recorded
+
+
+def test_with_no_reviewer_the_summary_reads_the_run_as_before() -> None:
+    loop = _classify_with(None).review_loop
+
+    assert loop is not None
+    assert loop.reviewer_alias == REVIEWER_ALIAS
+    assert loop.effort_sent == "low"

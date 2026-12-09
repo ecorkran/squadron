@@ -1,16 +1,17 @@
 """The slice-case runner on 424's case-kind seam (slice 426 D8, D9).
 
 ``SliceCaseRunner.run`` registers the sandbox as a cf project inside the scrubbed home, then
-runs the installed ``sq`` producer-only on ``P6``. Registration happens under the producer's
-own environment, so cf reads and writes its registry in the scrubbed home: nothing is added
-to the user's cf registry and no ``cf project rm`` is ever issued (removing the home removes
-the project).
+runs the installed ``sq`` on ``P6`` up to its revise loop (``--until``). Registration happens
+under the producer's own environment, so cf reads and writes its registry in the scrubbed
+home: nothing is added to the user's cf registry and no ``cf project rm`` is ever issued
+(removing the home removes the project).
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from squadron.benchmark.bench_plan import BenchConfig, Caps
@@ -27,25 +28,29 @@ from squadron.benchmark.replay_review_loop import (
     PipelineLoader,
     ReviewModelClassifier,
     resolve_loop_reviewer,
+    step_actions,
 )
 from squadron.benchmark.slice_case_build import parse_source_ref
 from squadron.benchmark.slice_git import SliceHarnessError, run_git
+from squadron.benchmark.transcripts import as_mapping
 from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import ReplayArm
-from squadron.metrology.replay_models import ReplayPhase
-from squadron.pipeline.git_ops import slice_branch_name
+from squadron.pipeline.actions import ActionType
 from squadron.pipeline.state import RunState
+from squadron.pipeline.until import UNTIL_FLAG
 from squadron.providers.base import ProfileName
 from squadron.replay.cf_registration import CfRegistration, CfRegistrationError
 from squadron.replay.history_free_sandbox import SandboxError
-from squadron.replay.start_point import artifact_files, artifact_pattern
 
 _logger = logging.getLogger(__name__)
 
 SLICE_PIPELINE = "P6"
-#: The one step of a producer-only ``P6`` run; the replay record names it.
+#: The step a slice replay stops after (``sq run --until``): the revise loop, so the run holds
+#: the implementation, its review and the loop's revisions, and nothing after them.
+SLICE_UNTIL_STEP = "revise-code"
+#: The step that makes the first implementation; the replay record names it.
 SLICE_PRODUCER_STEP = "implement"
 #: cf is a node script, so the scrubbed ``PATH`` needs ``node`` as well as ``cf`` (Task 10 spike).
 CF_TOOLS = ("cf", "node")
@@ -59,7 +64,7 @@ RegistrationFactory = Callable[[Mapping[str, str]], CfRegistration]
 
 
 class SliceCaseRunner:
-    """Runs ``sq run P6`` producer-only on a slice case.
+    """Runs ``sq run P6`` on a slice case up to its revise loop, with the pipeline's own reviewer.
 
     Every collaborator is injected: the installed ``sq`` by absolute path, the invoker, the
     registration factory, the process runner for git, and the reviewer's resolvers.
@@ -67,7 +72,7 @@ class SliceCaseRunner:
 
     pipeline = SLICE_PIPELINE
     producer_step = SLICE_PRODUCER_STEP
-    arms = (ReplayArm.PRODUCER_ONLY,)
+    arms = (ReplayArm.REVIEW_LOOP,)
 
     def __init__(
         self,
@@ -118,7 +123,7 @@ class SliceCaseRunner:
         argv = [
             self._sq_path, "run", SLICE_PIPELINE, str(index),
             "-m", config.alias,
-            "--producer-only",
+            UNTIL_FLAG, SLICE_UNTIL_STEP,
             "--max-cost", str(caps.per_replay_cap_usd),
             "--run-id", record_id,
             NO_PAUSE_HOOK,
@@ -147,22 +152,23 @@ class SliceCaseRunner:
         head_before: str,
         head_after: str,
     ) -> ProducerClassification:
-        # P6 has no frozen issue text to check; everything else is the fix classification.
-        return classify_producer_run(process, state, head_before, head_after, None)
+        # P6 has no frozen issue text to check; the loop's reviewer is the pipeline's default.
+        classification = classify_producer_run(
+            process, state, head_before, head_after, None, self.loop_reviewer()
+        )
+        return replace(classification, first_review_sha=_first_review_sha(state))
 
     def _enter_slice_branch(self, sandbox: ReplaySandbox, index: int) -> str:
-        """Put the tree on the slice's branch, as P6's ``branch: enter`` would; return the target.
+        """Give a detached tree the base branch ``branch: enter`` forks the slice branch from.
 
-        The target is the branch the tree was on, or a new base branch when it is detached.
-        The slice branch is named from the design file, the way cf names it, because P6
-        counts that branch's commits against the target before and after the dispatch.
+        P6's own ``branch: enter`` creates the slice branch (slice 428 D5), so nothing is
+        checked out here. The target is the branch the tree is on, or a new base branch at the
+        start commit when HEAD is detached; P6 counts the slice branch's commits against it.
         """
-        slice_branch = _slice_branch(sandbox.tree, index)
         target = self._current_branch(sandbox.tree)
         if not target:
             target = f"{BASE_BRANCH_PREFIX}{sandbox.tree.name}"
             _checkout(sandbox, target, index)
-        _checkout(sandbox, slice_branch, index)
         return target
 
     def _current_branch(self, tree: Path) -> str:
@@ -176,14 +182,28 @@ class SliceCaseRunner:
             raise SandboxError(str(exc)) from exc
 
 
-def _slice_branch(tree: Path, index: int) -> str:
-    """``{index}-slice.{name}`` from the slice's design file in *tree* (the start commit)."""
-    designs = artifact_files(ReplayPhase.DESIGN, index, tree)
-    if not designs:
-        pattern = artifact_pattern(ReplayPhase.DESIGN, index)
-        _logger.error("slice %d: no %s in %s; cannot name its branch", index, pattern, tree)
-        raise SandboxError(f"no {pattern} in {tree}; cannot name the slice branch")
-    return slice_branch_name(index, designs[0].name)
+def _first_review_sha(state: RunState | None) -> str | None:
+    """The commit the first review read: the ``sha`` of the implement step's last commit action
+    that committed. ``None`` (with a warning naming the replay) when there is no such action."""
+    if state is not None:
+        for step in state.completed_steps:
+            if step.step_name != SLICE_PRODUCER_STEP:
+                continue
+            commits = [
+                outputs
+                for action in step_actions(step)
+                if action.get("action_type") == ActionType.COMMIT
+                and (outputs := as_mapping(action.get("outputs"))) is not None
+                and outputs.get("committed") is True
+            ]
+            if commits and isinstance(sha := commits[-1].get("sha"), str):
+                return sha
+    run_id = "no run state" if state is None else state.run_id
+    _logger.warning(
+        "replay %s: the implement step recorded no commit sha; no first-review diff is recorded",
+        run_id,
+    )
+    return None
 
 
 def _checkout(sandbox: ReplaySandbox, name: str, index: int) -> None:

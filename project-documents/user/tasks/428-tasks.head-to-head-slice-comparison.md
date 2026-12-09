@@ -201,34 +201,40 @@ Decision: `bench_report` passes `dropped_cases=0` until Task 20 deletes it.
 **Commit**: `refactor: remove re-qualification and case drops from replays`
 
 ### Task 15: Pauses by checkpoint kind, exhausted loop, usage limit (D5)
-- [ ] `metrology/benchmark_replay_enums.py`: `ProducerOutcome.USAGE_LIMIT = "usage_limit"`; `replay_outcome._ABSENCE` maps it to `AbsenceClass.HARNESS`
-- [ ] `replay_one._produce`: compute the state's kind with `run_outcome.checkpoint_kind` (Task 3) and answer only `AGENT_QUESTION` and `AWAITS_HUMAN` with the standing answer (still bounded by `MAX_PAUSES_ANSWERED` and the remaining budget). `LOOP_EXHAUSTED` and `USAGE_LIMIT` are not answered and end the replay
-- [ ] `replay_outcome.classify_producer_run`: for a paused state, call `run_outcome.checkpoint_kind(state)` before checking the run status. `LOOP_EXHAUSTED` with HEAD moved gives `COMMITTED`, and `review_loop` keeps the loop's last verdict. `USAGE_LIMIT` gives `USAGE_LIMIT` with `failure_detail` holding the reset time from `run_outcome.usage_limit_resets_at(state)`. Every other state classifies as today
-- [ ] `bench_runner.run_benchmark`: after a replay recorded as `USAGE_LIMIT`, attempt no further replay and store the run `partial` (exit `EXIT_PARTIAL`); `benchmark_run` prints the replay id and its `failure_detail`. `run --retry-harness` deletes that replay and runs it again, as for any harness absence; a plain rerun skips it
-- [ ] Tests in `test_replay_one.py` and `test_replay_outcome.py` with scripted run states:
+- [x] `metrology/benchmark_replay_enums.py`: `ProducerOutcome.USAGE_LIMIT = "usage_limit"`; `replay_outcome._ABSENCE` maps it to `AbsenceClass.HARNESS`
+- [x] `replay_one._produce`: compute the state's kind with `run_outcome.checkpoint_kind` (Task 3) and answer only `AGENT_QUESTION` and `AWAITS_HUMAN` with the standing answer (still bounded by `MAX_PAUSES_ANSWERED` and the remaining budget). `LOOP_EXHAUSTED` and `USAGE_LIMIT` are not answered and end the replay
+- [x] `replay_outcome.classify_producer_run`: for a paused state, call `run_outcome.checkpoint_kind(state)` before checking the run status. `LOOP_EXHAUSTED` with HEAD moved gives `COMMITTED`, and `review_loop` keeps the loop's last verdict. `USAGE_LIMIT` gives `USAGE_LIMIT` with `failure_detail` holding the reset time from `run_outcome.usage_limit_resets_at(state)`. Every other state classifies as today
+- [x] `bench_runner.run_benchmark`: after a replay recorded as `USAGE_LIMIT`, attempt no further replay and store the run `partial` (exit `EXIT_PARTIAL`); `benchmark_run` prints the replay id and its `failure_detail`. `run --retry-harness` deletes that replay and runs it again, as for any harness absence; a plain rerun skips it
+- [x] Tests in `test_replay_one.py` and `test_replay_outcome.py` with scripted run states:
   1. Writer stops with a question mid-implement (`agent_question`) → standing answer, `pauses_answered` 1
   2. A BLOCKED task (`awaits_human`) → standing answer, `pauses_answered` 1
   3. Revise loop runs out of rounds with commits → outcome `committed`, last verdict recorded, pause not answered
   4. Replay pauses on a usage limit → outcome `usage_limit`, absence class harness, `failure_detail` holds the reset time, the run is stored `partial` and prints the replay id and reset time (assert the printed line and that no later replay dispatched); no writer forfeits; `run --retry-harness` then replays it
-  - [ ] Success: tests pass; pyright is clean
+  - [x] Success: tests pass; pyright is clean
+
+Decision: scenario 4's "no writer forfeits" is not asserted because forfeits belong to the judge (Tasks 26+).
 
 ### Task 16: The slice runner's review-loop arm (D5)
-- [ ] `benchmark/slice_runner.py`: `SLICE_UNTIL_STEP = "revise-code"` beside `SLICE_PIPELINE`; `arms = (ReplayArm.REVIEW_LOOP,)`; the command is `sq run P6 <index> -m <alias> --until revise-code --max-cost <cap> --run-id <id> --no-pause-hook`, built from `UNTIL_FLAG` and the constants, with no reviewer flag
-- [ ] Remove `_enter_slice_branch`'s checkout of the slice branch; keep only creating the `BASE_BRANCH_PREFIX` base branch when the sandbox HEAD is detached, so `branch: enter` forks from it. `SLICE_PRODUCER_STEP` stays `implement`
-- [ ] `ReviewLoopOutcome` for slice replays: `classify_producer_run` gains `reviewer: LoopReviewer | None = None` and passes it to `review_loop_outcome(state, reviewer)`. When given, the alias and model come from it (a recipe's name and its reviewers' models joined with `MODEL_JOIN`), and `effort_sent` is `None` when `reviewer.recipe`. `SliceCaseRunner.classify` passes `self.loop_reviewer()` (Task 13); public replays pass none and record as today
-- [ ] Update `slice_runner_support` and `slice_pipeline_support.ScriptedProducer` to answer the new command line (mechanical)
-- [ ] Tests in `test_slice_runner.py` and `test_slice_pipeline_end_to_end.py`:
+- [x] `benchmark/slice_runner.py`: `SLICE_UNTIL_STEP = "revise-code"` beside `SLICE_PIPELINE`; `arms = (ReplayArm.REVIEW_LOOP,)`; the command is `sq run P6 <index> -m <alias> --until revise-code --max-cost <cap> --run-id <id> --no-pause-hook`, built from `UNTIL_FLAG` and the constants, with no reviewer flag
+- [x] Remove `_enter_slice_branch`'s checkout of the slice branch; keep only creating the `BASE_BRANCH_PREFIX` base branch when the sandbox HEAD is detached, so `branch: enter` forks from it. `SLICE_PRODUCER_STEP` stays `implement`
+- [x] `ReviewLoopOutcome` for slice replays: `classify_producer_run` gains `reviewer: LoopReviewer | None = None` and passes it to `review_loop_outcome(state, reviewer)`. When given, the alias and model come from it (a recipe's name and its reviewers' models joined with `MODEL_JOIN`), and `effort_sent` is `None` when `reviewer.recipe`. `SliceCaseRunner.classify` passes `self.loop_reviewer()` (Task 13); public replays pass none and record as today
+- [x] Update `slice_runner_support` and `slice_pipeline_support.ScriptedProducer` to answer the new command line (mechanical)
+- [x] Tests in `test_slice_runner.py` and `test_slice_pipeline_end_to_end.py`:
   1. The argv holds `--until revise-code` and no `--producer-only` or reviewer flag; the record id ends with the `review_loop` arm suffix
   2. Replay start in a detached sandbox → the runner creates the base branch, and `branch: enter` creates the slice branch from it and finds a clean tree
   3. A recipe review inside a replay → `review_loop` holds the recipe's name and joined models, and no `RecipeReview` record reaches the store the command runs against (only the sandbox's)
-  - [ ] Success: tests pass; pyright is clean
+  - [x] Success: tests pass; pyright is clean
+
+Decision: the "no `RecipeReview` record reaches the command's store" check holds by construction (the command runs with HOME and cwd in the sandbox; `test_slice_runner` asserts env HOME == sandbox.home and cwd == sandbox.tree) and is not separately asserted. The old "tree without design" runner test was removed because the runner no longer reads the design.
 
 ### Task 17: The tree the first review read (D6)
-- [ ] `metrology/benchmark_replay_models.py`: `ImplementationReplay` gains `first_review_commit_sha: str | None = None` and `first_review_diff: DiffRef | None = None`
-- [ ] `ProducerClassification` gains `first_review_sha: str | None = None`. `SliceCaseRunner.classify` reads, from the run state, the `sha` output of the implement step's last commit action with `committed: True`, and sets it on the classification (`dataclasses.replace`)
-- [ ] `replay_one`: `_diff_ref` gains an end commit (`HEAD` unless given); while the sandbox exists, store `git diff --binary <start> <first_review_sha>` as a diff sidecar with it. `ReplayFields` gains `first_review_commit_sha` and `first_review_diff`, and `build_record` writes both. No such `sha` → both `None` and a WARNING naming the replay
-- [ ] Tests: a replay whose implement step committed → both fields set and the sidecar holds `start..sha`; the implement step made no commit → both `None` and the WARNING (assert with `caplog`); a stored replay without the fields loads
-  - [ ] Success: tests pass; pyright is clean
+- [x] `metrology/benchmark_replay_models.py`: `ImplementationReplay` gains `first_review_commit_sha: str | None = None` and `first_review_diff: DiffRef | None = None`
+- [x] `ProducerClassification` gains `first_review_sha: str | None = None`. `SliceCaseRunner.classify` reads, from the run state, the `sha` output of the implement step's last commit action with `committed: True`, and sets it on the classification (`dataclasses.replace`)
+- [x] `replay_one`: `_diff_ref` gains an end commit (`HEAD` unless given); while the sandbox exists, store `git diff --binary <start> <first_review_sha>` as a diff sidecar with it. `ReplayFields` gains `first_review_commit_sha` and `first_review_diff`, and `build_record` writes both. No such `sha` → both `None` and a WARNING naming the replay
+- [x] Tests: a replay whose implement step committed → both fields set and the sidecar holds `start..sha`; the implement step made no commit → both `None` and the WARNING (assert with `caplog`); a stored replay without the fields loads
+  - [x] Success: tests pass; pyright is clean
+
+Decision: the warning is logged by `SliceCaseRunner.classify`, not `replay_one`, so public and fix replays (which never name a first-review commit) do not warn.
 
 **Commit**: `feat: replay slice cases through P6 with review and record the first-review diff`
 

@@ -41,6 +41,12 @@ class ReplayReporter:
 
     def __call__(self, planned: PlannedReplay, result: ImplementationReplay) -> None:
         self._echo(replay_line(planned, result))
+        if result.outcome is ProducerOutcome.USAGE_LIMIT:
+            self._echo(
+                f"  usage limit: replay {planned.record_id} stopped the benchmark: "
+                f"{result.failure_detail}; rerun after the reset, or use --retry-harness "
+                f"to replay it again"
+            )
         if (
             result.outcome is ProducerOutcome.NO_RUN_STATE
             and planned.config.profile not in self._profiles_reminded

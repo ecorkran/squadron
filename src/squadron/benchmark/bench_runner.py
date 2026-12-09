@@ -181,21 +181,24 @@ def run_benchmark(
     """Replay every pending (case, sample, config); return and store the final run record.
 
     Before each replay the run stops, ``partial``, once this invocation's known spend is at or
-    over the run cap, so one replay can overshoot by up to a per-replay cap. Unpriced replays
-    add nothing to the spend; they are counted from the stored records.
+    over the run cap, so one replay can overshoot by up to a per-replay cap. A replay that ended
+    on the account's usage limit stops the run, ``partial``: every later replay would hit the
+    same limit. Unpriced replays add nothing to the spend; they are counted from the stored
+    records.
     The run record's spend is rewritten after each replay. A ``ReplayStoreError`` from *replay*
     propagates: the stored status stays ``running``, with the spend so far.
     """
     tally = _Tally()
     cap = started.run.run_cap_usd
-    stopped_at_cap = False
+    stopped_early = False
     for planned in plan.pending:
         if tally.spent_usd >= cap:
-            stopped_at_cap = True
+            stopped_early = True
             break
         result = replay(cases[planned.case_id], planned.config, planned.sample, planned.arm)
         on_result(planned, result)
         tally.add(result)
+        hit_usage_limit = result.outcome is ProducerOutcome.USAGE_LIMIT
         # Persist after every replay: a killed invocation or a store failure keeps
         # the spend of the replays that finished.
         store.write_run(
@@ -206,7 +209,10 @@ def run_benchmark(
                 }
             )
         )
-    status = BenchmarkStatus.PARTIAL if stopped_at_cap else BenchmarkStatus.COMPLETE
+        if hit_usage_limit:
+            stopped_early = True
+            break
+    status = BenchmarkStatus.PARTIAL if stopped_early else BenchmarkStatus.COMPLETE
     final = started.run.model_copy(
         update={
             "status": status,

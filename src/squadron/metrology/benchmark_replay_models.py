@@ -127,6 +127,10 @@ class ImplementationReplay(BaseModel):
     #: Records from before slice 429 read as the producer-only arm with no loop (D7).
     arm: ReplayArm = ReplayArm.PRODUCER_ONLY
     review_loop: ReviewLoopOutcome | None = None
+    #: The commit the first review read (the implement step's last commit) and the diff from
+    #: the start commit to it (slice 428 D6); ``None`` when no review ran or none was recorded.
+    first_review_commit_sha: str | None = None
+    first_review_diff: DiffRef | None = None
     squadron_version: str
     created_at: datetime
 
