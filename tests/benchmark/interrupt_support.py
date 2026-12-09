@@ -50,7 +50,7 @@ class Scenario:
 
 
 def scenario(store_dir: Path) -> Scenario:
-    from tests.benchmark.test_fix_case_runner import fix_case
+    from tests.benchmark.runner_support import fix_case
 
     cases = {c.case_id: c for c in (fix_case(task=f"issue {n}") for n in range(CASE_COUNT))}
     plan = build_plan(arms_for=producer_only_arms,

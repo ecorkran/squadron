@@ -21,8 +21,8 @@ from squadron.metrology.public_case_models import PublicQualification
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from squadron.metrology.store import MetrologyStore
 from tests.benchmark.public_support import public_row
+from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import RunnerCall, ScriptedRunner, public_store_in
-from tests.benchmark.test_fix_case_runner import fix_case
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 

@@ -25,9 +25,9 @@ from squadron.metrology.benchmark_replay_enums import (
     ReplayArm,
 )
 from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
+from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import producer_only_arms
 from tests.benchmark.test_bench_runner_begin import NOW, OPUS, OPUS_REF, Env
-from tests.benchmark.test_fix_case_runner import fix_case
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 
 SOL = BenchConfig("sol", "sol-model", "openai-oauth", None)

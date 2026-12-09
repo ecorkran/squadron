@@ -43,8 +43,8 @@ from squadron.metrology.store import MetrologyStore
 from squadron.pipeline.failure_kind import FailureKind
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
+from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import Handler, RunnerCall, ScriptedRunner, failed, ok
-from tests.benchmark.test_fix_case_runner import fix_case
 from tests.benchmark.test_replay_outcome import dispatch, fix_context, fix_run, usage
 from tests.benchmark.test_replay_review_loop import loop_on, review, revision
 from tests.metrology.test_benchmark_models import environment, qualification

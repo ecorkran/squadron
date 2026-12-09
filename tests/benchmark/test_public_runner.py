@@ -49,7 +49,7 @@ from squadron.pipeline.models import PipelineDefinition
 from squadron.recipes.model_ref import AliasRef, RecipeRef
 from squadron.review.models import Verdict
 from tests.benchmark.public_support import public_row
-from tests.benchmark.test_fix_case_runner import CAPS, CONFIG, SQ_PATH, FakeSandbox, RecordingInvoker
+from tests.benchmark.runner_support import CAPS, CONFIG, SQ_PATH, FakeSandbox, RecordingInvoker
 from tests.metrology.test_benchmark_models import environment
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 

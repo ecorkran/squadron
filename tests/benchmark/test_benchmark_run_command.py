@@ -55,7 +55,7 @@ from squadron.metrology.store import MetrologyStore
 from squadron.providers.base import ProfileName
 from squadron.review.models import Verdict
 from tests.benchmark.public_support import public_row
-from tests.benchmark.test_fix_case_runner import fix_case
+from tests.benchmark.runner_support import fix_case
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)

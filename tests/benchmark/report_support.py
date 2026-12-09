@@ -24,6 +24,7 @@ from squadron.metrology.grade_records import (
 from squadron.metrology.grade_store import GradeRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.metrology.store import MetrologyStore
+from tests.benchmark.bench_config_support import config
 from tests.benchmark.test_grade_identity import HASH, make_identity
 from tests.benchmark.test_grade_models import make_result
 from tests.benchmark.test_grade_plan import make_replay, make_run
@@ -36,20 +37,6 @@ from tests.metrology.test_benchmark_store import make_case
 ENVIRONMENT_DIGEST = _environment().identity_digest
 FIXED_NOW = datetime(2026, 11, 14, tzinfo=UTC)
 DEFAULT_FLOOR = FloorStat(min=1, max=3, mean=2.0, stddev=1.0)
-
-
-def config(alias: str, **update: Any) -> ProducerConfigRef:
-    """A config as the replay records it; ``update`` changes one identity field."""
-    base: dict[str, Any] = {
-        "alias": alias,
-        "model": f"{alias}-model",
-        "profile": "sdk",
-        "effort_sent": "high",
-        "tool_use": True,
-        "max_output_tokens": None,
-    }
-    base.update(update)
-    return ProducerConfigRef(**base)
 
 
 def review(

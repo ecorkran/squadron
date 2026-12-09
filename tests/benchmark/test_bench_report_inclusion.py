@@ -13,7 +13,8 @@ from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.grade_models import GradeAbsence
 from squadron.metrology.replay_models import ProducerConfigRef, PromptIdentity
-from tests.benchmark.report_support import ReportWorld, config, make_world
+from tests.benchmark.bench_config_support import config
+from tests.benchmark.report_support import ReportWorld, make_world
 
 SAMPLES = 2
 

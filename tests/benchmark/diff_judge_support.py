@@ -9,7 +9,7 @@ from squadron.benchmark.diff_pairs import ReplayInput
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.benchmark_replay_models import DiffRef
-from tests.benchmark.report_support import config
+from tests.benchmark.bench_config_support import config
 from tests.benchmark.test_grade_plan import make_replay
 
 #: What each config absence looks like on a replay record.

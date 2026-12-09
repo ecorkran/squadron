@@ -9,7 +9,8 @@ from datetime import UTC, datetime, timedelta
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
 from squadron.metrology.replay_models import JudgeCall, JudgePick, JudgeRef, PairOutcome
 from squadron.metrology.slice_case_models import DiffJudgment, OverSizeCase
-from tests.benchmark.report_support import ReportWorld, config
+from tests.benchmark.bench_config_support import config
+from tests.benchmark.report_support import ReportWorld
 from tests.benchmark.slice_case_support import BENCHMARK_ID, judge_ref, usage
 
 OPUS = config("opus")

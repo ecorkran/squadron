@@ -19,7 +19,8 @@ from squadron.benchmark.report_tables import (
     table_for,
 )
 from squadron.metrology.benchmark_models import CaseKind
-from tests.benchmark.report_support import ReportWorld, config, make_world
+from tests.benchmark.bench_config_support import config
+from tests.benchmark.report_support import ReportWorld, make_world
 from tests.benchmark.test_grade_identity import make_reviewer
 
 SOURCE = Path(__file__).resolve().parents[2] / "src" / "squadron" / "benchmark"

@@ -30,7 +30,7 @@ from squadron.metrology.benchmark_models import (
 from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
-from tests.benchmark.test_fix_case_runner import fix_case
+from tests.benchmark.runner_support import fix_case
 
 SDK_CONFIG = BenchConfig("opus", "claude-opus-5-5", "sdk", "high")
 OAUTH_CONFIG = BenchConfig("sol", "sol-model", "openai-oauth", None)

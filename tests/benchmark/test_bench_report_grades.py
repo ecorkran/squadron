@@ -20,7 +20,8 @@ from squadron.benchmark.report_models import FixTableData
 from squadron.benchmark.report_tables import ReportInputs, table_for
 from squadron.metrology.benchmark_models import CaseKind
 from squadron.metrology.grade_models import PairVerdict
-from tests.benchmark.report_support import ReportWorld, config, fixture_world, make_world
+from tests.benchmark.bench_config_support import config
+from tests.benchmark.report_support import ReportWorld, fixture_world, make_world
 
 
 def fix_data(world: ReportWorld) -> FixTableData:

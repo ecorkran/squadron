@@ -23,8 +23,8 @@ from squadron.benchmark.leak_rule_source import (
 )
 from squadron.benchmark.transcripts import ToolCall
 from squadron.core.process_runner import ProcessResult
+from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import RunnerCall, ScriptedRunner, failed, ok, public_store_in
-from tests.benchmark.test_fix_case_runner import fix_case
 
 PYPROJECT_TEXT = '[project]\nname = "Widget_Pkg"\nversion = "1"\n'
 

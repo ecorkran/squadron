@@ -65,22 +65,22 @@ revision_number: 1
 
 **Commit**: `docs: correct slice 428 design from the task breakdown`
 
-- [ ] `git checkout -b 428-slice.head-to-head-slice-comparison <target>`, or switch to the branch if it exists
-  - [ ] Success: `git branch --show-current` prints the slice branch
+- [x] `git checkout -b 428-slice.head-to-head-slice-comparison <target>`, or switch to the branch if it exists
+  - [x] Success: `git branch --show-current` prints the slice branch
 
 ### Task 2: Test support and the 0.25.2 public case fixture
-- [ ] Move, unchanged, the helpers kept tests import from `tests/benchmark/test_fix_case_runner.py` (`fix_case`, `CAPS`, `CONFIG`, `SQ_PATH`, `FakeSandbox`, `RecordingInvoker`) into `tests/benchmark/runner_support.py`, and repoint their importers (`test_public_wiring`, `test_replay_one`, `test_bench_runner_run`, `test_production_deps`, `test_benchmark_run_command`, `test_bench_refusals`, `test_public_leak_facts`, `test_public_runner`, `interrupt_support`; find the rest with `grep -rn "test_fix_case_runner import" tests`)
-- [ ] Move `config()` from `tests/benchmark/report_support.py` into `tests/benchmark/bench_config_support.py` and repoint `diff_judge_support`, `pairwise_support` and `tests/cli/test_benchmark_judge.py`
-- [ ] Write `tests/metrology/fixtures/public_case_v0_25_2.json`: in a temporary worktree of tag `v0.25.2` (`git worktree add <tmp> v0.25.2`), run one `uv run python -I` call that builds a public `BenchmarkCase` with `public_import.build_public_case`'s field values (real-looking start sha, task text, five empty test-set fields) and writes the `MetrologyRecord` envelope as the store writes it. Commit only the JSON; remove the worktree (`git worktree remove <tmp>`)
-- [ ] `tests/metrology/test_public_case_fixture.py`: the fixture loads under the current model and its id equals `compute_case_id` of its content
-  - [ ] Success: `pytest tests/benchmark tests/cli tests/metrology -q` passes; `git worktree list` shows no temporary tree
+- [x] Move, unchanged, the helpers kept tests import from `tests/benchmark/test_fix_case_runner.py` (`fix_case`, `CAPS`, `CONFIG`, `SQ_PATH`, `FakeSandbox`, `RecordingInvoker`) into `tests/benchmark/runner_support.py`, and repoint their importers (`test_public_wiring`, `test_replay_one`, `test_bench_runner_run`, `test_production_deps`, `test_benchmark_run_command`, `test_bench_refusals`, `test_public_leak_facts`, `test_public_runner`, `interrupt_support`; find the rest with `grep -rn "test_fix_case_runner import" tests`)
+- [x] Move `config()` from `tests/benchmark/report_support.py` into `tests/benchmark/bench_config_support.py` and repoint `diff_judge_support`, `pairwise_support` and `tests/cli/test_benchmark_judge.py`
+- [x] Write `tests/metrology/fixtures/public_case_v0_25_2.json`: in a temporary worktree of tag `v0.25.2` (`git worktree add <tmp> v0.25.2`), run one `uv run python -I` call that builds a public `BenchmarkCase` with `public_import.build_public_case`'s field values (real-looking start sha, task text, five empty test-set fields) and writes the `MetrologyRecord` envelope as the store writes it. Commit only the JSON; remove the worktree (`git worktree remove <tmp>`)
+- [x] `tests/metrology/test_public_case_fixture.py`: the fixture loads under the current model and its id equals `compute_case_id` of its content
+  - [x] Success: `pytest tests/benchmark tests/cli tests/metrology -q` passes; `git worktree list` shows no temporary tree
 
 **Commit**: `test: move shared runner helpers and add a 0.25.2 public case fixture`
 
 ### Task 3: The checkpoint kind of a paused state (D5)
-- [ ] `pipeline/run_outcome.py`: add public `checkpoint_kind(state) -> CheckpointKind | None` (the paused step found as `checkpoint_document` finds it, then `_checkpoint_kind`; `None` when the state is not paused) and `usage_limit_resets_at(state) -> str | None`; `checkpoint_document` uses both. No loader is needed
-- [ ] Tests in `tests/pipeline/test_run_outcome.py`, reusing that file's existing exhausted-loop state: `checkpoint_kind` gives `LOOP_EXHAUSTED` for it, `AGENT_QUESTION` for a writer's question, `AWAITS_HUMAN` for an `awaits_human` action and `None` for a completed run; `usage_limit_resets_at` gives the reset time of a usage-limit pause
-  - [ ] Success: tests pass; pyright is clean
+- [x] `pipeline/run_outcome.py`: add public `checkpoint_kind(state) -> CheckpointKind | None` (the paused step found as `checkpoint_document` finds it, then `_checkpoint_kind`; `None` when the state is not paused) and `usage_limit_resets_at(state) -> str | None`; `checkpoint_document` uses both. No loader is needed
+- [x] Tests in `tests/pipeline/test_run_outcome.py`, reusing that file's existing exhausted-loop state: `checkpoint_kind` gives `LOOP_EXHAUSTED` for it, `AGENT_QUESTION` for a writer's question, `AWAITS_HUMAN` for an `awaits_human` action and `None` for a completed run; `usage_limit_resets_at` gives the reset time of a usage-limit pause
+  - [x] Success: tests pass; pyright is clean
 
 ### Task 4: The `--until` definition transform (D5)
 - [ ] `pipeline/control_params.py`: `RUN_UNTIL = "run_until"`, added to `RESERVED_PARAMS`

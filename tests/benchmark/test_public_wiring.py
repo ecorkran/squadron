@@ -20,8 +20,8 @@ from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind, Qualifi
 from squadron.metrology.public_case_models import PublicQualification
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from tests.benchmark.public_support import public_row
+from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import public_store_in
-from tests.benchmark.test_fix_case_runner import fix_case
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 IMAGE_FROM_QUALIFICATION = "registry.example/images/recorded:latest"

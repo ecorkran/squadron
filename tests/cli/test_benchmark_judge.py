@@ -28,9 +28,9 @@ from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.content_sidecars import ContentSidecars, SidecarKind
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.metrology.store import MetrologyStore
+from tests.benchmark.bench_config_support import config
 from tests.benchmark.diff_judge_run_support import JUDGE, NOW, MemorySidecars, ScriptedDispatcher
 from tests.benchmark.diff_judge_support import diff_text
-from tests.benchmark.report_support import config
 from tests.benchmark.slice_case_support import PROJECT
 from tests.benchmark.slice_repos import SliceRepo, fast_forward_landing, two_parent_landing
 from tests.benchmark.slice_runner_support import slice_case
