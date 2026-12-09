@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from squadron.benchmark.case_repos import REPO_FLAG, CaseRepos, CaseReposError
 from squadron.benchmark.diff_judge_plan import (
     JUDGE_COST_FLAG,
     JUDGE_MODEL_FLAG,
-    REPO_FLAG,
     RUN_CAP_FLAG,
     FigureSource,
     JudgeRefusal,
@@ -70,8 +70,8 @@ def test_a_case_whose_project_has_no_repo_names_the_case_and_the_flag(tmp_path: 
     world = _world(tmp_path)
     case = next(iter(world.cases.values()))
 
-    with pytest.raises(JudgeRefusal) as refused:
-        plan_of(world, repo_projects=set())
+    with pytest.raises(CaseReposError) as refused:
+        plan_of(world, repos=CaseRepos({}))
 
     assert case.case_id in str(refused.value)
     assert REPO_FLAG in str(refused.value)
@@ -91,7 +91,7 @@ def test_a_tip_sha_missing_from_the_repo_refuses_naming_the_case_and_the_sha(
     built = two_parent_landing(tmp_path / "repo")
     missing = "d" * 40
     case = _case_between(built.landing.fork, missing)
-    reader = ReferenceDiffReader(SubprocessRunner(), {PROJECT.value: built.repo}, 30.0)
+    reader = ReferenceDiffReader(SubprocessRunner(), CaseRepos({PROJECT.value: built.repo}), 30.0)
 
     with pytest.raises(JudgeRefusal) as refused:
         reader(case)
@@ -103,7 +103,7 @@ def test_a_tip_sha_missing_from_the_repo_refuses_naming_the_case_and_the_sha(
 def test_the_reference_diff_is_start_to_tip_from_the_checkout(tmp_path: Path) -> None:
     built = two_parent_landing(tmp_path / "repo")
     case = _case_between(built.landing.fork, built.landing.tip)
-    reader = ReferenceDiffReader(SubprocessRunner(), {PROJECT.value: built.repo}, 30.0)
+    reader = ReferenceDiffReader(SubprocessRunner(), CaseRepos({PROJECT.value: built.repo}), 30.0)
 
     diff = reader(case).decode()
 

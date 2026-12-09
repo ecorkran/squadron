@@ -16,6 +16,7 @@ import pytest
 from squadron.benchmark import case_runners
 from squadron.benchmark.bench_plan import BenchConfig, Caps
 from squadron.benchmark.bench_report_render import render_json, render_text
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.case_runners import ReplaySandbox, case_runner_for, register_case_runner
 from squadron.benchmark.diff_judge_plan import plan_judge
 from squadron.benchmark.diff_judge_runner import JudgeStatus, run_judging
@@ -104,7 +105,7 @@ def test_a_mixed_case_set_runs_judges_and_reports_each_kind_apart(
         judge_cost=0.04,
         observed_cost=None,
         recorded_ids=(),
-        repo_projects={world.cases[slice_case.case_id].project_id.value},
+        repos=CaseRepos({world.cases[slice_case.case_id].project_id.value: Path("checkout")}),
         reference_diff_for=lambda case: diff_text("reference"),
         diff_of=lambda ref: diff_text("any"),
     )

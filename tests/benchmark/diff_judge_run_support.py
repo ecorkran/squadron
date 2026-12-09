@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.diff_judge_plan import JudgePlan, ResolvedJudge, plan_judge
 from squadron.benchmark.diff_judge_runner import JudgeRunResult, run_judging
 from squadron.benchmark.diff_pairs import ReplayInput
@@ -135,7 +136,7 @@ def plan_of(world: World, **overrides: object) -> JudgePlan:
         "judge_cost": PER_CALL,
         "observed_cost": None,
         "recorded_ids": recorded,
-        "repo_projects": {PROJECT.value},
+        "repos": CaseRepos({PROJECT.value: Path("checkout")}),
         "reference_diff_for": lambda case: world.reference_diffs.get(
             case.case_id, diff_text("reference")
         ),

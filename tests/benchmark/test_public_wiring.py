@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from squadron.benchmark import case_runners, public_harness
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.case_runners import case_runner_for
 from squadron.benchmark.container_sandbox import ContainerSandbox
 from squadron.benchmark.production_deps import _Sandboxes  # pyright: ignore[reportPrivateUsage]
@@ -58,7 +59,7 @@ def store(tmp_path: Path) -> PublicCaseRecordStore:
 def sandboxes(tmp_path: Path, store: PublicCaseRecordStore) -> _Sandboxes:
     runner = SubprocessRunner()
     public = PublicSandboxes(runner=runner, store=store, install_timeout_s=5, suite_timeout_s=5)
-    return _Sandboxes(tmp_path / "checkout", runner, 5, 5, public)
+    return _Sandboxes(CaseRepos({"proj": tmp_path / "checkout"}), runner, 5, 5, public)
 
 
 def test_a_public_case_gets_a_container_sandbox_on_its_recorded_image(

@@ -46,7 +46,7 @@ def build_deps(repo_root: Path, *, keep: bool, runner: ProcessRunner | None = No
     install_s = get_positive_int_config(BENCHMARK_INSTALL_TIMEOUT_KEY, cwd=str(repo_root))
     suite_s = get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY, cwd=str(repo_root))
     repeats = get_positive_int_config(BENCHMARK_QUALIFICATION_REPEATS_KEY, cwd=str(repo_root))
-    records = open_store(repo_root)
+    records = open_store(Path.cwd())
     qualify = SliceQualifyDeps(
         project_id=derive_project_id(str(repo_root)),
         repo=repo_root,

@@ -10,6 +10,7 @@ import pytest
 
 from squadron.benchmark import case_runners, slice_runner
 from squadron.benchmark.bench_plan import BenchmarkRefusal
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.case_runners import case_runner_for, register_case_runner
 from squadron.benchmark.leak_rule_source import LeakRuleSource, installed_package_location
 from squadron.benchmark.slice_discovery import SliceCandidate
@@ -132,7 +133,7 @@ def test_a_slice_replay_gets_leak_rules_from_the_checkouts_own_remote(tmp_path: 
     runner = ScriptedRunner(handler())
     source = LeakRuleSource(
         runner=runner,
-        repo_root=tmp_path / "checkout",
+        repos=CaseRepos({slice_case().project_id.value: tmp_path / "checkout"}),
         host=FakeHost(),  # type: ignore[arg-type]
         public_store=public_store_in(tmp_path / "public-store"),
         real_home=tmp_path / "home",
@@ -160,7 +161,7 @@ def test_a_checkout_with_no_served_remote_refuses_a_slice_replay(tmp_path: Path)
 
     source = LeakRuleSource(
         runner=ScriptedRunner(handle),
-        repo_root=tmp_path / "checkout",
+        repos=CaseRepos({slice_case().project_id.value: tmp_path / "checkout"}),
         host=FakeHost(),  # type: ignore[arg-type]
         public_store=public_store_in(tmp_path / "public-store"),
         real_home=tmp_path / "home",

@@ -15,6 +15,7 @@ from typing import Annotated
 import typer
 
 from squadron.benchmark.bench_plan import BenchmarkRefusal
+from squadron.benchmark.case_repos import CaseRepos, CaseReposError
 from squadron.benchmark.diff_judge_plan import (
     JudgeHalted,
     JudgePlan,
@@ -33,7 +34,12 @@ from squadron.benchmark.diff_judge_runner import (
 from squadron.benchmark.diff_judge_services import JudgeServices
 from squadron.benchmark.diff_prompt import diff_judge_prompt_hash
 from squadron.benchmark.sandbox import benchmark_root
-from squadron.cli.commands.benchmark_common import open_store, repo_root_for, stderr_exit
+from squadron.cli.commands.benchmark_common import (
+    RepoOption,
+    case_repos_for,
+    open_store,
+    stderr_exit,
+)
 from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.config.keys import (
     BENCHMARK_JUDGE_MAX_PROMPT_CHARS_KEY,
@@ -59,6 +65,7 @@ _REFUSED = (
     JudgeRefusal,
     JudgeHalted,
     BenchmarkRefusal,
+    CaseReposError,
     MetrologyStoreError,
     MetrologyIdentityError,
     ModelResolutionError,
@@ -82,10 +89,10 @@ class LoadedBenchmark:
     replays: list[tuple[str, ImplementationReplay]]
 
 
-def judge_deps(repo_root: Path) -> JudgeServices:
-    """The real collaborators of a judge run for the checkout at *repo_root*; runs no process."""
+def judge_deps(command_dir: Path) -> JudgeServices:
+    """The real collaborators of a judge run from *command_dir*; runs no process."""
     runner = SubprocessRunner()
-    records = open_store(repo_root)
+    records = open_store(command_dir)
 
     def resolve(alias: str) -> ResolvedJudge:
         resolved = ModelResolver().resolve_full(alias)
@@ -101,13 +108,13 @@ def judge_deps(repo_root: Path) -> JudgeServices:
         return ResolvedJudge(ref, resolved.profile)
 
     return JudgeServices(
-        repo_root=repo_root,
+        command_dir=command_dir,
         store=records,
         slice_store=SliceCaseRecordStore(records),
         process_runner=runner,
         lock_root=benchmark_root(),
         clock=lambda: datetime.now(UTC),
-        read_config=lambda key: get_config(key, cwd=str(repo_root)),
+        read_config=lambda key: get_config(key, cwd=str(command_dir)),
         resolve_judge=resolve,
         dispatcher_for=one_shot_judge_dispatcher,
         sidecars=ContentSidecars(records.metrology_store.store_dir, SidecarKind.DIFFS),
@@ -136,7 +143,7 @@ def _load(services: JudgeServices, benchmark_id: str) -> LoadedBenchmark:
 
 
 def _plan(
-    services: JudgeServices, options: JudgeOptions, loaded: LoadedBenchmark, repos: list[Path]
+    services: JudgeServices, options: JudgeOptions, loaded: LoadedBenchmark, repos: CaseRepos
 ) -> tuple[JudgePlan, int]:
     alias = options.judge_model or services.read_config(BENCHMARK_JUDGE_MODEL_KEY)
     judge = services.resolve_judge(str(alias)) if alias else None
@@ -155,8 +162,7 @@ def _plan(
     observed = (
         largest_call_cost(services.slice_store.diff_judgments_by(judge.ref.alias)) if judge else None
     )
-    projects = {services.project_id_of(path): path for path in repos}
-    reader = ReferenceDiffReader(services.process_runner, projects, GIT_QUERY_TIMEOUT_SECONDS)
+    reader = ReferenceDiffReader(services.process_runner, repos, GIT_QUERY_TIMEOUT_SECONDS)
     plan = plan_judge(
         run=loaded.run,
         cases=loaded.cases,
@@ -167,14 +173,14 @@ def _plan(
         judge_cost=options.judge_cost,
         observed_cost=observed,
         recorded_ids=recorded,
-        repo_projects=set(projects),
+        repos=repos,
         reference_diff_for=reader,
         diff_of=lambda ref: services.store.diffs.get(ref.sha256),
     )
     return plan, timeout_s
 
 
-def _execute(services: JudgeServices, options: JudgeOptions, repos: list[Path]) -> int:
+def _execute(services: JudgeServices, options: JudgeOptions, repos: CaseRepos) -> int:
     loaded = _load(services, options.benchmark_id)
     plan, timeout_s = _plan(services, options, loaded, repos)
     result = run_judging(
@@ -214,19 +220,15 @@ def make_judge_command(services_factory: JudgeServicesFactory) -> Callable[..., 
                 "--judge-cost", help="Per-call cost for the bound when no stored judgment has one, USD."
             ),
         ] = None,
-        repo: Annotated[
-            list[Path] | None,
-            typer.Option(
-                "--repo", help="Repository holding the cases' project (repeatable; default: here)."
-            ),
-        ] = None,
+        repo: RepoOption = None,
     ) -> None:
         """Judge a benchmark's slice-case implementations pairwise, with a stated cost bound."""
         options = JudgeOptions(benchmark_id, max_cost, judge_model, judge_cost)
         runner = SubprocessRunner()
         try:
-            repos = [repo_root_for(runner, path) for path in (repo or [None])]
-            code = _execute(services_factory(repos[0]), options, repos)
+            services = services_factory(Path.cwd())
+            repos = case_repos_for(runner, repo, services.project_id_of)
+            code = _execute(services, options, repos)
         except _REFUSED as exc:
             raise stderr_exit(f"Error: {exc}") from exc
         if code != 0:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.benchmark.case_repos import CaseRepos, CaseReposError
 from squadron.benchmark.grade_plan import (
     GradePlan,
     GradeRefusal,
@@ -72,7 +73,7 @@ def plan(
         "review_timeout_s": 120.0,
         "max_cost": 15.0,
         "review_cost": 0.25,
-        "repo_project_ids": {PROJECT},
+        "repos": CaseRepos({PROJECT: Path("checkout")}),
     }
     options.update(kwargs)
     return plan_grading(**options)  # type: ignore[arg-type]
@@ -117,8 +118,8 @@ class TestRefusals:
         self, store: GradeRecordStore
     ) -> None:
         case = make_case(project_value="elsewhere")
-        with pytest.raises(GradeRefusal, match="elsewhere"):
-            plan(store, [case], [make_replay(case, 0)], repo_project_ids={PROJECT})
+        with pytest.raises(CaseReposError, match="elsewhere"):
+            plan(store, [case], [make_replay(case, 0)])
 
     def test_no_per_review_figure_names_the_flag(self, store: GradeRecordStore) -> None:
         with pytest.raises(GradeRefusal, match="--review-cost"):

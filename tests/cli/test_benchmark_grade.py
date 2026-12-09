@@ -92,9 +92,9 @@ class Harness:
             self.world.deps, budget=budget, grader=plan.grader, store=self.grade_store, keep=keep
         )
 
-    def services(self, repo_root: Path) -> GradeServices:
+    def services(self, command_dir: Path) -> GradeServices:
         return GradeServices(
-            repo_root=repo_root,
+            command_dir=command_dir,
             store=self.records,
             grade_store=self.grade_store,
             process_runner=SubprocessRunner(),
@@ -152,6 +152,17 @@ class TestRefusals:
         result = harness.invoke(*CAP)
         assert result.exit_code == 1
         assert "proj" in result.output and "--repo" in result.output
+
+    def test_a_repo_given_twice_for_one_project_is_refused_naming_the_project(
+        self, harness: Harness, tmp_path: Path
+    ) -> None:
+        second = tmp_path / "second"
+        second.mkdir()
+        subprocess.run(["git", "init", "-q", str(second)], check=True)
+        result = harness.invoke(*CAP, "--repo", str(second))
+        assert result.exit_code == 1
+        assert "proj" in result.output and "--repo" in result.output
+        assert harness.calls == []
 
     def test_no_per_review_figure_names_the_flag(self, harness: Harness) -> None:
         result = harness.invoke("--max-cost", "50")

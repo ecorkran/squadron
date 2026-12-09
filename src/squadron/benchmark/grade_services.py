@@ -17,6 +17,7 @@ from pathlib import Path
 from squadron.benchmark import public_harness
 from squadron.benchmark.adapter import SandboxContext
 from squadron.benchmark.bench_runner import OrphanSweep
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.grade_budget import ReviewBudget
 from squadron.benchmark.grade_deps import GradeDeps, GradeSandbox
 from squadron.benchmark.grade_one import grade_one
@@ -47,13 +48,14 @@ from squadron.metrology.snapshot.registry import default_registry
 from squadron.metrology.snapshot.runner import SubprocessToolRunner
 from squadron.metrology.store import MetrologyStore, resolve_store_dir
 
-#: ``(budget, plan, repositories, keep)`` -> the deps of one grade invocation.
-DepsFactory = Callable[[ReviewBudget, GradePlan, Sequence[Path], bool], GradeDeps]
+#: ``(budget, plan, checkouts, keep)`` -> the deps of one grade invocation.
+DepsFactory = Callable[[ReviewBudget, GradePlan, CaseRepos, bool], GradeDeps]
 
 
 @dataclass(frozen=True)
 class GradeServices:
-    repo_root: Path
+    #: The directory the command runs in: the store and the settings come from it.
+    command_dir: Path
     store: BenchmarkRecordStore
     grade_store: GradeRecordStore
     process_runner: ProcessRunner
@@ -115,21 +117,16 @@ def _collect_node_ids(sandbox: GradeSandbox, case: BenchmarkCase) -> tuple[str, 
     return tuple(fix_case_adapter_for(CASE_LANGUAGE).collect(context).digests)
 
 
-def build_production_grade_services(repo_root: Path) -> GradeServices:
-    """The real collaborators for grading in *repo_root* (the store and config come from it)."""
+def build_production_grade_services(command_dir: Path) -> GradeServices:
+    """The real collaborators for grading from *command_dir* (the store and config come from it)."""
     runner = SubprocessRunner()
-    store = BenchmarkRecordStore(MetrologyStore(store_dir=resolve_store_dir(cwd=str(repo_root))))
-    install_timeout_s = get_positive_int_config(BENCHMARK_INSTALL_TIMEOUT_KEY, cwd=str(repo_root))
-    suite_timeout_s = get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY, cwd=str(repo_root))
+    store = BenchmarkRecordStore(MetrologyStore(store_dir=resolve_store_dir(cwd=str(command_dir))))
+    install_timeout_s = get_positive_int_config(BENCHMARK_INSTALL_TIMEOUT_KEY, cwd=str(command_dir))
+    suite_timeout_s = get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY, cwd=str(command_dir))
     sandboxes = _Sandboxes(runner, install_timeout_s, suite_timeout_s)
 
-    def make_deps(
-        budget: ReviewBudget, plan: GradePlan, repos: Sequence[Path], keep: bool
-    ) -> GradeDeps:
-        by_project = {derive_project_id(str(path)).value: path for path in repos}
-
-        def repo_for(case: BenchmarkCase) -> Path:
-            return by_project[case.project_id.value]
+    def make_deps(budget: ReviewBudget, plan: GradePlan, repos: CaseRepos, keep: bool) -> GradeDeps:
+        repo_for = repos.checkout_for
 
         return GradeDeps(
             grader=plan.grader,
@@ -151,7 +148,7 @@ def build_production_grade_services(repo_root: Path) -> GradeServices:
         )
 
     return GradeServices(
-        repo_root=repo_root,
+        command_dir=command_dir,
         store=store,
         grade_store=GradeRecordStore(store),
         process_runner=runner,
@@ -162,7 +159,7 @@ def build_production_grade_services(repo_root: Path) -> GradeServices:
         suite_timeout_s=suite_timeout_s,
         install_timeout_s=install_timeout_s,
         clock=lambda: datetime.now(UTC),
-        read_config=lambda key: get_config(key, cwd=str(repo_root)),
+        read_config=lambda key: get_config(key, cwd=str(command_dir)),
         resolve_reviewer=resolve_reviewer,
         project_id_of=lambda path: derive_project_id(str(path)).value,
         make_deps=make_deps,

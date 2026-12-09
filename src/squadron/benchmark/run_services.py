@@ -45,7 +45,8 @@ class KeptSandbox:
 
 @dataclass(frozen=True)
 class RunServices:
-    repo_root: Path
+    #: The directory the command runs in: the store and the benchmark settings come from it.
+    command_dir: Path
     store: BenchmarkRecordStore
     process_runner: ProcessRunner
     #: Where benchmark locks and sandboxes live.

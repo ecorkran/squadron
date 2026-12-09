@@ -96,7 +96,7 @@ class Fixture:
             METROLOGY_JUDGE_TIMEOUT_KEY: 5,
         } | (settings or {})
         return JudgeServices(
-            repo_root=self.built.repo,
+            command_dir=self.built.repo,
             store=self.records,
             slice_store=self.slice_store,
             process_runner=SubprocessRunner(),
@@ -189,6 +189,26 @@ def test_a_case_with_no_matching_repo_exits_1_naming_the_case_and_flag(tmp_path:
 
     assert result.exit_code == 1
     assert fixture.case.case_id in result.output and "--repo" in result.output
+
+
+def test_a_repo_given_twice_for_one_project_exits_1_naming_the_project(tmp_path: Path) -> None:
+    fixture, dispatcher = Fixture(tmp_path), ScriptedDispatcher()
+    second = fast_forward_landing(tmp_path / "second").repo
+
+    result = _invoke(
+        fixture,
+        fixture.services(dispatcher, tmp_path),
+        "--repo",
+        str(second),
+        "--max-cost",
+        "3",
+        "--judge-cost",
+        "0.05",
+    )
+
+    assert result.exit_code == 1
+    assert PROJECT.value in result.output and "--repo" in result.output
+    assert dispatcher.prompts == []
 
 
 def test_a_tip_sha_missing_from_the_repo_exits_1_naming_case_and_sha(tmp_path: Path) -> None:

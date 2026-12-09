@@ -119,7 +119,7 @@ def build_command(
     # Validated with the other settings: a bad report setting must not surface after the
     # build has already stored its results.
     samples, target = _report_inputs(repo_root)
-    store = open_store(repo_root)
+    store = open_store(Path.cwd())
     deps = BuildDeps(
         host=build_github_host(runner),
         store=store,
@@ -203,7 +203,7 @@ def show_command(
     """Print the latest qualification record for a commit or case."""
     runner = SubprocessRunner()
     repo_root = repo_root_for(runner, repo)
-    store = open_store(repo_root)
+    store = open_store(Path.cwd())
     try:
         records = _match_records(store.list_fix_qualifications(_project(repo_root)), target)
     except MetrologyStoreError as exc:
@@ -228,7 +228,7 @@ def yield_command(
     runner = SubprocessRunner()
     # Without --repo the report covers every stored project, so no git checkout is needed.
     anchor = repo_root_for(runner, repo[0]) if repo else Path.cwd()
-    store = open_store(anchor)
+    store = open_store(Path.cwd())
     samples, target = _report_inputs(anchor)
     try:
         slice_records = SliceCaseRecordStore(store).list_slice_qualifications()

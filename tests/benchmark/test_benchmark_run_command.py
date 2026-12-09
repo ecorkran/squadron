@@ -27,6 +27,7 @@ from squadron.benchmark.bench_plan import (
     replay_record_id,
 )
 from squadron.benchmark.build_errors import BuildHalted
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.public_import import build_public_case, row_digest
 from squadron.benchmark.public_runner import LoopReviewer
 from squadron.benchmark.replay_deps import ReplayStoreError
@@ -100,6 +101,8 @@ class Harness:
         self.contexts: list[ReplayContext] = []
         self.auth_requests: list[list[str]] = []
         self.lock_root = tmp_path / "locks"
+        self.repos: CaseRepos | None = None
+        self.checkout_projects: dict[Path, str] = {}
         self.repo = tmp_path / "repo"
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
@@ -158,9 +161,10 @@ class Harness:
         self.auth_requests.append(list(aliases))
         return {profile: AuthAnswer.YES for profile in TRANSCRIPT_PROFILES}
 
-    def services(self, repo_root: Path) -> RunServices:
+    def services(self, command_dir: Path, repos: CaseRepos) -> RunServices:
+        self.repos = repos
         return RunServices(
-            repo_root=repo_root,
+            command_dir=command_dir,
             store=self.store,
             process_runner=SubprocessRunner(),
             lock_root=self.lock_root,
@@ -179,11 +183,16 @@ class Harness:
             kept_sandboxes=lambda: list(self.kept),
         )
 
-    def invoke(self, *args: str) -> Any:
+    def invoke(self, *args: str, repos: Sequence[Path] | None = None) -> Any:
         app = typer.Typer()
-        app.command("run")(make_run_command(self.services))
+        app.command("run")(make_run_command(self.services, project_id_of=self.project_of))
         app.callback()(lambda: None)
-        return CliRunner().invoke(app, ["run", "--set", "fixes", "--repo", str(self.repo), *args])
+        flags = [flag for path in (repos or [self.repo]) for flag in ("--repo", str(path))]
+        return CliRunner().invoke(app, ["run", "--set", "fixes", *flags, *args])
+
+    def project_of(self, path: Path) -> str:
+        """The project id of a checkout: every checkout is the fixture cases' project, unless told."""
+        return self.checkout_projects.get(path, PROJECT_OF_CASES)
 
 
 @pytest.fixture
@@ -191,6 +200,8 @@ def harness(tmp_path: Path) -> Harness:
     return Harness(tmp_path)
 
 
+#: The project every fixture case belongs to; the checkout's project id is stubbed to match.
+PROJECT_OF_CASES = "proj"
 CAPS = ["--max-cost", "10", "--max-cost-per-replay", "2"]
 
 
@@ -223,6 +234,45 @@ class TestPublicSets:
         assert result.exit_code == 1
         assert "Docker is not running" in result.output and "bound:" not in result.output
         assert harness.events == ["preflight"] and harness.sweeps == []
+
+
+class TestCheckoutMap:
+    def test_a_repo_given_twice_for_one_project_is_refused_naming_it(
+        self, harness: Harness, tmp_path: Path
+    ) -> None:
+        second = tmp_path / "second"
+        second.mkdir()
+        subprocess.run(["git", "init", "-q", str(second)], check=True)
+        result = harness.invoke("--model", "opus", *CAPS, repos=[harness.repo, second])
+        assert result.exit_code == 1
+        assert PROJECT_OF_CASES in result.output and "--repo" in result.output
+        assert harness.events == [] and harness.contexts == [] and "bound:" not in result.output
+
+    def test_a_case_whose_project_no_repo_matches_is_refused_before_any_dispatch(
+        self, harness: Harness
+    ) -> None:
+        harness.checkout_projects[harness.repo.resolve()] = "somewhere-else"
+        result = harness.invoke("--model", "opus", *CAPS)
+        assert result.exit_code == 1
+        assert PROJECT_OF_CASES in result.output and "--repo" in result.output
+        assert harness.events == [] and harness.sweeps == []
+        assert harness.contexts == [] and "bound:" not in result.output
+
+    def test_the_order_of_repo_does_not_change_the_checkout_a_case_gets(
+        self, harness: Harness, tmp_path: Path
+    ) -> None:
+        other = tmp_path / "other"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        harness.checkout_projects[other.resolve()] = "another-project"
+        cases = [case for case_id in harness.case_ids if (case := harness.store.get_case(case_id))]
+        assert len(cases) == len(harness.case_ids)
+        for order in ([harness.repo, other], [other, harness.repo]):
+            result = harness.invoke("--model", "opus", *CAPS, repos=order)
+            assert result.exit_code == 0, result.output
+            assert harness.repos is not None
+            checkouts = [harness.repos.checkout_for(case) for case in cases]
+            assert checkouts == [harness.repo.resolve()] * len(cases)
 
 
 class TestRefusals:

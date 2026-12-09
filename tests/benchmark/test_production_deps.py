@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from squadron.benchmark.bench_plan import BenchmarkRefusal
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.leak_paths import path_hits
 from squadron.benchmark.leak_rule_source import (
     PYPROJECT,
@@ -57,7 +58,7 @@ def handler(pyproject: ProcessResult | str = PYPROJECT_TEXT, remote_url: str = "
 def source(runner: ScriptedRunner, tmp_path: Path) -> LeakRuleSource:
     return LeakRuleSource(
         runner=runner,
-        repo_root=tmp_path / "checkout",
+        repos=CaseRepos({"proj": tmp_path / "checkout"}),
         host=FakeHost(),  # type: ignore[arg-type]
         public_store=public_store_in(tmp_path / "public-store"),
         real_home=tmp_path / "home",

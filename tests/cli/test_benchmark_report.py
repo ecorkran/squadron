@@ -42,12 +42,12 @@ class Harness:
         self.repo_dir.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo_dir)], check=True)
 
-    def services(self, repo_root: Path) -> GradeServices:
+    def services(self, command_dir: Path) -> GradeServices:
         def unused(*args: Any, **kwargs: Any) -> Any:
             raise AssertionError("the report command uses neither grading nor config")
 
         return GradeServices(
-            repo_root=repo_root,
+            command_dir=command_dir,
             store=self.records,
             grade_store=self.world.store,
             process_runner=SubprocessRunner(),
@@ -70,7 +70,7 @@ class Harness:
         app = typer.Typer()
         app.command("report")(make_report_command(self.services))
         app.callback()(lambda: None)
-        return CliRunner().invoke(app, ["report", benchmark, "--repo", str(self.repo_dir), *args])
+        return CliRunner().invoke(app, ["report", benchmark, *args])
 
 
 @pytest.fixture

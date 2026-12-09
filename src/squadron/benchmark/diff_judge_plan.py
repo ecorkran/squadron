@@ -12,6 +12,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.diff_judge import OverSize, check_size, normalized_diffs
 from squadron.benchmark.diff_pairs import (
     Pair,
@@ -30,7 +31,6 @@ from squadron.metrology.slice_case_models import DiffJudgment, diff_judgment_id
 RUN_CAP_FLAG = "--max-cost"
 JUDGE_MODEL_FLAG = "--judge-model"
 JUDGE_COST_FLAG = "--judge-cost"
-REPO_FLAG = "--repo"
 
 
 class JudgeRefusal(ValueError):
@@ -135,15 +135,6 @@ def _check_inputs(max_cost: float | None, judge: ResolvedJudge | None) -> tuple[
     return max_cost, judge
 
 
-def _check_projects(cases: Iterable[BenchmarkCase], repo_projects: Collection[str]) -> None:
-    for case in cases:
-        if case.project_id.value not in repo_projects:
-            raise JudgeRefusal(
-                f"case {case.case_id} belongs to project {case.project_id.value}, which no "
-                f"{REPO_FLAG} given matches; pass {REPO_FLAG} PATH for it"
-            )
-
-
 def plan_judge(
     *,
     run: BenchmarkRun,
@@ -155,7 +146,7 @@ def plan_judge(
     judge_cost: float | None,
     observed_cost: float | None,
     recorded_ids: Collection[str],
-    repo_projects: Collection[str],
+    repos: CaseRepos,
     reference_diff_for: Callable[[BenchmarkCase], bytes],
     diff_of: Callable[[DiffRef], bytes],
 ) -> JudgePlan:
@@ -167,7 +158,7 @@ def plan_judge(
     """
     cap, chosen = _check_inputs(max_cost, judge)
     slice_cases = [case for case in cases.values() if case.kind is CaseKind.SLICE]
-    _check_projects(slice_cases, repo_projects)
+    repos.refuse_unmatched(slice_cases)
     figure, source = _per_call_figure(observed_cost, judge_cost)
     planned: list[CasePlan] = []
     over_size: list[tuple[BenchmarkCase, OverSize]] = []

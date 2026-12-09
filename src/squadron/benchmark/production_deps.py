@@ -25,6 +25,7 @@ from squadron.benchmark.auth_check import (
 from squadron.benchmark.bench_configs import aliases_without_cost, producer_config_ref
 from squadron.benchmark.bench_plan import BenchmarkRefusal
 from squadron.benchmark.bench_runner import ReplayFunction
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.case_runners import case_runner_for, register_case_runner
 from squadron.benchmark.container_sandbox import ContainerSandbox
 from squadron.benchmark.fix_case_candidate import candidate_from_case
@@ -80,17 +81,17 @@ def resolve_sq_path() -> str:
     return str(Path(found).resolve())
 
 
-def _positive_int(key: str, repo_root: Path) -> int:
+def _positive_int(key: str, command_dir: Path) -> int:
     try:
-        return get_positive_int_config(key, cwd=str(repo_root))
+        return get_positive_int_config(key, cwd=str(command_dir))
     except ValueError as exc:
         raise BenchmarkRefusal(str(exc)) from exc
 
 
 def _auth_check(
-    aliases: Sequence[str], runner: ProcessRunner, sq_path: str, repo_root: Path
+    aliases: Sequence[str], runner: ProcessRunner, sq_path: str, command_dir: Path
 ) -> dict[ProfileName, AuthAnswer]:
-    timeout_s = _positive_int(BENCHMARK_AUTH_PROBE_TIMEOUT_KEY, repo_root)
+    timeout_s = _positive_int(BENCHMARK_AUTH_PROBE_TIMEOUT_KEY, command_dir)
     try:
         with TemporaryDirectory(prefix="sq-benchmark-auth-") as root:
             rows = run_auth_check(aliases, runner, Path(root), dict(os.environ), sq_path, timeout_s)
@@ -109,22 +110,22 @@ class _Sandboxes:
 
     def __init__(
         self,
-        repo_root: Path,
+        repos: CaseRepos,
         runner: ProcessRunner,
         install_timeout_s: int,
         suite_timeout_s: int,
         public: PublicSandboxes,
     ) -> None:
-        self._repo_root, self._runner = repo_root, runner
+        self._repos, self._runner = repos, runner
         self._public = public
         self._install_timeout_s, self._suite_timeout_s = install_timeout_s, suite_timeout_s
         self._created: list[BenchmarkSandbox] = []
 
-    def at(self, start_sha: str) -> BenchmarkSandbox:
+    def at(self, start_sha: str, repo_root: Path) -> BenchmarkSandbox:
         sandbox = BenchmarkSandbox(
             start_sha=start_sha,
             sandbox_id=generate_sandbox_id(),
-            repo_root=self._repo_root,
+            repo_root=repo_root,
             runner=self._runner,
             adapter=adapter_for(CASE_LANGUAGE),
             harness_env=dict(os.environ),
@@ -138,7 +139,7 @@ class _Sandboxes:
         """The sandbox *case* replays in: a container for a public case, else a tree at its start."""
         if case.kind is CaseKind.PUBLIC:
             return self._public.for_case(case)
-        return self.at(case.start_sha)
+        return self.at(case.start_sha, self._repos.checkout_for(case))
 
     def kept(self) -> list[KeptSandbox]:
         own = [
@@ -174,7 +175,7 @@ def _register_fix_runner(
         runner=runner,
         adapter=fix_case_adapter_for(CASE_LANGUAGE),
         sandbox_stages=qualify_in_sandbox,
-        sandbox_factory=sandboxes.at,
+        sandbox_factory=lambda sha: sandboxes.at(sha, repo_root),
         suite_runner=adapter_for(CASE_LANGUAGE),
         repeats=_positive_int(BENCHMARK_QUALIFICATION_REPEATS_KEY, repo_root),
         git_timeout_seconds=GIT_QUERY_TIMEOUT_SECONDS,
@@ -222,17 +223,21 @@ def _replay_function_factory(
     return replay_function
 
 
-def build_production_services(repo_root: Path) -> RunServices:
-    """The real collaborators for a benchmark run in *repo_root*."""
+def build_production_services(command_dir: Path, repos: CaseRepos) -> RunServices:
+    """The real collaborators for a benchmark run started in *command_dir*.
+
+    The store and the benchmark settings come from *command_dir*; each case's checkout comes
+    from *repos* (slice 428 D12).
+    """
     runner = SubprocessRunner()
-    store = BenchmarkRecordStore(MetrologyStore(store_dir=resolve_store_dir(cwd=str(repo_root))))
+    store = BenchmarkRecordStore(MetrologyStore(store_dir=resolve_store_dir(cwd=str(command_dir))))
     public_store = PublicCaseRecordStore(store)
     sq_path = resolve_sq_path()
     host = build_github_host(runner)
-    install_s = _positive_int(BENCHMARK_INSTALL_TIMEOUT_KEY, repo_root)
-    suite_s = _positive_int(BENCHMARK_SUITE_TIMEOUT_KEY, repo_root)
+    install_s = _positive_int(BENCHMARK_INSTALL_TIMEOUT_KEY, command_dir)
+    suite_s = _positive_int(BENCHMARK_SUITE_TIMEOUT_KEY, command_dir)
     sandboxes = _Sandboxes(
-        repo_root,
+        repos,
         runner,
         install_s,
         suite_s,
@@ -242,7 +247,7 @@ def build_production_services(repo_root: Path) -> RunServices:
     )
     leak_rules = LeakRuleSource(
         runner=runner,
-        repo_root=repo_root,
+        repos=repos,
         host=host,
         public_store=public_store,
         real_home=_real_home(),
@@ -250,24 +255,26 @@ def build_production_services(repo_root: Path) -> RunServices:
         uv_cache=uv_cache_dir(runner),
         timeout_s=GIT_QUERY_TIMEOUT_SECONDS,
     )
+    # Re-qualification still runs until Task 14 removes it: it reads the first checkout.
+    first = repos.first_checkout
     _register_fix_runner(
-        sq_path=sq_path, repo_root=repo_root, runner=runner, host=host, store=store, sandboxes=sandboxes
+        sq_path=sq_path, repo_root=first, runner=runner, host=host, store=store, sandboxes=sandboxes
     )
     register_slice_runner(
         sq_path=sq_path,
-        repo_root=repo_root,
+        repo_root=first,
         runner=runner,
         store=store,
-        sandbox_at=sandboxes.at,
+        sandbox_at=lambda sha: sandboxes.at(sha, first),
         language=CASE_LANGUAGE,
-        repeats=_positive_int(BENCHMARK_QUALIFICATION_REPEATS_KEY, repo_root),
+        repeats=_positive_int(BENCHMARK_QUALIFICATION_REPEATS_KEY, command_dir),
         git_timeout_s=GIT_QUERY_TIMEOUT_SECONDS,
     )
     public_runner = register_public_runner(
         sq_path=sq_path, runner=runner, store=public_store, suite_timeout_s=suite_s
     )
     return RunServices(
-        repo_root=repo_root,
+        command_dir=command_dir,
         store=store,
         process_runner=runner,
         lock_root=benchmark_root(),
@@ -277,8 +284,8 @@ def build_production_services(repo_root: Path) -> RunServices:
         clock=lambda: datetime.now(UTC),
         runners=case_runner_for,
         transcript_sources=transcript_source_for,
-        read_config=lambda key: get_config(key, cwd=str(repo_root)),
-        auth_check=lambda aliases: _auth_check(aliases, runner, sq_path, repo_root),
+        read_config=lambda key: get_config(key, cwd=str(command_dir)),
+        auth_check=lambda aliases: _auth_check(aliases, runner, sq_path, command_dir),
         unpriced_aliases=aliases_without_cost,
         replay_function=_replay_function_factory(
             runner=runner, store=store, sandboxes=sandboxes, leak_rules=leak_rules

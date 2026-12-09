@@ -11,6 +11,7 @@ import pytest
 
 from squadron.benchmark import public_harness
 from squadron.benchmark.bench_plan import BenchmarkRefusal
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.leak_rule_source import LeakRuleSource, installed_package_location
 from squadron.benchmark.public_import import build_public_case, row_bytes, row_digest
 from squadron.benchmark.public_leak_facts import public_leak_facts
@@ -61,7 +62,7 @@ class World:
     def source(self) -> LeakRuleSource:
         return LeakRuleSource(
             runner=ScriptedRunner(no_command),
-            repo_root=self.tmp_path / "checkout",
+            repos=CaseRepos({"proj": self.tmp_path / "checkout"}),
             host=SimpleNamespace(),  # type: ignore[arg-type]
             public_store=self.store,
             real_home=self.tmp_path / "home",

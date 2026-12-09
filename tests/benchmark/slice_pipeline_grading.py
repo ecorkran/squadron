@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from squadron.benchmark.bench_report import build_report
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.diff_judge_plan import JudgePlan, ResolvedJudge, plan_judge
 from squadron.benchmark.diff_judge_reference import ReferenceDiffReader
 from squadron.benchmark.diff_judge_runner import JudgeRunResult, run_judging
@@ -171,7 +172,7 @@ def grade_all(world: SliceWorld, lock_root: Path) -> tuple[GradePlan, GradeSumma
         review_timeout_s=60.0,
         max_cost=RUN_CAP_USD,
         review_cost=REVIEW_COST_USD,
-        repo_project_ids={world.case.project_id.value},
+        repos=CaseRepos({world.case.project_id.value: world.setup.history.repo}),
     )
     lines: list[str] = []
     runner = SubprocessRunner()
@@ -190,7 +191,7 @@ def judge_all(world: SliceWorld, lock_root: Path) -> Judged:
     """Plan and run the pairwise judging with the scripted dispatcher."""
     records: BenchmarkRecordStore = world.setup.records
     runner = SubprocessRunner()
-    repo_projects = {world.case.project_id.value: world.setup.history.repo}
+    repos = CaseRepos({world.case.project_id.value: world.setup.history.repo})
     judge = ResolvedJudge(
         JudgeRef(
             alias="gpt-judge", model="gpt-x", prompt_hash=diff_judge_prompt_hash(), effort_sent=None
@@ -207,8 +208,8 @@ def judge_all(world: SliceWorld, lock_root: Path) -> Judged:
         judge_cost=JUDGE_CALL_USD,
         observed_cost=None,
         recorded_ids=(),
-        repo_projects=set(repo_projects),
-        reference_diff_for=ReferenceDiffReader(runner, repo_projects, GIT_TIMEOUT_S),
+        repos=repos,
+        reference_diff_for=ReferenceDiffReader(runner, repos, GIT_TIMEOUT_S),
         diff_of=lambda ref: records.diffs.get(ref.sha256),
     )
     dispatcher = PreferenceDispatcher()

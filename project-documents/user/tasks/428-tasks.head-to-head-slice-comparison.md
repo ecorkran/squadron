@@ -110,20 +110,28 @@ revision_number: 1
 **Commit**: `feat: add sq run --until to stop a pipeline after a named step`
 
 ### Task 7: One checkout per project, store from the command's directory (D12)
-- [ ] `benchmark/case_repos.py`: `CaseRepos` built from a sequence of paths: maps `derive_project_id(path)` to the path. Two paths of one project raise a named error naming the project and both paths. `checkout_for(case)` returns the path or raises a named error naming the case's project. `refuse_unmatched(cases)` checks every case before any dispatch
-- [ ] `cli/commands/benchmark_common.py`: move `RepoOption` here from `benchmark_fix_cases.py` as a repeatable `list[Path]` option, and repoint `benchmark_slice.py` and `benchmark_fix_cases.py`. `open_store` takes the command's directory (`Path.cwd()`), not a repo; update every caller (`grep -rn "open_store(" src/squadron/cli`; `benchmark_public_cases.py` and `benchmark_replay_show.py` among them)
-- [ ] `benchmark_run.py`, `benchmark_grade.py` (`grade`) and `benchmark_judge.py`: take `--repo` through `RepoOption` (`grade` and `judge` replace their inline repeatable option); build `CaseRepos`; call `refuse_unmatched` on the plan's cases before the bound is printed; pass the command's directory to `open_store`, `production_deps.build_production_services`, `grade_services.build_production_grade_services` and `judge_deps`, so store and benchmark settings come from there
-- [ ] Take each case's checkout from `CaseRepos`: `production_deps._Sandboxes`, `LeakRuleSource` (every branch that reads `repo_root`), `grade_services._Sandboxes` and `make_deps`, `grade_prepare.subject_diff`'s `repo_root_for`, and `diff_judge_reference.ReferenceDiffReader` (replace its `repos` dict). `judge`'s existing project rule now goes through `CaseRepos`
-- [ ] Mechanical updates to callers and tests of the changed signatures (`test_production_deps`, `test_benchmark_run_command`, `tests/cli/test_benchmark_grade.py`, `tests/cli/test_benchmark_judge.py`, `test_diff_judge_*` among them)
-  - [ ] Success: pyright is clean
+- [x] `benchmark/case_repos.py`: `CaseRepos` built from a sequence of paths: maps `derive_project_id(path)` to the path. Two paths of one project raise a named error naming the project and both paths. `checkout_for(case)` returns the path or raises a named error naming the case's project. `refuse_unmatched(cases)` checks every case before any dispatch
+- [x] `cli/commands/benchmark_common.py`: move `RepoOption` here from `benchmark_fix_cases.py` as a repeatable `list[Path]` option, and repoint `benchmark_slice.py` and `benchmark_fix_cases.py`. `open_store` takes the command's directory (`Path.cwd()`), not a repo; update every caller (`grep -rn "open_store(" src/squadron/cli`; `benchmark_public_cases.py` and `benchmark_replay_show.py` among them)
+- [x] `benchmark_run.py`, `benchmark_grade.py` (`grade`) and `benchmark_judge.py`: take `--repo` through `RepoOption` (`grade` and `judge` replace their inline repeatable option); build `CaseRepos`; call `refuse_unmatched` on the plan's cases before the bound is printed; pass the command's directory to `open_store`, `production_deps.build_production_services`, `grade_services.build_production_grade_services` and `judge_deps`, so store and benchmark settings come from there
+- [x] Take each case's checkout from `CaseRepos`: `production_deps._Sandboxes`, `LeakRuleSource` (every branch that reads `repo_root`), `grade_services._Sandboxes` and `make_deps`, `grade_prepare.subject_diff`'s `repo_root_for`, and `diff_judge_reference.ReferenceDiffReader` (replace its `repos` dict). `judge`'s existing project rule now goes through `CaseRepos`
+- [x] Mechanical updates to callers and tests of the changed signatures (`test_production_deps`, `test_benchmark_run_command`, `tests/cli/test_benchmark_grade.py`, `tests/cli/test_benchmark_judge.py`, `test_diff_judge_*` among them)
+  - [x] Success: pyright is clean
+
+Decision: the fix-cases commands keep their own single-valued `--repo` option and `benchmark_slice.py` keeps importing it until Task 10 rewrites `build` with the repeatable `RepoOption`.
+
+Decision: `run` does not demand a `--repo` for public cases (they replay in containers); a public case's leak rules protect the first `--repo` given (`CaseRepos.first_checkout`).
+
+Decision: `report` and `replay-show` read stored records only and lost `--repo`; the services' `repo_root` field is renamed `command_dir`; plan_grading/plan_judge take `repos: CaseRepos` instead of project-id sets.
+
+Decision: until Task 14 removes re-qualification, `production_deps` hands the slice and fix runners' qualification deps the first checkout.
 
 ### Task 8: Checkout map tests (D12)
-- [ ] `tests/benchmark/test_case_repos.py` and additions to the CLI tests:
+- [x] `tests/benchmark/test_case_repos.py` and additions to the CLI tests:
   1. `--repo` given twice for one project → refused, naming the project
   2. A case whose project no `--repo` matches → `run` refuses before any dispatch (no sandbox created), naming the project; the same for `grade` and `judge`
   3. `run --repo A --repo B`, then `judge --repo B --repo A` from one directory, with `metrology.store_dir` set differently in A and B → both use the directory's store and settings
   4. Order of `--repo` does not change which checkout a case gets
-  - [ ] Success: `pytest tests/benchmark tests/cli -q` passes
+  - [x] Success: `pytest tests/benchmark tests/cli -q` passes
 
 **Commit**: `feat: map each case to its project's checkout and read the store from the command directory`
 
