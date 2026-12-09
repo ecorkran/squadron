@@ -10,7 +10,6 @@ import pytest
 
 from squadron.benchmark.bench_plan import replay_record_id
 from squadron.benchmark.case_runners import PRODUCER_ONLY_FLAG
-from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.replay_outcome import ProducerClassification
 from squadron.benchmark.slice_runner import (
     BASE_BRANCH_PREFIX,
@@ -21,7 +20,6 @@ from squadron.benchmark.slice_runner import (
     SliceCaseRunner,
 )
 from squadron.core.process_runner import ProcessResult, SubprocessRunner
-from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind, CaseProvenance
 from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.pipeline.git_ops import branch_work_count
 from squadron.pipeline.state import RunState
@@ -192,37 +190,6 @@ def test_no_cf_project_rm_is_ever_issued(tmp_path: Path, events: Events) -> None
 
     assert not any(call.argv[1:3] == ("project", "rm") for call in recorder.calls)
     assert not any(call.argv[1:3] == ("project", "list") for call in recorder.calls)
-
-
-def test_a_fix_case_runner_never_asks_for_extra_tools(tmp_path: Path, events: Events) -> None:
-    sandbox = _sandbox(tmp_path, detached=True)
-    sandbox.output_dir.mkdir()
-    fix_case = BenchmarkCase.build(
-        project_id=slice_case().project_id,
-        kind=CaseKind.FIX,
-        start_sha="f" * 40,
-        reference_sha="a" * 40,
-        task_text="issue",
-        hidden_tests=("t::x",),
-        hidden_fixtures=(),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=(),
-        provenance=CaseProvenance(
-            source_ref="owner/repo#12", created_at=slice_case().provenance.created_at, built_by="t"
-        ),
-    )
-    runner = FixCaseRunner(
-        sq_path=SQ_PATH,
-        invoker=Invoker(events),
-        qualify_deps=object(),  # type: ignore[arg-type]
-        candidate_for=lambda case: None,  # type: ignore[arg-type,return-value]
-    )
-
-    runner.run(fix_case, CONFIG, sandbox, CAPS, "implreplay-f1", ReplayArm.PRODUCER_ONLY)
-
-    assert sandbox.tool_requests == [()]
-    assert not (sandbox.home / "bin" / "cf").exists()
 
 
 def test_the_replay_record_names_p6_implement_and_the_review_loop_arm(

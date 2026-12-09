@@ -105,7 +105,8 @@ def _load_cases(
     if case_set is None:
         wanted = set_name if set_version is None else f"{set_name} v{set_version}"
         raise BenchmarkRefusal(
-            f"no case set '{wanted}' in the store; build one with `sq benchmark fix-cases build`"
+            f"no case set '{wanted}' in the store; build one with "
+            "`sq benchmark slice-cases build` or `sq benchmark public-cases import`"
         )
     cases: dict[str, BenchmarkCase] = {}
     for case_id in case_set.case_ids:

@@ -30,7 +30,7 @@ from squadron.metrology.benchmark_replay_enums import (
     ReplayArm,
 )
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
-from tests.benchmark.runner_support import fix_case
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import producer_only_arms
 from tests.benchmark.test_bench_runner_begin import NOW, OPUS, OPUS_REF, Env
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
@@ -48,7 +48,7 @@ class Scenario(Env):
 
     def __init__(self, tmp_path: Path, configs: list[BenchConfig], samples: int = 2) -> None:
         super().__init__(tmp_path)
-        self.cases = {case.case_id: case for case in (fix_case(task=f"issue {n}") for n in range(2))}
+        self.cases = {case.case_id: case for case in (slice_case(task=f"issue {n}") for n in range(2))}
         self.case_ids = list(self.cases)
         self.configs = configs
         self.samples = samples
@@ -488,7 +488,7 @@ class TestStoreFailure:
         from tests.benchmark.test_replay_one import CONFIG, World
 
         world = World(tmp_path)
-        case = fix_case()
+        case = slice_case()
         plan = build_plan(arms_for=producer_only_arms,
             set_name="fixes", set_version=1, case_ids=[case.case_id], configs=[CONFIG], samples=2,
             existing_record_ids=(),

@@ -28,7 +28,6 @@ _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 class CaseKind(StrEnum):
-    FIX = "fix"
     SLICE = "slice"
     PUBLIC = "public"
 

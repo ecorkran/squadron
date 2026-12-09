@@ -31,8 +31,6 @@ REVIEW_RECIPE_STAGE_SLOW_KEY = "review.recipe_stage_slow_s"
 # Slice 422 D9, D12: qualification repeats and the yield report's separability inputs.
 BENCHMARK_QUALIFICATION_REPEATS_KEY = "benchmark.qualification_repeats"
 BENCHMARK_PLANNED_SAMPLES_KEY = "benchmark.planned_samples"
-# Read through get_open_unit_interval_config: a float strictly between 0 and 1.
-BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY = "benchmark.target_pass_rate_difference"
 # Slice 425 D7, D8: the benchmark grading review. The first two have no default and
 # read as unset (None) until configured; `grade` refuses naming each one.
 BENCHMARK_GRADING_REVIEW_MODEL_KEY = "benchmark.grading_review_model"
@@ -689,19 +687,8 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
         type_=int,
         default=3,
         description=(
-            "Samples per case (k) the benchmark plans to run per config. The "
-            "yield report uses it to say whether the qualified cases can "
-            "separate two configs."
-        ),
-    ),
-    BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY: ConfigKey(
-        name=BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY,
-        type_=float,
-        default=0.20,
-        description=(
-            "Smallest pass-rate difference between two configs, strictly between "
-            "0 and 1, that is big enough to change which alias you configure. The "
-            "yield report checks the qualified case count against it."
+            "Samples per case (k) the benchmark plans to run per config; "
+            "'sq benchmark run' uses it when --samples is not given."
         ),
     ),
     BENCHMARK_GRADING_REVIEW_MODEL_KEY: ConfigKey(

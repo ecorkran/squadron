@@ -17,7 +17,6 @@ import typer
 from typer.testing import CliRunner
 
 import squadron
-from squadron.benchmark import public_run_checks as run_checks
 from squadron.benchmark.auth_check import AuthAnswer
 from squadron.benchmark.bench_configs import bench_config, producer_config_ref
 from squadron.benchmark.bench_plan import (
@@ -32,7 +31,6 @@ from squadron.benchmark.bench_runner import EXIT_PARTIAL
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.public_import import build_public_case, row_digest
-from squadron.benchmark.public_runner import FIX_REVIEWED_PIPELINE
 from squadron.benchmark.replay_deps import ReplayStoreError
 from squadron.benchmark.replay_review_loop import LoopReviewer
 from squadron.benchmark.run_services import KeptSandbox, ReplayContext, RunServices
@@ -42,7 +40,6 @@ from squadron.cli.commands.benchmark_run import make_run_command
 from squadron.cli.commands.benchmark_run_report import ReplayReporter
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
-from squadron.metrology.benchmark_models import CaseKind
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     LeakVerdict,
@@ -59,7 +56,7 @@ from squadron.metrology.store import MetrologyStore
 from squadron.providers.base import ProfileName
 from squadron.review.models import Verdict
 from tests.benchmark.public_support import public_row
-from tests.benchmark.runner_support import fix_case
+from tests.benchmark.runner_support import slice_case
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
@@ -83,7 +80,7 @@ class Harness:
     def __init__(self, tmp_path: Path) -> None:
         self.events: list[str] = []
         self.store = BenchmarkRecordStore(MetrologyStore(store_dir=tmp_path / "store"))
-        cases = [fix_case(task=f"issue {n}") for n in range(2)]
+        cases = [slice_case(task=f"issue {n}") for n in range(2)]
         for case in cases:
             self.store.write_case(case)
         self.case_ids = [case.case_id for case in cases]
@@ -287,11 +284,7 @@ class TestRefusals:
         assert "no qualification" in result.output and "bound:" not in result.output
         assert harness.events == ["preflight", "facts:public"]
 
-    def test_a_changed_loop_reviewer_is_refused_before_the_bound(
-        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # The harness's cases are fix cases (removed in Task 23); give them a loop pipeline.
-        monkeypatch.setitem(run_checks.LOOP_PIPELINES, CaseKind.FIX, FIX_REVIEWED_PIPELINE)
+    def test_a_changed_loop_reviewer_is_refused_before_the_bound(self, harness: Harness) -> None:
         config = bench_config("opus")
         benchmark = benchmark_id("fixes", 1, [config_key(config)], 1)
         record_id = replay_record_id(

@@ -27,7 +27,7 @@ from squadron.metrology.benchmark_models import (
 from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
-from tests.benchmark.runner_support import fix_case
+from tests.benchmark.runner_support import slice_case
 
 SDK_CONFIG = BenchConfig("opus", "claude-opus-5-5", "sdk", "high")
 OAUTH_CONFIG = BenchConfig("sol", "sol-model", "openai-oauth", None)
@@ -96,10 +96,10 @@ def _check(
     auth: Mapping[ProfileName, AuthAnswer] = AUTH_OK,
 ) -> None:
     check_plan(
-        cases if cases is not None else [fix_case()],
+        cases if cases is not None else [slice_case()],
         configs if configs is not None else [SDK_CONFIG, OAUTH_CONFIG],
         samples,
-        runners if runners is not None else _runners(CaseKind.FIX),
+        runners if runners is not None else _runners(CaseKind.SLICE),
         sources,
         auth,
     )
@@ -109,12 +109,12 @@ class TestRegistry:
     def test_registered_runner_is_returned(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(case_runners, "_RUNNERS", {})
         runner = _Runner()
-        register_case_runner(CaseKind.FIX, runner)
-        assert case_runner_for(CaseKind.FIX) is runner
+        register_case_runner(CaseKind.SLICE, runner)
+        assert case_runner_for(CaseKind.SLICE) is runner
 
     def test_unregistered_kind_is_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(case_runners, "_RUNNERS", {})
-        assert case_runner_for(CaseKind.SLICE) is None
+        assert case_runner_for(CaseKind.PUBLIC) is None
 
 
 class TestRefusals:
@@ -139,26 +139,13 @@ class TestRefusals:
             _check(auth={})
 
     def test_case_kind_without_a_runner_is_refused_naming_the_case_and_kind(self) -> None:
-        slice_case = fix_case().model_copy(update={"kind": CaseKind.SLICE})
+        public_case = slice_case().model_copy(update={"kind": CaseKind.PUBLIC})
         with pytest.raises(BenchmarkRefusal) as raised:
-            _check(cases=[slice_case])
+            _check(cases=[public_case])
         message = str(raised.value)
-        assert slice_case.case_id in message
-        assert "'slice'" in message
+        assert public_case.case_id in message
+        assert "'public'" in message
         assert "no case runner" in message
-
-    def test_slice_cases_plan_once_their_kind_has_a_runner(self) -> None:
-        slice_case = fix_case().model_copy(update={"kind": CaseKind.SLICE})
-        _check(cases=[fix_case(), slice_case], runners=_runners(CaseKind.FIX, CaseKind.SLICE))
-
-    @pytest.mark.parametrize("source_ref", ["", " ", "issue-1", "owner/repo"])
-    def test_fix_case_without_a_usable_issue_ref_is_refused_naming_the_case(
-        self, source_ref: str
-    ) -> None:
-        refused = fix_case(source_ref)
-        with pytest.raises(BenchmarkRefusal, match="no provenance issue ref") as raised:
-            _check(cases=[refused])
-        assert refused.case_id in str(raised.value)
 
     def test_samples_unset_names_flag_and_config_key(self) -> None:
         with pytest.raises(BenchmarkRefusal) as raised:
@@ -179,23 +166,23 @@ class TestRefusals:
 
 class TestPublicOnly:
     def _kinds(self, *kinds: CaseKind) -> None:
-        cases = [fix_case().model_copy(update={"kind": kind}) for kind in kinds]
+        cases = [slice_case().model_copy(update={"kind": kind}) for kind in kinds]
         _check(cases=cases, runners=_runners(*kinds))
 
-    def test_public_with_fix_is_refused_naming_both_kinds(self) -> None:
+    def test_public_with_slice_is_refused_naming_both_kinds(self) -> None:
         with pytest.raises(BenchmarkRefusal) as caught:
-            self._kinds(CaseKind.PUBLIC, CaseKind.FIX)
-        assert CaseKind.PUBLIC.value in str(caught.value) and CaseKind.FIX.value in str(caught.value)
+            self._kinds(CaseKind.PUBLIC, CaseKind.SLICE)
+        assert CaseKind.PUBLIC.value in str(caught.value) and CaseKind.SLICE.value in str(caught.value)
 
     def test_a_mixed_set_is_refused_even_with_no_configs(self) -> None:
         cases = [
-            fix_case().model_copy(update={"kind": kind}) for kind in (CaseKind.PUBLIC, CaseKind.FIX)
+            slice_case().model_copy(update={"kind": kind}) for kind in (CaseKind.PUBLIC, CaseKind.SLICE)
         ]
         with pytest.raises(BenchmarkRefusal, match="public benchmark"):
-            _check(cases=cases, configs=[], runners=_runners(CaseKind.PUBLIC, CaseKind.FIX))
+            _check(cases=cases, configs=[], runners=_runners(CaseKind.PUBLIC, CaseKind.SLICE))
 
     def test_public_alone_is_planned(self) -> None:
         self._kinds(CaseKind.PUBLIC)
 
-    def test_fix_with_slice_is_planned(self) -> None:
-        self._kinds(CaseKind.FIX, CaseKind.SLICE)
+    def test_slice_alone_is_planned(self) -> None:
+        self._kinds(CaseKind.SLICE)

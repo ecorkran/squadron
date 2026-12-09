@@ -302,12 +302,14 @@ Decision: the trace-plugin copy helpers (`trace_plugin_dir`, `copy_trace_plugin`
 **Commit**: `refactor: move the test-side classifier and harness failure to kept modules`
 
 ### Task 23: Remove fix cases as a case kind (D4)
-- [ ] Remove `CaseKind.FIX`; `production_deps._register_fix_runner` and its call; `bench_refusals`' fix-case issue check; `leak_rule_source._issue_repository` and the fix branch (an unknown kind raises a named error); `FixCaseRunner` (keep `FixPipelineDriver` in `fix_case_runner.py` and drop its unused imports); `case_runners.FIX_PIPELINE` if unused
-- [ ] Remove `benchmark.target_pass_rate_difference` (`config/keys.py`) and its `test_config_keys` cases, now that the yield command, its last reader, is gone (moved from Task 21a)
-- [ ] `cli/commands/benchmark.py`: unmount `fix-cases` and `yield`; delete `cli/commands/benchmark_fix_cases.py`; `benchmark_run._load_cases`' message names `slice-cases build` and `public-cases import`
-- [ ] Delete `fix_discovery`, `fix_case_candidate`, `case_build`, `issue_freeze`, `yield_report`, `yield_measured`, `separability`, `qualify`, `qualify_sandbox`, `qualify_stages`, `qualify_types`, `diff_classify`, `file_states` (and `report_rows.identity_label`, which only `yield_measured` used) and their tests (`test_fix_*` under `tests/benchmark` only, not the `sq fix` pipeline tests; `test_case_build`, `test_issue_freeze`, `test_yield_report*`, `test_separability`, `test_qualify_*`, `test_diff_classify`, `test_file_states`, `test_real_commit_verdicts`, `test_fix_case_runner`)
-- [ ] Replace `fix_case` in kept tests (`runner_support`, from Task 2) with a slice or public case helper (mechanical); `test_slice_runner`'s fix-case test is deleted
-  - [ ] Success: `grep -rn "CaseKind.FIX\|FixCaseRunner\|fix-cases" src/squadron` finds nothing; tests pass; pyright is clean
+- [x] Remove `CaseKind.FIX`; `production_deps._register_fix_runner` and its call; `bench_refusals`' fix-case issue check; `leak_rule_source._issue_repository` and the fix branch (an unknown kind raises a named error); `FixCaseRunner` (keep `FixPipelineDriver` in `fix_case_runner.py` and drop its unused imports); `case_runners.FIX_PIPELINE` if unused
+- [x] Remove `benchmark.target_pass_rate_difference` (`config/keys.py`) and its `test_config_keys` cases, now that the yield command, its last reader, is gone (moved from Task 21a)
+- [x] `cli/commands/benchmark.py`: unmount `fix-cases` and `yield`; delete `cli/commands/benchmark_fix_cases.py`; `benchmark_run._load_cases`' message names `slice-cases build` and `public-cases import`
+- [x] Delete `fix_discovery`, `fix_case_candidate`, `case_build`, `issue_freeze`, `yield_report`, `yield_measured`, `separability`, `qualify`, `qualify_sandbox`, `qualify_stages`, `qualify_types`, `diff_classify`, `file_states` (and `report_rows.identity_label`, which only `yield_measured` used) and their tests (`test_fix_*` under `tests/benchmark` only, not the `sq fix` pipeline tests; `test_case_build`, `test_issue_freeze`, `test_yield_report*`, `test_separability`, `test_qualify_*`, `test_diff_classify`, `test_file_states`, `test_real_commit_verdicts`, `test_fix_case_runner`)
+- [x] Replace `fix_case` in kept tests (`runner_support`, from Task 2) with a slice or public case helper (mechanical); `test_slice_runner`'s fix-case test is deleted
+  - [x] Success: `grep -rn "CaseKind.FIX\|FixCaseRunner\|fix-cases" src/squadron` finds nothing; tests pass; pyright is clean
+
+Decision: modules that only the deleted fix path imported were deleted here instead of Task 24, because deleting `qualify_types`, `file_states`, `fix_discovery` and `yield_report` left them importing deleted code: `qualify_survivors`, `slice_qualify`, `slice_qualify_run`, `slice_qualify_types`, `slice_yield`, `test_first`, with their tests (`test_slice_qualify_*`, `test_slice_yield`, `test_test_first`) and `slice_qualify_support.py`. Task 24 keeps the rest of its list.
 
 **Commit**: `refactor: remove fix cases as a benchmark case kind`
 

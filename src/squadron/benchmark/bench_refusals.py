@@ -12,7 +12,6 @@ import squadron
 from squadron.benchmark.auth_check import AuthAnswer
 from squadron.benchmark.bench_plan import BenchConfig, BenchmarkRefusal
 from squadron.benchmark.case_runners import CaseKindRunner
-from squadron.benchmark.fix_case_candidate import issue_number
 from squadron.benchmark.transcripts import TranscriptSource
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
@@ -56,11 +55,6 @@ def _check_case(case: BenchmarkCase, runners: Callable[[CaseKind], CaseKindRunne
     if runners(case.kind) is None:
         raise BenchmarkRefusal(
             f"case {case.case_id} is of kind '{case.kind.value}', which has no case runner"
-        )
-    if case.kind is CaseKind.FIX and issue_number(case) is None:
-        raise BenchmarkRefusal(
-            f"fix case {case.case_id} has no provenance issue ref the producer can use "
-            f"(got {case.provenance.source_ref!r}); it needs the issue number"
         )
 
 

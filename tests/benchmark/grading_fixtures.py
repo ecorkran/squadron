@@ -209,7 +209,7 @@ def make_grading_case(
     """A fix case over the fixture commits, hidden set and hidden fixture as designed above."""
     return BenchmarkCase.build(
         project_id=ProjectId(value="grading-fixture", source=ProjectIdSource.RECORDED),
-        kind=CaseKind.FIX,
+        kind=CaseKind.SLICE,
         start_sha=repo.start_sha,
         reference_sha=repo.reference_sha,
         task_text="fix the verdict fold",

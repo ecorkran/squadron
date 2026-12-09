@@ -22,7 +22,7 @@ from squadron.metrology.public_case_models import PublicQualification
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from squadron.metrology.store import MetrologyStore
 from tests.benchmark.public_support import public_row
-from tests.benchmark.runner_support import fix_case
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import RunnerCall, ScriptedRunner, public_store_in
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
@@ -123,7 +123,7 @@ class TestPlanningCheck:
         world = World(tmp_path)
         checked: list[str] = []
         services = SimpleNamespace(check_public_facts=lambda case: checked.append(case.case_id))
-        check_public_facts(services, [fix_case(), world.case])  # type: ignore[arg-type]
+        check_public_facts(services, [slice_case(), world.case])  # type: ignore[arg-type]
         assert checked == [world.case.case_id]
 
     def test_a_refusal_propagates(self, tmp_path: Path) -> None:

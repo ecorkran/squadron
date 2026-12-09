@@ -24,7 +24,7 @@ from squadron.benchmark.leak_rule_source import (
 )
 from squadron.benchmark.transcripts import ToolCall
 from squadron.core.process_runner import ProcessResult
-from tests.benchmark.runner_support import fix_case
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import RunnerCall, ScriptedRunner, failed, ok, public_store_in
 
 PYPROJECT_TEXT = '[project]\nname = "Widget_Pkg"\nversion = "1"\n'
@@ -76,7 +76,7 @@ def sandbox(tmp_path: Path) -> Any:
 
 def test_every_leak_rules_field_is_populated(tmp_path: Path) -> None:
     runner = ScriptedRunner(handler())
-    rules = source(runner, tmp_path).rules_for(sandbox(tmp_path), fix_case())
+    rules = source(runner, tmp_path).rules_for(sandbox(tmp_path), slice_case())
     assert rules.tree == tmp_path / "sbx"
     assert rules.tree_roots and rules.sandbox_roots and rules.protected_roots
     assert rules.real_home == tmp_path / "home"
@@ -90,7 +90,7 @@ def test_every_leak_rules_field_is_populated(tmp_path: Path) -> None:
 def test_the_installed_package_is_protected_but_a_sibling_library_is_not(tmp_path: Path) -> None:
     location = installed_package_location()
     assert location.name == "squadron" and (location / "__init__.py").is_file()
-    rules = source(ScriptedRunner(handler()), tmp_path).rules_for(sandbox(tmp_path), fix_case())
+    rules = source(ScriptedRunner(handler()), tmp_path).rules_for(sandbox(tmp_path), slice_case())
 
     own_file = ToolCall("Read", {"file_path": str(location / "__init__.py")})
     sibling = ToolCall("Read", {"file_path": str(location.parent / "pydantic" / "main.py")})
@@ -101,7 +101,7 @@ def test_the_installed_package_is_protected_but_a_sibling_library_is_not(tmp_pat
 def test_per_case_facts_are_read_once(tmp_path: Path) -> None:
     runner = ScriptedRunner(handler())
     rules = source(runner, tmp_path)
-    case = fix_case()
+    case = slice_case()
     rules.rules_for(sandbox(tmp_path), case)
     calls = len(runner.calls)
     rules.rules_for(sandbox(tmp_path), case)
@@ -111,7 +111,7 @@ def test_per_case_facts_are_read_once(tmp_path: Path) -> None:
 def test_unreadable_pyproject_refuses_naming_the_file(tmp_path: Path) -> None:
     runner = ScriptedRunner(handler(pyproject=failed(("git", "show"), 128, "fatal: no such path")))
     with pytest.raises(BenchmarkRefusal, match=PYPROJECT):
-        source(runner, tmp_path).rules_for(sandbox(tmp_path), fix_case())
+        source(runner, tmp_path).rules_for(sandbox(tmp_path), slice_case())
 
 
 @pytest.mark.parametrize(
@@ -127,13 +127,7 @@ def test_a_pyproject_without_a_name_refuses_naming_it(text: str, message: str) -
 def test_a_case_with_no_code_host_remote_refuses(tmp_path: Path) -> None:
     runner = ScriptedRunner(handler(remote_url="https://gitlab.example/acme/widgets.git"))
     with pytest.raises(BenchmarkRefusal, match="no code host repository"):
-        source(runner, tmp_path).rules_for(sandbox(tmp_path), fix_case())
-
-
-def test_a_case_without_a_readable_issue_ref_refuses(tmp_path: Path) -> None:
-    runner = ScriptedRunner(handler())
-    with pytest.raises(BenchmarkRefusal, match="issue ref"):
-        source(runner, tmp_path).rules_for(sandbox(tmp_path), fix_case(source_ref="nonsense"))
+        source(runner, tmp_path).rules_for(sandbox(tmp_path), slice_case())
 
 
 def test_uv_cache_dir_failure_refuses() -> None:

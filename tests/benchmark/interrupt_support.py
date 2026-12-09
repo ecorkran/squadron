@@ -50,9 +50,9 @@ class Scenario:
 
 
 def scenario(store_dir: Path) -> Scenario:
-    from tests.benchmark.runner_support import fix_case
+    from tests.benchmark.runner_support import slice_case
 
-    cases = {c.case_id: c for c in (fix_case(task=f"issue {n}") for n in range(CASE_COUNT))}
+    cases = {c.case_id: c for c in (slice_case(task=f"issue {n}") for n in range(CASE_COUNT))}
     plan = build_plan(arms_for=producer_only_arms,
         set_name="fixes", set_version=1, case_ids=list(cases), configs=[CONFIG], samples=1,
         existing_record_ids=[],

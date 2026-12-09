@@ -26,7 +26,6 @@ from squadron.config.keys import (
     BENCHMARK_GRADING_REVIEW_MODEL_KEY,
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
     BENCHMARK_REVIEW_TIMEOUT_KEY,
-    BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY,
 )
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
@@ -64,7 +63,6 @@ class Harness:
             BENCHMARK_GRADING_REVIEW_MODEL_KEY: "gpt-review",
             BENCHMARK_REVIEW_TIMEOUT_KEY: 120.0,
             BENCHMARK_REVIEW_FLOOR_RUNS_KEY: 3,
-            BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY: 0.2,
         }
         self.calls: Calls = []
         self.cap_on_call: int | None = None

@@ -1,7 +1,7 @@
 """The real collaborators of ``sq benchmark run`` (slice 424 Task 32).
 
-Everything a replay needs that is not a decision of the command: the sandbox factory, 422's
-qualification deps for re-qualifying a case, the leak-rule source and the installed ``sq``.
+Everything a replay needs that is not a decision of the command: the sandbox factory, the
+leak-rule source and the installed ``sq``.
 A missing input refuses naming it; nothing here has a default.
 """
 
@@ -26,16 +26,11 @@ from squadron.benchmark.bench_configs import aliases_without_cost, producer_conf
 from squadron.benchmark.bench_plan import BenchmarkRefusal
 from squadron.benchmark.bench_runner import ReplayFunction
 from squadron.benchmark.case_repos import CaseRepos
-from squadron.benchmark.case_runners import case_runner_for, register_case_runner
+from squadron.benchmark.case_runners import case_runner_for
 from squadron.benchmark.container_sandbox import ContainerSandbox
-from squadron.benchmark.fix_case_candidate import candidate_from_case
-from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.leak_rule_source import LeakRuleSource, installed_package_location, uv_cache_dir
 from squadron.benchmark.public_runner import PublicCaseRunner
 from squadron.benchmark.public_runner_wiring import PublicSandboxes, register_public_runner
-from squadron.benchmark.python_fairness import PythonFixCaseAdapter
-from squadron.benchmark.qualify_sandbox import qualify_in_sandbox
-from squadron.benchmark.qualify_types import QualifyDeps
 from squadron.benchmark.registry import adapter_for
 from squadron.benchmark.replay_deps import ReplayOneDeps
 from squadron.benchmark.replay_one import replay_one
@@ -53,24 +48,20 @@ from squadron.benchmark.slice_runner_wiring import register_slice_runner
 from squadron.benchmark.transcripts import transcript_source_for
 from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.codehost.github_cli import build_github_host
-from squadron.codehost.protocol import CodeHost
 from squadron.config.keys import (
     BENCHMARK_AUTH_PROBE_TIMEOUT_KEY,
     BENCHMARK_INSTALL_TIMEOUT_KEY,
-    BENCHMARK_QUALIFICATION_REPEATS_KEY,
     BENCHMARK_SUITE_TIMEOUT_KEY,
 )
 from squadron.config.manager import get_config, get_positive_int_config
 from squadron.core.process_runner import ProcessRunner, SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
-from squadron.metrology.identity import derive_project_id
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from squadron.metrology.snapshot_models import SourceLanguage
 from squadron.metrology.store import MetrologyStore, resolve_store_dir
 from squadron.pipeline.state import StateManager
 from squadron.providers.base import ProfileName
-from squadron.replay.runner import run_sq_subprocess
 
 SQ_COMMAND = "sq"
 #: Cases record no language yet, and Python is the only language with a benchmark adapter.
@@ -161,42 +152,6 @@ def _real_home() -> Path:
     return Path(home)
 
 
-def _register_fix_runner(
-    *,
-    sq_path: str,
-    repo_root: Path,
-    runner: ProcessRunner,
-    host: CodeHost,
-    store: BenchmarkRecordStore,
-    sandboxes: _Sandboxes,
-) -> None:
-    """Register the runner of fix cases, with 422's qualification deps for re-qualifying."""
-    qualify_deps = QualifyDeps(
-        repo_root=repo_root,
-        project_id=derive_project_id(str(repo_root)),
-        host=host,
-        store=store,
-        runner=runner,
-        adapter=PythonFixCaseAdapter(),
-        sandbox_stages=qualify_in_sandbox,
-        sandbox_factory=lambda sha: sandboxes.at(sha, repo_root),
-        suite_runner=adapter_for(CASE_LANGUAGE),
-        repeats=_positive_int(BENCHMARK_QUALIFICATION_REPEATS_KEY, repo_root),
-        git_timeout_seconds=GIT_QUERY_TIMEOUT_SECONDS,
-    )
-    register_case_runner(
-        CaseKind.FIX,
-        FixCaseRunner(
-            sq_path=sq_path,
-            invoker=run_sq_subprocess,
-            qualify_deps=qualify_deps,
-            candidate_for=lambda case: candidate_from_case(
-                case, runner, repo_root, GIT_QUERY_TIMEOUT_SECONDS
-            ),
-        ),
-    )
-
-
 def _replay_function_factory(
     *,
     runner: ProcessRunner,
@@ -273,11 +228,6 @@ def build_production_services(command_dir: Path, repos: CaseRepos) -> RunService
         install_location=installed_package_location(),
         uv_cache=uv_cache_dir(runner),
         timeout_s=GIT_QUERY_TIMEOUT_SECONDS,
-    )
-    # The fix runner (removed with fix cases) is built from the first checkout.
-    first = repos.first_checkout
-    _register_fix_runner(
-        sq_path=sq_path, repo_root=first, runner=runner, host=host, store=store, sandboxes=sandboxes
     )
     slice_runner = register_slice_runner(sq_path=sq_path, runner=runner)
     public_runner = register_public_runner(sq_path=sq_path)

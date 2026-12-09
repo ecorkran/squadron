@@ -40,7 +40,7 @@ from squadron.metrology.store import MetrologyStore
 from squadron.pipeline.failure_kind import USAGE_LIMIT_RESETS_AT_KEY, FailureKind
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
-from tests.benchmark.runner_support import fix_case
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import Handler, RunnerCall, ScriptedRunner, failed, ok
 from tests.benchmark.test_replay_outcome import (
     RESETS_AT_EPOCH,
@@ -60,7 +60,7 @@ CAPS = Caps(40.0, 1.5, "--max-cost-per-replay")
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
 DIFF = "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n"
 RECORD_LIMIT_BYTES = 8 * 1024
-CASE_SHA = hashlib.sha256(fix_case().task_text.encode("utf-8")).hexdigest()
+CASE_SHA = hashlib.sha256(slice_case().task_text.encode("utf-8")).hexdigest()
 
 
 def ctx(sha: str = CASE_SHA, *, success: bool = True) -> dict[str, object]:
@@ -244,7 +244,7 @@ class World:
             keep=self.keep,
             git_timeout_s=30,
             sandbox_factory=self.factory,
-            runners=lambda kind: self.runner if kind is CaseKind.FIX else None,
+            runners=lambda kind: self.runner if kind is CaseKind.SLICE else None,
             store=self.store,
             state_reader_for=lambda runs_dir: Reader(self.state),
             transcript_sources=lambda profile: self.source,
@@ -255,7 +255,7 @@ class World:
         )
 
     def replay(self, sample: int = 0, arm: ReplayArm = ReplayArm.PRODUCER_ONLY) -> ImplementationReplay:
-        return replay_one(fix_case(), CONFIG, sample, arm, self.deps())
+        return replay_one(slice_case(), CONFIG, sample, arm, self.deps())
 
 
 @pytest.fixture
@@ -326,7 +326,7 @@ class TestCommitted:
         committed(world)
         diffs = [c.argv for c in world.git.calls if c.argv[1] == "diff"]
         assert diffs == [("git", "diff", "--binary", "f" * 40, "HEAD")]
-        assert fix_case().start_sha != "f" * 40
+        assert slice_case().start_sha != "f" * 40
 
     def test_empty_diff_with_moved_head_is_committed_with_a_zero_byte_ref(self, world: World) -> None:
         world.diff_result = ok(("git", "diff"), "")
@@ -595,7 +595,7 @@ class TestNoDrops:
     def test_a_public_case_is_replayed_without_any_qualification_check(self, world: World) -> None:
         """Replays never re-qualify (slice 428 D7): a public case whose gold patch no longer
         passes is replayed and recorded, where 429's runner used to drop it."""
-        public = fix_case().model_copy(update={"kind": CaseKind.PUBLIC})
+        public = slice_case().model_copy(update={"kind": CaseKind.PUBLIC})
         deps = replace(world.deps(), runners=lambda kind: world.runner)
 
         record = replay_one(public, CONFIG, 0, ReplayArm.PRODUCER_ONLY, deps)
@@ -674,7 +674,11 @@ class TestArm:
         record = world.replay(arm=ReplayArm.REVIEW_LOOP)
         assert isinstance(record, ImplementationReplay)
         expected = replay_record_id(
-            world.deps().benchmark_id, fix_case().case_id, config_key(CONFIG), 0, ReplayArm.REVIEW_LOOP
+            world.deps().benchmark_id,
+            slice_case().case_id,
+            config_key(CONFIG),
+            0,
+            ReplayArm.REVIEW_LOOP,
         )
         assert record.arm is ReplayArm.REVIEW_LOOP
         assert record.run_id == expected and expected.endswith(f"-{ReplayArm.REVIEW_LOOP.value}")

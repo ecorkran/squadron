@@ -12,11 +12,8 @@ from pathlib import Path
 
 import squadron
 from squadron.benchmark.bench_plan import BenchmarkRefusal
-from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.case_runners import ReplaySandbox
-from squadron.benchmark.fix_case_candidate import candidate_from_case
-from squadron.benchmark.fix_discovery import DiscoveryRejection, resolve_locator
 from squadron.benchmark.leak_rules import LeakRules, build_leak_rules
 from squadron.benchmark.public_leak_facts import public_leak_facts
 from squadron.codehost.errors import (
@@ -98,27 +95,13 @@ class LeakRuleSource:
         self._projects: dict[str, tuple[str, str]] = {}
 
     def _owner_and_name(self, case: BenchmarkCase) -> tuple[str, str]:
+        if case.kind is not CaseKind.SLICE:
+            raise BenchmarkRefusal(
+                f"case {case.case_id}: no leak-rule source for a '{case.kind.value}' case"
+            )
         if case.case_id not in self._hosts:
-            self._hosts[case.case_id] = (
-                self._project_repository(case)
-                if case.kind is CaseKind.SLICE
-                else self._issue_repository(case)
-            )
+            self._hosts[case.case_id] = self._project_repository(case)
         return self._hosts[case.case_id]
-
-    def _issue_repository(self, case: BenchmarkCase) -> tuple[str, str]:
-        """The repository holding a fix case's issue, from its provenance reference."""
-        try:
-            candidate = candidate_from_case(
-                case, self._runner, self._repos.checkout_for(case), self._timeout_s
-            )
-        except BuildHalted as exc:
-            raise BenchmarkRefusal(f"case {case.case_id}: {exc}") from exc
-        remotes = list_remotes(self._runner, str(self._repos.checkout_for(case)))
-        located = resolve_locator(candidate, remotes, self._host)
-        if isinstance(located, DiscoveryRejection):
-            raise BenchmarkRefusal(f"case {case.case_id}: no code host repository: {located.detail}")
-        return located.owner, located.repository
 
     def _project_repository(self, case: BenchmarkCase) -> tuple[str, str]:
         """The checkout's own code host repository, for a slice case (it has no issue reference).

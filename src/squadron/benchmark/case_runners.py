@@ -24,7 +24,6 @@ from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
 
 ISSUE_FILE_NAME = "issue.md"
-FIX_PIPELINE = "fix"
 ISSUE_FILE_PARAM = "issue-file"
 COMMIT_TO_PARAM = "commit-to"
 COMMIT_TO_CURRENT = "current"

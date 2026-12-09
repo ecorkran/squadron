@@ -39,7 +39,7 @@ def provenance(ref: str = "issue-1") -> CaseProvenance:
 def base_fields() -> dict[str, Any]:
     return {
         "project_id": ProjectId(value="proj", source=ProjectIdSource.RECORDED),
-        "kind": CaseKind.FIX,
+        "kind": CaseKind.SLICE,
         "start_sha": "a" * 40,
         "reference_sha": "b" * 40,
         "task_text": "fix it",
@@ -58,7 +58,7 @@ def build(**overrides: Any) -> BenchmarkCase:
 
 CHANGES: dict[str, Any] = {
     "project_id": ProjectId(value="other", source=ProjectIdSource.RECORDED),
-    "kind": CaseKind.SLICE,
+    "kind": CaseKind.PUBLIC,
     "start_sha": "c" * 40,
     "reference_sha": "d" * 40,
     "task_text": "different",

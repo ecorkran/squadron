@@ -29,7 +29,7 @@ def project(value: str = "proj") -> ProjectId:
 def make_case(task: str = "fix", project_value: str = "proj") -> BenchmarkCase:
     return BenchmarkCase.build(
         project_id=project(project_value),
-        kind=CaseKind.FIX,
+        kind=CaseKind.SLICE,
         start_sha="a" * 40,
         reference_sha="b" * 40,
         task_text=task,

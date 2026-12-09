@@ -27,7 +27,9 @@ REVIEWER_WIRING: dict[str, Any] = {
 PRODUCER_ENV = {"HOME": "/sandbox/home", "ANTHROPIC_API_KEY": "granted"}
 
 
-def fix_case(source_ref: str = "#7", task: str = "Fix the parser.\nSteps: ünïcode ✓") -> BenchmarkCase:
+def slice_case(
+    source_ref: str = "#7", task: str = "Fix the parser.\nSteps: ünïcode ✓"
+) -> BenchmarkCase:
     case = make_case(task=task)
     provenance = CaseProvenance(source_ref=source_ref, created_at=NOW, built_by="test")
     return case.model_copy(update={"provenance": provenance})

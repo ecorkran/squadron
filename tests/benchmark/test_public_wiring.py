@@ -21,7 +21,7 @@ from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind, Qualifi
 from squadron.metrology.public_case_models import PublicQualification
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from tests.benchmark.public_support import public_row
-from tests.benchmark.runner_support import fix_case
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import public_store_in
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
@@ -72,7 +72,7 @@ def test_a_public_case_gets_a_container_sandbox_on_its_recorded_image(
 
 
 def test_a_fix_case_gets_a_benchmark_sandbox(tmp_path: Path, store: PublicCaseRecordStore) -> None:
-    made = sandboxes(tmp_path, store).for_case(fix_case())
+    made = sandboxes(tmp_path, store).for_case(slice_case())
     assert isinstance(made, BenchmarkSandbox)
 
 
@@ -105,4 +105,4 @@ def test_registration_makes_the_public_runner_the_one_for_public_cases(
     registered = register_public_runner(sq_path="/abs/sq")
     assert isinstance(registered, PublicCaseRunner)
     assert case_runner_for(CaseKind.PUBLIC) is registered
-    assert case_runner_for(CaseKind.FIX) is None
+    assert case_runner_for(CaseKind.SLICE) is None
