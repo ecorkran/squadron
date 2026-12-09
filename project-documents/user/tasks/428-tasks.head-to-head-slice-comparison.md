@@ -472,14 +472,17 @@ Decision: snapshot measures shown are functions over limit, file-length p90 and 
 **Commit**: `docs: document the head-to-head benchmark commands`
 
 ### Task 35: Validation and the free walkthrough steps
-- [ ] `ruff format`, `ruff check`, `pyright` (zero errors), `pytest -q`
-- [ ] Technical requirements: `grep -rn "requalify\|fairness\|CaseDrop" src/` finds nothing; `grep -rn "hidden_tests" src/` finds only the identity key list; `grep -rn "qualification_repeats" src/` finds nothing; in every test added by this slice the writer, the judge and the PM's keys are scripted doubles (no model call)
-- [ ] Walkthrough step 1, listing only: `sq benchmark prune-legacy` prints counts and deletes nothing
-- [ ] Walkthrough step 2: build `--set all` on squadron, amoeba, `~/source/repos/manta/trading-data` and `~/source/repos/manta/migratory`; expect a line per slice, more than 100 cases, `case set all v1`, no cost printed. Fewer than 100: diagnose from the printed reasons, fix the build if a reason is wrong, note the outcome here
-- [ ] Walkthrough step 3: `sq benchmark slice-cases sample --from all --set first15 --count 15 --seed 1`; at least two projects in the sample
-- [ ] Walkthrough step 4: in a scratch clone of squadron, `sq run P6 <a sampled squadron slice> --until revise-code --dry-run` lists `branch-0`, `implement-1`, `close-out`, `revise-code` and nothing after
-- [ ] Walkthrough step 8: `sq benchmark report <public benchmark id>` (a public benchmark from the store) prints the same text as the target's build of `sq` run from a temporary worktree of the target (`git worktree add <tmp> <target>`, `uv run sq …`, then `git worktree remove <tmp>`)
-  - [ ] Success: each step's output matches; notes under this task for any step fixed
+- [x] `ruff format`, `ruff check`, `pyright` (zero errors), `pytest -q`
+- [x] Technical requirements: `grep -rn "requalify\|fairness\|CaseDrop" src/` finds nothing; `grep -rn "hidden_tests" src/` finds only the identity key list; `grep -rn "qualification_repeats" src/` finds nothing; in every test added by this slice the writer, the judge and the PM's keys are scripted doubles (no model call)
+- [x] Walkthrough step 1, listing only: `sq benchmark prune-legacy` prints counts and deletes nothing
+- [x] Walkthrough step 2: build `--set all` on squadron, amoeba, `~/source/repos/manta/trading-data` and `~/source/repos/manta/migratory`; expect a line per slice, more than 100 cases, `case set all v1`, no cost printed. Fewer than 100: diagnose from the printed reasons, fix the build if a reason is wrong, note the outcome here
+  Decision: the build first failed on migratory slice 508 ("git could not resolve its landing"). `git branch --list` marks a branch checked out in another worktree with `+ `, and `parse_slice_branch` in `src/squadron/review/git_utils.py` did not strip that marker. It now strips `*` and `+` markers, with a test in `tests/review/test_git_utils.py`. After the fix, 508 reads `landed_elsewhere`; the build then gave 154 cases.
+- [x] Walkthrough step 3: `sq benchmark slice-cases sample --from all --set first15 --count 15 --seed 1`; at least two projects in the sample
+- [x] Walkthrough step 4: in a scratch clone of squadron, `sq run P6 <a sampled squadron slice> --until revise-code --dry-run` lists `branch-0`, `implement-1`, `close-out`, `revise-code` and nothing after
+- [x] Walkthrough step 8: `sq benchmark report <public benchmark id>` (a public benchmark from the store) prints the same text as the target's build of `sq` run from a temporary worktree of the target (`git worktree add <tmp> <target>`, `uv run sq …`, then `git worktree remove <tmp>`)
+  - [x] Success: each step's output matches; notes under this task for any step fixed
+
+Decision: the full suite ran before the marker fix and the touched tests (tests/review, tests/metrology: 1205 passed) after it.
 
 **Commit**: `test: validate slice 428 and record the walkthrough`
 

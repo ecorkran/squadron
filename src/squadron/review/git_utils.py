@@ -221,10 +221,11 @@ class EmptyDiffError(Exception):
 def parse_slice_branch(stdout: str) -> str | None:
     """Return the first branch name in ``git branch --list`` output, or None.
 
-    Strips the ``* `` marker git puts on the current branch.
+    Strips the ``* `` marker git puts on the current branch and the ``+ `` marker it puts on
+    a branch checked out in another worktree.
     """
     for line in stdout.splitlines():
-        branch = line.strip().lstrip("* ")
+        branch = line.strip().lstrip("*+ ")
         if branch:
             return branch
     return None
