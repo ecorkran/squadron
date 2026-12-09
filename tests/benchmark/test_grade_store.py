@@ -180,15 +180,15 @@ class TestWriteFailures:
         caplog: pytest.LogCaptureFixture,
     ) -> None:
         bloated = make_result(
-            regression_failures=tuple("x" * 1000 for _ in range(50)),
-            regression_failure_count=50,
+            config_edits=tuple("x" * 1000 for _ in range(50)),
+            config_edit_count=50,
         )
         grade = make_implementation(replay_id=REPLAY_A, result=bloated)
         record_id = implementation_grade_id(REPLAY_A, grade.grader.digest)
         with caplog.at_level(logging.ERROR), pytest.raises(MetrologyStoreError, match="bound"):
             grades.write_grade(grade)
         messages = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
-        assert any(record_id in m and "result.regression_failures" in m for m in messages)
+        assert any(record_id in m and "result.config_edits" in m for m in messages)
         assert not raw.record_location(record_id).exists()
 
 

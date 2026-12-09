@@ -4,7 +4,7 @@ Every collaborator is injected, so tests run no model and no git outside fixture
 that cannot continue raises ``GradeAbsent`` after logging at ERROR; ``grade_one`` turns it
 into a record carrying the absence and its class from ``GRADE_ABSENCE_CLASS``. Two failures
 are not absences and propagate: ``GradeCapReached`` (the run stops, no record is written) and
-``MissingReferenceGrade`` (a replay was planned before its reference was graded).
+never writes a record.
 """
 
 from __future__ import annotations
@@ -68,17 +68,6 @@ def absent(absence: GradeAbsence, detail: str) -> GradeAbsent:
     return GradeAbsent(absence, detail)
 
 
-class MissingReferenceGrade(Exception):
-    """A replay was graded before its case's reference was; the runner orders them (D8)."""
-
-    def __init__(self, case_id: str, environment_digest: str) -> None:
-        super().__init__(
-            f"no usable reference grade for case {case_id} in environment {environment_digest[:8]}"
-        )
-        self.case_id = case_id
-        self.environment_digest = environment_digest
-
-
 @dataclass(frozen=True)
 class GradeTarget:
     """What to grade: a case's reference, or one stored replay.
@@ -120,16 +109,11 @@ class GradeStore(Protocol):
 
     diffs: DiffSidecars
     snapshots: ContentSidecars
-    nodes: ContentSidecars
     reviews: ContentSidecars
 
     def write_reference_grade(self, grade: ReferenceGrade) -> str: ...
 
     def write_grade(self, grade: ImplementationGrade) -> str: ...
-
-    def get_reference_grade(
-        self, case_id: str, grader_digest: str, environment_digest: str
-    ) -> ReferenceGrade | None: ...
 
     def grades_for(self, benchmark_id: str) -> list[tuple[str, ImplementationGrade]]: ...
 
@@ -141,8 +125,6 @@ Reviewer = Callable[[Path, str], ReviewOutcome]
 #: ``(tree, case, head_sha)`` -> the snapshot of the tracked files of *tree* at *head_sha*,
 #: measured under the tree's own snapshot config and writing no record (slice 425 D12).
 SnapshotMeasurer = Callable[[Path, BenchmarkCase, str], CodeSnapshot]
-#: ``(sandbox, case)`` -> the node ids pytest collects in the sandbox's tree now.
-NodeCollector = Callable[["GradeSandbox", BenchmarkCase], tuple[str, ...]]
 
 
 @dataclass(frozen=True)
@@ -155,7 +137,6 @@ class GradeDeps:
     grading_adapter_for: Callable[[BenchmarkCase], GradingAdapter]
     reviewer: Reviewer
     budget: ReviewBudget
-    collect_node_ids: NodeCollector
     measure_snapshot: SnapshotMeasurer
     store: GradeStore
     #: The user's checkout holding the case's project: where the reference commit lives.

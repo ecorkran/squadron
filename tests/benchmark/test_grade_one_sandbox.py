@@ -18,11 +18,8 @@ from tests.benchmark.grade_support import (
     failing_environment,
     make_world,
     quiet_review,
-    seed_reference,
 )
 from tests.benchmark.grading_fixtures import GradingRepo, build_variant, make_grading_case
-
-START_IDS = ("t.py::a",)
 
 
 def assert_error_logged(caplog: pytest.LogCaptureFixture, fragment: str) -> None:
@@ -81,12 +78,11 @@ def test_an_unreadable_reference_is_reference_unreadable(
 ) -> None:
     case = make_grading_case(grading_repo)
     missing = case.model_copy(update={"reference_sha": "0" * 40})
-    world = make_world(tmp_path, grading_repo, case=missing, collect=lambda s, c: START_IDS)
+    world = make_world(tmp_path, grading_repo, case=missing)
     with caplog.at_level(logging.ERROR):
         record = grade_one(missing, world.reference_target(), world.deps)
     assert isinstance(record, ReferenceGrade)
     assert record.absence is GradeAbsence.REFERENCE_UNREADABLE
-    assert record.baseline_nodes is not None  # the baseline precedes the diff and is kept
     assert_error_logged(caplog, "git diff")
 
 
@@ -102,7 +98,6 @@ def test_a_clean_apply_commits_on_top_of_the_start_commit(
 ) -> None:
     producer = build_variant(grading_repo, "producer_a", tmp_path / "producer")
     world = make_world(tmp_path, grading_repo, reviewer=quiet_review)
-    seed_reference(world, ())
     with world.factory(world.case) as sandbox:
         run = world.run(world.replay_target(producer.diff()), sandbox)
         prepare_tree(run)
@@ -122,7 +117,7 @@ def test_a_clean_apply_commits_on_top_of_the_start_commit(
 
 
 def test_the_reference_diff_applies_and_commits(tmp_path: Path, grading_repo: GradingRepo) -> None:
-    world = make_world(tmp_path, grading_repo, collect=lambda s, c: START_IDS, reviewer=quiet_review)
+    world = make_world(tmp_path, grading_repo, reviewer=quiet_review)
     with world.factory(world.case) as sandbox:
         run = world.run(world.reference_target(), sandbox)
         prepare_tree(run)

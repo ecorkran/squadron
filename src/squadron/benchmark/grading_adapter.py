@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from squadron.benchmark.tree_reader import TreeReader
-from squadron.metrology.benchmark_models import BenchmarkCase, GraderCommand
+from squadron.metrology.benchmark_models import GraderCommand
 from squadron.metrology.grade_models import SuppressionCounts
 from squadron.metrology.snapshot_models import SourceLanguage
 
@@ -65,15 +65,6 @@ class GradingAdapter(Protocol):
 
     def restore_test_files(self, tree: Path, start: TreeReader, paths: Sequence[str]) -> None:
         """Write the start content of *paths* back, recreating deleted files (D6)."""
-        ...
-
-    def inject_hidden(
-        self, tree: Path, case: BenchmarkCase, start: TreeReader, reference: TreeReader
-    ) -> InjectionResult:
-        """Write the hidden tests beside the producer's files, removing nothing (D3).
-
-        *start* is read for the conftest import difference.
-        """
         ...
 
     def grader_commands(self, tree: Path) -> tuple[GraderCommand, ...]:

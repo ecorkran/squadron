@@ -203,10 +203,12 @@ class TestRun:
     def test_one_line_per_subject_then_the_summary(self, harness: Harness) -> None:
         result = harness.invoke(*CAP)
         lines = result.output.splitlines()
-        assert sum(line.startswith("reference ") and line.endswith(" pass") for line in lines) == 2
-        assert sum(line.endswith(" s0 pass") for line in lines) == 2
+        counts = "suite 10 passed, 0 failed, 0 errors"
+        assert sum(line.startswith("reference ") and line.endswith(counts) for line in lines) == 2
+        assert sum(line.endswith(f" s0 {counts}") for line in lines) == 2
         assert any(
-            line.startswith("graded 2 references, 2 replays: 4 passed, 0 failed") for line in lines
+            line.startswith("graded 2 references, 2 replays: 4 measured, 0 with suite failures")
+            for line in lines
         )
         assert any(line.startswith("spent $") for line in lines)
 
@@ -219,7 +221,7 @@ class TestRun:
     def test_completion_exits_0(self, harness: Harness) -> None:
         assert harness.invoke(*CAP).exit_code == 0
 
-    def test_keep_prints_the_kept_path_and_the_hidden_tests_notice(self, harness: Harness) -> None:
+    def test_keep_prints_the_kept_path_and_a_delete_notice(self, harness: Harness) -> None:
         harness.kept = [
             KeptSandbox(
                 tree=Path("/tmp/kept-tree"),
@@ -228,7 +230,7 @@ class TestRun:
             )
         ]
         result = harness.invoke(*CAP, "--keep")
-        assert "kept: /tmp/kept-tree (holds the reference's hidden tests" in result.output
+        assert "kept: /tmp/kept-tree (delete it when done)" in result.output
         assert "kept:" not in harness.invoke(*CAP).output
 
     def test_case_limits_the_plan(self, harness: Harness) -> None:

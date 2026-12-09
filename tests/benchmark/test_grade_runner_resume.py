@@ -90,8 +90,6 @@ def test_a_harness_absent_grade_is_skipped_then_retried_and_the_deleted_count_is
             environment_digest=digest,
             result=None,
             absence=GradeAbsence.ENVIRONMENT_FAILED,
-            baseline_nodes=None,
-            baseline_snapshot=None,
             review_floor=None,
         )
     )
@@ -156,6 +154,6 @@ def test_the_summary_counts_outcomes_and_absence_kinds(
     summary, _, _ = grade(world, grade_plan, tmp_path)
     assert summary.references_graded == 1
     assert summary.replays_graded == 1
-    assert summary.passed == 2
-    assert summary.failed == 0
+    assert summary.graded == 2
+    assert summary.with_suite_failures == 0
     assert sum(summary.absences.values()) == 0

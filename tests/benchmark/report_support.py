@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from squadron.benchmark.adapter import NodeOutcome, NodeResult
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
@@ -53,12 +52,8 @@ def review(
 
 
 def grade_result(passed: bool = True, **kwargs: Any) -> GradeResult:
-    """A result that passes or fails (one hidden node not passing); kwargs override fields."""
-    if passed:
-        fields: dict[str, Any] = {"hidden_total": 3, "hidden_passed": 3}
-    else:
-        failing = (NodeResult("t.py::x", NodeOutcome.FAILED),)
-        fields = {"hidden_total": 3, "hidden_passed": 2, "hidden_failures": failing}
+    """A result whose suite has no failures, or one failure; kwargs override fields."""
+    fields: dict[str, Any] = {"suite_passed": 3, "suite_failed": 0 if passed else 1}
     fields.update(kwargs)
     return make_result(**fields)
 
@@ -79,8 +74,6 @@ class ReportWorld:
         name: str,
         *,
         floor: FloorStat | None = DEFAULT_FLOOR,
-        lint: int | None = 3,
-        types: int | None = 2,
         reference_passes: bool = True,
         reference: bool = True,
     ) -> BenchmarkCase:
@@ -93,8 +86,6 @@ class ReportWorld:
                     grader=self.grader,
                     environment_digest=ENVIRONMENT_DIGEST,
                     result=grade_result(reference_passes),
-                    baseline_lint_total=lint,
-                    baseline_type_total=types,
                     review_floor=floor,
                 )
             )
@@ -182,8 +173,8 @@ SOL_PATTERN: Sequence[Sequence[bool]] = (
 def fixture_world(tmp_path: Path) -> ReportWorld:
     """Opus (high) and sol (medium) on six cases at k = 2, with the patterns above.
 
-    Opus: lint 4 against baseline 3 (+1), types 2 against 2 (0). Sol: lint 6 (+3), no type
-    measurement. Cell 3 of opus's case c3 also has two regressions.
+    Opus: lint 4, types 2. Sol: lint 6, no type measurement. Cell 3 of opus's case c3
+    also has two test edits.
     """
     world = make_world(tmp_path)
     opus = config("opus")
@@ -192,7 +183,7 @@ def fixture_world(tmp_path: Path) -> ReportWorld:
         case = world.add_case(f"case-{index}")
         for sample in range(2):
             extra = (
-                {"regression_failures": ("t::a", "t::b"), "regression_failure_count": 2}
+                {"test_edits": ("t::a", "t::b"), "test_edit_count": 2}
                 if (index, sample) == (3, 0)
                 else {}
             )

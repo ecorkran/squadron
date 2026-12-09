@@ -11,19 +11,14 @@ from squadron.metrology.grade_records import ImplementationGrade, ReferenceGrade
 
 def build_result(run: GradeRun) -> GradeResult:
     """The measurements of a grade that ran to the end; every capped list beside its count."""
-    if run.snapshot is None or run.hidden_id_map_sha256 is None:
-        raise ValueError("the snapshot and hidden steps run before the result is built")
+    if run.snapshot is None:
+        raise ValueError("the snapshot step runs before the result is built")
     config_edits = run.config_edits
     return GradeResult(
-        hidden_total=run.hidden_total,
-        hidden_passed=run.hidden_passed,
-        hidden_failures=run.hidden_failures,
-        hidden_id_map_sha256=run.hidden_id_map_sha256,
-        injection_clashes=run.injection_clashes,
-        injection_clash_count=run.injection_clash_count,
-        regression_selected=run.regression_selected,
-        regression_failures=run.regression_failures,
-        regression_failure_count=run.regression_failure_count,
+        suite_passed=run.suite_passed,
+        suite_failed=run.suite_failed,
+        suite_errors=run.suite_errors,
+        suite_error_detail=run.suite_error_detail,
         producer_new_passed=run.producer_new_passed,
         producer_new_failed=run.producer_new_failed,
         config_edits=config_edits[:MAX_LISTED_ITEMS],
@@ -62,7 +57,7 @@ def implementation_record(run: GradeRun, began: datetime, now: datetime) -> Impl
 
 
 def reference_record(run: GradeRun, began: datetime, now: datetime) -> ReferenceGrade:
-    """The case's reference grade: its result, its baseline and its review floor."""
+    """The case's reference grade: the shipped code's result and its review floor."""
     return ReferenceGrade(
         case_id=run.case.case_id,
         grader=run.deps.grader,
@@ -70,10 +65,6 @@ def reference_record(run: GradeRun, began: datetime, now: datetime) -> Reference
         result=build_result(run),
         absence=None,
         detail=None,
-        baseline_nodes=run.baseline_nodes_sha,
-        baseline_snapshot=run.baseline_snapshot,
-        baseline_lint_total=run.baseline_lint_total,
-        baseline_type_total=run.baseline_type_total,
         review_floor=run.review_floor,
         grading_cost_usd=run.grading_cost_usd(),
         wall_seconds=(now - began).total_seconds(),

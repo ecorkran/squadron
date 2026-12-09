@@ -9,12 +9,7 @@ from squadron.benchmark.python_grading import PythonGradingAdapter
 from squadron.benchmark.registry import grading_adapter_for
 from squadron.metrology.grade_models import SuppressionCounts
 from squadron.metrology.snapshot_models import SourceLanguage
-from tests.benchmark.grading_fixtures import (
-    HIDDEN_FILE,
-    GradingRepo,
-    build_variant,
-    make_grading_case,
-)
+from tests.benchmark.grading_fixtures import HIDDEN_FILE, GradingRepo, build_variant
 
 
 def test_the_adapter_satisfies_the_protocol() -> None:
@@ -39,12 +34,6 @@ def test_one_pass_over_the_fixture_trees_calls_every_method_once(
     assert HIDDEN_FILE in edits
     adapter.restore_test_files(variant.root, grading_repo.start, edits)
     assert adapter.test_side_edits(variant.root, grading_repo.start) == ()
-
-    injected = adapter.inject_hidden(
-        variant.root, make_grading_case(grading_repo), grading_repo.start, grading_repo.reference
-    )
-    assert injected.files_written == ("tests/review/test_sqhidden_test_parts.py",)
-    assert (variant.root / injected.files_written[0]).is_file()
 
     counts = adapter.count_suppressions(variant.diff())
     assert counts == SuppressionCounts()

@@ -2,8 +2,8 @@
 
 ``grade_one`` opens the sandbox, runs the grade steps in the fixed order of D1, and writes one
 record. A step that cannot continue raises ``GradeAbsent`` and the record carries the absence
-and its class; nothing falls back to a partial grade. ``GradeCapReached`` and
-``MissingReferenceGrade`` are not absences: they propagate and no record is written.
+and its class; nothing falls back to a partial grade. ``GradeCapReached`` is not an
+absence: it propagates and no record is written.
 """
 
 from __future__ import annotations
@@ -14,9 +14,7 @@ from squadron.benchmark.adapter import EnvironmentResolutionError
 from squadron.benchmark.grade_checks import (
     count_added_suppressions,
     restore_tests,
-    run_hidden,
-    run_producer_new,
-    run_regression,
+    run_suite_counts,
     take_snapshot,
 )
 from squadron.benchmark.grade_deps import (
@@ -66,10 +64,6 @@ def _absent_record(
             result=None,
             absence=failure.absence,
             detail=failure.detail,
-            baseline_nodes=None if run is None else run.baseline_nodes_sha,
-            baseline_snapshot=None if run is None else run.baseline_snapshot,
-            baseline_lint_total=None if run is None else run.baseline_lint_total,
-            baseline_type_total=None if run is None else run.baseline_type_total,
             review_floor=None if run is None else run.review_floor,
             grading_cost_usd=cost_usd,
             wall_seconds=wall_seconds,
@@ -111,11 +105,10 @@ def _as_absence(problem: GradeAbsent | TreeReadError) -> GradeAbsent:
 def _grade_steps(run: GradeRun) -> None:
     """The steps of D1, in order; each raises ``GradeAbsent`` when it cannot continue."""
     prepare_tree(run)
-    run_producer_new(run)
+    # The snapshot comes before the restore, so it measures the subject's own tree.
     take_snapshot(run)
     restore_tests(run)
-    run_regression(run)
-    run_hidden(run)
+    run_suite_counts(run)
     count_added_suppressions(run)
 
 

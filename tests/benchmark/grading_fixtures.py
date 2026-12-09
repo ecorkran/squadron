@@ -58,6 +58,11 @@ HIDDEN_IDS = (
     FIXTURE_USING_HIDDEN_ID,
     PARAMETRIZED_HIDDEN_ID,
 )
+#: Tests of the start tree's one test file, as a suite run reports them.
+START_TEST_IDS = (
+    f"{HIDDEN_FILE}::TestWorstVerdict::test_all_unknown",
+    f"{HIDDEN_FILE}::TestWorstVerdict::test_unknown_outranks_pass",
+)
 HIDDEN_FIXTURE = ConftestFixture(conftest_path=CONFTEST_PATH, fixture_name="verdict_order")
 PYTEST_TIMEOUT_S = 120
 #: Each variant and the files it changes over the start tree, sorted.

@@ -6,9 +6,9 @@ from pathlib import Path
 
 from squadron.benchmark.python_grading import PythonGradingAdapter
 from squadron.metrology.benchmark_models import GraderCommand, GraderCommandKind
-from tests.benchmark.grade_support import make_world, quiet_review, seed_reference
+from tests.benchmark.grade_support import make_world, passing_suite, quiet_review
 from tests.benchmark.grading_fixtures import GradingRepo, build_variant, make_grading_case
-from tests.benchmark.test_grade_one_snapshot import START_IDS, checks
+from tests.benchmark.test_grade_one_snapshot import checks
 
 SUITE_ONLY = (GraderCommand(kind=GraderCommandKind.SUITE, argv=("python", "-m", "pytest")),)
 
@@ -40,11 +40,8 @@ def test_a_case_whose_stored_commands_differ_is_still_measured_with_the_trees(
 ) -> None:
     # The case stores a suite command only; the fixture tree configures ruff and pyright.
     case = make_grading_case(grading_repo, grader_commands=SUITE_ONLY)
-    world = make_world(
-        tmp_path, grading_repo, reviewer=quiet_review, case=case, collect=lambda s, c: START_IDS
-    )
+    world = make_world(tmp_path, grading_repo, reviewer=quiet_review, case=case, suites=passing_suite())
     diff = build_variant(grading_repo, "producer_a", tmp_path / "producer").diff()
-    seed_reference(world, START_IDS)
 
     run = checks(world, diff)
 

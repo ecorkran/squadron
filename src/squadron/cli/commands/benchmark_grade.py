@@ -147,7 +147,7 @@ def summary_lines(summary: GradeSummary, plan: GradePlan) -> list[str]:
     """The counts after the per-subject lines."""
     lines = [
         f"graded {summary.references_graded} references, {summary.replays_graded} replays: "
-        f"{summary.passed} passed, {summary.failed} failed"
+        f"{summary.graded} measured, {summary.with_suite_failures} with suite failures"
     ]
     if summary.absences:
         kinds = ", ".join(f"{kind.value} {n}" for kind, n in sorted(summary.absences.items()))
@@ -163,11 +163,8 @@ def summary_lines(summary: GradeSummary, plan: GradePlan) -> list[str]:
 
 
 def kept_lines(services: GradeServices) -> list[str]:
-    """One line per sandbox left on disk, saying it holds the reference's hidden tests."""
-    return [
-        f"kept: {kept.tree} (holds the reference's hidden tests; delete it when done)"
-        for kept in services.kept_sandboxes()
-    ]
+    """One line per sandbox left on disk, so the user can delete it."""
+    return [f"kept: {kept.tree} (delete it when done)" for kept in services.kept_sandboxes()]
 
 
 def _execute(
@@ -238,9 +235,7 @@ def make_grade_command(services_factory: GradeServicesFactory) -> Callable[..., 
             bool,
             typer.Option("--retry-harness", help="Grade again what the harness failed to grade."),
         ] = False,
-        keep: Annotated[
-            bool, typer.Option("--keep", help="Leave each sandbox in place, hidden tests included.")
-        ] = False,
+        keep: Annotated[bool, typer.Option("--keep", help="Leave each sandbox in place.")] = False,
     ) -> None:
         """Grade a benchmark's replays and each case's reference, with a stated cost bound."""
         options = GradeOptions(

@@ -19,15 +19,14 @@ from squadron.benchmark.diff_judge_reference import ReferenceDiffReader
 from squadron.benchmark.diff_judge_runner import JudgeRunResult, run_judging
 from squadron.benchmark.diff_prompt import diff_judge_prompt_hash
 from squadron.benchmark.grade_budget import ReviewBudget
-from squadron.benchmark.grade_deps import GradeDeps, GradeSandbox
+from squadron.benchmark.grade_deps import GradeDeps
 from squadron.benchmark.grade_one import grade_one
 from squadron.benchmark.grade_plan import GradePlan, plan_grading
 from squadron.benchmark.grade_runner import GradeSummary, run_grading
 from squadron.benchmark.grade_snapshot import make_snapshot_measurer
-from squadron.benchmark.registry import fix_case_adapter_for, grading_adapter_for
+from squadron.benchmark.registry import grading_adapter_for
 from squadron.benchmark.tree_reader import GitTreeReader
 from squadron.core.process_runner import SubprocessRunner
-from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import BenchmarkStatus
 from squadron.metrology.benchmark_replay_models import BenchmarkRun
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
@@ -125,10 +124,6 @@ def scripted_review(tree: Path, base: str) -> ReviewOutcome:
     return ReviewOutcome(findings=(), unnormalized_count=0, cost_usd=REVIEW_COST_USD, rules_hash=None)
 
 
-def collect_node_ids(sandbox: GradeSandbox, case: BenchmarkCase) -> tuple[str, ...]:
-    return tuple(fix_case_adapter_for(LANGUAGE).collect(sandbox.context()).digests)
-
-
 def grade_deps_for(world: SliceWorld, plan: GradePlan) -> Callable[[ReviewBudget], GradeDeps]:
     """The production ``GradeDeps`` of ``grade_services``, over the fixture's own sandboxes."""
     records = world.setup.records
@@ -144,7 +139,6 @@ def grade_deps_for(world: SliceWorld, plan: GradePlan) -> Callable[[ReviewBudget
             grading_adapter_for=lambda case: grading_adapter_for(LANGUAGE),
             reviewer=scripted_review,
             budget=budget,
-            collect_node_ids=collect_node_ids,
             measure_snapshot=make_snapshot_measurer(default_registry(), SubprocessToolRunner()),
             store=GradeRecordStore(records),
             repo_root_for=lambda case: repo,

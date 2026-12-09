@@ -15,18 +15,17 @@ from functools import partial
 from pathlib import Path
 
 from squadron.benchmark import public_harness
-from squadron.benchmark.adapter import SandboxContext
 from squadron.benchmark.bench_runner import OrphanSweep
 from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.grade_budget import ReviewBudget
-from squadron.benchmark.grade_deps import GradeDeps, GradeSandbox
+from squadron.benchmark.grade_deps import GradeDeps
 from squadron.benchmark.grade_one import grade_one
 from squadron.benchmark.grade_plan import GradePlan
 from squadron.benchmark.grade_review import resolve_reviewer, review_tree_diff
 from squadron.benchmark.grade_runner import GradeFunction
 from squadron.benchmark.grade_snapshot import make_snapshot_measurer
 from squadron.benchmark.production_deps import CASE_LANGUAGE
-from squadron.benchmark.registry import adapter_for, fix_case_adapter_for, grading_adapter_for
+from squadron.benchmark.registry import adapter_for, grading_adapter_for
 from squadron.benchmark.run_services import KeptSandbox
 from squadron.benchmark.sandbox import (
     BenchmarkSandbox,
@@ -112,11 +111,6 @@ class _Sandboxes:
         ]
 
 
-def _collect_node_ids(sandbox: GradeSandbox, case: BenchmarkCase) -> tuple[str, ...]:
-    context: SandboxContext = sandbox.context()
-    return tuple(fix_case_adapter_for(CASE_LANGUAGE).collect(context).digests)
-
-
 def build_production_grade_services(command_dir: Path) -> GradeServices:
     """The real collaborators for grading from *command_dir* (the store and config come from it)."""
     runner = SubprocessRunner()
@@ -138,7 +132,6 @@ def build_production_grade_services(command_dir: Path) -> GradeServices:
                 tree, base, plan.grader.reviewer, timeout_s=plan.review_timeout_s
             ),
             budget=budget,
-            collect_node_ids=_collect_node_ids,
             measure_snapshot=make_snapshot_measurer(default_registry(), SubprocessToolRunner()),
             store=GradeRecordStore(store),
             repo_root_for=repo_for,

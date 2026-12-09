@@ -54,28 +54,26 @@ class GradeSummary:
     unpriced_reviews: int
     references_graded: int = 0
     replays_graded: int = 0
-    passed: int = 0
-    failed: int = 0
+    #: Grades that ran to a result; none of them is a pass or a fail (slice 428 D9).
+    graded: int = 0
+    #: Graded results whose suite had failures or errors.
+    with_suite_failures: int = 0
     absences: Counter[GradeAbsence] = field(default_factory=Counter[GradeAbsence])
     #: Harness-absent grade records ``--retry-harness`` deleted before grading again.
     deleted_stale: int = 0
 
 
 def _result_text(record: GradeRecord) -> str:
-    """``pass``, ``fail (…)`` or ``absent <kind>`` for one finished grade."""
+    """The suite counts, or ``absent <kind>``, for one finished grade."""
     if record.absence is not None:
         return f"absent {record.absence.value}"
     result = record.result
     if result is None:
         raise ValueError("a grade has a result or an absence")
-    if result.passed:
-        return "pass"
-    parts: list[str] = []
-    if result.hidden_passed != result.hidden_total:
-        parts.append(f"{result.hidden_total - result.hidden_passed} hidden")
-    if result.regression_failure_count:
-        parts.append(f"{result.regression_failure_count} regressions")
-    return f"fail ({', '.join(parts)})"
+    return (
+        f"suite {result.suite_passed} passed, {result.suite_failed} failed, "
+        f"{result.suite_errors} errors"
+    )
 
 
 def _tally(summary: GradeSummary, record: GradeRecord) -> None:
@@ -85,10 +83,10 @@ def _tally(summary: GradeSummary, record: GradeRecord) -> None:
         summary.replays_graded += 1
     if record.absence is not None:
         summary.absences[record.absence] += 1
-    elif record.result is not None and record.result.passed:
-        summary.passed += 1
-    else:
-        summary.failed += 1
+    elif record.result is not None:
+        summary.graded += 1
+        if record.result.suite_failed or record.result.suite_errors:
+            summary.with_suite_failures += 1
 
 
 def _replay_order(replay: PlannedReplayGrade) -> tuple[int, str, str]:

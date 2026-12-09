@@ -82,17 +82,10 @@ class FakeGrader:
                 **common,
                 result=None,
                 absence=GradeAbsence.SUITE_ERROR,
-                baseline_nodes=None,
-                baseline_snapshot=None,
                 review_floor=None,
             )
         if mode == "fails":
-            from squadron.benchmark.adapter import NodeOutcome, NodeResult
-
-            failing = (NodeResult("t.py::x", NodeOutcome.FAILED),)
-            return make_reference(
-                **common, result=make_result(hidden_passed=2, hidden_failures=failing)
-            )
+            return make_reference(**common, result=make_result(suite_failed=1))
         return make_reference(**common)
 
 
@@ -242,7 +235,7 @@ def test_the_summary_reports_spent_and_unpriced_from_the_budget(
     )
     assert summary.spent_usd == pytest.approx(0.4 + grade_plan.per_review_usd)
     assert summary.unpriced_reviews == 1
-    assert (summary.references_graded, summary.replays_graded, summary.passed) == (1, 1, 2)
+    assert (summary.references_graded, summary.replays_graded, summary.graded) == (1, 1, 2)
 
 
 def test_a_held_lock_refuses_naming_the_benchmark_and_leaves_the_holder_untouched(

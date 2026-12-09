@@ -7,7 +7,6 @@ and the snapshot, each of which also appends to one shared call log so tests can
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -28,7 +27,7 @@ from squadron.benchmark.adapter import (
 from squadron.benchmark.grade_budget import ReviewBudget
 from squadron.benchmark.grade_deps import GradeDeps, GradeSandbox, GradeTarget
 from squadron.benchmark.grade_run import GradeRun
-from squadron.benchmark.grading_adapter import GradingAdapter, InjectionResult, RestorationResult
+from squadron.benchmark.grading_adapter import GradingAdapter, RestorationResult
 from squadron.benchmark.python_grading import PythonGradingAdapter
 from squadron.benchmark.tree_reader import GitTreeReader, TreeReader
 from squadron.core.process_runner import SubprocessRunner
@@ -36,11 +35,10 @@ from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import BenchmarkCase, GraderCommand
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.grade_models import GradeSubject, ReviewOutcome, SuppressionCounts
-from squadron.metrology.grade_records import ReferenceGrade
 from squadron.metrology.grade_store import GradeRecordStore
 from squadron.metrology.snapshot_models import CodeSnapshot, SnapshotMetric, SourceLanguage
 from squadron.metrology.store import MetrologyStore
-from tests.benchmark.grading_fixtures import GradingRepo, make_grading_case
+from tests.benchmark.grading_fixtures import START_TEST_IDS, GradingRepo, make_grading_case
 from tests.benchmark.test_grade_identity import make_identity
 from tests.metrology.snapshot.builders import make_measured_snapshot
 
@@ -64,8 +62,10 @@ def no_suite(selection: SuiteSelection) -> SuiteRun:
 
 
 def passing(selection: SuiteSelection) -> SuiteRun:
-    ids = selection.node_ids or ()
-    return SuiteRun(results=tuple(NodeResult(node_id=i, outcome=NodeOutcome.PASSED) for i in ids))
+    """Every test of the start tree's test file passes."""
+    return SuiteRun(
+        results=tuple(NodeResult(node_id=i, outcome=NodeOutcome.PASSED) for i in START_TEST_IDS)
+    )
 
 
 class FakeSandbox:
@@ -188,10 +188,6 @@ def default_snapshot(tree: Path, case: BenchmarkCase, head_sha: str) -> CodeSnap
     return make_measured_snapshot()
 
 
-def no_collect(sandbox: GradeSandbox, case: BenchmarkCase) -> tuple[str, ...]:
-    raise AssertionError("node collection was not expected")
-
-
 def make_world(
     tmp_path: Path,
     grading_repo: GradingRepo,
@@ -199,7 +195,6 @@ def make_world(
     case: BenchmarkCase | None = None,
     reviewer: Callable[[Path, str], ReviewOutcome] | None = None,
     measure: Callable[[Path, BenchmarkCase, str], CodeSnapshot] = default_snapshot,
-    collect: Callable[[GradeSandbox, BenchmarkCase], tuple[str, ...]] = no_collect,
     budget: ReviewBudget | None = None,
     keep: bool = False,
     identity: EnvironmentIdentity = ENVIRONMENT,
@@ -228,7 +223,6 @@ def make_world(
         grading_adapter_for=lambda _case: adapter(),
         reviewer=reviewer or no_review,
         budget=budget or ReviewBudget(cap_usd=100.0, per_review_usd=0.2),
-        collect_node_ids=collect,
         measure_snapshot=measure,
         store=store,
         repo_root_for=lambda _case: grading_repo.root,
@@ -245,21 +239,6 @@ def failing_environment(reason_detail: str = "uv sync failed") -> EnvironmentRes
     return EnvironmentResolutionError(
         EnvironmentFailureReason.LOCK_STALE_OR_UNRESOLVABLE, reason_detail
     )
-
-
-def seed_reference(world: World, start_ids: Sequence[str]) -> ReferenceGrade:
-    """Store a passing reference grade for the world's case, with *start_ids* as its baseline."""
-    from tests.benchmark.test_grade_records import make_reference
-
-    digest = world.store.nodes.put(json.dumps(list(start_ids)).encode("utf-8"))
-    reference = make_reference(
-        case_id=world.case.case_id,
-        grader=world.deps.grader,
-        environment_digest=ENVIRONMENT.identity_digest,
-        baseline_nodes=digest,
-    )
-    world.store.write_reference_grade(reference)
-    return reference
 
 
 def edit_measurement(snapshot: CodeSnapshot, metric: SnapshotMetric, **updates: object) -> CodeSnapshot:
@@ -295,12 +274,6 @@ class LoggingAdapter:
         self._log.append("restore_tests")
         self._inner.restore_test_files(tree, start, paths)
 
-    def inject_hidden(
-        self, tree: Path, case: BenchmarkCase, start: TreeReader, reference: TreeReader
-    ) -> InjectionResult:
-        self._log.append("inject")
-        return self._inner.inject_hidden(tree, case, start, reference)
-
     def grader_commands(self, tree: Path) -> tuple[GraderCommand, ...]:
         return self._inner.grader_commands(tree)
 
@@ -325,17 +298,17 @@ class LoggingBudget(ReviewBudget):
 def passing_suite(
     seen: list[SuiteSelection] | None = None,
     outcomes: dict[str, NodeOutcome] | None = None,
+    nodes: Sequence[str] = START_TEST_IDS,
 ) -> Callable[[SuiteSelection], SuiteRun]:
-    """A suite double: every selected node passes unless *outcomes* says otherwise."""
+    """A suite double reporting *nodes*: each passes unless *outcomes* says otherwise."""
 
     def suite(selection: SuiteSelection) -> SuiteRun:
         if seen is not None:
             seen.append(selection)
         mapping = outcomes or {}
-        ids = selection.node_ids or ()
         return SuiteRun(
             results=tuple(
-                NodeResult(node_id=i, outcome=mapping.get(i, NodeOutcome.PASSED)) for i in ids
+                NodeResult(node_id=i, outcome=mapping.get(i, NodeOutcome.PASSED)) for i in nodes
             )
         )
 
@@ -347,20 +320,13 @@ def replay_world(
     repo: GradingRepo,
     variant: str = "producer_a",
     *,
-    start_ids: Sequence[str] = ("t.py::a", "t.py::b"),
     case: BenchmarkCase | None = None,
     **kwargs: object,
 ) -> tuple[World, bytes]:
-    """A world with a seeded reference, a quiet reviewer, and a replay diff from *variant*."""
+    """A world with a quiet reviewer, a passing suite, and a replay diff from *variant*."""
     from tests.benchmark.grading_fixtures import build_variant
 
-    ids = tuple(start_ids)
-    options: dict[str, object] = {
-        "reviewer": quiet_review,
-        "suites": passing_suite(),
-        "collect": lambda sandbox, c: ids,
-    }
+    options: dict[str, object] = {"reviewer": quiet_review, "suites": passing_suite()}
     options.update(kwargs)
     world = make_world(tmp_path, repo, case=case, **options)  # type: ignore[arg-type]
-    seed_reference(world, ids)
     return world, build_variant(repo, variant, tmp_path / "producer").diff()

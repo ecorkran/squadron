@@ -167,7 +167,7 @@ def grades_by_alias(world: SliceWorld) -> dict[str, ImplementationGrade]:
     return {aliases[grade.replay_id]: grade for _, grade in stored}
 
 
-def test_grading_passes_the_reference_and_the_good_replay_and_fails_the_breaking_one(
+def test_grading_counts_the_breaking_replays_failing_test_and_no_other(
     world: SliceWorld, graded: GradedRun
 ) -> None:
     records = world.setup.records
@@ -175,16 +175,16 @@ def test_grading_passes_the_reference_and_the_good_replay_and_fails_the_breaking
         world.case.case_id, graded.plan.grader.digest, graded.plan.references[0].environment_digest
     )
     assert reference is not None and reference.result is not None
-    assert reference.result.passed
+    assert reference.result.suite_failed == 0
     by_alias = grades_by_alias(world)
     assert set(by_alias) == {CONFIG_REFERENCE.alias, CONFIG_BREAKING.alias}, (
         "the no-commit replay is not graded"
     )
     good, broken = by_alias[CONFIG_REFERENCE.alias], by_alias[CONFIG_BREAKING.alias]
-    assert good.result is not None and good.result.passed
-    assert broken.result is not None and not broken.result.passed
-    assert broken.result.regression_failure_count == 1
-    assert broken.result.regression_failures == ("tests/test_calc.py::test_sub",)
+    assert good.result is not None and good.result.suite_failed == 0
+    assert broken.result is not None
+    assert (broken.result.suite_failed, broken.result.suite_errors) == (1, 0)
+    assert broken.result.suite_passed == good.result.suite_passed - 1
     assert (graded.summary.references_graded, graded.summary.replays_graded) == (1, 2)
 
 
