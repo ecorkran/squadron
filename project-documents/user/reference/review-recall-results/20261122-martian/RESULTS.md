@@ -305,3 +305,32 @@ One call per PR with the diff and its findings, no tools. The model labels each 
 - The labels line up with their findings on reading, so this is not a mix-up in the script. The key's severity does not follow them: findings labeled "rare" are critical or high more often than those labeled "normal" (27% against 11% for opus-high).
 - The clearest single label is opus-high's "none" (the claim is wrong, or nothing happens): 20 findings, 1 real. At about $0.15 a PR it costs more than the review.
 - One rubric, one set of weights, one run of reviews. The weights were not tuned afterwards, because tuning them on the same 50 PRs would prove nothing.
+
+### A third reviewer's vote (`e9.py`)
+
+Per PR, plain haiku matched haiku-line-pass's merged findings against one other reviewer's stored CONCERN and FAIL findings, in the shipped `dedupe` template's words, no tools. A line-pass finding matched to any of the other reviewer's findings has its vote. The other reviewers' findings were not judged. The bar was fixed before any reply was read: of the 176 leftovers (neither FAIL nor raised by both line-pass reviewers; 34 real, 32 bugs, 14 critical or high), the ones a reviewer votes for must match a golden comment at least half the time and hold at least 10 bugs.
+
+| Leftovers voted for by | Review cost a PR | Findings | Real | Share real | Bugs | Critical + high |
+|---|---|---|---|---|---|---|
+| (all leftovers) | | 176 | 34 | 19% | 32 | 14 |
+| sol-r | $0.13 | 37 | 14 | 38% | 15 | 9 |
+| sonnet-high | $0.18 (plan) | 68 | 23 | 34% | 23 | 12 |
+| opus-high | $0.44 (plan) | 72 | 21 | 29% | 22 | 10 |
+| fable-high | $1.42 (plan) | 94 | 26 | 28% | 25 | 14 |
+| sonnet-high and sol-r | | 20 | 10 | 50% | 11 | 7 |
+| all four | | 15 | 7 | 47% | 9 | 6 |
+
+| Shown | Findings | Real | Share real | Bugs | Critical + high (of 50 found) |
+|---|---|---|---|---|---|
+| FAIL or both line-pass reviewers | 91 | 60 | 66% | 60 | 38 |
+| ... or sol-r's vote | 128 | 74 | 58% | 73 | 45 |
+| ... or sonnet-high's vote | 159 | 83 | 52% | 80 | 48 |
+| ... or opus-high's vote | 163 | 81 | 50% | 79 | 46 |
+| ... or fable-high's vote | 185 | 86 | 46% | 83 | 50 |
+| everything | 267 | 94 | 35% | 89 | 50 |
+
+- No reviewer reached the bar. Every one clears the 10 bugs; none reaches half real. A vote about doubles a leftover's chance of matching (19% to 28-38%), where the second line-pass reviewer's agreement took it from 25% to 85%.
+- The leftovers hold 32 bugs here, not the 29 that "everything minus the bar" gives: three are also reported by a finding in the bar.
+- sol-r is the most selective and the cheapest: 37 more findings for 13 more bugs and 7 more critical or high. The larger reviewers vote for more leftovers at a lower share.
+- Inside the bar a vote also orders findings: voted ones match 71-75%, unvoted 41-57%.
+- Matching cost $0.32 for 194 calls. One stored run per reviewer; the bar was not moved afterwards. Not measured: whether the voted leftovers that match no golden comment are true.
