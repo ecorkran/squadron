@@ -1,27 +1,21 @@
 """The task text of a slice case: its design and task files as they stood at the fork
-(slice 426 D3).
+(slice 426 D3; 428 D1).
 
 The files are found with ``git ls-tree`` at the fork commit and read with ``git show``;
-nothing is read from the working tree. The fork's slice plans are written to a temporary
-directory so ``plan_file_for`` can check that a plan lists the slice, as cf registration
-will need (D9).
+nothing is read from the working tree.
 """
 
 from __future__ import annotations
 
-import tempfile
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from squadron.benchmark.slice_git import run_git
 from squadron.core.process_runner import ProcessRunner
-from squadron.integrations.context_forge import ARCHITECTURE_DIR
 from squadron.metrology.replay_models import ReplayPhase
 from squadron.metrology.slice_case_models import SliceCandidateRejection
 from squadron.replay.start_point import ARTIFACT_KINDS, artifact_pattern, suffix_order
 from squadron.stats.git_history import path_matches
-from squadron.stats.planning_docs import SLICE_PLAN_GLOB, UnknownSliceError, plan_file_for
 
 FILE_HEADING = "## File: {path}"
 
@@ -65,11 +59,6 @@ def task_text_at(
             SliceCandidateRejection.NO_TASKS_AT_FORK,
             f"no {artifact_pattern(ReplayPhase.TASKS, index)} at {fork_sha[:12]}",
         )
-    if not _plan_lists(fork_sha, index, repo, runner, timeout_s):
-        return TaskTextRejection(
-            SliceCandidateRejection.NO_SLICE_PLAN_AT_FORK,
-            f"no slice plan at {fork_sha[:12]} lists slice {index}",
-        )
     files = [*designs, *tasks]
     sections = [_section(fork_sha, path, repo, runner, timeout_s) for path in files]
     return TaskText(
@@ -109,38 +98,6 @@ def _section(fork_sha: str, path: str, repo: Path, runner: ProcessRunner, timeou
     content = run_git(runner, repo, ("show", f"{fork_sha}:{path}"), timeout_s)
     separator = "" if content.endswith("\n") else "\n"
     return f"{FILE_HEADING.format(path=path)}\n{content}{separator}"
-
-
-def _plan_lists(fork_sha: str, index: int, repo: Path, runner: ProcessRunner, timeout_s: float) -> bool:
-    """Whether a slice plan at ``fork_sha`` lists ``index``, checked by ``plan_file_for`` on a
-    temporary copy of the fork's plans (removed afterwards, also on error)."""
-    plans = [
-        path
-        for path in _ls_tree(fork_sha, ARCHITECTURE_DIR, repo, runner, timeout_s)
-        if path_matches(PurePosixPath(path).name, SLICE_PLAN_GLOB)
-    ]
-    with tempfile.TemporaryDirectory(prefix="slice-plans-") as scratch:
-        root = Path(scratch)
-        _write_plans(fork_sha, plans, root, repo, runner, timeout_s)
-        try:
-            plan_file_for(index, root)
-        except UnknownSliceError:
-            return False
-    return True
-
-
-def _write_plans(
-    fork_sha: str,
-    plans: Sequence[str],
-    root: Path,
-    repo: Path,
-    runner: ProcessRunner,
-    timeout_s: float,
-) -> None:
-    for path in plans:
-        target = root / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(run_git(runner, repo, ("show", f"{fork_sha}:{path}"), timeout_s))
 
 
 def _slice_name(design_path: str, index: int) -> str:

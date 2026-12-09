@@ -17,9 +17,10 @@ from squadron.benchmark.adapter import EnvironmentResolutionError, SuiteRunError
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.fairness import CollectionFailed, HarnessFailure
 from squadron.benchmark.scrubbed_env import MissingHarnessHomeError, MissingHarnessToolError
+from squadron.benchmark.slice_case_build import parse_source_ref
 from squadron.benchmark.slice_discovery import SliceCandidate, has_code_change
 from squadron.benchmark.slice_git import SliceHarnessError
-from squadron.benchmark.slice_qualify_run import parse_source_ref, run_sandbox_stages
+from squadron.benchmark.slice_qualify_run import run_sandbox_stages
 from squadron.benchmark.slice_qualify_types import (
     QualificationStore,
     ReusedRecord,

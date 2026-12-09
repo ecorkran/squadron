@@ -23,10 +23,10 @@ from squadron.benchmark.case_runners import (
     resume_argv,
 )
 from squadron.benchmark.replay_outcome import ProducerClassification, classify_producer_run
+from squadron.benchmark.slice_case_build import parse_source_ref
 from squadron.benchmark.slice_discovery import SliceCandidate, SliceRangeSource
 from squadron.benchmark.slice_git import SliceHarnessError, run_git
 from squadron.benchmark.slice_qualify import qualify_slice_candidate, slice_qualification_for
-from squadron.benchmark.slice_qualify_run import parse_source_ref
 from squadron.benchmark.slice_qualify_types import SliceQualifyDeps
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.benchmark_environment import EnvironmentIdentity

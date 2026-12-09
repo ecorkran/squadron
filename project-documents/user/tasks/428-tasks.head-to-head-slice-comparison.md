@@ -145,16 +145,18 @@ Decision: until Task 14 removes re-qualification, `production_deps` hands the sl
 **Commit**: `refactor: resolve grader commands from the measured tree`
 
 ### Task 10: The git-only slice build (D1)
-- [ ] `benchmark/slice_discovery.py`: remove the merge check (`_merges_on_branch`, `BRANCH_CONTAINS_MERGES`) and the multiple-landing rejection; a slice with several landings uses its first landing (oldest by landing order). Keep `has_code_change`. Delete `discover` with `SliceRejection`, `SliceHarnessFailure` and `DiscoveryResult` (the build does not use them)
-- [ ] `benchmark/slice_task.py`: remove the `NO_SLICE_PLAN_AT_FORK` rejection from `task_text_at` and `_plan_lists`, which only it used; keep no design and no tasks at the fork
-- [ ] `benchmark/slice_case_build.py`, rewritten: `build_slice_cases(repos, set_name, store, on_line)`. Per repo: read its target (`load_context(repo).target`, as `sq metrology slice-ranges` does); list design files under `project-documents/user/slices/` and its archive at that ref with git; take their indices; call `record_slice_ranges(indices, str(repo), target, store, project_id)`; for each slice print one line (the format under API Contracts) and either build a `BenchmarkCase` (five test-set fields empty, `grader_commands` empty) or print its reason (403's reason for no landing). Write cases with `write_case`. After every repo finishes, write the set once with `write_case_set` and print counts per outcome and the set line. A git failure raises a named error; no set version is written
-- [ ] Move `parse_source_ref` (and its regex) from `slice_qualify_run.py` into `slice_case_build.py`; repoint `slice_runner.py`. No `SliceQualification` is written; nothing calls `qualify_slice_candidate` from the build
-- [ ] `cli/commands/benchmark_slice.py` `build`: `--set` and repeatable `--repo`; no sandbox, no sweep, no `--keep`, no yield print; exit 1 on the named error. Remove the build's use of `make_sandbox_factory`, `build_deps`'s install, suite and repeats keys and `slice_yield`
-- [ ] Mechanical updates: `test_slice_case_build`, `test_slice_discovery`, `tests/cli/test_benchmark_slice_build.py` (rewritten for the new flow and help); `test_slice_build_end_to_end` is rewritten in Task 11
-  - [ ] Success: pyright is clean; `sq benchmark slice-cases build --help` shows repeatable `--repo` and no `--keep`
+- [x] `benchmark/slice_discovery.py`: remove the merge check (`_merges_on_branch`, `BRANCH_CONTAINS_MERGES`) and the multiple-landing rejection; a slice with several landings uses its first landing (oldest by landing order). Keep `has_code_change`. Delete `discover` with `SliceRejection`, `SliceHarnessFailure` and `DiscoveryResult` (the build does not use them)
+- [x] `benchmark/slice_task.py`: remove the `NO_SLICE_PLAN_AT_FORK` rejection from `task_text_at` and `_plan_lists`, which only it used; keep no design and no tasks at the fork
+- [x] `benchmark/slice_case_build.py`, rewritten: `build_slice_cases(repos, set_name, store, on_line)`. Per repo: read its target (`load_context(repo).target`, as `sq metrology slice-ranges` does); list design files under `project-documents/user/slices/` and its archive at that ref with git; take their indices; call `record_slice_ranges(indices, str(repo), target, store, project_id)`; for each slice print one line (the format under API Contracts) and either build a `BenchmarkCase` (five test-set fields empty, `grader_commands` empty) or print its reason (403's reason for no landing). Write cases with `write_case`. After every repo finishes, write the set once with `write_case_set` and print counts per outcome and the set line. A git failure raises a named error; no set version is written
+- [x] Move `parse_source_ref` (and its regex) from `slice_qualify_run.py` into `slice_case_build.py`; repoint `slice_runner.py`. No `SliceQualification` is written; nothing calls `qualify_slice_candidate` from the build
+- [x] `cli/commands/benchmark_slice.py` `build`: `--set` and repeatable `--repo`; no sandbox, no sweep, no `--keep`, no yield print; exit 1 on the named error. Remove the build's use of `make_sandbox_factory`, `build_deps`'s install, suite and repeats keys and `slice_yield`
+- [x] Mechanical updates: `test_slice_case_build`, `test_slice_discovery`, `tests/cli/test_benchmark_slice_build.py` (rewritten for the new flow and help); `test_slice_build_end_to_end` is rewritten in Task 11
+  - [x] Success: pyright is clean; `sq benchmark slice-cases build --help` shows repeatable `--repo` and no `--keep`
+
+Decision: `build_slice_cases` takes a `target_of` seam (default `resolve_diff_base`) so tests name each repo's target without cf. `test_slice_build_end_to_end` is deleted rather than rewritten (Task 11 covers its scenarios in `test_slice_case_build.py`), and its pipeline `Setup` moves to `tests/benchmark/slice_build_support.py`.
 
 ### Task 11: Build tests (D1)
-- [ ] Rewrite `tests/benchmark/test_slice_build_end_to_end.py` and `test_slice_case_build.py` on the repo builders in `tests/benchmark/slice_repos.py` and `tests/metrology/slice_range_repos.py`, with a real `BenchmarkRecordStore` in a temp directory:
+- [x] Rewrite `tests/benchmark/test_slice_build_end_to_end.py` and `test_slice_case_build.py` on the repo builders in `tests/benchmark/slice_repos.py` and `tests/metrology/slice_range_repos.py`, with a real `BenchmarkRecordStore` in a temp directory:
   1. Slice landed twice (`two_landings_of_one_slice`) → the case uses the first landing
   2. Branch merged the target, design and task file on the target before the merge (`branch_with_target_merge`) → a case; its reference diff holds only the branch's paths
   3. Design written on the branch, which then merged the target → `no_design_at_fork`
@@ -166,13 +168,13 @@ Decision: until Task 14 removes re-qualification, `production_deps` hands the sl
   9. A git call fails in the second repo → named error printed, exit non-zero, no set version written; the first repo's cases are in the store and in no set
   10. Output lines match the API Contracts format, then the counts line and `case set <name> v<N>`
   - Remove the `network` mark if the rewritten test no longer needs the network
-  - [ ] Success: `pytest tests/benchmark tests/cli -q -k "slice"` passes
+  - [x] Success: `pytest tests/benchmark tests/cli -q -k "slice"` passes
 
 ### Task 12: `slice-cases sample` (D13)
-- [ ] `benchmark/slice_case_build.py` or a new `benchmark/slice_case_sample.py`: `sample_cases(cases, count, seed)`: group by project, projects in name order, each project's cases ordered by `sha256(f"{seed}:{case_id}")` (as `public_import.order_candidates` orders; make its private `_order_key` public and reuse it rather than copying it), taken round-robin until `count`
-- [ ] `cli/commands/benchmark_slice.py`: `sample --from SET --set NAME --count N --seed S` reads the latest version of `SET`, writes the sample as set `NAME` and prints the cases chosen per project and the set line. Fewer cases than `N` takes all and says how many
-- [ ] Tests `tests/benchmark/test_slice_case_sample.py`: two projects and `N ≥ 2` → at least one case of each; a larger `N` with the same seed keeps the smaller sample's cases; a different seed changes the order; `N` larger than the source → all, with the count printed; the CLI writes a new set version
-  - [ ] Success: tests pass; pyright is clean
+- [x] `benchmark/slice_case_build.py` or a new `benchmark/slice_case_sample.py`: `sample_cases(cases, count, seed)`: group by project, projects in name order, each project's cases ordered by `sha256(f"{seed}:{case_id}")` (as `public_import.order_candidates` orders; make its private `_order_key` public and reuse it rather than copying it), taken round-robin until `count`
+- [x] `cli/commands/benchmark_slice.py`: `sample --from SET --set NAME --count N --seed S` reads the latest version of `SET`, writes the sample as set `NAME` and prints the cases chosen per project and the set line. Fewer cases than `N` takes all and says how many
+- [x] Tests `tests/benchmark/test_slice_case_sample.py`: two projects and `N ≥ 2` → at least one case of each; a larger `N` with the same seed keeps the smaller sample's cases; a different seed changes the order; `N` larger than the source → all, with the count printed; the CLI writes a new set version
+  - [x] Success: tests pass; pyright is clean
 
 **Commit**: `feat: build slice cases from git across several projects and add sample`
 

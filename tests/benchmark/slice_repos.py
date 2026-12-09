@@ -222,6 +222,32 @@ def no_design_at_fork(tmp_path: Path) -> SliceRepo:
     return _landing_via_merge(tmp_path, 506, _start_files(506, design=False))
 
 
+def design_written_on_branch(tmp_path: Path) -> SliceRepo:
+    """Slice 513's design file arrives on its branch: the fork has a task file but no design,
+    and the target has the design only after the merge."""
+    index = 513
+    repo, fork = _init(tmp_path, _start_files(index, design=False))
+    run_test_git(repo, "checkout", "-q", "-b", _branch(index))
+    _commit(repo, "docs: design on the branch", {design_path(index): f"# Design {index}\n"})
+    tip = _slice_work(repo, index)
+    run_test_git(repo, "checkout", "-q", MAIN_BRANCH)
+    before = _commit(repo, "main moves", {"other.txt": "other\n"})
+    merge = _merge_no_ff(repo, _branch(index))
+    return SliceRepo(repo, index, LandingShas(fork, before, tip, merge, merge))
+
+
+def add_design_without_landing(repo: Path, index: int) -> None:
+    """Commit a design file for *index* on the checked-out branch; no branch lands it."""
+    _commit(repo, f"docs: design {index}", {design_path(index): f"# Design {index}\n"})
+
+
+def with_remote(built: SliceRepo, name: str) -> SliceRepo:
+    """Rename the repo directory to *name* and give it the remote that identifies its project."""
+    renamed = built.repo.rename(built.repo.with_name(name))
+    run_test_git(renamed, "remote", "add", "origin", f"https://github.com/manta/{name}.git")
+    return built._replace(repo=renamed)
+
+
 def no_slice_plan_at_fork(tmp_path: Path) -> SliceRepo:
     """Slice 507's fork has a design and a task file but no slice plan."""
     return _landing_via_merge(tmp_path, 507, _start_files(507, plan=False))

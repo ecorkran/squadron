@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -38,25 +37,16 @@ def _at_fork(built: SliceRepo, path: str) -> str:
     return run_test_git(built.repo, "show", f"{built.landing.fork}:{path}")
 
 
-class _GitFailingOnPlanShow:
-    """Real git, except ``git show`` of a slice plan fails."""
+class _GitFailingOnShow:
+    """Real git, except ``git show`` fails."""
 
     def __init__(self) -> None:
         self._real = SubprocessRunner()
 
     def run(self, argv: Sequence[str], **kwargs: object) -> ProcessResult:
-        if argv[1] == "show" and "-slices." in argv[2]:
+        if argv[1] == "show":
             return ProcessResult(argv=tuple(argv), returncode=128, stdout="", stderr="fatal: boom")
         return self._real.run(argv, cwd=kwargs["cwd"], timeout=kwargs["timeout"])  # type: ignore[arg-type]
-
-
-@pytest.fixture
-def scratch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where temporary directories are made, so a leftover one is visible."""
-    directory = tmp_path / "scratch"
-    directory.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(directory))
-    return directory
 
 
 def test_the_text_is_the_design_then_the_tasks_with_file_headings_and_verbatim_content(
@@ -96,11 +86,10 @@ def test_split_task_files_are_ordered_2_before_10(tmp_path: Path) -> None:
     [
         (no_design_at_fork, SliceCandidateRejection.NO_DESIGN_AT_FORK),
         (no_task_file_at_fork, SliceCandidateRejection.NO_TASKS_AT_FORK),
-        (no_slice_plan_at_fork, SliceCandidateRejection.NO_SLICE_PLAN_AT_FORK),
     ],
 )
 def test_each_missing_piece_is_its_rejection(
-    tmp_path: Path, build: object, rejection: SliceCandidateRejection, scratch: Path
+    tmp_path: Path, build: object, rejection: SliceCandidateRejection
 ) -> None:
     built = build(tmp_path)  # type: ignore[operator]
 
@@ -108,23 +97,19 @@ def test_each_missing_piece_is_its_rejection(
 
     assert isinstance(result, TaskTextRejection)
     assert result.rejection is rejection
-    assert str(built.index) in result.detail or "slice plan" in result.detail
-    assert list(scratch.iterdir()) == []
+    assert str(built.index) in result.detail
 
 
-def test_the_temporary_directory_is_gone_after_an_accepted_call(tmp_path: Path, scratch: Path) -> None:
-    assert isinstance(_text_at(two_parent_landing(tmp_path)), TaskText)
+def test_a_fork_without_a_slice_plan_is_accepted(tmp_path: Path) -> None:
+    """The slice plan is not read: a design and a task file at the fork are enough (D1)."""
+    assert isinstance(_text_at(no_slice_plan_at_fork(tmp_path)), TaskText)
 
-    assert list(scratch.iterdir()) == []
 
-
-def test_the_temporary_directory_is_gone_after_a_git_failure(tmp_path: Path, scratch: Path) -> None:
+def test_a_git_failure_reading_a_file_is_raised(tmp_path: Path) -> None:
     built = two_parent_landing(tmp_path)
 
     with pytest.raises(SliceHarnessError, match="show"):
-        _text_at(built, _GitFailingOnPlanShow())
-
-    assert list(scratch.iterdir()) == []
+        _text_at(built, _GitFailingOnShow())
 
 
 def test_the_same_inputs_give_the_same_string(tmp_path: Path) -> None:

@@ -9,13 +9,13 @@ propagates for the caller to record as ``harness_error``.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
 from squadron.benchmark.adapter import SuiteSelection
 from squadron.benchmark.qualify_survivors import excluded_unchanged
+from squadron.benchmark.slice_case_build import BUILT_BY, source_ref
 from squadron.benchmark.slice_discovery import SliceCandidate
 from squadron.benchmark.slice_qualify_types import (
     ReusedRecord,
@@ -33,23 +33,6 @@ from squadron.metrology.benchmark_models import (
     TestRejection,
 )
 from squadron.metrology.slice_case_models import SliceCandidateRejection, SliceQualification
-
-BUILT_BY = "sq benchmark slice-cases build"
-SOURCE_REF = "slice:{index}@{after_sha}"
-_SOURCE_REF = re.compile(r"^slice:(?P<index>\d+)@(?P<after>\w+)$")
-
-
-def source_ref(index: int, landing_after_sha: str) -> str:
-    """The case's provenance reference; not part of the case id."""
-    return SOURCE_REF.format(index=index, after_sha=landing_after_sha)
-
-
-def parse_source_ref(case: BenchmarkCase) -> tuple[int, str]:
-    """The slice index and landing sha a slice case was built from; anything else raises."""
-    match = _SOURCE_REF.match(case.provenance.source_ref)
-    if match is None:
-        raise ValueError(f"case {case.case_id} is not a slice case: {case.provenance.source_ref!r}")
-    return int(match["index"]), match["after"]
 
 
 def run_sandbox_stages(

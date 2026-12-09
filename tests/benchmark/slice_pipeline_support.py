@@ -30,7 +30,7 @@ from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.pipeline.state import StateManager, runs_dir_under, state_file_name
 from squadron.providers.base import ProfileName
 from squadron.replay.cf_registration import CfRegistration
-from tests.benchmark.test_slice_build_end_to_end import Setup
+from tests.benchmark.slice_build_support import Setup
 from tests.stats.producer_support import action, run, step, usage
 
 #: A profile that carries no login: the sandbox home gets nothing from the real home.

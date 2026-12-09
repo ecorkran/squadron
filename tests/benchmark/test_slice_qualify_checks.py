@@ -30,7 +30,6 @@ from tests.benchmark.slice_qualify_support import typical_setup
 from tests.benchmark.slice_repos import (
     docs_only_slice,
     no_design_at_fork,
-    no_slice_plan_at_fork,
     no_task_file_at_fork,
     two_parent_landing,
 )
@@ -140,7 +139,6 @@ def test_a_stored_pre_sandbox_rejection_is_returned_without_building_a_sandbox(
     [
         (no_design_at_fork, SliceCandidateRejection.NO_DESIGN_AT_FORK),
         (no_task_file_at_fork, SliceCandidateRejection.NO_TASKS_AT_FORK),
-        (no_slice_plan_at_fork, SliceCandidateRejection.NO_SLICE_PLAN_AT_FORK),
         (docs_only_slice, SliceCandidateRejection.NO_CODE_CHANGE),
     ],
 )
