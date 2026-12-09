@@ -123,10 +123,31 @@ def _last_step(state: RunState, name: str | None, status: str) -> StepState | No
     return None
 
 
+def _paused_step(state: RunState) -> StepState | None:
+    """The step a paused run stopped at; ``None`` when the state is not paused."""
+    if state.status != ExecutionStatus.PAUSED.value:
+        return None
+    recorded = state.checkpoint
+    return _last_step(state, recorded.step if recorded else None, ExecutionStatus.PAUSED.value)
+
+
+def checkpoint_kind(state: RunState) -> CheckpointKind | None:
+    """Why *state* paused; ``None`` when it is not paused. Needs no pipeline loader."""
+    step = _paused_step(state)
+    return _checkpoint_kind(step, state.checkpoint) if step is not None else None
+
+
+def usage_limit_resets_at(state: RunState) -> str | None:
+    """When the usage limit behind a paused *state* resets (UTC ISO 8601), if it records one."""
+    step = _paused_step(state)
+    return _usage_limit_resets_at(step) if step is not None else None
+
+
 def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> dict[str, object]:
     """The ``checkpoint`` object for a paused run; ``sq runs list --json`` reuses it (#303)."""
     recorded = state.checkpoint
-    step = _last_step(state, recorded.step if recorded else None, ExecutionStatus.PAUSED.value)
+    step = _paused_step(state)
+    kind = checkpoint_kind(state)
     is_loop = step is not None and step.step_type == StepTypeName.LOOP
     # A parent-conflict pause records its own question, review and round: a pause
     # before a round has no action results to read them from (slice 438 D5).
@@ -139,7 +160,7 @@ def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> d
         review_path = conflict.review_file
         question = conflict.question
     return {
-        "kind": _checkpoint_kind(step, recorded).value if step is not None else None,
+        "kind": kind.value if kind is not None else None,
         "step": step.step_name if step is not None else (recorded.step if recorded else None),
         "step_type": step.step_type if step is not None else None,
         "is_loop": is_loop if step is not None else None,
@@ -151,7 +172,7 @@ def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> d
         "review_file": review_path,
         "reason": recorded.reason if recorded else None,
         "paused_at": recorded.paused_at.isoformat() if recorded else None,
-        "resets_at": _usage_limit_resets_at(step) if step is not None else None,
+        "resets_at": usage_limit_resets_at(state),
         "question": question,
     }
 

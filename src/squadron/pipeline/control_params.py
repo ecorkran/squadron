@@ -31,6 +31,9 @@ RUN_FIRST_HEAD = "run_first_head"
 # Set by ``sq run --producer-only`` (slice 424). Kept in the run's params so a resume
 # re-applies the producer-only transform and never grows the other steps back.
 RUN_PRODUCER_ONLY = "run_producer_only"
+# Set by ``sq run --until`` (slice 428): the name of the top-level step the run stops after.
+# Kept in the run's params so a resume re-applies the cut and never grows the later steps back.
+RUN_UNTIL = "run_until"
 # Set only while a loop resumed from a parent-conflict pause runs (slice 438): the Project
 # Manager's ruling, or empty when the resume gave none. Its presence skips the conflict
 # check on the resumed round; the executor pops it when the loop's rounds end.
@@ -46,6 +49,7 @@ RESERVED_PARAMS: dict[str, str] = {
     RUN_START_HEAD: "nothing (sq run records it when the run starts)",
     RUN_FIRST_HEAD: "nothing (sq run records it when the run is created)",
     RUN_PRODUCER_ONLY: "--producer-only",
+    RUN_UNTIL: "--until",
     PARENT_CONFLICT_RULING: "--instructions (on a parent-conflict pause)",
 }
 

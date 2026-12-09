@@ -83,20 +83,20 @@ revision_number: 1
   - [x] Success: tests pass; pyright is clean
 
 ### Task 4: The `--until` definition transform (D5)
-- [ ] `pipeline/control_params.py`: `RUN_UNTIL = "run_until"`, added to `RESERVED_PARAMS`
-- [ ] `pipeline/until.py`: `UNTIL_FLAG = "--until"`; `UntilError` (a named error); `until_definition(definition, step_name) -> PipelineDefinition` keeps top-level steps up to and including the named one (`dataclasses.replace`, as `producer_only.producer_only_definition` does). A name that is not a top-level step name raises `UntilError` naming the step and listing the top-level names; a step inside a loop body is not top-level and is refused
-- [ ] Also `narrow_until_for_params(definition, params)`: applies the transform when `params` carry `RUN_UNTIL`, otherwise returns the definition unchanged
-- [ ] Tests `tests/pipeline/test_until_definition.py`: `P6` until `revise-code` keeps `branch-0`, `implement-1`, `close-out`, `revise-code`; until the last step keeps all; an unknown name and a loop-body name (`revise-code`'s inner `review`) raise `UntilError` naming it; params without the key leave the definition unchanged; `tests/pipeline/test_control_params.py` gains `RUN_UNTIL` in its reserved set (mechanical)
-  - [ ] Success: tests pass; pyright is clean
+- [x] `pipeline/control_params.py`: `RUN_UNTIL = "run_until"`, added to `RESERVED_PARAMS`
+- [x] `pipeline/until.py`: `UNTIL_FLAG = "--until"`; `UntilError` (a named error); `until_definition(definition, step_name) -> PipelineDefinition` keeps top-level steps up to and including the named one (`dataclasses.replace`, as `producer_only.producer_only_definition` does). A name that is not a top-level step name raises `UntilError` naming the step and listing the top-level names; a step inside a loop body is not top-level and is refused
+- [x] Also `narrow_until_for_params(definition, params)`: applies the transform when `params` carry `RUN_UNTIL`, otherwise returns the definition unchanged
+- [x] Tests `tests/pipeline/test_until_definition.py`: `P6` until `revise-code` keeps `branch-0`, `implement-1`, `close-out`, `revise-code`; until the last step keeps all; an unknown name and a loop-body name (`revise-code`'s inner `review`) raise `UntilError` naming it; params without the key leave the definition unchanged; `tests/pipeline/test_control_params.py` gains `RUN_UNTIL` in its reserved set (mechanical)
+  - [x] Success: tests pass; pyright is clean
 
 ### Task 5: `sq run --until` (D5)
-- [ ] `cli/commands/run.py`: add the `--until STEP` option (declared with `UNTIL_FLAG`). Before anything runs, refuse `--until` with `--producer-only`, and refuse a name `until_definition` rejects, both as `typer.BadParameter` naming the cause. A fresh run stores the value in params under `RUN_UNTIL`
-- [ ] Apply `narrow_until_for_params` at every definition load where the producer-only transform is applied today: beside `narrow_for_params` in `_load_run_definition` (resume), `_run_pipeline` and `_run_pipeline_sdk`, and beside `apply_producer_only` in the `--dry-run` path, `_handle_prompt_only_init` and standard execution. A resume whose stored step no longer exists fails with the same "pipeline changed shape" error producer-only gives: `_load_run_definition` catches `UntilError` where it catches `ProducerOnlyError`. Keep the additions to small helpers; `run.py` is already over the size limit, so put any helper body in `pipeline/until.py` or a new `cli/commands/run_until.py`
-- [ ] `-p run_until=…` is refused by the existing reserved-key check; no new code
-  - [ ] Success: `sq run P6 --help` lists `--until`; pyright is clean
+- [x] `cli/commands/run.py`: add the `--until STEP` option (declared with `UNTIL_FLAG`). Before anything runs, refuse `--until` with `--producer-only`, and refuse a name `until_definition` rejects, both as `typer.BadParameter` naming the cause. A fresh run stores the value in params under `RUN_UNTIL`
+- [x] Apply `narrow_until_for_params` at every definition load where the producer-only transform is applied today: beside `narrow_for_params` in `_load_run_definition` (resume), `_run_pipeline` and `_run_pipeline_sdk`, and beside `apply_producer_only` in the `--dry-run` path, `_handle_prompt_only_init` and standard execution. A resume whose stored step no longer exists fails with the same "pipeline changed shape" error producer-only gives: `_load_run_definition` catches `UntilError` where it catches `ProducerOnlyError`. Keep the additions to small helpers; `run.py` is already over the size limit, so put any helper body in `pipeline/until.py` or a new `cli/commands/run_until.py`
+- [x] `-p run_until=…` is refused by the existing reserved-key check; no new code
+  - [x] Success: `sq run P6 --help` lists `--until`; pyright is clean
 
 ### Task 6: `--until` tests (D5)
-- [ ] `tests/cli/test_run_until.py`, using the executor with scripted dispatch and review actions as `tests/cli/test_run_producer_only.py` does:
+- [x] `tests/cli/test_run_until.py`, using the executor with scripted dispatch and review actions as `tests/cli/test_run_producer_only.py` does:
   1. `--until revise-code` on a P6-shaped fixture runs branch, implement, close-out and the loop, and no devlog, merge or summary action runs
   2. A run paused inside the loop and resumed with `--resume` still stops after `revise-code`
   3. `--until` naming a loop-body step, or an unknown step, is refused before the first step (no action runs)
@@ -105,7 +105,7 @@ revision_number: 1
   6. `--dry-run --until revise-code` lists the four steps and nothing after
   7. `--producer-only` runs without `--until` behave as before: the existing `test_run_producer_only*.py` files pass unchanged
   8. Resume of an `--until` run whose stored step is no longer a top-level step of the pipeline → the "pipeline changed shape" error, no action runs
-  - [ ] Success: `pytest tests/cli tests/pipeline -q` passes
+  - [x] Success: `pytest tests/cli tests/pipeline -q` passes
 
 **Commit**: `feat: add sq run --until to stop a pipeline after a named step`
 
