@@ -17,13 +17,14 @@ from types import ModuleType
 import pytest
 
 from squadron.benchmark.adapter import SandboxContext
-from squadron.benchmark.fairness import AllowedBoundary, BoundaryUndecidable, HarnessFailure
+from squadron.benchmark.fairness import AllowedBoundary, BoundaryUndecidable
 from squadron.benchmark.python_adapter import PythonBenchmarkAdapter
 from squadron.benchmark.python_boundary import IMPORT_FAILURE_EXIT, RESOLVER_CONFIG_FILE
 from squadron.benchmark.python_fairness import PythonFixCaseAdapter
-from squadron.benchmark.python_tree_files import trace_plugin_dir
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.sandbox import BenchmarkSandbox
 from squadron.benchmark.scrubbed_env import CredentialGrant, ScrubbedEnvironment
+from squadron.benchmark.trace_plugin_files import trace_plugin_dir
 from squadron.core.process_runner import (
     ProcessNotFoundError,
     ProcessResult,

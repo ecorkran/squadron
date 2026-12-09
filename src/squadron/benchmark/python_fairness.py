@@ -1,19 +1,16 @@
-"""The Python fix-case adapter (slice 422 D3, D4, D6, D7, D11).
+"""The Python fix-case adapter (slice 422 D3, D4, D6, D7, D11), removed with the stack in Task 24.
 
-This file holds the pieces that run pytest with the trace plugin; the boundary resolver
-and the diff overlay live beside it as they arrive. Every harness-side failure is logged at
+This file holds the pieces that run pytest with the trace plugin; the test-side classifier
+now lives in ``python_test_side``. Every harness-side failure is logged at
 ERROR and raised as ``HarnessFailure``: a check that could not run is never a verdict.
 """
 
 from __future__ import annotations
 
-import fnmatch
 import json
 import logging
-import tomllib
 from collections.abc import Mapping, Sequence
-from functools import lru_cache
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from squadron.benchmark.adapter import SandboxContext
@@ -22,18 +19,19 @@ from squadron.benchmark.fairness import (
     CollectedTests,
     CollectionFailed,
     FairnessVerdict,
-    harness_failure,
     run_for_harness,
 )
 from squadron.benchmark.python_adapter import LOCKFILE_NAME
 from squadron.benchmark.python_boundary import resolve_boundary
 from squadron.benchmark.python_failure import venv_bin
+from squadron.benchmark.python_test_side import is_test_side, is_test_source
 from squadron.benchmark.python_tree_files import (
     PYPROJECT_NAME,
-    copy_trace_plugin,
     grader_commands_for,
+    harness_failure,
     overlay_files,
 )
+from squadron.benchmark.trace_plugin_files import copy_trace_plugin
 from squadron.benchmark.trace_verdict import TraceFacts, judge_trace
 from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.metrology.benchmark_models import ConftestFixture, GraderCommand
@@ -53,41 +51,6 @@ _COLLECT_EXIT_CODES = (0, 2, 5)
 #: A trace run executes the tests: 0 all passed, 1 some failed (a hidden test may fail at the
 #: reference; it is still traced). Anything else, a usage error for one, is a harness failure.
 _TRACE_EXIT_CODES = (0, 1)
-_DEFAULT_TEST_DIRS = ("tests", "test")
-_DEFAULT_TEST_FILE_PATTERNS = ("test_*.py", "*_test.py", "conftest.py")
-
-
-@lru_cache(maxsize=1)  # is_test_side asks once per changed path, always about the same text
-def _configured_testpaths(pyproject_text: str | None) -> tuple[str, ...] | None:
-    """``[tool.pytest.ini_options] testpaths`` from the project's config text, if set.
-
-    An unparseable config is a ``HarnessFailure``: guessing the default test-side rules
-    could reject the candidate on a classification the project never meant.
-    """
-    if pyproject_text is None:
-        return None
-    try:
-        data = tomllib.loads(pyproject_text)
-    except tomllib.TOMLDecodeError as exc:
-        raise harness_failure(f"{PYPROJECT_NAME} does not parse: {exc}") from exc
-    testpaths: Any = data.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("testpaths")
-    if isinstance(testpaths, str):
-        return tuple(testpaths.split())
-    if isinstance(testpaths, list):
-        return tuple(str(entry) for entry in testpaths)  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-    return None
-
-
-def _under(path: str, directory: str) -> bool:
-    base = directory.strip().rstrip("/").removeprefix("./")
-    return path == base or path.startswith(f"{base}/") or fnmatch.fnmatch(path, base)
-
-
-def _default_test_side(path: str) -> bool:
-    pure = PurePosixPath(path)
-    if any(fnmatch.fnmatch(pure.name, pattern) for pattern in _DEFAULT_TEST_FILE_PATTERNS):
-        return True
-    return any(part in _DEFAULT_TEST_DIRS for part in pure.parts[:-1])
 
 
 class PythonFixCaseAdapter:
@@ -95,14 +58,10 @@ class PythonFixCaseAdapter:
     project_config_name = PYPROJECT_NAME
 
     def is_test_side(self, pyproject_text: str | None, path: str) -> bool:
-        """Under the parent's ``testpaths`` when set, else by the default patterns and dirs."""
-        testpaths = _configured_testpaths(pyproject_text)
-        if testpaths is None:
-            return _default_test_side(path)
-        return any(_under(path, testpath) for testpath in testpaths)
+        return is_test_side(pyproject_text, path)
 
     def is_test_source(self, path: str) -> bool:
-        return path.endswith(".py")
+        return is_test_source(path)
 
     def lockfile_names(self) -> tuple[str, ...]:
         return (LOCKFILE_NAME,)

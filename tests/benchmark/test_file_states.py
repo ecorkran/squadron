@@ -14,10 +14,10 @@ import pytest
 
 from squadron.benchmark.adapter import SandboxContext
 from squadron.benchmark.diff_classify import DiffClassification, classify_diff, parse_name_status
-from squadron.benchmark.fairness import HarnessFailure
 from squadron.benchmark.file_states import FileState, FileStates
 from squadron.benchmark.python_adapter import PythonBenchmarkAdapter
 from squadron.benchmark.python_fairness import CONFIG_FILE, PythonFixCaseAdapter
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.sandbox import BenchmarkSandbox
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import GraderCommandKind

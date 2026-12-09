@@ -20,7 +20,8 @@ from squadron.benchmark.adapter import (
     SuiteRunError,
     SuiteSelection,
 )
-from squadron.benchmark.fairness import FairnessVerdict, HarnessFailure
+from squadron.benchmark.fairness import FairnessVerdict
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.metrology.benchmark_models import TestRejection
 
 _logger = logging.getLogger(__name__)

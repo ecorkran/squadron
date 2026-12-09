@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 
 from squadron.benchmark.adapter import SandboxContext
-from squadron.benchmark.fairness import AllowedBoundary, HarnessFailure
+from squadron.benchmark.fairness import AllowedBoundary
 from squadron.benchmark.python_adapter import PythonBenchmarkAdapter
 from squadron.benchmark.python_fairness import OUTPUT_FILE, PythonFixCaseAdapter
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.sandbox import BenchmarkSandbox
 from squadron.benchmark.scrubbed_env import CredentialGrant, ScrubbedEnvironment
 from squadron.core.process_runner import ProcessResult, ProcessTimedOutError, SubprocessRunner

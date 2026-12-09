@@ -14,14 +14,10 @@ import tomllib
 from typing import Any
 
 from squadron.benchmark.adapter import SandboxContext
-from squadron.benchmark.fairness import (
-    AllowedBoundary,
-    BoundaryUndecidable,
-    harness_failure,
-    run_for_harness,
-)
+from squadron.benchmark.fairness import AllowedBoundary, BoundaryUndecidable, run_for_harness
 from squadron.benchmark.python_failure import venv_bin
-from squadron.benchmark.python_tree_files import PYPROJECT_NAME, copy_trace_plugin
+from squadron.benchmark.python_tree_files import PYPROJECT_NAME, harness_failure
+from squadron.benchmark.trace_plugin_files import copy_trace_plugin
 
 _logger = logging.getLogger(__name__)
 

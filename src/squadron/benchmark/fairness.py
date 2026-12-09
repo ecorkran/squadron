@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Protocol
 
 from squadron.benchmark.adapter import SandboxContext
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.core.process_runner import (
     ProcessNotFoundError,
     ProcessResult,
@@ -72,23 +73,6 @@ class CollectionFailed(Exception):
         super().__init__(f"{file}: {message}")
         self.file = file
         self.message = message
-
-
-class HarnessFailure(Exception):
-    """The harness could not run a check (timeout, missing output, I/O error).
-
-    Never a verdict on the candidate: qualification records it as ``harness_error``.
-    """
-
-    def __init__(self, detail: str) -> None:
-        super().__init__(detail)
-        self.detail = detail
-
-
-def harness_failure(detail: str) -> HarnessFailure:
-    """Log ``detail`` at ERROR and return the failure to raise: the one harness-failure policy."""
-    _logger.error("fix-case harness failure: %s", detail)
-    return HarnessFailure(detail)
 
 
 def run_for_harness(

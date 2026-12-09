@@ -14,6 +14,7 @@ from pathlib import Path
 
 from squadron.benchmark.build_errors import BuildHalted, halt
 from squadron.benchmark.fix_discovery import DiscoveryResult, FixCandidate, discover
+from squadron.benchmark.python_fairness import PythonFixCaseAdapter
 from squadron.benchmark.qualify import qualify_candidate
 from squadron.benchmark.qualify_types import (
     QualifyDeps,
@@ -22,7 +23,7 @@ from squadron.benchmark.qualify_types import (
     SandboxStages,
     record_discovery_rejection,
 )
-from squadron.benchmark.registry import adapter_for, fix_case_adapter_for
+from squadron.benchmark.registry import adapter_for
 from squadron.codehost.protocol import CodeHost
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.benchmark_models import CaseSet, FixQualification, QualificationOutcome
@@ -126,7 +127,7 @@ def build_fix_cases(
         host=deps.host,
         store=deps.store,
         runner=deps.runner,
-        adapter=fix_case_adapter_for(SourceLanguage.PYTHON),
+        adapter=PythonFixCaseAdapter(),
         sandbox_stages=deps.sandbox_stages,
         sandbox_factory=deps.sandbox_factory,
         suite_runner=adapter_for(SourceLanguage.PYTHON),

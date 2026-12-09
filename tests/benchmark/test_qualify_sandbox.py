@@ -32,9 +32,9 @@ from squadron.benchmark.fairness import (
     CollectedTests,
     CollectionFailed,
     FairnessVerdict,
-    HarnessFailure,
 )
 from squadron.benchmark.fix_discovery import FixCandidate
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.qualify_sandbox import qualify_in_sandbox
 from squadron.benchmark.qualify_types import QualifyDeps, QualifyResult
 from squadron.benchmark.scrubbed_env import MissingHarnessHomeError

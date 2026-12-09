@@ -34,10 +34,10 @@ from squadron.benchmark.fairness import (
     CollectionFailed,
     FairnessVerdict,
     FixCaseAdapter,
-    HarnessFailure,
 )
 from squadron.benchmark.file_states import FileState, FileStates
 from squadron.benchmark.fix_discovery import FixCandidate
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.qualify_survivors import qualify_survivors
 from squadron.benchmark.qualify_types import (
     QualifyDeps,

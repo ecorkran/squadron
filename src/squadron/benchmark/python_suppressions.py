@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from squadron.benchmark.python_fairness import PythonFixCaseAdapter
+from squadron.benchmark.python_test_side import is_test_side
 from squadron.metrology.grade_models import SuppressionCounts
 
 # Lenient about spacing, case and any rule list after the marker: it is the marker that counts.
@@ -31,7 +31,6 @@ def count_suppressions(diff: bytes) -> SuppressionCounts:
     ``# noqa``), context lines and removed lines never do. ``# pyright: ignore`` counts as a
     type ignore. A file is test-side by 422's default rules (the diff carries no pyproject).
     """
-    classifier = PythonFixCaseAdapter()
     counts = {
         "noqa_source": 0,
         "noqa_test": 0,
@@ -46,7 +45,7 @@ def count_suppressions(diff: bytes) -> SuppressionCounts:
             if marker == "+":
                 new_left -= 1
                 if path is not None:
-                    side = "test" if classifier.is_test_side(None, path) else "source"
+                    side = "test" if is_test_side(None, path) else "source"
                     counts[f"noqa_{side}"] += bool(_NOQA.search(line))
                     counts[f"type_ignore_{side}"] += bool(_TYPE_IGNORE.search(line))
             elif marker == "-":

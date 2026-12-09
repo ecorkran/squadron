@@ -20,10 +20,10 @@ from squadron.benchmark.adapter import (
     SuiteSelection,
 )
 from squadron.benchmark.diff_classify import DiffClassification, classify_diff, parse_name_status
-from squadron.benchmark.fairness import HarnessFailure
 from squadron.benchmark.file_states import FileState, FileStates
 from squadron.benchmark.python_adapter import PythonBenchmarkAdapter
 from squadron.benchmark.python_fairness import PythonFixCaseAdapter
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.sandbox import BenchmarkSandbox
 from squadron.benchmark.test_first import judge_parent_result, run_test_first
 from squadron.core.process_runner import SubprocessRunner

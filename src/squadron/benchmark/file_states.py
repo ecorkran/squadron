@@ -20,7 +20,8 @@ from pathlib import Path
 
 from squadron.benchmark.adapter import SandboxContext
 from squadron.benchmark.diff_classify import DiffClassification
-from squadron.benchmark.fairness import FixCaseAdapter, harness_failure, run_for_harness
+from squadron.benchmark.fairness import FixCaseAdapter, run_for_harness
+from squadron.benchmark.python_tree_files import harness_failure
 from squadron.core.process_runner import ProcessRunner
 
 _logger = logging.getLogger(__name__)

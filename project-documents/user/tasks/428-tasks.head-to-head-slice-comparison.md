@@ -291,11 +291,13 @@ Decision: a replay no longer needs a stored reference grade (the baseline is gon
 **Commit**: `refactor: reduce benchmark grading to measured counts`
 
 ### Task 22: Move the helpers that kept code needs
-- [ ] `benchmark/python_test_side.py`: move `is_test_side`, `is_test_source` and their private helpers and constants from `python_fairness.py`; repoint `python_suppressions` and `python_grading` (they stop instantiating `PythonFixCaseAdapter`) and the build (Task 10)
-- [ ] Move `HarnessFailure` and `harness_failure` from `fairness.py` into `python_tree_files.py`; delete `trace_plugin_dir`, `copy_trace_plugin` and `PLUGIN_SUBDIR` there
-- [ ] `registry.py`: delete `fix_case_adapter_for` and the `FixCaseAdapter`/`PythonFixCaseAdapter` imports; repoint any remaining caller to the grading adapter
-- [ ] Tests: `tests/benchmark/test_python_test_side.py` holds the moved classifier tests from `test_python_fairness` (testpaths configured, default dirs, file patterns)
-  - [ ] Success: `grep -rn "python_fairness\|from squadron.benchmark.fairness" src/squadron` finds only modules deleted in Tasks 23–24; tests pass; pyright is clean
+- [x] `benchmark/python_test_side.py`: move `is_test_side`, `is_test_source` and their private helpers and constants from `python_fairness.py`; repoint `python_suppressions` and `python_grading` (they stop instantiating `PythonFixCaseAdapter`) and the build (Task 10)
+- [x] Move `HarnessFailure` and `harness_failure` from `fairness.py` into `python_tree_files.py`; remove `trace_plugin_dir`, `copy_trace_plugin` and `PLUGIN_SUBDIR` from there (they move to `trace_plugin_files.py`, see Decision)
+- [x] `registry.py`: delete `fix_case_adapter_for` and the `FixCaseAdapter`/`PythonFixCaseAdapter` imports; repoint any remaining caller to the grading adapter
+- [x] Tests: `tests/benchmark/test_python_test_side.py` holds the moved classifier tests from `test_python_fairness` (testpaths configured, default dirs, file patterns)
+  - [x] Success: `grep -rn "python_fairness\|from squadron.benchmark.fairness" src/squadron` finds only modules deleted in Tasks 23–24; tests pass; pyright is clean
+
+Decision: the trace-plugin copy helpers (`trace_plugin_dir`, `copy_trace_plugin`, `PLUGIN_SUBDIR`) moved to `benchmark/trace_plugin_files.py`, not deleted, because `python_fairness` and `python_boundary` still run the plugin until Task 24 deletes them, the `pytest_trace/` package and that module together. `production_deps` keeps one `PythonFixCaseAdapter` import until Task 23 removes the fix-runner registration.
 
 **Commit**: `refactor: move the test-side classifier and harness failure to kept modules`
 

@@ -33,9 +33,10 @@ from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.leak_rule_source import LeakRuleSource, installed_package_location, uv_cache_dir
 from squadron.benchmark.public_runner import PublicCaseRunner
 from squadron.benchmark.public_runner_wiring import PublicSandboxes, register_public_runner
+from squadron.benchmark.python_fairness import PythonFixCaseAdapter
 from squadron.benchmark.qualify_sandbox import qualify_in_sandbox
 from squadron.benchmark.qualify_types import QualifyDeps
-from squadron.benchmark.registry import adapter_for, fix_case_adapter_for
+from squadron.benchmark.registry import adapter_for
 from squadron.benchmark.replay_deps import ReplayOneDeps
 from squadron.benchmark.replay_one import replay_one
 from squadron.benchmark.replay_review_loop import LoopReviewer
@@ -176,7 +177,7 @@ def _register_fix_runner(
         host=host,
         store=store,
         runner=runner,
-        adapter=fix_case_adapter_for(CASE_LANGUAGE),
+        adapter=PythonFixCaseAdapter(),
         sandbox_stages=qualify_in_sandbox,
         sandbox_factory=lambda sha: sandboxes.at(sha, repo_root),
         suite_runner=adapter_for(CASE_LANGUAGE),

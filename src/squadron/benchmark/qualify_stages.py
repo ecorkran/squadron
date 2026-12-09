@@ -18,13 +18,13 @@ from squadron.benchmark.diff_classify import (
     classify_diff,
     parse_name_status,
 )
-from squadron.benchmark.fairness import HarnessFailure
 from squadron.benchmark.fix_discovery import (
     DiscoveryRejection,
     FixCandidate,
     resolve_locator,
 )
 from squadron.benchmark.issue_freeze import FrozenIssue, freeze_issue
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.qualify_types import QualifyDeps, QualifyResult, record_outcome
 from squadron.codehost.errors import (
     CodeHostError,

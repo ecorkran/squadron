@@ -15,7 +15,8 @@ from typing import Any
 
 from squadron.benchmark.adapter import EnvironmentResolutionError, SuiteRunError
 from squadron.benchmark.build_errors import BuildHalted
-from squadron.benchmark.fairness import CollectionFailed, HarnessFailure
+from squadron.benchmark.fairness import CollectionFailed
+from squadron.benchmark.python_tree_files import HarnessFailure
 from squadron.benchmark.scrubbed_env import MissingHarnessHomeError, MissingHarnessToolError
 from squadron.benchmark.slice_case_build import parse_source_ref
 from squadron.benchmark.slice_discovery import SliceCandidate, has_code_change
