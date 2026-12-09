@@ -239,15 +239,17 @@ Decision: the warning is logged by `SliceCaseRunner.classify`, not `replay_one`,
 **Commit**: `feat: replay slice cases through P6 with review and record the first-review diff`
 
 ### Task 18: The leak scan is a flag (D7)
-- [ ] `replay_records.absence_and_detail`: a leak verdict no longer sets a harness absence; the verdict and hits stay on `replay.leak`
-- [ ] `public_grade_plan.is_gradable` and `report_public._classify`: read `replay.leak` directly (any verdict other than no leak detected keeps today's result) where they read the absence class
-- [ ] Tests: leak verdict `leaked` on a slice replay → outcome `committed`, no absence, flag on the record; on a public replay → not graded and reported as before (`test_public_grade`, `test_report_public` pass with the new input); `scan_unavailable` is kept as its own verdict. Update `test_replay_one`'s `absence_and_detail` tests (D7 reverses them; note each)
-  - [ ] Success: tests pass
+- [x] `replay_records.absence_and_detail`: a leak verdict no longer sets a harness absence; the verdict and hits stay on `replay.leak`
+- [x] `public_grade_plan.is_gradable` and `report_public._classify`: read `replay.leak` directly (any verdict other than no leak detected keeps today's result) where they read the absence class
+- [x] Tests: leak verdict `leaked` on a slice replay → outcome `committed`, no absence, flag on the record; on a public replay → not graded and reported as before (`test_public_grade`, `test_report_public` pass with the new input); `scan_unavailable` is kept as its own verdict. Update `test_replay_one`'s `absence_and_detail` tests (D7 reverses them; note each)
+  - [x] Success: tests pass
 
 ### Task 19: `run` refuses a changed setup (D11)
-- [ ] In `benchmark/bench_refusals.py` (or `public_run_checks.py`, beside the reviewer check), before any dispatch on a benchmark that already holds replays: compare each stored replay's `squadron_version` with the running version, and each config's `tool_use` and `max_output_tokens` (from the stored `ProducerConfigRef`) with the current resolution of its alias. Refuse on a difference, naming the field, the stored value and the current one. `benchmark_run.py` calls it where it calls `check_loop_reviewer`
-- [ ] Tests in `test_benchmark_run_command.py`: `run` resumed after the alias's `max_output_tokens` changed → refused before any dispatch, naming it; after the squadron version changed → refused; unchanged → runs; `run --retry-harness` after an `environment_failed` replay → that replay runs again; `run` with no `--max-cost-per-replay` and no config cap → refused, naming the flag and the key (existing test passes)
-  - [ ] Success: tests pass; pyright is clean
+- [x] In `benchmark/bench_refusals.py` (or `public_run_checks.py`, beside the reviewer check), before any dispatch on a benchmark that already holds replays: compare each stored replay's `squadron_version` with the running version, and each config's `tool_use` and `max_output_tokens` (from the stored `ProducerConfigRef`) with the current resolution of its alias. Refuse on a difference, naming the field, the stored value and the current one. `benchmark_run.py` calls it where it calls `check_loop_reviewer`
+- [x] Tests in `test_benchmark_run_command.py`: `run` resumed after the alias's `max_output_tokens` changed → refused before any dispatch, naming it; after the squadron version changed → refused; unchanged → runs; `run --retry-harness` after an `environment_failed` replay → that replay runs again; `run` with no `--max-cost-per-replay` and no config cap → refused, naming the flag and the key (existing test passes)
+  - [x] Success: tests pass; pyright is clean
+
+Decision: the check lives in `bench_refusals.check_unchanged_setup`; a stored `None` for `tool_use`/`max_output_tokens` (a record from before 420) differs from the current value and is refused. The slice runner's leak flag is not a harness absence, so `--retry-harness` no longer reruns leak-flagged replays.
 
 **Commit**: `feat: flag leaks instead of dropping replays and refuse a changed benchmark setup`
 

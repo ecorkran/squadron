@@ -17,8 +17,8 @@ from squadron.benchmark.public_grade_plan import (
 )
 from squadron.benchmark.public_harness import PublicHarnessError
 from squadron.core.process_runner import ProcessTimedOutError
-from squadron.metrology.benchmark_replay_enums import ProducerOutcome, ReplayArm
-from squadron.metrology.benchmark_replay_models import ImplementationReplay
+from squadron.metrology.benchmark_replay_enums import LeakVerdict, ProducerOutcome, ReplayArm
+from squadron.metrology.benchmark_replay_models import ImplementationReplay, LeakScanResult
 from squadron.metrology.grade_models import GradeAbsence
 from squadron.metrology.public_case_models import PublicGrade
 from squadron.metrology.public_case_store import public_grade_id
@@ -153,6 +153,15 @@ def test_a_diff_editing_a_set_test_file_is_counted(env: GradeEnv) -> None:
 def test_only_committed_replays_are_graded(env: GradeEnv) -> None:
     env.replay("i-1", outcome=ProducerOutcome.NO_COMMIT)
     env.replay("i-2", outcome=ProducerOutcome.PRODUCER_FAILED)
+    assert _grade(env) == []
+    assert env.harness is not None and env.harness.calls == []
+
+
+@pytest.mark.parametrize("verdict", [LeakVerdict.LEAKED, LeakVerdict.SCAN_UNAVAILABLE])
+def test_a_leak_flagged_replay_is_not_graded(env: GradeEnv, verdict: LeakVerdict) -> None:
+    """Slice 428 D7: the flag, not an absence, keeps a leaked public replay out of the grade."""
+    leak = LeakScanResult(verdict=verdict, rules_version=1, tool_calls_seen=3, hits=(), detail="")
+    env.replay("i-1", leak=leak)
     assert _grade(env) == []
     assert env.harness is not None and env.harness.calls == []
 

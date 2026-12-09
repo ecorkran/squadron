@@ -35,7 +35,6 @@ from squadron.benchmark.replay_outcome import (
 )
 from squadron.benchmark.replay_records import (
     ReplayFields,
-    absence_and_detail,
     build_record,
     environment_failed_record,
     write_record,
@@ -199,14 +198,13 @@ def _finish(
     leak = _leak_result(deps, case, config, sandbox)
     diff = _diff_ref(deps, sandbox) if moved else None
     first_review_diff = _first_review_diff(deps, sandbox, classification)
-    absence, detail = absence_and_detail(classification, leak)
     ref = deps.config_ref_for(config).model_copy(update={"effort_sent": classification.effort_sent})
     fields = ReplayFields(
         arm=arm,
         config=ref,
         outcome=classification.outcome,
-        absence=absence,
-        failure_detail=detail,
+        absence=classification.absence,
+        failure_detail=classification.failure_detail,
         leak=leak,
         diff=diff,
         commit_sha=produced.head_after if moved else None,

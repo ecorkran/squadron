@@ -554,24 +554,35 @@ class TestFirstReviewDiff:
 
 
 class TestLeak:
-    def test_leaked_transcript_on_a_committed_run_is_a_harness_absence_with_the_diff_kept(
+    """Slice 428 D7 reverses slice 424's rule: a leak is a flag on the record, not a harness absence."""
+
+    def test_leaked_transcript_on_a_committed_run_is_flagged_and_stays_committed(
         self, world: World
     ) -> None:
+        # Reversed: this was ``test_leaked_transcript_on_a_committed_run_is_a_harness_absence...``.
         world.source = Source("gh issue view 3")
         record = committed(world)
         assert record.outcome == ProducerOutcome.COMMITTED
-        assert record.absence == AbsenceClass.HARNESS
+        assert record.absence is None
         assert record.leak is not None and record.leak.verdict == LeakVerdict.LEAKED
+        assert record.leak_flagged
         assert record.diff is not None
-        assert "leaked" in (record.failure_detail or "")
+        assert record.failure_detail is None
 
-    def test_scan_unavailable_is_a_harness_absence_too(self, world: World) -> None:
+    def test_scan_unavailable_is_its_own_verdict_and_also_not_an_absence(self, world: World) -> None:
+        # Reversed: this was ``test_scan_unavailable_is_a_harness_absence_too``.
         world.source = Source()
         record = committed(world)
         assert record.outcome == ProducerOutcome.COMMITTED
-        assert record.absence == AbsenceClass.HARNESS
+        assert record.absence is None
         assert record.leak is not None and record.leak.verdict == LeakVerdict.SCAN_UNAVAILABLE
+        assert record.leak_flagged
         assert record.diff is not None
+
+    def test_a_clean_scan_is_not_flagged(self, world: World) -> None:
+        record = committed(world)
+        assert record.leak is not None and record.leak.verdict == LeakVerdict.NO_LEAK_DETECTED
+        assert not record.leak_flagged
 
     def test_a_config_absence_with_a_clean_scan_stays_config(self, world: World) -> None:
         world.heads = [BEFORE, BEFORE]

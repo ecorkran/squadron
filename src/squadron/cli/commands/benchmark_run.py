@@ -28,7 +28,7 @@ from squadron.benchmark.bench_plan import (
     format_bound,
     resolve_caps,
 )
-from squadron.benchmark.bench_refusals import SAMPLES_FLAG, check_plan
+from squadron.benchmark.bench_refusals import SAMPLES_FLAG, check_plan, check_unchanged_setup
 from squadron.benchmark.bench_runner import (
     begin_benchmark,
     delete_harness_replays,
@@ -194,6 +194,11 @@ def _execute(
 ) -> int:
     """Lock, print the bound, replay, print the summary; return the exit code."""
     plan = make_plan()
+    check_unchanged_setup(
+        plan.benchmark_id,
+        [replay for _, replay in services.store.replays_for(plan.benchmark_id)],
+        producer_config_ref,
+    )
     check_loop_reviewer(services, plan.benchmark_id, cases)
     unpriced = services.unpriced_aliases([c.alias for c in plan.configs])
 

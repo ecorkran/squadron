@@ -134,6 +134,11 @@ class ImplementationReplay(BaseModel):
     squadron_version: str
     created_at: datetime
 
+    @property
+    def leak_flagged(self) -> bool:
+        """The scan found a leak or could not run: a flag on the record, not an absence (428 D7)."""
+        return self.leak is not None and self.leak.verdict is not LeakVerdict.NO_LEAK_DETECTED
+
 
 class BenchmarkRun(BaseModel):
     model_config = ConfigDict(frozen=True)

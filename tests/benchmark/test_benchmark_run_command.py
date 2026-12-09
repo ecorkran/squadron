@@ -16,9 +16,10 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+import squadron
 from squadron.benchmark import public_run_checks as run_checks
 from squadron.benchmark.auth_check import AuthAnswer
-from squadron.benchmark.bench_configs import bench_config
+from squadron.benchmark.bench_configs import bench_config, producer_config_ref
 from squadron.benchmark.bench_plan import (
     BenchConfig,
     BenchmarkRefusal,
@@ -135,6 +136,8 @@ class Harness:
                     "failure_detail": self.failure_detail,
                     "leak": CLEAN_LEAK,
                     "cost_usd": self.cost,
+                    "config": producer_config_ref(config.alias),
+                    "squadron_version": squadron.__version__,
                 }
             )
             self.store.write_replay(record_id, record)
@@ -300,6 +303,8 @@ class TestRefusals:
                 "case_id": harness.case_ids[0],
                 "run_id": record_id,
                 "arm": ReplayArm.REVIEW_LOOP,
+                "config": producer_config_ref("opus"),
+                "squadron_version": squadron.__version__,
                 "review_loop": ReviewLoopOutcome(
                     reviewer_alias="old-reviewer",
                     reviewer_model="old-model",
@@ -317,6 +322,68 @@ class TestRefusals:
         assert result.exit_code == 1
         assert "old-reviewer" in result.output and "haiku-line-pass" in result.output
         assert "bound:" not in result.output and harness.events == []
+
+    def test_a_resumed_run_after_max_output_tokens_changed_is_refused_before_any_dispatch(
+        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        harness.events.clear()
+        stored = producer_config_ref("opus")
+        changed = stored.model_copy(update={"max_output_tokens": 12345})
+        monkeypatch.setattr(run_module, "producer_config_ref", lambda alias: changed)
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == 1
+        assert "max_output_tokens" in result.output and "12345" in result.output
+        assert str(stored.max_output_tokens) in result.output
+        assert "bound:" not in result.output and harness.events == []
+
+    def test_a_resumed_run_after_tool_use_changed_is_refused_naming_it(
+        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        stored = producer_config_ref("opus")
+        changed = stored.model_copy(update={"tool_use": not stored.tool_use})
+        monkeypatch.setattr(run_module, "producer_config_ref", lambda alias: changed)
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == 1 and "tool_use of 'opus'" in result.output
+
+    def test_a_resumed_run_after_the_squadron_version_changed_is_refused(
+        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        harness.events.clear()
+        monkeypatch.setattr(squadron, "__version__", "99.0.0")
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == 1
+        assert "squadron_version" in result.output and "99.0.0" in result.output
+        assert harness.events == []
+
+    def test_an_unchanged_setup_resumes_and_a_new_benchmark_is_never_compared(
+        self, harness: Harness
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        again = harness.invoke("--model", "opus", *CAPS)
+        assert again.exit_code == 0 and "pending 0 of 2" in again.output
+
+    def test_retry_harness_after_an_environment_failure_runs_that_replay_again(
+        self, harness: Harness
+    ) -> None:
+        harness.outcome = ProducerOutcome.ENVIRONMENT_FAILED
+        harness.absence = AbsenceClass.HARNESS
+        harness.invoke("--model", "opus", *CAPS)
+        harness.events.clear()
+        harness.outcome = ProducerOutcome.COMMITTED
+
+        retried = harness.invoke("--model", "opus", "--retry-harness", *CAPS)
+
+        assert retried.exit_code == 0
+        assert harness.events == ["replay:opus:0", "replay:opus:0"]
 
     def test_missing_run_cap_exits_1_naming_the_flag(self, harness: Harness) -> None:
         result = harness.invoke("--model", "opus", "--max-cost-per-replay", "2")
