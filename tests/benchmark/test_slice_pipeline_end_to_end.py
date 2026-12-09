@@ -1,6 +1,6 @@
 """A slice case replayed through the real ``SliceCaseRunner`` on the fixture project
 (slice 426, Task 26; Task 41 extends this file with grading and judging;
-the report returns in slice 428 Task 32).
+the head-to-head report is slice 428 Task 32).
 
 Sandboxes, git, cf registration under the scrubbed home, uv and pytest are real; the
 runner's ``sq run P6 --until revise-code`` call is scripted (``slice_pipeline_support``). The
@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from squadron.benchmark.h2h_report import build_h2h_report
+from squadron.benchmark.h2h_report_models import SHIPPED
 from squadron.benchmark.slice_runner import SLICE_UNTIL_STEP
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
@@ -27,6 +29,7 @@ from tests.benchmark.slice_pipeline_grading import (
     Judged,
     grade_all,
     judge_all,
+    report_inputs,
 )
 from tests.benchmark.slice_pipeline_support import (
     BENCHMARK_ID,
@@ -214,3 +217,24 @@ def test_every_pair_with_the_silent_replay_is_a_forfeit_and_the_rest_are_judged(
     bound, *pair_lines = judged.lines
     assert "pairs 5 (3 forfeits)" in bound, "the bound is the first thing printed"
     assert len(pair_lines) == 5
+
+
+def test_the_report_ranks_the_case_from_the_stored_records(
+    world: SliceWorld, graded: GradedRun, judged: Judged
+) -> None:
+    report = build_h2h_report(report_inputs(world))
+
+    footer = report.footer
+    assert (footer.cases_ranked, footer.cases_incomplete) == (1, 0)
+    # The pair counts the judge's own run printed, now read back from the records alone.
+    assert footer.pairs.judged == 2 and footer.pairs.forfeit == 3
+    assert footer.pairs.unchanged == 3 and footer.pairs.unknown == 1
+    assert footer.pairs.pending == 0
+    by_name = {row.contestant: row for row in report.ranking}
+    assert set(by_name) == {CONFIG_REFERENCE.alias, CONFIG_BREAKING.alias, CONFIG_SILENT.alias, SHIPPED}
+    assert by_name[CONFIG_SILENT.alias].forfeits == 3  # against both writers and the shipped code
+    measures = {row.contestant: row for row in report.measures}
+    assert measures[CONFIG_BREAKING.alias].suite_failed.mean == 1
+    assert measures[CONFIG_REFERENCE.alias].suite_failed.mean == 0
+    assert measures[SHIPPED].graded == 1 and measures[SHIPPED].suite_failed.mean == 0
+    assert measures[CONFIG_SILENT.alias].forfeits == 1

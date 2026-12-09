@@ -1,11 +1,11 @@
-"""``sq benchmark report`` for a benchmark of slice cases (slice 428 Task 20).
+"""``sq benchmark report`` for a benchmark of slice cases: the head-to-head report (slice 428 Task 32).
 
-The old report is gone; until Task 32 the command names that and exits 1. A public benchmark's
-report is covered by ``test_benchmark_report_public``.
+A public benchmark's report is covered by ``test_benchmark_report_public``.
 """
 
 from __future__ import annotations
 
+import json
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,27 +16,35 @@ import typer
 from typer.testing import CliRunner
 
 from squadron.benchmark.grade_services import GradeServices
-from squadron.cli.commands.benchmark_grade import NO_SLICE_REPORT, make_report_command
+from squadron.benchmark.h2h_report import build_h2h_report
+from squadron.cli.commands.benchmark_grade import make_report_command
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
+from squadron.metrology.grade_store import GradeRecordStore
+from squadron.metrology.replay_models import PairOutcome
+from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.metrology.store import MetrologyStore
-from tests.benchmark.report_support import ReportWorld, fixture_world
-
-BENCHMARK = "bench-3f9c"
+from tests.benchmark.h2h_support import World
+from tests.benchmark.slice_case_support import BENCHMARK_ID, judge_ref
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, world: ReportWorld) -> None:
+    """A stored slice benchmark (the h2h world written to a temp store) and the report command."""
+
+    def __init__(self, tmp_path: Path, world: World) -> None:
         self.world = world
         self.records = BenchmarkRecordStore(MetrologyStore(store_dir=tmp_path / "store"))
+        self.slice_store = SliceCaseRecordStore(self.records)
         for case in world.cases.values():
             self.records.write_case(case)
         self.records.write_case_set(world.run.case_set, list(world.cases))
         self.records.write_run(world.run)
         for record_id, replay in world.replays:
             self.records.write_replay(record_id, replay)
-        for grade in world.grades:
-            world.store.write_grade(grade)
+        for raw in world.diffs.values():
+            self.records.diffs.put(raw)
+        for judgment in world.judgments:
+            self.slice_store.write_diff_judgment(judgment)
         self.repo_dir = tmp_path / "repo"
         self.repo_dir.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo_dir)], check=True)
@@ -48,7 +56,7 @@ class Harness:
         return GradeServices(
             command_dir=command_dir,
             store=self.records,
-            grade_store=self.world.store,
+            grade_store=GradeRecordStore(self.records),
             process_runner=SubprocessRunner(),
             lock_root=self.repo_dir,
             sweep=unused,
@@ -65,7 +73,7 @@ class Harness:
             kept_sandboxes=unused,
         )
 
-    def invoke(self, *args: str, benchmark: str = BENCHMARK) -> Any:
+    def invoke(self, *args: str, benchmark: str = BENCHMARK_ID) -> Any:
         app = typer.Typer()
         app.command("report")(make_report_command(self.services))
         app.callback()(lambda: None)
@@ -74,19 +82,69 @@ class Harness:
 
 @pytest.fixture
 def harness(tmp_path: Path) -> Harness:
-    return Harness(tmp_path, fixture_world(tmp_path / "world"))
+    world = World(cases=2)
+    world.replay_everyone()
+    world.judge_all({("opus", "sonnet"): PairOutcome.A})
+    return Harness(tmp_path, world)
 
 
-def test_a_slice_benchmark_has_no_report_yet_and_exits_1_saying_so(harness: Harness) -> None:
+def test_the_text_holds_each_section(harness: Harness) -> None:
     result = harness.invoke()
-    assert result.exit_code == 1
-    assert NO_SLICE_REPORT in result.output
-    assert "Traceback" not in result.output
+
+    assert result.exit_code == 0, result.output
+    for heading in (
+        "head-to-head",
+        "ranking",
+        "against shipped",
+        "effect of review",
+        "measures",
+        "footer · judge gpt-judge",
+        "noise share",
+        "PM check",
+    ):
+        assert heading in result.output
+    assert result.output.index("opus") < result.output.index("sonnet")
+    assert "shipped" in result.output
 
 
-def test_the_json_flag_gets_the_same_refusal(harness: Harness) -> None:
+def test_the_json_parses_and_matches_the_model(harness: Harness) -> None:
     result = harness.invoke("--json")
-    assert result.exit_code == 1 and NO_SLICE_REPORT in result.output
+
+    assert result.exit_code == 0, result.output
+    shown = json.loads(result.output)
+    expected = json.loads(build_h2h_report(harness.world.inputs()).model_dump_json())
+    assert shown == expected
+    assert shown["footer"]["cases_ranked"] == 2
+
+
+def test_two_judges_and_no_flag_is_refused_naming_both(harness: Harness) -> None:
+    other = harness.world.judgments[0].model_copy(update={"judge": judge_ref(alias="other-judge")})
+    harness.slice_store.write_diff_judgment(other)
+
+    refused = harness.invoke()
+    assert refused.exit_code == 1
+    assert "gpt-judge" in refused.output and "other-judge" in refused.output
+    assert "Traceback" not in refused.output
+
+    chosen = harness.invoke("--judge-model", "gpt-judge")
+    assert chosen.exit_code == 0, chosen.output
+
+
+def test_a_pick_with_no_reasons_is_counted(harness: Harness) -> None:
+    result = harness.invoke("--json")
+
+    footer = json.loads(result.output)["footer"]
+    assert footer["picks_without_reasons"] == footer["pairs"]["judged"] > 0
+
+
+def test_a_benchmark_not_yet_judged_reports_its_cases_as_incomplete(tmp_path: Path) -> None:
+    world = World(cases=2)
+    world.replay_everyone()
+    result = Harness(tmp_path, world).invoke("--json")
+
+    footer = json.loads(result.output)["footer"]
+    assert (footer["cases_ranked"], footer["cases_incomplete"]) == (0, 2)
+    assert footer["judge_alias"] is None
 
 
 def test_an_unknown_benchmark_id_exits_1_naming_it(harness: Harness) -> None:

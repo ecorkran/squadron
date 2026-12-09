@@ -1,4 +1,4 @@
-"""Grade and judge the fixture case's replays (slice 426, Task 41; the report returns in 428).
+"""Grade, judge and report the fixture case's replays (slice 426, Task 41; the report is 428's).
 
 Real: ``grade_one`` (real suites in real sandboxes), the grade runner, the judge planner and
 runner, the stores. Scripted: the grading review (its
@@ -24,6 +24,7 @@ from squadron.benchmark.grade_one import grade_one
 from squadron.benchmark.grade_plan import GradePlan, plan_grading
 from squadron.benchmark.grade_runner import GradeSummary, run_grading
 from squadron.benchmark.grade_snapshot import make_snapshot_measurer
+from squadron.benchmark.h2h_report import H2HInputs
 from squadron.benchmark.registry import grading_adapter_for
 from squadron.benchmark.tree_reader import GitTreeReader
 from squadron.core.process_runner import SubprocessRunner
@@ -36,7 +37,7 @@ from squadron.metrology.replay_models import JudgeRef, ProducerConfigRef
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.metrology.snapshot.registry import default_registry
 from squadron.metrology.snapshot.runner import SubprocessToolRunner
-from squadron.metrology.snapshot_models import SourceLanguage
+from squadron.metrology.snapshot_models import CodeSnapshot, SourceLanguage
 from squadron.replay.judging import JudgeReply
 from tests.benchmark.diff_judge_run_support import MemorySidecars
 from tests.benchmark.slice_case_support import usage
@@ -217,3 +218,24 @@ def judge_all(world: SliceWorld, lock_root: Path) -> Judged:
         clock=lambda: NOW,
     )
     return Judged(plan, result, dispatcher, lines)
+
+
+def report_inputs(world: SliceWorld) -> H2HInputs:
+    """What ``sq benchmark report`` reads, from the stores the grade and judge steps wrote."""
+    records = world.setup.records
+    slice_store = SliceCaseRecordStore(records)
+    grade_store = GradeRecordStore(records)
+    cases = {world.case.case_id: world.case}
+    return H2HInputs(
+        run=benchmark_run(world),
+        cases=cases,
+        replays=records.replays_for(BENCHMARK_ID),
+        judgments=slice_store.diff_judgments_for(BENCHMARK_ID),
+        over_size=slice_store.over_size_pairs_for(BENCHMARK_ID),
+        checks=slice_store.judge_checks_for(BENCHMARK_ID),
+        grades=[grade for _, grade in grade_store.grades_for(BENCHMARK_ID)],
+        reference_grades=grade_store.reference_grades_for(set(cases)),
+        read_diff=records.diffs.get,
+        read_snapshot=lambda sha: CodeSnapshot.model_validate_json(records.snapshots.get(sha)),
+        judge_alias="gpt-judge",
+    )

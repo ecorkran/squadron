@@ -408,38 +408,42 @@ Decision: the sample is the seed's first N pairs with checked ones removed, so a
 **Commit**: `feat: add sq benchmark judge-check for the PM to check the judge's reasons`
 
 ### Task 31a: The head-to-head report: models, comparability, completeness (D11)
-- [ ] `benchmark/h2h_report_models.py` and `benchmark/h2h_report.py` (`build_h2h_report(store records, judge alias) -> H2HReport`), from replays, judgments, over-size pairs, judge checks and grades of one benchmark; no `GradeMatrix`
-- [ ] Comparability: keep replays of the benchmark's set version whose `ProducerConfigRef` is the same for every replay of that writer, whose reviewer is the benchmark's and whose prompt identity is the same for every replay of a case; grades of one grader identity; judgments of one judge model and prompt hash. Count each left-out record with what differed
-- [ ] Completeness: a case is ranked only when every replay is recorded and no pair is pending (forfeit, skipped, unchanged, unknown, over-size and `INVALID` are not pending); otherwise counted as incomplete
-- [ ] Tests `tests/benchmark/test_h2h_report.py` on built records:
-  1. A replay whose config identity differs from its writer's others, a prompt identity differing within a case, a grade under another grader identity → left out, counted as not comparable
-  2. A case with one writer not yet replayed → left out of every table, counted as incomplete
-  - [ ] Success: tests pass; pyright is clean
+- [x] `benchmark/h2h_report_models.py` and `benchmark/h2h_report.py` (`build_h2h_report(store records, judge alias) -> H2HReport`), from replays, judgments, over-size pairs, judge checks and grades of one benchmark; no `GradeMatrix`
+- [x] Comparability: keep replays of the benchmark's set version whose `ProducerConfigRef` is the same for every replay of that writer, whose reviewer is the benchmark's and whose prompt identity is the same for every replay of a case; grades of one grader identity; judgments of one judge model and prompt hash. Count each left-out record with what differed
+- [x] Completeness: a case is ranked only when every replay is recorded and no pair is pending (forfeit, skipped, unchanged, unknown, over-size and `INVALID` are not pending); otherwise counted as incomplete
+- [x] Tests `tests/benchmark/test_h2h_report.py` on built records:
+  - [x] 1. A replay whose config identity differs from its writer's others, a prompt identity differing within a case, a grade under another grader identity → left out, counted as not comparable
+  - [x] 2. A case with one writer not yet replayed → left out of every table, counted as incomplete
+  - [x] Success: tests pass; pyright is clean
+
+Decision: a pair with no record and two present sides is *unchanged* when its normalized diffs hash alike and *pending* otherwise; the shipped diff's hash is read off the case's other judgments (the report reads no repository), so a case with no judged pair against the shipped code leaves such a pair pending, visibly. The benchmark's reviewer is the most common reviewer identity among its replays (absent replays that never reached the loop name none). Samples count from 0.
 
 ### Task 31b: The head-to-head report: ranking (D11)
-- [ ] Ranking: per contestant per case, the mean over scored pairs (win 1, tie or `INCONSISTENT` 0.5, loss 0; before/after, skipped, over-size, `INVALID` not scored); no scored pair → no score on that case. Row: mean over cases, `bootstrap_mean_interval`, Bradley-Terry strength (`replay/bradley_terry.fit`), wins, ties, losses, forfeits; ordered by mean; adjacent rows whose paired interval (`compare_pair` over per-case `2·share − 1`, `pair_seed`) spans zero marked not distinguishable. Noise share = `INCONSISTENT` / pairs with two valid picks
-- [ ] Tests in `tests/benchmark/test_h2h_report.py`:
-  1. Every writer's replay of a case ended `environment_failed` → no pair scored, the case in no row's mean, `shipped` included
-  2. One call with no parsable pick → `INVALID`, in no score and not in the noise share
-  3. A win in one order and a tie in the other → `TIE`, not noise; the orders disagree → 0.5 each, counted in the noise share
-  - [ ] Success: tests pass; pyright is clean
+- [x] Ranking: per contestant per case, the mean over scored pairs (win 1, tie or `INCONSISTENT` 0.5, loss 0; before/after, skipped, over-size, `INVALID` not scored); no scored pair → no score on that case. Row: mean over cases, `bootstrap_mean_interval`, Bradley-Terry strength (`replay/bradley_terry.fit`), wins, ties, losses, forfeits; ordered by mean; adjacent rows whose paired interval (`compare_pair` over per-case `2·share − 1`, `pair_seed`) spans zero marked not distinguishable. Noise share = `INCONSISTENT` / pairs with two valid picks
+- [x] Tests in `tests/benchmark/test_h2h_report.py`:
+  - [x] 1. Every writer's replay of a case ended `environment_failed` → no pair scored, the case in no row's mean, `shipped` included
+  - [x] 2. One call with no parsable pick → `INVALID`, in no score and not in the noise share
+  - [x] 3. A win in one order and a tie in the other → `TIE`, not noise; the orders disagree → 0.5 each, counted in the noise share
+  - [x] Success: tests pass; pyright is clean
 
 ### Task 31c: The head-to-head report: side measures and footer (D11)
-- [ ] Against shipped, effect of review, the side measures (cost per slice with review share, turns, wall time, grading-review findings, snapshot means, suite and new-test counts, edits, suppressions, lint and type totals with n measured or "not measured", leak flags, absences by outcome with forfeits and skips apart) and the footer (judge alias, pairs by state, noise share, `INVALID` count, incomplete cases, not comparable records, quotes found, PM check: same pick, reasons true, reasons that matter, each with n)
-- [ ] Tests in `tests/benchmark/test_h2h_report.py`:
-  1. Implement made no commit → effect of review counts it "unknown"; review passed first time → "unchanged"
-  2. No grades stored → measures "not measured", ranking complete
-  3. Leak-flagged slice replay → ranked, flag counted
-  4. Judge checks → agreement and reasons-true shares with n
-  5. An `INVALID` pick → counted in the footer
-  - [ ] Success: tests pass; pyright is clean; each new file near 300 lines or fewer
+- [x] Against shipped, effect of review, the side measures (cost per slice with review share, turns, wall time, grading-review findings, snapshot means, suite and new-test counts, edits, suppressions, lint and type totals with n measured or "not measured", leak flags, absences by outcome with forfeits and skips apart) and the footer (judge alias, pairs by state, noise share, `INVALID` count, incomplete cases, not comparable records, quotes found, PM check: same pick, reasons true, reasons that matter, each with n)
+- [x] Tests in `tests/benchmark/test_h2h_report.py`:
+  - [x] 1. Implement made no commit → effect of review counts it "unknown"; review passed first time → "unchanged"
+  - [x] 2. No grades stored → measures "not measured", ranking complete
+  - [x] 3. Leak-flagged slice replay → ranked, flag counted
+  - [x] 4. Judge checks → agreement and reasons-true shares with n
+  - [x] 5. An `INVALID` pick → counted in the footer
+  - [x] Success: tests pass; pyright is clean; each new file near 300 lines or fewer
+
+Decision: snapshot measures shown are functions over limit, file-length p90 and complexity p90, each a mean with n; forfeits and skips in the measures count replays by absence class.
 
 ### Task 32: Report render and command (D11)
-- [ ] `benchmark/h2h_report_render.py`: text (ranking, against shipped, effect of review, measures, footer) and JSON of the same model. No composite score
-- [ ] `cli/commands/benchmark_grade.py` `report`: a benchmark of slice cases builds this report (replace Task 20's named error); public benchmarks unchanged. `--judge-model` selects among judges; with judgments of two judges and no flag, refuse naming both
-- [ ] Restore the report assertions in `test_slice_pipeline_end_to_end.py` / `slice_pipeline_grading.py` on the new report; rewrite `tests/cli/test_benchmark_report.py`'s slice cases and `tests/benchmark/report_support.py` (kept in Task 20) for the new report
-- [ ] Tests: text holds each D11 section; `--json` parses and matches the model; two judges and no `--judge-model` → refused naming both; a pick with zero reasons is counted; a public benchmark's report equals its output before this slice (`tests/cli/test_benchmark_report_public.py` passes unchanged)
-  - [ ] Success: `pytest tests/benchmark tests/cli -q` passes; pyright is clean
+- [x] `benchmark/h2h_report_render.py`: text (ranking, against shipped, effect of review, measures, footer) and JSON of the same model. No composite score
+- [x] `cli/commands/benchmark_grade.py` `report`: a benchmark of slice cases builds this report (replace Task 20's named error); public benchmarks unchanged. `--judge-model` selects among judges; with judgments of two judges and no flag, refuse naming both
+- [x] Restore the report assertions in `test_slice_pipeline_end_to_end.py` / `slice_pipeline_grading.py` on the new report; rewrite `tests/cli/test_benchmark_report.py`'s slice cases and `tests/benchmark/report_support.py` (kept in Task 20) for the new report
+- [x] Tests: text holds each D11 section; `--json` parses and matches the model; two judges and no `--judge-model` → refused naming both; a pick with zero reasons is counted; a public benchmark's report equals its output before this slice (`tests/cli/test_benchmark_report_public.py` passes unchanged)
+  - [x] Success: `pytest tests/benchmark tests/cli -q` passes; pyright is clean
 
 **Commit**: `feat: add the head-to-head benchmark report`
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any, NoReturn
 
 from squadron.metrology.benchmark_models import CASE_ID_PREFIX
@@ -119,6 +119,15 @@ class GradeRecordStore:
             _logger.error("reference grade %s does not match the lookup key", record_id)
             raise MetrologyStoreError(f"Reference grade {record_id} does not match its key")
         return grade
+
+    def reference_grades_for(self, case_ids: Collection[str]) -> list[ReferenceGrade]:
+        """Every stored reference grade of the named cases, any grader, sorted by case id."""
+        found = [
+            record.reference_grade
+            for _, record in self._store.iter_records()
+            if record.reference_grade is not None and record.reference_grade.case_id in case_ids
+        ]
+        return sorted(found, key=lambda grade: (grade.case_id, grade.grader.digest))
 
     def _get_reference(self, record_id: str) -> ReferenceGrade | None:
         record = self._load(record_id)

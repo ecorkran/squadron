@@ -34,6 +34,7 @@ from squadron.cli.commands.benchmark_grade_public import (
     split_public,
 )
 from squadron.cli.commands.benchmark_report_public import public_report_text
+from squadron.cli.commands.benchmark_report_slice import slice_report_text
 from squadron.config.keys import (
     BENCHMARK_GRADING_REVIEW_MODEL_KEY,
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
@@ -48,8 +49,6 @@ from squadron.models.aliases import UnknownModelAliasError
 
 GradeServicesFactory = Callable[[Path], GradeServices]
 EXIT_CAP_REACHED = 2
-#: Until the head-to-head report replaces it (slice 428 Task 32).
-NO_SLICE_REPORT = "no report for slice benchmarks yet"
 
 #: Failures reported as ``Error: <message>`` with exit 1 rather than a traceback.
 _REFUSED_ERRORS = (
@@ -254,12 +253,14 @@ def make_grade_command(services_factory: GradeServicesFactory) -> Callable[..., 
 grade_command = make_grade_command(build_production_grade_services)
 
 
-def _report(services_factory: GradeServicesFactory, benchmark_id: str, as_json: bool) -> str:
+def _report(
+    services_factory: GradeServicesFactory, benchmark_id: str, as_json: bool, judge_model: str | None
+) -> str:
     services = services_factory(Path.cwd())
     loaded = load_benchmark(services, benchmark_id)
     if split_public(loaded.cases):
         return public_report_text(services, loaded.run, loaded.cases, loaded.replays, as_json)
-    raise GradeRefusal(NO_SLICE_REPORT)
+    return slice_report_text(services, loaded.run, loaded.cases, loaded.replays, as_json, judge_model)
 
 
 def make_report_command(services_factory: GradeServicesFactory) -> Callable[..., None]:
@@ -270,10 +271,17 @@ def make_report_command(services_factory: GradeServicesFactory) -> Callable[...,
         json_output: Annotated[
             bool, typer.Option("--json", help="Emit the report model as JSON.")
         ] = False,
+        judge_model: Annotated[
+            str | None,
+            typer.Option(
+                "--judge-model",
+                help="Alias of the judge, for a slice benchmark judged by more than one.",
+            ),
+        ] = None,
     ) -> None:
-        """Print a graded benchmark's report: grades, paired comparison, review, cost, absences."""
+        """Print a benchmark's report: for slice cases the head-to-head ranking, else the grades."""
         try:
-            text = _report(services_factory, benchmark_id, json_output)
+            text = _report(services_factory, benchmark_id, json_output, judge_model)
         except _REFUSED_ERRORS as exc:
             raise stderr_exit(f"Error: {exc}") from exc
         typer.echo(text)
