@@ -15,6 +15,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `sq run <pipeline> --until STEP` runs a pipeline's top-level steps up to and including `STEP`, then stops; a resume stops at the same step.
+- `sq benchmark slice-cases build` builds slice cases from git alone, across several projects at once (`--repo` once per project), with no sandbox and no model call. It prints the reason for every slice it leaves out.
+- `sq benchmark slice-cases sample --from SET --set NAME --count N --seed S` draws a seeded sample of a case set, spread across its projects, as a new case set.
+- `sq benchmark report` on a slice benchmark prints a head-to-head report: the writers and the shipped code ranked by pairwise score with intervals, each writer against the shipped code, the effect of review, side measures with their n, and a footer with the judge, pair states, noise share and the checks below. There is no composite score. `--json` gives the same model, and `--judge-model` picks one judge when two judged.
+- `sq benchmark judge-check BENCHMARK_ID --count N --seed S` lets you read a sample of the judge's picks with its quoted reasons and mark each reason true or not and mattering or not.
+- `sq benchmark prune-legacy` lists the stored benchmark records the new code cannot load and the records that depend on them; with `--yes` it deletes them.
+
+### Changed
+- A slice benchmark replay runs the project's own `P6` pipeline through its code-review revision loop, so the writer's result includes the review's revisions. The replay also keeps the diff from before the first review.
+- The judge compares each pair of implementations in both orders and stores the reasons for its pick with quotes from the diffs. It compares each writer with the other writers, with the shipped code, and before review with after review. It refuses to judge when it is one of the writers, and a pair too large for its prompt is recorded as over size instead of being dropped.
+- Grading records measured counts only (suite results, new tests, edits, suppressions, lint and type totals, review findings) and no longer decides pass or fail from hidden tests. The grader version is now 3, so older grades are not reused.
+- A replay whose leak scan finds something is flagged, not dropped from the benchmark.
+
+### Removed
+- Fix cases, case qualification, hidden-test grading and the fairness rule, with `sq benchmark fix-cases` and `sq benchmark yield`.
+
+### Upgrade note
+- Run `sq benchmark prune-legacy` once, then `sq benchmark prune-legacy --yes` after copying the metrology store directory aside. Records from before this release (fix cases, qualifications, older grades and what depends on them) cannot be loaded and make every store scan log a warning until they are removed. Public benchmark records are kept.
+
 ## [0.25.4] - 20261208
 
 ### Changed

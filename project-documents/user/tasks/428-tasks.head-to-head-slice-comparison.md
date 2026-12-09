@@ -462,10 +462,12 @@ Decision: snapshot measures shown are functions over limit, file-length p90 and 
 **Commit**: `feat: add sq benchmark prune-legacy for records the new code cannot load`
 
 ### Task 34: Docs and changelog
-- [ ] `commands/sq/benchmark.md` and `commands/agents/sq-benchmark/SKILL.md`: remove `fix-cases` and `yield`; describe `slice-cases build`/`sample`, `run` with repeatable `--repo`, `judge`, `judge-check`, `report` and `prune-legacy`; `tests/cli/test_benchmark_slash_command.py` passes
-- [ ] `docs/PIPELINES.md` (or the `sq run` docs it points to): `--until STEP`
-- [ ] `CHANGELOG.md` `Unreleased`: added (`--until`, multi-project slice build, `sample`, `judge-check`, head-to-head report, `prune-legacy`); changed (slice replays run P6 with review; judge per pair with reasons; grade measures counts; leak is a flag); removed (fix cases, qualification, hidden-test grading, `fix-cases`, `yield`); a note to run `sq benchmark prune-legacy`
-  - [ ] Success: `grep -rn "fix-cases\|benchmark yield" commands docs` finds nothing
+- [x] `commands/sq/benchmark.md` and `commands/agents/sq-benchmark/SKILL.md`: remove `fix-cases` and `yield`; describe `slice-cases build`/`sample`, `run` with repeatable `--repo`, `judge`, `judge-check`, `report` and `prune-legacy`; `tests/cli/test_benchmark_slash_command.py` passes
+- [x] `docs/PIPELINES.md` (or the `sq run` docs it points to): `--until STEP`
+- [x] `CHANGELOG.md` `Unreleased`: added (`--until`, multi-project slice build, `sample`, `judge-check`, head-to-head report, `prune-legacy`); changed (slice replays run P6 with review; judge per pair with reasons; grade measures counts; leak is a flag); removed (fix cases, qualification, hidden-test grading, `fix-cases`, `yield`); a note to run `sq benchmark prune-legacy`
+  - [x] Success: `grep -rn "fix-cases\|benchmark yield" commands docs` finds nothing
+
+  Decision: the 420 architecture doc and design-review-recall-cases.md keep their mentions of fix-cases and yield: they are the historical record (the architecture's 428 amendment already says it holds where they disagree), and the Success grep covers only commands and docs.
 
 **Commit**: `docs: document the head-to-head benchmark commands`
 
