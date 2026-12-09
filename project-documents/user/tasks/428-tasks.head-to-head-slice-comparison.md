@@ -448,15 +448,16 @@ Decision: snapshot measures shown are functions over limit, file-length p90 and 
 **Commit**: `feat: add the head-to-head benchmark report`
 
 ### Task 33: `sq benchmark prune-legacy` (D3)
-- [ ] `benchmark/legacy_prune.py`: the legacy type names as constants here only (`fix_qualification`, `slice_qualification`, `over_size_case`, `sample_size_estimate`). Read every record file raw (`json.loads` of `record_location`; record type and the payload's ids; no deleted model). Legacy: those types; a `benchmark_case` whose stored id does not match `compute_case_id` of its content or that fails validation; every `reference_grade` or `implementation_grade` whose raw `grader.grader_version` is below `GRADER_VERSION` (3 since Task 21b), absence-only grades included, so grades written after Task 21b are kept. Dependent: a case-set version listing a case id no loadable case has; a benchmark run whose set version is missing or such a version; a replay, grade, diff judgment, over-size pair or judge check whose case is not loadable or whose benchmark run is missing. Each pass recomputes from the store, so a rerun after a kill finishes the job
-- [ ] `cli/commands/benchmark_prune.py`, mounted as `prune-legacy`: prints the count per record type and deletes nothing; `--yes` deletes with `MetrologyStore.delete_record` and prints what it removed. Touches only files whose envelope it read; leaves diff sidecars
-- [ ] Tests `tests/benchmark/test_legacy_prune.py` with a temp store holding each legacy type, a legacy 426 slice case, its set, run, replay and judgment, and public records:
+- [x] `benchmark/legacy_prune.py`: the legacy type names as constants here only (`fix_qualification`, `slice_qualification`, `over_size_case`, `sample_size_estimate`). Read every record file raw (`json.loads` of `record_location`; record type and the payload's ids; no deleted model). Legacy: those types; a `benchmark_case` whose stored id does not match `compute_case_id` of its content or that fails validation; every `reference_grade` or `implementation_grade` whose raw `grader.grader_version` is below `GRADER_VERSION` (3 since Task 21b), absence-only grades included, so grades written after Task 21b are kept. Dependent: a case-set version listing a case id no loadable case has; a benchmark run whose set version is missing or such a version; a replay, grade, diff judgment, over-size pair or judge check whose case is not loadable or whose benchmark run is missing. Each pass recomputes from the store, so a rerun after a kill finishes the job
+- [x] `cli/commands/benchmark_prune.py`, mounted as `prune-legacy`: prints the count per record type and deletes nothing; `--yes` deletes with `MetrologyStore.delete_record` and prints what it removed. Touches only files whose envelope it read; leaves diff sidecars
+- [x] Tests `tests/benchmark/test_legacy_prune.py` with a temp store holding each legacy type, a legacy 426 slice case, its set, run, replay and judgment, and public records:
   1. Listing counts every legacy and dependent record and deletes nothing
   2. `--yes` removes them, an absence-only grade of grader version 2 included; public cases, sets, replays and grades and a current-version implementation grade (absence-only and with a result) remain; afterwards a store scan logs no "Skipping unreadable metrology record" WARNING
   3. `--yes` killed after the cases are deleted, or after the sets are deleted and before the runs (simulate by deleting those records first), then rerun → removes every remaining dependent record
   4. Nothing to remove → zero counts, exit 0
   5. A delete that fails → ERROR logged, exit non-zero, a rerun continues
-  - [ ] Success: tests pass; pyright is clean
+  - [x] Success: tests pass; pyright is clean
+- Decision: the prune also reports (and leaves alone) record files that are not JSON objects; deletion order is cases, sets, runs, then the rest; a failed delete is logged at ERROR, the others still go, exit 1.
 
 **Commit**: `feat: add sq benchmark prune-legacy for records the new code cannot load`
 

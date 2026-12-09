@@ -26,6 +26,7 @@ from squadron.cli.commands.benchmark_common import stderr_exit
 from squadron.cli.commands.benchmark_grade import grade_command, report_command
 from squadron.cli.commands.benchmark_judge import judge_command
 from squadron.cli.commands.benchmark_judge_check import judge_check_command
+from squadron.cli.commands.benchmark_prune import prune_legacy_command
 from squadron.cli.commands.benchmark_public_cases import public_cases_app
 from squadron.cli.commands.benchmark_recall import recall_app
 from squadron.cli.commands.benchmark_replay_show import replay_show_command
@@ -52,6 +53,7 @@ benchmark_app.command("grade")(grade_command)
 benchmark_app.command("report")(report_command)
 benchmark_app.command("judge")(judge_command)
 benchmark_app.command("judge-check")(judge_check_command)
+benchmark_app.command("prune-legacy")(prune_legacy_command)
 benchmark_app.command("replay-show")(replay_show_command)
 
 ModelOption = Annotated[str, typer.Option("--model", help="Model alias to probe.")]
