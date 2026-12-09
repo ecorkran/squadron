@@ -15,11 +15,13 @@ from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.models import (
     RECORD_TYPE_DIFF_JUDGMENT,
+    RECORD_TYPE_JUDGE_CHECK,
     RECORD_TYPE_OVER_SIZE_PAIR,
     MetrologyRecord,
 )
 from squadron.metrology.slice_case_models import (
     DiffJudgment,
+    JudgeCheck,
     OverSizePair,
 )
 
@@ -28,7 +30,7 @@ _SCHEMA_VERSION = 1
 
 
 class SliceCaseRecordStore:
-    """Diff judgments and over-size case records."""
+    """Diff judgments, over-size pairs and the PM's judge checks."""
 
     def __init__(self, records: BenchmarkRecordStore) -> None:
         self._store = records.metrology_store
@@ -91,6 +93,30 @@ class SliceCaseRecordStore:
             if record.over_size_pair is not None
             and record.over_size_pair.benchmark_id == benchmark_id
             and (judge_alias is None or record.over_size_pair.judge.alias == judge_alias)
+        ]
+        return sorted(found, key=lambda item: item.record_id)
+
+    # ---------------------------------------------------------- judge checks
+
+    def write_judge_check(self, check: JudgeCheck) -> str:
+        """Persist *check*; a second check of the same pair and judge replaces the first."""
+        return self._write(
+            check.record_id,
+            MetrologyRecord(
+                schema_version=_SCHEMA_VERSION,
+                record_type=RECORD_TYPE_JUDGE_CHECK,
+                judge_check=check,
+            ),
+        )
+
+    def judge_checks_for(self, benchmark_id: str, judge_alias: str | None = None) -> list[JudgeCheck]:
+        """One benchmark's PM checks, of one judge alias when given, sorted by record id."""
+        found = [
+            record.judge_check
+            for _, record in self._store.iter_records()
+            if record.judge_check is not None
+            and record.judge_check.benchmark_id == benchmark_id
+            and (judge_alias is None or record.judge_check.judge.alias == judge_alias)
         ]
         return sorted(found, key=lambda item: item.record_id)
 

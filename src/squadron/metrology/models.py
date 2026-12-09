@@ -36,7 +36,7 @@ from squadron.metrology.recall_run_models import RecallRun
 from squadron.metrology.recipe_review_models import RecipeReview
 from squadron.metrology.replay_models import PairwiseJudgment, ProducerReplay
 from squadron.metrology.review_models import CodeReviewRecord
-from squadron.metrology.slice_case_models import DiffJudgment, OverSizePair
+from squadron.metrology.slice_case_models import DiffJudgment, JudgeCheck, OverSizePair
 from squadron.metrology.slice_range_models import SliceRanges
 from squadron.metrology.snapshot_models import CodeSnapshot
 from squadron.review.models import Verdict
@@ -75,6 +75,8 @@ RECORD_TYPE_IMPLEMENTATION_GRADE = "implementation_grade"
 #: over-size record per (benchmark, case, judge).
 RECORD_TYPE_DIFF_JUDGMENT = "diff_judgment"
 RECORD_TYPE_OVER_SIZE_PAIR = "over_size_pair"
+#: Written by 428's ``judge-check``: the PM's check of one judged pair, per (pair, judge).
+RECORD_TYPE_JUDGE_CHECK = "judge_check"
 #: Written by 429's public cases: a qualification per (candidate, environment), a grade per
 #: (replay, grader).
 RECORD_TYPE_PUBLIC_QUALIFICATION = "public_qualification"
@@ -276,7 +278,8 @@ class MetrologyRecord(BaseModel):
     424 writes ``"benchmark_run"`` and
     ``"implementation_replay"``; 425 writes ``"reference_grade"``,
     ``"implementation_grade"``; 426 writes
-    ``"diff_judgment"`` and ``"over_size_pair"`` (428 replaced the over-size case); 429 writes
+    ``"diff_judgment"``, ``"over_size_pair"`` (428 replaced the over-size case) and
+    ``"judge_check"`` (428); 429 writes
     ``"public_qualification"`` and ``"public_grade"``; 430 writes
     ``"recall_case"``, ``"recall_case_set"``, ``"recall_run"`` and ``"recall_labels"``; 434 writes
     ``"recipe_review"``; review ingest (#374) writes ``"document_review"``. Each addition
@@ -304,6 +307,7 @@ class MetrologyRecord(BaseModel):
     implementation_grade: ImplementationGrade | None = None
     diff_judgment: DiffJudgment | None = None
     over_size_pair: OverSizePair | None = None
+    judge_check: JudgeCheck | None = None
     public_qualification: PublicQualification | None = None
     public_grade: PublicGrade | None = None
     recall_case: RealBugCase | None = None

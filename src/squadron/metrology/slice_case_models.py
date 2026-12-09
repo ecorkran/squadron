@@ -20,6 +20,7 @@ from squadron.metrology.replay_models import JudgeCall, JudgeRef, PairOutcome
 
 DIFF_JUDGMENT_ID_PREFIX = "diffjudge-"
 OVER_SIZE_PAIR_ID_PREFIX = "oversizepair-"
+JUDGE_CHECK_ID_PREFIX = "judgecheck-"
 _BENCHMARK_SEGMENT = slice(6, 18)  # after "bench-"
 _CASE_SEGMENT = slice(5, 17)  # after "case-"
 _PAIR_DIGITS = 12
@@ -152,6 +153,45 @@ class OverSizePair(BaseModel):
         return over_size_pair_id(self.benchmark_id, self.case_id, (self.a, self.b), self.judge)
 
 
+class ReasonMark(BaseModel):
+    """The PM's two marks on one reason: is it true, does it matter (D10)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    true: bool
+    matters: bool
+
+
+class JudgeCheck(BaseModel):
+    """The PM's check of one judged pair's first-call reasons (D10); one per pair and judge.
+
+    ``reason_marks`` has one mark per reason the first call gave, in order; it is empty when
+    the call gave none. A second check of the same pair replaces the first.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    benchmark_id: str
+    case_id: str
+    a: str  # replay record id or "reference:<sha>"
+    b: str
+    judge: JudgeRef
+    reason_marks: tuple[ReasonMark, ...]
+    same_pick: bool
+    checked_at: datetime
+
+    @field_validator("reason_marks")
+    @classmethod
+    def _marks_bounded(cls, value: tuple[ReasonMark, ...]) -> tuple[ReasonMark, ...]:
+        if len(value) > MAX_JUDGE_REASONS:
+            raise ValueError(f"{len(value)} marks; the limit is {MAX_JUDGE_REASONS}")
+        return value
+
+    @property
+    def record_id(self) -> str:
+        return judge_check_id(self.benchmark_id, self.case_id, (self.a, self.b), self.judge)
+
+
 def _sha256_hex(*parts: object) -> str:
     """sha256 of the canonical JSON of *parts*; never ``hash()``, which varies per process."""
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -171,3 +211,9 @@ def over_size_pair_id(benchmark_id: str, case_id: str, refs: tuple[str, str], ju
     return (
         f"{OVER_SIZE_PAIR_ID_PREFIX}{benchmark_id[_BENCHMARK_SEGMENT]}-{case_id[_CASE_SEGMENT]}-{pair}"
     )
+
+
+def judge_check_id(benchmark_id: str, case_id: str, refs: tuple[str, str], judge: JudgeRef) -> str:
+    """``judgecheck-<benchmark[6:18]>-<case[5:17]>-<sha256(sorted refs, prompt hash, alias)[:12]>``"""
+    pair = _sha256_hex(sorted(refs), judge.prompt_hash, judge.alias)[:_PAIR_DIGITS]
+    return f"{JUDGE_CHECK_ID_PREFIX}{benchmark_id[_BENCHMARK_SEGMENT]}-{case_id[_CASE_SEGMENT]}-{pair}"

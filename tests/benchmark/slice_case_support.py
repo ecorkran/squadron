@@ -10,7 +10,10 @@ from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.replay_models import JudgeCall, JudgePick, JudgeRef, PairOutcome
 from squadron.metrology.slice_case_models import (
     DiffJudgment,
+    JudgeCheck,
+    JudgeReason,
     OverSizePair,
+    ReasonMark,
 )
 from squadron.metrology.snapshot_models import SourceLanguage
 from squadron.pipeline.text_tail import tail_text
@@ -64,6 +67,7 @@ def judgment(
     case_id: str = CASE_ID,
     outcome: PairOutcome = PairOutcome.A,
     cost: float | None = 0.04,
+    first_reasons: tuple[JudgeReason, ...] = (),
 ) -> DiffJudgment:
     pick = JudgePick(outcome.value) if outcome in (PairOutcome.A, PairOutcome.B) else JudgePick.TIE
     return DiffJudgment(
@@ -82,6 +86,43 @@ def judgment(
         second_usage=usage(cost),
         max_prompt_chars=400000,
         created_at=CREATED,
+        first_reasons=first_reasons,
+    )
+
+
+def reason(
+    text: str = "B drops the retry loop.",
+    *,
+    quote_a: str | None = "for attempt in range(3):",
+    quote_b: str | None = None,
+    quote_a_found: bool = True,
+) -> JudgeReason:
+    return JudgeReason(
+        text=text,
+        quote_a=quote_a,
+        quote_b=quote_b,
+        quote_a_found=quote_a_found,
+        quote_b_found=quote_b is not None,
+    )
+
+
+def forfeit_judgment(*, a: str = "implreplay-fff", b: str = "reference:" + TIP) -> DiffJudgment:
+    return DiffJudgment(
+        benchmark_id=BENCHMARK_ID,
+        case_id=CASE_ID,
+        judge=judge_ref(),
+        a=a,
+        b=b,
+        a_diff=None,
+        b_diff="d" * 64,
+        forfeit=True,
+        first_call=None,
+        second_call=None,
+        outcome=PairOutcome.B,
+        first_usage=None,
+        second_usage=None,
+        max_prompt_chars=400000,
+        created_at=CREATED,
     )
 
 
@@ -97,4 +138,19 @@ def over_size(
         prompt_chars=limit + 1,
         max_prompt_chars=limit,
         created_at=CREATED,
+    )
+
+
+def judge_check(
+    *, judge: JudgeRef | None = None, same_pick: bool = True, a: str = "implreplay-aaaa"
+) -> JudgeCheck:
+    return JudgeCheck(
+        benchmark_id=BENCHMARK_ID,
+        case_id=CASE_ID,
+        judge=judge or judge_ref(),
+        a=a,
+        b="reference:" + TIP,
+        reason_marks=(ReasonMark(true=True, matters=False),),
+        same_pick=same_pick,
+        checked_at=CREATED,
     )

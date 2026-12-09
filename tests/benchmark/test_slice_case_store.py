@@ -20,6 +20,7 @@ from squadron.metrology.store import MetrologyStore
 from tests.benchmark.slice_case_support import (
     BENCHMARK_ID,
     CASE_ID,
+    judge_check,
     judge_ref,
     judgment,
     over_size,
@@ -126,3 +127,17 @@ def test_a_failing_write_raises_and_logs_error(
         record.levelno == logging.ERROR and "diffjudge-" in record.getMessage()
         for record in caplog.records
     )
+
+
+def test_judge_check_replaces_the_earlier_check_of_a_pair(store: SliceCaseRecordStore) -> None:
+    first = judge_check(same_pick=True)
+    second = judge_check(same_pick=False)
+    other_judge = judge_check(judge=judge_ref(alias="other-judge"))
+    for item in (first, second, other_judge):
+        store.write_judge_check(item)
+
+    assert first.record_id == second.record_id
+    assert store.judge_checks_for(BENCHMARK_ID, "gpt-judge") == [second]
+    assert len(store.judge_checks_for(BENCHMARK_ID)) == 2
+    assert store.judge_checks_for("bench-someotherbenchmark") == []
+    assert first.record_id.startswith("judgecheck-3f9c0a1b2c3d-0123456789ab-")

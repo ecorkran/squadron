@@ -388,20 +388,22 @@ Decision: modules that only the deleted fix path imported were deleted here inst
 **Commit**: `feat: per-pair over-size, judge writer refusal and quoted reasons`
 
 ### Task 30: `sq benchmark judge-check` (D10)
-- [ ] `metrology/slice_case_models.py`: `JudgeCheck` (benchmark, case, both refs, judge, per-reason `true` and `matters` marks, `same_pick`, checked at); id `judgecheck-<benchmark 12>-<case 12>-<sha256 of sorted refs, prompt hash, alias, 12>`; envelope field and record type; `slice_case_store.write_judge_check` (replaces) and `judge_checks_for(benchmark_id, judge_alias=None)`
-- [ ] `benchmark/judge_check.py`: answer keys as constants (`y`, `n`, `s`, `q`); `sample_pairs(judgments, count, seed)` draws from pairs whose combined outcome is a pick (both orders chose the same result), ordered by `sha256(f"{seed}:{judgment id}")`, skipping pairs already checked; `present(judgment)` renders the first call's pick and reasons in that call's A/B labelling, each quote marked when not found, naming no writer, config or shipped code; `run_check(...)` asks per reason "true?" and "matters?", then "same pick?", re-asks on a key not offered, records one `JudgeCheck` per finished pair. Input and output are injected
-- [ ] `cli/commands/benchmark_judge_check.py`, mounted beside `judge`: `judge-check BENCHMARK --count N --seed S [--judge-model ALIAS]`. Refuses with no terminal on stdin before any pair is shown; with judgments of two judges and no `--judge-model`, refuses naming both. Closed input or Ctrl-C mid-pair → that pair not recorded, earlier pairs kept, message and non-zero exit
-- [ ] Tests `tests/benchmark/test_judge_check.py` and `tests/cli/test_benchmark_judge_check.py`, keys scripted:
-  1. Sample holds no tie, `INCONSISTENT`, `INVALID`, forfeit or over-size pair
-  2. Shown text names no writer alias, config or `reference:`
-  3. Key not offered → asked again, nothing recorded
-  4. Quit after 5 of 20, rerun with the same seed → continues at the sixth
-  5. Sampled pair whose first call has no reasons → asks only "same pick?"
-  6. Fewer judged pairs than `--count` → takes all and says how many
-  7. Input closed or interrupted during a pair → that pair not recorded, earlier kept, non-zero exit with a message
-  8. No terminal on stdin → refused before any pair is shown
-  9. A store write failure → ERROR logged, exit non-zero, earlier pairs kept
-  - [ ] Success: tests pass; pyright is clean
+Decision: the sample is the seed's first N pairs with checked ones removed, so a rerun with the same seed and count continues the sample (it does not draw N more); a skipped (`s`) pair is not recorded and is offered again on rerun.
+
+- [x] `metrology/slice_case_models.py`: `JudgeCheck` (benchmark, case, both refs, judge, per-reason `true` and `matters` marks, `same_pick`, checked at); id `judgecheck-<benchmark 12>-<case 12>-<sha256 of sorted refs, prompt hash, alias, 12>`; envelope field and record type; `slice_case_store.write_judge_check` (replaces) and `judge_checks_for(benchmark_id, judge_alias=None)`
+- [x] `benchmark/judge_check.py`: answer keys as constants (`y`, `n`, `s`, `q`); `sample_pairs(judgments, count, seed)` draws from pairs whose combined outcome is a pick (both orders chose the same result), ordered by `sha256(f"{seed}:{judgment id}")`, skipping pairs already checked; `present(judgment)` renders the first call's pick and reasons in that call's A/B labelling, each quote marked when not found, naming no writer, config or shipped code; `run_check(...)` asks per reason "true?" and "matters?", then "same pick?", re-asks on a key not offered, records one `JudgeCheck` per finished pair. Input and output are injected
+- [x] `cli/commands/benchmark_judge_check.py`, mounted beside `judge`: `judge-check BENCHMARK --count N --seed S [--judge-model ALIAS]`. Refuses with no terminal on stdin before any pair is shown; with judgments of two judges and no `--judge-model`, refuses naming both. Closed input or Ctrl-C mid-pair → that pair not recorded, earlier pairs kept, message and non-zero exit
+- [x] Tests `tests/benchmark/test_judge_check.py` and `tests/cli/test_benchmark_judge_check.py`, keys scripted:
+  - [x] 1. Sample holds no tie, `INCONSISTENT`, `INVALID`, forfeit or over-size pair
+  - [x] 2. Shown text names no writer alias, config or `reference:`
+  - [x] 3. Key not offered → asked again, nothing recorded
+  - [x] 4. Quit after 5 of 20, rerun with the same seed → continues at the sixth
+  - [x] 5. Sampled pair whose first call has no reasons → asks only "same pick?"
+  - [x] 6. Fewer judged pairs than `--count` → takes all and says how many
+  - [x] 7. Input closed or interrupted during a pair → that pair not recorded, earlier kept, non-zero exit with a message
+  - [x] 8. No terminal on stdin → refused before any pair is shown
+  - [x] 9. A store write failure → ERROR logged, exit non-zero, earlier pairs kept
+  - [x] Success: tests pass; pyright is clean
 
 **Commit**: `feat: add sq benchmark judge-check for the PM to check the judge's reasons`
 
