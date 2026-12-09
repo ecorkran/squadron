@@ -1,5 +1,6 @@
 """A slice case replayed through the real ``SliceCaseRunner`` on the fixture project
-(slice 426, Task 26; Task 41 extends this file with grading, judging and the report).
+(slice 426, Task 26; Task 41 extends this file with grading and judging;
+the report returns in slice 428 Task 32).
 
 Sandboxes, git, cf registration under the scrubbed home, uv and pytest are real; the
 runner's ``sq run P6 --until revise-code`` call is scripted (``slice_pipeline_support``). The
@@ -9,13 +10,11 @@ world is built once per module: it installs the fixture project several times.
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from squadron.benchmark.bench_report_render import render_text
 from squadron.benchmark.slice_runner import SLICE_UNTIL_STEP
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
@@ -28,7 +27,6 @@ from tests.benchmark.slice_pipeline_grading import (
     Judged,
     grade_all,
     judge_all,
-    report_of,
 )
 from tests.benchmark.slice_pipeline_support import (
     BENCHMARK_ID,
@@ -211,20 +209,3 @@ def test_every_pair_with_the_silent_replay_is_a_forfeit_and_the_rest_are_judged(
     bound, *pair_lines = judged.lines
     assert "pairs 6 (3 forfeits)" in bound, "the bound is the first thing printed"
     assert len(pair_lines) == 6
-
-
-def test_the_report_has_the_slice_table_and_the_pairwise_section(
-    world: SliceWorld, graded: GradedRun, judged: Judged
-) -> None:
-    text = render_text(report_of(world))
-
-    assert "slice cases" in text and "no regressions" in text
-    pairwise = text[text.index("pairwise (judge") :]
-    assert "strength" in pairwise
-    assert re.search(r"reference\s+1\.00\s+\(reference line, not ranked\)", pairwise)
-    assert re.search(r"opus vs sol\s+d \+1\.00\s+too few cases \(1\)", pairwise)
-    assert "judged 1 · over size 0 · harness-absent 0 · pending 0" in pairwise
-    forfeits = sorted(row.forfeits for row in report_of(world).pairwise.configs)  # type: ignore[union-attr]
-    assert forfeits == [1, 1, 3], (
-        "each judged config forfeits once to the silent one; it forfeits three"
-    )

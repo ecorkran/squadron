@@ -9,8 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from squadron.benchmark.adapter import NodeOutcome, NodeResult
-from squadron.benchmark.bench_report import build_report
-from squadron.benchmark.report_models import BenchmarkReport
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
@@ -19,7 +17,6 @@ from squadron.metrology.floor_stat import FloorStat
 from squadron.metrology.grade_models import GradeAbsence, GradeResult, GraderIdentity, ReviewSummary
 from squadron.metrology.grade_records import (
     ImplementationGrade,
-    SampleSizeEstimate,
 )
 from squadron.metrology.grade_store import GradeRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
@@ -155,22 +152,6 @@ class ReportWorld:
             )
         self.grades.append(grade)
         return record_id
-
-    def build(self, *, estimate: SampleSizeEstimate | None = None, **overrides: Any) -> BenchmarkReport:
-        options: dict[str, Any] = {
-            "run": self.run,
-            "cases": self.cases,
-            "case_ids": list(self.cases),
-            "replays": self.replays,
-            "grades": self.grades,
-            "grader": self.grader,
-            "reference_for": lambda case_id, digest: self.store.get_reference_grade(
-                case_id, self.grader.digest, digest
-            ),
-            "estimate": estimate,
-        }
-        options.update(overrides)
-        return build_report(**options)
 
 
 def make_world(tmp_path: Path, *, samples: int = 2) -> ReportWorld:

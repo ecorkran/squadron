@@ -33,6 +33,13 @@ REVIEW_MODEL_FLAG = "--review-model"
 REVIEW_COST_FLAG = "--review-cost"
 
 
+def latest_grader(grades: Sequence[ImplementationGrade]) -> GraderIdentity | None:
+    """The grader identity of the newest grade, ``None`` when nothing is graded."""
+    if not grades:
+        return None
+    return max(grades, key=lambda grade: grade.created_at).grader
+
+
 class GradeRefusal(ValueError):
     """Grading will not start; the message says what is missing and how to supply it."""
 

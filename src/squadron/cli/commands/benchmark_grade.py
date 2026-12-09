@@ -15,8 +15,6 @@ from typing import Annotated
 
 import typer
 
-from squadron.benchmark.bench_report import build_report, latest_grader
-from squadron.benchmark.bench_report_render import render_json, render_text
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.case_repos import CaseRepos, CaseReposError
 from squadron.benchmark.grade_estimate import EstimateInputs
@@ -30,7 +28,6 @@ from squadron.benchmark.grading_config import (
     check_target_difference,
 )
 from squadron.benchmark.public_harness import PublicHarnessError
-from squadron.benchmark.report_tables import UnregisteredCaseKind
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
 from squadron.cli.commands.benchmark_common import RepoOption, case_repos_for, stderr_exit
 from squadron.cli.commands.benchmark_grade_public import (
@@ -50,18 +47,18 @@ from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
 from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
 from squadron.metrology.grade_models import ReviewerRef
-from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.models.aliases import UnknownModelAliasError
 
 GradeServicesFactory = Callable[[Path], GradeServices]
 EXIT_CAP_REACHED = 2
+#: Until the head-to-head report replaces it (slice 428 Task 32).
+NO_SLICE_REPORT = "no report for slice benchmarks yet"
 
 #: Failures reported as ``Error: <message>`` with exit 1 rather than a traceback.
 _REFUSED_ERRORS = (
     GradeRefusal,
     UnknownModelAliasError,
     MissingReviewTemplateError,
-    UnregisteredCaseKind,
     MetrologyStoreError,
     MetrologyIdentityError,
     BuildHalted,
@@ -280,28 +277,7 @@ def _report(services_factory: GradeServicesFactory, benchmark_id: str, as_json: 
     loaded = load_benchmark(services, benchmark_id)
     if split_public(loaded.cases):
         return public_report_text(services, loaded.run, loaded.cases, loaded.replays, as_json)
-    grades = [grade for _, grade in services.grade_store.grades_for(benchmark_id)]
-    slice_store = SliceCaseRecordStore(services.store)
-    grader = latest_grader(grades)
-    if grader is None:
-        raise GradeRefusal(
-            f"benchmark {benchmark_id} has no grades; run `sq benchmark grade {benchmark_id}` first"
-        )
-    report = build_report(
-        run=loaded.run,
-        cases=loaded.cases,
-        case_ids=list(loaded.cases),
-        replays=loaded.replays,
-        grades=grades,
-        grader=grader,
-        reference_for=lambda case_id, digest: services.grade_store.get_reference_grade(
-            case_id, grader.digest, digest
-        ),
-        estimate=services.grade_store.estimate_for(benchmark_id),
-        judgments=slice_store.diff_judgments_for(benchmark_id),
-        over_size=slice_store.over_size_cases_for(benchmark_id),
-    )
-    return render_json(report) if as_json else render_text(report)
+    raise GradeRefusal(NO_SLICE_REPORT)
 
 
 def make_report_command(services_factory: GradeServicesFactory) -> Callable[..., None]:

@@ -254,11 +254,13 @@ Decision: the check lives in `bench_refusals.check_unchanged_setup`; a stored `N
 **Commit**: `feat: flag leaks instead of dropping replays and refuse a changed benchmark setup`
 
 ### Task 20: Remove the old report chain
-- [ ] Delete `bench_report`, `bench_report_render`, `report_tables`, `report_fix_table`, `report_slice_table`, `pairwise_report`, `pairwise_render` and their tests (`test_bench_report_*`, `test_report_tables`, `test_pairwise_report`, `test_pairwise_render`, `pairwise_support.py`, `fixtures/report_golden.txt`). `tests/benchmark/report_support.py` keeps only what `tests/cli/test_benchmark_report.py` imports (`ReportWorld`, `fixture_world` and what they need) until Task 32 rewrites it. `report_models`, `pairwise_models`, `GradeMatrix` and the `report_rows` functions over it stay until Task 21a (`grade_estimate` still imports `build_matrix`)
-- [ ] Move `latest_grader` into `grade_plan.py`; repoint `benchmark_grade.py`
-- [ ] `cli/commands/benchmark_grade.py` `report`: public benchmarks go to `public_report_text` as today; any other raises a named error ("no report for slice benchmarks yet") until Task 32 replaces it. Remove `UnregisteredCaseKind` handling
-- [ ] `tests/benchmark/slice_pipeline_grading.py` and `test_slice_pipeline_end_to_end.py`: stop at grade records (the report assertions return in Task 32). `tests/cli/test_benchmark_report.py`: keep the public cases; slice cases assert the named error
-  - [ ] Success: `sq benchmark report <public id>` behaves as before; tests pass; pyright is clean
+- [x] Delete `bench_report`, `bench_report_render`, `report_tables`, `report_fix_table`, `report_slice_table`, `pairwise_report`, `pairwise_render` and their tests (`test_bench_report_*`, `test_report_tables`, `test_pairwise_report`, `test_pairwise_render`, `pairwise_support.py`, `fixtures/report_golden.txt`). `tests/benchmark/report_support.py` keeps only what `tests/cli/test_benchmark_report.py` imports (`ReportWorld`, `fixture_world` and what they need) until Task 32 rewrites it. `report_models`, `pairwise_models`, `GradeMatrix` and the `report_rows` functions over it stay until Task 21a (`grade_estimate` still imports `build_matrix`)
+- [x] Move `latest_grader` into `grade_plan.py`; repoint `benchmark_grade.py`
+- [x] `cli/commands/benchmark_grade.py` `report`: public benchmarks go to `public_report_text` as today; any other raises a named error ("no report for slice benchmarks yet") until Task 32 replaces it. Remove `UnregisteredCaseKind` handling
+- [x] `tests/benchmark/slice_pipeline_grading.py` and `test_slice_pipeline_end_to_end.py`: stop at grade records (the report assertions return in Task 32). `tests/cli/test_benchmark_report.py`: keep the public cases; slice cases assert the named error
+  - [x] Success: `sq benchmark report <public id>` behaves as before; tests pass; pyright is clean
+
+Decision: `latest_grader` moved to `grade_plan.py` but has no caller until Task 32 (the slice branch of `report` now raises before reading grades), so `benchmark_grade.py` does not import it yet; the old CLI report tests for estimate display and the rendered text were deleted with the chain, and `tests/cli/test_benchmark_report.py` holds only the named-error and unknown-id cases (public cases live in `test_benchmark_report_public.py`).
 
 **Commit**: `refactor: remove the old benchmark report chain`
 

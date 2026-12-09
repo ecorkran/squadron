@@ -1,7 +1,7 @@
-"""Grade, judge and report the fixture case's replays (slice 426, Task 41).
+"""Grade and judge the fixture case's replays (slice 426, Task 41; the report returns in 428).
 
 Real: ``grade_one`` (real suites in real sandboxes), the grade runner, the judge planner and
-runner, the stores, ``build_report`` and ``render_text``. Scripted: the grading review (its
+runner, the stores. Scripted: the grading review (its
 ``reviewer`` parameter) and the judge's model (a dispatcher that prefers the diff holding the
 reference's ``mul``). No model is called.
 """
@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from squadron.benchmark.bench_report import build_report
 from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.diff_judge_plan import JudgePlan, ResolvedJudge, plan_judge
 from squadron.benchmark.diff_judge_reference import ReferenceDiffReader
@@ -26,7 +25,6 @@ from squadron.benchmark.grade_plan import GradePlan, plan_grading
 from squadron.benchmark.grade_runner import GradeSummary, run_grading
 from squadron.benchmark.grade_snapshot import make_snapshot_measurer
 from squadron.benchmark.registry import fix_case_adapter_for, grading_adapter_for
-from squadron.benchmark.report_models import BenchmarkReport
 from squadron.benchmark.tree_reader import GitTreeReader
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
@@ -225,26 +223,3 @@ def judge_all(world: SliceWorld, lock_root: Path) -> Judged:
         clock=lambda: NOW,
     )
     return Judged(plan, result, dispatcher, lines)
-
-
-def report_of(world: SliceWorld) -> BenchmarkReport:
-    """The benchmark's report from the stored records, as ``sq benchmark report`` builds it."""
-    records = world.setup.records
-    grades = GradeRecordStore(records)
-    slice_store = SliceCaseRecordStore(records)
-    stored = [grade for _, grade in grades.grades_for(BENCHMARK_ID)]
-    grader = stored[0].grader
-    return build_report(
-        run=benchmark_run(world),
-        cases={world.case.case_id: world.case},
-        case_ids=[world.case.case_id],
-        replays=records.replays_for(BENCHMARK_ID),
-        grades=stored,
-        grader=grader,
-        reference_for=lambda case_id, digest: grades.get_reference_grade(
-            case_id, grader.digest, digest
-        ),
-        estimate=None,
-        judgments=slice_store.diff_judgments_for(BENCHMARK_ID),
-        over_size=slice_store.over_size_cases_for(BENCHMARK_ID),
-    )
