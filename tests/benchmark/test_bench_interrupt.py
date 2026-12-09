@@ -16,7 +16,7 @@ from squadron.benchmark.sandbox import sweep_benchmark_orphans
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import BenchmarkStatus, ReplayArm
-from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from tests.benchmark.interrupt_support import (
     CAPS,
     CHILD_SANDBOX,
@@ -94,7 +94,7 @@ def test_a_killed_benchmark_is_reported_interrupted_and_resumes_with_the_remaini
 
     def replay(
         case: BenchmarkCase, config: BenchConfig, sample: int, arm: ReplayArm
-    ) -> ImplementationReplay | CaseDrop:
+    ) -> ImplementationReplay:
         calls.append(case.case_id)
         record_id = record_for(world.plan, world.store, case)
         stored_replay = world.store.get_replay(record_id)

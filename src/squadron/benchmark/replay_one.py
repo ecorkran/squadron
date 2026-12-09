@@ -1,9 +1,8 @@
 """One (case, config, sample) replay: sandbox, producer, diff, leak scan, record (slice 424).
 
 Every collaborator is injected through ``ReplayOneDeps``, so tests run no model and no git
-outside fixtures. A replay ends in one of three ways: a written ``ImplementationReplay``
-(any producer outcome, harness failures included, so resume skips it), a ``CaseDrop`` when
-re-qualification rejects the case (nothing is dispatched and nothing is written), or a
+outside fixtures. A replay ends in one of two ways: a written ``ImplementationReplay``
+(any producer outcome, harness failures included, so resume skips it), or a
 ``ReplayStoreError`` when something after the producer cannot be stored. In that last case the
 sandbox is kept and no record is written, and the caller stops the benchmark (D10).
 
@@ -44,14 +43,9 @@ from squadron.core.process_runner import (
     ProcessResult,
     ProcessTimedOutError,
 )
-from squadron.metrology.benchmark_models import (
-    BenchmarkCase,
-    CandidateRejection,
-    QualificationOutcome,
-)
+from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.benchmark_replay_models import (
-    CaseDrop,
     DiffRef,
     ImplementationReplay,
     LeakScanResult,
@@ -117,23 +111,6 @@ def _read_state(deps: ReplayOneDeps, sandbox: ReplaySandbox, record_id: str) -> 
     except STATE_READ_ERRORS as exc:
         _logger.warning("replay %s left an unreadable run state: %s", record_id, exc)
     return None
-
-
-def _requalified(
-    deps: ReplayOneDeps, runner: CaseKindRunner, case: BenchmarkCase, sandbox: ReplaySandbox
-) -> CaseDrop | None:
-    """A ``CaseDrop`` when *case* no longer qualifies in this environment, else ``None``."""
-    digest = sandbox.identity.identity_digest
-    key = (case.case_id, digest)
-    if key not in deps.requalify_cache:
-        deps.requalify_cache[key] = runner.requalify(case, sandbox.identity)
-    verdict = deps.requalify_cache[key]
-    if isinstance(verdict, CandidateRejection):
-        return CaseDrop(case_id=case.case_id, reason=verdict, environment_digest=digest)
-    if verdict.outcome is QualificationOutcome.QUALIFIED:
-        return None
-    reason = verdict.rejection or verdict.detail or verdict.outcome.value
-    return CaseDrop(case_id=case.case_id, reason=reason, environment_digest=digest)
 
 
 def _produce(
@@ -228,16 +205,14 @@ def _finish(
 
 def replay_one(
     case: BenchmarkCase, config: BenchConfig, sample: int, arm: ReplayArm, deps: ReplayOneDeps
-) -> ImplementationReplay | CaseDrop:
-    """Replay *case* under *config* and *arm* once; see the module docstring for the three endings."""
+) -> ImplementationReplay:
+    """Replay *case* under *config* and *arm* once; see the module docstring for the endings."""
     runner = deps.runners(case.kind)
     if runner is None:
         raise RuntimeError(f"no case runner for kind '{case.kind.value}'; planning refuses it")
     record_id = replay_record_id(deps.benchmark_id, case.case_id, config_key(config), sample, arm)
     try:
         with deps.sandbox_factory(case) as sandbox:
-            if (drop := _requalified(deps, runner, case, sandbox)) is not None:
-                return drop
             files = instruction_files(sandbox.tree)
             produced = _produce(deps, runner, case, config, arm, sandbox, record_id)
             if isinstance(produced, str):

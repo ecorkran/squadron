@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from squadron.benchmark import case_runners, fix_case_runner
+from squadron.benchmark import case_runners
 from squadron.benchmark.bench_plan import BenchConfig, Caps
 from squadron.benchmark.case_runners import (
     PRODUCER_BRANCH,
@@ -32,7 +32,6 @@ from squadron.benchmark.instruction_files import (
     UNREADABLE_MARKER,
     instruction_files,
 )
-from squadron.benchmark.qualify_types import QualifyResult
 from squadron.core.process_runner import ProcessResult, SubprocessRunner
 from squadron.metrology.benchmark_models import (
     BenchmarkCase,
@@ -51,7 +50,6 @@ from tests.benchmark.runner_support import (
     fix_case,
 )
 from tests.benchmark.test_replay_outcome import dispatch, fix_context, fix_run
-from tests.metrology.test_benchmark_models import NOW, environment, qualification
 from tests.stats.producer_support import action
 
 RECORD_ID = "implreplay-0123456789ab-0123456789ab-01234567-s0"
@@ -209,50 +207,6 @@ class TestRegistryAndRequalify:
             fix_case(), CONFIG, FakeSandbox(tmp_path), CAPS, RECORD_ID, ReplayArm.PRODUCER_ONLY
         )
         assert (len(fix_invoker.calls), len(slice_invoker.calls)) == (0, 1)
-
-    def test_requalify_returns_the_stored_422_result(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        stored = object()
-        seen: list[tuple[object, ...]] = []
-
-        def fake_qualification_for(*args: object) -> object:
-            seen.append(args)
-            return stored
-
-        monkeypatch.setattr(fix_case_runner, "qualification_for", fake_qualification_for)
-        deps = _FakeDeps()
-        case, env = fix_case(), environment()
-        result = _runner(RecordingInvoker(), qualify_deps=deps).requalify(case, env)
-        assert result is stored
-        assert seen == [(case, env, deps.store, deps.repeats)]
-
-    def test_requalify_runs_422_when_nothing_is_stored(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        record = qualification()
-        candidate = FixCandidate("a" * 40, "b" * 40, NOW, "#7", None, 7)
-        qualified: list[tuple[object, object]] = []
-
-        def nothing_stored(*args: object) -> None:
-            return None
-
-        monkeypatch.setattr(fix_case_runner, "qualification_for", nothing_stored)
-
-        def fake_qualify_candidate(cand: object, deps: object) -> QualifyResult:
-            qualified.append((cand, deps))
-            return QualifyResult(record=record)
-
-        monkeypatch.setattr(fix_case_runner, "qualify_candidate", fake_qualify_candidate)
-        deps = _FakeDeps()
-
-        def candidate_for(case: BenchmarkCase) -> FixCandidate:
-            return candidate
-
-        runner = _runner(RecordingInvoker(), qualify_deps=deps, candidate_for=candidate_for)
-        assert runner.requalify(fix_case(), environment()) is record
-        assert qualified == [(candidate, deps)]
-
-
-class _FakeDeps:
-    store = object()
-    repeats = 3
 
 
 class TestClassify:

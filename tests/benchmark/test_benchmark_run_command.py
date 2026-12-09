@@ -16,6 +16,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from squadron.benchmark import public_run_checks as run_checks
 from squadron.benchmark.auth_check import AuthAnswer
 from squadron.benchmark.bench_configs import bench_config
 from squadron.benchmark.bench_plan import (
@@ -29,8 +30,9 @@ from squadron.benchmark.bench_plan import (
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.public_import import build_public_case, row_digest
-from squadron.benchmark.public_runner import LoopReviewer
+from squadron.benchmark.public_runner import FIX_REVIEWED_PIPELINE
 from squadron.benchmark.replay_deps import ReplayStoreError
+from squadron.benchmark.replay_review_loop import LoopReviewer
 from squadron.benchmark.run_services import KeptSandbox, ReplayContext, RunServices
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
 from squadron.cli.commands import benchmark_run as run_module
@@ -38,7 +40,7 @@ from squadron.cli.commands.benchmark_run import make_run_command
 from squadron.cli.commands.benchmark_run_report import ReplayReporter
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
-from squadron.metrology.benchmark_models import CandidateRejection
+from squadron.metrology.benchmark_models import CaseKind
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     LeakVerdict,
@@ -46,7 +48,6 @@ from squadron.metrology.benchmark_replay_enums import (
     ReplayArm,
 )
 from squadron.metrology.benchmark_replay_models import (
-    CaseDrop,
     ImplementationReplay,
     LeakScanResult,
     ReviewLoopOutcome,
@@ -90,14 +91,13 @@ class Harness:
         self.cost: float | None = 0.5
         self.outcome = ProducerOutcome.COMMITTED
         self.absence = AbsenceClass.CONFIG
-        self.drop: set[str] = set()
         self.store_failure = False
         self.replay_failure: Exception | None = None
         self.kept: list[KeptSandbox] = []
         self.public_facts_refusal: BenchmarkRefusal | None = None
         self.preflight_refusal: BenchmarkRefusal | None = None
         self.sweeps: list[str] = []
-        self.reviewer = LoopReviewer("haiku-line-pass", "claude-haiku-5-5")
+        self.reviewer = LoopReviewer("haiku-line-pass", "claude-haiku-5-5", False)
         self.contexts: list[ReplayContext] = []
         self.auth_requests: list[list[str]] = []
         self.lock_root = tmp_path / "locks"
@@ -112,20 +112,12 @@ class Harness:
     ) -> Callable[[Any, BenchConfig, int, ReplayArm], Any]:
         self.contexts.append(context)
 
-        def replay(
-            case: Any, config: BenchConfig, sample: int, arm: ReplayArm
-        ) -> ImplementationReplay | CaseDrop:
+        def replay(case: Any, config: BenchConfig, sample: int, arm: ReplayArm) -> ImplementationReplay:
             self.events.append(f"replay:{config.alias}:{sample}")
             if self.store_failure:
                 raise ReplayStoreError("cannot store the diff")
             if self.replay_failure is not None:
                 raise self.replay_failure
-            if case.case_id in self.drop:
-                return CaseDrop(
-                    case_id=case.case_id,
-                    reason=CandidateRejection.NO_TEST_CHANGE,
-                    environment_digest="digest",
-                )
             record_id = replay_record_id(
                 context.benchmark_id, case.case_id, config_key(config), sample, ReplayArm.PRODUCER_ONLY
             )
@@ -179,7 +171,7 @@ class Harness:
             unpriced_aliases=lambda aliases: frozenset(a for a in aliases if a in self.unpriced),
             replay_function=self.replay_function,
             check_public_facts=self.check_public_facts,
-            loop_reviewer=lambda: self.reviewer,
+            loop_reviewer=lambda kind: self.reviewer,
             kept_sandboxes=lambda: list(self.kept),
         )
 
@@ -289,7 +281,11 @@ class TestRefusals:
         assert "no qualification" in result.output and "bound:" not in result.output
         assert harness.events == ["preflight", "facts:public"]
 
-    def test_a_changed_loop_reviewer_is_refused_before_the_bound(self, harness: Harness) -> None:
+    def test_a_changed_loop_reviewer_is_refused_before_the_bound(
+        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The harness's cases are fix cases (removed in Task 23); give them a loop pipeline.
+        monkeypatch.setitem(run_checks.LOOP_PIPELINES, CaseKind.FIX, FIX_REVIEWED_PIPELINE)
         config = bench_config("opus")
         benchmark = benchmark_id("fixes", 1, [config_key(config)], 1)
         record_id = replay_record_id(
@@ -538,12 +534,6 @@ class TestOutput:
         assert "not bounded: sol (openai-oauth) — reports no cost" in result.output
         assert "(2 replays reported no cost)" in result.output
         assert "unpriced" in result.output
-
-    def test_a_dropped_case_is_listed_with_its_reason(self, harness: Harness) -> None:
-        harness.drop = {harness.case_ids[0]}
-        result = harness.invoke("--model", "opus", *CAPS)
-        assert result.output.count(f"dropped case {harness.case_ids[0]}: no_test_change") == 2
-        assert len(harness.events) == 2  # the drop's attempt, then the other case
 
     def test_case_filter_limits_the_plan_without_changing_the_benchmark(self, harness: Harness) -> None:
         full = harness.invoke("--model", "opus", *CAPS)

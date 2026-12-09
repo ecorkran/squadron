@@ -26,7 +26,7 @@ from squadron.metrology.benchmark_replay_enums import (
     ProducerOutcome,
     ReplayArm,
 )
-from squadron.metrology.benchmark_replay_models import BenchmarkRun, CaseDrop, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
 
@@ -93,7 +93,6 @@ def _running_record(
         per_replay_cap_usd=caps.per_replay_cap_usd,
         spent_usd=0.0 if previous is None else previous.spent_usd,
         unpriced_replays=0 if previous is None else previous.unpriced_replays,
-        case_drops=(),
         started_at=now if previous is None else previous.started_at,
         updated_at=now,
     )
@@ -139,9 +138,9 @@ def begin_benchmark(
 
 
 #: Replays one (case, config, sample) of the plan: ``replay_one`` with its deps bound.
-ReplayFunction = Callable[[BenchmarkCase, BenchConfig, int, ReplayArm], ImplementationReplay | CaseDrop]
-#: Told of each finished replay or dropped case, to print one line for it.
-ReplayListener = Callable[[PlannedReplay, ImplementationReplay | CaseDrop], None]
+ReplayFunction = Callable[[BenchmarkCase, BenchConfig, int, ReplayArm], ImplementationReplay]
+#: Told of each finished replay, to print one line for it.
+ReplayListener = Callable[[PlannedReplay, ImplementationReplay], None]
 
 
 @dataclass
@@ -182,46 +181,37 @@ def run_benchmark(
     """Replay every pending (case, sample, config); return and store the final run record.
 
     Before each replay the run stops, ``partial``, once this invocation's known spend is at or
-    over the run cap, so one replay can overshoot by up to a per-replay cap. A case whose
-    re-qualification fails is dropped once: none of its remaining replays is attempted and the
-    drop is recorded on the run. Unpriced replays add nothing to the spend; they are counted
-    from the stored records.
+    over the run cap, so one replay can overshoot by up to a per-replay cap. Unpriced replays
+    add nothing to the spend; they are counted from the stored records.
     The run record's spend is rewritten after each replay. A ``ReplayStoreError`` from *replay*
     propagates: the stored status stays ``running``, with the spend so far.
     """
     tally = _Tally()
-    drops: dict[str, CaseDrop] = {}
     cap = started.run.run_cap_usd
     stopped_at_cap = False
     for planned in plan.pending:
-        if planned.case_id in drops:
-            continue
         if tally.spent_usd >= cap:
             stopped_at_cap = True
             break
         result = replay(cases[planned.case_id], planned.config, planned.sample, planned.arm)
         on_result(planned, result)
-        if isinstance(result, CaseDrop):
-            drops[planned.case_id] = result
-        else:
-            tally.add(result)
-            # Persist after every replay: a killed invocation or a store failure keeps
-            # the spend of the replays that finished.
-            store.write_run(
-                started.run.model_copy(
-                    update={
-                        "spent_usd": started.run.spent_usd + tally.spent_usd,
-                        "updated_at": clock(),
-                    }
-                )
+        tally.add(result)
+        # Persist after every replay: a killed invocation or a store failure keeps
+        # the spend of the replays that finished.
+        store.write_run(
+            started.run.model_copy(
+                update={
+                    "spent_usd": started.run.spent_usd + tally.spent_usd,
+                    "updated_at": clock(),
+                }
             )
+        )
     status = BenchmarkStatus.PARTIAL if stopped_at_cap else BenchmarkStatus.COMPLETE
     final = started.run.model_copy(
         update={
             "status": status,
             "spent_usd": started.run.spent_usd + tally.spent_usd,
             "unpriced_replays": _unpriced_in_store(store, started.run.benchmark_id),
-            "case_drops": tuple(drops.values()),
             "updated_at": clock(),
         }
     )

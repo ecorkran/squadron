@@ -175,7 +175,7 @@ class ReportWorld:
 
 def make_world(tmp_path: Path, *, samples: int = 2) -> ReportWorld:
     store = GradeRecordStore(BenchmarkRecordStore(MetrologyStore(store_dir=tmp_path / "store")))
-    run = make_run().model_copy(update={"samples": samples, "case_drops": ()})
+    run = make_run().model_copy(update={"samples": samples})
     return ReportWorld(store=store, run=run, grader=make_identity())
 
 

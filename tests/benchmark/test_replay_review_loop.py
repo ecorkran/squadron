@@ -6,16 +6,27 @@ import logging
 
 import pytest
 
+from squadron.benchmark.bench_configs import bench_config
+from squadron.benchmark.bench_plan import BenchmarkRefusal
 from squadron.benchmark.replay_outcome import classify_producer_run, spent_usd
 from squadron.benchmark.replay_review_loop import (
     MAX_REVISIONS_PARAM,
+    MODEL_JOIN,
     REVIEW_MODEL_PARAM,
+    LoopReviewer,
     ReviewLoopStateError,
+    classify_shipped_reviewer,
+    refuse_changed_reviewer,
+    resolve_loop_reviewer,
     review_loop_outcome,
 )
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
+from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome, ReplayArm
+from squadron.metrology.benchmark_replay_models import ReviewLoopOutcome
 from squadron.pipeline.failure_kind import FailureKind
+from squadron.pipeline.loader import load_pipeline
+from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.state import RunState
+from squadron.recipes.model_ref import RecipeRef
 from squadron.review.models import Verdict
 from tests.benchmark.test_replay_outcome import (
     AFTER,
@@ -26,6 +37,7 @@ from tests.benchmark.test_replay_outcome import (
     fix_run,
     process,
 )
+from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 from tests.stats.producer_support import action, run, step, usage
 
 REVIEWER_ALIAS = "haiku-line-pass"
@@ -195,3 +207,96 @@ class TestSummary:
             outcome = review_loop_outcome(loop_on([[]], first_review=bare))
         assert outcome is not None and outcome.reviewer_model == REVIEWER_ALIAS
         assert any("recorded no model" in record.message for record in caplog.records)
+
+
+# --- The loop reviewer, resolved by pipeline name (slice 428 D5) ---
+
+FIX_REVIEWED = "fix-reviewed"
+SLICE_PIPELINE = "P6"
+REVIEWER = LoopReviewer("haiku-line-pass", "claude-haiku-5-5", False)
+
+
+def _with_default(default: str) -> PipelineDefinition:
+    return PipelineDefinition(name="x", description="", params={"review-model": default}, steps=[])
+
+
+def test_the_built_in_default_is_a_recipe_resolved_to_its_reviewers_models() -> None:
+    reviewer = resolve_loop_reviewer(
+        FIX_REVIEWED, load_pipeline, classify_shipped_reviewer, bench_config
+    )
+
+    recipe = classify_shipped_reviewer(reviewer.alias)
+    assert isinstance(recipe, RecipeRef)
+    models = [bench_config(alias).model for alias in recipe.recipe.reviewers]
+    assert reviewer == LoopReviewer(recipe.recipe.name, MODEL_JOIN.join(models), True)
+    assert len(models) > 1
+
+
+def test_an_alias_default_resolves_to_its_model_and_is_not_a_recipe() -> None:
+    reviewer = resolve_loop_reviewer(
+        SLICE_PIPELINE,
+        lambda name: _with_default("opus"),
+        classify_shipped_reviewer,
+        bench_config,
+    )
+
+    assert reviewer == LoopReviewer("opus", bench_config("opus").model, False)
+
+
+def test_each_pipeline_resolves_from_its_own_default() -> None:
+    declared = {FIX_REVIEWED: "opus", SLICE_PIPELINE: "sonnet"}
+
+    def resolve(name: str) -> LoopReviewer:
+        return resolve_loop_reviewer(
+            name,
+            lambda pipeline: _with_default(declared[pipeline]),
+            classify_shipped_reviewer,
+            bench_config,
+        )
+
+    assert resolve(FIX_REVIEWED).alias == "opus"
+    assert resolve(SLICE_PIPELINE).alias == "sonnet"
+
+
+def test_the_shipped_pipelines_declare_a_review_model() -> None:
+    for name in (FIX_REVIEWED, SLICE_PIPELINE):
+        assert resolve_loop_reviewer(name, load_pipeline, classify_shipped_reviewer, bench_config).alias
+
+
+def _loop_replay(reviewer: LoopReviewer) -> object:
+    outcome = ReviewLoopOutcome(
+        reviewer_alias=reviewer.alias,
+        reviewer_model=reviewer.model,
+        effort_sent=None,
+        max_revisions=2,
+        reviews_run=1,
+        revisions_run=0,
+        final_verdict=Verdict.PASS,
+        review_cost_usd=None,
+    )
+    return make_replay().model_copy(update={"arm": ReplayArm.REVIEW_LOOP, "review_loop": outcome})
+
+
+def test_a_changed_reviewer_is_refused_naming_both_and_the_pipeline() -> None:
+    recorded = _loop_replay(LoopReviewer("old-alias", "old-model", False))
+
+    with pytest.raises(BenchmarkRefusal) as caught:
+        refuse_changed_reviewer(SLICE_PIPELINE, REVIEWER, [recorded])  # type: ignore[list-item]
+
+    text = str(caught.value)
+    assert "old-alias" in text and "old-model" in text
+    assert REVIEWER.alias in text and REVIEWER.model in text
+    assert f"but {SLICE_PIPELINE} now reviews" in text
+
+
+def test_a_same_alias_with_another_recorded_model_is_not_a_change() -> None:
+    # A review call records the model that answered, which can differ from the one asked for.
+    answered = _loop_replay(LoopReviewer(REVIEWER.alias, "dated-model-build", False))
+
+    refuse_changed_reviewer(SLICE_PIPELINE, REVIEWER, [answered])  # type: ignore[list-item]
+
+
+def test_an_unchanged_reviewer_runs() -> None:
+    replays = [_loop_replay(REVIEWER), make_replay()]
+
+    refuse_changed_reviewer(SLICE_PIPELINE, REVIEWER, replays)  # type: ignore[list-item]

@@ -228,7 +228,7 @@ def build_report(
         cases_in_set=len(case_ids),
         cases_compared=len(included),
         exclusions=dict(Counter(reason.value for reason in matrix.excluded.values())),
-        dropped_cases=len(run.case_drops),
+        dropped_cases=0,  # replays no longer drop cases; the old report goes in Task 20
         warnings=matrix.warnings,
         older_identity_grades=matrix.older_identity_grades,
         tables=build_tables(inputs),

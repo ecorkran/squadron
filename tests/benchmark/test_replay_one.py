@@ -6,6 +6,7 @@ import hashlib
 import logging
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
@@ -21,13 +22,9 @@ from squadron.benchmark.replay_one import ReplayOneDeps, ReplayStoreError, repla
 from squadron.benchmark.replay_outcome import ProducerClassification, classify_producer_run
 from squadron.benchmark.transcripts import ToolCall, TranscriptResult
 from squadron.core.process_runner import ProcessResult
-from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import (
     BenchmarkCase,
-    CandidateRejection,
     CaseKind,
-    FixQualification,
-    QualificationOutcome,
 )
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
@@ -35,7 +32,7 @@ from squadron.metrology.benchmark_replay_enums import (
     ProducerOutcome,
     ReplayArm,
 )
-from squadron.metrology.benchmark_replay_models import CaseDrop, DiffRef, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import DiffRef, ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.replay_models import ProducerConfigRef
@@ -47,7 +44,7 @@ from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import Handler, RunnerCall, ScriptedRunner, failed, ok
 from tests.benchmark.test_replay_outcome import dispatch, fix_context, fix_run, usage
 from tests.benchmark.test_replay_review_loop import loop_on, review, revision
-from tests.metrology.test_benchmark_models import environment, qualification
+from tests.metrology.test_benchmark_models import environment
 from tests.stats.producer_support import action, prompt_identity
 
 BEFORE, AFTER = "1" * 40, "2" * 40
@@ -123,11 +120,7 @@ class FakeRunner:
     producer_step = "fix"
     arms = (ReplayArm.PRODUCER_ONLY,)
 
-    def __init__(
-        self, qualified: FixQualification | CandidateRejection, process: ProcessResult | None = None
-    ) -> None:
-        self.qualified = qualified
-        self.requalified = 0
+    def __init__(self, process: ProcessResult | None = None) -> None:
         self.runs = 0
         self.arms_run: list[ReplayArm] = []
         self._process = process or ProcessResult(("sq",), 0, "", "")
@@ -136,12 +129,6 @@ class FakeRunner:
         #: ``(answer, max_cost_usd)`` of each resume, and a hook that acts as the resumed run.
         self.resumes: list[tuple[str, float]] = []
         self.on_resume: Callable[[], None] | None = None
-
-    def requalify(
-        self, case: BenchmarkCase, environment: EnvironmentIdentity
-    ) -> FixQualification | CandidateRejection:
-        self.requalified += 1
-        return self.qualified
 
     def run(
         self,
@@ -209,7 +196,7 @@ class World:
         self.tmp_path = tmp_path
         self.store = BenchmarkRecordStore(MetrologyStore(store_dir=tmp_path / "store"))
         self.factory = Factory(tmp_path)
-        self.runner = FakeRunner(qualification())
+        self.runner = FakeRunner()
         self.state: RunState | None = fix_run([ctx(), dispatch(), action("commit")])
         self.source = Source("ls", "cat hello.txt")
         self.heads = [BEFORE, AFTER]
@@ -218,7 +205,6 @@ class World:
         self.git_handler: Handler = self._git
         self.git = ScriptedRunner(lambda call: self.git_handler(call))
         self.keep = False
-        self.requalify_cache: dict[tuple[str, str], FixQualification | CandidateRejection] = {}
         self.config_ref = ProducerConfigRef(
             alias="opus", model="claude-opus-5-5", profile="sdk", effort_sent=None, tool_use=True
         )
@@ -259,12 +245,9 @@ class World:
             config_ref_for=lambda config: self.config_ref,
             process_runner=self.git,
             clock=lambda: NOW,
-            requalify_cache=self.requalify_cache,
         )
 
-    def replay(
-        self, sample: int = 0, arm: ReplayArm = ReplayArm.PRODUCER_ONLY
-    ) -> ImplementationReplay | CaseDrop:
+    def replay(self, sample: int = 0, arm: ReplayArm = ReplayArm.PRODUCER_ONLY) -> ImplementationReplay:
         return replay_one(fix_case(), CONFIG, sample, arm, self.deps())
 
 
@@ -393,7 +376,7 @@ class TestOutcomes:
         assert "stall" in (record.failure_detail or "")
 
     def test_no_run_state_when_the_process_was_killed(self, world: World) -> None:
-        world.runner = FakeRunner(qualification(), ProcessResult(("sq",), -9, "", "Killed"))
+        world.runner = FakeRunner(ProcessResult(("sq",), -9, "", "Killed"))
         record = self._replay_state(world, None)
         assert (record.outcome, record.absence) == (ProducerOutcome.NO_RUN_STATE, AbsenceClass.HARNESS)
         assert "Killed" in (record.failure_detail or "")
@@ -482,51 +465,17 @@ class TestLeak:
         assert record.absence == AbsenceClass.CONFIG  # completed, HEAD unchanged
 
 
-class TestRequalification:
-    def test_rejection_returns_a_case_drop_and_dispatches_nothing(self, world: World) -> None:
-        world.runner = FakeRunner(CandidateRejection.NO_TEST_CHANGE)
-        result = world.replay()
-        assert isinstance(result, CaseDrop)
-        assert result.reason == CandidateRejection.NO_TEST_CHANGE
-        assert result.environment_digest == world.factory.sandboxes[0].identity.identity_digest
-        assert world.runner.runs == 0
-        assert world.git.calls == []
-        assert world.factory.sandboxes[0].removed
-        assert world.store.replays_for("bench-0123456789abcdef") == []
+class TestNoDrops:
+    def test_a_public_case_is_replayed_without_any_qualification_check(self, world: World) -> None:
+        """Replays never re-qualify (slice 428 D7): a public case whose gold patch no longer
+        passes is replayed and recorded, where 429's runner used to drop it."""
+        public = fix_case().model_copy(update={"kind": CaseKind.PUBLIC})
+        deps = replace(world.deps(), runners=lambda kind: world.runner)
 
-    def test_a_qualification_that_is_not_qualified_is_a_drop_with_its_reason(
-        self, world: World
-    ) -> None:
-        rejected = qualification(
-            outcome=QualificationOutcome.REJECTED,
-            case_id=None,
-            rejection=CandidateRejection.COLLECTION_FAILED,
-        )
-        world.runner = FakeRunner(rejected)
-        result = world.replay()
-        assert isinstance(result, CaseDrop) and result.reason == CandidateRejection.COLLECTION_FAILED
+        record = replay_one(public, CONFIG, 0, ReplayArm.PRODUCER_ONLY, deps)
 
-    def test_a_harness_error_qualification_drops_with_its_detail(self, world: World) -> None:
-        errored = qualification(
-            outcome=QualificationOutcome.HARNESS_ERROR, case_id=None, detail="uv exploded"
-        )
-        world.runner = FakeRunner(errored)
-        result = world.replay()
-        assert isinstance(result, CaseDrop) and result.reason == "uv exploded"
-
-    def test_two_replays_in_one_environment_requalify_once(self, world: World) -> None:
-        world.heads = [BEFORE, AFTER, BEFORE, AFTER]
-        world.replay(0)
-        world.replay(1)
-        assert world.runner.requalified == 1
-        assert world.runner.runs == 2
-
-    def test_a_different_environment_digest_requalifies_again(self, world: World) -> None:
-        world.heads = [BEFORE, AFTER, BEFORE, AFTER]
-        world.replay(0)
-        world.factory.digest_seed = "z" * 64
-        world.replay(1)
-        assert world.runner.requalified == 2
+        assert isinstance(record, ImplementationReplay)
+        assert world.runner.runs == 1
 
 
 class TestStoreFailures:

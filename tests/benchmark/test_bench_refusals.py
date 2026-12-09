@@ -20,12 +20,9 @@ from squadron.benchmark.replay_outcome import ProducerClassification
 from squadron.benchmark.transcripts import TranscriptResult, TranscriptSource
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY
 from squadron.core.process_runner import ProcessResult
-from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import (
     BenchmarkCase,
-    CandidateRejection,
     CaseKind,
-    FixQualification,
 )
 from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.pipeline.state import RunState
@@ -53,11 +50,6 @@ class _Runner:
     pipeline = "fix"
     producer_step = "fix"
     arms = (ReplayArm.PRODUCER_ONLY,)
-
-    def requalify(
-        self, case: BenchmarkCase, environment: EnvironmentIdentity
-    ) -> FixQualification | CandidateRejection:
-        raise AssertionError("a planning check must not requalify")
 
     def run(
         self,

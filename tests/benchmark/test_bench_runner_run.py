@@ -17,14 +17,13 @@ from squadron.benchmark.bench_plan import (
     replay_record_id,
 )
 from squadron.benchmark.bench_runner import StartedBenchmark, begin_benchmark, run_benchmark
-from squadron.metrology.benchmark_models import CandidateRejection
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     BenchmarkStatus,
     ProducerOutcome,
     ReplayArm,
 )
-from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from tests.benchmark.runner_support import fix_case
 from tests.benchmark.support import producer_only_arms
 from tests.benchmark.test_bench_runner_begin import NOW, OPUS, OPUS_REF, Env
@@ -50,7 +49,6 @@ class Scenario(Env):
         self.costs: dict[tuple[int, int, str], float | None] = {}
         self.default_cost: float | None = 1.0
         self.outcome = ProducerOutcome.COMMITTED
-        self.drop_cases: set[str] = set()
         self.calls: list[tuple[str, int, str]] = []
         self.results: list[tuple[PlannedReplay, Any]] = []
         self.plan = self.make_plan()
@@ -75,15 +73,9 @@ class Scenario(Env):
 
     def replay(
         self, case: Any, config: BenchConfig, sample: int, arm: ReplayArm
-    ) -> ImplementationReplay | CaseDrop:
+    ) -> ImplementationReplay:
         self.calls.append((case.case_id, sample, config.alias))
         self.events.add(f"replay:{config.alias}:{sample}")
-        if case.case_id in self.drop_cases:
-            return CaseDrop(
-                case_id=case.case_id,
-                reason=CandidateRejection.NO_TEST_CHANGE,
-                environment_digest="digest",
-            )
         index = self.case_ids.index(case.case_id)
         cost = self.costs.get((index, sample, config.alias), self.default_cost)
         record_id = replay_record_id(
@@ -399,29 +391,6 @@ class TestSampleFilter:
                 set_name="fixes", set_version=1, case_ids=scenario.case_ids,
                 configs=scenario.configs, samples=2, existing_record_ids=(), only_samples=[2],
             )  # fmt: skip
-
-
-class TestCaseDrops:
-    def test_a_dropped_case_is_reported_once_and_none_of_its_replays_run(
-        self, scenario: Scenario
-    ) -> None:
-        dropped, kept = scenario.case_ids
-        scenario.drop_cases = {dropped}
-        final = scenario.run(run_cap=100)
-        assert {case_id for case_id, _, _ in scenario.calls if case_id == dropped} == {dropped}
-        assert sum(1 for case_id, _, _ in scenario.calls if case_id == dropped) == 1
-        assert {case_id for case_id, _, _ in scenario.calls} == {dropped, kept}
-        reported_drops = [r for _, r in scenario.results if isinstance(r, CaseDrop)]
-        assert [drop.case_id for drop in reported_drops] == [dropped]
-        assert [drop.case_id for drop in final.case_drops] == [dropped]
-        assert final.status == BenchmarkStatus.COMPLETE
-        assert len(scenario.store.replays_for(final.benchmark_id)) == 4
-
-    def test_drops_cost_nothing_and_are_not_unpriced(self, scenario: Scenario) -> None:
-        scenario.drop_cases = set(scenario.case_ids)
-        final = scenario.run(run_cap=100)
-        assert (final.spent_usd, final.unpriced_replays) == (0.0, 0)
-        assert len(final.case_drops) == 2
 
 
 class TestRetryHarness:

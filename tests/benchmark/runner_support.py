@@ -5,9 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from squadron.benchmark.bench_configs import bench_config
 from squadron.benchmark.bench_plan import BenchConfig, Caps
+from squadron.benchmark.replay_review_loop import classify_shipped_reviewer
 from squadron.core.process_runner import ProcessResult
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseProvenance
+from squadron.pipeline.loader import load_pipeline
 from squadron.providers.base import ProfileName
 from tests.metrology.test_benchmark_models import NOW, environment
 from tests.metrology.test_benchmark_store import make_case
@@ -15,6 +18,12 @@ from tests.metrology.test_benchmark_store import make_case
 SQ_PATH = "/abs/path/to/sq"
 CAPS = Caps(run_cap_usd=40.0, per_replay_cap_usd=1.5, per_replay_source="--max-cost-per-replay")
 CONFIG = BenchConfig("opus", "claude-opus-5-5", "sdk", "high")
+#: The reviewer collaborators a ``SliceCaseRunner`` takes, as production wires them.
+REVIEWER_WIRING: dict[str, Any] = {
+    "pipelines": load_pipeline,
+    "classify_reviewer": classify_shipped_reviewer,
+    "config_for": bench_config,
+}
 PRODUCER_ENV = {"HOME": "/sandbox/home", "ANTHROPIC_API_KEY": "granted"}
 
 

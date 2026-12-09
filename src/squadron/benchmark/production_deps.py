@@ -31,12 +31,14 @@ from squadron.benchmark.container_sandbox import ContainerSandbox
 from squadron.benchmark.fix_case_candidate import candidate_from_case
 from squadron.benchmark.fix_case_runner import FixCaseRunner
 from squadron.benchmark.leak_rule_source import LeakRuleSource, installed_package_location, uv_cache_dir
+from squadron.benchmark.public_runner import PublicCaseRunner
 from squadron.benchmark.public_runner_wiring import PublicSandboxes, register_public_runner
 from squadron.benchmark.qualify_sandbox import qualify_in_sandbox
 from squadron.benchmark.qualify_types import QualifyDeps
 from squadron.benchmark.registry import adapter_for, fix_case_adapter_for
 from squadron.benchmark.replay_deps import ReplayOneDeps
 from squadron.benchmark.replay_one import replay_one
+from squadron.benchmark.replay_review_loop import LoopReviewer
 from squadron.benchmark.run_services import KeptSandbox, ReplayContext, RunServices
 from squadron.benchmark.sandbox import (
     BenchmarkSandbox,
@@ -45,6 +47,7 @@ from squadron.benchmark.sandbox import (
     sweep_benchmark_orphans,
 )
 from squadron.benchmark.scrubbed_env import MissingHarnessHomeError, MissingHarnessToolError
+from squadron.benchmark.slice_runner import SliceCaseRunner
 from squadron.benchmark.slice_runner_wiring import register_slice_runner
 from squadron.benchmark.transcripts import transcript_source_for
 from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
@@ -223,6 +226,21 @@ def _replay_function_factory(
     return replay_function
 
 
+def _loop_reviewer_for(
+    slice_runner: SliceCaseRunner, public_runner: PublicCaseRunner
+) -> Callable[[CaseKind], LoopReviewer]:
+    """Each loop-capable kind's reviewer resolver; any other kind has no review loop."""
+
+    def resolve(kind: CaseKind) -> LoopReviewer:
+        if kind is CaseKind.SLICE:
+            return slice_runner.loop_reviewer()
+        if kind is CaseKind.PUBLIC:
+            return public_runner.loop_reviewer()
+        raise ValueError(f"case kind '{kind.value}' has no review loop")
+
+    return resolve
+
+
 def build_production_services(command_dir: Path, repos: CaseRepos) -> RunServices:
     """The real collaborators for a benchmark run started in *command_dir*.
 
@@ -255,24 +273,13 @@ def build_production_services(command_dir: Path, repos: CaseRepos) -> RunService
         uv_cache=uv_cache_dir(runner),
         timeout_s=GIT_QUERY_TIMEOUT_SECONDS,
     )
-    # Re-qualification still runs until Task 14 removes it: it reads the first checkout.
+    # The fix runner (removed with fix cases) is built from the first checkout.
     first = repos.first_checkout
     _register_fix_runner(
         sq_path=sq_path, repo_root=first, runner=runner, host=host, store=store, sandboxes=sandboxes
     )
-    register_slice_runner(
-        sq_path=sq_path,
-        repo_root=first,
-        runner=runner,
-        store=store,
-        sandbox_at=lambda sha: sandboxes.at(sha, first),
-        language=CASE_LANGUAGE,
-        repeats=_positive_int(BENCHMARK_QUALIFICATION_REPEATS_KEY, command_dir),
-        git_timeout_s=GIT_QUERY_TIMEOUT_SECONDS,
-    )
-    public_runner = register_public_runner(
-        sq_path=sq_path, runner=runner, store=public_store, suite_timeout_s=suite_s
-    )
+    slice_runner = register_slice_runner(sq_path=sq_path, runner=runner)
+    public_runner = register_public_runner(sq_path=sq_path)
     return RunServices(
         command_dir=command_dir,
         store=store,
@@ -291,6 +298,6 @@ def build_production_services(command_dir: Path, repos: CaseRepos) -> RunService
             runner=runner, store=store, sandboxes=sandboxes, leak_rules=leak_rules
         ),
         check_public_facts=leak_rules.check_public_facts,
-        loop_reviewer=public_runner.loop_reviewer,
+        loop_reviewer=_loop_reviewer_for(slice_runner, public_runner),
         kept_sandboxes=sandboxes.kept,
     )

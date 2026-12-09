@@ -6,7 +6,6 @@ import pytest
 from pydantic import ValidationError
 
 from squadron.metrology.benchmark_models import QualificationOutcome
-from squadron.metrology.benchmark_replay_models import CaseDrop
 from squadron.metrology.replay_models import PairOutcome
 from squadron.metrology.slice_case_models import (
     DiffJudgment,
@@ -124,11 +123,3 @@ def test_over_size_case_is_a_plain_record() -> None:
     record = over_size(limit=1000)
     assert isinstance(record, OverSizeCase)
     assert record.longest_prompt_chars > record.max_prompt_chars
-
-
-@pytest.mark.parametrize("rejection", list(SliceCandidateRejection))
-def test_a_case_drop_accepts_a_slice_rejection_value(rejection: SliceCandidateRejection) -> None:
-    drop = CaseDrop(case_id=CASE_ID, reason=rejection, environment_digest="e" * 64)
-
-    assert drop.reason == rejection
-    assert CaseDrop.model_validate_json(drop.model_dump_json()) == drop

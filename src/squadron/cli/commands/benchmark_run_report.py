@@ -9,7 +9,7 @@ from squadron.benchmark.bench_plan import PlannedReplay
 from squadron.benchmark.bench_refusals import AUTH_CHECK_COMMAND
 from squadron.benchmark.run_services import KeptSandbox
 from squadron.metrology.benchmark_replay_enums import ProducerOutcome
-from squadron.metrology.benchmark_replay_models import BenchmarkRun, CaseDrop, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
 
 NO_COST = "unpriced"
 NO_LEAK_VERDICT = "-"
@@ -22,11 +22,8 @@ def _cost(cost_usd: float | None) -> str:
     return NO_COST if cost_usd is None else f"${cost_usd:.4f}"
 
 
-def replay_line(planned: PlannedReplay, result: ImplementationReplay | CaseDrop) -> str:
-    """One line per replay: record id, arm, outcome, leak verdict, cost; or the case drop."""
-    if isinstance(result, CaseDrop):
-        reason = str(result.reason)  # a StrEnum or free text
-        return f"{planned.record_id}  dropped case {result.case_id}: {reason}"
+def replay_line(planned: PlannedReplay, result: ImplementationReplay) -> str:
+    """One line per replay: record id, arm, outcome, leak verdict, cost."""
     leak = NO_LEAK_VERDICT if result.leak is None else result.leak.verdict.value
     return (
         f"{planned.record_id}  {planned.arm.value}  {result.outcome.value}  "
@@ -42,11 +39,10 @@ class ReplayReporter:
         self._echo = echo
         self._profiles_reminded: set[str | None] = set()
 
-    def __call__(self, planned: PlannedReplay, result: ImplementationReplay | CaseDrop) -> None:
+    def __call__(self, planned: PlannedReplay, result: ImplementationReplay) -> None:
         self._echo(replay_line(planned, result))
         if (
-            isinstance(result, ImplementationReplay)
-            and result.outcome is ProducerOutcome.NO_RUN_STATE
+            result.outcome is ProducerOutcome.NO_RUN_STATE
             and planned.config.profile not in self._profiles_reminded
         ):
             self._profiles_reminded.add(planned.config.profile)
@@ -73,9 +69,6 @@ def summary_lines(run: BenchmarkRun, replays: Iterable[ImplementationReplay]) ->
         f"spent: ${run.spent_usd:.4f} of run cap ${run.run_cap_usd:.2f}  "
         f"({run.unpriced_replays} replays reported no cost)",
     ]
-    for drop in run.case_drops:
-        reason = str(drop.reason)
-        lines.append(f"dropped case {drop.case_id}: {reason}")
     return lines
 
 

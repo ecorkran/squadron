@@ -19,17 +19,14 @@ from squadron.benchmark.case_runners import (
     PRODUCER_ONLY_FLAG,
     ProducerRun,
     ReplaySandbox,
-    Requalification,
     SqInvoker,
     resume_argv,
 )
 from squadron.benchmark.fix_case_candidate import issue_number
 from squadron.benchmark.fix_discovery import FixCandidate
-from squadron.benchmark.qualify import qualification_for, qualify_candidate
 from squadron.benchmark.qualify_types import QualifyDeps
 from squadron.benchmark.replay_outcome import ProducerClassification, classify_producer_run
 from squadron.core.process_runner import ProcessResult
-from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import (
     BenchmarkCase,
 )
@@ -131,12 +128,6 @@ class FixCaseRunner:
         self._driver = FixPipelineDriver(sq_path, invoker, FIX_PIPELINE)
         self._deps = qualify_deps
         self._candidate_for = candidate_for
-
-    def requalify(self, case: BenchmarkCase, environment: EnvironmentIdentity) -> Requalification:
-        existing = qualification_for(case, environment, self._deps.store, self._deps.repeats)
-        if existing is not None:
-            return existing
-        return qualify_candidate(self._candidate_for(case), self._deps).record
 
     def run(
         self,

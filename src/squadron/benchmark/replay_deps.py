@@ -5,13 +5,13 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from squadron.benchmark.bench_plan import BenchConfig, Caps
-from squadron.benchmark.case_runners import CaseKindRunner, ReplaySandbox, Requalification
+from squadron.benchmark.case_runners import CaseKindRunner, ReplaySandbox
 from squadron.benchmark.leak_scan import LeakRules
 from squadron.benchmark.transcripts import TranscriptSource
 from squadron.core.process_runner import ProcessRunner
@@ -39,10 +39,6 @@ class RunStateReader(Protocol):
     def load(self, run_id: str) -> RunState: ...
 
 
-#: ``(case id, environment digest)`` -> what re-qualification said; shared across replays.
-RequalifyCache = dict[tuple[str, str], Requalification]
-
-
 @dataclass(frozen=True)
 class ReplayOneDeps:
     benchmark_id: str
@@ -61,7 +57,6 @@ class ReplayOneDeps:
     config_ref_for: Callable[[BenchConfig], ProducerConfigRef]
     process_runner: ProcessRunner
     clock: Callable[[], datetime]
-    requalify_cache: RequalifyCache = field(default_factory=RequalifyCache)
 
 
 def store_failure(sandbox: ReplaySandbox | None, message: str) -> ReplayStoreError:

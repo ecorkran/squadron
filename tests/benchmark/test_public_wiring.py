@@ -99,12 +99,10 @@ def test_a_public_case_with_no_qualification_fails_explicitly(
 
 
 def test_registration_makes_the_public_runner_the_one_for_public_cases(
-    store: PublicCaseRecordStore, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(case_runners, "_RUNNERS", {})
-    registered = register_public_runner(
-        sq_path="/abs/sq", runner=SubprocessRunner(), store=store, suite_timeout_s=5
-    )
+    registered = register_public_runner(sq_path="/abs/sq")
     assert isinstance(registered, PublicCaseRunner)
     assert case_runner_for(CaseKind.PUBLIC) is registered
     assert case_runner_for(CaseKind.FIX) is None

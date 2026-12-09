@@ -118,7 +118,6 @@ def benchmark_run(world: SliceWorld) -> BenchmarkRun:
         per_replay_cap_usd=8.0,
         spent_usd=0.0,
         unpriced_replays=0,
-        case_drops=(),
         started_at=NOW,
         updated_at=NOW,
     )
@@ -143,7 +142,7 @@ def grade_deps_for(world: SliceWorld, plan: GradePlan) -> Callable[[ReviewBudget
             grader=plan.grader,
             keep=False,
             git_timeout_s=GIT_TIMEOUT_S,
-            sandbox_factory=lambda case: world.setup.deps.qualify.sandbox_factory(case.start_sha),
+            sandbox_factory=lambda case: world.setup.sandbox_factory(case.start_sha),
             grading_adapter_for=lambda case: grading_adapter_for(LANGUAGE),
             reviewer=scripted_review,
             budget=budget,

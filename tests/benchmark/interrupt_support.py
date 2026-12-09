@@ -26,7 +26,7 @@ from squadron.core.process_lock import current_process_lock
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import ReplayArm
-from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.metrology.store import MetrologyStore
@@ -89,7 +89,7 @@ def child_main(arguments: list[str]) -> None:
 
     def replay(
         case: BenchmarkCase, config: BenchConfig, sample: int, arm: ReplayArm
-    ) -> ImplementationReplay | CaseDrop:
+    ) -> ImplementationReplay:
         if len(calls) == BLOCKING_REPLAY_INDEX:
             # What a real replay holds while it runs: a sandbox tree with its own lock.
             (root / CHILD_SANDBOX).mkdir()

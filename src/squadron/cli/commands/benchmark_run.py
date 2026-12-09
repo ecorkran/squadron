@@ -194,7 +194,7 @@ def _execute(
 ) -> int:
     """Lock, print the bound, replay, print the summary; return the exit code."""
     plan = make_plan()
-    check_loop_reviewer(services, plan.benchmark_id)
+    check_loop_reviewer(services, plan.benchmark_id, cases)
     unpriced = services.unpriced_aliases([c.alias for c in plan.configs])
 
     def print_bound() -> None:

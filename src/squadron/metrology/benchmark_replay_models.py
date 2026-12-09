@@ -15,7 +15,6 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import CandidateRejection
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     BenchmarkStatus,
@@ -24,9 +23,7 @@ from squadron.metrology.benchmark_replay_enums import (
     ProducerOutcome,
     ReplayArm,
 )
-from squadron.metrology.public_case_models import PublicRejection
 from squadron.metrology.replay_models import ProducerConfigRef, PromptIdentity
-from squadron.metrology.slice_case_models import SliceCandidateRejection
 from squadron.review.models import Verdict
 
 #: Every implementation-replay record id starts with this; grade ids derive from the rest.
@@ -134,16 +131,6 @@ class ImplementationReplay(BaseModel):
     created_at: datetime
 
 
-class CaseDrop(BaseModel):
-    """A case whose re-qualification failed: reported, never a replay outcome (D10)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    case_id: str
-    reason: CandidateRejection | SliceCandidateRejection | PublicRejection | str
-    environment_digest: str
-
-
 class BenchmarkRun(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -159,6 +146,5 @@ class BenchmarkRun(BaseModel):
     #: Known spend across invocations.
     spent_usd: float
     unpriced_replays: int
-    case_drops: tuple[CaseDrop, ...]
     started_at: datetime
     updated_at: datetime

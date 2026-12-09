@@ -22,8 +22,7 @@ from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.pipeline.git_ops import branch_work_count
 from squadron.pr.branch import parse_slice_branch
 from squadron.replay.history_free_sandbox import SandboxError
-from tests.benchmark.slice_qualify_support import typical_setup
-from tests.benchmark.slice_repos import two_parent_landing
+from tests.benchmark.runner_support import REVIEWER_WIRING
 from tests.benchmark.slice_runner_support import (
     CAPS,
     CONFIG,
@@ -42,14 +41,12 @@ from tests.benchmark.slice_runner_support import (
 
 
 def _runner(tmp_path: Path, recorder: CfRecorder, invoker: Invoker) -> SliceCaseRunner:
-    setup = typical_setup(tmp_path / "setup", two_parent_landing(tmp_path / "repo"))
     return SliceCaseRunner(
         sq_path=SQ_PATH,
         invoker=invoker,
         runner=SubprocessRunner(),
         registration_for=registration_factory(recorder),
-        qualify_deps=setup.deps,
-        candidate_for=lambda case: setup.candidate,
+        **REVIEWER_WIRING,
     )
 
 

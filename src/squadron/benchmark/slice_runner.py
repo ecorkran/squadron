@@ -18,18 +18,20 @@ from squadron.benchmark.case_runners import (
     NO_PAUSE_HOOK,
     ProducerRun,
     ReplaySandbox,
-    Requalification,
     SqInvoker,
     resume_argv,
 )
 from squadron.benchmark.replay_outcome import ProducerClassification, classify_producer_run
+from squadron.benchmark.replay_review_loop import (
+    LoopReviewer,
+    PipelineLoader,
+    ReviewModelClassifier,
+    resolve_loop_reviewer,
+)
 from squadron.benchmark.slice_case_build import parse_source_ref
-from squadron.benchmark.slice_discovery import SliceCandidate, SliceRangeSource
 from squadron.benchmark.slice_git import SliceHarnessError, run_git
-from squadron.benchmark.slice_qualify import qualify_slice_candidate, slice_qualification_for
-from squadron.benchmark.slice_qualify_types import SliceQualifyDeps
+from squadron.codehost.git_refs import GIT_QUERY_TIMEOUT_SECONDS
 from squadron.core.process_runner import ProcessRunner
-from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import ReplayArm
 from squadron.metrology.replay_models import ReplayPhase
@@ -56,23 +58,11 @@ BASE_BRANCH_PREFIX = "benchmark-base-"
 RegistrationFactory = Callable[[Mapping[str, str]], CfRegistration]
 
 
-def candidate_from_case(case: BenchmarkCase, ranges: SliceRangeSource) -> SliceCandidate:
-    """The candidate a stored slice case came from, found again in the ``slice_ranges`` record."""
-    index, after_sha = parse_source_ref(case)
-    record = ranges.get_slice_ranges(case.project_id)
-    if record is None:
-        raise ValueError(f"no slice ranges are recorded for case {case.case_id}'s project")
-    for landing in record.slices.get(index, ()):
-        if landing.after_sha == after_sha:
-            return SliceCandidate(case.project_id, index, landing)
-    raise ValueError(f"slice {index} has no landing {after_sha[:12]} in the recorded ranges")
-
-
 class SliceCaseRunner:
-    """Runs ``sq run P6`` producer-only on a slice case, and re-qualifies it from 426's store.
+    """Runs ``sq run P6`` producer-only on a slice case.
 
     Every collaborator is injected: the installed ``sq`` by absolute path, the invoker, the
-    registration factory, the process runner for git, and qualification's deps.
+    registration factory, the process runner for git, and the reviewer's resolvers.
     """
 
     pipeline = SLICE_PIPELINE
@@ -86,23 +76,21 @@ class SliceCaseRunner:
         invoker: SqInvoker,
         runner: ProcessRunner,
         registration_for: RegistrationFactory,
-        qualify_deps: SliceQualifyDeps,
-        candidate_for: Callable[[BenchmarkCase], SliceCandidate],
+        pipelines: PipelineLoader,
+        classify_reviewer: ReviewModelClassifier,
+        config_for: Callable[[str], BenchConfig],
     ) -> None:
         self._sq_path = sq_path
         self._invoker = invoker
         self._runner = runner
         self._registration_for = registration_for
-        self._deps = qualify_deps
-        self._candidate_for = candidate_for
+        self._pipelines = pipelines
+        self._classify = classify_reviewer
+        self._config_for = config_for
 
-    def requalify(self, case: BenchmarkCase, environment: EnvironmentIdentity) -> Requalification:
-        existing = slice_qualification_for(
-            self._deps.qualifications, case, environment, self._deps.repeats
-        )
-        if existing is not None:
-            return existing
-        return qualify_slice_candidate(self._candidate_for(case), self._deps).record
+    def loop_reviewer(self) -> LoopReviewer:
+        """``P6``'s ``review-model`` default, resolved to a model."""
+        return resolve_loop_reviewer(SLICE_PIPELINE, self._pipelines, self._classify, self._config_for)
 
     def run(
         self,
@@ -181,7 +169,7 @@ class SliceCaseRunner:
         """``git branch --show-current`` in *tree*; empty for a detached HEAD."""
         try:
             return run_git(
-                self._runner, tree, ["branch", "--show-current"], self._deps.git_timeout_s
+                self._runner, tree, ["branch", "--show-current"], GIT_QUERY_TIMEOUT_SECONDS
             ).strip()
         except SliceHarnessError as exc:
             # ``run_git`` logged it; the tree cannot be used.
