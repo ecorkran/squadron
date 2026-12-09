@@ -1,9 +1,8 @@
 """Slice-case records (slice 426, Database / Storage Schema).
 
-A ``SliceQualification`` is one slice candidate's qualification result; a ``DiffJudgment`` is
-one pair of implementation diffs judged in both orders (or forfeited); an ``OverSizeCase``
-says a case's longest judge prompt exceeded the limit, so it was not judged. These live
-beside ``benchmark_models`` (already past 300 lines) and import its shared enums.
+A ``DiffJudgment`` is one pair of implementation diffs judged in both orders (or forfeited);
+an ``OverSizeCase`` says a case's longest judge prompt exceeded the limit, so it was not
+judged. These live beside ``benchmark_models`` (already past 300 lines) and import its shared enums.
 """
 
 from __future__ import annotations
@@ -17,18 +16,10 @@ from typing import Self
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from squadron.core.usage import UsageRecord
-from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import QualificationOutcome, TestRejection
-from squadron.metrology.project_id import ProjectId
 from squadron.metrology.replay_models import JudgeCall, JudgeRef, PairOutcome
 
-SLICE_QUALIFICATION_ID_PREFIX = "slicequal-"
 DIFF_JUDGMENT_ID_PREFIX = "diffjudge-"
 OVER_SIZE_CASE_ID_PREFIX = "oversize-"
-SLICE_QUALIFICATION_NO_ENVIRONMENT = "pre"
-_PROJECT_DIGITS = 12
-_SHA_DIGITS = 12
-_ENVIRONMENT_DIGITS = 12
 _BENCHMARK_SEGMENT = slice(6, 18)  # after "bench-"
 _CASE_SEGMENT = slice(5, 17)  # after "case-"
 _PAIR_DIGITS = 12
@@ -38,53 +29,11 @@ FORFEIT_OUTCOMES = (PairOutcome.A, PairOutcome.B, PairOutcome.TIE)
 
 
 class SliceCandidateRejection(StrEnum):
-    """Why a slice candidate is not a case (slice 426, Patterns and Conventions)."""
+    """Why a slice candidate is not a case; the values the slice-case build prints."""
 
-    MULTIPLE_LANDINGS = "multiple_landings"
-    BRANCH_CONTAINS_MERGES = "branch_contains_merges"
     NO_DESIGN_AT_FORK = "no_design_at_fork"
     NO_TASKS_AT_FORK = "no_tasks_at_fork"
-    NO_SLICE_PLAN_AT_FORK = "no_slice_plan_at_fork"
     NO_CODE_CHANGE = "no_code_change"
-    NO_REGRESSION_SIGNAL = "no_regression_signal"
-
-
-class SliceQualification(BaseModel):
-    """One qualification result for a slice landing (D6)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    project_id: ProjectId
-    slice_index: int
-    slice_name: str
-    landing_after_sha: str
-    fork_sha: str
-    tip_sha: str
-    rule_version: int
-    start_environment: EnvironmentIdentity | None  # None when rejected before any sandbox
-    reference_environment: EnvironmentIdentity | None
-    repeats: int
-    outcome: QualificationOutcome
-    case_id: str | None
-    rejection: SliceCandidateRejection | None
-    detail: str
-    excluded_with_reasons: tuple[tuple[str, TestRejection], ...]
-    created_at: datetime
-
-    @model_validator(mode="after")
-    def _outcome_matches_fields(self) -> Self:
-        qualified = self.outcome is QualificationOutcome.QUALIFIED
-        rejected = self.outcome is QualificationOutcome.REJECTED
-        if qualified != (self.case_id is not None):
-            raise ValueError("case_id is set exactly when the outcome is qualified")
-        if rejected != (self.rejection is not None):
-            raise ValueError("rejection is set exactly when the outcome is rejected")
-        return self
-
-    @property
-    def record_id(self) -> str:
-        digest = None if self.start_environment is None else self.start_environment.identity_digest
-        return slice_qualification_id(self.project_id, self.slice_index, self.landing_after_sha, digest)
 
 
 class DiffJudgment(BaseModel):
@@ -156,20 +105,6 @@ class OverSizeCase(BaseModel):
 def _sha256_hex(*parts: object) -> str:
     """sha256 of the canonical JSON of *parts*; never ``hash()``, which varies per process."""
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-def slice_qualification_id(
-    project_id: ProjectId, slice_index: int, landing_after_sha: str, env_digest: str | None
-) -> str:
-    """``slicequal-<sha256(project_id)[:12]>-<index>-<after sha[:12]>-<env digest[:12] or "pre">``."""
-    project_hash = hashlib.sha256(project_id.value.encode("utf-8")).hexdigest()
-    environment = (
-        SLICE_QUALIFICATION_NO_ENVIRONMENT if env_digest is None else env_digest[:_ENVIRONMENT_DIGITS]
-    )
-    return (
-        f"{SLICE_QUALIFICATION_ID_PREFIX}{project_hash[:_PROJECT_DIGITS]}"
-        f"-{slice_index}-{landing_after_sha[:_SHA_DIGITS]}-{environment}"
-    )
 
 
 def diff_judgment_id(benchmark_id: str, case_id: str, refs: tuple[str, str], judge: JudgeRef) -> str:

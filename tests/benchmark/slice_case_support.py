@@ -6,14 +6,11 @@ from datetime import UTC, datetime
 
 from squadron.core.usage import CostBasis, TokenUsage, UsageRecord
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import QualificationOutcome
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.replay_models import JudgeCall, JudgePick, JudgeRef, PairOutcome
 from squadron.metrology.slice_case_models import (
     DiffJudgment,
     OverSizeCase,
-    SliceCandidateRejection,
-    SliceQualification,
 )
 from squadron.metrology.snapshot_models import SourceLanguage
 from squadron.pipeline.text_tail import tail_text
@@ -56,37 +53,6 @@ def usage(cost: float | None = 0.04) -> UsageRecord:
         usage=TokenUsage(prompt=1200, completion=80),
         cost_usd=cost,
         cost_basis=CostBasis.PROVIDER,
-    )
-
-
-def qualification(
-    outcome: QualificationOutcome = QualificationOutcome.QUALIFIED,
-    *,
-    index: int = 403,
-    rejection: SliceCandidateRejection | None = None,
-    case_id: str | None = CASE_ID,
-    start_environment: EnvironmentIdentity | None = None,
-    landing_after_sha: str = LANDING,
-    rule_version: int = 1,
-) -> SliceQualification:
-    qualified = outcome is QualificationOutcome.QUALIFIED
-    return SliceQualification(
-        project_id=PROJECT,
-        slice_index=index,
-        slice_name="slice-ranges",
-        landing_after_sha=landing_after_sha,
-        fork_sha=FORK,
-        tip_sha=TIP,
-        rule_version=rule_version,
-        start_environment=start_environment,
-        reference_environment=start_environment if qualified else None,
-        repeats=3,
-        outcome=outcome,
-        case_id=case_id if qualified else None,
-        rejection=rejection,
-        detail="",
-        excluded_with_reasons=(),
-        created_at=CREATED,
     )
 
 

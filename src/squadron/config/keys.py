@@ -28,8 +28,6 @@ BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY = "benchmark.public_pull_timeout_s"
 # Slice 434 D3, D5: a recipe review stage still running after this many seconds logs one
 # WARNING naming it; the call is not stopped. Read with get_positive_int_config.
 REVIEW_RECIPE_STAGE_SLOW_KEY = "review.recipe_stage_slow_s"
-# Slice 422 D9, D12: qualification repeats and the yield report's separability inputs.
-BENCHMARK_QUALIFICATION_REPEATS_KEY = "benchmark.qualification_repeats"
 BENCHMARK_PLANNED_SAMPLES_KEY = "benchmark.planned_samples"
 # Slice 425 D7, D8: the benchmark grading review. The first two have no default and
 # read as unset (None) until configured; `grade` refuses naming each one.
@@ -669,17 +667,6 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "Wall-clock cap in seconds on each public-case image pull and on the "
             "dataset row export. A pull or export that exceeds it fails naming the "
             "image or the dataset."
-        ),
-    ),
-    BENCHMARK_QUALIFICATION_REPEATS_KEY: ConfigKey(
-        name=BENCHMARK_QUALIFICATION_REPEATS_KEY,
-        type_=int,
-        default=3,
-        description=(
-            "How many times fix-case qualification repeats a check that can be "
-            "flaky: the test-first runs of the hidden tests and the full-suite runs "
-            "at the reference. Outcomes that differ across runs are rejected or "
-            "excluded as flaky."
         ),
     ),
     BENCHMARK_PLANNED_SAMPLES_KEY: ConfigKey(

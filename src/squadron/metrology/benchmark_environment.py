@@ -1,6 +1,6 @@
 """The grader identity a benchmark result depended on (slice 421 D6).
 
-Lives in ``metrology`` because stored records (``FixQualification``) embed it and the
+Lives in ``metrology`` because stored records (``ImplementationReplay``) embed it and the
 metrology package must not import from ``squadron.benchmark``. ``benchmark.adapter``
 imports it from here, so existing ``from squadron.benchmark.adapter import
 EnvironmentIdentity`` imports keep working. Not the snapshot's ``EnvironmentIdentity``

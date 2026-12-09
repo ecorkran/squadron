@@ -11,7 +11,6 @@ from squadron.config.keys import (
     BENCHMARK_INSTALL_TIMEOUT_KEY,
     BENCHMARK_PLANNED_SAMPLES_KEY,
     BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY,
-    BENCHMARK_QUALIFICATION_REPEATS_KEY,
     BENCHMARK_RECALL_FETCH_TIMEOUT_KEY,
     BENCHMARK_SUITE_TIMEOUT_KEY,
     CONFIG_KEYS,
@@ -57,7 +56,6 @@ def test_public_pull_timeout_default_and_override(patch_config_paths: dict[str, 
 @pytest.mark.parametrize(
     ("key", "default"),
     [
-        (BENCHMARK_QUALIFICATION_REPEATS_KEY, 3),
         (BENCHMARK_PLANNED_SAMPLES_KEY, 3),
     ],
 )
@@ -70,7 +68,7 @@ def test_positive_int_keys_default_and_override(
     assert get_positive_int_config(key) == 5
 
 
-@pytest.mark.parametrize("key", [BENCHMARK_QUALIFICATION_REPEATS_KEY, BENCHMARK_PLANNED_SAMPLES_KEY])
+@pytest.mark.parametrize("key", [BENCHMARK_PLANNED_SAMPLES_KEY])
 def test_zero_count_is_rejected(patch_config_paths: dict[str, Path], key: str) -> None:
     set_config(key, "0")
     with pytest.raises(ValueError, match=key):

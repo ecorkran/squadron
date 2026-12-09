@@ -1,8 +1,7 @@
 """The benchmark adapter seam: what a language supplies to run a case (slice 421 D6, D9, D11).
 
 Separate from 400's ``LanguageAdapter`` (snapshot measurement): the clients differ, and
-merging them would make every snapshot adapter stub execution methods. 422 adds fairness
-rules and 425 hidden-test injection, each in its own slice.
+merging them would make every snapshot adapter stub execution methods.
 """
 
 from __future__ import annotations

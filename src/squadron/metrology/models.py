@@ -18,7 +18,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from squadron.core.finding_categories import AuditCategory as AuditCategory  # re-exported
-from squadron.metrology.benchmark_models import BenchmarkCase, CaseSet, FixQualification
+from squadron.metrology.benchmark_models import BenchmarkCase, CaseSet
 from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
 from squadron.metrology.document_review_models import DocumentReviewRecord
 from squadron.metrology.floor_stat import FloorStat as FloorStat  # re-exported
@@ -36,7 +36,7 @@ from squadron.metrology.recall_run_models import RecallRun
 from squadron.metrology.recipe_review_models import RecipeReview
 from squadron.metrology.replay_models import PairwiseJudgment, ProducerReplay
 from squadron.metrology.review_models import CodeReviewRecord
-from squadron.metrology.slice_case_models import DiffJudgment, OverSizeCase, SliceQualification
+from squadron.metrology.slice_case_models import DiffJudgment, OverSizeCase
 from squadron.metrology.slice_range_models import SliceRanges
 from squadron.metrology.snapshot_models import CodeSnapshot
 from squadron.review.models import Verdict
@@ -64,8 +64,6 @@ RECORD_TYPE_SLICE_RANGES = "slice_ranges"
 #: Written by 421's benchmark case store: one record per case, one per case-set version.
 RECORD_TYPE_BENCHMARK_CASE = "benchmark_case"
 RECORD_TYPE_CASE_SET = "case_set"
-#: Written by 422's fix-case qualification: one record per (project, commit, environment).
-RECORD_TYPE_FIX_QUALIFICATION = "fix_qualification"
 #: Written by 424's benchmark runner: one record per benchmark, one per producer replay.
 RECORD_TYPE_BENCHMARK_RUN = "benchmark_run"
 RECORD_TYPE_IMPLEMENTATION_REPLAY = "implementation_replay"
@@ -73,10 +71,8 @@ RECORD_TYPE_IMPLEMENTATION_REPLAY = "implementation_replay"
 #: implementation grade per (replay, grader), one sample-size estimate per benchmark.
 RECORD_TYPE_REFERENCE_GRADE = "reference_grade"
 RECORD_TYPE_IMPLEMENTATION_GRADE = "implementation_grade"
-#: Written by 426's slice cases: a qualification per (project, slice, landing, environment),
-#: a diff judgment per (benchmark, case, pair, judge), an over-size record per (benchmark,
-#: case, judge).
-RECORD_TYPE_SLICE_QUALIFICATION = "slice_qualification"
+#: Written by 426's slice cases: a diff judgment per (benchmark, case, pair, judge), an
+#: over-size record per (benchmark, case, judge).
 RECORD_TYPE_DIFF_JUDGMENT = "diff_judgment"
 RECORD_TYPE_OVER_SIZE_CASE = "over_size_case"
 #: Written by 429's public cases: a qualification per (candidate, environment), a grade per
@@ -277,10 +273,10 @@ class MetrologyRecord(BaseModel):
     records; 322 writes ``"graduated_config"``; 323 writes
     ``"audit_finding"`` (an ``AuditRun``, findings inline) and
     ``"audit_noise_floor"``; 421 writes ``"benchmark_case"`` and ``"case_set"``;
-    422 writes ``"fix_qualification"``; 424 writes ``"benchmark_run"`` and
+    424 writes ``"benchmark_run"`` and
     ``"implementation_replay"``; 425 writes ``"reference_grade"``,
     ``"implementation_grade"``; 426 writes
-    ``"slice_qualification"``, ``"diff_judgment"`` and ``"over_size_case"``; 429 writes
+    ``"diff_judgment"`` and ``"over_size_case"``; 429 writes
     ``"public_qualification"`` and ``"public_grade"``; 430 writes
     ``"recall_case"``, ``"recall_case_set"``, ``"recall_run"`` and ``"recall_labels"``; 434 writes
     ``"recipe_review"``; review ingest (#374) writes ``"document_review"``. Each addition
@@ -302,12 +298,10 @@ class MetrologyRecord(BaseModel):
     slice_ranges: SliceRanges | None = None
     benchmark_case: BenchmarkCase | None = None
     case_set: CaseSet | None = None
-    fix_qualification: FixQualification | None = None
     benchmark_run: BenchmarkRun | None = None
     implementation_replay: ImplementationReplay | None = None
     reference_grade: ReferenceGrade | None = None
     implementation_grade: ImplementationGrade | None = None
-    slice_qualification: SliceQualification | None = None
     diff_judgment: DiffJudgment | None = None
     over_size_case: OverSizeCase | None = None
     public_qualification: PublicQualification | None = None

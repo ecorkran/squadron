@@ -1,8 +1,7 @@
 """The grading adapter seam: what a language supplies to grade a rebuilt tree (slice 425).
 
-Its own protocol, separate from 421's ``BenchmarkAdapter`` (running a suite) and 422's
-``FixCaseAdapter`` (fairness at qualification): slice cases (426) use it without any
-fairness method. Registered by ``SourceLanguage`` in ``benchmark.registry``.
+Its own protocol, separate from 421's ``BenchmarkAdapter`` (running a suite).
+Registered by ``SourceLanguage`` in ``benchmark.registry``.
 """
 
 from __future__ import annotations
@@ -32,19 +31,6 @@ class RestorationResult:
     """What tool-config restoration changed; counted and reported, never graded (D4)."""
 
     config_edits: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class InjectionResult:
-    """What hidden-test injection wrote (D3).
-
-    ``id_map`` pairs each hidden node id with the id it has in the injected module;
-    ``clashes`` are stable text lines the report can count.
-    """
-
-    id_map: tuple[tuple[str, str], ...]
-    files_written: tuple[str, ...]
-    clashes: tuple[str, ...]
 
 
 @runtime_checkable
