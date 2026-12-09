@@ -19,7 +19,6 @@ from squadron.benchmark.bench_lock import BenchmarkLock
 from squadron.benchmark.bench_plan import BenchmarkRefusal
 from squadron.benchmark.grade_budget import GradeCapReached, ReviewBudget
 from squadron.benchmark.grade_deps import GradeDeps, GradeTarget
-from squadron.benchmark.grade_estimate import EstimateInputs, write_estimate
 from squadron.benchmark.grade_one import GradeRecord, grade_one
 from squadron.benchmark.grade_plan import (
     GradePlan,
@@ -58,10 +57,8 @@ class GradeSummary:
     passed: int = 0
     failed: int = 0
     absences: Counter[GradeAbsence] = field(default_factory=Counter[GradeAbsence])
-    dropped_cases: tuple[str, ...] = ()
     #: Harness-absent grade records ``--retry-harness`` deleted before grading again.
     deleted_stale: int = 0
-    estimate_note: str | None = None
 
 
 def _result_text(record: GradeRecord) -> str:
@@ -79,10 +76,6 @@ def _result_text(record: GradeRecord) -> str:
     if result.regression_failure_count:
         parts.append(f"{result.regression_failure_count} regressions")
     return f"fail ({', '.join(parts)})"
-
-
-def _is_failed_reference(reference: ReferenceGrade | None) -> bool:
-    return reference is not None and (reference.result is None or not reference.result.passed)
 
 
 def _tally(summary: GradeSummary, record: GradeRecord) -> None:
@@ -131,28 +124,19 @@ def _grade_case(
     grade: GradeFunction,
     summary: GradeSummary,
     print_line: LineSink,
-) -> bool:
-    """Grade one case's references, then its replays. ``False`` when the case was dropped."""
+) -> None:
+    """Grade one case's references, then its replays; a reference that fails drops nothing."""
     for reference in (r for r in plan.references if r.case.case_id == case_id):
         record = grade(reference.case, _reference_target(reference), deps)
         _tally(summary, record)
         print_line(f"reference {case_id} {_result_text(record)}")
     replays = sorted((r for r in plan.replays if r.case.case_id == case_id), key=_replay_order)
-    for digest in sorted(
-        {r.replay.environment.identity_digest for r in replays if r.replay.environment}
-    ):
-        stored = deps.store.get_reference_grade(case_id, deps.grader.digest, digest)
-        if _is_failed_reference(stored):
-            _logger.warning("case %s dropped: its reference did not grade cleanly", case_id)
-            print_line(f"case {case_id} dropped: its reference did not grade cleanly")
-            return False
     for planned in replays:
         record = grade(planned.case, _replay_target(plan, planned), deps)
         _tally(summary, record)
         print_line(
             f"{case_id} {planned.replay.config.alias} s{planned.replay.sample} {_result_text(record)}"
         )
-    return True
 
 
 def run_grading(
@@ -163,7 +147,6 @@ def run_grading(
     process_runner: ProcessRunner,
     print_line: LineSink,
     grade: GradeFunction = grade_one,
-    estimate: EstimateInputs | None = None,
 ) -> GradeSummary:
     """Grade everything *plan* names; the bound is printed first, and the lock is held throughout.
 
@@ -184,18 +167,12 @@ def run_grading(
         if plan.stale_record_ids:
             summary.deleted_stale = deps.store.delete_grades(plan.stale_record_ids)
             print_line(f"retry-harness: removed {summary.deleted_stale} harness-absent grade records")
-        dropped: list[str] = []
         try:
             for case_id in _case_ids(plan):
-                if not _grade_case(case_id, plan, deps, grade, summary, print_line):
-                    dropped.append(case_id)
+                _grade_case(case_id, plan, deps, grade, summary, print_line)
         except GradeCapReached as reached:
             print_line(f"stopped: {reached}")
             summary.status = GradeStatus.CAP_REACHED
-        summary.dropped_cases = tuple(dropped)
-        if estimate is not None:
-            summary.estimate_note = write_estimate(estimate, deps, deps.clock())
-            print_line(summary.estimate_note)
         summary.spent_usd = budget.spent
         summary.unpriced_reviews = budget.unpriced
         return summary

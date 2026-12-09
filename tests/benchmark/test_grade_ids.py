@@ -6,7 +6,6 @@ import pytest
 
 from squadron.metrology.grade_models import GRADER_VERSION, GraderIdentity
 from squadron.metrology.grade_store import (
-    estimate_id,
     implementation_grade_id,
     reference_grade_id,
 )
@@ -77,8 +76,3 @@ def test_ids_reject_a_foreign_prefix() -> None:
         reference_grade_id("replay-0123456789abcdef", grader.digest, ENVIRONMENT)
     with pytest.raises(ValueError, match="replay id"):
         implementation_grade_id("case-0123456789abcdef", grader.digest)
-
-
-def test_estimate_id_is_per_benchmark() -> None:
-    assert estimate_id("bench-1") != estimate_id("bench-2")
-    assert estimate_id("bench-1") == estimate_id("bench-1")

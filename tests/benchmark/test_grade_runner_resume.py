@@ -1,30 +1,25 @@
-"""``run_grading``: resume, retry-harness and the estimate (slice 425 Task 36, D9, D15, D16)."""
+"""``run_grading``: resume and retry-harness (slice 425 Task 36; the estimate went in 428)."""
 
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from squadron.benchmark.grade_estimate import EstimateInputs
 from squadron.benchmark.grade_plan import GradePlan
-from squadron.benchmark.grade_runner import GradeStatus, GradeSummary, run_grading
-from squadron.core.process_runner import SubprocessRunner
+from squadron.benchmark.grade_runner import GradeSummary
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import AbsenceClass
-from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.grade_models import GradeAbsence
 from tests.benchmark.grade_support import World, make_world
 from tests.benchmark.grading_fixtures import GradingRepo
-from tests.benchmark.test_grade_plan import make_replay, make_run, plan
+from tests.benchmark.test_grade_plan import make_replay, plan
 from tests.benchmark.test_grade_records import make_implementation, make_reference
 from tests.benchmark.test_grade_runner import Calls, FakeGrader, run
 from tests.metrology.test_benchmark_store import make_case
-
-TARGET = 0.2
 
 
 def replays_for_two_configs(
@@ -38,16 +33,6 @@ def replays_for_two_configs(
                 config = replay.config.model_copy(update={"alias": alias, "model": f"{alias}-model"})
                 out.append((f"{record_id}-{alias}", replay.model_copy(update={"config": config})))
     return out
-
-
-def estimate_inputs(
-    run_record: BenchmarkRun,
-    cases: list[BenchmarkCase],
-    replays: list[tuple[str, ImplementationReplay]],
-) -> EstimateInputs:
-    return EstimateInputs(
-        run=run_record, case_ids=[c.case_id for c in cases], replays=replays, target_difference=TARGET
-    )
 
 
 def start(
@@ -144,69 +129,6 @@ def test_an_interrupted_grade_leaves_no_record_and_the_rerun_grades_it(
     _, calls, _ = grade(world, rerun, tmp_path)
     assert [kind for kind, _ in calls] == ["replay"]
     assert len(world.store.grades_for("bench-3f9c")) == 1
-
-
-def test_the_estimate_is_written_for_two_configs_at_k_three_with_enough_cases(
-    tmp_path: Path, grading_repo: GradingRepo
-) -> None:
-    cases = [make_case(task=f"t{i}") for i in range(5)]
-    replays = replays_for_two_configs(cases)
-    world, grade_plan = start(tmp_path, grading_repo, cases, replays)
-    calls: Calls = []
-    lines: list[str] = []
-    summary = run_grading(
-        grade_plan,
-        lambda budget: replace(world.deps, budget=budget, grader=grade_plan.grader),
-        lock_root=tmp_path / "locks",
-        process_runner=SubprocessRunner(),
-        print_line=lines.append,
-        grade=FakeGrader(world, calls),
-        estimate=estimate_inputs(make_run(), cases, replays),
-    )
-    assert summary.status is GradeStatus.COMPLETE
-    assert summary.estimate_note is not None and "written" in summary.estimate_note
-    stored = world.store.latest_estimate("fixes")
-    assert stored is not None
-    assert (stored.n_cases, stored.samples, len(stored.pairs)) == (5, 3, 1)
-    assert stored.grader_digest == grade_plan.grader.digest
-
-
-@pytest.mark.parametrize(
-    ("case_count", "configs", "samples", "reason"),
-    [
-        (4, 2, 3, "4 included cases"),
-        (5, 1, 3, "two configs"),
-        (5, 2, 1, "1 sample per case"),
-    ],
-)
-def test_nothing_is_written_and_the_summary_names_the_reason(
-    tmp_path: Path,
-    grading_repo: GradingRepo,
-    case_count: int,
-    configs: int,
-    samples: int,
-    reason: str,
-) -> None:
-    cases = [make_case(task=f"t{i}") for i in range(case_count)]
-    replays = [
-        item
-        for item in replays_for_two_configs(cases, samples=samples)
-        if configs == 2 or "-opus" in item[0]
-    ]
-    world, grade_plan = start(tmp_path, grading_repo, cases, replays)
-    inputs = estimate_inputs(make_run().model_copy(update={"samples": samples}), cases, replays)
-    summary = run_grading(
-        grade_plan,
-        lambda budget: replace(world.deps, budget=budget, grader=grade_plan.grader),
-        lock_root=tmp_path / "locks",
-        process_runner=SubprocessRunner(),
-        print_line=lambda line: None,
-        grade=FakeGrader(world, []),
-        estimate=inputs,
-    )
-    assert summary.estimate_note is not None
-    assert reason in summary.estimate_note
-    assert world.store.latest_estimate("fixes") is None
 
 
 def test_a_store_write_failure_stops_the_run_with_an_error_log(

@@ -18,16 +18,12 @@ from squadron.metrology.grade_models import (
     ReviewSummary,
 )
 from squadron.metrology.grade_records import (
-    CasesNeeded,
     ImplementationGrade,
-    PairEstimate,
     ReferenceGrade,
-    SampleSizeEstimate,
 )
 from squadron.metrology.models import (
     RECORD_TYPE_IMPLEMENTATION_GRADE,
     RECORD_TYPE_REFERENCE_GRADE,
-    RECORD_TYPE_SAMPLE_SIZE_ESTIMATE,
     MetrologyRecord,
 )
 from tests.benchmark.test_grade_identity import make_identity
@@ -110,35 +106,6 @@ def test_an_absent_reference_grade_round_trips_without_a_baseline() -> None:
     assert MetrologyRecord.model_validate_json(record.model_dump_json()).reference_grade == grade
 
 
-def test_a_sample_size_estimate_round_trips() -> None:
-    estimate = SampleSizeEstimate(
-        benchmark_id="bench-1",
-        case_set="fixes",
-        case_set_version=2,
-        grader_digest=HASH,
-        n_cases=10,
-        samples=3,
-        pairs=(
-            PairEstimate(
-                config_a="a",
-                config_b="b",
-                within_case_variance=0.1,
-                between_case_variance=0.05,
-                mdd_now=0.24,
-                cases_needed=(CasesNeeded(samples=1, cases=30), CasesNeeded(samples=3, cases=15)),
-            ),
-        ),
-        created_at=NOW,
-    )
-    record = MetrologyRecord(
-        schema_version=1,
-        record_type=RECORD_TYPE_SAMPLE_SIZE_ESTIMATE,
-        sample_size_estimate=estimate,
-    )
-    loaded = MetrologyRecord.model_validate_json(record.model_dump_json())
-    assert loaded.sample_size_estimate == estimate
-
-
 def make_heavy_reference() -> ReferenceGrade:
     """50 regression ids of 100 characters, 10 of every other capped list, three reviews."""
     reviews = tuple(
@@ -192,7 +159,6 @@ def test_an_old_record_without_the_new_fields_still_loads() -> None:
     loaded = MetrologyRecord.model_validate_json(old)
     assert loaded.reference_grade is None
     assert loaded.implementation_grade is None
-    assert loaded.sample_size_estimate is None
 
 
 class TestValidation:

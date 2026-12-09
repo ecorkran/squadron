@@ -17,7 +17,6 @@ import typer
 
 from squadron.benchmark.build_errors import BuildHalted
 from squadron.benchmark.case_repos import CaseRepos, CaseReposError
-from squadron.benchmark.grade_estimate import EstimateInputs
 from squadron.benchmark.grade_plan import GradePlan, GradeRefusal, plan_grading
 from squadron.benchmark.grade_review import MissingReviewTemplateError
 from squadron.benchmark.grade_runner import GradeStatus, GradeSummary, run_grading
@@ -25,7 +24,6 @@ from squadron.benchmark.grade_services import GradeServices, build_production_gr
 from squadron.benchmark.grading_config import (
     check_review_floor_runs,
     check_review_timeout,
-    check_target_difference,
 )
 from squadron.benchmark.public_harness import PublicHarnessError
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
@@ -40,7 +38,6 @@ from squadron.config.keys import (
     BENCHMARK_GRADING_REVIEW_MODEL_KEY,
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
     BENCHMARK_REVIEW_TIMEOUT_KEY,
-    BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY,
 )
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase
@@ -155,8 +152,6 @@ def summary_lines(summary: GradeSummary, plan: GradePlan) -> list[str]:
     if summary.absences:
         kinds = ", ".join(f"{kind.value} {n}" for kind, n in sorted(summary.absences.items()))
         lines.append(f"absent: {kinds}")
-    if summary.dropped_cases:
-        lines.append(f"dropped cases: {', '.join(summary.dropped_cases)}")
     lines.append(
         f"spent ${summary.spent_usd:.2f} of run cap ${plan.run_cap_usd:.2f}; "
         f"{summary.unpriced_reviews} reviews reported no cost and were counted at "
@@ -180,13 +175,6 @@ def _execute(
 ) -> int:
     services.sweep(services.process_runner, services.lock_root)
     plan = _plan(services, options, loaded, repos)
-    target = _config_value(check_target_difference, services, BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY)
-    estimate = EstimateInputs(
-        run=loaded.run,
-        case_ids=list(loaded.cases),
-        replays=loaded.replays,
-        target_difference=target,
-    )
     summary = run_grading(
         plan,
         lambda budget: services.make_deps(budget, plan, repos, options.keep),
@@ -194,7 +182,6 @@ def _execute(
         process_runner=services.process_runner,
         print_line=typer.echo,
         grade=services.grade,
-        estimate=estimate,
     )
     for line in summary_lines(summary, plan):
         typer.echo(line)

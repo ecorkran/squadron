@@ -47,7 +47,6 @@ class GradeAbsence(StrEnum):
     CHECK_TOOL_MISMATCH = "check_tool_mismatch"
     SNAPSHOT_FAILED = "snapshot_failed"
     REFERENCE_UNREADABLE = "reference_unreadable"
-    REFERENCE_FAILED_GRADE = "reference_failed_grade"
     #: The set's own harness failed or its report could not be read (slice 429 D8).
     GRADER_INFRA_FAILURE = "grader_infra_failure"
 

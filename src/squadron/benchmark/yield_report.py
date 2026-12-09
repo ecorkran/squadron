@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from squadron.benchmark.separability import ASSUMPTION, SeparabilityAssessment, assess
@@ -19,12 +19,6 @@ from squadron.benchmark.slice_yield import (
     render_slice_text,
     slice_rows_json,
 )
-from squadron.benchmark.yield_measured import (
-    MeasuredLine,
-    measured_json,
-    measured_line,
-    measured_text,
-)
 from squadron.metrology.benchmark_models import (
     CandidateRejection,
     CaseSet,
@@ -32,7 +26,6 @@ from squadron.metrology.benchmark_models import (
     QualificationOutcome,
     TestRejection,
 )
-from squadron.metrology.grade_records import SampleSizeEstimate
 from squadron.metrology.slice_case_models import SliceQualification
 
 POOLED_LABEL = "pooled"
@@ -64,8 +57,6 @@ class YieldReport:
     pooled: YieldRow | None
     #: Every stored case set (name, version) holding a qualified case of these projects.
     case_sets: tuple[CaseSetRef, ...]
-    #: One per involved case set that has a stored estimate; empty leaves the output unchanged.
-    measured: tuple[MeasuredLine, ...] = ()
     #: Slice-case rows (slice 426); empty leaves the output unchanged.
     slice_rows: tuple[SliceYieldRow, ...] = ()
 
@@ -131,14 +122,11 @@ def build_yield(
     case_sets: Iterable[CaseSet],
     planned_samples: int,
     target_difference: float,
-    latest_estimate: Callable[[str], SampleSizeEstimate | None] = lambda name: None,
     slice_qualifications: Iterable[SliceQualification] = (),
 ) -> YieldReport:
     """Aggregate ``records`` into one row per project, a pooled row and the case sets involved.
 
-    ``latest_estimate`` gives a case set's newest measured estimate; each involved case set
-    that has one adds a measured line beside the analytic bound. ``slice_qualifications`` add
-    the slice-case rows.
+    ``slice_qualifications`` add the slice-case rows.
     """
     latest = _latest_per_candidate(records)
     by_project: dict[str, list[FixQualification]] = {}
@@ -154,17 +142,10 @@ def build_yield(
         key=lambda ref: (ref.name, ref.version),
     )
     pooled = _pooled(rows, planned_samples, target_difference) if rows else None
-    measured = tuple(
-        line
-        for name in dict.fromkeys(ref.name for ref in involved)
-        if (estimate := latest_estimate(name)) is not None
-        and (line := measured_line(estimate)) is not None
-    )
     return YieldReport(
         rows=rows,
         pooled=pooled,
         case_sets=tuple(involved),
-        measured=measured,
         slice_rows=build_slice_yield(slice_qualifications),
     )
 
@@ -208,7 +189,6 @@ def render_text(report: YieldReport) -> str:
         lines.append((cells + _rejection_summary(row)).rstrip())
     lines.append("")
     lines.extend(_separability_line(row) for row in rows)
-    lines.extend(measured_text(line) for line in report.measured)
     lines.append(ASSUMPTION)
     return "\n".join(lines) + "\n" + ("\n" + slice_text if slice_text else "")
 
@@ -242,8 +222,6 @@ def render_json(report: YieldReport) -> str:
         "case_sets": [{"name": ref.name, "version": ref.version} for ref in report.case_sets],
         "assumption": ASSUMPTION,
     }
-    if report.measured:
-        payload["measured"] = [measured_json(line) for line in report.measured]
     if report.slice_rows:
         payload["slice_cases"] = slice_rows_json(report.slice_rows)
     return json.dumps(payload, indent=2)

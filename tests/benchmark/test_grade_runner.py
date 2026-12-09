@@ -81,7 +81,7 @@ class FakeGrader:
             return make_reference(
                 **common,
                 result=None,
-                absence=GradeAbsence.REFERENCE_FAILED_GRADE,
+                absence=GradeAbsence.SUITE_ERROR,
                 baseline_nodes=None,
                 baseline_snapshot=None,
                 review_floor=None,
@@ -173,9 +173,10 @@ def test_references_precede_their_replays_and_replays_run_sample_major(
 
 
 @pytest.mark.parametrize("mode", ["absent", "fails"])
-def test_a_failed_reference_drops_the_case_and_skips_its_replays(
+def test_a_failed_reference_drops_nothing_and_its_replays_are_graded(
     tmp_path: Path, grading_repo: GradingRepo, mode: str
 ) -> None:
+    """Slice 428 D9 reverses ``..._drops_the_case_and_skips_its_replays``."""
     bad, good = make_case(task="bad"), make_case(task="good")
     replays = [make_replay(bad, 0), make_replay(good, 0)]
     world, grade_plan = setup(tmp_path, grading_repo, [bad, good], replays)
@@ -184,12 +185,11 @@ def test_a_failed_reference_drops_the_case_and_skips_its_replays(
     grader = FakeGrader(
         world, calls, failing_references=lambda c: mode if c.case_id == bad.case_id else "pass"
     )
-    summary = run(world, grade_plan, grader, lines, tmp_path / "locks")
+    run(world, grade_plan, grader, lines, tmp_path / "locks")
     graded_replays = [detail for kind, detail in calls if kind == "replay"]
-    assert all(bad.case_id not in detail for detail in graded_replays)
+    assert any(bad.case_id in detail for detail in graded_replays)
     assert any(good.case_id in detail for detail in graded_replays)
-    assert summary.dropped_cases == (bad.case_id,)
-    assert any("dropped" in line and bad.case_id in line for line in lines)
+    assert not any("dropped" in line for line in lines)
 
 
 def test_a_cap_reached_on_the_third_review_stops_the_run_and_keeps_every_record(

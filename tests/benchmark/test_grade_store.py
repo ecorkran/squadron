@@ -1,9 +1,8 @@
-"""``GradeRecordStore``: grade and estimate records (slice 425 Task 10)."""
+"""``GradeRecordStore``: grade records (slice 425 Task 10)."""
 
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -11,11 +10,6 @@ import pytest
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.grade_models import GradeAbsence
-from squadron.metrology.grade_records import (
-    CasesNeeded,
-    PairEstimate,
-    SampleSizeEstimate,
-)
 from squadron.metrology.grade_store import (
     GradeRecordStore,
     implementation_grade_id,
@@ -48,28 +42,6 @@ def records(raw: MetrologyStore) -> BenchmarkRecordStore:
 @pytest.fixture
 def grades(records: BenchmarkRecordStore) -> GradeRecordStore:
     return GradeRecordStore(records)
-
-
-def make_estimate(benchmark_id: str, case_set: str, day: int) -> SampleSizeEstimate:
-    return SampleSizeEstimate(
-        benchmark_id=benchmark_id,
-        case_set=case_set,
-        case_set_version=1,
-        grader_digest="a" * 64,
-        n_cases=10,
-        samples=3,
-        pairs=(
-            PairEstimate(
-                config_a="a",
-                config_b="b",
-                within_case_variance=0.1,
-                between_case_variance=0.0,
-                mdd_now=0.2,
-                cases_needed=(CasesNeeded(samples=3, cases=12),),
-            ),
-        ),
-        created_at=datetime(2026, 11, day, tzinfo=UTC),
-    )
 
 
 class TestReferenceGrades:
@@ -183,37 +155,6 @@ class TestDelete:
         with pytest.raises(MetrologyStoreError, match="not a grade"):
             grades.delete_grades([case_id])
         assert records.get_case(case_id) is not None
-
-
-class TestEstimates:
-    def test_writing_twice_leaves_one_record(
-        self, grades: GradeRecordStore, raw: MetrologyStore
-    ) -> None:
-        grades.write_estimate(make_estimate("bench-1", "fixes", 1))
-        grades.write_estimate(make_estimate("bench-1", "fixes", 2))
-        stored = [r for _, r in raw.iter_records() if r.sample_size_estimate is not None]
-        assert len(stored) == 1
-        assert stored[0].sample_size_estimate is not None
-        assert stored[0].sample_size_estimate.created_at.day == 2
-
-    def test_latest_estimate_picks_the_newest_for_the_case_set(self, grades: GradeRecordStore) -> None:
-        grades.write_estimate(make_estimate("bench-1", "fixes", 1))
-        newest = make_estimate("bench-2", "fixes", 5)
-        grades.write_estimate(newest)
-        grades.write_estimate(make_estimate("bench-3", "other", 9))
-        assert grades.latest_estimate("fixes") == newest
-
-    def test_estimate_for_is_this_benchmarks_own_even_when_a_newer_one_shares_the_case_set(
-        self, grades: GradeRecordStore
-    ) -> None:
-        older = make_estimate("bench-1", "fixes", 1)
-        grades.write_estimate(older)
-        grades.write_estimate(make_estimate("bench-2", "fixes", 5))
-        assert grades.estimate_for("bench-1") == older
-        assert grades.estimate_for("bench-9") is None
-
-    def test_no_estimate_is_none(self, grades: GradeRecordStore) -> None:
-        assert grades.latest_estimate("fixes") is None
 
 
 class TestWriteFailures:

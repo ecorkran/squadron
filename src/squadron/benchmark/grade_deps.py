@@ -36,7 +36,6 @@ from squadron.metrology.grade_models import (
 from squadron.metrology.grade_records import (
     ImplementationGrade,
     ReferenceGrade,
-    SampleSizeEstimate,
 )
 from squadron.metrology.snapshot_models import CodeSnapshot
 
@@ -135,8 +134,6 @@ class GradeStore(Protocol):
     def grades_for(self, benchmark_id: str) -> list[tuple[str, ImplementationGrade]]: ...
 
     def delete_grades(self, record_ids: Sequence[str]) -> int: ...
-
-    def write_estimate(self, estimate: SampleSizeEstimate) -> str: ...
 
 
 #: ``(tree, base_sha)`` -> the review of ``base_sha..HEAD``; raises ``ReviewFailed``.

@@ -9,7 +9,6 @@ from __future__ import annotations
 from squadron.config.keys import (
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
     BENCHMARK_REVIEW_TIMEOUT_KEY,
-    BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY,
     REVIEW_FLOOR_RUNS_MINIMUM,
 )
 
@@ -30,14 +29,4 @@ def check_review_timeout(value: object) -> float | None:
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         raise ValueError(f"{BENCHMARK_REVIEW_TIMEOUT_KEY} must be a positive number, got {value!r}")
-    return float(value)
-
-
-def check_target_difference(value: object) -> float:
-    """*value* as ``benchmark.target_pass_rate_difference``: a number strictly between 0 and 1."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < 1:
-        raise ValueError(
-            f"{BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY} must be greater than 0 and less than 1, "
-            f"got {value!r}"
-        )
     return float(value)

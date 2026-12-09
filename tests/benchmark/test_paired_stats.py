@@ -11,7 +11,6 @@ from squadron.benchmark.paired_stats import (
     BOOTSTRAP_RESAMPLES,
     MIN_PAIRED_CASES,
     bootstrap_mean_interval,
-    case_pass_fraction,
     compare_pair,
     pair_seed,
     paired_differences,
@@ -19,19 +18,6 @@ from squadron.benchmark.paired_stats import (
 from squadron.metrology.grade_models import PairVerdict
 
 SEED = 7
-
-
-def test_the_pass_fraction_of_two_passes_in_three_samples_is_two_thirds() -> None:
-    assert case_pass_fraction([True, True, False]) == pytest.approx(2 / 3)
-
-
-def test_a_config_absence_passed_as_false_counts_as_a_fail() -> None:
-    assert case_pass_fraction([True, False, False]) == pytest.approx(1 / 3)
-
-
-def test_a_case_with_no_samples_is_refused() -> None:
-    with pytest.raises(ValueError, match="at least one sample"):
-        case_pass_fraction([])
 
 
 def test_paired_differences_are_in_case_id_order() -> None:

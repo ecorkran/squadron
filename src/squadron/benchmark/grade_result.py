@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from squadron.benchmark.grade_run import GradeRun
-from squadron.metrology.grade_models import DETAIL_MAX_CHARS, MAX_LISTED_ITEMS, GradeResult
+from squadron.metrology.grade_models import MAX_LISTED_ITEMS, GradeResult
 from squadron.metrology.grade_records import ImplementationGrade, ReferenceGrade
 
 
@@ -79,27 +79,3 @@ def reference_record(run: GradeRun, began: datetime, now: datetime) -> Reference
         wall_seconds=(now - began).total_seconds(),
         created_at=now,
     )
-
-
-#: How many failing ids a failed-reference detail names; the record holds the rest by count.
-DETAIL_NAMED_IDS = 3
-
-
-def failed_reference_detail(result: GradeResult) -> str | None:
-    """Why a reference did not pass its own grade, ``None`` when it did.
-
-    Names the first few failing hidden and regression ids, so a case that no longer grades
-    cleanly can be diagnosed from its record.
-    """
-    if result.passed:
-        return None
-    named = [
-        *(node.node_id for node in result.hidden_failures[:DETAIL_NAMED_IDS]),
-        *result.regression_failures[:DETAIL_NAMED_IDS],
-    ]
-    return (
-        f"the reference did not pass its own grade: "
-        f"{result.hidden_total - result.hidden_passed} of {result.hidden_total} hidden tests "
-        f"not passing, {result.regression_failure_count} regressions; first failing: "
-        f"{', '.join(named)}"
-    )[:DETAIL_MAX_CHARS]

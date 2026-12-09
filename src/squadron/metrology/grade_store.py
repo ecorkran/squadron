@@ -19,12 +19,10 @@ from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.grade_records import (
     ImplementationGrade,
     ReferenceGrade,
-    SampleSizeEstimate,
 )
 from squadron.metrology.models import (
     RECORD_TYPE_IMPLEMENTATION_GRADE,
     RECORD_TYPE_REFERENCE_GRADE,
-    RECORD_TYPE_SAMPLE_SIZE_ESTIMATE,
     MetrologyRecord,
 )
 from squadron.metrology.store import SchemaVersionError
@@ -34,7 +32,6 @@ _logger = logging.getLogger(__name__)
 MAX_GRADE_RECORD_BYTES = 16 * 1024
 REFERENCE_GRADE_ID_PREFIX = "refgrade-"
 IMPLEMENTATION_GRADE_ID_PREFIX = "implgrade-"
-ESTIMATE_ID_PREFIX = "estimate-"
 _SCHEMA_VERSION = 1
 _CASE_SEGMENT_DIGITS = 12
 _REFERENCE_GRADER_DIGITS = 12
@@ -61,11 +58,6 @@ def implementation_grade_id(replay_id: str, grader_digest: str) -> str:
         raise ValueError(f"replay id {replay_id!r} does not start with {REPLAY_ID_PREFIX!r}")
     stem = replay_id.removeprefix(REPLAY_ID_PREFIX)
     return f"{IMPLEMENTATION_GRADE_ID_PREFIX}{stem}-{grader_digest[:_IMPLEMENTATION_GRADER_DIGITS]}"
-
-
-def estimate_id(benchmark_id: str) -> str:
-    """One estimate record per benchmark: the id carries nothing else."""
-    return f"{ESTIMATE_ID_PREFIX}{benchmark_id}"
 
 
 def _largest_field(payload: dict[str, Any]) -> str:
@@ -189,42 +181,6 @@ class GradeRecordStore:
             if self._store.delete_record(record_id):
                 removed += 1
         return removed
-
-    # ---------------------------------------------------------- estimates
-
-    def write_estimate(self, estimate: SampleSizeEstimate) -> str:
-        """Write the benchmark's one estimate, replacing the earlier one."""
-        record_id = estimate_id(estimate.benchmark_id)
-        record = MetrologyRecord(
-            schema_version=_SCHEMA_VERSION,
-            record_type=RECORD_TYPE_SAMPLE_SIZE_ESTIMATE,
-            sample_size_estimate=estimate,
-        )
-        self._persist(record_id, record, estimate.model_dump(mode="json"))
-        return record_id
-
-    def estimate_for(self, benchmark_id: str) -> SampleSizeEstimate | None:
-        """The estimate this benchmark wrote, ``None`` when it has none."""
-        record_id = estimate_id(benchmark_id)
-        record = self._load(record_id)
-        if record is None:
-            return None
-        if (
-            record.record_type != RECORD_TYPE_SAMPLE_SIZE_ESTIMATE
-            or record.sample_size_estimate is None
-        ):
-            self._not_a(record_id, "sample-size estimate")
-        return record.sample_size_estimate
-
-    def latest_estimate(self, case_set: str) -> SampleSizeEstimate | None:
-        """The newest estimate over *case_set*, by ``created_at``."""
-        matches = [
-            record.sample_size_estimate
-            for _, record in self._store.iter_records()
-            if record.sample_size_estimate is not None
-            and record.sample_size_estimate.case_set == case_set
-        ]
-        return max(matches, key=lambda estimate: estimate.created_at, default=None)
 
     def largest_review_cost(self, reviewer_key: str) -> float | None:
         """The largest priced review cost among stored grades by this reviewer, ``None`` if none.

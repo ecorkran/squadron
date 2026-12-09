@@ -25,7 +25,6 @@ from squadron.metrology.floor_stat import FloorStat as FloorStat  # re-exported
 from squadron.metrology.grade_records import (
     ImplementationGrade,
     ReferenceGrade,
-    SampleSizeEstimate,
 )
 from squadron.metrology.levels import ArtifactLevel
 from squadron.metrology.project_id import ProjectId as ProjectId  # re-exported
@@ -74,7 +73,6 @@ RECORD_TYPE_IMPLEMENTATION_REPLAY = "implementation_replay"
 #: implementation grade per (replay, grader), one sample-size estimate per benchmark.
 RECORD_TYPE_REFERENCE_GRADE = "reference_grade"
 RECORD_TYPE_IMPLEMENTATION_GRADE = "implementation_grade"
-RECORD_TYPE_SAMPLE_SIZE_ESTIMATE = "sample_size_estimate"
 #: Written by 426's slice cases: a qualification per (project, slice, landing, environment),
 #: a diff judgment per (benchmark, case, pair, judge), an over-size record per (benchmark,
 #: case, judge).
@@ -281,7 +279,7 @@ class MetrologyRecord(BaseModel):
     ``"audit_noise_floor"``; 421 writes ``"benchmark_case"`` and ``"case_set"``;
     422 writes ``"fix_qualification"``; 424 writes ``"benchmark_run"`` and
     ``"implementation_replay"``; 425 writes ``"reference_grade"``,
-    ``"implementation_grade"`` and ``"sample_size_estimate"``; 426 writes
+    ``"implementation_grade"``; 426 writes
     ``"slice_qualification"``, ``"diff_judgment"`` and ``"over_size_case"``; 429 writes
     ``"public_qualification"`` and ``"public_grade"``; 430 writes
     ``"recall_case"``, ``"recall_case_set"``, ``"recall_run"`` and ``"recall_labels"``; 434 writes
@@ -309,7 +307,6 @@ class MetrologyRecord(BaseModel):
     implementation_replay: ImplementationReplay | None = None
     reference_grade: ReferenceGrade | None = None
     implementation_grade: ImplementationGrade | None = None
-    sample_size_estimate: SampleSizeEstimate | None = None
     slice_qualification: SliceQualification | None = None
     diff_judgment: DiffJudgment | None = None
     over_size_case: OverSizeCase | None = None

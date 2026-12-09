@@ -34,7 +34,6 @@ from squadron.core.process_runner import ProcessRunner, SubprocessRunner
 from squadron.metrology.benchmark_models import CASE_ID_PREFIX, FixQualification
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
-from squadron.metrology.grade_store import GradeRecordStore
 from squadron.metrology.identity import derive_project_id
 from squadron.metrology.project_id import ProjectId
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
@@ -238,13 +237,11 @@ def yield_command(
             slice_records = [r for r in slice_records if r.project_id.value in wanted]
         else:
             records = store.list_fix_qualifications()
-        grades = GradeRecordStore(store)
         report = build_yield(
             records,
             store.list_case_sets(),
             samples,
             target,
-            grades.latest_estimate,
             slice_qualifications=slice_records,
         )
     except MetrologyStoreError as exc:

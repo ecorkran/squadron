@@ -27,8 +27,6 @@ from squadron.benchmark.grade_deps import (
 )
 from squadron.benchmark.grade_prepare import prepare_tree
 from squadron.benchmark.grade_result import (
-    build_result,
-    failed_reference_detail,
     implementation_record,
     reference_record,
 )
@@ -119,10 +117,6 @@ def _grade_steps(run: GradeRun) -> None:
     run_regression(run)
     run_hidden(run)
     count_added_suppressions(run)
-    if run.target.subject is GradeSubject.REFERENCE:
-        detail = failed_reference_detail(build_result(run))
-        if detail is not None:
-            raise absent(GradeAbsence.REFERENCE_FAILED_GRADE, detail)
 
 
 def grade_one(case: BenchmarkCase, target: GradeTarget, deps: GradeDeps) -> GradeRecord:
