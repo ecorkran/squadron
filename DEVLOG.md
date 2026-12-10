@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261209
+dateUpdated: 20261210
 ---
 
 # Development Log
@@ -10,6 +10,15 @@ dateUpdated: 20261209
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261210
+
+### Slice 268: Non-SDK Models in Plan Batch Pipelines — Design Complete
+
+- **Delivered:** `user/slices/268-slice.non-sdk-models-in-plan-batch-pipelines-tool-groups-and-self-contained-revise-prompts.md` (`cf validate design` passes). Slice plan entry 268 part (c) revised to match D5. Not yet reviewed.
+- **Key decisions:** tool groups `read`/`write`/`shell` are expanded by the two readers of a step's `allowed_tools`, `validate_allowed_tools` and `resolve_allowed_tools`; review templates keep concrete names (D1). `sq tools` is one read-only command (D3). The revise prompt embeds the file and its parent documents for a one-shot provider that cannot read files; every other prompt is unchanged (D4). The review action records the parent documents as `context_files` (D6). Acceptance is one live run made by hand in a scratch project (D7). Architecture 260 amended for groups and for the write-step default tools.
+- **Changed from the plan entry:** `slices-plan` and `tasks-plan` get no `allowed_tools` (D5). Commit `d2de17d7` already gives write steps default tools on non-SDK models, and a step that declares tools fails on the SDK session path.
+- **Pending:** design review, task breakdown. No `pending-pm` decisions.
 
 ## 20261209
 
