@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from squadron.benchmark.diff_pairs import FIRST_REVIEW_SUFFIX
 from squadron.benchmark.h2h_report import build_h2h_report
 from squadron.benchmark.h2h_report_models import (
     SHIPPED,
@@ -16,6 +17,7 @@ from squadron.benchmark.h2h_report_models import (
     NotComparableKind,
     RankingRow,
 )
+from squadron.benchmark.h2h_report_render import render_text
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     LeakVerdict,
@@ -25,7 +27,7 @@ from squadron.metrology.benchmark_replay_models import LeakScanResult
 from squadron.metrology.grade_models import PairVerdict
 from squadron.metrology.replay_models import PairOutcome
 from tests.benchmark.h2h_support import REFERENCE_DIFF, World, diff_bytes
-from tests.benchmark.slice_case_support import judge_check, judgment, reason
+from tests.benchmark.slice_case_support import judge_check, judgment, over_size, reason
 from tests.benchmark.test_grade_identity import make_identity
 from tests.benchmark.test_grade_records import make_reference
 
@@ -150,6 +152,17 @@ class TestCompleteness:
         assert all(item.cases <= 1 for item in report.ranking)
         assert measure(report, "sonnet").replays == 1
 
+    def test_an_unranked_case_is_logged_with_its_reason(self, caplog: pytest.LogCaptureFixture) -> None:
+        world = complete_world(cases=1)  # no judge records: every pair is pending
+
+        with caplog.at_level("WARNING"):
+            build_h2h_report(world.inputs())
+
+        (message,) = [r.getMessage() for r in caplog.records if "is not ranked" in r.getMessage()]
+        assert world.case_ids[0] in message
+        assert "0 expected replays not recorded" in message
+        assert "pairs pending" in message and " 0 pairs pending" not in message
+
     def test_an_unjudged_pair_makes_the_case_pending_and_incomplete(self) -> None:
         world = complete_world(cases=1)  # no judge records at all
 
@@ -268,6 +281,33 @@ class TestSideMeasures:
         assert effect["sonnet"].after_better == 1
         assert effect["opus"].unchanged == 2
         assert effect["opus"].revisions_run == 2
+
+    def test_effect_of_review_counts_over_size_and_invalid_before_after_pairs(self) -> None:
+        world = World(cases=2)
+        first, second = world.case_ids
+        for case_id in (first, second):
+            world.replay(case_id, "sonnet", first=diff_bytes(f"before-{case_id}"))
+            world.replay(case_id, "opus")
+        world.judge_all({("sonnet", "sonnet"): PairOutcome.INVALID})
+        sonnet_first = next(
+            rid for rid, r in world.replays if r.case_id == second and r.config.alias == "sonnet"
+        )
+        recorded = next(j for j in world.judgments if j.a == f"{sonnet_first}{FIRST_REVIEW_SUFFIX}")
+        world.judgments.remove(recorded)
+        world.over_size.append(
+            over_size(
+                judge=recorded.judge,
+                a=recorded.a,
+                b=recorded.b,
+            ).model_copy(update={"case_id": second})
+        )
+
+        report = build_h2h_report(world.inputs())
+
+        effect = next(item for item in report.review_effect if item.writer == "sonnet")
+        assert (effect.invalid, effect.over_size) == (1, 1)
+        assert (effect.after_better, effect.tie, effect.before_better) == (0, 0, 0)
+        assert "over size 1, invalid 1" in render_text(report)
 
     def test_without_grades_the_measures_are_not_measured_and_the_ranking_is_complete(self) -> None:
         world = complete_world()

@@ -7,6 +7,9 @@ repository, model or sandbox is touched, so the command takes no ``--repo``.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+
+from pydantic import ValidationError
 
 from squadron.benchmark.grade_plan import GradeRefusal
 from squadron.benchmark.grade_services import GradeServices
@@ -39,7 +42,9 @@ def judge_alias_for(
     return aliases[0] if aliases else flag
 
 
-def _reader(services: GradeServices):
+def _reader(
+    services: GradeServices,
+) -> tuple[Callable[[str], bytes | None], Callable[[str], CodeSnapshot | None]]:
     def read_diff(sha256: str) -> bytes | None:
         try:
             return services.store.diffs.get(sha256)
@@ -51,7 +56,8 @@ def _reader(services: GradeServices):
     def read_snapshot(sha256: str) -> CodeSnapshot | None:
         try:
             return CodeSnapshot.model_validate_json(services.store.snapshots.get(sha256))
-        except MetrologyStoreError:
+        except (MetrologyStoreError, ValidationError):
+            # An unreadable or schema-mismatched snapshot leaves its measures unmeasured.
             _logger.warning("snapshot sidecar %s is unreadable", sha256)
             return None
 

@@ -152,3 +152,22 @@ def test_an_unknown_benchmark_id_exits_1_naming_it(harness: Harness) -> None:
     assert result.exit_code == 1
     assert "bench-nope" in result.output
     assert "Traceback" not in result.output
+
+
+def test_a_snapshot_that_does_not_match_the_schema_reads_as_not_measured(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from types import SimpleNamespace
+
+    from squadron.cli.commands.benchmark_report_slice import (
+        _reader,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    snapshots = SimpleNamespace(get=lambda _sha: b'{"not": "a snapshot"}')
+    services = SimpleNamespace(store=SimpleNamespace(snapshots=snapshots))
+    _, read_snapshot = _reader(services)  # pyright: ignore[reportArgumentType]
+
+    with caplog.at_level("WARNING"):
+        assert read_snapshot("ab" * 32) is None
+
+    assert "unreadable" in caplog.text

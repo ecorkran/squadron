@@ -212,6 +212,9 @@ def review_effect(
                 before_better=counts["before"],
                 unchanged=counts["unchanged"],
                 unknown=counts["unknown"],
+                over_size=counts["over_size"],
+                invalid=counts["invalid"],
+                skipped=counts["skipped"],
                 revisions_run=revisions.get(writer, 0),
             )
         )
@@ -224,13 +227,17 @@ def _effect_kind(view: PairView) -> str:
             return "unchanged"
         case ReportPairState.UNKNOWN:
             return "unknown"
+        case ReportPairState.OVER_SIZE:
+            return "over_size"
+        case ReportPairState.SKIPPED:
+            return "skipped"
         case ReportPairState.JUDGED:
             return {
                 PairOutcome.A: "before",
                 PairOutcome.B: "after",
                 PairOutcome.TIE: "tie",
                 PairOutcome.INCONSISTENT: "tie",
-            }.get(view.outcome or PairOutcome.INVALID, "ignored")
+            }.get(view.outcome or PairOutcome.INVALID, "invalid")
         case _:
             return "ignored"
 

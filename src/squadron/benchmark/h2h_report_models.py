@@ -91,6 +91,9 @@ class ReviewEffectRow(_Frozen):
     before_better: int
     unchanged: int
     unknown: int
+    over_size: int
+    invalid: int
+    skipped: int
     revisions_run: int
 
 

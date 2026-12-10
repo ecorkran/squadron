@@ -50,7 +50,10 @@ def _ranking_line(row: RankingRow, width: int) -> str:
 
 def _ranking(report: H2HReport) -> list[str]:
     width = max((len(row.contestant) for row in report.ranking), default=len(SHIPPED))
-    lines = ["ranking (mean score over ranked cases, 95% interval over cases; shipped is a contestant)"]
+    lines = [
+        "ranking (mean over ranked cases of each case's mean pair score, "
+        "95% interval over cases; shipped is a contestant)"
+    ]
     lines += [_ranking_line(row, width) for row in report.ranking]
     return lines
 
@@ -71,7 +74,8 @@ def _review_effect(report: H2HReport) -> list[str]:
         lines.append(
             f"  {row.writer}: after better {row.after_better}, tie {row.tie}, "
             f"before better {row.before_better}, unchanged {row.unchanged}, "
-            f"unknown {row.unknown}; revisions run {row.revisions_run}"
+            f"unknown {row.unknown}, over size {row.over_size}, invalid {row.invalid}, "
+            f"skipped {row.skipped}; revisions run {row.revisions_run}"
         )
     return lines
 

@@ -8,6 +8,7 @@ is left out of every table and counted in the footer.
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -37,12 +38,20 @@ from squadron.benchmark.h2h_ranking import (
     review_effect,
     revisions_by_writer,
 )
-from squadron.benchmark.h2h_report_models import SHIPPED, H2HReport, MeasureRow, NotComparable
+from squadron.benchmark.h2h_report_models import (
+    SHIPPED,
+    H2HReport,
+    MeasureRow,
+    NotComparable,
+    ReportPairState,
+)
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_models import BenchmarkRun, ImplementationReplay
 from squadron.metrology.grade_models import GradeResult
 from squadron.metrology.grade_records import ImplementationGrade, ReferenceGrade
 from squadron.metrology.slice_case_models import DiffJudgment, JudgeCheck, OverSizePair
+
+_logger = logging.getLogger(__name__)
 
 ReplayRecord = tuple[str, ImplementationReplay]
 
@@ -75,6 +84,25 @@ def select_comparable(inputs: H2HInputs) -> Comparable:
     return Comparable(replays, grades, references, judgments, over_size, checks, left_out)
 
 
+def _log_incomplete(
+    case_id: str,
+    expected: set[tuple[str, int]],
+    replays: Sequence[ReplayRecord],
+    views: Sequence[PairView],
+) -> None:
+    """Say why a case is left out of the tables; the footer only counts such cases."""
+    recorded = {(replay.config.alias, replay.sample) for _, replay in replays}
+    pending = sum(view.state is ReportPairState.PENDING for view in views)
+    _logger.warning(
+        "case %s is not ranked: %d expected replays not recorded, %d pairs pending "
+        "(a pair against the shipped code stays pending when no judgment of the case "
+        "gives the shipped diff's hash)",
+        case_id,
+        len(expected - recorded),
+        pending,
+    )
+
+
 def _ranked_cases(
     inputs: H2HInputs, comparable: Comparable
 ) -> tuple[dict[str, list[PairView]], dict[str, list[PairView]]]:
@@ -100,6 +128,8 @@ def _ranked_cases(
             inputs.read_diff,
         )
         done = case_complete(expected, replays[case_id], views)
+        if not done:
+            _log_incomplete(case_id, expected, replays[case_id], views)
         (complete if done else incomplete)[case_id] = views
     return complete, incomplete
 
