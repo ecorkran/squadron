@@ -185,6 +185,19 @@ async def test_a_missing_document_fails_the_step_naming_it(
     assert any(missing in r.getMessage() for r in caplog.records if r.levelno == logging.WARNING)
 
 
+@pytest.mark.parametrize("form", ["absolute", "parent-segment"])
+@pytest.mark.asyncio
+async def test_a_document_path_outside_the_key_rules_fails_the_step(project: Path, form: str) -> None:
+    """The same path check prompt files get; both forms name a file that exists."""
+    path = str(project / _ARCH) if form == "absolute" else f"docs/../{_ARCH}"
+
+    result, sent = await _send(_context(project, _review(context_files=[path])), can_read_files=False)
+
+    assert result.success is False
+    assert f"path '{path}' must" in (result.error or "")
+    assert sent == []
+
+
 @pytest.mark.asyncio
 async def test_review_with_no_input_file_leaves_the_prompt_unchanged(project: Path) -> None:
     context = _context(project, _review(input_file=None))

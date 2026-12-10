@@ -378,6 +378,7 @@ Run on 20261210 from the squadron checkout, with `uv run sq` so the checkout's c
 - One-shot revise, review has no `context_files` key → file under revision embedded, no parent documents, WARNING logged.
 - One-shot revise, the file under revision is missing → step fails with a `DispatchFeedbackError` message naming the path.
 - One-shot revise, a context file is missing → same failure, naming that path.
+- One-shot revise, an embedded path is absolute or contains `..` → the step fails naming the path, before any model call (the `path_error` check prompt files get).
 - One-shot revise on a provider not yet loaded in this process → capabilities are read without a `KeyError`.
 - Split tasks review, two part files → folded result carries `context_files`; both parts embedded, context files embedded once.
 - `against` equals the architecture file → listed once in `context_files`.

@@ -80,7 +80,8 @@ def read_regular_text(cwd: Path, relative: str, label: str) -> str:
     """The content of ``cwd / relative``, verbatim UTF-8.
 
     Raises:
-        UnreadableFileError: naming *relative* (never the joined path) and *label*.
+        UnreadableFileError: naming *relative* and *label*; an ``OSError``'s own text,
+            included in the message, may also name the joined path.
     """
     path = cwd / relative
     try:

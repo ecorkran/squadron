@@ -15,7 +15,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from squadron.pipeline.actions.dispatch_io import read_regular_text
+from squadron.pipeline.actions.dispatch_io import UnreadableFileError, read_regular_text
+from squadron.pipeline.dispatch_keys import path_error
 
 __all__ = ["BEGIN_FILE_MARKER", "END_FILE_MARKER", "LEAD_IN", "embedded_documents_block"]
 
@@ -26,6 +27,8 @@ LEAD_IN = "The file to revise and the documents it was written from follow."
 
 
 def _wrapped(cwd: Path, path: str, label: str) -> str:
+    if (problem := path_error(path)) is not None:
+        raise UnreadableFileError(f"{label}: {problem}")
     content = read_regular_text(cwd, path, label)
     # The content is verbatim; only the end marker's own line is guaranteed.
     newline = "" if content.endswith("\n") else "\n"
@@ -42,7 +45,7 @@ def embedded_documents_block(
     """Each file under revision, then each context file that is not one of them.
 
     Raises:
-        UnreadableFileError: when any of those files cannot be read.
+        UnreadableFileError: when any of those paths is not acceptable or cannot be read.
     """
     blocks = [_wrapped(cwd, path, "file under revision") for path in input_files]
     blocks += [
