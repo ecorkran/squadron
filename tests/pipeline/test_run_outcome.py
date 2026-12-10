@@ -296,7 +296,7 @@ async def test_an_agent_question_pause_reports_kind_and_question(
     tmp_path: Path, kind: FailureKind
 ) -> None:
     """#249, #406: an agent that stopped short pauses the step and surfaces its final text."""
-    from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY
+    from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY, AGENT_REPLY_KEY
 
     asked = ActionResult(
         success=False,
@@ -306,6 +306,7 @@ async def test_an_agent_question_pause_reports_kind_and_question(
         metadata={
             FAILURE_KIND_KEY: kind.value,
             AGENT_QUESTION_KEY: "Which option do you want?",
+            AGENT_REPLY_KEY: "Option A or option B.\nWhich option do you want?",
         },
     )
     sm, run_id = await _run(tmp_path, _single("design", "work"), {"work": _action([asked])})
@@ -317,6 +318,7 @@ async def test_an_agent_question_pause_reports_kind_and_question(
     assert isinstance(checkpoint, dict)
     assert checkpoint["kind"] == "agent_question"
     assert checkpoint["question"] == "Which option do you want?"
+    assert checkpoint["reply"] == "Option A or option B.\nWhich option do you want?"
     assert checkpoint["resets_at"] is None
 
 

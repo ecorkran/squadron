@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sq benchmark slice-cases sample --from SET --set NAME --count N --seed S` draws a seeded sample of a case set, spread across its projects, as a new case set.
 - `sq benchmark report` on a slice benchmark prints a head-to-head report: the writers and the shipped code ranked by pairwise score with intervals, each writer against the shipped code, the effect of review, side measures with their n, and a footer with the judge, pair states, noise share and the checks below. There is no composite score. `--json` gives the same model, and `--judge-model` picks one judge when two judged.
 - `sq benchmark judge-check BENCHMARK_ID --count N --seed S` lets you read a sample of the judge's picks with its quoted reasons and mark each reason true or not and mattering or not.
+- `sq runs wait --json` gives a paused agent's whole final text as `checkpoint.reply`, beside `checkpoint.question`, which holds only its last 400 characters.
 - `sq benchmark prune-legacy` lists the stored benchmark records the new code cannot load and the records that depend on them; with `--yes` it deletes them.
 
 ### Changed

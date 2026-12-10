@@ -21,6 +21,7 @@ from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.executor import ExecutionStatus, resolve_placeholders
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
+    AGENT_REPLY_KEY,
     AGENT_TEXT_KEY,
     AWAITS_ANSWER_KINDS,
     FAILURE_KIND_KEY,
@@ -174,6 +175,7 @@ def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> d
         "paused_at": recorded.paused_at.isoformat() if recorded else None,
         "resets_at": usage_limit_resets_at(state),
         "question": question,
+        "reply": _agent_metadata(step, AGENT_REPLY_KEY) if step is not None else None,
     }
 
 
@@ -207,10 +209,15 @@ def _usage_limit_resets_at(step: StepState) -> str | None:
 
 def _agent_question(step: StepState) -> str | None:
     """What the agent asked when it paused *step* by ending on a question (#249)."""
+    return _agent_metadata(step, AGENT_QUESTION_KEY)
+
+
+def _agent_metadata(step: StepState, key: str) -> str | None:
+    """The newest string an action of *step* stored under *key*: the question or whole reply."""
     for action in reversed(step.action_results):
-        question = _metadata(action).get(AGENT_QUESTION_KEY)
-        if isinstance(question, str):
-            return question
+        value = _metadata(action).get(key)
+        if isinstance(value, str):
+            return value
     return None
 
 

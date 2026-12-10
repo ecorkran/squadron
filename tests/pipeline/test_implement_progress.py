@@ -16,6 +16,7 @@ from squadron.pipeline.actions.dispatch import DispatchAction
 from squadron.pipeline.context_ceiling import ContextGauge, ContextLimits, RotationCause
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
+    AGENT_REPLY_KEY,
     FAILURE_KIND_KEY,
     FailureKind,
     pauses_run,
@@ -347,6 +348,7 @@ async def test_a_one_shot_implement_dispatch_pauses_on_unchecked_items(
     if pauses:
         assert result.metadata[FAILURE_KIND_KEY] == FailureKind.UNFINISHED_TASKS.value
         assert result.metadata[AGENT_QUESTION_KEY] == "Did part one and stopped."
+        assert result.metadata[AGENT_REPLY_KEY] == "Did part one and stopped."
         assert "continuations" not in (result.error or "")
 
 

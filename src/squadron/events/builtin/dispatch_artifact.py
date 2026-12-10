@@ -24,6 +24,7 @@ from squadron.pipeline.actions.dispatch import SKIPPED_KEY
 from squadron.pipeline.commit_plan import PLAN_PARAM, SLICE_PARAM
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
+    AGENT_REPLY_KEY,
     AGENT_TEXT_KEY,
     FAILURE_KIND_KEY,
     FailureKind,
@@ -178,6 +179,7 @@ def _failure_metadata(failure: _PostConditionFailure, response: str) -> dict[str
         return {
             FAILURE_KIND_KEY: FailureKind.AGENT_QUESTION.value,
             AGENT_QUESTION_KEY: final_text,
+            AGENT_REPLY_KEY: response,
         }
     return {FAILURE_KIND_KEY: FailureKind.ARTIFACT_MISSING.value, AGENT_TEXT_KEY: final_text}
 

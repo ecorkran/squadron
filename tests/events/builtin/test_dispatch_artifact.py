@@ -25,6 +25,7 @@ from squadron.events.manifest import Binding
 from squadron.integrations.context_forge import ContextForgeError
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
+    AGENT_REPLY_KEY,
     AGENT_TEXT_KEY,
     FAILURE_KIND_KEY,
     FailureKind,
@@ -163,6 +164,20 @@ async def test_no_artifact_and_some_agent_text_is_an_agent_question(
     assert outcome.result.success is False
     assert outcome.result.metadata[FAILURE_KIND_KEY] == FailureKind.AGENT_QUESTION.value
     assert outcome.result.metadata[AGENT_QUESTION_KEY] == " ".join(response.split())
+    assert outcome.result.metadata[AGENT_REPLY_KEY] == response
+
+
+async def test_a_long_agent_question_keeps_the_whole_reply_beside_its_tail(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """amoeba#49: the 400-character tail can cut off the options the question asks about."""
+    response = "Option A: " + "a" * 600 + "\nOption B: " + "b" * 600 + "\nWhich one?"
+
+    outcome = await _run_binding(_QUESTION_BINDING, _no_artifact_context(response, monkeypatch), 5)
+
+    assert outcome.result is not None
+    assert "Option A" not in str(outcome.result.metadata[AGENT_QUESTION_KEY])
+    assert outcome.result.metadata[AGENT_REPLY_KEY] == response
 
 
 @pytest.mark.parametrize("response", ["", "  \n"])

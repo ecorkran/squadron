@@ -71,6 +71,7 @@ from squadron.pipeline.context_rotation import (
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, RESUMED_FROM_HANDOFF
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
+    AGENT_REPLY_KEY,
     FAILURE_KIND_KEY,
     FailureKind,
     context_ceiling_stamp,
@@ -895,6 +896,7 @@ class DispatchAction:
             PROMPT_METADATA_KEY: prompt.identity(),
             FAILURE_KIND_KEY: FailureKind.UNFINISHED_TASKS.value,
             AGENT_QUESTION_KEY: final_text,
+            AGENT_REPLY_KEY: response_text,
         }
         stamp(metadata, record)
         stamp_effort_sent(metadata, effort_sent)
