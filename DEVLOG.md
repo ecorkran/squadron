@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261208
+dateUpdated: 20261209
 ---
 
 # Development Log
@@ -10,6 +10,16 @@ dateUpdated: 20261208
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261209
+
+### Slice 428: Head-to-Head Slice Comparison — Implementation Complete
+
+- **Delivered:** all 36 tasks, committed per task-file marker. `sq run --until`; `slice-cases build` (from git, several projects) and `sample`; slice replays run `P6` through its review loop and keep the first-review diff; pairwise `judge` with per-pair forfeits, over-size and the writer refusal; `judge-check`; the head-to-head `report`; `prune-legacy`. Removed: fix cases, qualification, the fairness rule, hidden-test grading, the old report chain and the trace plugin.
+- **Pilot (Task 36):** benchmark `bench-fe61c88717e8c9c1`, saved in `user/reference/head-to-head/20261209-pilot-ranking.md`. Of 10 replays 5 committed, 3 blocked on a resource a sandbox lacks (a test database), 2 stopped at the $20 cap. `report` ranked 0 of 5 cases. Cause: each sandbox was registered with cf under a random directory name, which cf writes into the context prompt, so a case's two replays never shared a prompt hash. Fixed with a test; those records cannot be ranked. The PM accepted the pilot as it stands.
+- **Harness bugs found by real replays, fixed with tests:** `cf init` dirtying the sandbox's tracked `.gitignore`; a guide submodule absent at the fork (`no_guide_at_fork`: 74 cases, not 154); `git branch --list` `+` marker in `parse_slice_branch`; first-review commit lookup matched `implement` and P6 records `implement-1`.
+- **Left for the PM:** a ranked run (the pilot's replays need rerunning on the fixed code, in a session with no command time limit: a replay takes 12 to 55 minutes), then `judge-check` on a sample. The 15-slice, four-writer ranking is the PM's call after that.
+- **Upgrade note:** `sq benchmark prune-legacy` (see CHANGELOG). Release not cut.
 
 ## 20261208
 

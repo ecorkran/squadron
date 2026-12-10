@@ -10,8 +10,8 @@ dependencies:
 - 429
 interfaces: []
 dateCreated: 20261207
-dateUpdated: 20261207
-status: not_started
+dateUpdated: 20261209
+status: complete
 turns: 83
 promptTokens: 10597208
 cachedTokens: 10184153
@@ -362,75 +362,80 @@ case set all v1
 
 ### Functional Requirements
 
-- [ ] `slice-cases build` with two `--repo` paths writes one set holding cases of both projects, with no model call, no sandbox and no suite run.
-- [ ] Run on squadron, amoeba, trading-data and migratory, it writes the cases whose fork has guide templates (74 on 2026-12-09; forks without them are rejected as `no_guide_at_fork`).
-- [ ] `sq run P6 <slice> --until revise-code` runs through the revise loop and stops before DEVLOG, merge and summary.
-- [ ] A slice replay record holds the final diff, the first-review diff and the review loop summary.
-- [ ] A replay whose leak scan flagged something is judged and ranked, and the report prints the flag.
-- [ ] `judge` compares every writer with every other and with the shipped code, in both orders, and each writer before review with itself after; one absent replay does not stop the rest of its case.
-- [ ] `judge` refuses a judge whose model is a writer's.
-- [ ] Each judge call stores its pick and up to five reasons with the lines quoted from each side.
-- [ ] `judge-check` shows a sampled pair's reasons and excerpts with no writer named, records the PM's marks, and the report prints how often the PM agreed with the pick and what share of the reasons were true.
-- [ ] `report` prints the ranking with intervals, win rates against shipped, the effect of review, cost per slice, counts and leak flags.
-- [ ] `prune-legacy` lists, and with `--yes` removes, every record of D3; afterwards a store scan logs no unreadable-record warning.
-- [ ] A first ranking (a pilot) exists in which 5 slices are ranked (complete, with at least one scored pair for every row) with sonnet and opus, one sample each, and its report is saved under `user/reference/`. If fewer are ranked, the set is redrawn with a larger `--count` under a new name and the same seed, and run.
+- [x] `slice-cases build` with two `--repo` paths writes one set holding cases of both projects, with no model call, no sandbox and no suite run.
+- [x] Run on squadron, amoeba, trading-data and migratory, it writes the cases whose fork has guide templates (74 on 2026-12-09; forks without them are rejected as `no_guide_at_fork`).
+- [x] `sq run P6 <slice> --until revise-code` runs through the revise loop and stops before DEVLOG, merge and summary.
+- [x] A slice replay record holds the final diff, the first-review diff and the review loop summary.
+- [x] A replay whose leak scan flagged something is judged and ranked, and the report prints the flag.
+- [x] `judge` compares every writer with every other and with the shipped code, in both orders, and each writer before review with itself after; one absent replay does not stop the rest of its case.
+- [x] `judge` refuses a judge whose model is a writer's.
+- [x] Each judge call stores its pick and up to five reasons with the lines quoted from each side.
+- [x] `judge-check` shows a sampled pair's reasons and excerpts with no writer named, records the PM's marks, and the report prints how often the PM agreed with the pick and what share of the reasons were true.
+- [x] `report` prints the ranking with intervals, win rates against shipped, the effect of review, cost per slice, counts and leak flags.
+- [x] `prune-legacy` lists, and with `--yes` removes, every record of D3; afterwards a store scan logs no unreadable-record warning.
+- [x] A first ranking (a pilot) exists in which 5 slices are ranked (complete, with at least one scored pair for every row) with sonnet and opus, one sample each, and its report is saved under `user/reference/`. If fewer are ranked, the set is redrawn with a larger `--count` under a new name and the same seed, and run.
+  - Outcome (PM accepted 2026-12-09): the pilot ran and its report is saved (`user/reference/head-to-head/20261209-pilot-ranking.md`), but ranked 0 of 5 cases; the ranked first run is left to a later run.
 
 ### Technical Requirements
 
-- [ ] No module, test, flag or config key of the deleted stages remains; a grep for `requalify`, `fairness` and `CaseDrop` in `src/` finds nothing, and `hidden_tests` is found only in the case identity's key list (D2).
-- [ ] Stored public cases, sets, replays and grades load unchanged, checked against a public case JSON written by 0.25.2.
-- [ ] `ruff format`, `ruff check`, `pyright` with zero errors, and the benchmark, pipeline and CLI tests pass.
-- [ ] No test makes a model call; the judge, the writer and the human's keypresses are injected.
+- [x] No module, test, flag or config key of the deleted stages remains; a grep for `requalify`, `fairness` and `CaseDrop` in `src/` finds nothing, and `hidden_tests` is found only in the case identity's key list (D2).
+- [x] Stored public cases, sets, replays and grades load unchanged, checked against a public case JSON written by 0.25.2.
+- [x] `ruff format`, `ruff check`, `pyright` with zero errors, and the benchmark, pipeline and CLI tests pass.
+- [x] No test makes a model call; the judge, the writer and the human's keypresses are injected.
 
 ### Integration Requirements
 
-- [ ] `sq benchmark run`, `grade-public` and `report` on a public set behave as in 0.25.2, on the existing fixture, except that no case is re-qualified or dropped before its replay (D7).
-- [ ] `--producer-only` runs are unchanged by `--until`.
+- [x] `sq benchmark run`, `grade-public` and `report` on a public set behave as in 0.25.2, on the existing fixture, except that no case is re-qualified or dropped before its replay (D7).
+- [x] `--producer-only` runs are unchanged by `--until`.
 
 ### Verification Walkthrough
 
-None of the new commands exists yet. Paths assume the PM's checkouts under `~/source/repos/manta/`.
+Verified 2026-12-09 (steps 1–4 and 8 re-run in the completion step; steps 5–7 by the pilot, Task 36). Paths assume the PM's checkouts under `~/source/repos/manta/` (`squadron`, `amoeba`, `trading-data`, `migratory`).
 
 1. Remove what no longer loads:
    ```
    sq benchmark prune-legacy          # counts per record type, deletes nothing
    sq benchmark prune-legacy --yes
    ```
+   Expect counts and no deletion without `--yes`. Copy the store directory (`sq config get metrology.store_dir`) aside first. After the pilot's prune this prints `0 record(s) to remove.` A store scan may still log `Skipping unreadable metrology record` for old `snapshot-*.json` code snapshots; they are not benchmark records and are left alone.
 2. Build the cases from four projects and look at the counts:
    ```
+   R=~/source/repos/manta
    sq benchmark slice-cases build --set all \
-     --repo ~/source/repos/manta/squadron --repo ~/source/repos/manta/amoeba \
-     --repo <trading-data checkout> --repo <migratory checkout>
+     --repo $R/squadron --repo $R/amoeba --repo $R/trading-data --repo $R/migratory
    ```
-   Expect a line per slice, a counts line (74 cases on 2026-12-09, the rest rejected, most as `no_guide_at_fork`), and `case set all v1`. It finishes in seconds and prints no cost.
-3. Draw the first ranking's cases:
+   Expect a line per slice rejected, then `cases 74 · no_design_at_fork 26 · no_tasks_at_fork 6 · no_guide_at_fork 80 · no_landing 179 · not_landed 2 · landed_elsewhere 8 · reflog_unavailable 23 · fork_not_ancestor 3` (counts on 2026-12-09; they move as the projects add slices) and `case set <name> v1` (a new name; a name that exists gets the next version). It finishes in seconds and prints no cost. Only slices whose fork has the guide as tracked files are cases (`no_guide_at_fork`: a sandbox never fetches the guide submodule).
+3. Draw cases:
    ```
-   sq benchmark slice-cases sample --from all --set first15 --count 15 --seed 1
+   sq benchmark slice-cases sample --from all --set pilot5 --count 5 --seed 1
    ```
+   Expect a per-project count (with `--count 15`: five each from squadron, amoeba and trading-data) and `case set <name> v1`, spread over at least two projects.
 4. Try `--until` on a real slice in a scratch checkout:
    ```
    sq run P6 <slice> --until revise-code --dry-run
    ```
-   The plan lists branch, implement, close-out and revise-code and nothing after.
+   Expect `run_until: revise-code` in the params and the steps `branch-0`, `implement-1`, `close-out`, `revise-code` (loop: `revise`, `review-1`) and nothing after.
 5. Replay. The bound is printed before the first dispatch:
    ```
-   sq benchmark run --set first15 --model sonnet --model opus --model fable --model haiku \
-     --samples 1 --max-cost <USD> --max-cost-per-replay <USD> --repo … --repo …
+   sq benchmark run --set pilot5 --model sonnet --model opus --samples 1 \
+     --max-cost-per-replay 20 --max-cost 200 --repo … --repo … --repo … --repo …
    ```
-   It can be stopped and rerun; recorded replays are skipped. Note the benchmark id it prints.
+   It can be stopped and rerun; recorded replays are skipped (after a usage-limit stop, rerun after the reset time with `--retry-harness`). Note the benchmark id it prints. A replay takes 12 to 55 minutes, so run it in a session with no command time limit.
 6. Measure, judge, and judge a sample by hand:
    ```
-   sq benchmark grade <id> --review-model sol --max-cost <USD> --repo … --repo …
-   sq benchmark judge <id> --judge-model sol --judge-cost <USD> --max-cost <USD> --repo … --repo …
+   sq benchmark grade <id> --review-model sol-r --review-cost <USD> --max-cost <USD> --repo … --repo …
+   sq benchmark judge <id> --judge-model sol-r --judge-cost 0.50 --max-cost 30 --repo … --repo …
    sq benchmark judge-check <id> --count 20 --seed 1
    ```
-   `judge` with `--judge-model sonnet` refuses, naming sonnet as a writer. `judge-check` shows, for each of 20 pairs, the judge's pick and its reasons with the quoted lines from A and B, and asks per reason "true?" and "matters?", then "same pick?". No writer is named. A pair takes minutes.
+   `judge --judge-model sonnet` refuses, naming sonnet as a writer. `judge-check` shows, for each sampled pair, the judge's pick and its reasons with the quoted lines from A and B, and asks per reason "true?" and "matters?", then "same pick?". No writer is named. A pair takes minutes. `grade` needs `--review-cost` for a reviewer with no stored grade.
 7. Read the result:
    ```
    sq benchmark report <id>
    ```
-   Expect D11's sections: five ranked rows, the noise share, and the PM agreement line.
-8. Confirm the public set still reports: `sq benchmark report <public benchmark id>` prints the same table as before the slice.
+   Expect D11's sections: ranked rows with intervals, the noise share, and the PM agreement line (no checks until `judge-check` is run). The pilot (`bench-fe61c88717e8c9c1`, saved in `user/reference/head-to-head/20261209-pilot-ranking.md`) ranked 0 of 5 cases: see the caveat below.
+8. Confirm the public set still reports: `sq benchmark report <public benchmark id>` prints the same text as the target's build run from a temporary worktree (`git worktree add <tmp> <target>`, `uv run sq benchmark report <id>`, `git worktree remove <tmp>`).
+
+Caveat: steps 5–7 ran in the pilot. Its replays ended 5 committed, 3 blocked on resources a sandbox lacks (a test database) and 2 at the $20 cap, and no case was ranked: the runner registered each sandbox under a random directory name, so the two replays of a case had different prompt hashes. That is fixed (`_project_name`, with a test), but the pilot's records cannot be ranked. The Project Manager accepted the pilot as it stands; a ranked run is left to the next run.
 
 ### Test Cases
 
