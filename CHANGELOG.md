@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.5] - 20261209
+
 ### Added
 - `sq run <pipeline> --until STEP` runs a pipeline's top-level steps up to and including `STEP`, then stops; a resume stops at the same step.
 - `sq benchmark slice-cases build` builds slice cases from git alone, across several projects at once (`--repo` once per project), with no sandbox and no model call. It prints the reason for every slice it leaves out.

@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261209
 
+### Release 0.25.5
+
+- **Contents:** slice 428 (head-to-head slice comparison: `sq benchmark slice-cases`, `judge`, `judge-check`, the head-to-head `report`, `prune-legacy`, and `sq run --until`); `checkpoint.reply` in `sq runs wait --json` (amoeba#49); guide v0.22.30; slash-command wording fixes. Follow-up for a real ranking: #413.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
