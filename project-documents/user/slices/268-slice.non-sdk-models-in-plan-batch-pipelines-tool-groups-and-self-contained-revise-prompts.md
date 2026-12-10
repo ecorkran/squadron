@@ -10,7 +10,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261210
 dateUpdated: 20261210
-status: not_started
+status: complete
 turns: 34
 promptTokens: 2754713
 cachedTokens: 2592902
@@ -215,40 +215,151 @@ Nothing planned depends on this slice.
 
 ### Verification Walkthrough
 
+Run on 20261210 from the squadron checkout, with `uv run sq` so the checkout's code is what runs.
+
 1. List the vocabulary:
    ```bash
-   sq tools
+   uv run sq tools
    ```
-   Expect the Groups and Tools tables above.
-
-2. Groups load and expand. In a scratch pipeline file, give a dispatch step `allowed_tools: [read, write]` and a non-SDK model, then:
-   ```bash
-   sq run ./scratch.yaml --validate
+   Output starts as below. Every registered tool follows, each with its group (blank for the `cf_*` tools) and the first line of its description.
    ```
-   Expect it to pass. Change `read` to `reed`; expect an error naming `reed` and listing tools and groups.
+   Groups
+     read   read_file, list_files, grep
+     write  write_file
+     shell  bash
 
-3. Smoke check that both plan pipelines still load and validate. `--validate` ignores `-p` and does not read the steps inside an `each` body, so this does not test the model; the proof of that is the unit test in `tests/pipeline/test_builtin_pipelines.py`:
-   ```bash
-   sq run slices-plan 260 -p model=kimi3 --validate
-   sq run tasks-plan 260 -p model=kimi3 --validate
+   Tools
+     bash                shell  Run a shell command in the working directory. ...
+     read_file           read   Read a UTF-8 text file from the working directory. ...
    ```
 
-4. Live acceptance (D7). Spends on the chosen model. Run it as one `bash` script (`$SQ` relies on bash word splitting):
-   Needs an OpenRouter credential for `kimi3` and Claude credentials for the reviewer (`review-model` defaults to `haiku-xhigh`, an SDK alias). The script runs this checkout's `sq`, not an older install, and its first command must list the three groups. `git init -b main` is required because planning commits are refused off the target, which is `main` when `git.integration_branch` is unset. The full `cf init` is kept, not the replay harness's `--lite`: `--lite` skips the guides that phase 4's `cf build` prompt reads (the replay sandbox registers a clone that already has them).
+2. Groups load and expand:
    ```bash
+   D="$(mktemp -d)"
+   cat > "$D/scratch.yaml" <<'YAML'
+   name: s268-scratch
+   description: scratch
+   params:
+     model: kimi3
+   steps:
+     - dispatch:
+         name: work
+         model: "{model}"
+         prompt: hello
+         allowed_tools: [read, write]
+   YAML
+   uv run sq run "$D/scratch.yaml" --validate          # Pipeline 'scratch' is valid.  (exit 0)
+   sed 's/\[read, write\]/[reed, write]/' "$D/scratch.yaml" > "$D/bad.yaml"
+   uv run sq run "$D/bad.yaml" --validate              # exit 1
+   rm -rf "$D"
+   ```
+   The second command prints `allowed_tools: Tool 'reed' is not registered.`, then the registered tools and `groups: ['read', 'shell', 'write']`.
+
+3. Smoke check that both plan pipelines still load and validate:
+   ```bash
+   uv run sq run slices-plan 260 -p model=kimi3 --validate   # Pipeline 'slices-plan' is valid.
+   uv run sq run tasks-plan 260 -p model=kimi3 --validate    # Pipeline 'tasks-plan' is valid.
+   ```
+   Both also pass without `-p`. Caveat: `--validate` ignores `-p` and does not check model aliases or review templates inside an `each` body (#414), so this does not test the model. The proof is the unit tests:
+   ```bash
+   uv run pytest tests/pipeline/test_builtin_pipelines.py -q -k plan_pipeline
+   ```
+
+4. Live acceptance (D7). Spends on OpenRouter (`kimi3`) and Claude (`review-model` defaults to `haiku-xhigh`, an SDK alias). Run it from the checkout as one `bash` script:
+   ```bash
+   set -eo pipefail
    REPO="$(pwd)"                      # this squadron checkout
    SQ="uv run --project $REPO sq"
+   LOG="$(mktemp /tmp/s268-live-log.XXXXXX)"; echo "LOG=$LOG"
    SCRATCH="$(mktemp -d)"
    trap 'cf project rm sq-268-scratch --yes; rm -rf "$SCRATCH"' EXIT
-   cd "$SCRATCH" && git init -q -b main
-   $SQ tools                       # must list read, write, shell
+   cd "$SCRATCH"
+   git init -q -b main
+
+   echo "== sq tools" | tee -a "$LOG"
+   tools_out="$($SQ tools)"
+   echo "$tools_out" | tee -a "$LOG"
+   for group in read write shell; do
+     grep -qE "^  $group +" <<<"$tools_out" || { echo "missing group $group"; exit 1; }
+   done
+
    cf init --name sq-268-scratch --no-ide
-   # Write project-documents/user/architecture/900-arch.scratch.md (a short architecture)
-   # and 900-slices.scratch.md (a slice plan with one small slice), then:
-   git add -A && git commit -qm "chore: scratch project"
-   $SQ run slices-plan 900 -p model=kimi3 -v
+   test -d project-documents/ai-project-guide/ || { echo "guide missing"; exit 1; }
+
+   ARCH=project-documents/user/architecture
+   mkdir -p "$ARCH"
+   cat > "$ARCH/900-arch.scratch.md" <<'EOF'
+   ---
+   docType: architecture
+   archIndex: 900
+   component: text-stats
+   project: sq-268-scratch
+   dateCreated: 20261210
+   dateUpdated: 20261210
+   status: in_progress
+   ---
+
+   # Architecture: Text Statistics CLI
+
+   ## Overview
+   A small command-line tool, `textstats`, that reports statistics about one UTF-8 text file.
+   Python 3.12, standard library only.
+
+   ## Design Goals
+   - Counting is a pure function over a string; file reading and printing stay in the CLI layer.
+   - Failures are explicit: a missing file, a directory, or invalid UTF-8 exits non-zero with a
+     message naming the path. No partial output.
+   - Large inputs must not be a surprise: the tool states its maximum input size and refuses more.
+
+   ## Components
+   - `textstats.counting`: the pure counting function and its result type.
+   - `textstats.cli`: argument parsing, file reading, output, exit codes.
+   EOF
+
+   cat > "$ARCH/900-slices.scratch.md" <<'EOF'
+   ---
+   docType: slice-plan
+   parent: 900-arch.scratch.md
+   project: sq-268-scratch
+   dateCreated: 20261210
+   dateUpdated: 20261210
+   status: in_progress
+   ---
+
+   # Slice Plan: Text Statistics CLI
+
+   ## Parent Document
+   `900-arch.scratch.md` — Architecture: Text Statistics CLI
+
+   ## Feature Slices (in implementation order)
+
+   1. [ ] **(901) Line, word and character counts** — `textstats FILE` prints the number of lines, words and characters in the file, as aligned text or, with `--json`, as one JSON object. Dependencies: none. Risk: Low. Effort: 1/5
+   EOF
+
+   git add -A
+   git commit -qm "chore: scratch project"
+
+   echo "== cf list slices 900" | tee -a "$LOG"
+   cf list slices 900 --json | tee -a "$LOG"
+
+   echo "== sq run slices-plan 900 -p model=kimi3 -v" | tee -a "$LOG"
+   status=0
+   $SQ run slices-plan 900 -p model=kimi3 -v 2>&1 | tee -a "$LOG" || status=$?
+   echo "== sq run exit $status" | tee -a "$LOG"
+
+   echo "== git log (slices)" | tee -a "$LOG"
+   git -C "$SCRATCH" log --all --oneline --stat -- project-documents/user/slices | tee -a "$LOG"
    ```
-   Expect: the design file is written under `project-documents/user/slices/`, the revise round's commit changes that file, and the batch report shows passed/accepted/flagged counts. The trap removes the project entry and the directory when the script ends or is interrupted. If the shell is killed outright, run `cf project rm sq-268-scratch --yes` and delete the directory by hand.
+   Expect the design written under `project-documents/user/slices/`, a revise commit that changes it, and a batch line `slices-plan slices: 1 items — ...` with passed/accepted/flagged counts. The 20261210 run (`run-20261210-slices-plan-0ca2c6f9`) gave `0 passed, 1 accepted, 0 flagged, 0 not_run`.
+
+   Caveats:
+   - It took about 35 minutes; each `haiku-xhigh` review took several. Give the shell that long.
+   - The loop squashes its commits when it ends. `git log --all` also walks `refs/squadron/pre-collapse/`, which keeps the revise commits. (The 20261210 run logged without `--all`; its revise commit was read from the scratch repository mid-run.)
+   - If the first review passes there is no revise round; run again.
+   - `git init -b main` is required: planning commits are refused off the target, which is `main` when `git.integration_branch` is unset.
+   - The full `cf init` is needed, not `--lite`, which skips the guides that phase 4's `cf build` prompt reads.
+   - A WARNING `... is not a file; its blob will not be stamped` can appear when the model writes `parent:` without the `project-documents/` prefix. It affects only that metadata stamp.
+   - The trap removes the project entry and the directory when the script ends or is interrupted. If the shell is killed outright, run `cf project rm sq-268-scratch --yes` and delete the directory by hand.
 
 ### Test Cases
 - `[read, read_file]` → `read_file, list_files, grep`, no duplicate.
