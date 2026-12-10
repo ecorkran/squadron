@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import click
 import pytest
 import typer
 from click.testing import Result
@@ -184,6 +185,8 @@ def test_command_is_mounted_beside_judge() -> None:
     result = runner.invoke(app, ["benchmark", "judge-check", "--help"])
 
     assert result.exit_code == 0
-    assert "--count" in result.output
-    assert "--seed" in result.output
-    assert "--judge-model" in result.output
+    # CI renders help in colour, which puts style codes inside an option name.
+    plain = click.unstyle(result.output)
+    assert "--count" in plain
+    assert "--seed" in plain
+    assert "--judge-model" in plain
