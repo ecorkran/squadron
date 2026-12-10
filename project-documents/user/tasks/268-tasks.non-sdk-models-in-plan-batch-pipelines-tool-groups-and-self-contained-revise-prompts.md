@@ -118,15 +118,15 @@ revision_number: 1
 **Commit**: `feat: add sq tools to list tool groups and registered tools`
 
 ### Task 8: One stem-to-path helper for Context Forge documents (D6)
-- [ ] In `integrations/context_forge.py`, beside `ARCHITECTURE_DIR`, add `architecture_doc_path(value: str) -> str` with the rule written into the design in Task 1 (`/` → unchanged; bare value → `ARCHITECTURE_DIR/<value>`, `.md` appended when missing; empty → empty)
-- [ ] `ContextForgeClient.get_project()` uses it for `fileArch` instead of its inline branch
-- [ ] `pipeline/commit_plan.py` (the slice plan block in the design/tasks candidate builder) uses it instead of its inline suffix logic; keep the empty-value guard and remove the `ARCHITECTURE_DIR` import that becomes unused
-- [ ] Success: no other copy of the rule remains (`grep -n 'endswith(".md")' integrations/context_forge.py pipeline/commit_plan.py` shows none for this purpose)
+- [x] In `integrations/context_forge.py`, beside `ARCHITECTURE_DIR`, add `architecture_doc_path(value: str) -> str` with the rule written into the design in Task 1 (`/` → unchanged; bare value → `ARCHITECTURE_DIR/<value>`, `.md` appended when missing; empty → empty)
+- [x] `ContextForgeClient.get_project()` uses it for `fileArch` instead of its inline branch
+- [x] `pipeline/commit_plan.py` (the slice plan block in the design/tasks candidate builder) uses it instead of its inline suffix logic; keep the empty-value guard and remove the `ARCHITECTURE_DIR` import that becomes unused
+- [x] Success: no other copy of the rule remains (`grep -n 'endswith(".md")' integrations/context_forge.py pipeline/commit_plan.py` shows none for this purpose)
 
 ### Task 9: Tests for the helper
-- [ ] In `tests/integrations/test_context_forge.py`: bare stem → path under the architecture directory with `.md`; bare stem already ending in `.md` → same path, no doubled suffix; a value with `/` → unchanged; empty → empty. Pin the two forms whose result changes (Task 1): `get_project()` with a bare `fileArch` of `100-arch.x.md` → `ARCHITECTURE_DIR/100-arch.x.md`; the `commit_plan.py` slice plan candidate for a value `a/b.md` → `a/b.md` (in `tests/pipeline/test_commit_plan.py`); the helper on `a/b` → `a/b`. Existing `test_get_project_arch_path_resolution` and `test_get_project_arch_already_has_md` pass unchanged
-- [ ] `tests/pipeline/test_commit_plan.py` and `test_commit_plan_builder.py` pass unchanged (fixtures use `100-slices.plan-name`)
-- [ ] Success: `pytest tests/integrations tests/pipeline/test_commit_plan.py tests/pipeline/test_commit_plan_builder.py -q` passes
+- [x] In `tests/integrations/test_context_forge.py`: bare stem → path under the architecture directory with `.md`; bare stem already ending in `.md` → same path, no doubled suffix; a value with `/` → unchanged; empty → empty. Pin the two forms whose result changes (Task 1): `get_project()` with a bare `fileArch` of `100-arch.x.md` → `ARCHITECTURE_DIR/100-arch.x.md`; the `commit_plan.py` slice plan candidate for a value `a/b.md` → `a/b.md` (in `tests/pipeline/test_commit_plan.py`); the helper on `a/b` → `a/b`. Existing `test_get_project_arch_path_resolution` and `test_get_project_arch_already_has_md` pass unchanged
+- [x] `tests/pipeline/test_commit_plan.py` and `test_commit_plan_builder.py` pass unchanged (fixtures use `100-slices.plan-name`)
+- [x] Success: `pytest tests/integrations tests/pipeline/test_commit_plan.py tests/pipeline/test_commit_plan_builder.py -q` passes
 
 **Commit**: `refactor: share the Context Forge document path rule`
 

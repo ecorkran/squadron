@@ -15,7 +15,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from squadron.documents.frontmatter import read_frontmatter
-from squadron.integrations.context_forge import ARCHITECTURE_DIR
+from squadron.integrations.context_forge import architecture_doc_path
 from squadron.pipeline.git_ops import GitEnvironmentError, SliceNotInPlanError
 from squadron.review.git_utils import run_git
 from squadron.review.parts import worst_verdict
@@ -361,9 +361,7 @@ def _slice_candidates(
         ]
     slice_plan = str(cf_client.get_project().slice_plan)
     if slice_plan:
-        # cf reports the plan as a bare stem; tolerate one that already has its suffix.
-        plan_file = slice_plan if slice_plan.endswith(".md") else f"{slice_plan}.md"
-        found.append(_candidate(f"{ARCHITECTURE_DIR}/{plan_file}", cwd, root, is_context=True))
+        found.append(_candidate(architecture_doc_path(slice_plan), cwd, root, is_context=True))
     return found
 
 

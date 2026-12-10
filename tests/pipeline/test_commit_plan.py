@@ -88,6 +88,15 @@ def test_slice_targets_contain_their_planning_files(
     assert not paths.contains("src/app.py")
 
 
+def test_slice_plan_given_as_a_path_is_not_prefixed(temp_git_repo: Path) -> None:
+    client = cf_client()
+    client.get_project.return_value.slice_plan = "a/b.md"
+
+    paths = subject_paths(_target(CommitSubject.DESIGN, "slice"), temp_git_repo, client)
+
+    assert paths.contains("a/b.md")
+
+
 def test_archived_reviews_are_contained_but_stem_siblings_are_not(temp_git_repo: Path) -> None:
     paths = subject_paths(_target(CommitSubject.DESIGN, "slice"), temp_git_repo, cf_client())
     archive = "project-documents/user/reviews/archive"
