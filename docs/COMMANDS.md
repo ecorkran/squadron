@@ -631,6 +631,28 @@ sq pipelines show <NAME> [--path]
 |--------|------|----------|---------|-------------|
 | `--path` | flag | no | off | Print only the file's path |
 
+## tools
+
+List the names a pipeline step's `allowed_tools` accepts: the tool groups, then every registered tool.
+
+```
+sq tools
+```
+
+Output is plain aligned text in two blocks. `Groups` has one line per group with its member tools. `Tools` has one line per registered tool: its name, the group it belongs to (blank when it is in none) and the first line of its description.
+
+```
+Groups
+  read   read_file, list_files, grep
+  write  write_file
+  shell  bash
+
+Tools
+  bash                shell  Run a shell command in the working directory. ...
+  read_file           read   Read a UTF-8 text file from the working directory. ...
+  cf_set_phase               Set the project's current development phase in context-forge. ...
+```
+
 ## runs list
 
 List running runs and runs you can resume, newest first, with where each one is or resumes. Running runs show `running`, `stale` or `orphaned`. See [Pipelines § Finding, waiting on and pruning runs](PIPELINES.md#finding-waiting-on-and-pruning-runs).

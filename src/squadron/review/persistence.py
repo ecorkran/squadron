@@ -10,12 +10,12 @@ import logging
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol, TypedDict, cast, runtime_checkable
+from typing import Any, NotRequired, Protocol, TypedDict, cast, runtime_checkable
 
 from squadron import __version__
 from squadron.core.models import Effort, SystemPromptMode
 from squadron.documents.schema import DocType, DocumentStatus
-from squadron.integrations.context_forge import ARCHITECTURE_DIR
+from squadron.integrations.context_forge import ARCHITECTURE_DIR, architecture_doc_path
 from squadron.project_rules.conventions import ConventionsSource
 from squadron.providers.errors import ProviderError
 from squadron.review.document_stamp import (
@@ -67,6 +67,8 @@ class SliceInfo(TypedDict):
     task_files: list[str]
     arch_file: str
     project: str
+    #: Absent when cf reports no slice plan, or when built by hand without one.
+    slice_plan_file: NotRequired[str]
 
 
 class CfClientProtocol(Protocol):
@@ -178,17 +180,18 @@ def resolve_slice_info(cf_client: CfClientProtocol, index: int) -> SliceInfo:
     task_files: list[str] = list(task_match.files) if task_match else []
 
     project = cf_client.get_project()  # type: ignore[union-attr]
-    arch_file = project.arch_file
-
-    return SliceInfo(
+    info = SliceInfo(
         index=index,
         name=match.name,
         slice_name=slice_name,
         design_file=design_file,
         task_files=task_files,
-        arch_file=arch_file,
+        arch_file=project.arch_file,
         project=project.name,
     )
+    if slice_plan_file := architecture_doc_path(str(project.slice_plan)):
+        info["slice_plan_file"] = slice_plan_file
+    return info
 
 
 def yaml_escape(text: str) -> str:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -117,7 +117,7 @@ async def test_execute_profile_from_alias(action: DispatchAction) -> None:
     ):
         result = await action.execute(ctx)
 
-    mock_get_profile.assert_called_once_with("openrouter")
+    assert mock_get_profile.call_args_list == [call("openrouter")] * 2
     assert result.metadata["profile"] == "openrouter"
 
 
@@ -137,7 +137,7 @@ async def test_execute_profile_override(action: DispatchAction) -> None:
     ):
         result = await action.execute(ctx)
 
-    mock_get_profile.assert_called_once_with("openai")
+    assert mock_get_profile.call_args_list == [call("openai")] * 2
     assert result.metadata["profile"] == "openai"
 
 
@@ -157,7 +157,7 @@ async def test_execute_default_profile(action: DispatchAction) -> None:
     ):
         result = await action.execute(ctx)
 
-    mock_get_profile.assert_called_once_with(ProfileName.SDK)
+    assert mock_get_profile.call_args_list == [call(ProfileName.SDK)] * 2
     assert result.metadata["profile"] == ProfileName.SDK
 
 

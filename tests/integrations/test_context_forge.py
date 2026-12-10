@@ -12,9 +12,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from squadron.integrations.context_forge import (
+    ARCHITECTURE_DIR,
     ContextForgeClient,
     ContextForgeError,
     ContextForgeNotAvailable,
+    architecture_doc_path,
 )
 from tests.fixtures.cf_adoption import fixture_text
 
@@ -284,6 +286,26 @@ class TestGetProject:
         ):
             info = ContextForgeClient().get_project()
             assert info.arch_file == "custom/path/arch.md"
+
+    def test_get_project_bare_md_arch_gains_the_architecture_directory(self) -> None:
+        data = {**_PROJECT_JSON, "fileArch": "100-arch.x.md"}
+        with patch("subprocess.run", return_value=_mock_completed(json.dumps(data))):
+            info = ContextForgeClient().get_project()
+            assert info.arch_file == f"{ARCHITECTURE_DIR}/100-arch.x.md"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("100-slices.x", f"{ARCHITECTURE_DIR}/100-slices.x.md"),
+        ("100-slices.x.md", f"{ARCHITECTURE_DIR}/100-slices.x.md"),
+        ("custom/path/plan.md", "custom/path/plan.md"),
+        ("a/b", "a/b"),
+        ("", ""),
+    ],
+)
+def test_architecture_doc_path(value: str, expected: str) -> None:
+    assert architecture_doc_path(value) == expected
 
 
 #: Real ``cf config get git.integration_branch --json`` output, captured from

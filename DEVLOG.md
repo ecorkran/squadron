@@ -13,6 +13,34 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261210
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
+### Slice 268: Non-SDK Models in Plan Batch Pipelines — Implementation Complete
+
+- **Delivered:** tool groups `read`/`write`/`shell` for `allowed_tools`; `sq tools`; the review action records `context_files`; a revise on an OpenAI-compatible model gets the file and its parent documents in its prompt; `slices-plan`/`tasks-plan` pinned to no `allowed_tools`; docs and CHANGELOG. ruff and pyright clean.
+- **Commits:** `2ec58cc8` design corrections, `8a6de152` tool groups, `a2c96573` `sq tools`, `d0b41fa4` shared document path rule, `42f708b8` parent documents, `56ba58e9` revise embedding, `f5572266` pipeline pins, `47724592` docs, `eaa562b5` validation fixes.
+- **Tests:** full `pytest -q` had 12354 passed, 16 failed; the failures were incomplete `get_project()` fakes in `tests/events`, fixed, and that directory then passed. Also fixed a collection error already on `main` (`test_loop_accept.py` globbed a deleted review file).
+- **Live acceptance run (passed):** `sq run slices-plan 900 -p model=kimi3 -v` (`moonshotai/kimi-k3.1-pro`, reviewer `haiku-xhigh`) in a scratch project with one small slice. Run id `run-20261210-slices-plan-0ca2c6f9`. 1 item: 0 passed, **1 accepted** (CONCERNS), 0 flagged, 0 not run. The design was written; revise commit `docs: revise slice 901 design, round 1 (review: CONCERNS)` changed it (151 insertions, 292 deletions). The loop squashed its commits at the end into `docs: add slice 901 design (review: CONCERNS)` (295 lines). The scratch repository, and so these commits, no longer exist. The run state records `context_files` with the scratch architecture and slice plan; the delivered revise prompt itself is not recorded.
+- **Observed in the run:** about 35 minutes, mostly the four reviews. The design dispatch reached the 20-iteration cap and was told to finalize. The review never reached PASS in the rounds allowed. The run state records about $1.25 across five model calls.
+- **Issues filed:** #414, `sq run --validate` skips model alias and review template checks inside an `each` body.
+
 ### Slice 268: Task Breakdown Complete
 
 - **Delivered:** `user/tasks/268-tasks.non-sdk-models-in-plan-batch-pipelines-tool-groups-and-self-contained-revise-prompts.md`, 21 tasks, 10 commit markers. Not yet reviewed.

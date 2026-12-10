@@ -7,7 +7,8 @@ logic changed."""
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from enum import StrEnum
 from pathlib import Path
 
 from squadron.tools import limits
@@ -20,16 +21,34 @@ BASH_NAME = "bash"
 LIST_FILES_NAME = "list_files"
 GREP_NAME = "grep"
 
+
+class ToolGroup(StrEnum):
+    """Shorthand for a set of canonical names in a pipeline step's ``allowed_tools``."""
+
+    READ = "read"
+    WRITE = "write"
+    SHELL = "shell"
+
+
+# The one definition of these sets; the constants below are built from it.
+TOOL_GROUPS: Mapping[ToolGroup, tuple[str, ...]] = {
+    ToolGroup.READ: (READ_FILE_NAME, LIST_FILES_NAME, GREP_NAME),
+    ToolGroup.WRITE: (WRITE_FILE_NAME,),
+    ToolGroup.SHELL: (BASH_NAME,),
+}
+
 # Tools that can change files; a write-required dispatch must be given at least one.
-WRITE_TOOL_NAMES = frozenset({WRITE_FILE_NAME, BASH_NAME})
+WRITE_TOOL_NAMES = frozenset(TOOL_GROUPS[ToolGroup.WRITE] + TOOL_GROUPS[ToolGroup.SHELL])
 
 # Tools that only read files; a provider with native file access (Codex) covers these.
-READ_TOOL_NAMES = frozenset({READ_FILE_NAME, LIST_FILES_NAME, GREP_NAME})
+READ_TOOL_NAMES = frozenset(TOOL_GROUPS[ToolGroup.READ])
 
 # What a write-required dispatch on a squadron-tools model gets when its step declares
 # none, matching the SDK producer's own toolset. bash runs in the working directory but is
 # not jailed: the jail covers only the file tools.
-DEFAULT_WRITE_STEP_TOOLS = (READ_FILE_NAME, WRITE_FILE_NAME, LIST_FILES_NAME, GREP_NAME, BASH_NAME)
+DEFAULT_WRITE_STEP_TOOLS = (
+    TOOL_GROUPS[ToolGroup.READ] + TOOL_GROUPS[ToolGroup.WRITE] + TOOL_GROUPS[ToolGroup.SHELL]
+)
 
 _logger = logging.getLogger(__name__)
 

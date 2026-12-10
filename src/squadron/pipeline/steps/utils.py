@@ -49,8 +49,8 @@ def validate_allowed_tools(config: StepConfig, action_type: str) -> list[Validat
     """Validate a step config's optional ``allowed_tools`` field.
 
     Absence is valid. When present the value must be a list of strings, each naming a
-    tool registered in :mod:`squadron.tools`. Unknown names accumulate one error each so
-    a YAML with two typos reports both in a single pass.
+    tool group or a tool registered in :mod:`squadron.tools`. Unknown names accumulate one
+    error each so a YAML with two typos reports both in a single pass.
     """
     if "allowed_tools" not in config.config:
         return []
@@ -83,14 +83,20 @@ def validate_allowed_tools(config: StepConfig, action_type: str) -> list[Validat
     # which is otherwise reached only through the lazily loaded openai provider. A
     # module-scope import would change import ordering for every step type.
     from squadron import tools
+    from squadron.tools.builtin import ToolGroup
+    from squadron.tools.groups import expand_tool_names
 
     registered = tools.list_tools()
-    for name in names:
+    groups = sorted(group.value for group in ToolGroup)
+    for name in expand_tool_names(names):
         if name not in registered:
             errors.append(
                 ValidationError(
                     field="allowed_tools",
-                    message=(f"Tool '{name}' is not registered. Available tools: {registered}"),
+                    message=(
+                        f"Tool '{name}' is not registered. Available tools: {registered}; "
+                        f"groups: {groups}"
+                    ),
                     action_type=action_type,
                 )
             )

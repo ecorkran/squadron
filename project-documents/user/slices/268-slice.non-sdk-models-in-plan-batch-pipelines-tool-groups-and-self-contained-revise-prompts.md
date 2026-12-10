@@ -10,7 +10,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261210
 dateUpdated: 20261210
-status: not_started
+status: complete
 turns: 34
 promptTokens: 2754713
 cachedTokens: 2592902
@@ -100,7 +100,7 @@ No new stored state. `context_files` is one more key in the review action's outp
 ### D1 — Groups are a fixed mapping expanded by the two readers of `allowed_tools`
 Status: decided
 
-- `ToolGroup` is a `StrEnum`: `read`, `write`, `shell`. `TOOL_GROUPS` maps `read` to `read_file`, `list_files`, `grep`; `write` to `write_file`; `shell` to `bash`. It lives in `tools/builtin/_shared.py` beside the name constants and is the one definition of these sets: `READ_TOOL_NAMES` becomes `frozenset(TOOL_GROUPS[ToolGroup.READ])` and `DEFAULT_WRITE_STEP_TOOLS` becomes the three groups joined. The default set's members are unchanged; its order becomes `read_file, list_files, grep, write_file, bash`.
+- `ToolGroup` is a `StrEnum`: `read`, `write`, `shell`. `TOOL_GROUPS` maps `read` to `read_file`, `list_files`, `grep`; `write` to `write_file`; `shell` to `bash`. It lives in `tools/builtin/_shared.py` beside the name constants and is the one definition of these sets: `READ_TOOL_NAMES` becomes `frozenset(TOOL_GROUPS[ToolGroup.READ])` and `DEFAULT_WRITE_STEP_TOOLS` becomes the three groups joined. The default set's members are unchanged; its order becomes `read_file, list_files, grep, write_file, bash`. The non-SDK write-step system prompt lists its tools in `DEFAULT_WRITE_STEP_TOOLS` order (`tools/guidance.py`), so its tool line changes to the new order; a test pins it.
 - `expand_tool_names(declared)` replaces each group name with its members, keeps other entries as they are, removes duplicates and keeps first-seen order. An entry that is neither a group nor a tool is left for `validate_allowed_tools` to reject with the existing error.
 - Expansion runs in exactly two functions: `validate_allowed_tools` (every step type's load-time check, including the dispatch validation `loop.resolve` runs) and `resolve_allowed_tools` (the one runtime reader dispatch, review and summary share). The stored step config keeps what the author wrote.
 - The other readers of the raw config (`isolation_validation.py`, `classification.py`) only compare against `[]`, and a group never expands to an empty list, so they need no change.
@@ -125,9 +125,10 @@ Status: decided
 - When `embed_files` is true and the review named at least one file to revise, the prompt gains the full text of each such file, then each context file from the review (D6) that is not itself a file under revision. A review with no input file (a code review) leaves the prompt unchanged.
 - This is deliberately not the review path's rule. `review/tool_support.py::should_inject_file_bodies` injects only when the model has no `read_file` tool. A revise always needs these documents, reading them costs loop turns, and the plan entry asks for the prompt to be self-contained with or without tools.
 - The documents are the ones `cf build --embed` gives the design step: the artifact's architecture and slice plan, plus the file itself. `cf build` is not called, because in a batch item its output is the "create the design" prompt (195 D8).
+- Each embedded file is read the way `dispatch_io._read_prompt_file` reads a prompt file: anything that is not a regular file (missing, a directory, a FIFO) is refused, the bytes are decoded as UTF-8, and an `OSError` or `UnicodeDecodeError` becomes the step's error naming the path. The shared check lives in one helper in `pipeline/actions/dispatch_io.py`.
 - Embedded files are wrapped in `--- BEGIN FILE: <path> ---` / `--- END FILE: <path> ---` lines. Markdown fences are not used because the documents contain fences.
 - No size cap on the embedded text. Document reviews already inject `input` and `against` in full (#382); these are the same documents.
-- History budget. The architecture bounds the agentic loop's accumulated history at `agent.max_history_chars` (default 1,000,000 characters). The embedded prompt is the first message of that history and counts against it. Past the limit the loop tells the model to finalize and offers no more tools (architecture, Token-budget (b)); the step's result is then whatever the existing outcome check gives. This slice does not change the guard or that check.
+- History budget. The architecture bounds the agentic loop's accumulated history at `agent.max_history_chars` (default 1,000,000 characters). The embedded prompt is the first message of that history and counts against it. Past the limit the loop tells the model to finalize and offers no more tools (architecture, Token-budget (b)); the check runs after a tool round, so an over-budget first message still gets one round; the step's result is then whatever the existing outcome check gives. This slice does not change the guard or that check.
 
 ### D5 — The pipelines declare no `allowed_tools`
 Status: decided
@@ -141,9 +142,9 @@ So the YAML stays as it is, and a test pins it: neither pipeline declares `allow
 ### D6 — The review action records its context files
 Status: decided
 
-- For a review that was resolved from a slice and has an `input` file, the review action writes `ReviewOutputKey.CONTEXT_FILES`: project-relative paths, in order, without duplicates or empty entries: the review's `against` input, `slice_info["arch_file"]`, then `slice_info["slice_plan_file"]` when present. For a slice review that is the architecture and the slice plan; for a tasks review, the slice design, the architecture and the slice plan. Any other review does not write the key.
+- For a review that was resolved from a slice and has an `input` file, the review action writes `ReviewOutputKey.CONTEXT_FILES`: project-relative paths, in order, without duplicates or empty entries: the review's `against` input, `slice_info["arch_file"]`, then `slice_info["slice_plan_file"]` when present. For a slice review that is the architecture and the slice plan; for a tasks review, the slice design, the architecture and the slice plan. A judge review resolved from a slice with an `input` (`judge.slice-vs-arch`, `judge.tasks-vs-slice`) writes the key too, since `judge-cycle` revises on it and needs the same parent documents. Reviews with an explicit `input`, code reviews and `plan`-scoped reviews do not.
 - `SliceInfo` gains `slice_plan_file: NotRequired[str]`. `resolve_slice_info` sets it from the `get_project()` result it already holds, through the stem-to-path helper, and omits it when the stem is empty. The review action makes no extra Context Forge call, and code that builds a `SliceInfo` by hand (`cli/commands/review.py::_arch_slice_info`, tests that patch `resolve_slice_info`) needs no change.
-- Context Forge reports the slice plan as a bare stem. The path is `ARCHITECTURE_DIR/<stem>.md`, with a value already ending in `.md` kept as given. That rule is written twice today (`get_project()` for `fileArch`, `commit_plan.py` for the slice plan); it becomes one helper in `integrations/context_forge.py` that all three uses call.
+- Context Forge reports the slice plan as a bare stem. That rule is written twice today (`get_project()` for `fileArch`, `commit_plan.py` for the slice plan), and the two copies differ; they become one helper in `integrations/context_forge.py` that all three uses call. Its rule: a value containing `/` is a project-relative path and is returned unchanged; any other non-empty value becomes `ARCHITECTURE_DIR/<value>`, with `.md` appended when missing; an empty value returns empty. For bare stems (what Context Forge reports) and for a full path such as `custom/path/arch.md`, both sites keep today's results. Three forms change, and tests pin the new results: a bare `X.md` `fileArch` gains the architecture directory; a slice plan value containing `/` is no longer prefixed; a `fileArch` or slice plan value containing `/` without `.md` (`a/b`) is returned unchanged instead of `ARCHITECTURE_DIR/a/b.md`.
 - A split tasks review: `review_fold._outputs` writes the key once, from the first part's list.
 - Tests that pin a review's exact outputs gain the key, starting with `tests/pipeline/actions/test_review_action_single_file.py`.
 - Rejected: having dispatch ask Context Forge at revise time. The revise step carries no `slice` parameter, and the review has already resolved these paths.
@@ -160,7 +161,7 @@ The plan asks for one small live run, not a suite test. It is the last step of t
 One-shot revise prompt when embedding, in order: explicit prompt if any; findings block with `REVISE_GUIDANCE`; the "Revise ... in place" line; then
 
 ```
-The file to revise and the documents it was written from follow.
+The content to revise and the documents it was written from follow.
 
 --- BEGIN FILE: <input path> ---
 ...
@@ -200,7 +201,7 @@ Nothing planned depends on this slice.
 - `sq tools` lists the three groups with members and every registered tool with a one-line description.
 - A one-shot `feedback: review` dispatch on a provider that cannot read files sends a prompt containing the full text of the file under revision, the architecture document and the slice plan.
 - The same dispatch on the session route sends today's prompt unchanged.
-- `sq run slices-plan <plan> -p model=<non-SDK alias> --validate` and the `tasks-plan` equivalent pass.
+- `slices-plan` and `tasks-plan` validate with `{model}` resolved to a non-SDK alias. `sq run <pipeline> --validate` ignores `-p` (`cli/commands/run.py` calls `validate_pipeline(definition)` with no params) and validation skips a model value containing `{`, and `validate_pipeline` does not read the steps inside an `each` body, so the proof is a unit test that flattens the pipeline through each container's `inner_steps()`, resolves `{model}` with `pipeline/executor.py::resolve_placeholders` on every step config, and runs `validate_pipeline(..., strict=True)` on the result. A bad alias is the control: it must be reported by all three producer steps.
 - The live run (D7) passes once and its output is recorded in the DEVLOG.
 
 ### Technical Requirements
@@ -209,41 +210,156 @@ Nothing planned depends on this slice.
 - `docs/PIPELINES.md` documents groups; `docs/COMMANDS.md` documents `sq tools`; the `example.yaml` comment mentions groups; CHANGELOG has an entry.
 
 ### Integration Requirements
-- The full suite passes. The only existing tests edited are those that pin a review's exact outputs (D6).
+- The full suite passes. Mechanical updates to existing tests (a changed signature, a moved name, a pinned set, count, order or text) are made where the change is made; only tests that pin a review's exact outputs (D6) change what they assert.
 - `slices-plan` and `tasks-plan` run unchanged on their default SDK models.
 
 ### Verification Walkthrough
 
+Run on 20261210 from the squadron checkout, with `uv run sq` so the checkout's code is what runs.
+
 1. List the vocabulary:
    ```bash
-   sq tools
+   uv run sq tools
    ```
-   Expect the Groups and Tools tables above.
-
-2. Groups load and expand. In a scratch pipeline file, give a dispatch step `allowed_tools: [read, write]` and a non-SDK model, then:
-   ```bash
-   sq run ./scratch.yaml --validate
+   Output starts as below. Every registered tool follows, each with its group (blank for the `cf_*` tools) and the first line of its description.
    ```
-   Expect it to pass. Change `read` to `reed`; expect an error naming `reed` and listing tools and groups.
+   Groups
+     read   read_file, list_files, grep
+     write  write_file
+     shell  bash
 
-3. Both plan pipelines accept a non-SDK model with no YAML edit:
-   ```bash
-   sq run slices-plan 260 -p model=kimi3 --validate
-   sq run tasks-plan 260 -p model=kimi3 --validate
+   Tools
+     bash                shell  Run a shell command in the working directory. ...
+     read_file           read   Read a UTF-8 text file from the working directory. ...
    ```
 
-4. Live acceptance (D7). Spends on the chosen model. Run it as one script:
+2. Groups load and expand:
    ```bash
+   D="$(mktemp -d)"
+   cat > "$D/scratch.yaml" <<'YAML'
+   name: s268-scratch
+   description: scratch
+   params:
+     model: kimi3
+   steps:
+     - dispatch:
+         name: work
+         model: "{model}"
+         prompt: hello
+         allowed_tools: [read, write]
+   YAML
+   uv run sq run "$D/scratch.yaml" --validate          # Pipeline 'scratch' is valid.  (exit 0)
+   sed 's/\[read, write\]/[reed, write]/' "$D/scratch.yaml" > "$D/bad.yaml"
+   uv run sq run "$D/bad.yaml" --validate              # exit 1
+   rm -rf "$D"
+   ```
+   The second command prints `allowed_tools: Tool 'reed' is not registered.`, then the registered tools and `groups: ['read', 'shell', 'write']`.
+
+3. Smoke check that both plan pipelines still load and validate:
+   ```bash
+   uv run sq run slices-plan 260 -p model=kimi3 --validate   # Pipeline 'slices-plan' is valid.
+   uv run sq run tasks-plan 260 -p model=kimi3 --validate    # Pipeline 'tasks-plan' is valid.
+   ```
+   Both also pass without `-p`. Caveat: `--validate` ignores `-p` and does not check model aliases or review templates inside an `each` body (#414), so this does not test the model. The proof is the unit tests:
+   ```bash
+   uv run pytest tests/pipeline/test_builtin_pipelines.py -q -k plan_pipeline
+   ```
+
+4. Live acceptance (D7). Spends on OpenRouter (`kimi3`) and Claude (`review-model` defaults to `haiku-xhigh`, an SDK alias). Run it from the checkout as one `bash` script:
+   ```bash
+   set -eo pipefail
+   REPO="$(pwd)"                      # this squadron checkout
+   SQ="uv run --project $REPO sq"
+   LOG="$(mktemp /tmp/s268-live-log.XXXXXX)"; echo "LOG=$LOG"
    SCRATCH="$(mktemp -d)"
    trap 'cf project rm sq-268-scratch --yes; rm -rf "$SCRATCH"' EXIT
-   cd "$SCRATCH" && git init -q
+   cd "$SCRATCH"
+   git init -q -b main
+
+   echo "== sq tools" | tee -a "$LOG"
+   tools_out="$($SQ tools)"
+   echo "$tools_out" | tee -a "$LOG"
+   for group in read write shell; do
+     grep -qE "^  $group +" <<<"$tools_out" || { echo "missing group $group"; exit 1; }
+   done
+
    cf init --name sq-268-scratch --no-ide
-   # Write project-documents/user/architecture/900-arch.scratch.md (a short architecture)
-   # and 900-slices.scratch.md (a slice plan with one small slice), then:
-   git add -A && git commit -qm "chore: scratch project"
-   sq run slices-plan 900 -p model=kimi3 -v
+   test -d project-documents/ai-project-guide/ || { echo "guide missing"; exit 1; }
+
+   ARCH=project-documents/user/architecture
+   mkdir -p "$ARCH"
+   cat > "$ARCH/900-arch.scratch.md" <<'EOF'
+   ---
+   docType: architecture
+   archIndex: 900
+   component: text-stats
+   project: sq-268-scratch
+   dateCreated: 20261210
+   dateUpdated: 20261210
+   status: in_progress
+   ---
+
+   # Architecture: Text Statistics CLI
+
+   ## Overview
+   A small command-line tool, `textstats`, that reports statistics about one UTF-8 text file.
+   Python 3.12, standard library only.
+
+   ## Design Goals
+   - Counting is a pure function over a string; file reading and printing stay in the CLI layer.
+   - Failures are explicit: a missing file, a directory, or invalid UTF-8 exits non-zero with a
+     message naming the path. No partial output.
+   - Large inputs must not be a surprise: the tool states its maximum input size and refuses more.
+
+   ## Components
+   - `textstats.counting`: the pure counting function and its result type.
+   - `textstats.cli`: argument parsing, file reading, output, exit codes.
+   EOF
+
+   cat > "$ARCH/900-slices.scratch.md" <<'EOF'
+   ---
+   docType: slice-plan
+   parent: 900-arch.scratch.md
+   project: sq-268-scratch
+   dateCreated: 20261210
+   dateUpdated: 20261210
+   status: in_progress
+   ---
+
+   # Slice Plan: Text Statistics CLI
+
+   ## Parent Document
+   `900-arch.scratch.md` — Architecture: Text Statistics CLI
+
+   ## Feature Slices (in implementation order)
+
+   1. [ ] **(901) Line, word and character counts** — `textstats FILE` prints the number of lines, words and characters in the file, as aligned text or, with `--json`, as one JSON object. Dependencies: none. Risk: Low. Effort: 1/5
+   EOF
+
+   git add -A
+   git commit -qm "chore: scratch project"
+
+   echo "== cf list slices 900" | tee -a "$LOG"
+   cf list slices 900 --json | tee -a "$LOG"
+
+   echo "== sq run slices-plan 900 -p model=kimi3 -v" | tee -a "$LOG"
+   status=0
+   $SQ run slices-plan 900 -p model=kimi3 -v 2>&1 | tee -a "$LOG" || status=$?
+   echo "== sq run exit $status" | tee -a "$LOG"
+
+   echo "== git log (slices)" | tee -a "$LOG"
+   git -C "$SCRATCH" log --all --oneline --stat -- project-documents/user/slices | tee -a "$LOG"
    ```
-   Expect: the design file is written under `project-documents/user/slices/`, the revise round's commit changes that file, and the batch report shows passed/accepted/flagged counts. The trap removes the project entry and the directory when the script ends or is interrupted. If the shell is killed outright, run `cf project rm sq-268-scratch --yes` and delete the directory by hand.
+   Expect the design written under `project-documents/user/slices/`, a revise commit that changes it, and a batch line `slices-plan slices: 1 items — ...` with passed/accepted/flagged counts. The 20261210 run (`run-20261210-slices-plan-0ca2c6f9`) gave `0 passed, 1 accepted, 0 flagged, 0 not_run`.
+
+   Caveats:
+   - It took about 35 minutes; each `haiku-xhigh` review took several. Give the shell that long.
+   - The loop squashes its commits when it ends. `git log --all` also walks `refs/squadron/pre-collapse/`, which keeps the revise commits. (The 20261210 run logged without `--all`; its revise commit was read from the scratch repository mid-run.)
+   - If the first review passes there is no revise round; run again.
+   - `git init -b main` is required: planning commits are refused off the target, which is `main` when `git.integration_branch` is unset.
+   - The full `cf init` is needed, not `--lite`, which skips the guides that phase 4's `cf build` prompt reads.
+   - A WARNING `... is not a file; its blob will not be stamped` can appear when the model writes `parent:` without the `project-documents/` prefix. It affects only that metadata stamp.
+   - The trap removes the project entry and the directory when the script ends or is interrupted. If the shell is killed outright, run `cf project rm sq-268-scratch --yes` and delete the directory by hand.
 
 ### Test Cases
 - `[read, read_file]` → `read_file, list_files, grep`, no duplicate.
@@ -262,6 +378,7 @@ Nothing planned depends on this slice.
 - One-shot revise, review has no `context_files` key → file under revision embedded, no parent documents, WARNING logged.
 - One-shot revise, the file under revision is missing → step fails with a `DispatchFeedbackError` message naming the path.
 - One-shot revise, a context file is missing → same failure, naming that path.
+- One-shot revise, an embedded path is absolute or contains `..` → the step fails naming the path, before any model call (the `path_error` check prompt files get).
 - One-shot revise on a provider not yet loaded in this process → capabilities are read without a `KeyError`.
 - Split tasks review, two part files → folded result carries `context_files`; both parts embedded, context files embedded once.
 - `against` equals the architecture file → listed once in `context_files`.
@@ -270,7 +387,7 @@ Nothing planned depends on this slice.
 - `SliceInfo` built without `slice_plan_file` → `context_files` is `against` and the architecture.
 - Review with an explicit `input` → no `context_files` key.
 - One-shot revise after a code review (no input file) → prompt identical to today's, nothing embedded.
-- Embedded prompt longer than `agent.max_history_chars` → the loop logs its budget WARNING and finalizes without tools; the step result comes from the existing outcome check.
+- Embedded prompt longer than `agent.max_history_chars` → the loop checks the budget after a tool round, not before the first turn (`providers/openai/agent.py`, the `budget_guard_fired` check), so the model gets one tool round, then the loop logs its budget WARNING and takes a final turn with no tools; the step result comes from the existing outcome check.
 - Loop `resolve` step on the one-shot route → explicit prompt first, then findings, then the embedded block.
 - An embedded document containing a line that looks like `--- END FILE: ... ---` → embedded verbatim; the prompt is still built.
 - `slices-plan.yaml` and `tasks-plan.yaml` → no step at any depth (`each`, `loop`, `resolve`, a phase step's `review`) declares `allowed_tools`.
@@ -298,5 +415,5 @@ Nothing planned depends on this slice.
 Relative effort: 3/5.
 
 ### Special Considerations
-- The live run needs an OpenRouter credential and spends a small amount.
+- The live run needs an OpenRouter credential and Claude credentials (the default reviewer is an SDK alias) and spends a small amount.
 - Embedded documents are project files the model could already read with its tools; embedding exposes nothing new.

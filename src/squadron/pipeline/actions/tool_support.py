@@ -20,6 +20,7 @@ from squadron.providers.base import ProviderCapabilities
 from squadron.providers.loader import ensure_provider_loaded
 from squadron.providers.profiles import get_profile
 from squadron.providers.registry import get_provider
+from squadron.tools.groups import expand_tool_names
 
 _logger = logging.getLogger(__name__)
 
@@ -117,14 +118,15 @@ ALLOWED_TOOLS_KEY = "allowed_tools"
 def resolve_allowed_tools(context: ActionContext, action_type: str) -> list[str] | None:
     """Narrow ``context.params["allowed_tools"]`` to a list of tool names.
 
-    Names are not re-checked against the tool registry here: load-time validation is the
-    single authority (design D3). A malformed value is a defect that validation should have
-    caught, so it raises rather than silently dropping tools — a silent drop reproduces
-    exactly the no-op-with-prose failure this slice exists to prevent.
+    Group names are expanded to their members (slice 268 D1). Names are not re-checked
+    against the tool registry here: load-time validation is the single authority (design
+    D3). A malformed value is a defect that validation should have caught, so it raises
+    rather than silently dropping tools — a silent drop reproduces exactly the
+    no-op-with-prose failure this slice exists to prevent.
     """
     raw = context.params.get(ALLOWED_TOOLS_KEY)
     if raw is None:
         return None
     if not isinstance(raw, list) or not all(isinstance(name, str) for name in raw):  # pyright: ignore[reportUnknownVariableType]
         raise ValueError(f"{action_type}: 'allowed_tools' must be a list of tool names, got {raw!r}")
-    return cast(list[str], raw)
+    return expand_tool_names(cast(list[str], raw))

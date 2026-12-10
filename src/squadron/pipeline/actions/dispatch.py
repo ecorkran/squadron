@@ -34,6 +34,7 @@ from squadron.pipeline.actions.cf_op import CfOperation
 from squadron.pipeline.actions.dispatch_io import (
     DispatchInputError,
     OutputWriteError,
+    UnreadableFileError,
     apply_reply_contract,
     assemble_step_prompt,
     has_reply_contract,
@@ -54,8 +55,10 @@ from squadron.pipeline.actions.prompt_identity import (
 from squadron.pipeline.actions.review_outputs import (
     finding_input_file,
     latest_review,
+    review_context_files,
     review_input_files,
 )
+from squadron.pipeline.actions.revise_context import LEAD_IN, embedded_documents_block
 from squadron.pipeline.actions.tool_support import (
     DispatchRoute,
     declares_no_tools,
@@ -109,6 +112,7 @@ from squadron.providers.base import (
     TOOL_CALLS_MADE_KEY,
     TOOLS_GIVEN_KEY,
     ProfileName,
+    ProviderCapabilities,
     ProviderType,
 )
 from squadron.providers.errors import ProviderError
@@ -146,6 +150,12 @@ def _stamped(result: ActionResult, effort_sent: Effort | None) -> ActionResult:
     """``result`` with the effort the call sent on its metadata (slice 420 D5)."""
     stamp_effort_sent(result.metadata, effort_sent)
     return result
+
+
+def _provider_capabilities(provider_name: str) -> ProviderCapabilities:
+    """The capabilities of *provider_name*, loading the provider first."""
+    ensure_provider_loaded(provider_name)
+    return get_provider(provider_name).capabilities
 
 
 def _check_cli_error(response_text: str) -> ActionResult | None:
@@ -234,17 +244,13 @@ async def one_shot_dispatch_with_telemetry(
     ``ActionResult.metadata``.
     """
     profile = get_profile(profile_name)
-    ensure_provider_loaded(profile.provider)
+    capabilities = _provider_capabilities(profile.provider)
     # Read before the gates below can empty the list: only an explicit [] asks for isolation.
     declared_no_tools = allowed_tools == []
     # A write step that declared no tools gets the default set on a provider that runs
     # squadron's tools, so a stock pipeline works with any producer. The SDK brings its
     # own tools and Codex refuses squadron tools; both are left alone.
-    if (
-        allowed_tools is None
-        and requires_writes
-        and get_provider(profile.provider).capabilities.runs_squadron_tools
-    ):
+    if allowed_tools is None and requires_writes and capabilities.runs_squadron_tools:
         allowed_tools = list(DEFAULT_WRITE_STEP_TOOLS)
     # The capability gate (slice 266), applied before the SDK guard below: a model whose
     # alias sets tool_use = false is not offering tools at all, so it must not trip an
@@ -302,7 +308,6 @@ async def one_shot_dispatch_with_telemetry(
     )
 
     branch_suffix = f"-b{branch_idx}" if branch_idx is not None else ""
-    capabilities = get_provider(profile.provider).capabilities
     note_effort_sent(usage_metadata, effort, capabilities.applies_effort)
     config = AgentConfig(
         name=f"dispatch-{step_name}{branch_suffix}-{run_id[:8]}",
@@ -904,7 +909,7 @@ class DispatchAction:
             success=False, action_type=self.action_type, outputs={}, error=error, metadata=metadata
         )
 
-    def _resolve_prompt(self, context: ActionContext) -> ResolvedPrompt:
+    def _resolve_prompt(self, context: ActionContext, *, embed_files: bool = False) -> ResolvedPrompt:
         """Return the delivered prompt for this dispatch, with its source (D8).
 
         Checks ``context.params["prompt"]`` first.  If absent, scans
@@ -924,13 +929,16 @@ class DispatchAction:
         the interactive checkpoint handler), prepends a delimited block to
         the resolved prompt so the model treats it as a directive. A ruling on
         a parent conflict (``PARENT_CONFLICT_RULING``) goes ahead of that.
+
+        ``embed_files`` puts a revise round's documents in the prompt, for a model that
+        cannot read them (slice 268 D4).
         """
         explicit = context.params.get("prompt")
         source = PromptSource.EXPLICIT
         cf_version: str | None = None
         guide_version: str | None = None
         if context.params.get("feedback") is not None:
-            prompt = self._resolve_feedback_prompt(context, explicit)
+            prompt = self._resolve_feedback_prompt(context, explicit, embed_files=embed_files)
             source = PromptSource.FEEDBACK
         elif uses_io_prompt(context.params):
             # Files and an earlier reply, not the fallbacks below (slice 949 D2).
@@ -1034,7 +1042,9 @@ class DispatchAction:
         return cls._findings_block(review) if review is not None else None
 
     @classmethod
-    def _resolve_feedback_prompt(cls, context: ActionContext, explicit: object) -> str:
+    def _resolve_feedback_prompt(
+        cls, context: ActionContext, explicit: object, *, embed_files: bool = False
+    ) -> str:
         """``feedback: review`` (slice 195 D8): the step's prompt, then the
         latest in-scope review's findings and the file it reviewed.
 
@@ -1042,8 +1052,11 @@ class DispatchAction:
         item is the original "create a design" prompt — a revise round must
         not redesign from scratch.
 
+        With ``embed_files``, the files under revision and their parent documents follow.
+
         Raises:
-            DispatchFeedbackError: when no review result is in scope.
+            DispatchFeedbackError: when no review result is in scope, or a document to
+                embed cannot be read.
         """
         DispatchFeedback(str(context.params["feedback"]))
         review = latest_review(list(context.prior_outputs.values()))
@@ -1057,7 +1070,26 @@ class DispatchAction:
         elif input_files:
             listed = "\n".join(f"- `{path}`" for path in input_files)
             parts.append(f"Revise each of these files in place; do not create new files:\n{listed}")
+        if embed_files and input_files:
+            parts.extend([LEAD_IN, cls._embedded_documents(context, review, input_files)])
         return "\n\n".join(parts)
+
+    @staticmethod
+    def _embedded_documents(
+        context: ActionContext, review: ActionResult, input_files: list[str]
+    ) -> str:
+        """The block of documents a revise prompt carries (slice 268 D4)."""
+        context_files = review_context_files(review)
+        if context_files is None:
+            _logger.warning(
+                "dispatch: step %s: the review recorded no parent documents; embedding only "
+                "the file under revision",
+                context.step_name,
+            )
+        try:
+            return embedded_documents_block(input_files, context_files or [], Path(context.cwd))
+        except UnreadableFileError as exc:
+            raise DispatchFeedbackError(str(exc)) from exc
 
     @staticmethod
     def _apply_override(context: ActionContext, prompt: str) -> str:
@@ -1176,7 +1208,14 @@ class DispatchAction:
         requires_writes = dispatch_requires_writes(context.params)
         capture = require_capture(context.usage_capture, self.action_type)
         usage_metadata: dict[str, object] = {}
-        resolved_prompt = await asyncio.to_thread(self._resolve_prompt, context)
+        # A one-shot agent holds no conversation: if it cannot read files either, a revise
+        # prompt has to carry them (slice 268 D4).
+        capabilities = _provider_capabilities(get_profile(profile_name).provider)
+        resolved_prompt = await asyncio.to_thread(
+            functools.partial(
+                self._resolve_prompt, context, embed_files=not capabilities.can_read_files
+            )
+        )
 
         started = time.monotonic()
         try:

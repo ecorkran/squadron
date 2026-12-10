@@ -6,6 +6,8 @@ passes with a CLI model override fails for every user who omits it.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -13,12 +15,16 @@ import pytest
 
 import squadron.cli.commands.run  # noqa: F401  # registers step and action types
 from squadron.data import data_dir
+from squadron.models.aliases import resolve_model_alias
 from squadron.pipeline.classification import classify_pipeline
+from squadron.pipeline.executor import resolve_placeholders
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.loader import load_pipeline, validate_pipeline
 from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY, ParentConflictBehavior
-from squadron.pipeline.models import PipelineDefinition, StepConfig
+from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.resolver import ModelResolver
+from squadron.pipeline.steps import bootstrap_step_types, get_step_type
+from squadron.providers.profiles import is_sdk_profile
 
 _BUILTIN_PIPELINES = sorted(p.stem for p in (data_dir() / "pipelines").glob("*.yaml"))
 
@@ -293,3 +299,68 @@ def test_only_the_design_loops_of_p4_p45_and_p456_pause_on_a_parent_conflict() -
         "P45": [("revise-design", "design")],
         "P456": [("revise-design", "design")],
     }
+
+
+_PLAN_PIPELINES = ["slices-plan", "tasks-plan"]
+_NON_SDK_PRODUCER = "kimi3"
+
+
+def _nested_keys(value: object) -> Iterator[str]:
+    """Every mapping key at every depth: each/loop bodies, resolve and review blocks."""
+    if isinstance(value, dict):
+        for key, child in cast("dict[str, object]", value).items():
+            yield key
+            yield from _nested_keys(child)
+    elif isinstance(value, list):
+        for child in cast("list[object]", value):
+            yield from _nested_keys(child)
+
+
+@pytest.mark.parametrize("name", _PLAN_PIPELINES)
+def test_plan_pipeline_declares_no_allowed_tools(name: str) -> None:
+    """slice 268 D5: write steps get the default tools, reviews the template's."""
+    keys = {key for step in load_pipeline(name).steps for key in _nested_keys(step.config)}
+    # Proves the walk reached the nested blocks, so the absence below means something.
+    assert {"steps", "review", "resolve", "feedback"} <= keys
+    assert "allowed_tools" not in keys
+
+
+def _steps_at_every_depth(step: StepConfig) -> Iterator[StepConfig]:
+    """*step* and, for a container, every step nested in its body."""
+    yield step
+    inner_steps = getattr(get_step_type(step.step_type), "inner_steps", None)
+    for inner in inner_steps(step) if inner_steps is not None else []:
+        yield from _steps_at_every_depth(inner)
+
+
+def _errors_with_producer(name: str, model: str) -> list[ValidationError]:
+    """Strict validation of every step, nested ones included, with ``{model}`` resolved.
+
+    ``validate_pipeline`` neither reads an ``each`` body nor a ``{model}``
+    placeholder, so the steps are flattened and resolved here.
+    """
+    definition = load_pipeline(name)
+    bootstrap_step_types()
+    params: dict[str, object] = {"model": model}
+    steps = [
+        replace(step, config=resolve_placeholders(step.config, params))
+        for top in definition.steps
+        for step in _steps_at_every_depth(top)
+    ]
+    return validate_pipeline(replace(definition, steps=steps), strict=True, cwd=".")
+
+
+@pytest.mark.parametrize("name", _PLAN_PIPELINES)
+def test_plan_pipeline_validates_with_a_non_sdk_producer(name: str) -> None:
+    """slice 268 D5."""
+    _model_id, profile = resolve_model_alias(_NON_SDK_PRODUCER)
+    assert profile is not None and not is_sdk_profile(profile)
+    assert _errors_with_producer(name, _NON_SDK_PRODUCER) == []
+
+
+@pytest.mark.parametrize("name", _PLAN_PIPELINES)
+def test_plan_pipeline_producer_check_reaches_nested_steps(name: str) -> None:
+    """Control for the test above: a bad alias is reported by each producer step."""
+    fields = {error.field for error in _errors_with_producer(name, "no-such-alias")}
+    assert "steps[revise].model" in fields
+    assert len(fields) == 3  # the item reset, the phase step and the revise dispatch

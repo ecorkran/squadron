@@ -26,6 +26,19 @@ GUIDE_VERSION_FILE = f"{DOCS_ROOT}/ai-project-guide/.context-forge-guide-version
 #: The installed guide's rule files, relative to the project.
 GUIDE_RULES_DIR = f"{DOCS_ROOT}/ai-project-guide/project-guides/rules"
 
+
+def architecture_doc_path(value: str) -> str:
+    """The project-relative path of an architecture document or slice plan cf named.
+
+    cf reports a bare stem, which lives in ``ARCHITECTURE_DIR``. A value containing ``/``
+    is already a project-relative path and is returned unchanged, as is an empty value.
+    """
+    if not value or "/" in value:
+        return value
+    name = value if value.endswith(".md") else f"{value}.md"
+    return f"{ARCHITECTURE_DIR}/{name}"
+
+
 # ---------------------------------------------------------------------------
 # Exceptions
 # ---------------------------------------------------------------------------
@@ -317,12 +330,7 @@ class ContextForgeClient:
         with digits, the full stem is returned as a graceful fallback.
         """
         data: dict[str, Any] = self._run_json(["get", "--json"])
-        arch_raw: str = str(data.get("fileArch", ""))
-        # Resolve arch file: bare name → full path with .md suffix
-        if arch_raw and not arch_raw.endswith(".md"):
-            arch_file = f"{ARCHITECTURE_DIR}/{arch_raw}.md"
-        else:
-            arch_file = arch_raw
+        arch_file = architecture_doc_path(str(data.get("fileArch", "")))
 
         file_slice = str(data.get("fileSlice", ""))
         slice_match = re.match(r"^(\d+)", file_slice)

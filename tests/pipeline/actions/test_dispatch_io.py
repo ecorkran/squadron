@@ -12,15 +12,27 @@ from squadron.pipeline.actions import dispatch_io
 from squadron.pipeline.actions.dispatch_io import (
     DispatchInputError,
     OutputWriteError,
+    UnreadableFileError,
     apply_reply_contract,
     assemble_prompt,
     assemble_step_prompt,
     extract_json_object,
+    read_regular_text,
     step_reply,
     write_step_files,
 )
 from squadron.pipeline.control_params import RUN_IO_DIR
 from squadron.pipeline.models import ActionResult, prior_output_key
+
+
+def test_the_file_reader_itself_refuses_an_absolute_path(tmp_path: Path) -> None:
+    """The path rule lives in the reader, so no caller can skip it."""
+    target = tmp_path / "present.md"
+    target.write_text("x")
+
+    with pytest.raises(UnreadableFileError, match="must be relative"):
+        read_regular_text(tmp_path, str(target), "context document")
+
 
 # --- extract_json_object (D4) ---
 

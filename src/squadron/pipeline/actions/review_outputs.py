@@ -15,6 +15,7 @@ from typing import cast
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.models import ActionResult
+from squadron.review.persistence import SliceInfo
 
 
 class ReviewOutputKey(StrEnum):
@@ -30,6 +31,7 @@ class ReviewOutputKey(StrEnum):
     REVIEW_FILE = "review_file"
     REVIEW_FILES = "review_files"
     UNSAVED_PARTS = "unsaved_parts"
+    CONTEXT_FILES = "context_files"
 
 
 #: Per-finding key naming the part file a multi-part finding came from.
@@ -104,6 +106,22 @@ def unsaved_parts(result: ActionResult) -> list[str]:
     if ReviewOutputKey.UNSAVED_PARTS not in result.outputs:
         return []
     return _str_list(result.outputs[ReviewOutputKey.UNSAVED_PARTS], ReviewOutputKey.UNSAVED_PARTS)
+
+
+def build_context_files(against: str | None, slice_info: SliceInfo) -> list[str]:
+    """The parent documents of a reviewed file: *against*, architecture, slice plan.
+
+    Project-relative, in that order, without empty entries or duplicates (slice 268 D6).
+    """
+    candidates = (against, slice_info["arch_file"], slice_info.get("slice_plan_file"))
+    return list(dict.fromkeys(path for path in candidates if path))
+
+
+def review_context_files(result: ActionResult) -> list[str] | None:
+    """The reviewed file's parent documents, or ``None`` when the review recorded none."""
+    if ReviewOutputKey.CONTEXT_FILES not in result.outputs:
+        return None
+    return _str_list(result.outputs[ReviewOutputKey.CONTEXT_FILES], ReviewOutputKey.CONTEXT_FILES)
 
 
 def finding_input_file(finding: dict[str, object]) -> str | None:

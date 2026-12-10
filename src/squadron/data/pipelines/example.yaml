@@ -48,6 +48,8 @@ steps:
   #               bash. Claude models use their own tools; Codex refuses this
   #               field and writes through its sandbox. bash is NOT sandboxed:
   #               drop it to keep the model to the project directory.
+  #               The groups read, write and shell stand for their tools in
+  #               this list; `sq tools` lists groups and tool names.
   #
   # Checkpoint triggers:
   #   always       — always pause after review
