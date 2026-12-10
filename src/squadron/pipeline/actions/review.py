@@ -16,7 +16,7 @@ from squadron.models.aliases import UnknownModelAliasError
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.actions.judge import Provenance, judge_verdict
 from squadron.pipeline.actions.review_fold import fold_review_parts
-from squadron.pipeline.actions.review_outputs import ReviewOutputKey
+from squadron.pipeline.actions.review_outputs import ReviewOutputKey, build_context_files
 from squadron.pipeline.actions.review_recipe import (
     RecipePart,
     RecipePartAborted,
@@ -865,6 +865,11 @@ class ReviewAction:
         # to revise in place (slice 195 D8).
         if "input" in inputs:
             outputs[ReviewOutputKey.INPUT_FILE] = inputs["input"]
+            # Its parent documents, for a revise that cannot read files (slice 268 D6).
+            if settings.slice_info is not None:
+                outputs[ReviewOutputKey.CONTEXT_FILES] = build_context_files(
+                    inputs.get("against"), settings.slice_info
+                )
 
         return ActionResult(
             success=True,

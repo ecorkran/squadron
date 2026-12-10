@@ -13,6 +13,7 @@ from typing import cast
 from squadron.pipeline.actions.review_outputs import (
     FINDING_INPUT_FILE,
     ReviewOutputKey,
+    review_context_files,
     review_file,
     review_input_files,
     review_response,
@@ -73,6 +74,10 @@ def _outputs(parts: list[ActionResult], paths: list[str], worst: int) -> dict[st
         # The file that sank the item, so the batch report points at it.
         ReviewOutputKey.INPUT_FILE: paths[worst],
     }
+    # Every part shares one slice, so the first part's list serves them all.
+    context_files = review_context_files(parts[0])
+    if context_files is not None:
+        outputs[ReviewOutputKey.CONTEXT_FILES] = context_files
     worst_review_file = review_files[worst]
     if worst_review_file is not None:
         outputs[ReviewOutputKey.REVIEW_FILE] = worst_review_file

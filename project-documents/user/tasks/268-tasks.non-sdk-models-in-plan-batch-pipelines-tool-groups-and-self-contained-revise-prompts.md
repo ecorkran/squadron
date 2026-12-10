@@ -131,38 +131,38 @@ revision_number: 1
 **Commit**: `refactor: share the Context Forge document path rule`
 
 ### Task 10: `SliceInfo.slice_plan_file` (D6)
-- [ ] In `review/persistence.py`, add `slice_plan_file: NotRequired[str]` to `SliceInfo`
-- [ ] `resolve_slice_info` sets it from `architecture_doc_path(str(project.slice_plan))` when that is non-empty, and omits the key otherwise. No extra Context Forge call: it uses the `get_project()` result already fetched
-- [ ] Hand-built `SliceInfo` values (`cli/commands/review.py::_arch_slice_info`, tests that patch `resolve_slice_info`) need no change
-- [ ] Success: `pyright` clean
+- [x] In `review/persistence.py`, add `slice_plan_file: NotRequired[str]` to `SliceInfo`
+- [x] `resolve_slice_info` sets it from `architecture_doc_path(str(project.slice_plan))` when that is non-empty, and omits the key otherwise. No extra Context Forge call: it uses the `get_project()` result already fetched
+- [x] Hand-built `SliceInfo` values (`cli/commands/review.py::_arch_slice_info`, tests that patch `resolve_slice_info`) need no change
+- [x] Success: `pyright` clean
 
 ### Task 11: Tests for `slice_plan_file`
-- [ ] In `tests/review/test_persistence.py` (stub cf client returning a `ProjectInfo`):
-  - [ ] `slice_plan` stem with and without `.md` → one path under the architecture directory; with a `tmp_path` project holding that file, the path exists on disk
-  - [ ] Empty `slice_plan` → no `slice_plan_file` key
-- [ ] Harness check: a test that reaches the real `resolve_slice_info` with a `MagicMock` cf client gets a `MagicMock` `slice_plan`, whose `str()` is a bogus non-empty stem. Find them with `grep -rln resolve_slice_info tests` and drop those that patch `resolve_slice_info` itself (`tests/pipeline/actions/test_review_action_single_file.py` patches it, so its outputs change only in Task 13). Where a remaining test asserts exact outputs or file paths, set `get_project().slice_plan` explicitly. This is a mechanical update
-- [ ] Success: `pytest tests/review tests/pipeline/actions -q` passes
+- [x] In `tests/review/test_persistence.py` (stub cf client returning a `ProjectInfo`):
+  - [x] `slice_plan` stem with and without `.md` → one path under the architecture directory; with a `tmp_path` project holding that file, the path exists on disk
+  - [x] Empty `slice_plan` → no `slice_plan_file` key
+- [x] Harness check: a test that reaches the real `resolve_slice_info` with a `MagicMock` cf client gets a `MagicMock` `slice_plan`, whose `str()` is a bogus non-empty stem. Find them with `grep -rln resolve_slice_info tests` and drop those that patch `resolve_slice_info` itself (`tests/pipeline/actions/test_review_action_single_file.py` patches it, so its outputs change only in Task 13). Where a remaining test asserts exact outputs or file paths, set `get_project().slice_plan` explicitly. This is a mechanical update
+- [x] Success: `pytest tests/review tests/pipeline/actions -q` passes
 
 ### Task 12: Record `context_files` in the review action (D6)
-- [ ] `pipeline/actions/review_outputs.py`:
-  - [ ] Add `ReviewOutputKey.CONTEXT_FILES = "context_files"`
-  - [ ] Add `build_context_files(against: str | None, slice_info: SliceInfo) -> list[str]`: `against`, `slice_info["arch_file"]`, then `slice_info.get("slice_plan_file")`, empty and `None` entries dropped, duplicates removed, order kept
-  - [ ] Add reader `review_context_files(result: ActionResult) -> list[str] | None`: `None` when the key is absent, else the list via `_str_list`
-- [ ] `pipeline/actions/review.py::_part_result`: when `settings.slice_info` is not `None` and `"input" in inputs`, write `outputs[CONTEXT_FILES] = build_context_files(inputs.get("against"), settings.slice_info)`. A review with an explicit `input` has no `slice_info` (see `_review`), so it writes no key; nor does a code review or a `plan`-scoped review
-- [ ] `pipeline/actions/review_fold.py::_outputs`: when the first part has the key, write it once from `review_context_files(parts[0])`
-- [ ] Success: `pyright` clean; `review.py` gains only the call site
+- [x] `pipeline/actions/review_outputs.py`:
+  - [x] Add `ReviewOutputKey.CONTEXT_FILES = "context_files"`
+  - [x] Add `build_context_files(against: str | None, slice_info: SliceInfo) -> list[str]`: `against`, `slice_info["arch_file"]`, then `slice_info.get("slice_plan_file")`, empty and `None` entries dropped, duplicates removed, order kept
+  - [x] Add reader `review_context_files(result: ActionResult) -> list[str] | None`: `None` when the key is absent, else the list via `_str_list`
+- [x] `pipeline/actions/review.py::_part_result`: when `settings.slice_info` is not `None` and `"input" in inputs`, write `outputs[CONTEXT_FILES] = build_context_files(inputs.get("against"), settings.slice_info)`. A review with an explicit `input` has no `slice_info` (see `_review`), so it writes no key; nor does a code review or a `plan`-scoped review
+- [x] `pipeline/actions/review_fold.py::_outputs`: when the first part has the key, write it once from `review_context_files(parts[0])`
+- [x] Success: `pyright` clean; `review.py` gains only the call site
 
 ### Task 13: Tests for `context_files`
-- [ ] Review action tests (`tests/pipeline/actions/test_review_action_single_file.py`, `test_review_action.py`):
-  - [ ] Slice review → `context_files` is the architecture and the slice plan; tasks review → slice design, architecture, slice plan
-  - [ ] `against` equals the architecture file → listed once
-  - [ ] Empty architecture path or no `slice_plan_file` → that entry absent; `SliceInfo` without `slice_plan_file` → `against` and the architecture
-  - [ ] Explicit `input` → no `context_files` key; code review → no key
-  - [ ] Judge review resolved from a slice (`judge.slice-vs-arch`) → `context_files` written as for a slice review
-- [ ] Fold (`tests/pipeline/actions/test_review_action_parts.py`): two part files → folded result carries `context_files` once, from the first part
-- [ ] Reader: absent key → `None`; non-list value → `TypeError`
-- [ ] Tests that pin a review's exact outputs gain the key (D6 names this change); note each under this task
-- [ ] Success: `pytest tests/pipeline tests/review -q` passes
+- [x] Review action tests (`tests/pipeline/actions/test_review_action_single_file.py`, `test_review_action.py`):
+  - [x] Slice review → `context_files` is the architecture and the slice plan; tasks review → slice design, architecture, slice plan
+  - [x] `against` equals the architecture file → listed once
+  - [x] Empty architecture path or no `slice_plan_file` → that entry absent; `SliceInfo` without `slice_plan_file` → `against` and the architecture
+  - [x] Explicit `input` → no `context_files` key; code review → no key
+  - [x] Judge review resolved from a slice (`judge.slice-vs-arch`) → `context_files` written as for a slice review
+- [x] Fold (`tests/pipeline/actions/test_review_action_parts.py`): two part files → folded result carries `context_files` once, from the first part
+- [x] Reader: absent key → `None`; non-list value → `TypeError`
+- [x] Tests that pin a review's exact outputs gain the key (D6 names this change); note each under this task
+- [x] Success: `pytest tests/pipeline tests/review -q` passes
 
 **Commit**: `feat: record the parent documents of a reviewed file`
 

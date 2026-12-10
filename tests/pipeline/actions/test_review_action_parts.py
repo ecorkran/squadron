@@ -119,6 +119,12 @@ def saved_names(project: Path) -> list[str]:
 
 class TestPartLoop:
     @pytest.mark.asyncio
+    async def test_folded_result_carries_context_files_once(self, project: Path) -> None:
+        result, _ = await run(project, review_result(), review_result())
+
+        assert result.outputs[ReviewOutputKey.CONTEXT_FILES] == [_DESIGN, _SLICE_INFO["arch_file"]]
+
+    @pytest.mark.asyncio
     async def test_each_task_file_is_reviewed_and_saved_in_order(self, project: Path) -> None:
         _, run_review = await run(project, review_result(), review_result())
 

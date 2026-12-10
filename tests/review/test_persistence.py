@@ -8,7 +8,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import yaml
@@ -17,6 +17,7 @@ from squadron.core.finding_categories import ReviewCategory
 from squadron.core.models import SystemPromptMode
 from squadron.documents.frontmatter import read_frontmatter
 from squadron.documents.schema import DocType, DocumentStatus
+from squadron.integrations.context_forge import ARCHITECTURE_DIR, ProjectInfo, SliceEntry
 from squadron.metrology.recall_run_models import RecallFinding
 from squadron.providers.errors import ProviderError
 from squadron.recipes.recipe_merge import merge_recipe
@@ -39,6 +40,7 @@ from squadron.review.persistence import (
     SliceInfo,
     format_provider_failure_markdown,
     format_review_markdown,
+    resolve_slice_info,
     save_provider_failure,
     save_review_file,
     save_review_result,
@@ -1962,3 +1964,44 @@ class TestNotGatingFindingsSection:
         result = _make_result(Verdict.PASS)
         result.findings = []
         assert "No specific findings." in format_review_markdown(result, "code", _make_slice_info())
+
+
+# ---------------------------------------------------------------------------
+# resolve_slice_info: slice_plan_file (slice 268 D6)
+# ---------------------------------------------------------------------------
+
+
+def _cf_with_plan(slice_plan: str) -> MagicMock:
+    client = MagicMock()
+    client.list_slices.return_value = [
+        SliceEntry(
+            index=105,
+            name="Batch Foo",
+            design_file=None,
+            status="in_progress",
+            retroactive=False,
+        )
+    ]
+    client.list_tasks.return_value = []
+    client.get_project.return_value = ProjectInfo(
+        arch_file="", slice_plan=slice_plan, phase="", slice="105", name="squadron"
+    )
+    return client
+
+
+@pytest.mark.parametrize("stem", ["100-slices.plan", "100-slices.plan.md"])
+def test_slice_plan_file_is_the_plan_under_the_architecture_directory(
+    tmp_path: Path, stem: str
+) -> None:
+    plan = tmp_path / ARCHITECTURE_DIR / "100-slices.plan.md"
+    plan.parent.mkdir(parents=True)
+    plan.write_text("plan\n")
+
+    info = resolve_slice_info(_cf_with_plan(stem), 105)
+
+    assert info.get("slice_plan_file") == f"{ARCHITECTURE_DIR}/100-slices.plan.md"
+    assert (tmp_path / info.get("slice_plan_file", "")).is_file()
+
+
+def test_no_slice_plan_leaves_the_key_out() -> None:
+    assert "slice_plan_file" not in resolve_slice_info(_cf_with_plan(""), 105)
