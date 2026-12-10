@@ -239,15 +239,16 @@ revision_number: 1
 **Commit**: `fix: resolve slice 268 validation failures` (only when Task 20 changed files)
 
 ### Task 21: Live acceptance run (D7)
-- [ ] The implementing agent runs walkthrough step 4 (as corrected in Task 1, with `git init -q -b main`) as one script from its shell, invoking `sq` as `$SQ` (`uv run --project "$REPO" sq`) and checking that `$SQ tools` lists `read`, `write` and `shell` before `$SQ run`; after `cf init`, check that `project-documents/ai-project-guide/` exists in the scratch project. It needs an OpenRouter credential for `kimi3` and Claude credentials for the `haiku-xhigh` reviewer; check both before the script (`sq auth status`, `sq doctor`)
-  - [ ] Before the script's `cd`, note the repository path and copy frontmatter and entry format from an existing plan such as `project-documents/user/architecture/260-slices.*.md`. In the scratch project write a short architecture `900-arch.scratch.md` and a slice plan `900-slices.scratch.md` with one small slice; confirm the listing `ContextForgeClient.list_slices` uses shows one slice with no design file
-  - [ ] Keep the evidence outside `$SCRATCH`, which the trap deletes: `tee` the `sq run` output to a log made with `mktemp` outside it, and before the script ends append `git -C "$SCRATCH" log --oneline --stat -- project-documents/user/slices` to that log
-  - [ ] Passes when the design file is written under `project-documents/user/slices/`, a revise round's commit changes that file, and the batch report shows passed/accepted/flagged counts
-  - [ ] If the first review passes (no revise round), run again; that run is not counted
-- [ ] Cleanup: the script's `EXIT` trap runs `cf project rm sq-268-scratch --yes` and deletes the directory. After the script, confirm `cf project list` has no `sq-268-scratch` entry and the directory is gone. If the shell was killed outright, run those two commands by hand before retrying
-- [ ] A flagged item or weak design is a result to report with the run log, not a reason to change code (design, Mitigation)
-- [ ] Add a DEVLOG entry from the saved log: the command, model, outcome counts, the revise commit's subject and file stat, and the run id. Note that the scratch repository, and so the commit SHA, no longer exists
-- [ ] Success: one counted run passed and is recorded in the DEVLOG
+- [x] The implementing agent runs walkthrough step 4 (as corrected in Task 1, with `git init -q -b main`) as one script from its shell, invoking `sq` as `$SQ` (`uv run --project "$REPO" sq`) and checking that `$SQ tools` lists `read`, `write` and `shell` before `$SQ run`; after `cf init`, check that `project-documents/ai-project-guide/` exists in the scratch project. It needs an OpenRouter credential for `kimi3` and Claude credentials for the `haiku-xhigh` reviewer; check both before the script (`sq auth status`, `sq doctor`)
+  - [x] Before the script's `cd`, note the repository path and copy frontmatter and entry format from an existing plan such as `project-documents/user/architecture/260-slices.*.md`. In the scratch project write a short architecture `900-arch.scratch.md` and a slice plan `900-slices.scratch.md` with one small slice; confirm the listing `ContextForgeClient.list_slices` uses shows one slice with no design file
+  - [x] Keep the evidence outside `$SCRATCH`, which the trap deletes: `tee` the `sq run` output to a log made with `mktemp` outside it, and before the script ends append `git -C "$SCRATCH" log --oneline --stat -- project-documents/user/slices` to that log
+  - [x] Passes when the design file is written under `project-documents/user/slices/`, a revise round's commit changes that file, and the batch report shows passed/accepted/flagged counts
+  - [x] If the first review passes (no revise round), run again; that run is not counted
+- [x] Cleanup: the script's `EXIT` trap runs `cf project rm sq-268-scratch --yes` and deletes the directory. After the script, confirm `cf project list` has no `sq-268-scratch` entry and the directory is gone. If the shell was killed outright, run those two commands by hand before retrying
+- [x] A flagged item or weak design is a result to report with the run log, not a reason to change code (design, Mitigation)
+- [x] Add a DEVLOG entry from the saved log: the command, model, outcome counts, the revise commit's subject and file stat, and the run id. Note that the scratch repository, and so the commit SHA, no longer exists
+- [x] Success: one counted run passed and is recorded in the DEVLOG
+- Decided: the loop squashes its commits when it ends, so the log's closing `git log` shows only the squashed commit; the revise commit's subject and stat were read from the scratch repository while the run was still going. The first review was CONCERNS, so no rerun was needed
 
 If either credential is missing from the agent's shell, write a `BLOCKED:` line under this task naming the missing credential, leave it unchecked, and stop.
 
