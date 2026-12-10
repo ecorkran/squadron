@@ -105,15 +105,15 @@ revision_number: 1
 **Commit**: `feat: add read, write and shell tool groups for allowed_tools`
 
 ### Task 6: `sq tools` command (D3)
-- [ ] New `cli/commands/tools.py` with `tools()`. Import the registry functions by name (`from squadron.tools import list_tools, lookup`): a module-level `squadron.tools` bound as `tools` would be shadowed by `def tools()`. The command prints a `Groups` table (each `ToolGroup` value and its members, comma-joined) and a `Tools` table (every name in `list_tools()`, its `group_of` value or blank, and the first line of `lookup(name).description`). Shape as in the design's API Contracts. No options beyond `--help`
-- [ ] Register in `cli/app.py` as `app.command("tools")(tools)`, beside the other single commands
-- [ ] Success: `sq tools` prints both tables; `sq --help` lists `tools`
+- [x] New `cli/commands/tools.py` with `tools()`. Import the registry functions by name (`from squadron.tools import list_tools, lookup`): a module-level `squadron.tools` bound as `tools` would be shadowed by `def tools()`. The command prints a `Groups` table (each `ToolGroup` value and its members, comma-joined) and a `Tools` table (every name in `list_tools()`, its `group_of` value or blank, and the first line of `lookup(name).description`). Shape as in the design's API Contracts. No options beyond `--help`
+- [x] Register in `cli/app.py` as `app.command("tools")(tools)`, beside the other single commands
+- [x] Success: `sq tools` prints both tables; `sq --help` lists `tools`
 
 ### Task 7: Tests for `sq tools`
-- [ ] New `tests/cli/test_tools_command.py` (CliRunner on `squadron.cli.app.app`):
-  - [ ] Exit 0; output names each group with its members and every name in `list_tools()`
-  - [ ] A tool whose description spans several lines shows only the first line (register a probe descriptor, snapshotting the registry and restoring it in a `finally`, as `tests/tools/test_registry.py` does)
-- [ ] Success: `pytest tests/cli/test_tools_command.py tests/cli/test_help.py -q` passes
+- [x] New `tests/cli/test_tools_command.py` (CliRunner on `squadron.cli.app.app`):
+  - [x] Exit 0; output names each group with its members and every name in `list_tools()`
+  - [x] A tool whose description spans several lines shows only the first line (register a probe descriptor, snapshotting the registry and restoring it in a `finally`, as `tests/tools/test_registry.py` does)
+- [x] Success: `pytest tests/cli/test_tools_command.py tests/cli/test_help.py -q` passes
 
 **Commit**: `feat: add sq tools to list tool groups and registered tools`
 

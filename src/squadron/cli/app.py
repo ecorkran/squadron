@@ -47,6 +47,7 @@ from squadron.cli.commands.stats import stats_app
 from squadron.cli.commands.summary_instructions import summary_instructions
 from squadron.cli.commands.summary_run import summary_run
 from squadron.cli.commands.task import task
+from squadron.cli.commands.tools import tools
 
 app = typer.Typer(
     name="squadron",
@@ -79,6 +80,7 @@ app.add_typer(benchmark_app, name="benchmark")
 app.add_typer(onboard_app, name="onboard")
 app.command("run", **STRAY_PARAM_COMMAND)(run_command)
 app.command("doctor")(doctor)
+app.command("tools")(tools)
 app.command("setup")(setup)
 app.command("install-commands")(install_commands)
 app.command("uninstall-commands")(uninstall_commands)
