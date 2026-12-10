@@ -167,42 +167,43 @@ revision_number: 1
 **Commit**: `feat: record the parent documents of a reviewed file`
 
 ### Task 14: Shared regular-file reader and `revise_context.py` (D4)
-- [ ] In `pipeline/actions/dispatch_io.py`, extract the check-and-read body of `_read_prompt_file` into `read_regular_text(cwd: Path, relative: str, label: str) -> str`, which reads `cwd / relative` and names `relative` in its messages (never the joined path), raising a new `UnreadableFileError(ValueError)` whose message is `"<label> '<relative>' is not a regular file (missing, a directory or a pipe)"` or `"<label> '<relative>' cannot be read: <exc>"`. `_read_prompt_file` keeps its path check and turns `UnreadableFileError` into `DispatchInputError` with the same message text it produces today
-- [ ] New `pipeline/actions/revise_context.py`:
-  - [ ] Constants for the begin and end marker prefixes and the lead-in line `The file to revise and the documents it was written from follow.`
-  - [ ] `embedded_documents_block(input_files: Sequence[str], context_files: Sequence[str], cwd: Path) -> str`: each input file, then each context file not already an input file, each read with `read_regular_text(cwd, path, ...)` and wrapped in `--- BEGIN FILE: <path> ---` / `--- END FILE: <path> ---` lines, content verbatim. Lets `UnreadableFileError` propagate
-  - [ ] Module docstring: why this is not the review path's injection rule (D4) and why fences are not used
-- [ ] Success: `pyright` clean; existing `tests/pipeline/actions/test_dispatch_io.py` passes with no change to its message assertions
+- [x] In `pipeline/actions/dispatch_io.py`, extract the check-and-read body of `_read_prompt_file` into `read_regular_text(cwd: Path, relative: str, label: str) -> str`, which reads `cwd / relative` and names `relative` in its messages (never the joined path), raising a new `UnreadableFileError(ValueError)` whose message is `"<label> '<relative>' is not a regular file (missing, a directory or a pipe)"` or `"<label> '<relative>' cannot be read: <exc>"`. `_read_prompt_file` keeps its path check and turns `UnreadableFileError` into `DispatchInputError` with the same message text it produces today
+- [x] New `pipeline/actions/revise_context.py`:
+  - [x] Constants for the begin and end marker prefixes and the lead-in line `The file to revise and the documents it was written from follow.`
+  - [x] `embedded_documents_block(input_files: Sequence[str], context_files: Sequence[str], cwd: Path) -> str`: each input file, then each context file not already an input file, each read with `read_regular_text(cwd, path, ...)` and wrapped in `--- BEGIN FILE: <path> ---` / `--- END FILE: <path> ---` lines, content verbatim. Lets `UnreadableFileError` propagate
+  - [x] Module docstring: why this is not the review path's injection rule (D4) and why fences are not used
+- [x] Success: `pyright` clean; existing `tests/pipeline/actions/test_dispatch_io.py` passes with no change to its message assertions
 
 ### Task 15: Tests for `revise_context.py`
-- [ ] New `tests/pipeline/actions/test_revise_context.py` (`tmp_path` project):
-  - [ ] Input file then context files, in order, each wrapped; a context file equal to an input file appears once
-  - [ ] A document containing a line like `--- END FILE: x ---` → embedded verbatim, block still built
-  - [ ] Missing input file, missing context file, a directory, and a non-UTF-8 file → `UnreadableFileError` naming the path
-- [ ] Success: `pytest tests/pipeline/actions/test_revise_context.py tests/pipeline/actions/test_dispatch_io.py -q` passes
+- [x] New `tests/pipeline/actions/test_revise_context.py` (`tmp_path` project):
+  - [x] Input file then context files, in order, each wrapped; a context file equal to an input file appears once
+  - [x] A document containing a line like `--- END FILE: x ---` → embedded verbatim, block still built
+  - [x] Missing input file, missing context file, a directory, and a non-UTF-8 file → `UnreadableFileError` naming the path
+- [x] Success: `pytest tests/pipeline/actions/test_revise_context.py tests/pipeline/actions/test_dispatch_io.py -q` passes
 
 ### Task 16: Embed on the one-shot route (D4)
-- [ ] `pipeline/actions/dispatch.py`:
-  - [ ] Add a module-level `_provider_capabilities(provider_name: str) -> ProviderCapabilities` (`ensure_provider_loaded`, then `get_provider(...).capabilities`, through the names `dispatch.py` imports). `_one_shot` uses it for its `runs_squadron_tools` check and its later `capabilities` read, so the lookup is written once in this file
-  - [ ] `_resolve_prompt(context, *, embed_files: bool = False)` passes `embed_files` to `_resolve_feedback_prompt(context, explicit, *, embed_files: bool = False)`. The session route's call is unchanged
-  - [ ] `_dispatch_via_agent` computes `embed_files = not _provider_capabilities(get_profile(profile_name).provider).can_read_files`. Existing tests patch these on the dispatch module (`tests/pipeline/test_executor_loop_body.py::test_d3_failed_revise_dispatch_ends_the_loop_with_on_exhaust` patches `get_profile` and `ensure_provider_loaded` there), so they keep passing unchanged; a lookup through `tool_support.py`'s own imports would bypass those patches and fail that test with `KeyError`. Pass `embed_files` on (through `asyncio.to_thread` with a `functools.partial` or lambda)
-  - [ ] `_resolve_feedback_prompt`: when `embed_files` and `review_input_files(review)` is non-empty, append the lead-in line and `embedded_documents_block(input_files, context_files, Path(context.cwd))` after the "Revise ... in place" line. `context_files` is `review_context_files(review)`; when it is `None`, log a WARNING naming the step and embed the input files alone. Convert `UnreadableFileError` to `DispatchFeedbackError` with the same message, so `execute` fails the step as it does today
-  - [ ] No input file (a code review): prompt unchanged, nothing read
-- [ ] Success: `pyright` clean; on the session route and on SDK/Codex one-shot providers the prompt is byte-identical to today's
+- [x] `pipeline/actions/dispatch.py`:
+  - [x] Add a module-level `_provider_capabilities(provider_name: str) -> ProviderCapabilities` (`ensure_provider_loaded`, then `get_provider(...).capabilities`, through the names `dispatch.py` imports). `_one_shot` uses it for its `runs_squadron_tools` check and its later `capabilities` read, so the lookup is written once in this file
+  - [x] `_resolve_prompt(context, *, embed_files: bool = False)` passes `embed_files` to `_resolve_feedback_prompt(context, explicit, *, embed_files: bool = False)`. The session route's call is unchanged
+  - [x] `_dispatch_via_agent` computes `embed_files = not _provider_capabilities(get_profile(profile_name).provider).can_read_files`. Existing tests patch these on the dispatch module (`tests/pipeline/test_executor_loop_body.py::test_d3_failed_revise_dispatch_ends_the_loop_with_on_exhaust` patches `get_profile` and `ensure_provider_loaded` there), so they keep passing unchanged; a lookup through `tool_support.py`'s own imports would bypass those patches and fail that test with `KeyError`. Pass `embed_files` on (through `asyncio.to_thread` with a `functools.partial` or lambda)
+  - [x] `_resolve_feedback_prompt`: when `embed_files` and `review_input_files(review)` is non-empty, append the lead-in line and `embedded_documents_block(input_files, context_files, Path(context.cwd))` after the "Revise ... in place" line. `context_files` is `review_context_files(review)`; when it is `None`, log a WARNING naming the step and embed the input files alone. Convert `UnreadableFileError` to `DispatchFeedbackError` with the same message, so `execute` fails the step as it does today
+  - [x] No input file (a code review): prompt unchanged, nothing read
+- [x] Success: `pyright` clean; on the session route and on SDK/Codex one-shot providers the prompt is byte-identical to today's
 
 ### Task 17: Tests for the embedded revise prompt
-- [ ] In `tests/pipeline/actions/test_dispatch.py` (existing `feedback: review` tests near the `_resolve_prompt` cases are the model) or a new `tests/pipeline/actions/test_dispatch_revise_embed.py`:
-  - [ ] One-shot, `can_read_files` false → explicit prompt, findings with `REVISE_GUIDANCE`, the "Revise ... in place" line, then the block containing the file, architecture and slice plan
-  - [ ] One-shot, `can_read_files` true → prompt identical to the session route's
-  - [ ] Session route → today's prompt
-  - [ ] Review with no `context_files` key → input file embedded, no parent documents, WARNING logged (`caplog`)
-  - [ ] Missing file under revision; missing context file → step result `success=False`, error names the path, and dispatch's handler logs it at WARNING (`caplog`)
-  - [ ] Provider not yet loaded in this process → capabilities read through `ensure_provider_loaded`, no `KeyError`
-  - [ ] Code-review revise (no input file) → prompt identical to today's
-  - [ ] Loop `resolve` dispatch on the one-shot route → explicit prompt first, then findings, then the block
-  - [ ] Split tasks review → both parts embedded, context files once
-- [ ] History budget, in `tests/providers/openai/test_tool_result_cap.py`: a first user message longer than `max_history_chars`, a model that makes one tool call → the budget WARNING is logged, the finalize notice is added, and the next request offers no tools; the result is what the existing outcome check gives
-- [ ] Success: `pytest tests/pipeline/actions tests/providers/openai -q` passes
+- [x] In `tests/pipeline/actions/test_dispatch.py` (existing `feedback: review` tests near the `_resolve_prompt` cases are the model) or a new `tests/pipeline/actions/test_dispatch_revise_embed.py`:
+  - [x] One-shot, `can_read_files` false → explicit prompt, findings with `REVISE_GUIDANCE`, the "Revise ... in place" line, then the block containing the file, architecture and slice plan
+  - [x] One-shot, `can_read_files` true → prompt identical to the session route's
+  - [x] Session route → today's prompt
+  - [x] Review with no `context_files` key → input file embedded, no parent documents, WARNING logged (`caplog`)
+  - [x] Missing file under revision; missing context file → step result `success=False`, error names the path, and dispatch's handler logs it at WARNING (`caplog`)
+  - [x] Provider not yet loaded in this process → capabilities read through `ensure_provider_loaded`, no `KeyError`
+  - [x] Code-review revise (no input file) → prompt identical to today's
+  - [x] Loop `resolve` dispatch on the one-shot route → explicit prompt first, then findings, then the block
+  - [x] Split tasks review → both parts embedded, context files once
+- [x] History budget, in `tests/providers/openai/test_tool_result_cap.py`: a first user message longer than `max_history_chars`, a model that makes one tool call → the budget WARNING is logged, the finalize notice is added, and the next request offers no tools; the result is what the existing outcome check gives
+- [x] Success: `pytest tests/pipeline/actions tests/providers/openai -q` passes
+- Mechanical update: three `test_dispatch.py` profile tests pinned `get_profile` to one call; it is now two (the capability read, then the dispatch).
 
 **Commit**: `feat: embed revise documents for providers that cannot read files`
 

@@ -42,6 +42,10 @@ class DispatchInputError(Exception):
     """A dispatch step's inputs (a prompt file, an earlier step's reply) are unusable."""
 
 
+class UnreadableFileError(ValueError):
+    """A file a dispatch puts in its prompt is not a readable UTF-8 regular file."""
+
+
 class OutputWriteError(Exception):
     """A dispatch step's reply or delivered-prompt file could not be written."""
 
@@ -72,22 +76,34 @@ def extract_json_object(text: str) -> str | None:
     return None
 
 
-def _read_prompt_file(relative: str, cwd: Path) -> str:
-    """One prompt file's content, verbatim UTF-8 (D2)."""
-    if (problem := path_error(relative)) is not None:
-        raise DispatchInputError(f"'{PROMPT_FILES_KEY}': {problem}")
+def read_regular_text(cwd: Path, relative: str, label: str) -> str:
+    """The content of ``cwd / relative``, verbatim UTF-8.
+
+    Raises:
+        UnreadableFileError: naming *relative* (never the joined path) and *label*.
+    """
     path = cwd / relative
     try:
         # is_file() first: it refuses missing paths, directories, FIFOs and devices, so the
         # read below cannot block on a pipe. It raises PermissionError when a parent
         # directory cannot be searched, hence inside the try.
         if not path.is_file():
-            raise DispatchInputError(
-                f"prompt file '{relative}' is not a regular file (missing, a directory or a pipe)"
+            raise UnreadableFileError(
+                f"{label} '{relative}' is not a regular file (missing, a directory or a pipe)"
             )
         return path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        raise DispatchInputError(f"prompt file '{relative}' cannot be read: {exc}") from exc
+        raise UnreadableFileError(f"{label} '{relative}' cannot be read: {exc}") from exc
+
+
+def _read_prompt_file(relative: str, cwd: Path) -> str:
+    """One prompt file's content, verbatim UTF-8 (D2)."""
+    if (problem := path_error(relative)) is not None:
+        raise DispatchInputError(f"'{PROMPT_FILES_KEY}': {problem}")
+    try:
+        return read_regular_text(cwd, relative, "prompt file")
+    except UnreadableFileError as exc:
+        raise DispatchInputError(str(exc)) from exc
 
 
 def assemble_prompt(
