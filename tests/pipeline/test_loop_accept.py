@@ -20,10 +20,9 @@ from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfi
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps import register_step_type
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-# A review file as squadron writes it (verdict CONCERNS), copied so the test stamps
-# the format production produces.
-_REAL_REVIEW = next((_REPO_ROOT / "project-documents/user/reviews").glob("952-review.slice.*.md"))
+# A review file as squadron wrote it (verdict CONCERNS), so the test stamps the format
+# production produces. A fixture, because project documents get deleted.
+_REAL_REVIEW = Path(__file__).parent / "fixtures" / "review-slice-concerns.md"
 _TODAY = date(2026, 12, 1)
 _MAX_ROUNDS = 2
 

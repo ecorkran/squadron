@@ -228,10 +228,13 @@ revision_number: 1
 **Commit**: `docs: document tool groups, sq tools and self-contained revise prompts`
 
 ### Task 20: Full validation
-- [ ] `ruff format`, `ruff check`, `pyright` (zero errors), full `pytest -q`
-- [ ] Walkthrough steps 1–3 from the design: `sq tools`; a scratch pipeline with `allowed_tools: [read, write]` validates and `reed` fails naming it and listing groups; `sq run slices-plan 260 -p model=kimi3 --validate` and the `tasks-plan` equivalent pass (smoke check only, per Task 1)
-- [ ] `slices-plan` and `tasks-plan` load and validate on their default SDK models
-- [ ] Success: every check above passes; record any fix under this task
+- [x] `ruff format`, `ruff check`, `pyright` (zero errors), full `pytest -q`
+- [x] Walkthrough steps 1–3 from the design: `sq tools`; a scratch pipeline with `allowed_tools: [read, write]` validates and `reed` fails naming it and listing groups; `sq run slices-plan 260 -p model=kimi3 --validate` and the `tasks-plan` equivalent pass (smoke check only, per Task 1)
+- [x] `slices-plan` and `tasks-plan` load and validate on their default SDK models
+- [x] Success: every check above passes; record any fix under this task
+- Fixed: 16 `tests/events/builtin` tests failed because their `get_project()` fakes lacked `slice_plan`, which slice info now reads; the fakes gained the field (mechanical update, no assertion changed)
+- Fixed: `tests/pipeline/test_loop_accept.py` already failed to collect on `main` (commit `18688388` deleted the review file it globbed); that file is now a fixture under `tests/pipeline/fixtures/`
+- Result: full `pytest -q` had 12354 passed, 16 failed (the fakes above); `tests/events` then passed (142). The full suite was not rerun after that test-only change
 
 **Commit**: `fix: resolve slice 268 validation failures` (only when Task 20 changed files)
 

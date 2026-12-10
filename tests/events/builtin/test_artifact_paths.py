@@ -24,7 +24,7 @@ def _cf_client() -> MagicMock:
         SimpleNamespace(index=178, files=["178-tasks.a.md"]),
     ]
     cf_client.get_project.return_value = SimpleNamespace(
-        arch_file="architecture/140-arch.x.md", name="squadron"
+        arch_file="architecture/140-arch.x.md", slice_plan="", name="squadron"
     )
     return cf_client
 
