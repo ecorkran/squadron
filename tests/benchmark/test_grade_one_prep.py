@@ -23,7 +23,6 @@ from tests.benchmark.grade_support import (
     LoggingBudget,
     World,
     make_world,
-    seed_reference,
 )
 from tests.benchmark.grading_fixtures import GradingRepo, build_tree_with, build_variant
 from tests.benchmark.test_grade_identity import finding
@@ -58,7 +57,6 @@ def world_with(
     world = make_world(tmp_path, repo, **options)  # type: ignore[arg-type]
     world.factory.log = shared
     # A replay reads its case's reference before the review (D8), so one exists here.
-    seed_reference(world, ())
     return world
 
 
@@ -231,7 +229,6 @@ def test_a_budget_at_its_cap_raises_before_any_review_and_writes_no_record(
     budget = ReviewBudget(cap_usd=1.0, per_review_usd=0.2)
     budget.after_review(1.5)
     world = make_world(tmp_path, grading_repo, budget=budget)
-    seed_reference(world, ())
     producer = build_variant(grading_repo, "producer_a", tmp_path / "a")
     with pytest.raises(GradeCapReached):
         grade_one(world.case, world.replay_target(producer.diff()), world.deps)
@@ -253,7 +250,6 @@ def test_a_failed_review_is_charged_to_the_budget(
 
     budget = ReviewBudget(cap_usd=10.0, per_review_usd=0.2)
     world = make_world(tmp_path, grading_repo, reviewer=failing, budget=budget)
-    seed_reference(world, ())
     producer = build_variant(grading_repo, "producer_a", tmp_path / "a")
     record = grade_one(world.case, world.replay_target(producer.diff()), world.deps)
     assert isinstance(record, ImplementationGrade)
@@ -274,7 +270,6 @@ def test_the_reviews_cost_reaches_the_budget_and_the_record(
         reviewer=lambda tree, base: outcome(cost=0.3),
         reinstall_error=error,
     )
-    seed_reference(world, ())
     producer = build_variant(grading_repo, "producer_c", tmp_path / "c")
     record = grade_one(world.case, world.replay_target(producer.diff()), world.deps)
     assert isinstance(record, ImplementationGrade)
@@ -293,7 +288,6 @@ def test_an_unpriced_review_counts_at_the_per_review_figure_but_not_in_the_recor
         reviewer=lambda tree, base: outcome(cost=None),
         reinstall_error=error,
     )
-    seed_reference(world, ())
     producer = build_variant(grading_repo, "producer_c", tmp_path / "c")
     record = grade_one(world.case, world.replay_target(producer.diff()), world.deps)
     assert isinstance(record, ImplementationGrade)

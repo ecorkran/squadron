@@ -24,7 +24,10 @@ Three commands to verify the system works before reading further:
 sq pipelines list                     # show all available pipelines, grouped by source (-v: params)
 sq run P456 152                       # run the full slice lifecycle for slice 152
 sq run example 152 --dry-run          # show the step plan, and the items each "each" step would select, without executing
+sq run P6 152 --until revise-code     # run only the top-level steps up to and including revise-code
 ```
+
+**Stopping at a step.** `sq run <pipeline> --until STEP` runs the pipeline's top-level steps in order, up to and including the step named `STEP`, then ends the run as complete. `STEP` is a top-level step's name; a name that is not one is refused before anything runs, and the error lists the choices. It works with `--dry-run`, which then lists only the steps that would run. A resume of the run stops at the same step. `--until` cannot be combined with `--producer-only`. The head-to-head benchmark uses it to run `P6` through its code-review revision loop and stop before the merge.
 
 ---
 

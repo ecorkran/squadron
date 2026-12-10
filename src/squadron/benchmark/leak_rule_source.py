@@ -12,10 +12,8 @@ from pathlib import Path
 
 import squadron
 from squadron.benchmark.bench_plan import BenchmarkRefusal
-from squadron.benchmark.build_errors import BuildHalted
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.case_runners import ReplaySandbox
-from squadron.benchmark.fix_case_candidate import candidate_from_case
-from squadron.benchmark.fix_discovery import DiscoveryRejection, resolve_locator
 from squadron.benchmark.leak_rules import LeakRules, build_leak_rules
 from squadron.benchmark.public_leak_facts import public_leak_facts
 from squadron.codehost.errors import (
@@ -80,7 +78,7 @@ class LeakRuleSource:
         self,
         *,
         runner: ProcessRunner,
-        repo_root: Path,
+        repos: CaseRepos,
         host: CodeHost,
         public_store: PublicCaseRecordStore,
         real_home: Path,
@@ -88,56 +86,45 @@ class LeakRuleSource:
         uv_cache: Path,
         timeout_s: float,
     ) -> None:
-        self._runner, self._repo_root, self._host = runner, repo_root, host
+        self._runner, self._repos, self._host = runner, repos, host
         self._real_home, self._install, self._uv_cache = real_home, install_location, uv_cache
         self._timeout_s = timeout_s
         self._public_store = public_store
         self._names: dict[str, str] = {}
         self._hosts: dict[str, tuple[str, str]] = {}
-        self._project: tuple[str, str] | None = None
+        self._projects: dict[str, tuple[str, str]] = {}
 
     def _owner_and_name(self, case: BenchmarkCase) -> tuple[str, str]:
-        if case.case_id not in self._hosts:
-            self._hosts[case.case_id] = (
-                self._project_repository()
-                if case.kind is CaseKind.SLICE
-                else self._issue_repository(case)
+        if case.kind is not CaseKind.SLICE:
+            raise BenchmarkRefusal(
+                f"case {case.case_id}: no leak-rule source for a '{case.kind.value}' case"
             )
+        if case.case_id not in self._hosts:
+            self._hosts[case.case_id] = self._project_repository(case)
         return self._hosts[case.case_id]
 
-    def _issue_repository(self, case: BenchmarkCase) -> tuple[str, str]:
-        """The repository holding a fix case's issue, from its provenance reference."""
-        try:
-            candidate = candidate_from_case(case, self._runner, self._repo_root, self._timeout_s)
-        except BuildHalted as exc:
-            raise BenchmarkRefusal(f"case {case.case_id}: {exc}") from exc
-        remotes = list_remotes(self._runner, str(self._repo_root))
-        located = resolve_locator(candidate, remotes, self._host)
-        if isinstance(located, DiscoveryRejection):
-            raise BenchmarkRefusal(f"case {case.case_id}: no code host repository: {located.detail}")
-        return located.owner, located.repository
-
-    def _project_repository(self) -> tuple[str, str]:
+    def _project_repository(self, case: BenchmarkCase) -> tuple[str, str]:
         """The checkout's own code host repository, for a slice case (it has no issue reference).
 
         A bare target needs exactly one remote on a host the code host serves, the rule a bare
         pull-request target uses; anything else refuses naming the selection's message.
         """
-        if self._project is None:
-            remotes = list_remotes(self._runner, str(self._repo_root))
+        project = case.project_id.value
+        if project not in self._projects:
+            remotes = list_remotes(self._runner, str(self._repos.checkout_for(case)))
             try:
                 located = select_remote(
                     PullRequestTarget(form=TargetForm.CURRENT_BRANCH), remotes, self._host.serves_host
                 )
             except (ForeignRepositoryError, NoHostRemoteError, AmbiguousHostRemoteError) as exc:
                 raise BenchmarkRefusal(f"no code host repository for the checkout: {exc}") from exc
-            self._project = (located.owner, located.repository)
-        return self._project
+            self._projects[project] = (located.owner, located.repository)
+        return self._projects[project]
 
     def _name(self, case: BenchmarkCase) -> str:
         if case.start_sha not in self._names:
             self._names[case.start_sha] = distribution_name(
-                self._runner, self._repo_root, case.start_sha, self._timeout_s
+                self._runner, self._repos.checkout_for(case), case.start_sha, self._timeout_s
             )
         return self._names[case.start_sha]
 
@@ -154,7 +141,7 @@ class LeakRuleSource:
             home=sandbox.home,
             output_dir=sandbox.output_dir,
             real_home=self._real_home,
-            repo_root=self._repo_root,
+            repo_root=self._repos.checkout_for(case),
             install_location=self._install,
             uv_cache=self._uv_cache,
             distribution_name=self._name(case),
@@ -169,7 +156,7 @@ class LeakRuleSource:
             home=sandbox.home,
             output_dir=sandbox.output_dir,
             real_home=self._real_home,
-            repo_root=self._repo_root,
+            repo_root=self._repos.first_checkout,
             install_location=self._install,
             uv_cache=self._uv_cache,
             distribution_name=facts.distribution_name,

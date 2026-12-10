@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "record_type": "benchmark_case",
+  "sample": null,
+  "graduated_config": null,
+  "audit_run": null,
+  "audit_noise_floor": null,
+  "producer_replay": null,
+  "pairwise_judgment": null,
+  "code_snapshot": null,
+  "code_review": null,
+  "document_review": null,
+  "slice_ranges": null,
+  "benchmark_case": {
+    "case_id": "case-9dc9ac21b7ae4853",
+    "project_id": {
+      "value": "github.com/psf/requests",
+      "source": "remote"
+    },
+    "kind": "public",
+    "start_sha": "5ca4a2e1c7d1bd32b0cf0e0a3d2f6a0b9c4d8e17",
+    "reference_sha": "3f0d1c6e9b2a48d7c5e1f0a9b8d7c6e5f4a3b2c1",
+    "task_text": "Session.request drops the Authorization header on a same-host redirect.\nKeep the header when the host and port are unchanged.",
+    "hidden_tests": [],
+    "hidden_fixtures": [],
+    "superseded_tests": [],
+    "excluded_tests": [],
+    "grader_commands": [],
+    "provenance": {
+      "source_ref": "SWE-bench/SWE-bench_Verified@c104f840cc67f8b6eec6f759ebc8b2693d585d4a psf__requests-0000",
+      "created_at": "2026-11-20T12:00:00Z",
+      "built_by": "sq benchmark public-cases import"
+    }
+  },
+  "case_set": null,
+  "fix_qualification": null,
+  "benchmark_run": null,
+  "implementation_replay": null,
+  "reference_grade": null,
+  "implementation_grade": null,
+  "sample_size_estimate": null,
+  "slice_qualification": null,
+  "diff_judgment": null,
+  "over_size_case": null,
+  "public_qualification": null,
+  "public_grade": null,
+  "recall_case": null,
+  "recall_case_set": null,
+  "recall_run": null,
+  "recall_labels": null,
+  "recipe_review": null
+}

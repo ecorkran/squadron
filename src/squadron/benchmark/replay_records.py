@@ -9,12 +9,10 @@ import squadron
 from squadron.benchmark.bench_plan import BenchConfig
 from squadron.benchmark.case_runners import CaseKindRunner, ReplaySandbox
 from squadron.benchmark.replay_deps import ReplayOneDeps, store_failure
-from squadron.benchmark.replay_outcome import ProducerClassification
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
-    LeakVerdict,
     ProducerOutcome,
     ReplayArm,
 )
@@ -28,17 +26,6 @@ from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.replay_models import ProducerConfigRef, PromptIdentity
 
 _logger = logging.getLogger(__name__)
-
-
-def absence_and_detail(
-    classification: ProducerClassification, leak: LeakScanResult
-) -> tuple[AbsenceClass | None, str | None]:
-    """A leak result other than clean makes the replay a harness absence, whatever it produced."""
-    if leak.verdict is LeakVerdict.NO_LEAK_DETECTED:
-        return classification.absence, classification.failure_detail
-    note = f"leak scan {leak.verdict.value}" + (f": {leak.detail}" if leak.detail else "")
-    previous = classification.failure_detail
-    return AbsenceClass.HARNESS, note if previous is None else f"{previous}; {note}"
 
 
 @dataclass(frozen=True)
@@ -62,6 +49,8 @@ class ReplayFields:
     pauses_answered: int = 0
     #: What the loop-on arm's review loop did; ``None`` on a producer-only replay.
     review_loop: ReviewLoopOutcome | None = None
+    first_review_commit_sha: str | None = None
+    first_review_diff: DiffRef | None = None
 
 
 def build_record(
@@ -98,6 +87,8 @@ def build_record(
         pauses_answered=fields.pauses_answered,
         arm=fields.arm,
         review_loop=fields.review_loop,
+        first_review_commit_sha=fields.first_review_commit_sha,
+        first_review_diff=fields.first_review_diff,
         squadron_version=squadron.__version__,
         created_at=deps.clock(),
     )

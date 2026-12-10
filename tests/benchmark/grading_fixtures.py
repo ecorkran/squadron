@@ -38,9 +38,6 @@ from squadron.metrology.benchmark_models import (
     BenchmarkCase,
     CaseKind,
     CaseProvenance,
-    ConftestFixture,
-    GraderCommand,
-    GraderCommandKind,
 )
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from tests.conftest import run_test_git
@@ -58,7 +55,11 @@ HIDDEN_IDS = (
     FIXTURE_USING_HIDDEN_ID,
     PARAMETRIZED_HIDDEN_ID,
 )
-HIDDEN_FIXTURE = ConftestFixture(conftest_path=CONFTEST_PATH, fixture_name="verdict_order")
+#: Tests of the start tree's one test file, as a suite run reports them.
+START_TEST_IDS = (
+    f"{HIDDEN_FILE}::TestWorstVerdict::test_all_unknown",
+    f"{HIDDEN_FILE}::TestWorstVerdict::test_unknown_outranks_pass",
+)
 PYTEST_TIMEOUT_S = 120
 #: Each variant and the files it changes over the start tree, sorted.
 PRODUCER_VARIANT_FILES: dict[str, tuple[str, ...]] = {
@@ -198,22 +199,14 @@ def build_variant(repo: GradingRepo, variant: str, destination: Path) -> Variant
     return VariantTree(root=destination, start_sha=repo.start_sha, commit_sha=commit_sha)
 
 
-def make_grading_case(
-    repo: GradingRepo, grader_commands: tuple[GraderCommand, ...] | None = None
-) -> BenchmarkCase:
-    """A fix case over the fixture commits, hidden set and hidden fixture as designed above."""
+def make_grading_case(repo: GradingRepo) -> BenchmarkCase:
+    """A slice case over the fixture commits."""
     return BenchmarkCase.build(
         project_id=ProjectId(value="grading-fixture", source=ProjectIdSource.RECORDED),
-        kind=CaseKind.FIX,
+        kind=CaseKind.SLICE,
         start_sha=repo.start_sha,
         reference_sha=repo.reference_sha,
         task_text="fix the verdict fold",
-        hidden_tests=HIDDEN_IDS,
-        hidden_fixtures=(HIDDEN_FIXTURE,),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=grader_commands
-        or (GraderCommand(kind=GraderCommandKind.SUITE, argv=("pytest",)),),
         provenance=CaseProvenance(
             source_ref="fixture", created_at=datetime(2026, 11, 14, tzinfo=UTC), built_by="test"
         ),

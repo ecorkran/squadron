@@ -6,6 +6,7 @@ fixture repository so ``--repo`` is real.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from squadron.benchmark.diff_judge_plan import ResolvedJudge
 from squadron.benchmark.diff_judge_services import JudgeServices
 from squadron.cli.app import app
 from squadron.cli.commands import benchmark_common as common_module
@@ -28,9 +30,9 @@ from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.content_sidecars import ContentSidecars, SidecarKind
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.metrology.store import MetrologyStore
+from tests.benchmark.bench_config_support import config
 from tests.benchmark.diff_judge_run_support import JUDGE, NOW, MemorySidecars, ScriptedDispatcher
 from tests.benchmark.diff_judge_support import diff_text
-from tests.benchmark.report_support import config
 from tests.benchmark.slice_case_support import PROJECT
 from tests.benchmark.slice_repos import SliceRepo, fast_forward_landing, two_parent_landing
 from tests.benchmark.slice_runner_support import slice_case
@@ -55,11 +57,6 @@ class Fixture:
             start_sha=self.built.landing.fork,
             reference_sha=self.built.landing.tip,
             task_text=base.task_text,
-            hidden_tests=(),
-            hidden_fixtures=(),
-            superseded_tests=(),
-            excluded_tests=(),
-            grader_commands=(),
             provenance=CaseProvenance(
                 source_ref=f"slice:{self.built.index}@{self.built.landing.after}",
                 created_at=NOW,
@@ -68,7 +65,13 @@ class Fixture:
         )
         records.write_case(self.case)
         records.write_case_set("slices", [self.case.case_id])
-        run = make_run(BENCHMARK_ID).model_copy(update={"case_set": "slices", "case_set_version": 1})
+        run = make_run(BENCHMARK_ID).model_copy(
+            update={
+                "case_set": "slices",
+                "case_set_version": 1,
+                "configs": (config("opus"), config("sol")),
+            }
+        )
         records.write_run(run)
         for alias in ("opus", "sol"):
             content = diff_text(alias)
@@ -96,7 +99,7 @@ class Fixture:
             METROLOGY_JUDGE_TIMEOUT_KEY: 5,
         } | (settings or {})
         return JudgeServices(
-            repo_root=self.built.repo,
+            command_dir=self.built.repo,
             store=self.records,
             slice_store=self.slice_store,
             process_runner=SubprocessRunner(),
@@ -180,6 +183,25 @@ def test_each_refusal_exits_1_naming_what_is_missing(
     assert dispatcher.prompts == []
 
 
+@pytest.mark.parametrize("judge_alias", ["opus", "alias-for-the-same-model"])
+def test_a_judge_that_is_a_writer_exits_1_naming_both_before_any_call(
+    tmp_path: Path, judge_alias: str
+) -> None:
+    fixture, dispatcher = Fixture(tmp_path), ScriptedDispatcher()
+    services = fixture.services(dispatcher, tmp_path)
+    writer_as_judge = ResolvedJudge(
+        JUDGE.ref.model_copy(update={"alias": judge_alias, "model": "opus-model"}), "sdk"
+    )
+    services = dataclasses.replace(services, resolve_judge=lambda alias: writer_as_judge)
+
+    result = _invoke(fixture, services, "--max-cost", "3", "--judge-cost", "0.05")
+
+    assert result.exit_code == 1
+    assert f"judge '{judge_alias}'" in result.output and "writer 'opus'" in result.output
+    assert dispatcher.prompts == []
+    assert fixture.slice_store.diff_judgments_for(BENCHMARK_ID) == []
+
+
 def test_a_case_with_no_matching_repo_exits_1_naming_the_case_and_flag(tmp_path: Path) -> None:
     fixture, dispatcher = Fixture(tmp_path), ScriptedDispatcher()
     services = fixture.services(dispatcher, tmp_path)
@@ -189,6 +211,26 @@ def test_a_case_with_no_matching_repo_exits_1_naming_the_case_and_flag(tmp_path:
 
     assert result.exit_code == 1
     assert fixture.case.case_id in result.output and "--repo" in result.output
+
+
+def test_a_repo_given_twice_for_one_project_exits_1_naming_the_project(tmp_path: Path) -> None:
+    fixture, dispatcher = Fixture(tmp_path), ScriptedDispatcher()
+    second = fast_forward_landing(tmp_path / "second").repo
+
+    result = _invoke(
+        fixture,
+        fixture.services(dispatcher, tmp_path),
+        "--repo",
+        str(second),
+        "--max-cost",
+        "3",
+        "--judge-cost",
+        "0.05",
+    )
+
+    assert result.exit_code == 1
+    assert PROJECT.value in result.output and "--repo" in result.output
+    assert dispatcher.prompts == []
 
 
 def test_a_tip_sha_missing_from_the_repo_exits_1_naming_case_and_sha(tmp_path: Path) -> None:

@@ -21,7 +21,9 @@ from tests.benchmark.diff_judge_support import diff_text
 #   case "forfeit": opus k = 1, sol absent (no_commit) -> 1 cross + 2 reference pairs = 3, all forfeits
 #                   except opus vs reference
 #   case "big":    its reference diff is huge          -> over size
-#   case "harness": sol has a harness absence          -> harness-absent
+#   case "harness": sol has a harness absence          -> sol's 3 pairs skipped, opus judged
+# No replay stored a before-review diff, so every before/after pair is unknown (a harness-
+# absent replay's is skipped).
 CASES = {
     "fits": {"opus": 2, "sol": 2},
     "forfeit": {"opus": 1},
@@ -47,19 +49,17 @@ def test_the_plan_counts_match_a_hand_built_run(tmp_path: Path) -> None:
 
     plan = plan_of(world, limit=SMALL_LIMIT)
 
-    assert [cp.case.case_id for cp in plan.cases] == [
-        case_named(world, 0).case_id,
-        case_named(world, 1).case_id,
-    ]
-    assert [c.case_id for c, _ in plan.over_size] == [case_named(world, 2).case_id]
-    assert [(c.case_id, reason) for c, reason in plan.harness_absent] == [
-        (case_named(world, 3).case_id, "no_run_state")
-    ]
-    fits, forfeit = plan.cases
+    assert [cp.case.case_id for cp in plan.cases] == [case_named(world, n).case_id for n in range(4)]
+    # "big": its two pairs against the huge shipped diff are over size; its writers' pair is planned.
+    assert [c.case_id for c, _ in plan.over_size] == [case_named(world, 2).case_id] * 2
+    fits, forfeit, big, harness = plan.cases
+    assert len(big.pairs) == 1
+    assert len(harness.pairs) == 1 and harness.forfeits == 0
     assert len(fits.pairs) == 2 + 4 and fits.forfeits == 0
     assert len(forfeit.pairs) == 1 + 2 and forfeit.forfeits == 2  # sol's two pairs are forfeits
-    assert plan.pairs == 9 and plan.forfeits == 2
-    assert plan.calls == 2 * (9 - 2)
+    assert plan.pairs == 11 and plan.forfeits == 2
+    assert plan.calls == 2 * (11 - 2)
+    assert (plan.skipped, plan.unchanged, plan.unknown) == (3, 0, 9)
     assert plan.case_count == 4
 
 
@@ -87,12 +87,24 @@ def test_a_case_whose_limit_now_fits_is_planned_for_judging(tmp_path: Path) -> N
     assert big.case_id in {cp.case.case_id for cp in roomy.cases}
 
 
-def test_the_plan_names_each_over_size_case_with_its_length_and_contestant(tmp_path: Path) -> None:
+def test_the_plan_names_each_over_size_pair_with_its_length_and_refs(tmp_path: Path) -> None:
     plan = plan_of(_world(tmp_path), limit=SMALL_LIMIT)
 
-    ((_, over),) = plan.over_size
-    assert over.longest_chars > SMALL_LIMIT
-    assert over.contestant.startswith("reference:")
+    assert len(plan.over_size) == 2
+    for _, over in plan.over_size:
+        assert over.prompt_chars > SMALL_LIMIT
+        assert over.refs[1].startswith("reference:")  # the shipped code is the huge side
+
+
+def test_a_judged_pair_is_not_counted_over_size_after_the_limit_drops(tmp_path: Path) -> None:
+    world = _world(tmp_path)
+    big = case_named(world, 2)
+    first = plan_of(world)
+    run_plan(world, first, ScriptedDispatcher(), lock_root=tmp_path / "locks")
+
+    again = plan_of(world, limit=1)  # everything is over the limit now, but all is judged
+
+    assert not [c for c, _ in again.over_size if c.case_id == big.case_id]
 
 
 def test_the_lock_file_is_the_judges_own(tmp_path: Path) -> None:

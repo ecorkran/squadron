@@ -57,7 +57,7 @@ def finding(severity: Severity, index: int = 0) -> CodeReviewFinding:
 
 def test_every_absence_has_a_class_and_only_one_is_config() -> None:
     assert set(GRADE_ABSENCE_CLASS) == set(GradeAbsence)
-    assert len(GradeAbsence) == 12
+    assert len(GradeAbsence) == 11  # 428 D9 removed reference_failed_grade
     config = [a for a, c in GRADE_ABSENCE_CLASS.items() if c is AbsenceClass.CONFIG]
     assert config == [GradeAbsence.PRODUCER_ENV_UNRESOLVABLE]
     assert GRADE_ABSENCE_CLASS[GradeAbsence.GRADER_INFRA_FAILURE] is AbsenceClass.HARNESS

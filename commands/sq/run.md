@@ -83,21 +83,21 @@ Else:
   If `model_switch` is present (e.g., `/model opus`), note the recommended model for the user. Model switching cannot be automated — only the user can issue `/model` commands. State which model is recommended so the user can switch if desired.
 
 ### review
-Run the `command` field via Bash. Example: `sq review slice 152 --model glm52 -v`.
+Run the `command` field via Bash. Example: `sq review slice 152 --model glm53 -v`.
 Capture the output. The review will produce a verdict (PASS, CONCERNS, FAIL) and persist the review file automatically.
 
 ### checkpoint
 Evaluate based on the `trigger` field and the previous review's verdict:
 - `on-concerns`: Pause if verdict is CONCERNS or FAIL
 - `on-fail`: Pause if verdict is FAIL
-- `always`: Always pause — **you MUST stop and wait for the user**
+- `always`: Always pause
 - `never`: Skip (continue automatically)
 
-**IMPORTANT**: When a checkpoint triggers, you MUST stop all pipeline work immediately. Do not continue to the next action or step. Present the review findings to the user and explicitly ask:
+When a checkpoint triggers, stop: do not run the next action or step. Present the review findings to the user and ask:
 
 > "Checkpoint triggered ({trigger}). Verdict: {verdict}. Continue or abort?"
 
-Wait for the user's response before proceeding. This is not optional.
+Wait for the user's response before proceeding.
 
 ### commit
 Run the `command` field via Bash. Example: `git add -A && git commit -m 'phase-4: ...'`.

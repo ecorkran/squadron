@@ -105,11 +105,12 @@ def _run(
 
 def _pairs(aliases: dict[str, int], reference: bytes | None = None) -> list[Pair]:
     inputs = grid(CASE, aliases)
-    return pairs_for(contestants_for(CASE, inputs, reference or diff_text("reference")))
+    pairs = pairs_for(contestants_for(CASE, inputs, reference or diff_text("reference")))
+    return [pair for pair in pairs if not pair.before_after]
 
 
 def test_a_pair_writes_one_judgment_with_both_calls_and_the_sidecar_hashes() -> None:
-    pairs = [p for p in _pairs({"opus": 1, "sol": 1}) if not p.versus_reference]
+    pairs = [p for p in _pairs({"opus": 1, "sol": 1}) if p.between_writers]
     dispatcher = Dispatcher()
 
     summary, store, sidecars = _run(pairs, dispatcher)
@@ -130,9 +131,7 @@ def test_the_sidecar_holds_exactly_the_normalized_diff_the_prompt_contained() ->
     inputs = [replay_input(CASE, "opus", 1), replay_input(CASE, "sol", 1)]
     inputs[0] = inputs[0]._replace(diff=noisy)
     pairs = [
-        p
-        for p in pairs_for(contestants_for(CASE, inputs, diff_text("reference")))
-        if not p.versus_reference
+        p for p in pairs_for(contestants_for(CASE, inputs, diff_text("reference"))) if p.between_writers
     ]
     dispatcher = Dispatcher()
 
@@ -180,9 +179,7 @@ def test_a_timed_out_pair_is_unrecorded_and_the_loop_goes_on(
 
 def test_a_forfeit_makes_no_dispatch() -> None:
     inputs = [replay_input(CASE, "opus", 1), replay_input(CASE, "sol", 1, outcome=CONFIG_ABSENCES[0])]
-    pairs = [
-        p for p in pairs_for(contestants_for(CASE, inputs, diff_text("r"))) if not p.versus_reference
-    ]
+    pairs = [p for p in pairs_for(contestants_for(CASE, inputs, diff_text("r"))) if p.between_writers]
     dispatcher = Dispatcher()
 
     summary, store, _ = _run(pairs, dispatcher)
@@ -195,9 +192,7 @@ def test_a_forfeit_makes_no_dispatch() -> None:
 
 def test_an_absent_diff_gives_none_for_its_hash() -> None:
     inputs = [replay_input(CASE, "opus", 1), replay_input(CASE, "sol", 1, outcome=CONFIG_ABSENCES[1])]
-    pairs = [
-        p for p in pairs_for(contestants_for(CASE, inputs, diff_text("r"))) if not p.versus_reference
-    ]
+    pairs = [p for p in pairs_for(contestants_for(CASE, inputs, diff_text("r"))) if p.between_writers]
 
     _, store, _ = _run(pairs, Dispatcher())
 
@@ -212,9 +207,7 @@ def test_an_empty_normalized_diff_is_judged_with_the_placeholder_text() -> None:
     )
     inputs = [replay_input(CASE, "opus", 1), replay_input(CASE, "sol", 1)]
     inputs[0] = inputs[0]._replace(diff=only_bookkeeping)
-    pairs = [
-        p for p in pairs_for(contestants_for(CASE, inputs, diff_text("r"))) if not p.versus_reference
-    ]
+    pairs = [p for p in pairs_for(contestants_for(CASE, inputs, diff_text("r"))) if p.between_writers]
     dispatcher = Dispatcher()
 
     summary, store, sidecars = _run(pairs, dispatcher)

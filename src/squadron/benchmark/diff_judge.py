@@ -1,8 +1,9 @@
 """Judging the pairs of one slice case: the size rule and the judge loop (slice 426 D12, D14, D15).
 
-The judge sees normalized diffs only. Before any call the longest pair prompt is measured
-against ``benchmark.judge_max_prompt_chars``: past it the whole case is excluded, never
-truncated. Then each pair is forfeited without a call or judged in both orders through 177's
+The judge sees normalized diffs only. Before any call each judged pair's prompt is measured
+against ``benchmark.judge_max_prompt_chars``: a pair past it is not judged, never truncated,
+and the case's other pairs are. Then each pair is forfeited without a call or judged in both
+orders through 177's
 ``judge_pair``; a pair whose calls fail is logged at ERROR, left unrecorded and counted, so a
 rerun retries it. The dispatcher, the sidecars and the store are injected.
 """
@@ -18,6 +19,7 @@ from typing import Protocol
 from squadron.benchmark.diff_normalize import NormalizedDiff, normalize
 from squadron.benchmark.diff_pairs import Pair, forfeit_for, forfeit_judgment
 from squadron.benchmark.diff_prompt import diff_prompt
+from squadron.benchmark.judge_reasons import reasons_of_call
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.replay_models import JudgeRef
 from squadron.metrology.slice_case_models import DiffJudgment
@@ -37,10 +39,10 @@ class DiffJudgmentWriter(Protocol):
 
 @dataclass(frozen=True)
 class OverSize:
-    """The longest pair prompt of a case that is over the limit, and who produced it."""
+    """A pair whose judge prompt is over the limit."""
 
-    longest_chars: int
-    contestant: str  # the ref of the contestant with the longer diff in that pair
+    refs: tuple[str, str]  # the pair's two refs
+    prompt_chars: int
 
 
 def normalized_diffs(pairs: Iterable[Pair]) -> dict[str, NormalizedDiff]:
@@ -55,21 +57,22 @@ def normalized_diffs(pairs: Iterable[Pair]) -> dict[str, NormalizedDiff]:
 
 def check_size(
     case: BenchmarkCase, pairs: Sequence[Pair], limit: int, normalized: Mapping[str, NormalizedDiff]
-) -> OverSize | None:
-    """``OverSize`` when the longest pair prompt exceeds ``limit`` characters, else ``None``.
+) -> list[OverSize]:
+    """Each pair whose prompt exceeds ``limit`` characters, in pair order.
 
     Both orders of a pair have the same length, so one prompt per pair is measured. A pair
     with an absent side has no prompt and is skipped. Nothing is ever shortened.
     """
-    longest: OverSize | None = None
+    over: list[OverSize] = []
     for pair in pairs:
         if forfeit_for(pair) is not None:
             continue
-        text_a, text_b = normalized[pair.a.ref].text, normalized[pair.b.ref].text
-        length = len(diff_prompt(case.task_text, text_a, text_b))
-        if length > limit and (longest is None or length > longest.longest_chars):
-            longest = OverSize(length, pair.a.ref if len(text_a) >= len(text_b) else pair.b.ref)
-    return longest
+        length = len(
+            diff_prompt(case.task_text, normalized[pair.a.ref].text, normalized[pair.b.ref].text)
+        )
+        if length > limit:
+            over.append(OverSize((pair.a.ref, pair.b.ref), length))
+    return over
 
 
 @dataclass
@@ -162,6 +165,10 @@ async def _judge_pair(
         return None
     first, second = replies
     one, two = parse_verdict(first.text), parse_verdict(second.text)
+    # Each call's quotes are looked up in the diffs as that call was shown them: A and B are
+    # swapped in the second call.
+    first_reasons = reasons_of_call(first.text, text_a, text_b)
+    second_reasons = reasons_of_call(second.text, text_b, text_a)
     return DiffJudgment(
         benchmark_id=context.benchmark_id,
         case_id=case.case_id,
@@ -178,6 +185,10 @@ async def _judge_pair(
         second_usage=second.usage,
         max_prompt_chars=context.limit,
         created_at=context.clock(),
+        first_reasons=first_reasons.reasons,
+        second_reasons=second_reasons.reasons,
+        first_reasons_dropped=first_reasons.dropped,
+        second_reasons_dropped=second_reasons.dropped,
     )
 
 

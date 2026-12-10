@@ -6,14 +6,14 @@ from datetime import UTC, datetime
 
 from squadron.core.usage import CostBasis, TokenUsage, UsageRecord
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import QualificationOutcome
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.replay_models import JudgeCall, JudgePick, JudgeRef, PairOutcome
 from squadron.metrology.slice_case_models import (
     DiffJudgment,
-    OverSizeCase,
-    SliceCandidateRejection,
-    SliceQualification,
+    JudgeCheck,
+    JudgeReason,
+    OverSizePair,
+    ReasonMark,
 )
 from squadron.metrology.snapshot_models import SourceLanguage
 from squadron.pipeline.text_tail import tail_text
@@ -59,37 +59,6 @@ def usage(cost: float | None = 0.04) -> UsageRecord:
     )
 
 
-def qualification(
-    outcome: QualificationOutcome = QualificationOutcome.QUALIFIED,
-    *,
-    index: int = 403,
-    rejection: SliceCandidateRejection | None = None,
-    case_id: str | None = CASE_ID,
-    start_environment: EnvironmentIdentity | None = None,
-    landing_after_sha: str = LANDING,
-    rule_version: int = 1,
-) -> SliceQualification:
-    qualified = outcome is QualificationOutcome.QUALIFIED
-    return SliceQualification(
-        project_id=PROJECT,
-        slice_index=index,
-        slice_name="slice-ranges",
-        landing_after_sha=landing_after_sha,
-        fork_sha=FORK,
-        tip_sha=TIP,
-        rule_version=rule_version,
-        start_environment=start_environment,
-        reference_environment=start_environment if qualified else None,
-        repeats=3,
-        outcome=outcome,
-        case_id=case_id if qualified else None,
-        rejection=rejection,
-        detail="",
-        excluded_with_reasons=(),
-        created_at=CREATED,
-    )
-
-
 def judgment(
     *,
     a: str = "implreplay-aaaa",
@@ -98,6 +67,7 @@ def judgment(
     case_id: str = CASE_ID,
     outcome: PairOutcome = PairOutcome.A,
     cost: float | None = 0.04,
+    first_reasons: tuple[JudgeReason, ...] = (),
 ) -> DiffJudgment:
     pick = JudgePick(outcome.value) if outcome in (PairOutcome.A, PairOutcome.B) else JudgePick.TIE
     return DiffJudgment(
@@ -116,16 +86,71 @@ def judgment(
         second_usage=usage(cost),
         max_prompt_chars=400000,
         created_at=CREATED,
+        first_reasons=first_reasons,
     )
 
 
-def over_size(*, judge: JudgeRef | None = None, limit: int = 1000) -> OverSizeCase:
-    return OverSizeCase(
+def reason(
+    text: str = "B drops the retry loop.",
+    *,
+    quote_a: str | None = "for attempt in range(3):",
+    quote_b: str | None = None,
+    quote_a_found: bool = True,
+) -> JudgeReason:
+    return JudgeReason(
+        text=text,
+        quote_a=quote_a,
+        quote_b=quote_b,
+        quote_a_found=quote_a_found,
+        quote_b_found=quote_b is not None,
+    )
+
+
+def forfeit_judgment(*, a: str = "implreplay-fff", b: str = "reference:" + TIP) -> DiffJudgment:
+    return DiffJudgment(
+        benchmark_id=BENCHMARK_ID,
+        case_id=CASE_ID,
+        judge=judge_ref(),
+        a=a,
+        b=b,
+        a_diff=None,
+        b_diff="d" * 64,
+        forfeit=True,
+        first_call=None,
+        second_call=None,
+        outcome=PairOutcome.B,
+        first_usage=None,
+        second_usage=None,
+        max_prompt_chars=400000,
+        created_at=CREATED,
+    )
+
+
+def over_size(
+    *, judge: JudgeRef | None = None, limit: int = 1000, a: str = "x", b: str = "y"
+) -> OverSizePair:
+    return OverSizePair(
         benchmark_id=BENCHMARK_ID,
         case_id=CASE_ID,
         judge=judge or judge_ref(),
-        longest_prompt_chars=limit + 1,
-        longest_contestant="reference:" + TIP,
+        a=a,
+        b=b,
+        prompt_chars=limit + 1,
         max_prompt_chars=limit,
         created_at=CREATED,
+    )
+
+
+def judge_check(
+    *, judge: JudgeRef | None = None, same_pick: bool = True, a: str = "implreplay-aaaa"
+) -> JudgeCheck:
+    return JudgeCheck(
+        benchmark_id=BENCHMARK_ID,
+        case_id=CASE_ID,
+        judge=judge or judge_ref(),
+        a=a,
+        b="reference:" + TIP,
+        reason_marks=(ReasonMark(true=True, matters=False),),
+        same_pick=same_pick,
+        checked_at=CREATED,
     )

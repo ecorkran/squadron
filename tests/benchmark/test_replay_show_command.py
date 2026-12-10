@@ -59,7 +59,7 @@ def stored(store: BenchmarkRecordStore, **update: Any) -> ImplementationReplay:
 
 
 def show(repo: Path, *args: str) -> Any:
-    return runner.invoke(app, ["benchmark", "replay-show", RECORD_ID, "--repo", str(repo), *args])
+    return runner.invoke(app, ["benchmark", "replay-show", RECORD_ID, *args])
 
 
 def test_shows_the_record_with_leak_hits_and_identities(
@@ -81,7 +81,7 @@ def test_shows_the_record_with_leak_hits_and_identities(
 
 def test_diff_prints_the_stored_diff_exactly(store: BenchmarkRecordStore, repo: Path) -> None:
     stored(store)
-    result = runner.invoke(app, ["benchmark", "replay-show", RECORD_ID, "--diff", "--repo", str(repo)])
+    result = runner.invoke(app, ["benchmark", "replay-show", RECORD_ID, "--diff"])
     assert result.exit_code == 0, result.output
     assert result.stdout_bytes == DIFF
 

@@ -1,19 +1,17 @@
-"""File-level operations on a sandbox tree for the Python fix-case adapter (slice 422 D4, D11).
+"""File-level operations on a sandbox tree, and the harness-failure policy (slice 422, 428).
 
-Kept apart from ``python_fairness`` so that file stays on pytest and the trace plugin.
+``HarnessFailure`` is raised when the harness could not run a check; it is never a verdict
+on a result.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import shutil
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
-from squadron.benchmark.adapter import SandboxContext
-from squadron.benchmark.fairness import HarnessFailure, harness_failure
 from squadron.metrology.benchmark_models import GraderCommand, GraderCommandKind
 
 _logger = logging.getLogger(__name__)
@@ -22,9 +20,25 @@ PYPROJECT_NAME = "pyproject.toml"
 SUITE_ARGV = ("python", "-m", "pytest")
 LINT_ARGV = ("ruff", "check")
 TYPECHECK_ARGV = ("pyright",)
-PLUGIN_SUBDIR = "fixcase_plugin"
 _RUFF_CONFIG_FILE = "ruff.toml"
 _PYRIGHT_CONFIG_FILE = "pyrightconfig.json"
+
+
+class HarnessFailure(Exception):
+    """The harness could not run a check (timeout, missing output, I/O error).
+
+    Never a verdict on a result: callers record it as a harness problem.
+    """
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+
+
+def harness_failure(detail: str) -> HarnessFailure:
+    """Log ``detail`` at ERROR and return the failure to raise: the one harness-failure policy."""
+    _logger.error("harness failure: %s", detail)
+    return HarnessFailure(detail)
 
 
 def _resolve_inside(root: Path, relative: str) -> Path:
@@ -89,17 +103,3 @@ def grader_commands_for(tree: Path) -> tuple[GraderCommand, ...]:
     if "pyright" in tools or (tree / _PYRIGHT_CONFIG_FILE).is_file():
         commands.append(GraderCommand(kind=GraderCommandKind.TYPECHECK, argv=TYPECHECK_ARGV))
     return tuple(commands)
-
-
-def trace_plugin_dir() -> Path:
-    """The directory holding the trace plugin, located from this file, never the cwd."""
-    return Path(__file__).parent / "pytest_trace"
-
-
-def copy_trace_plugin(ctx: SandboxContext) -> Path:
-    """Copy the plugin directory next to the sandbox (never into the tree) and return the copy."""
-    plugin_dir = ctx.output_dir / PLUGIN_SUBDIR
-    shutil.copytree(
-        trace_plugin_dir(), plugin_dir, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__")
-    )
-    return plugin_dir

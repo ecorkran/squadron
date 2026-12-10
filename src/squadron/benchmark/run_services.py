@@ -15,7 +15,7 @@ from squadron.benchmark.auth_check import AuthAnswer
 from squadron.benchmark.bench_plan import Caps
 from squadron.benchmark.bench_runner import OrphanSweep, ReplayFunction
 from squadron.benchmark.case_runners import CaseKindRunner
-from squadron.benchmark.public_runner import LoopReviewer
+from squadron.benchmark.replay_review_loop import LoopReviewer
 from squadron.benchmark.transcripts import TranscriptSource
 from squadron.core.process_runner import ProcessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
@@ -45,7 +45,8 @@ class KeptSandbox:
 
 @dataclass(frozen=True)
 class RunServices:
-    repo_root: Path
+    #: The directory the command runs in: the store and the benchmark settings come from it.
+    command_dir: Path
     store: BenchmarkRecordStore
     process_runner: ProcessRunner
     #: Where benchmark locks and sandboxes live.
@@ -67,7 +68,8 @@ class RunServices:
     replay_function: Callable[[ReplayContext], ReplayFunction]
     #: Refuses a public case whose leak facts are missing (the other kinds have no such check).
     check_public_facts: Callable[[BenchmarkCase], None]
-    #: The reviewer a loop-on replay uses now: ``fix-reviewed``'s default, resolved to a model.
-    loop_reviewer: Callable[[], LoopReviewer]
+    #: The reviewer a loop-on replay of a case kind uses now: its pipeline's ``review-model``
+    #: default, resolved to a model.
+    loop_reviewer: Callable[[CaseKind], LoopReviewer]
     #: The sandboxes this invocation created that are still on disk.
     kept_sandboxes: Callable[[], Sequence[KeptSandbox]]

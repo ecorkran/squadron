@@ -42,7 +42,7 @@ class PublicCli:
         self.repo_dir.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo_dir)], check=True)
 
-    def services(self, repo_root: Path) -> GradeServices:
+    def services(self, command_dir: Path) -> GradeServices:
         def unused(*args: Any, **kwargs: Any) -> Any:
             raise AssertionError("a public grade runs nothing of 425's grader")
 
@@ -52,7 +52,7 @@ class PublicCli:
 
         deps = self.env.deps()
         return GradeServices(
-            repo_root=repo_root,
+            command_dir=command_dir,
             store=self.env.records,
             grade_store=unused,
             process_runner=deps.runner,

@@ -11,6 +11,7 @@ import pytest
 
 from squadron.benchmark import public_harness
 from squadron.benchmark.bench_plan import BenchmarkRefusal
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.leak_rule_source import LeakRuleSource, installed_package_location
 from squadron.benchmark.public_import import build_public_case, row_bytes, row_digest
 from squadron.benchmark.public_leak_facts import public_leak_facts
@@ -21,8 +22,8 @@ from squadron.metrology.public_case_models import PublicQualification
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from squadron.metrology.store import MetrologyStore
 from tests.benchmark.public_support import public_row
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import RunnerCall, ScriptedRunner, public_store_in
-from tests.benchmark.test_fix_case_runner import fix_case
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 
@@ -61,7 +62,7 @@ class World:
     def source(self) -> LeakRuleSource:
         return LeakRuleSource(
             runner=ScriptedRunner(no_command),
-            repo_root=self.tmp_path / "checkout",
+            repos=CaseRepos({"proj": self.tmp_path / "checkout"}),
             host=SimpleNamespace(),  # type: ignore[arg-type]
             public_store=self.store,
             real_home=self.tmp_path / "home",
@@ -122,7 +123,7 @@ class TestPlanningCheck:
         world = World(tmp_path)
         checked: list[str] = []
         services = SimpleNamespace(check_public_facts=lambda case: checked.append(case.case_id))
-        check_public_facts(services, [fix_case(), world.case])  # type: ignore[arg-type]
+        check_public_facts(services, [slice_case(), world.case])  # type: ignore[arg-type]
         assert checked == [world.case.case_id]
 
     def test_a_refusal_propagates(self, tmp_path: Path) -> None:

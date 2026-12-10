@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
-from squadron.benchmark.replay_review_loop import review_loop_outcome, step_actions
+from squadron.benchmark.replay_review_loop import LoopReviewer, review_loop_outcome, step_actions
 from squadron.benchmark.transcripts import as_mapping
 from squadron.core.process_runner import ProcessResult
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
@@ -20,6 +20,7 @@ from squadron.pipeline.actions import ActionType
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.failure_kind import FailureKind
 from squadron.pipeline.fix_keys import ISSUE_SOURCE_KEY, ISSUE_TEXT_SHA256_KEY, IssueSource
+from squadron.pipeline.run_outcome import CheckpointKind, checkpoint_kind, usage_limit_resets_at
 from squadron.pipeline.state import RUNNING_STATUS, RunState
 from squadron.replay.outcome import action_failure_kind, prompt_identity
 from squadron.stats.producer_units import action_metadata, effort_sent_value, first_action
@@ -27,7 +28,6 @@ from squadron.stats.usage_report import report_rows, usage_totals
 
 #: How much of the child's stderr a failure detail keeps (its tail, where the cause is).
 STDERR_TAIL_CHARS = 500
-_AWAITS_HUMAN = "awaits_human"
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,8 @@ class ProducerClassification:
     prompt: PromptIdentity | None
     #: What the loop-on arm's review loop did; ``None`` when the run has no review action.
     review_loop: ReviewLoopOutcome | None = None
+    #: The commit the first review read, when the runner can tell (slice 428 D6).
+    first_review_sha: str | None = None
 
 
 _ABSENCE: dict[ProducerOutcome, AbsenceClass | None] = {
@@ -56,6 +58,8 @@ _ABSENCE: dict[ProducerOutcome, AbsenceClass | None] = {
     ProducerOutcome.PRODUCER_FAILED: AbsenceClass.CONFIG,
     # A reviewer outage says nothing about the writer (slice 429 D7).
     ProducerOutcome.REVIEW_FAILED: AbsenceClass.HARNESS,
+    # The writer never got to finish; nothing is known about it (slice 428 D5).
+    ProducerOutcome.USAGE_LIMIT: AbsenceClass.HARNESS,
 }
 
 
@@ -104,12 +108,6 @@ def _frozen_text_problem(state: RunState, issue_sha256: str) -> str | None:
     return "the run recorded no fix-context outputs"
 
 
-def awaits_human(state: RunState) -> bool:
-    return state.status == ExecutionStatus.PAUSED and any(
-        action.get(_AWAITS_HUMAN) is True for action in _actions(state)
-    )
-
-
 def _review_failed(state: RunState) -> bool:
     return any(
         action.get("action_type") == ActionType.REVIEW and action.get("success") is False
@@ -143,7 +141,10 @@ def _usage(state: RunState) -> tuple[float | None, int | None, str | None, Promp
 
 
 def _result(
-    outcome: ProducerOutcome, detail: str | None, state: RunState | None
+    reviewer: LoopReviewer | None,
+    outcome: ProducerOutcome,
+    detail: str | None,
+    state: RunState | None,
 ) -> ProducerClassification:
     cost, turns, effort, prompt = (None, None, None, None) if state is None else _usage(state)
     return ProducerClassification(
@@ -155,7 +156,7 @@ def _result(
         turns=turns,
         effort_sent=effort,
         prompt=prompt,
-        review_loop=None if state is None else review_loop_outcome(state),
+        review_loop=None if state is None else review_loop_outcome(state, reviewer),
     )
 
 
@@ -165,43 +166,67 @@ def classify_producer_run(
     head_before: str,
     head_after: str,
     issue_sha256: str | None,
+    reviewer: LoopReviewer | None = None,
 ) -> ProducerClassification:
     """Map one finished producer run to its D10 outcome, absence class and detail.
 
     ``issue_sha256`` is the hash of the frozen issue file a fix run must have used; a run of a
-    pipeline with no frozen text (a slice case's ``P6``, slice 426) passes ``None``.
+    pipeline with no frozen text (a slice case's ``P6``, slice 426) passes ``None``. A slice
+    replay passes its pipeline's *reviewer* so the loop summary names it (slice 428 D5).
     """
     if state is None or state.status == RUNNING_STATUS:
         what = "no readable run state" if state is None else "run state still 'running'"
         return _result(
+            reviewer,
             ProducerOutcome.NO_RUN_STATE,
             _detail(f"sq exited {process.returncode} with {what}", None, process),
             state,
         )
     if issue_sha256 is not None and (problem := _frozen_text_problem(state, issue_sha256)):
-        return _result(ProducerOutcome.FROZEN_TEXT_MISMATCH, _detail(problem, None, process), state)
+        return _result(
+            reviewer, ProducerOutcome.FROZEN_TEXT_MISMATCH, _detail(problem, None, process), state
+        )
+    kind = checkpoint_kind(state)
+    if kind is CheckpointKind.USAGE_LIMIT:
+        resets = usage_limit_resets_at(state) or "not recorded"
+        return _result(
+            reviewer,
+            ProducerOutcome.USAGE_LIMIT,
+            _detail(f"usage limit reached; resets at {resets}", state, process),
+            state,
+        )
     kinds = _failed_kinds(state)
     if FailureKind.COST_CAP in kinds:
         return _result(
-            ProducerOutcome.COST_CAP, _detail(FailureKind.COST_CAP.value, state, process), state
+            reviewer,
+            ProducerOutcome.COST_CAP,
+            _detail(FailureKind.COST_CAP.value, state, process),
+            state,
         )
-    if awaits_human(state):
+    if kind is CheckpointKind.AWAITS_HUMAN:
         return _result(
-            ProducerOutcome.BLOCKED, _detail("paused awaiting a human", state, process), state
+            reviewer, ProducerOutcome.BLOCKED, _detail("paused awaiting a human", state, process), state
         )
     moved = head_after != head_before
     if moved and _review_failed(state):
         return _result(
-            ProducerOutcome.REVIEW_FAILED, _detail("a review action failed", state, process), state
+            reviewer,
+            ProducerOutcome.REVIEW_FAILED,
+            _detail("a review action failed", state, process),
+            state,
         )
+    # A revise loop that ran out of rounds paused at its checkpoint; its commits stand and the
+    # loop's last verdict is on the record (slice 428 D5).
+    if kind is CheckpointKind.LOOP_EXHAUSTED and moved:
+        return _result(reviewer, ProducerOutcome.COMMITTED, None, state)
     if state.status == ExecutionStatus.COMPLETED and moved:
-        return _result(ProducerOutcome.COMMITTED, None, state)
+        return _result(reviewer, ProducerOutcome.COMMITTED, None, state)
     refused = state.status == ExecutionStatus.FAILED and FailureKind.FIX_REPORT in kinds
     if (state.status == ExecutionStatus.COMPLETED or refused) and not moved:
         label = FailureKind.FIX_REPORT.value if refused else "completed without a commit"
-        return _result(ProducerOutcome.NO_COMMIT, _detail(label, state, process), state)
+        return _result(reviewer, ProducerOutcome.NO_COMMIT, _detail(label, state, process), state)
     label = ", ".join(kind.value for kind in kinds) or f"run status {state.status}"
-    return _result(ProducerOutcome.PRODUCER_FAILED, _detail(label, state, process), state)
+    return _result(reviewer, ProducerOutcome.PRODUCER_FAILED, _detail(label, state, process), state)
 
 
 def spent_usd(state: RunState) -> float:

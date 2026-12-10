@@ -42,6 +42,7 @@ from squadron.cli.commands.run_producer_only import (
     print_stop_line,
     producer_only_record,
 )
+from squadron.cli.commands.run_until import apply_until, check_until_flags
 from squadron.cli.run_views import render_run_status, status_color
 from squadron.events import EventType, bootstrap_event_actions
 from squadron.events.contexts import PostActionContext
@@ -119,6 +120,7 @@ from squadron.pipeline.state import (
 from squadron.pipeline.steps import StepTypeName
 from squadron.pipeline.steps.dispatch import step_artifact_kind
 from squadron.pipeline.steps.utils import any_step_needs_context_forge
+from squadron.pipeline.until import UNTIL_FLAG, UntilError, narrow_until_for_params
 
 _logger = logging.getLogger(__name__)
 
@@ -256,8 +258,10 @@ def _load_run_definition(state: RunState, *, file: TextIO) -> PipelineDefinition
         definition = load_pipeline(target)
         # A producer-only run stays producer-only on every resume path (slice 424 D3).
         selection = narrow_for_params(definition, state.params)
-        return definition if selection is None else selection.definition
-    except ProducerOnlyError as exc:
+        narrowed = definition if selection is None else selection.definition
+        # An --until run stops at the same step on every resume (slice 428 D5).
+        return narrow_until_for_params(narrowed, state.params)
+    except (ProducerOnlyError, UntilError) as exc:
         rprint(
             f"[red]Error: the pipeline changed shape since the run started: {escape(str(exc))}[/red]",
             file=file,
@@ -390,6 +394,7 @@ async def _run_pipeline(
     selection = narrow_for_params(definition, params)
     if selection is not None:
         definition = selection.definition
+    definition = narrow_until_for_params(definition, params)
 
     cf_client = ContextForgeClient()
     # #288: a pipeline whose steps never call cf (e.g. prompt-only dispatches) runs from any
@@ -510,6 +515,7 @@ async def _run_pipeline_sdk(
     selection = narrow_for_params(definition, params)
     if selection is not None:
         definition = selection.definition
+    definition = narrow_until_for_params(definition, params)
 
     try:
         classification = classify_for_run(
@@ -925,10 +931,12 @@ def _handle_prompt_only_init(
     param_list: list[str] | None,
     verbosity: int = 0,
     producer_only: bool = False,
+    until: str | None = None,
 ) -> None:
     """Initialize a prompt-only run and emit the first step's JSON.
 
-    With *producer_only* the run holds only the pipeline's producer step (slice 424 D3).
+    With *producer_only* the run holds only the pipeline's producer step (slice 424 D3);
+    with *until* it holds the steps up to and including that one (slice 428 D5).
     """
     try:
         definition = load_pipeline(pipeline_name)
@@ -956,6 +964,7 @@ def _handle_prompt_only_init(
         check_code_branch(selection, params, os.getcwd())
         definition = selection.definition
         record = producer_only_record(selection)
+    definition = apply_until(definition, params, until)
     state_mgr = StateManager()
     run_name, run_path = _run_record_identity(pipeline_name)
     run_id = state_mgr.init_run(
@@ -1330,6 +1339,12 @@ def run(
         "--producer-only",
         help="Run only the pipeline's producer step, without its review, then stop.",
     ),
+    until: str | None = typer.Option(
+        None,
+        UNTIL_FLAG,
+        metavar="STEP",
+        help="Run the pipeline's top-level steps up to and including STEP, then stop.",
+    ),
 ) -> None:
     """Execute, inspect, and manage pipeline runs."""
     # Both are enforced by the SDK executor; a prompt-only run cannot honor them.
@@ -1341,6 +1356,7 @@ def run(
         raise typer.Exit(1)
     # ---- mutual exclusivity validation ----
     check_producer_only_flags(producer_only, from_step=from_step, item=item, flagged=flagged)
+    check_until_flags(until, producer_only=producer_only)
     check_item_flags(resume, item, decision, instructions, flagged)
     if resume is not None and new_run_id is not None:
         rprint("[red]Error: --resume and --run-id cannot be used together.[/red]")
@@ -1439,6 +1455,7 @@ def run(
             param,
             verbosity=verbose,
             producer_only=producer_only,
+            until=until,
         )
         raise typer.Exit(0)
 
@@ -1512,6 +1529,7 @@ def run(
             dry_selection = apply_producer_only(definition, params)
             check_code_branch(dry_selection, params, os.getcwd())
             definition = dry_selection.definition
+        definition = apply_until(definition, params, until)
         # The same pre-run check a real run applies, so a typo'd alias or template
         # fails here instead of rendering a plan that cannot run (#175).
         try:
@@ -1629,6 +1647,7 @@ def run(
         check_code_branch(selection, params, os.getcwd())
         definition = selection.definition
         stop_record = producer_only_record(selection)
+    definition = apply_until(definition, params, until)
 
     # Implicit resume detection
     state_mgr = StateManager()

@@ -81,18 +81,11 @@ class FakeGrader:
             return make_reference(
                 **common,
                 result=None,
-                absence=GradeAbsence.REFERENCE_FAILED_GRADE,
-                baseline_nodes=None,
-                baseline_snapshot=None,
+                absence=GradeAbsence.SUITE_ERROR,
                 review_floor=None,
             )
         if mode == "fails":
-            from squadron.benchmark.adapter import NodeOutcome, NodeResult
-
-            failing = (NodeResult("t.py::x", NodeOutcome.FAILED),)
-            return make_reference(
-                **common, result=make_result(hidden_passed=2, hidden_failures=failing)
-            )
+            return make_reference(**common, result=make_result(suite_failed=1))
         return make_reference(**common)
 
 
@@ -173,9 +166,10 @@ def test_references_precede_their_replays_and_replays_run_sample_major(
 
 
 @pytest.mark.parametrize("mode", ["absent", "fails"])
-def test_a_failed_reference_drops_the_case_and_skips_its_replays(
+def test_a_failed_reference_drops_nothing_and_its_replays_are_graded(
     tmp_path: Path, grading_repo: GradingRepo, mode: str
 ) -> None:
+    """Slice 428 D9 reverses ``..._drops_the_case_and_skips_its_replays``."""
     bad, good = make_case(task="bad"), make_case(task="good")
     replays = [make_replay(bad, 0), make_replay(good, 0)]
     world, grade_plan = setup(tmp_path, grading_repo, [bad, good], replays)
@@ -184,12 +178,11 @@ def test_a_failed_reference_drops_the_case_and_skips_its_replays(
     grader = FakeGrader(
         world, calls, failing_references=lambda c: mode if c.case_id == bad.case_id else "pass"
     )
-    summary = run(world, grade_plan, grader, lines, tmp_path / "locks")
+    run(world, grade_plan, grader, lines, tmp_path / "locks")
     graded_replays = [detail for kind, detail in calls if kind == "replay"]
-    assert all(bad.case_id not in detail for detail in graded_replays)
+    assert any(bad.case_id in detail for detail in graded_replays)
     assert any(good.case_id in detail for detail in graded_replays)
-    assert summary.dropped_cases == (bad.case_id,)
-    assert any("dropped" in line and bad.case_id in line for line in lines)
+    assert not any("dropped" in line for line in lines)
 
 
 def test_a_cap_reached_on_the_third_review_stops_the_run_and_keeps_every_record(
@@ -242,7 +235,7 @@ def test_the_summary_reports_spent_and_unpriced_from_the_budget(
     )
     assert summary.spent_usd == pytest.approx(0.4 + grade_plan.per_review_usd)
     assert summary.unpriced_reviews == 1
-    assert (summary.references_graded, summary.replays_graded, summary.passed) == (1, 1, 2)
+    assert (summary.references_graded, summary.replays_graded, summary.graded) == (1, 1, 2)
 
 
 def test_a_held_lock_refuses_naming_the_benchmark_and_leaves_the_holder_untouched(

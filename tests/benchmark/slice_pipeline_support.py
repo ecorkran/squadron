@@ -1,7 +1,7 @@
 """The slice-case replay world of the fixture project (slice 426, Tasks 26 and 41).
 
 Real: sandboxes, git, cf registration under the scrubbed home, uv installs, pytest and the
-stores. Scripted: the runner's one ``sq run P6 <index> --producer-only`` call, which
+stores. Scripted: the runner's one ``sq run P6 <index> --until revise-code`` call, which
 ``ScriptedProducer`` answers the way the producer would (commit, no commit), and no model is
 called. The transcript source reports one transcript file with one harmless command.
 """
@@ -20,17 +20,18 @@ from squadron.benchmark.case_runners import ReplaySandbox
 from squadron.benchmark.leak_rules import LeakRules, build_leak_rules
 from squadron.benchmark.replay_deps import ReplayOneDeps
 from squadron.benchmark.replay_one import replay_one
-from squadron.benchmark.slice_runner import SliceCaseRunner, candidate_from_case
+from squadron.benchmark.slice_runner import SliceCaseRunner
 from squadron.benchmark.transcripts import ToolCall, TranscriptResult
 from squadron.core.process_runner import ProcessResult, SubprocessRunner
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
 from squadron.metrology.benchmark_replay_enums import ReplayArm
-from squadron.metrology.benchmark_replay_models import CaseDrop, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.pipeline.state import StateManager, runs_dir_under, state_file_name
 from squadron.providers.base import ProfileName
 from squadron.replay.cf_registration import CfRegistration
-from tests.benchmark.test_slice_build_end_to_end import Setup
+from tests.benchmark.runner_support import REVIEWER_WIRING
+from tests.benchmark.slice_build_support import Setup
 from tests.stats.producer_support import action, run, step, usage
 
 #: A profile that carries no login: the sandbox home gets nothing from the real home.
@@ -78,9 +79,23 @@ class ScriptedProducer:
         elif alias == CONFIG_BREAKING.alias:
             self._break_a_test(cwd, env)
         if alias != CONFIG_SILENT.alias:
-            actions.append(action("commit"))
+            actions.append(action("commit", outputs={"committed": True, "sha": self._head(cwd, env)}))
+            actions.append(
+                action("review", model="m-reviewer", verdict="PASS", usage_record=usage(cost=0.1))
+            )
         self._write_state(record_id, actions, Path(env["HOME"]))
         return ProcessResult(tuple(argv), 0, "", "")
+
+    def _head(self, tree: Path, env: Mapping[str, str]) -> str:
+        result = self._runner.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(tree),
+            timeout=GIT_TIMEOUT_S,
+            env=env,
+            replace_env=True,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
 
     def _git(self, tree: Path, env: Mapping[str, str], *args: str, stdin: str | None = None) -> None:
         result = self._runner.run(
@@ -109,6 +124,8 @@ class ScriptedProducer:
 
     def _write_state(self, record_id: str, actions: list[dict[str, object]], home: Path) -> None:
         state = run(record_id, [step(RUN_STEP, RUN_STEP, actions)], pipeline="P6")
+        declared = {"slice": 511, "review-model": "haiku-line-pass", "max-revisions": "2"}
+        state = state.model_copy(update={"params": declared})
         path = runs_dir_under(home) / state_file_name(record_id)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(state.model_dump(mode="json")))
@@ -140,14 +157,12 @@ def replay_world(tmp_path: Path) -> SliceWorld:
         invoker=producer,
         runner=process_runner,
         registration_for=lambda env: CfRegistration(process_runner, env),
-        qualify_deps=setup.deps.qualify,
-        candidate_for=lambda found: candidate_from_case(found, setup.deps.ranges),
+        **REVIEWER_WIRING,
     )
     deps = _replay_deps(tmp_path, setup, slice_runner, process_runner)
     replays: dict[str, ImplementationReplay] = {}
     for config in CONFIGS:
-        result = replay_one(case, config, 0, ReplayArm.PRODUCER_ONLY, deps)
-        assert not isinstance(result, CaseDrop), f"{config.alias} was dropped: {result}"
+        result = replay_one(case, config, 0, ReplayArm.REVIEW_LOOP, deps)
         replays[config.alias] = result
     return SliceWorld(setup, case, producer, replays)
 
@@ -176,7 +191,7 @@ def _replay_deps(
         caps=CAPS,
         keep=False,
         git_timeout_s=GIT_TIMEOUT_S,
-        sandbox_factory=lambda case: setup.deps.qualify.sandbox_factory(case.start_sha),
+        sandbox_factory=lambda case: setup.sandbox_factory(case.start_sha),
         runners=lambda kind: slice_runner if kind is CaseKind.SLICE else None,
         store=setup.records,
         state_reader_for=lambda runs_dir: StateManager(runs_dir=runs_dir),

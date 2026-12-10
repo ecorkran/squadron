@@ -28,7 +28,7 @@ from squadron.benchmark.bench_plan import (
     format_bound,
     resolve_caps,
 )
-from squadron.benchmark.bench_refusals import SAMPLES_FLAG, check_plan
+from squadron.benchmark.bench_refusals import SAMPLES_FLAG, check_plan, check_unchanged_setup
 from squadron.benchmark.bench_runner import (
     begin_benchmark,
     delete_harness_replays,
@@ -36,6 +36,12 @@ from squadron.benchmark.bench_runner import (
     run_benchmark,
 )
 from squadron.benchmark.build_errors import BuildHalted
+from squadron.benchmark.case_repos import (
+    CaseRepos,
+    CaseReposError,
+    ProjectIdOf,
+    derive_project_id_value,
+)
 from squadron.benchmark.production_deps import build_production_services
 from squadron.benchmark.public_run_checks import (
     check_loop_reviewer,
@@ -46,7 +52,7 @@ from squadron.benchmark.public_run_checks import (
 from squadron.benchmark.replay_deps import ReplayStoreError
 from squadron.benchmark.run_services import ReplayContext, RunServices
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
-from squadron.cli.commands.benchmark_common import repo_root_for, stderr_exit
+from squadron.cli.commands.benchmark_common import RepoOption, case_repos_for, stderr_exit
 from squadron.cli.commands.benchmark_run_report import (
     ReplayReporter,
     kept_lines,
@@ -54,12 +60,13 @@ from squadron.cli.commands.benchmark_run_report import (
 )
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
-from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
 from squadron.metrology.benchmark_replay_enums import ReplayArm
-from squadron.metrology.errors import MetrologyStoreError
+from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
 from squadron.providers.base import ProfileName
 
-ServicesFactory = Callable[[Path], RunServices]
+#: ``(command directory, checkouts)`` -> the collaborators of one run.
+ServicesFactory = Callable[[Path, CaseRepos], RunServices]
 
 #: Failures a run reports as `Error: <message>` with exit 1, not a traceback: refusals, store
 #: failures, and an environment a replay cannot be built in (case build halted, a credential or
@@ -69,6 +76,8 @@ _REFUSED_ERRORS = (
     MetrologyStoreError,
     ReplayStoreError,
     BuildHalted,
+    CaseReposError,
+    MetrologyIdentityError,
     MissingCredentialError,
     MissingHarnessHomeError,
 )
@@ -96,7 +105,8 @@ def _load_cases(
     if case_set is None:
         wanted = set_name if set_version is None else f"{set_name} v{set_version}"
         raise BenchmarkRefusal(
-            f"no case set '{wanted}' in the store; build one with `sq benchmark fix-cases build`"
+            f"no case set '{wanted}' in the store; build one with "
+            "`sq benchmark slice-cases build` or `sq benchmark public-cases import`"
         )
     cases: dict[str, BenchmarkCase] = {}
     for case_id in case_set.case_ids:
@@ -185,7 +195,12 @@ def _execute(
 ) -> int:
     """Lock, print the bound, replay, print the summary; return the exit code."""
     plan = make_plan()
-    check_loop_reviewer(services, plan.benchmark_id)
+    check_unchanged_setup(
+        plan.benchmark_id,
+        [replay for _, replay in services.store.replays_for(plan.benchmark_id)],
+        producer_config_ref,
+    )
+    check_loop_reviewer(services, plan.benchmark_id, cases)
     unpriced = services.unpriced_aliases([c.alias for c in plan.configs])
 
     def print_bound() -> None:
@@ -227,14 +242,28 @@ def _execute(
     return exit_code_for(final)
 
 
-def _run(services_factory: ServicesFactory, options: RunOptions, repo: Path | None) -> int:
-    services = services_factory(repo_root_for(SubprocessRunner(), repo))
+def _run(
+    services_factory: ServicesFactory,
+    options: RunOptions,
+    repo: list[Path] | None,
+    project_id_of: ProjectIdOf,
+) -> int:
+    repos = case_repos_for(SubprocessRunner(), repo, project_id_of)
+    services = services_factory(Path.cwd(), repos)
     configs = _configs(options.models)
     caps = resolve_caps(
         options.max_cost, options.max_cost_per_replay, services.read_config(COST_CAP_KEY)
     )
     requested_samples = _resolve_samples(options.samples, services)
     name, version, cases = _load_cases(services, options.set_name, options.set_version)
+    # Before the bound is printed or anything dispatches: every planned case has a checkout.
+    # A public case replays in a container and has no project checkout to find.
+    repos.refuse_unmatched(
+        case
+        for case_id, case in cases.items()
+        if case.kind is not CaseKind.PUBLIC
+        and (options.only_cases is None or case_id in options.only_cases)
+    )
     check_public_preflight(services, cases.values())
     samples = check_plan(
         list(cases.values()), configs, requested_samples, services.runners,
@@ -250,8 +279,13 @@ def _run(services_factory: ServicesFactory, options: RunOptions, repo: Path | No
     )
 
 
-def make_run_command(services_factory: ServicesFactory) -> Callable[..., None]:
-    """The ``run`` command, with *services_factory* as its collaborators."""
+def make_run_command(
+    services_factory: ServicesFactory, project_id_of: ProjectIdOf = derive_project_id_value
+) -> Callable[..., None]:
+    """The ``run`` command, with *services_factory* as its collaborators.
+
+    *project_id_of* names a checkout's project; tests pass a double so a bare temp repo works.
+    """
 
     def run_command(
         set_name: Annotated[str, typer.Option("--set", help="Case set to replay.")],
@@ -291,10 +325,7 @@ def make_run_command(services_factory: ServicesFactory) -> Callable[..., None]:
             typer.Option("--retry-harness", help="Rerun replays whose absence was the harness's."),
         ] = False,
         keep: Annotated[bool, typer.Option("--keep", help="Leave each sandbox in place.")] = False,
-        repo: Annotated[
-            Path | None,
-            typer.Option("--repo", help="Repository to read (default: the current directory)."),
-        ] = None,
+        repo: RepoOption = None,
     ) -> None:
         """Run the producer on each case of a set under each model and record the replays."""
         options = RunOptions(
@@ -302,7 +333,7 @@ def make_run_command(services_factory: ServicesFactory) -> Callable[..., None]:
             sample, retry_harness, keep,
         )  # fmt: skip
         try:
-            code = _run(services_factory, options, repo)
+            code = _run(services_factory, options, repo, project_id_of)
         except _REFUSED_ERRORS as exc:
             raise _refuse(str(exc)) from exc
         if code != 0:

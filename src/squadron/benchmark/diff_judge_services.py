@@ -21,7 +21,8 @@ from squadron.replay.judging import JudgeDispatcher
 
 @dataclass(frozen=True)
 class JudgeServices:
-    repo_root: Path
+    #: The directory the command runs in: the store and the settings come from it.
+    command_dir: Path
     store: BenchmarkRecordStore
     slice_store: SliceCaseRecordStore
     process_runner: ProcessRunner

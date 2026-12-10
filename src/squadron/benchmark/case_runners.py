@@ -17,18 +17,13 @@ from squadron.core.process_runner import ProcessResult
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import (
     BenchmarkCase,
-    CandidateRejection,
     CaseKind,
-    FixQualification,
 )
 from squadron.metrology.benchmark_replay_enums import ReplayArm
-from squadron.metrology.public_case_models import PublicQualification
-from squadron.metrology.slice_case_models import SliceQualification
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
 
 ISSUE_FILE_NAME = "issue.md"
-FIX_PIPELINE = "fix"
 ISSUE_FILE_PARAM = "issue-file"
 COMMIT_TO_PARAM = "commit-to"
 COMMIT_TO_CURRENT = "current"
@@ -93,10 +88,6 @@ class SqInvoker(Protocol):
     ) -> ProcessResult: ...
 
 
-#: What re-qualifying a case gives: a stored or fresh qualification record of its kind, or the
-#: rejection that ends it (fix cases only; slice and public cases record their rejection).
-Requalification = FixQualification | SliceQualification | PublicQualification | CandidateRejection
-
 #: What running the producer returns: the finished ``sq`` process.
 ProducerRun = ProcessResult
 
@@ -105,10 +96,6 @@ class CaseKindRunner(Protocol):
     @property
     def arms(self) -> tuple[ReplayArm, ...]:
         """The arms each replay of this kind runs under, in schedule order."""
-        ...
-
-    def requalify(self, case: BenchmarkCase, environment: EnvironmentIdentity) -> Requalification:
-        """The case's qualification in *environment*, or the rejection that ends it."""
         ...
 
     def run(

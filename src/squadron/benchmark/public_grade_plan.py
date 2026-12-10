@@ -97,10 +97,11 @@ def group_run_id(benchmark_id: str, group: GroupKey) -> str:
 
 
 def is_gradable(replay: ImplementationReplay) -> bool:
-    """Committed, not a harness absence, with a stored diff."""
+    """Committed, not a harness absence, not leak-flagged, with a stored diff."""
     return (
         replay.outcome is ProducerOutcome.COMMITTED
         and replay.absence is not AbsenceClass.HARNESS
+        and not replay.leak_flagged
         and replay.diff is not None
     )
 

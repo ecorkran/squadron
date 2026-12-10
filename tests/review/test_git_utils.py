@@ -910,6 +910,10 @@ class TestParseSliceBranch:
     def test_strips_current_branch_marker(self) -> None:
         assert parse_slice_branch("* 303-slice.foo\n") == "303-slice.foo"
 
+    def test_strips_other_worktree_marker(self) -> None:
+        # git marks a branch checked out in another worktree with "+ ".
+        assert parse_slice_branch("+ 303-slice.foo\n") == "303-slice.foo"
+
     def test_first_branch_wins(self) -> None:
         assert parse_slice_branch("  303-slice.a\n  303-slice.b\n") == "303-slice.a"
 

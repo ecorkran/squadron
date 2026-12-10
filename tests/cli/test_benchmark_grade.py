@@ -26,7 +26,6 @@ from squadron.config.keys import (
     BENCHMARK_GRADING_REVIEW_MODEL_KEY,
     BENCHMARK_REVIEW_FLOOR_RUNS_KEY,
     BENCHMARK_REVIEW_TIMEOUT_KEY,
-    BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY,
 )
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
@@ -64,7 +63,6 @@ class Harness:
             BENCHMARK_GRADING_REVIEW_MODEL_KEY: "gpt-review",
             BENCHMARK_REVIEW_TIMEOUT_KEY: 120.0,
             BENCHMARK_REVIEW_FLOOR_RUNS_KEY: 3,
-            BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY: 0.2,
         }
         self.calls: Calls = []
         self.cap_on_call: int | None = None
@@ -92,9 +90,9 @@ class Harness:
             self.world.deps, budget=budget, grader=plan.grader, store=self.grade_store, keep=keep
         )
 
-    def services(self, repo_root: Path) -> GradeServices:
+    def services(self, command_dir: Path) -> GradeServices:
         return GradeServices(
-            repo_root=repo_root,
+            command_dir=command_dir,
             store=self.records,
             grade_store=self.grade_store,
             process_runner=SubprocessRunner(),
@@ -153,6 +151,17 @@ class TestRefusals:
         assert result.exit_code == 1
         assert "proj" in result.output and "--repo" in result.output
 
+    def test_a_repo_given_twice_for_one_project_is_refused_naming_the_project(
+        self, harness: Harness, tmp_path: Path
+    ) -> None:
+        second = tmp_path / "second"
+        second.mkdir()
+        subprocess.run(["git", "init", "-q", str(second)], check=True)
+        result = harness.invoke(*CAP, "--repo", str(second))
+        assert result.exit_code == 1
+        assert "proj" in result.output and "--repo" in result.output
+        assert harness.calls == []
+
     def test_no_per_review_figure_names_the_flag(self, harness: Harness) -> None:
         result = harness.invoke("--max-cost", "50")
         assert result.exit_code == 1
@@ -192,10 +201,12 @@ class TestRun:
     def test_one_line_per_subject_then_the_summary(self, harness: Harness) -> None:
         result = harness.invoke(*CAP)
         lines = result.output.splitlines()
-        assert sum(line.startswith("reference ") and line.endswith(" pass") for line in lines) == 2
-        assert sum(line.endswith(" s0 pass") for line in lines) == 2
+        counts = "suite 10 passed, 0 failed, 0 errors"
+        assert sum(line.startswith("reference ") and line.endswith(counts) for line in lines) == 2
+        assert sum(line.endswith(f" s0 {counts}") for line in lines) == 2
         assert any(
-            line.startswith("graded 2 references, 2 replays: 4 passed, 0 failed") for line in lines
+            line.startswith("graded 2 references, 2 replays: 4 measured, 0 with suite failures")
+            for line in lines
         )
         assert any(line.startswith("spent $") for line in lines)
 
@@ -208,7 +219,7 @@ class TestRun:
     def test_completion_exits_0(self, harness: Harness) -> None:
         assert harness.invoke(*CAP).exit_code == 0
 
-    def test_keep_prints_the_kept_path_and_the_hidden_tests_notice(self, harness: Harness) -> None:
+    def test_keep_prints_the_kept_path_and_a_delete_notice(self, harness: Harness) -> None:
         harness.kept = [
             KeptSandbox(
                 tree=Path("/tmp/kept-tree"),
@@ -217,7 +228,7 @@ class TestRun:
             )
         ]
         result = harness.invoke(*CAP, "--keep")
-        assert "kept: /tmp/kept-tree (holds the reference's hidden tests" in result.output
+        assert "kept: /tmp/kept-tree (delete it when done)" in result.output
         assert "kept:" not in harness.invoke(*CAP).output
 
     def test_case_limits_the_plan(self, harness: Harness) -> None:

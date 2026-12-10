@@ -13,7 +13,6 @@ import hashlib
 import json
 
 from squadron.benchmark.adapter import EnvironmentFailureReason, EnvironmentResolutionError
-from squadron.benchmark.grade_checks import load_baseline, record_baseline
 from squadron.benchmark.grade_deps import absent
 from squadron.benchmark.grade_review import ReviewFailed, review_floor
 from squadron.benchmark.grade_run import GitFailure, GradeRun, run_git
@@ -40,12 +39,6 @@ def verify_environment(run: GradeRun) -> None:
             GradeAbsence.ENVIRONMENT_CHANGED,
             f"the grade environment {actual[:12]} differs from the expected {expected[:12]}",
         )
-
-
-def take_baseline(run: GradeRun) -> None:
-    """The step before the diff applies: empty for a replay, the baseline for a reference."""
-    if run.target.subject is GradeSubject.REFERENCE:
-        record_baseline(run)
 
 
 def subject_diff(run: GradeRun) -> str:
@@ -158,15 +151,11 @@ def reinstall_if_dependencies_changed(run: GradeRun) -> None:
 
 
 def prepare_tree(run: GradeRun) -> None:
-    """Environment check, baseline, diff, reference read (replays), review, restored config
-    and reinstall, in D1's order."""
+    """Environment check, diff, review, restored config and reinstall, in D1's order."""
     verify_environment(run)
-    take_baseline(run)
     apply_subject(run)
     record_lockfile(run)
     if run.target.subject is GradeSubject.REPLAY:
-        # A store read: a missing reference stops the grade before the paid review.
-        load_baseline(run)
         review_once(run)
     else:
         review_reference(run)

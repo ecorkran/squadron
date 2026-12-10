@@ -24,6 +24,7 @@ from squadron.metrology.benchmark_replay_enums import ProducerOutcome, ReplayArm
 from squadron.metrology.benchmark_replay_models import (
     BenchmarkRun,
     ImplementationReplay,
+    LeakScanResult,
 )
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.public_case_models import PublicGrade, PublicQualification
@@ -229,6 +230,7 @@ class GradeEnv:
         config: ProducerConfigRef | None = None,
         image_id: str | None = None,
         local_image_id: str | None = None,
+        leak: LeakScanResult | None = None,
     ) -> str:
         """Add a replay of *instance*; returns its record id."""
         case = self.case(instance)
@@ -248,6 +250,7 @@ class GradeEnv:
                 "config": config or base.config,
                 "environment": base.environment.model_copy(update={"lockfile_sha256": recorded}),
                 "diff": diff_ref,
+                **({} if leak is None else {"leak": leak}),
             }
         )
         replay_id = f"implreplay-{case.case_id.removeprefix('case-')}-{arm.value}-s{sample}"

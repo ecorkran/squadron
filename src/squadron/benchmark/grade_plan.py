@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.config.keys import BENCHMARK_GRADING_REVIEW_MODEL_KEY, BENCHMARK_REVIEW_TIMEOUT_KEY
 from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
@@ -30,7 +31,13 @@ from squadron.metrology.grade_store import implementation_grade_id, reference_gr
 RUN_CAP_FLAG = "--max-cost"
 REVIEW_MODEL_FLAG = "--review-model"
 REVIEW_COST_FLAG = "--review-cost"
-REPO_FLAG = "--repo"
+
+
+def latest_grader(grades: Sequence[ImplementationGrade]) -> GraderIdentity | None:
+    """The grader identity of the newest grade, ``None`` when nothing is graded."""
+    if not grades:
+        return None
+    return max(grades, key=lambda grade: grade.created_at).grader
 
 
 class GradeRefusal(ValueError):
@@ -152,15 +159,6 @@ def _check_inputs(
     return max_cost, reviewer, review_timeout_s
 
 
-def _check_projects(cases: Collection[BenchmarkCase], repo_project_ids: Collection[str]) -> None:
-    for case in cases:
-        if case.project_id.value not in repo_project_ids:
-            raise GradeRefusal(
-                f"case {case.case_id} belongs to project {case.project_id.value}, which no "
-                f"{REPO_FLAG} given matches; pass {REPO_FLAG} PATH for it"
-            )
-
-
 def _per_review_figure(
     store: GradePlanStore, reviewer: ReviewerRef, review_cost: float | None
 ) -> tuple[float, FigureSource]:
@@ -188,7 +186,7 @@ def plan_grading(
     review_timeout_s: float | None,
     max_cost: float | None,
     review_cost: float | None,
-    repo_project_ids: Collection[str],
+    repos: CaseRepos,
     only_cases: Collection[str] | None = None,
     retry_harness: bool = False,
 ) -> GradePlan:
@@ -205,7 +203,7 @@ def plan_grading(
         if replay.case_id in cases and (only_cases is None or replay.case_id in only_cases)
     ]
     involved = {replay.case_id: cases[replay.case_id] for _, replay in selected}
-    _check_projects(involved.values(), repo_project_ids)
+    repos.refuse_unmatched(involved.values())
     figure, source = _per_review_figure(store, chosen, review_cost)
     grader = GraderIdentity.build(
         grader_version=GRADER_VERSION, reviewer=chosen, review_floor_runs=review_floor_runs

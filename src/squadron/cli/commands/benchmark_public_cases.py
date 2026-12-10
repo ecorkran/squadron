@@ -71,7 +71,7 @@ def build_public_cases_services(repo_root: Path) -> PublicCasesServices:
     install_s = get_positive_int_config(BENCHMARK_INSTALL_TIMEOUT_KEY, cwd=str(repo_root))
     suite_s = get_positive_int_config(BENCHMARK_SUITE_TIMEOUT_KEY, cwd=str(repo_root))
     pull_s = get_positive_int_config(BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY, cwd=str(repo_root))
-    records = open_store(repo_root)
+    records = open_store(Path.cwd())
     store = PublicCaseRecordStore(records)
 
     def sandbox(row: Mapping[str, Any]) -> ContainerSandbox:

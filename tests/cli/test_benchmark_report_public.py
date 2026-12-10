@@ -20,7 +20,7 @@ class ReportCli(PublicCli):
         app = typer.Typer()
         app.command("report")(make_report_command(self.services))
         app.callback()(lambda: None)
-        return CliRunner().invoke(app, ["report", self.benchmark, "--repo", str(self.repo_dir), *args])
+        return CliRunner().invoke(app, ["report", self.benchmark, *args])
 
     def grade(self) -> Any:
         app = typer.Typer()

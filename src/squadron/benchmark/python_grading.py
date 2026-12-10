@@ -1,5 +1,5 @@
 """Python grading: tool-config restoration, dependency changes and test edits, and the adapter
-that gathers them with injection and suppression counting (slice 425 D3-D6).
+that gathers them with suppression counting (slice 425 D4-D6).
 
 The producer's tree is graded under the start commit's tool config, so pytest, ruff and
 pyright run as they did when the case was qualified. What the producer may change is the
@@ -17,17 +17,13 @@ from typing import Any
 
 import tomli_w
 
-from squadron.benchmark.grading_adapter import (
-    InjectionResult,
-    ProducerConfigError,
-    RestorationResult,
-)
-from squadron.benchmark.python_fairness import PythonFixCaseAdapter
-from squadron.benchmark.python_injection import inject_hidden
+from squadron.benchmark.grading_adapter import ProducerConfigError, RestorationResult
 from squadron.benchmark.python_suppressions import count_suppressions
+from squadron.benchmark.python_test_side import is_test_side, is_test_source
+from squadron.benchmark.python_tree_files import grader_commands_for
 from squadron.benchmark.tree_reader import TreeReader, TreeReadError
 from squadron.config.manager import PROJECT_CONFIG_FILE
-from squadron.metrology.benchmark_models import BenchmarkCase
+from squadron.metrology.benchmark_models import GraderCommand
 from squadron.metrology.grade_models import SuppressionCounts
 from squadron.metrology.snapshot_models import SourceLanguage
 
@@ -211,17 +207,16 @@ def _start_pyproject_text(start: TreeReader, paths: frozenset[str]) -> str | Non
 def test_side_edits(tree: Path, start: TreeReader) -> tuple[str, ...]:
     """Existing test-side files the producer modified or deleted, sorted (D6).
 
-    Test-side is 422's ``is_test_side``, judged at the start tree (its ``testpaths``), and
+    Test-side is ``python_test_side.is_test_side``, judged at the start tree (its ``testpaths``), and
     limited to test source files: ``GitTreeReader`` returns decoded text, so a binary test
     data file cannot be compared. Files the producer added are not in the start tree and so
     never appear here.
     """
     paths = frozenset(start.list_paths())
     pyproject_text = _start_pyproject_text(start, paths)
-    classifier = PythonFixCaseAdapter()
     edited: list[str] = []
     for path in sorted(paths):
-        if not (classifier.is_test_source(path) and classifier.is_test_side(pyproject_text, path)):
+        if not (is_test_source(path) and is_test_side(pyproject_text, path)):
             continue
         produced = tree / path
         if not produced.exists() or _normalized(produced.read_bytes()) != _normalized(start.read(path)):
@@ -254,10 +249,8 @@ class PythonGradingAdapter:
     def restore_test_files(self, tree: Path, start: TreeReader, paths: Sequence[str]) -> None:
         restore_test_files(tree, start, paths)
 
-    def inject_hidden(
-        self, tree: Path, case: BenchmarkCase, start: TreeReader, reference: TreeReader
-    ) -> InjectionResult:
-        return inject_hidden(tree, case, start, reference)
+    def grader_commands(self, tree: Path) -> tuple[GraderCommand, ...]:
+        return grader_commands_for(tree)
 
     def count_suppressions(self, diff: bytes) -> SuppressionCounts:
         return count_suppressions(diff)

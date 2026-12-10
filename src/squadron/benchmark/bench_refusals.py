@@ -8,13 +8,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
+import squadron
 from squadron.benchmark.auth_check import AuthAnswer
 from squadron.benchmark.bench_plan import BenchConfig, BenchmarkRefusal
 from squadron.benchmark.case_runners import CaseKindRunner
-from squadron.benchmark.fix_case_candidate import issue_number
 from squadron.benchmark.transcripts import TranscriptSource
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY
 from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind
+from squadron.metrology.benchmark_replay_models import ImplementationReplay
+from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.providers.base import ProfileName
 
 SAMPLES_FLAG = "--samples"
@@ -54,11 +56,6 @@ def _check_case(case: BenchmarkCase, runners: Callable[[CaseKind], CaseKindRunne
         raise BenchmarkRefusal(
             f"case {case.case_id} is of kind '{case.kind.value}', which has no case runner"
         )
-    if case.kind is CaseKind.FIX and issue_number(case) is None:
-        raise BenchmarkRefusal(
-            f"fix case {case.case_id} has no provenance issue ref the producer can use "
-            f"(got {case.provenance.source_ref!r}); it needs the issue number"
-        )
 
 
 def _check_public_only(cases: Sequence[BenchmarkCase]) -> None:
@@ -89,3 +86,38 @@ def check_plan(
     for case in cases:
         _check_case(case, runners)
     return checked_samples
+
+
+#: The wire settings of a config that the benchmark id does not hash (slice 428 D11).
+_UNHASHED_CONFIG_FIELDS = ("tool_use", "max_output_tokens")
+
+
+def check_unchanged_setup(
+    benchmark_id: str,
+    replays: Sequence[ImplementationReplay],
+    current_ref: Callable[[str], ProducerConfigRef],
+) -> None:
+    """Refuse to add replays to a benchmark whose recorded setup differs from today's.
+
+    Compares each stored replay's squadron version with the running one, and each config's
+    ``tool_use`` and ``max_output_tokens`` with the alias's current values; the benchmark id
+    hashes none of them. A changed setup needs a new set name, which gives a new benchmark id.
+    """
+    for version in sorted({replay.squadron_version for replay in replays}):
+        if version != squadron.__version__:
+            raise _changed_setup(benchmark_id, "squadron_version", version, squadron.__version__)
+    stored_by_alias = {replay.config.alias: replay.config for replay in replays}
+    for alias, stored in sorted(stored_by_alias.items()):
+        current = current_ref(alias)
+        for name in _UNHASHED_CONFIG_FIELDS:
+            if getattr(stored, name) != getattr(current, name):
+                raise _changed_setup(
+                    benchmark_id, f"{name} of '{alias}'", getattr(stored, name), getattr(current, name)
+                )
+
+
+def _changed_setup(benchmark_id: str, field: str, stored: object, current: object) -> BenchmarkRefusal:
+    return BenchmarkRefusal(
+        f"benchmark {benchmark_id} was recorded with {field} {stored}, now {current}; "
+        f"a changed setup needs a new set name, which gives a new benchmark id"
+    )

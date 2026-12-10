@@ -64,7 +64,8 @@ def test_the_bound_opens_with_the_judge_limit_and_counts(tmp_path: Path) -> None
 
     first, second = text.splitlines()[:2]
     assert first == "judge bench-3f9c0a1b2c3d4e5f  judge gpt-judge (openai-oauth)  limit 400000 chars"
-    assert second == "slice cases 2: 2 to judge · 0 over size · 0 harness-absent"
+    assert second == "slice cases 2 · 0 pairs over size"
+    assert text.splitlines()[2].startswith("not judged: 0 skipped")
 
 
 def test_an_empty_plan_says_nothing_to_judge(tmp_path: Path) -> None:

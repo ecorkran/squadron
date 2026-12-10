@@ -6,6 +6,7 @@ import hashlib
 import logging
 import shutil
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import TracebackType
@@ -21,13 +22,9 @@ from squadron.benchmark.replay_one import ReplayOneDeps, ReplayStoreError, repla
 from squadron.benchmark.replay_outcome import ProducerClassification, classify_producer_run
 from squadron.benchmark.transcripts import ToolCall, TranscriptResult
 from squadron.core.process_runner import ProcessResult
-from squadron.metrology.benchmark_environment import EnvironmentIdentity
 from squadron.metrology.benchmark_models import (
     BenchmarkCase,
-    CandidateRejection,
     CaseKind,
-    FixQualification,
-    QualificationOutcome,
 )
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
@@ -35,19 +32,26 @@ from squadron.metrology.benchmark_replay_enums import (
     ProducerOutcome,
     ReplayArm,
 )
-from squadron.metrology.benchmark_replay_models import CaseDrop, DiffRef, ImplementationReplay
+from squadron.metrology.benchmark_replay_models import DiffRef, ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.replay_models import ProducerConfigRef
 from squadron.metrology.store import MetrologyStore
-from squadron.pipeline.failure_kind import FailureKind
+from squadron.pipeline.failure_kind import USAGE_LIMIT_RESETS_AT_KEY, FailureKind
 from squadron.pipeline.state import RunState
 from squadron.providers.base import ProfileName
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import Handler, RunnerCall, ScriptedRunner, failed, ok
-from tests.benchmark.test_fix_case_runner import fix_case
-from tests.benchmark.test_replay_outcome import dispatch, fix_context, fix_run, usage
+from tests.benchmark.test_replay_outcome import (
+    RESETS_AT_EPOCH,
+    RESETS_AT_ISO,
+    dispatch,
+    fix_context,
+    fix_run,
+    usage,
+)
 from tests.benchmark.test_replay_review_loop import loop_on, review, revision
-from tests.metrology.test_benchmark_models import environment, qualification
+from tests.metrology.test_benchmark_models import environment
 from tests.stats.producer_support import action, prompt_identity
 
 BEFORE, AFTER = "1" * 40, "2" * 40
@@ -56,7 +60,7 @@ CAPS = Caps(40.0, 1.5, "--max-cost-per-replay")
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
 DIFF = "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n"
 RECORD_LIMIT_BYTES = 8 * 1024
-CASE_SHA = hashlib.sha256(fix_case().task_text.encode("utf-8")).hexdigest()
+CASE_SHA = hashlib.sha256(slice_case().task_text.encode("utf-8")).hexdigest()
 
 
 def ctx(sha: str = CASE_SHA, *, success: bool = True) -> dict[str, object]:
@@ -123,11 +127,7 @@ class FakeRunner:
     producer_step = "fix"
     arms = (ReplayArm.PRODUCER_ONLY,)
 
-    def __init__(
-        self, qualified: FixQualification | CandidateRejection, process: ProcessResult | None = None
-    ) -> None:
-        self.qualified = qualified
-        self.requalified = 0
+    def __init__(self, process: ProcessResult | None = None) -> None:
         self.runs = 0
         self.arms_run: list[ReplayArm] = []
         self._process = process or ProcessResult(("sq",), 0, "", "")
@@ -136,12 +136,6 @@ class FakeRunner:
         #: ``(answer, max_cost_usd)`` of each resume, and a hook that acts as the resumed run.
         self.resumes: list[tuple[str, float]] = []
         self.on_resume: Callable[[], None] | None = None
-
-    def requalify(
-        self, case: BenchmarkCase, environment: EnvironmentIdentity
-    ) -> FixQualification | CandidateRejection:
-        self.requalified += 1
-        return self.qualified
 
     def run(
         self,
@@ -209,7 +203,7 @@ class World:
         self.tmp_path = tmp_path
         self.store = BenchmarkRecordStore(MetrologyStore(store_dir=tmp_path / "store"))
         self.factory = Factory(tmp_path)
-        self.runner = FakeRunner(qualification())
+        self.runner = FakeRunner()
         self.state: RunState | None = fix_run([ctx(), dispatch(), action("commit")])
         self.source = Source("ls", "cat hello.txt")
         self.heads = [BEFORE, AFTER]
@@ -218,7 +212,6 @@ class World:
         self.git_handler: Handler = self._git
         self.git = ScriptedRunner(lambda call: self.git_handler(call))
         self.keep = False
-        self.requalify_cache: dict[tuple[str, str], FixQualification | CandidateRejection] = {}
         self.config_ref = ProducerConfigRef(
             alias="opus", model="claude-opus-5-5", profile="sdk", effort_sent=None, tool_use=True
         )
@@ -251,7 +244,7 @@ class World:
             keep=self.keep,
             git_timeout_s=30,
             sandbox_factory=self.factory,
-            runners=lambda kind: self.runner if kind is CaseKind.FIX else None,
+            runners=lambda kind: self.runner if kind is CaseKind.SLICE else None,
             store=self.store,
             state_reader_for=lambda runs_dir: Reader(self.state),
             transcript_sources=lambda profile: self.source,
@@ -259,13 +252,10 @@ class World:
             config_ref_for=lambda config: self.config_ref,
             process_runner=self.git,
             clock=lambda: NOW,
-            requalify_cache=self.requalify_cache,
         )
 
-    def replay(
-        self, sample: int = 0, arm: ReplayArm = ReplayArm.PRODUCER_ONLY
-    ) -> ImplementationReplay | CaseDrop:
-        return replay_one(fix_case(), CONFIG, sample, arm, self.deps())
+    def replay(self, sample: int = 0, arm: ReplayArm = ReplayArm.PRODUCER_ONLY) -> ImplementationReplay:
+        return replay_one(slice_case(), CONFIG, sample, arm, self.deps())
 
 
 @pytest.fixture
@@ -336,7 +326,7 @@ class TestCommitted:
         committed(world)
         diffs = [c.argv for c in world.git.calls if c.argv[1] == "diff"]
         assert diffs == [("git", "diff", "--binary", "f" * 40, "HEAD")]
-        assert fix_case().start_sha != "f" * 40
+        assert slice_case().start_sha != "f" * 40
 
     def test_empty_diff_with_moved_head_is_committed_with_a_zero_byte_ref(self, world: World) -> None:
         world.diff_result = ok(("git", "diff"), "")
@@ -393,7 +383,7 @@ class TestOutcomes:
         assert "stall" in (record.failure_detail or "")
 
     def test_no_run_state_when_the_process_was_killed(self, world: World) -> None:
-        world.runner = FakeRunner(qualification(), ProcessResult(("sq",), -9, "", "Killed"))
+        world.runner = FakeRunner(ProcessResult(("sq",), -9, "", "Killed"))
         record = self._replay_state(world, None)
         assert (record.outcome, record.absence) == (ProducerOutcome.NO_RUN_STATE, AbsenceClass.HARNESS)
         assert "Killed" in (record.failure_detail or "")
@@ -455,25 +445,144 @@ class TestPauseAnswers:
         assert record.pauses_answered == 0 and world.runner.resumes == []
 
 
-class TestLeak:
-    def test_leaked_transcript_on_a_committed_run_is_a_harness_absence_with_the_diff_kept(
+def _usage_limited() -> dict[str, object]:
+    limited = dispatch(success=False, error="usage limit", failure_kind=FailureKind.USAGE_LIMIT.value)
+    metadata = limited["metadata"]
+    assert isinstance(metadata, dict)
+    metadata[USAGE_LIMIT_RESETS_AT_KEY] = RESETS_AT_EPOCH
+    return limited
+
+
+class TestPausesByCheckpointKind:
+    def test_a_writer_that_stops_with_a_question_is_answered(self, world: World) -> None:
+        asking = dispatch(
+            success=False, error="which one?", failure_kind=FailureKind.AGENT_QUESTION.value
+        )
+        world.state = fix_run([ctx(), asking], status="paused")
+        world.runner.on_resume = lambda: setattr(
+            world, "state", fix_run([ctx(), asking, dispatch(), action("commit")])
+        )
+
+        record = committed(world)
+
+        assert record.pauses_answered == 1
+        assert [answer for answer, _ in world.runner.resumes] == [STANDING_PAUSE_ANSWER]
+
+    def test_a_loop_that_ran_out_of_rounds_is_recorded_committed_and_not_answered(
         self, world: World
     ) -> None:
+        verdicts = [[*revision(), review("FAIL")]]
+        world.state = loop_on(verdicts, status="paused", exhausted=True, context=ctx())
+
+        record = committed(world)
+
+        assert record.outcome == ProducerOutcome.COMMITTED
+        assert record.review_loop is not None and record.review_loop.final_verdict.value == "FAIL"
+        assert record.pauses_answered == 0 and world.runner.resumes == []
+
+    def test_a_usage_limit_ends_the_replay_as_a_harness_absence_with_the_reset_time(
+        self, world: World
+    ) -> None:
+        world.state = fix_run([ctx(), _usage_limited()], status="paused")
+        world.heads = [BEFORE, BEFORE]
+
+        record = world.replay()
+
+        assert isinstance(record, ImplementationReplay)
+        assert (record.outcome, record.absence) == (ProducerOutcome.USAGE_LIMIT, AbsenceClass.HARNESS)
+        assert RESETS_AT_ISO in (record.failure_detail or "")
+        assert record.pauses_answered == 0 and world.runner.resumes == []
+
+
+REVIEW_SHA = "3" * 40
+FIRST_REVIEW_DIFF = "diff --git a/x b/x\n+first review read this\n"
+
+
+class _ReviewedRunner(FakeRunner):
+    """A runner that, like the slice runner, names the commit the first review read."""
+
+    def __init__(self, first_review_sha: str | None) -> None:
+        super().__init__()
+        self._first_review_sha = first_review_sha
+
+    def classify(
+        self,
+        case: BenchmarkCase,
+        process: ProcessResult,
+        state: RunState | None,
+        head_before: str,
+        head_after: str,
+    ) -> ProducerClassification:
+        classification = super().classify(case, process, state, head_before, head_after)
+        return replace(classification, first_review_sha=self._first_review_sha)
+
+
+class TestFirstReviewDiff:
+    def test_a_named_first_review_commit_stores_its_diff_and_both_fields(self, world: World) -> None:
+        world.runner = _ReviewedRunner(REVIEW_SHA)
+        world.git_handler = lambda call: (
+            ok(call.argv, FIRST_REVIEW_DIFF) if call.argv[-1] == REVIEW_SHA else world._git(call)  # pyright: ignore[reportPrivateUsage]
+        )
+
+        record = committed(world)
+
+        assert record.first_review_commit_sha == REVIEW_SHA
+        assert record.first_review_diff is not None
+        assert world.store.diffs.get(record.first_review_diff.sha256) == FIRST_REVIEW_DIFF.encode()
+        start = world.factory.sandboxes[0].start_sha
+        diffs = [c.argv for c in world.git.calls if c.argv[1] == "diff"]
+        assert ("git", "diff", "--binary", start, REVIEW_SHA) in diffs
+        assert ("git", "diff", "--binary", start, "HEAD") in diffs
+        assert record.diff is not None  # the final diff is still the start..HEAD one
+
+    def test_a_runner_that_names_no_commit_leaves_both_fields_empty(self, world: World) -> None:
+        world.runner = _ReviewedRunner(None)
+
+        record = committed(world)
+
+        assert (record.first_review_commit_sha, record.first_review_diff) == (None, None)
+        assert record.diff is not None
+
+    def test_a_stored_replay_without_the_fields_loads(self, world: World) -> None:
+        record = committed(world)
+        stored = record.model_dump(mode="json")
+        del stored["first_review_commit_sha"], stored["first_review_diff"]
+
+        loaded = ImplementationReplay.model_validate(stored)
+
+        assert (loaded.first_review_commit_sha, loaded.first_review_diff) == (None, None)
+
+
+class TestLeak:
+    """Slice 428 D7 reverses slice 424's rule: a leak is a flag on the record, not a harness absence."""
+
+    def test_leaked_transcript_on_a_committed_run_is_flagged_and_stays_committed(
+        self, world: World
+    ) -> None:
+        # Reversed: this was ``test_leaked_transcript_on_a_committed_run_is_a_harness_absence...``.
         world.source = Source("gh issue view 3")
         record = committed(world)
         assert record.outcome == ProducerOutcome.COMMITTED
-        assert record.absence == AbsenceClass.HARNESS
+        assert record.absence is None
         assert record.leak is not None and record.leak.verdict == LeakVerdict.LEAKED
+        assert record.leak_flagged
         assert record.diff is not None
-        assert "leaked" in (record.failure_detail or "")
+        assert record.failure_detail is None
 
-    def test_scan_unavailable_is_a_harness_absence_too(self, world: World) -> None:
+    def test_scan_unavailable_is_its_own_verdict_and_also_not_an_absence(self, world: World) -> None:
+        # Reversed: this was ``test_scan_unavailable_is_a_harness_absence_too``.
         world.source = Source()
         record = committed(world)
         assert record.outcome == ProducerOutcome.COMMITTED
-        assert record.absence == AbsenceClass.HARNESS
+        assert record.absence is None
         assert record.leak is not None and record.leak.verdict == LeakVerdict.SCAN_UNAVAILABLE
+        assert record.leak_flagged
         assert record.diff is not None
+
+    def test_a_clean_scan_is_not_flagged(self, world: World) -> None:
+        record = committed(world)
+        assert record.leak is not None and record.leak.verdict == LeakVerdict.NO_LEAK_DETECTED
+        assert not record.leak_flagged
 
     def test_a_config_absence_with_a_clean_scan_stays_config(self, world: World) -> None:
         world.heads = [BEFORE, BEFORE]
@@ -482,51 +591,17 @@ class TestLeak:
         assert record.absence == AbsenceClass.CONFIG  # completed, HEAD unchanged
 
 
-class TestRequalification:
-    def test_rejection_returns_a_case_drop_and_dispatches_nothing(self, world: World) -> None:
-        world.runner = FakeRunner(CandidateRejection.NO_TEST_CHANGE)
-        result = world.replay()
-        assert isinstance(result, CaseDrop)
-        assert result.reason == CandidateRejection.NO_TEST_CHANGE
-        assert result.environment_digest == world.factory.sandboxes[0].identity.identity_digest
-        assert world.runner.runs == 0
-        assert world.git.calls == []
-        assert world.factory.sandboxes[0].removed
-        assert world.store.replays_for("bench-0123456789abcdef") == []
+class TestNoDrops:
+    def test_a_public_case_is_replayed_without_any_qualification_check(self, world: World) -> None:
+        """Replays never re-qualify (slice 428 D7): a public case whose gold patch no longer
+        passes is replayed and recorded, where 429's runner used to drop it."""
+        public = slice_case().model_copy(update={"kind": CaseKind.PUBLIC})
+        deps = replace(world.deps(), runners=lambda kind: world.runner)
 
-    def test_a_qualification_that_is_not_qualified_is_a_drop_with_its_reason(
-        self, world: World
-    ) -> None:
-        rejected = qualification(
-            outcome=QualificationOutcome.REJECTED,
-            case_id=None,
-            rejection=CandidateRejection.COLLECTION_FAILED,
-        )
-        world.runner = FakeRunner(rejected)
-        result = world.replay()
-        assert isinstance(result, CaseDrop) and result.reason == CandidateRejection.COLLECTION_FAILED
+        record = replay_one(public, CONFIG, 0, ReplayArm.PRODUCER_ONLY, deps)
 
-    def test_a_harness_error_qualification_drops_with_its_detail(self, world: World) -> None:
-        errored = qualification(
-            outcome=QualificationOutcome.HARNESS_ERROR, case_id=None, detail="uv exploded"
-        )
-        world.runner = FakeRunner(errored)
-        result = world.replay()
-        assert isinstance(result, CaseDrop) and result.reason == "uv exploded"
-
-    def test_two_replays_in_one_environment_requalify_once(self, world: World) -> None:
-        world.heads = [BEFORE, AFTER, BEFORE, AFTER]
-        world.replay(0)
-        world.replay(1)
-        assert world.runner.requalified == 1
-        assert world.runner.runs == 2
-
-    def test_a_different_environment_digest_requalifies_again(self, world: World) -> None:
-        world.heads = [BEFORE, AFTER, BEFORE, AFTER]
-        world.replay(0)
-        world.factory.digest_seed = "z" * 64
-        world.replay(1)
-        assert world.runner.requalified == 2
+        assert isinstance(record, ImplementationReplay)
+        assert world.runner.runs == 1
 
 
 class TestStoreFailures:
@@ -599,7 +674,11 @@ class TestArm:
         record = world.replay(arm=ReplayArm.REVIEW_LOOP)
         assert isinstance(record, ImplementationReplay)
         expected = replay_record_id(
-            world.deps().benchmark_id, fix_case().case_id, config_key(CONFIG), 0, ReplayArm.REVIEW_LOOP
+            world.deps().benchmark_id,
+            slice_case().case_id,
+            config_key(CONFIG),
+            0,
+            ReplayArm.REVIEW_LOOP,
         )
         assert record.arm is ReplayArm.REVIEW_LOOP
         assert record.run_id == expected and expected.endswith(f"-{ReplayArm.REVIEW_LOOP.value}")

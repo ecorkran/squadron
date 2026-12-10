@@ -15,8 +15,7 @@ from pathlib import Path
 from squadron.benchmark.slice_runner import SliceCaseRunner
 from squadron.core.process_runner import SubprocessRunner
 from squadron.metrology.benchmark_replay_enums import ReplayArm
-from tests.benchmark.slice_qualify_support import typical_setup
-from tests.benchmark.slice_repos import two_parent_landing
+from tests.benchmark.runner_support import REVIEWER_WIRING
 from tests.benchmark.slice_runner_support import (
     CAPS,
     CONFIG,
@@ -37,14 +36,12 @@ BOUND_S = 30.0
 def test_eight_concurrent_runs_register_under_their_own_homes_and_branches(tmp_path: Path) -> None:
     events = Events()
     recorder, invoker = CfRecorder(events), Invoker(events)
-    setup = typical_setup(tmp_path / "setup", two_parent_landing(tmp_path / "repo"))
     runner = SliceCaseRunner(
         sq_path=SQ_PATH,
         invoker=invoker,
         runner=SubprocessRunner(),
         registration_for=registration_factory(recorder),
-        qualify_deps=setup.deps,
-        candidate_for=lambda case: setup.candidate,
+        **REVIEWER_WIRING,
     )
     tools = make_tools_dir(tmp_path)
     sandboxes = [

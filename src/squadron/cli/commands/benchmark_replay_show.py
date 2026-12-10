@@ -7,8 +7,7 @@ from typing import Annotated
 
 import typer
 
-from squadron.cli.commands.benchmark_common import open_store, repo_root_for, stderr_exit
-from squadron.core.process_runner import SubprocessRunner
+from squadron.cli.commands.benchmark_common import open_store, stderr_exit
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
 from squadron.metrology.errors import MetrologyStoreError
@@ -98,13 +97,9 @@ def _read(store: BenchmarkRecordStore, record_id: str) -> ImplementationReplay:
 def replay_show_command(
     record_id: Annotated[str, typer.Argument(help="An implreplay-… record id.")],
     diff: Annotated[bool, typer.Option("--diff", help="Print the stored diff, exactly.")] = False,
-    repo: Annotated[
-        Path | None,
-        typer.Option("--repo", help="Repository to read (default: the current directory)."),
-    ] = None,
 ) -> None:
     """Print one stored implementation replay; with --diff, the producer's diff."""
-    store = open_store(repo_root_for(SubprocessRunner(), repo))
+    store = open_store(Path.cwd())
     replay = _read(store, record_id)
     if not diff:
         _print_record(record_id, replay)

@@ -9,7 +9,6 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import CandidateRejection
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     BenchmarkStatus,
@@ -22,7 +21,6 @@ from squadron.metrology.benchmark_replay_models import (
     MAX_LEAK_EXCERPT_CHARS,
     MAX_LEAK_HITS,
     BenchmarkRun,
-    CaseDrop,
     DiffRef,
     ImplementationReplay,
     LeakHit,
@@ -129,18 +127,6 @@ def _run() -> BenchmarkRun:
         per_replay_cap_usd=1.5,
         spent_usd=12.25,
         unpriced_replays=1,
-        case_drops=(
-            CaseDrop(
-                case_id="case-aaaaaaaaaaaaaaaa",
-                reason=CandidateRejection.ENVIRONMENT_UNRESOLVED,
-                environment_digest="e" * 64,
-            ),
-            CaseDrop(
-                case_id="case-bbbbbbbbbbbbbbbb",
-                reason="harness detail text",
-                environment_digest="f" * 64,
-            ),
-        ),
         started_at=NOW,
         updated_at=NOW,
     )
@@ -168,11 +154,6 @@ class TestRoundTrip:
                 detail="",
             ),
             DiffRef(sha256="c" * 64, bytes=0, files_changed=0),
-            CaseDrop(
-                case_id="case-aaaaaaaaaaaaaaaa",
-                reason=CandidateRejection.NO_TEST_CHANGE,
-                environment_digest="e" * 64,
-            ),
             _replay(),
             _run(),
         ],
@@ -198,11 +179,17 @@ class TestRoundTrip:
         )
         assert _round_trip(replay) == replay
 
-    def test_case_drop_reason_keeps_rejection_value(self) -> None:
-        restored = _round_trip(_run())
-        assert isinstance(restored, BenchmarkRun)
-        assert restored.case_drops[0].reason == CandidateRejection.ENVIRONMENT_UNRESOLVED
-        assert restored.case_drops[1].reason == "harness detail text"
+    def test_a_stored_run_with_case_drops_still_loads(self) -> None:
+        """Runs stored before slice 428 carry ``case_drops``; the field is ignored."""
+        stored = _run().model_dump(mode="json")
+        stored["case_drops"] = [
+            {"case_id": "case-aaaaaaaaaaaaaaaa", "reason": "no_test_change", "environment_digest": "e"}
+        ]
+
+        loaded = BenchmarkRun.model_validate(stored)
+
+        assert loaded == _run()
+        assert not hasattr(loaded, "case_drops")
 
 
 class TestBounds:
@@ -251,6 +238,7 @@ class TestEnums:
             "no_commit",
             "producer_failed",
             "review_failed",
+            "usage_limit",
         ]
 
     def test_replay_arm_values(self) -> None:

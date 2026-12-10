@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from squadron.benchmark import case_runners, public_harness
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.case_runners import case_runner_for
 from squadron.benchmark.container_sandbox import ContainerSandbox
 from squadron.benchmark.production_deps import _Sandboxes  # pyright: ignore[reportPrivateUsage]
@@ -20,8 +21,8 @@ from squadron.metrology.benchmark_models import BenchmarkCase, CaseKind, Qualifi
 from squadron.metrology.public_case_models import PublicQualification
 from squadron.metrology.public_case_store import PublicCaseRecordStore
 from tests.benchmark.public_support import public_row
+from tests.benchmark.runner_support import slice_case
 from tests.benchmark.support import public_store_in
-from tests.benchmark.test_fix_case_runner import fix_case
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 IMAGE_FROM_QUALIFICATION = "registry.example/images/recorded:latest"
@@ -58,7 +59,7 @@ def store(tmp_path: Path) -> PublicCaseRecordStore:
 def sandboxes(tmp_path: Path, store: PublicCaseRecordStore) -> _Sandboxes:
     runner = SubprocessRunner()
     public = PublicSandboxes(runner=runner, store=store, install_timeout_s=5, suite_timeout_s=5)
-    return _Sandboxes(tmp_path / "checkout", runner, 5, 5, public)
+    return _Sandboxes(CaseRepos({"proj": tmp_path / "checkout"}), runner, 5, 5, public)
 
 
 def test_a_public_case_gets_a_container_sandbox_on_its_recorded_image(
@@ -71,7 +72,7 @@ def test_a_public_case_gets_a_container_sandbox_on_its_recorded_image(
 
 
 def test_a_fix_case_gets_a_benchmark_sandbox(tmp_path: Path, store: PublicCaseRecordStore) -> None:
-    made = sandboxes(tmp_path, store).for_case(fix_case())
+    made = sandboxes(tmp_path, store).for_case(slice_case())
     assert isinstance(made, BenchmarkSandbox)
 
 
@@ -98,12 +99,10 @@ def test_a_public_case_with_no_qualification_fails_explicitly(
 
 
 def test_registration_makes_the_public_runner_the_one_for_public_cases(
-    store: PublicCaseRecordStore, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(case_runners, "_RUNNERS", {})
-    registered = register_public_runner(
-        sq_path="/abs/sq", runner=SubprocessRunner(), store=store, suite_timeout_s=5
-    )
+    registered = register_public_runner(sq_path="/abs/sq")
     assert isinstance(registered, PublicCaseRunner)
     assert case_runner_for(CaseKind.PUBLIC) is registered
-    assert case_runner_for(CaseKind.FIX) is None
+    assert case_runner_for(CaseKind.SLICE) is None

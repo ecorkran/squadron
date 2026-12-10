@@ -1,10 +1,8 @@
-"""``grade_one`` for a reference: baseline, floor and its own pass (slice 425 Task 30, D8)."""
+"""``grade_one`` for a reference: the shipped code measured, and its floor (slices 425, 428)."""
 
 from __future__ import annotations
 
-import json
 import logging
-import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -14,26 +12,17 @@ from squadron.benchmark.adapter import NodeOutcome
 from squadron.benchmark.grade_budget import GradeCapReached, ReviewBudget
 from squadron.benchmark.grade_one import grade_one
 from squadron.benchmark.grade_review import ReviewFailed
-from squadron.metrology.benchmark_models import BenchmarkCase, GraderCommand, GraderCommandKind
-from squadron.metrology.benchmark_replay_enums import AbsenceClass
 from squadron.metrology.grade_models import GradeAbsence, ReviewOutcome
 from squadron.metrology.grade_records import ReferenceGrade
-from squadron.metrology.snapshot_models import CodeSnapshot
 from squadron.review.models import Severity
 from tests.benchmark.grade_support import (
     OTHER_ENVIRONMENT,
     World,
-    default_snapshot,
     make_world,
     passing_suite,
 )
-from tests.benchmark.grading_fixtures import HIDDEN_IDS, GradingRepo, make_grading_case
+from tests.benchmark.grading_fixtures import START_TEST_IDS, GradingRepo
 from tests.benchmark.test_grade_identity import finding
-
-START_IDS = ("t.py::a", "t.py::b")
-SUITE = GraderCommand(kind=GraderCommandKind.SUITE, argv=("python", "-m", "pytest"))
-LINT = GraderCommand(kind=GraderCommandKind.LINT, argv=("ruff", "check"))
-TYPES = GraderCommand(kind=GraderCommandKind.TYPECHECK, argv=("pyright",))
 
 
 def outcome(count: int, cost: float | None = 0.1) -> ReviewOutcome:
@@ -64,38 +53,9 @@ def reference_world(tmp_path: Path, repo: GradingRepo, **kwargs: object) -> Worl
     options: dict[str, object] = {
         "reviewer": FloorReviewer([2, 4, 3]),
         "suites": passing_suite(),
-        "collect": lambda sandbox, case: START_IDS,
     }
     options.update(kwargs)
     return make_world(tmp_path, repo, **options)  # type: ignore[arg-type]
-
-
-def head_of(tree: Path) -> str:
-    return subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=tree, capture_output=True, text=True, check=True
-    ).stdout.strip()
-
-
-def test_baseline_sidecars_are_taken_before_the_diff_applies(
-    tmp_path: Path, grading_repo: GradingRepo
-) -> None:
-    heads: list[str] = []
-
-    def measure(tree: Path, case: BenchmarkCase, head: str) -> CodeSnapshot:
-        heads.append(head_of(tree))
-        return default_snapshot(tree, case, head)
-
-    case = make_grading_case(grading_repo, grader_commands=(SUITE, LINT, TYPES))
-    world = reference_world(tmp_path, grading_repo, measure=measure, case=case)
-    record = grade_one(world.case, world.reference_target(), world.deps)
-    assert isinstance(record, ReferenceGrade)
-    assert heads[0] == grading_repo.start_sha  # the baseline snapshot: diff not yet applied
-    assert heads[1] != grading_repo.start_sha  # the reference's own snapshot: diff committed
-    assert record.baseline_nodes is not None
-    assert json.loads(world.store.nodes.get(record.baseline_nodes)) == list(START_IDS)
-    assert record.baseline_snapshot is not None
-    assert world.store.snapshots.get(record.baseline_snapshot.sha256)
-    assert (record.baseline_lint_total, record.baseline_type_total) == (4, 2)
 
 
 def test_the_floor_runs_review_floor_runs_times_and_reduces_their_findings(
@@ -146,38 +106,37 @@ def test_a_cap_reached_after_the_second_floor_run_stops_before_the_third(
     )
 
 
-def test_a_hidden_failure_on_the_reference_is_reference_failed_grade(
-    tmp_path: Path, grading_repo: GradingRepo, caplog: pytest.LogCaptureFixture
+def test_a_reference_whose_suite_fails_is_graded_and_kept(
+    tmp_path: Path, grading_repo: GradingRepo
 ) -> None:
-    failing = "tests/review/test_sqhidden_test_parts.py::TestWorstVerdict::test_fail_outranks_unknown"
+    """Slice 428 D9 reverses ``..._is_reference_failed_grade``: the failure no longer makes the
+    reference an absence; its record keeps the measured counts and the stored case stays usable."""
+    failing = START_TEST_IDS[0]
     world = reference_world(
         tmp_path, grading_repo, suites=passing_suite(outcomes={failing: NodeOutcome.FAILED})
     )
-    with caplog.at_level(logging.ERROR):
-        record = grade_one(world.case, world.reference_target(), world.deps)
+    record = grade_one(world.case, world.reference_target(), world.deps)
     assert isinstance(record, ReferenceGrade)
-    assert record.absence is GradeAbsence.REFERENCE_FAILED_GRADE
-    assert record.result is None
-    assert "1 of 3 hidden tests" in (record.detail or "")
-    assert failing in (record.detail or "")  # the failing id is named for diagnosis
-    assert record.baseline_nodes is not None  # what it measured is kept beside the absence
+    assert record.absence is None
+    assert record.result is not None
+    assert (record.result.suite_passed, record.result.suite_failed) == (1, 1)
     assert record.review_floor is not None
-    from squadron.metrology.grade_models import GRADE_ABSENCE_CLASS
+    stored = world.store.get_reference_grade(
+        world.case.case_id, world.deps.grader.digest, world.factory.identity.identity_digest
+    )
+    assert stored == record
 
-    assert GRADE_ABSENCE_CLASS[GradeAbsence.REFERENCE_FAILED_GRADE] is AbsenceClass.HARNESS
-    assert any(r.levelno == logging.ERROR for r in caplog.records)
 
-
-def test_a_passing_reference_passes_every_hidden_test_with_no_regressions(
+def test_the_reference_is_measured_by_the_same_suite_counts_as_a_replay(
     tmp_path: Path, grading_repo: GradingRepo
 ) -> None:
     world = reference_world(tmp_path, grading_repo)
     record = grade_one(world.case, world.reference_target(), world.deps)
     assert isinstance(record, ReferenceGrade)
     assert record.result is not None
-    assert record.result.passed
-    assert record.result.hidden_total == len(HIDDEN_IDS)
-    assert record.result.regression_failure_count == 0
+    assert record.result.suite_passed == len(START_TEST_IDS)
+    assert (record.result.suite_failed, record.result.suite_errors) == (0, 0)
+    assert (record.result.producer_new_passed, record.result.producer_new_failed) == (0, 0)
 
 
 def test_a_reference_is_written_once_per_case_grader_and_environment(
@@ -203,15 +162,3 @@ def test_a_reference_is_written_once_per_case_grader_and_environment(
         == other
     )
     assert world.store.get_reference_grade(world.case.case_id, grader, digest) == record
-
-
-def test_the_baseline_keeps_collection_order_not_alphabetical_order(
-    tmp_path: Path, grading_repo: GradingRepo
-) -> None:
-    """Tests that depend on the order within their file must run in it (found live, Task 31)."""
-    unsorted = ("t.py::test_z_first", "t.py::test_a_second")
-    world = reference_world(tmp_path, grading_repo, collect=lambda sandbox, case: unsorted)
-    record = grade_one(world.case, world.reference_target(), world.deps)
-    assert isinstance(record, ReferenceGrade)
-    assert record.baseline_nodes is not None
-    assert json.loads(world.store.nodes.get(record.baseline_nodes)) == list(unsorted)

@@ -16,8 +16,9 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+import squadron
 from squadron.benchmark.auth_check import AuthAnswer
-from squadron.benchmark.bench_configs import bench_config
+from squadron.benchmark.bench_configs import bench_config, producer_config_ref
 from squadron.benchmark.bench_plan import (
     BenchConfig,
     BenchmarkRefusal,
@@ -26,10 +27,12 @@ from squadron.benchmark.bench_plan import (
     config_key,
     replay_record_id,
 )
+from squadron.benchmark.bench_runner import EXIT_PARTIAL
 from squadron.benchmark.build_errors import BuildHalted
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.public_import import build_public_case, row_digest
-from squadron.benchmark.public_runner import LoopReviewer
 from squadron.benchmark.replay_deps import ReplayStoreError
+from squadron.benchmark.replay_review_loop import LoopReviewer
 from squadron.benchmark.run_services import KeptSandbox, ReplayContext, RunServices
 from squadron.benchmark.scrubbed_env import MissingCredentialError, MissingHarnessHomeError
 from squadron.cli.commands import benchmark_run as run_module
@@ -37,7 +40,6 @@ from squadron.cli.commands.benchmark_run import make_run_command
 from squadron.cli.commands.benchmark_run_report import ReplayReporter
 from squadron.config.keys import BENCHMARK_PLANNED_SAMPLES_KEY, COST_CAP_KEY
 from squadron.core.process_runner import SubprocessRunner
-from squadron.metrology.benchmark_models import CandidateRejection
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     LeakVerdict,
@@ -45,7 +47,6 @@ from squadron.metrology.benchmark_replay_enums import (
     ReplayArm,
 )
 from squadron.metrology.benchmark_replay_models import (
-    CaseDrop,
     ImplementationReplay,
     LeakScanResult,
     ReviewLoopOutcome,
@@ -55,7 +56,7 @@ from squadron.metrology.store import MetrologyStore
 from squadron.providers.base import ProfileName
 from squadron.review.models import Verdict
 from tests.benchmark.public_support import public_row
-from tests.benchmark.test_fix_case_runner import fix_case
+from tests.benchmark.runner_support import slice_case
 from tests.metrology.test_benchmark_replay_models import _replay as make_replay
 
 NOW = datetime(2026, 11, 14, 12, tzinfo=UTC)
@@ -79,7 +80,7 @@ class Harness:
     def __init__(self, tmp_path: Path) -> None:
         self.events: list[str] = []
         self.store = BenchmarkRecordStore(MetrologyStore(store_dir=tmp_path / "store"))
-        cases = [fix_case(task=f"issue {n}") for n in range(2)]
+        cases = [slice_case(task=f"issue {n}") for n in range(2)]
         for case in cases:
             self.store.write_case(case)
         self.case_ids = [case.case_id for case in cases]
@@ -88,18 +89,20 @@ class Harness:
         self.unpriced: set[str] = set()
         self.cost: float | None = 0.5
         self.outcome = ProducerOutcome.COMMITTED
+        self.failure_detail: str | None = None
         self.absence = AbsenceClass.CONFIG
-        self.drop: set[str] = set()
         self.store_failure = False
         self.replay_failure: Exception | None = None
         self.kept: list[KeptSandbox] = []
         self.public_facts_refusal: BenchmarkRefusal | None = None
         self.preflight_refusal: BenchmarkRefusal | None = None
         self.sweeps: list[str] = []
-        self.reviewer = LoopReviewer("haiku-line-pass", "claude-haiku-5-5")
+        self.reviewer = LoopReviewer("haiku-line-pass", "claude-haiku-5-5", False)
         self.contexts: list[ReplayContext] = []
         self.auth_requests: list[list[str]] = []
         self.lock_root = tmp_path / "locks"
+        self.repos: CaseRepos | None = None
+        self.checkout_projects: dict[Path, str] = {}
         self.repo = tmp_path / "repo"
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
@@ -109,20 +112,12 @@ class Harness:
     ) -> Callable[[Any, BenchConfig, int, ReplayArm], Any]:
         self.contexts.append(context)
 
-        def replay(
-            case: Any, config: BenchConfig, sample: int, arm: ReplayArm
-        ) -> ImplementationReplay | CaseDrop:
+        def replay(case: Any, config: BenchConfig, sample: int, arm: ReplayArm) -> ImplementationReplay:
             self.events.append(f"replay:{config.alias}:{sample}")
             if self.store_failure:
                 raise ReplayStoreError("cannot store the diff")
             if self.replay_failure is not None:
                 raise self.replay_failure
-            if case.case_id in self.drop:
-                return CaseDrop(
-                    case_id=case.case_id,
-                    reason=CandidateRejection.NO_TEST_CHANGE,
-                    environment_digest="digest",
-                )
             record_id = replay_record_id(
                 context.benchmark_id, case.case_id, config_key(config), sample, ReplayArm.PRODUCER_ONLY
             )
@@ -135,8 +130,11 @@ class Harness:
                     "run_id": record_id,
                     "outcome": self.outcome,
                     "absence": None if committed else self.absence,
+                    "failure_detail": self.failure_detail,
                     "leak": CLEAN_LEAK,
                     "cost_usd": self.cost,
+                    "config": producer_config_ref(config.alias),
+                    "squadron_version": squadron.__version__,
                 }
             )
             self.store.write_replay(record_id, record)
@@ -158,9 +156,10 @@ class Harness:
         self.auth_requests.append(list(aliases))
         return {profile: AuthAnswer.YES for profile in TRANSCRIPT_PROFILES}
 
-    def services(self, repo_root: Path) -> RunServices:
+    def services(self, command_dir: Path, repos: CaseRepos) -> RunServices:
+        self.repos = repos
         return RunServices(
-            repo_root=repo_root,
+            command_dir=command_dir,
             store=self.store,
             process_runner=SubprocessRunner(),
             lock_root=self.lock_root,
@@ -175,15 +174,20 @@ class Harness:
             unpriced_aliases=lambda aliases: frozenset(a for a in aliases if a in self.unpriced),
             replay_function=self.replay_function,
             check_public_facts=self.check_public_facts,
-            loop_reviewer=lambda: self.reviewer,
+            loop_reviewer=lambda kind: self.reviewer,
             kept_sandboxes=lambda: list(self.kept),
         )
 
-    def invoke(self, *args: str) -> Any:
+    def invoke(self, *args: str, repos: Sequence[Path] | None = None) -> Any:
         app = typer.Typer()
-        app.command("run")(make_run_command(self.services))
+        app.command("run")(make_run_command(self.services, project_id_of=self.project_of))
         app.callback()(lambda: None)
-        return CliRunner().invoke(app, ["run", "--set", "fixes", "--repo", str(self.repo), *args])
+        flags = [flag for path in (repos or [self.repo]) for flag in ("--repo", str(path))]
+        return CliRunner().invoke(app, ["run", "--set", "fixes", *flags, *args])
+
+    def project_of(self, path: Path) -> str:
+        """The project id of a checkout: every checkout is the fixture cases' project, unless told."""
+        return self.checkout_projects.get(path, PROJECT_OF_CASES)
 
 
 @pytest.fixture
@@ -191,6 +195,8 @@ def harness(tmp_path: Path) -> Harness:
     return Harness(tmp_path)
 
 
+#: The project every fixture case belongs to; the checkout's project id is stubbed to match.
+PROJECT_OF_CASES = "proj"
 CAPS = ["--max-cost", "10", "--max-cost-per-replay", "2"]
 
 
@@ -225,6 +231,45 @@ class TestPublicSets:
         assert harness.events == ["preflight"] and harness.sweeps == []
 
 
+class TestCheckoutMap:
+    def test_a_repo_given_twice_for_one_project_is_refused_naming_it(
+        self, harness: Harness, tmp_path: Path
+    ) -> None:
+        second = tmp_path / "second"
+        second.mkdir()
+        subprocess.run(["git", "init", "-q", str(second)], check=True)
+        result = harness.invoke("--model", "opus", *CAPS, repos=[harness.repo, second])
+        assert result.exit_code == 1
+        assert PROJECT_OF_CASES in result.output and "--repo" in result.output
+        assert harness.events == [] and harness.contexts == [] and "bound:" not in result.output
+
+    def test_a_case_whose_project_no_repo_matches_is_refused_before_any_dispatch(
+        self, harness: Harness
+    ) -> None:
+        harness.checkout_projects[harness.repo.resolve()] = "somewhere-else"
+        result = harness.invoke("--model", "opus", *CAPS)
+        assert result.exit_code == 1
+        assert PROJECT_OF_CASES in result.output and "--repo" in result.output
+        assert harness.events == [] and harness.sweeps == []
+        assert harness.contexts == [] and "bound:" not in result.output
+
+    def test_the_order_of_repo_does_not_change_the_checkout_a_case_gets(
+        self, harness: Harness, tmp_path: Path
+    ) -> None:
+        other = tmp_path / "other"
+        other.mkdir()
+        subprocess.run(["git", "init", "-q", str(other)], check=True)
+        harness.checkout_projects[other.resolve()] = "another-project"
+        cases = [case for case_id in harness.case_ids if (case := harness.store.get_case(case_id))]
+        assert len(cases) == len(harness.case_ids)
+        for order in ([harness.repo, other], [other, harness.repo]):
+            result = harness.invoke("--model", "opus", *CAPS, repos=order)
+            assert result.exit_code == 0, result.output
+            assert harness.repos is not None
+            checkouts = [harness.repos.checkout_for(case) for case in cases]
+            assert checkouts == [harness.repo.resolve()] * len(cases)
+
+
 class TestRefusals:
     def test_a_public_case_with_a_missing_leak_fact_is_refused_before_the_bound(
         self, harness: Harness
@@ -251,6 +296,8 @@ class TestRefusals:
                 "case_id": harness.case_ids[0],
                 "run_id": record_id,
                 "arm": ReplayArm.REVIEW_LOOP,
+                "config": producer_config_ref("opus"),
+                "squadron_version": squadron.__version__,
                 "review_loop": ReviewLoopOutcome(
                     reviewer_alias="old-reviewer",
                     reviewer_model="old-model",
@@ -268,6 +315,68 @@ class TestRefusals:
         assert result.exit_code == 1
         assert "old-reviewer" in result.output and "haiku-line-pass" in result.output
         assert "bound:" not in result.output and harness.events == []
+
+    def test_a_resumed_run_after_max_output_tokens_changed_is_refused_before_any_dispatch(
+        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        harness.events.clear()
+        stored = producer_config_ref("opus")
+        changed = stored.model_copy(update={"max_output_tokens": 12345})
+        monkeypatch.setattr(run_module, "producer_config_ref", lambda alias: changed)
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == 1
+        assert "max_output_tokens" in result.output and "12345" in result.output
+        assert str(stored.max_output_tokens) in result.output
+        assert "bound:" not in result.output and harness.events == []
+
+    def test_a_resumed_run_after_tool_use_changed_is_refused_naming_it(
+        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        stored = producer_config_ref("opus")
+        changed = stored.model_copy(update={"tool_use": not stored.tool_use})
+        monkeypatch.setattr(run_module, "producer_config_ref", lambda alias: changed)
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == 1 and "tool_use of 'opus'" in result.output
+
+    def test_a_resumed_run_after_the_squadron_version_changed_is_refused(
+        self, harness: Harness, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        harness.events.clear()
+        monkeypatch.setattr(squadron, "__version__", "99.0.0")
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == 1
+        assert "squadron_version" in result.output and "99.0.0" in result.output
+        assert harness.events == []
+
+    def test_an_unchanged_setup_resumes_and_a_new_benchmark_is_never_compared(
+        self, harness: Harness
+    ) -> None:
+        assert harness.invoke("--model", "opus", *CAPS).exit_code == 0
+        again = harness.invoke("--model", "opus", *CAPS)
+        assert again.exit_code == 0 and "pending 0 of 2" in again.output
+
+    def test_retry_harness_after_an_environment_failure_runs_that_replay_again(
+        self, harness: Harness
+    ) -> None:
+        harness.outcome = ProducerOutcome.ENVIRONMENT_FAILED
+        harness.absence = AbsenceClass.HARNESS
+        harness.invoke("--model", "opus", *CAPS)
+        harness.events.clear()
+        harness.outcome = ProducerOutcome.COMMITTED
+
+        retried = harness.invoke("--model", "opus", "--retry-harness", *CAPS)
+
+        assert retried.exit_code == 0
+        assert harness.events == ["replay:opus:0", "replay:opus:0"]
 
     def test_missing_run_cap_exits_1_naming_the_flag(self, harness: Harness) -> None:
         result = harness.invoke("--model", "opus", "--max-cost-per-replay", "2")
@@ -489,12 +598,6 @@ class TestOutput:
         assert "(2 replays reported no cost)" in result.output
         assert "unpriced" in result.output
 
-    def test_a_dropped_case_is_listed_with_its_reason(self, harness: Harness) -> None:
-        harness.drop = {harness.case_ids[0]}
-        result = harness.invoke("--model", "opus", *CAPS)
-        assert result.output.count(f"dropped case {harness.case_ids[0]}: no_test_change") == 2
-        assert len(harness.events) == 2  # the drop's attempt, then the other case
-
     def test_case_filter_limits_the_plan_without_changing_the_benchmark(self, harness: Harness) -> None:
         full = harness.invoke("--model", "opus", *CAPS)
         full_id = next(w for w in full.output.split() if w.startswith("bench-"))
@@ -533,6 +636,26 @@ class TestOutput:
         assert "deleted 2 harness-absent replay records" in retried.output
         assert "pending 2 of 2" in retried.output
         assert harness.events == ["replay:opus:0", "replay:opus:0"]
+
+    def test_a_usage_limit_stops_the_run_naming_the_replay_and_the_reset_time(
+        self, harness: Harness
+    ) -> None:
+        harness.outcome = ProducerOutcome.USAGE_LIMIT
+        harness.absence = AbsenceClass.HARNESS
+        harness.failure_detail = "usage limit reached; resets at 2027-01-15T08:00:00+00:00"
+
+        result = harness.invoke("--model", "opus", *CAPS)
+
+        assert result.exit_code == EXIT_PARTIAL
+        assert harness.events == ["replay:opus:0"]  # no later replay was dispatched
+        assert "implreplay-" in result.output
+        assert "resets at 2027-01-15T08:00:00+00:00" in result.output
+        assert "benchmark bench-" in result.output and ": partial" in result.output
+
+        harness.events.clear()
+        retried = harness.invoke("--model", "opus", "--retry-harness", *CAPS)
+        assert "deleted 1 harness-absent replay records" in retried.output
+        assert harness.events == ["replay:opus:0"]
 
     def test_retry_harness_leaves_config_absences_alone(self, harness: Harness) -> None:
         harness.outcome = ProducerOutcome.NO_COMMIT

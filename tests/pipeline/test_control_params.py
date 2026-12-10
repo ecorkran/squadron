@@ -22,6 +22,7 @@ runner = CliRunner()
             "parent_conflict_ruling",
             "'parent_conflict_ruling' is reserved; use --instructions (on a parent-conflict pause)",
         ),
+        ("run_until", "'run_until' is reserved; use --until"),
     ],
 )
 def test_a_reserved_p_key_is_rejected_before_anything_runs(key: str, message: str) -> None:
@@ -39,6 +40,7 @@ def test_a_reserved_p_key_is_rejected_before_anything_runs(key: str, message: st
         ("accept_decision", "--decision accept"),
         ("override_instructions", "--instructions"),
         ("parent_conflict_ruling", "--instructions (on a parent-conflict pause)"),
+        ("run_until", "--until"),
     ],
 )
 def test_a_reserved_key_in_a_pipeline_params_block_is_rejected(key: str, flag: str) -> None:

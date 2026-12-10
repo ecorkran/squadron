@@ -7,13 +7,14 @@ from pathlib import Path
 
 import pytest
 
+from squadron.benchmark.case_repos import REPO_FLAG, CaseRepos, CaseReposError
 from squadron.benchmark.diff_judge_plan import (
     JUDGE_COST_FLAG,
     JUDGE_MODEL_FLAG,
-    REPO_FLAG,
     RUN_CAP_FLAG,
     FigureSource,
     JudgeRefusal,
+    ResolvedJudge,
     largest_call_cost,
 )
 from squadron.benchmark.diff_judge_reference import ReferenceDiffReader
@@ -35,11 +36,6 @@ def _case_between(start_sha: str, reference_sha: str) -> BenchmarkCase:
         start_sha=start_sha,
         reference_sha=reference_sha,
         task_text=base.task_text,
-        hidden_tests=base.hidden_tests,
-        hidden_fixtures=base.hidden_fixtures,
-        superseded_tests=base.superseded_tests,
-        excluded_tests=base.excluded_tests,
-        grader_commands=base.grader_commands,
         provenance=base.provenance,
     )
 
@@ -70,8 +66,8 @@ def test_a_case_whose_project_has_no_repo_names_the_case_and_the_flag(tmp_path: 
     world = _world(tmp_path)
     case = next(iter(world.cases.values()))
 
-    with pytest.raises(JudgeRefusal) as refused:
-        plan_of(world, repo_projects=set())
+    with pytest.raises(CaseReposError) as refused:
+        plan_of(world, repos=CaseRepos({}))
 
     assert case.case_id in str(refused.value)
     assert REPO_FLAG in str(refused.value)
@@ -91,7 +87,7 @@ def test_a_tip_sha_missing_from_the_repo_refuses_naming_the_case_and_the_sha(
     built = two_parent_landing(tmp_path / "repo")
     missing = "d" * 40
     case = _case_between(built.landing.fork, missing)
-    reader = ReferenceDiffReader(SubprocessRunner(), {PROJECT.value: built.repo}, 30.0)
+    reader = ReferenceDiffReader(SubprocessRunner(), CaseRepos({PROJECT.value: built.repo}), 30.0)
 
     with pytest.raises(JudgeRefusal) as refused:
         reader(case)
@@ -103,7 +99,7 @@ def test_a_tip_sha_missing_from_the_repo_refuses_naming_the_case_and_the_sha(
 def test_the_reference_diff_is_start_to_tip_from_the_checkout(tmp_path: Path) -> None:
     built = two_parent_landing(tmp_path / "repo")
     case = _case_between(built.landing.fork, built.landing.tip)
-    reader = ReferenceDiffReader(SubprocessRunner(), {PROJECT.value: built.repo}, 30.0)
+    reader = ReferenceDiffReader(SubprocessRunner(), CaseRepos({PROJECT.value: built.repo}), 30.0)
 
     diff = reader(case).decode()
 
@@ -148,3 +144,28 @@ def test_planning_dispatches_and_writes_nothing(
 
     assert world.store.diff_judgments_for(BENCHMARK_ID) == []
     assert world.sidecars.files == {}
+
+
+def _judge_as(model: str, alias: str) -> ResolvedJudge:
+    return ResolvedJudge(judge_ref(alias=alias).model_copy(update={"model": model}), "openai-oauth")
+
+
+def test_a_judge_whose_alias_is_a_writers_is_refused_naming_both(tmp_path: Path) -> None:
+    with pytest.raises(JudgeRefusal) as refused:
+        plan_of(_world(tmp_path), judge=_judge_as("opus-model", "opus"))
+
+    assert "judge 'opus'" in str(refused.value) and "writer 'opus'" in str(refused.value)
+
+
+def test_a_judge_alias_resolving_to_a_writers_model_is_refused_naming_both(tmp_path: Path) -> None:
+    with pytest.raises(JudgeRefusal) as refused:
+        plan_of(_world(tmp_path), judge=_judge_as("sol-model", "judge-alias"))
+
+    assert "judge 'judge-alias'" in str(refused.value) and "writer 'sol'" in str(refused.value)
+    assert "sol-model" in str(refused.value)
+
+
+def test_a_judge_that_is_not_a_writer_is_accepted(tmp_path: Path) -> None:
+    plan = plan_of(_world(tmp_path), judge=_judge_as("other-model", "other"))
+
+    assert plan.judge.ref.alias == "other"

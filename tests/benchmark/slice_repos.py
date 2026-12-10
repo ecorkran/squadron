@@ -23,6 +23,7 @@ SOURCE_FILE = "src/app.py"
 TEST_FILE = "tests/test_app.py"
 NEW_TEST_FILE = "tests/test_feature.py"
 DEVLOG = "DEVLOG.md"
+GUIDE_TEMPLATE = f"{DOCS}/ai-project-guide/project-guides/templates/slice-design.md"
 INITIATIVE = 500
 SLICE_NAME = "demo"
 MAIN_BRANCH = "main"
@@ -107,6 +108,7 @@ def _start_files(
     design: bool = True,
     tasks: bool | Sequence[str] = True,
     plan: bool = True,
+    guide: bool = True,
 ) -> dict[str, str]:
     """The fork commit's files; ``tasks`` may list split-file suffixes such as ``-1``."""
     files = {
@@ -114,6 +116,8 @@ def _start_files(
         TEST_FILE: "from src.app import run\n\n\ndef test_run() -> None:\n    assert run() == 1\n",
         DEVLOG: "# DEVLOG\n",
     }
+    if guide:
+        files[GUIDE_TEMPLATE] = "# Slice design template\n"
     if design:
         files[design_path(index)] = f"---\nslice: {SLICE_NAME}\n---\n# Design {index}\n"
     if tasks:
@@ -222,6 +226,37 @@ def no_design_at_fork(tmp_path: Path) -> SliceRepo:
     return _landing_via_merge(tmp_path, 506, _start_files(506, design=False))
 
 
+def no_guide_at_fork(tmp_path: Path) -> SliceRepo:
+    """Slice 513's fork has a design, a task file and a plan but no guide templates."""
+    return _landing_via_merge(tmp_path, 513, _start_files(513, guide=False))
+
+
+def design_written_on_branch(tmp_path: Path) -> SliceRepo:
+    """Slice 513's design file arrives on its branch: the fork has a task file but no design,
+    and the target has the design only after the merge."""
+    index = 513
+    repo, fork = _init(tmp_path, _start_files(index, design=False))
+    run_test_git(repo, "checkout", "-q", "-b", _branch(index))
+    _commit(repo, "docs: design on the branch", {design_path(index): f"# Design {index}\n"})
+    tip = _slice_work(repo, index)
+    run_test_git(repo, "checkout", "-q", MAIN_BRANCH)
+    before = _commit(repo, "main moves", {"other.txt": "other\n"})
+    merge = _merge_no_ff(repo, _branch(index))
+    return SliceRepo(repo, index, LandingShas(fork, before, tip, merge, merge))
+
+
+def add_design_without_landing(repo: Path, index: int) -> None:
+    """Commit a design file for *index* on the checked-out branch; no branch lands it."""
+    _commit(repo, f"docs: design {index}", {design_path(index): f"# Design {index}\n"})
+
+
+def with_remote(built: SliceRepo, name: str) -> SliceRepo:
+    """Rename the repo directory to *name* and give it the remote that identifies its project."""
+    renamed = built.repo.rename(built.repo.with_name(name))
+    run_test_git(renamed, "remote", "add", "origin", f"https://github.com/manta/{name}.git")
+    return built._replace(repo=renamed)
+
+
 def no_slice_plan_at_fork(tmp_path: Path) -> SliceRepo:
     """Slice 507's fork has a design and a task file but no slice plan."""
     return _landing_via_merge(tmp_path, 507, _start_files(507, plan=False))
@@ -300,6 +335,7 @@ def _slice_project_docs() -> dict[str, str]:
     """Design and task file for both slices, the plan listing them and the initiative's
     architecture file (cf resolves ``cf set arch <initiative>`` against it)."""
     files = {
+        GUIDE_TEMPLATE: "# Slice design template\n",
         plan_path(): _slice_project_plan(),
         f"{DOCS}/user/architecture/{INITIATIVE}-arch.{SLICE_NAME}-initiative.md": (
             f"---\ndocType: architecture\n---\n# Architecture {INITIATIVE}\n"

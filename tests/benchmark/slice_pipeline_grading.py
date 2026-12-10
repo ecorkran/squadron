@@ -1,7 +1,7 @@
-"""Grade, judge and report the fixture case's replays (slice 426, Task 41).
+"""Grade, judge and report the fixture case's replays (slice 426, Task 41; the report is 428's).
 
 Real: ``grade_one`` (real suites in real sandboxes), the grade runner, the judge planner and
-runner, the stores, ``build_report`` and ``render_text``. Scripted: the grading review (its
+runner, the stores. Scripted: the grading review (its
 ``reviewer`` parameter) and the judge's model (a dispatcher that prefers the diff holding the
 reference's ``mul``). No model is called.
 """
@@ -13,22 +13,21 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from squadron.benchmark.bench_report import build_report
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.diff_judge_plan import JudgePlan, ResolvedJudge, plan_judge
 from squadron.benchmark.diff_judge_reference import ReferenceDiffReader
 from squadron.benchmark.diff_judge_runner import JudgeRunResult, run_judging
 from squadron.benchmark.diff_prompt import diff_judge_prompt_hash
 from squadron.benchmark.grade_budget import ReviewBudget
-from squadron.benchmark.grade_deps import GradeDeps, GradeSandbox
+from squadron.benchmark.grade_deps import GradeDeps
 from squadron.benchmark.grade_one import grade_one
 from squadron.benchmark.grade_plan import GradePlan, plan_grading
 from squadron.benchmark.grade_runner import GradeSummary, run_grading
 from squadron.benchmark.grade_snapshot import make_snapshot_measurer
-from squadron.benchmark.registry import fix_case_adapter_for, grading_adapter_for
-from squadron.benchmark.report_models import BenchmarkReport
+from squadron.benchmark.h2h_report import H2HInputs
+from squadron.benchmark.registry import grading_adapter_for
 from squadron.benchmark.tree_reader import GitTreeReader
 from squadron.core.process_runner import SubprocessRunner
-from squadron.metrology.benchmark_models import BenchmarkCase
 from squadron.metrology.benchmark_replay_enums import BenchmarkStatus
 from squadron.metrology.benchmark_replay_models import BenchmarkRun
 from squadron.metrology.benchmark_store import BenchmarkRecordStore
@@ -38,7 +37,7 @@ from squadron.metrology.replay_models import JudgeRef, ProducerConfigRef
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
 from squadron.metrology.snapshot.registry import default_registry
 from squadron.metrology.snapshot.runner import SubprocessToolRunner
-from squadron.metrology.snapshot_models import SourceLanguage
+from squadron.metrology.snapshot_models import CodeSnapshot, SourceLanguage
 from squadron.replay.judging import JudgeReply
 from tests.benchmark.diff_judge_run_support import MemorySidecars
 from tests.benchmark.slice_case_support import usage
@@ -117,7 +116,6 @@ def benchmark_run(world: SliceWorld) -> BenchmarkRun:
         per_replay_cap_usd=8.0,
         spent_usd=0.0,
         unpriced_replays=0,
-        case_drops=(),
         started_at=NOW,
         updated_at=NOW,
     )
@@ -125,10 +123,6 @@ def benchmark_run(world: SliceWorld) -> BenchmarkRun:
 
 def scripted_review(tree: Path, base: str) -> ReviewOutcome:
     return ReviewOutcome(findings=(), unnormalized_count=0, cost_usd=REVIEW_COST_USD, rules_hash=None)
-
-
-def collect_node_ids(sandbox: GradeSandbox, case: BenchmarkCase) -> tuple[str, ...]:
-    return tuple(fix_case_adapter_for(LANGUAGE).collect(sandbox.context()).digests)
 
 
 def grade_deps_for(world: SliceWorld, plan: GradePlan) -> Callable[[ReviewBudget], GradeDeps]:
@@ -142,11 +136,10 @@ def grade_deps_for(world: SliceWorld, plan: GradePlan) -> Callable[[ReviewBudget
             grader=plan.grader,
             keep=False,
             git_timeout_s=GIT_TIMEOUT_S,
-            sandbox_factory=lambda case: world.setup.deps.qualify.sandbox_factory(case.start_sha),
+            sandbox_factory=lambda case: world.setup.sandbox_factory(case.start_sha),
             grading_adapter_for=lambda case: grading_adapter_for(LANGUAGE),
             reviewer=scripted_review,
             budget=budget,
-            collect_node_ids=collect_node_ids,
             measure_snapshot=make_snapshot_measurer(default_registry(), SubprocessToolRunner()),
             store=GradeRecordStore(records),
             repo_root_for=lambda case: repo,
@@ -171,7 +164,7 @@ def grade_all(world: SliceWorld, lock_root: Path) -> tuple[GradePlan, GradeSumma
         review_timeout_s=60.0,
         max_cost=RUN_CAP_USD,
         review_cost=REVIEW_COST_USD,
-        repo_project_ids={world.case.project_id.value},
+        repos=CaseRepos({world.case.project_id.value: world.setup.history.repo}),
     )
     lines: list[str] = []
     runner = SubprocessRunner()
@@ -190,7 +183,7 @@ def judge_all(world: SliceWorld, lock_root: Path) -> Judged:
     """Plan and run the pairwise judging with the scripted dispatcher."""
     records: BenchmarkRecordStore = world.setup.records
     runner = SubprocessRunner()
-    repo_projects = {world.case.project_id.value: world.setup.history.repo}
+    repos = CaseRepos({world.case.project_id.value: world.setup.history.repo})
     judge = ResolvedJudge(
         JudgeRef(
             alias="gpt-judge", model="gpt-x", prompt_hash=diff_judge_prompt_hash(), effort_sent=None
@@ -207,8 +200,8 @@ def judge_all(world: SliceWorld, lock_root: Path) -> Judged:
         judge_cost=JUDGE_CALL_USD,
         observed_cost=None,
         recorded_ids=(),
-        repo_projects=set(repo_projects),
-        reference_diff_for=ReferenceDiffReader(runner, repo_projects, GIT_TIMEOUT_S),
+        repos=repos,
+        reference_diff_for=ReferenceDiffReader(runner, repos, GIT_TIMEOUT_S),
         diff_of=lambda ref: records.diffs.get(ref.sha256),
     )
     dispatcher = PreferenceDispatcher()
@@ -227,24 +220,22 @@ def judge_all(world: SliceWorld, lock_root: Path) -> Judged:
     return Judged(plan, result, dispatcher, lines)
 
 
-def report_of(world: SliceWorld) -> BenchmarkReport:
-    """The benchmark's report from the stored records, as ``sq benchmark report`` builds it."""
+def report_inputs(world: SliceWorld) -> H2HInputs:
+    """What ``sq benchmark report`` reads, from the stores the grade and judge steps wrote."""
     records = world.setup.records
-    grades = GradeRecordStore(records)
     slice_store = SliceCaseRecordStore(records)
-    stored = [grade for _, grade in grades.grades_for(BENCHMARK_ID)]
-    grader = stored[0].grader
-    return build_report(
+    grade_store = GradeRecordStore(records)
+    cases = {world.case.case_id: world.case}
+    return H2HInputs(
         run=benchmark_run(world),
-        cases={world.case.case_id: world.case},
-        case_ids=[world.case.case_id],
+        cases=cases,
         replays=records.replays_for(BENCHMARK_ID),
-        grades=stored,
-        grader=grader,
-        reference_for=lambda case_id, digest: grades.get_reference_grade(
-            case_id, grader.digest, digest
-        ),
-        estimate=None,
         judgments=slice_store.diff_judgments_for(BENCHMARK_ID),
-        over_size=slice_store.over_size_cases_for(BENCHMARK_ID),
+        over_size=slice_store.over_size_pairs_for(BENCHMARK_ID),
+        checks=slice_store.judge_checks_for(BENCHMARK_ID),
+        grades=[grade for _, grade in grade_store.grades_for(BENCHMARK_ID)],
+        reference_grades=grade_store.reference_grades_for(set(cases)),
+        read_diff=records.diffs.get,
+        read_snapshot=lambda sha: CodeSnapshot.model_validate_json(records.snapshots.get(sha)),
+        judge_alias="gpt-judge",
     )

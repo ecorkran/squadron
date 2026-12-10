@@ -15,7 +15,6 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import CandidateRejection
 from squadron.metrology.benchmark_replay_enums import (
     AbsenceClass,
     BenchmarkStatus,
@@ -24,9 +23,7 @@ from squadron.metrology.benchmark_replay_enums import (
     ProducerOutcome,
     ReplayArm,
 )
-from squadron.metrology.public_case_models import PublicRejection
 from squadron.metrology.replay_models import ProducerConfigRef, PromptIdentity
-from squadron.metrology.slice_case_models import SliceCandidateRejection
 from squadron.review.models import Verdict
 
 #: Every implementation-replay record id starts with this; grade ids derive from the rest.
@@ -130,18 +127,17 @@ class ImplementationReplay(BaseModel):
     #: Records from before slice 429 read as the producer-only arm with no loop (D7).
     arm: ReplayArm = ReplayArm.PRODUCER_ONLY
     review_loop: ReviewLoopOutcome | None = None
+    #: The commit the first review read (the implement step's last commit) and the diff from
+    #: the start commit to it (slice 428 D6); ``None`` when no review ran or none was recorded.
+    first_review_commit_sha: str | None = None
+    first_review_diff: DiffRef | None = None
     squadron_version: str
     created_at: datetime
 
-
-class CaseDrop(BaseModel):
-    """A case whose re-qualification failed: reported, never a replay outcome (D10)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    case_id: str
-    reason: CandidateRejection | SliceCandidateRejection | PublicRejection | str
-    environment_digest: str
+    @property
+    def leak_flagged(self) -> bool:
+        """The scan found a leak or could not run: a flag on the record, not an absence (428 D7)."""
+        return self.leak is not None and self.leak.verdict is not LeakVerdict.NO_LEAK_DETECTED
 
 
 class BenchmarkRun(BaseModel):
@@ -159,6 +155,5 @@ class BenchmarkRun(BaseModel):
     #: Known spend across invocations.
     spent_usd: float
     unpriced_replays: int
-    case_drops: tuple[CaseDrop, ...]
     started_at: datetime
     updated_at: datetime

@@ -18,6 +18,9 @@ class ProducerOutcome(StrEnum):
     PRODUCER_FAILED = "producer_failed"
     #: The head moved and a review action failed (slice 429 D7): a reviewer outage.
     REVIEW_FAILED = "review_failed"
+    #: The account's usage limit ended the run (slice 428 D5): a harness absence, and the
+    #: benchmark stops without replaying further.
+    USAGE_LIMIT = "usage_limit"
 
 
 class ReplayArm(StrEnum):

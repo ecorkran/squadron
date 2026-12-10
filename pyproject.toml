@@ -93,13 +93,10 @@ select = ["E", "F", "W", "I", "UP", "BLE", "ASYNC", "B"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-# ``real_history`` tests take about 42 minutes (they build and trace squadron's own suite at
-# real commits), so the default run skips them. Run them with ``pytest -m real_history``.
-# TODO: consider a nightly or weekly CI job that runs them (#319).
-addopts = "-m 'not real_history and not live_docker'"
+# ``live_docker`` tests need a Docker daemon and the trial image, so the default run skips them.
+addopts = "-m 'not live_docker'"
 markers = [
     "live_docker: needs a Docker daemon and the trial image; the confinement test also calls the Claude Code CLI (not in the default run; run with '-m live_docker')",
-    "real_history: pins verdicts on squadron's real commits; about 42 minutes, so not in the default run (run with '-m real_history')",
     "network: marks tests that require network access (deselect with '-m \"not network\"')",
     "host_cf: test needs cf's real project registry under the host's home (deselect with '-m \"not host_cf\"')",
 ]
@@ -121,12 +118,6 @@ pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportMissingImports = true
 reportMissingTypeStubs = false
-# The trace plugin directory is copied into a sandbox and put on PYTHONPATH, so its modules
-# import one another by bare name; this environment makes pyright resolve them the same way.
-executionEnvironments = [
-    { root = "src/squadron/benchmark/pytest_trace", extraPaths = ["src/squadron/benchmark/pytest_trace"] },
-    { root = "." },
-]
 
 [dependency-groups]
 dev = [

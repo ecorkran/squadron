@@ -53,7 +53,7 @@ class Sample:
 
 
 def _classify(replay: ImplementationReplay, grade: PublicGrade | None) -> Sample:
-    if replay.absence is AbsenceClass.HARNESS:
+    if replay.absence is AbsenceClass.HARNESS or replay.leak_flagged:
         return Sample(replay, grade, None, True, None)
     if replay.absence is AbsenceClass.CONFIG:
         return Sample(replay, grade, False, False, replay.outcome.value)

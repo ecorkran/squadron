@@ -1,9 +1,8 @@
 """Slice-case records (slice 426, Database / Storage Schema).
 
-A ``SliceQualification`` is one slice candidate's qualification result; a ``DiffJudgment`` is
-one pair of implementation diffs judged in both orders (or forfeited); an ``OverSizeCase``
-says a case's longest judge prompt exceeded the limit, so it was not judged. These live
-beside ``benchmark_models`` (already past 300 lines) and import its shared enums.
+A ``DiffJudgment`` is one pair of implementation diffs judged in both orders (or forfeited);
+an ``OverSizePair`` says one pair's judge prompt exceeded the limit, so that pair was not
+judged. These live beside ``benchmark_models`` (already past 300 lines) and import its shared enums.
 """
 
 from __future__ import annotations
@@ -14,77 +13,70 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
 from squadron.core.usage import UsageRecord
-from squadron.metrology.benchmark_environment import EnvironmentIdentity
-from squadron.metrology.benchmark_models import QualificationOutcome, TestRejection
-from squadron.metrology.project_id import ProjectId
 from squadron.metrology.replay_models import JudgeCall, JudgeRef, PairOutcome
 
-SLICE_QUALIFICATION_ID_PREFIX = "slicequal-"
 DIFF_JUDGMENT_ID_PREFIX = "diffjudge-"
-OVER_SIZE_CASE_ID_PREFIX = "oversize-"
-SLICE_QUALIFICATION_NO_ENVIRONMENT = "pre"
-_PROJECT_DIGITS = 12
-_SHA_DIGITS = 12
-_ENVIRONMENT_DIGITS = 12
+OVER_SIZE_PAIR_ID_PREFIX = "oversizepair-"
+JUDGE_CHECK_ID_PREFIX = "judgecheck-"
 _BENCHMARK_SEGMENT = slice(6, 18)  # after "bench-"
 _CASE_SEGMENT = slice(5, 17)  # after "case-"
 _PAIR_DIGITS = 12
-_OVER_SIZE_DIGITS = 8
+#: Bounds on a judge's stated reasons (D8); a value over a bound is rejected, never cut.
+MAX_JUDGE_REASONS = 5
+MAX_REASON_TEXT_CHARS = 1000
+MAX_REASON_QUOTE_CHARS = 4000
 #: The outcomes a forfeited pair can have: the other side wins, or both sides were absent.
 FORFEIT_OUTCOMES = (PairOutcome.A, PairOutcome.B, PairOutcome.TIE)
 
 
 class SliceCandidateRejection(StrEnum):
-    """Why a slice candidate is not a case (slice 426, Patterns and Conventions)."""
+    """Why a slice candidate is not a case; the values the slice-case build prints."""
 
-    MULTIPLE_LANDINGS = "multiple_landings"
-    BRANCH_CONTAINS_MERGES = "branch_contains_merges"
     NO_DESIGN_AT_FORK = "no_design_at_fork"
     NO_TASKS_AT_FORK = "no_tasks_at_fork"
-    NO_SLICE_PLAN_AT_FORK = "no_slice_plan_at_fork"
+    NO_GUIDE_AT_FORK = "no_guide_at_fork"
     NO_CODE_CHANGE = "no_code_change"
-    NO_REGRESSION_SIGNAL = "no_regression_signal"
 
 
-class SliceQualification(BaseModel):
-    """One qualification result for a slice landing (D6)."""
+class JudgeReason(BaseModel):
+    """One difference the judge named, with the lines it quoted from each side (D8).
+
+    A quote is ``None`` when the judge gave none for that side; ``*_found`` says whether the
+    quoted lines occur in that side's normalized diff.
+    """
 
     model_config = ConfigDict(frozen=True)
 
-    project_id: ProjectId
-    slice_index: int
-    slice_name: str
-    landing_after_sha: str
-    fork_sha: str
-    tip_sha: str
-    rule_version: int
-    start_environment: EnvironmentIdentity | None  # None when rejected before any sandbox
-    reference_environment: EnvironmentIdentity | None
-    repeats: int
-    outcome: QualificationOutcome
-    case_id: str | None
-    rejection: SliceCandidateRejection | None
-    detail: str
-    excluded_with_reasons: tuple[tuple[str, TestRejection], ...]
-    created_at: datetime
+    text: str
+    quote_a: str | None
+    quote_b: str | None
+    quote_a_found: bool
+    quote_b_found: bool
 
-    @model_validator(mode="after")
-    def _outcome_matches_fields(self) -> Self:
-        qualified = self.outcome is QualificationOutcome.QUALIFIED
-        rejected = self.outcome is QualificationOutcome.REJECTED
-        if qualified != (self.case_id is not None):
-            raise ValueError("case_id is set exactly when the outcome is qualified")
-        if rejected != (self.rejection is not None):
-            raise ValueError("rejection is set exactly when the outcome is rejected")
-        return self
+    @field_validator("text")
+    @classmethod
+    def _text_bounded(cls, value: str) -> str:
+        if len(value) > MAX_REASON_TEXT_CHARS:
+            raise ValueError(f"reason text is {len(value)} chars; the limit is {MAX_REASON_TEXT_CHARS}")
+        return value
 
-    @property
-    def record_id(self) -> str:
-        digest = None if self.start_environment is None else self.start_environment.identity_digest
-        return slice_qualification_id(self.project_id, self.slice_index, self.landing_after_sha, digest)
+    @field_validator("quote_a", "quote_b")
+    @classmethod
+    def _quote_bounded(cls, value: str | None) -> str | None:
+        if value is not None and len(value) > MAX_REASON_QUOTE_CHARS:
+            raise ValueError(
+                f"reason quote is {len(value)} chars; the limit is {MAX_REASON_QUOTE_CHARS}"
+            )
+        return value
+
+
+def _reasons_bounded(value: tuple[JudgeReason, ...]) -> tuple[JudgeReason, ...]:
+    if len(value) > MAX_JUDGE_REASONS:
+        raise ValueError(f"{len(value)} reasons; the limit is {MAX_JUDGE_REASONS}")
+    return value
 
 
 class DiffJudgment(BaseModel):
@@ -107,6 +99,14 @@ class DiffJudgment(BaseModel):
     second_usage: UsageRecord | None
     max_prompt_chars: int  # the limit in effect
     created_at: datetime
+    #: The reasons each call gave, and how many it gave beyond the bound or over a size bound.
+    first_reasons: tuple[JudgeReason, ...] = ()
+    second_reasons: tuple[JudgeReason, ...] = ()
+    first_reasons_dropped: int = 0
+    second_reasons_dropped: int = 0
+
+    _first_bounded = field_validator("first_reasons")(_reasons_bounded)
+    _second_bounded = field_validator("second_reasons")(_reasons_bounded)
 
     @model_validator(mode="after")
     def _forfeit_matches_fields(self) -> Self:
@@ -135,41 +135,67 @@ class DiffJudgment(BaseModel):
         return diff_judgment_id(self.benchmark_id, self.case_id, (self.a, self.b), self.judge)
 
 
-class OverSizeCase(BaseModel):
-    """A case not judged because its longest pair prompt exceeded the limit (D14)."""
+class OverSizePair(BaseModel):
+    """A pair not judged because its prompt exceeded the limit (D8)."""
 
     model_config = ConfigDict(frozen=True)
 
     benchmark_id: str
     case_id: str
+    a: str  # replay record id or "reference:<sha>"
+    b: str
     judge: JudgeRef
-    longest_prompt_chars: int
-    longest_contestant: str
+    prompt_chars: int
     max_prompt_chars: int  # the limit in effect
     created_at: datetime
 
     @property
     def record_id(self) -> str:
-        return over_size_case_id(self.benchmark_id, self.case_id, self.judge)
+        return over_size_pair_id(self.benchmark_id, self.case_id, (self.a, self.b), self.judge)
+
+
+class ReasonMark(BaseModel):
+    """The PM's two marks on one reason: is it true, does it matter (D10)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    true: bool
+    matters: bool
+
+
+class JudgeCheck(BaseModel):
+    """The PM's check of one judged pair's first-call reasons (D10); one per pair and judge.
+
+    ``reason_marks`` has one mark per reason the first call gave, in order; it is empty when
+    the call gave none. A second check of the same pair replaces the first.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    benchmark_id: str
+    case_id: str
+    a: str  # replay record id or "reference:<sha>"
+    b: str
+    judge: JudgeRef
+    reason_marks: tuple[ReasonMark, ...]
+    same_pick: bool
+    checked_at: datetime
+
+    @field_validator("reason_marks")
+    @classmethod
+    def _marks_bounded(cls, value: tuple[ReasonMark, ...]) -> tuple[ReasonMark, ...]:
+        if len(value) > MAX_JUDGE_REASONS:
+            raise ValueError(f"{len(value)} marks; the limit is {MAX_JUDGE_REASONS}")
+        return value
+
+    @property
+    def record_id(self) -> str:
+        return judge_check_id(self.benchmark_id, self.case_id, (self.a, self.b), self.judge)
 
 
 def _sha256_hex(*parts: object) -> str:
     """sha256 of the canonical JSON of *parts*; never ``hash()``, which varies per process."""
     return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-def slice_qualification_id(
-    project_id: ProjectId, slice_index: int, landing_after_sha: str, env_digest: str | None
-) -> str:
-    """``slicequal-<sha256(project_id)[:12]>-<index>-<after sha[:12]>-<env digest[:12] or "pre">``."""
-    project_hash = hashlib.sha256(project_id.value.encode("utf-8")).hexdigest()
-    environment = (
-        SLICE_QUALIFICATION_NO_ENVIRONMENT if env_digest is None else env_digest[:_ENVIRONMENT_DIGITS]
-    )
-    return (
-        f"{SLICE_QUALIFICATION_ID_PREFIX}{project_hash[:_PROJECT_DIGITS]}"
-        f"-{slice_index}-{landing_after_sha[:_SHA_DIGITS]}-{environment}"
-    )
 
 
 def diff_judgment_id(benchmark_id: str, case_id: str, refs: tuple[str, str], judge: JudgeRef) -> str:
@@ -180,10 +206,15 @@ def diff_judgment_id(benchmark_id: str, case_id: str, refs: tuple[str, str], jud
     )
 
 
-def over_size_case_id(benchmark_id: str, case_id: str, judge: JudgeRef) -> str:
-    """``oversize-<benchmark[6:18]>-<case[5:17]>-<sha256(prompt hash, alias)[:8]>``."""
-    judge_hash = _sha256_hex(judge.prompt_hash, judge.alias)[:_OVER_SIZE_DIGITS]
+def over_size_pair_id(benchmark_id: str, case_id: str, refs: tuple[str, str], judge: JudgeRef) -> str:
+    """``oversizepair-<benchmark[6:18]>-<case[5:17]>-<sha256(sorted refs, prompt hash, alias)[:12]>``"""
+    pair = _sha256_hex(sorted(refs), judge.prompt_hash, judge.alias)[:_PAIR_DIGITS]
     return (
-        f"{OVER_SIZE_CASE_ID_PREFIX}{benchmark_id[_BENCHMARK_SEGMENT]}"
-        f"-{case_id[_CASE_SEGMENT]}-{judge_hash}"
+        f"{OVER_SIZE_PAIR_ID_PREFIX}{benchmark_id[_BENCHMARK_SEGMENT]}-{case_id[_CASE_SEGMENT]}-{pair}"
     )
+
+
+def judge_check_id(benchmark_id: str, case_id: str, refs: tuple[str, str], judge: JudgeRef) -> str:
+    """``judgecheck-<benchmark[6:18]>-<case[5:17]>-<sha256(sorted refs, prompt hash, alias)[:12]>``"""
+    pair = _sha256_hex(sorted(refs), judge.prompt_hash, judge.alias)[:_PAIR_DIGITS]
+    return f"{JUDGE_CHECK_ID_PREFIX}{benchmark_id[_BENCHMARK_SEGMENT]}-{case_id[_CASE_SEGMENT]}-{pair}"

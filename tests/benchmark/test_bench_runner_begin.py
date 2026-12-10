@@ -122,7 +122,6 @@ class Env:
             per_replay_cap_usd=1.0,
             spent_usd=7.25,
             unpriced_replays=2,
-            case_drops=(),
             started_at=NOW - timedelta(days=1),
             updated_at=NOW - timedelta(days=1),
         )
@@ -309,15 +308,6 @@ class TestRunningRecord:
         started = env.begin()
         assert (started.run.spent_usd, started.run.unpriced_replays) == (0.0, 0)
         assert started.run.started_at == NOW
-        started.lock.release()
-
-    def test_case_drops_do_not_carry_over(self, env: Env) -> None:
-        from squadron.metrology.benchmark_replay_models import CaseDrop
-
-        drop = CaseDrop(case_id="case-aaaaaaaaaaaaaaaa", reason="x", environment_digest="d")
-        env.stored_run(BenchmarkStatus.PARTIAL, case_drops=(drop,))
-        started = env.begin()
-        assert started.run.case_drops == ()
         started.lock.release()
 
 

@@ -15,7 +15,12 @@ from squadron.pipeline.executor import ExecutionStatus, StepResult, execute_pipe
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
-from squadron.pipeline.run_outcome import run_outcome
+from squadron.pipeline.run_outcome import (
+    CheckpointKind,
+    checkpoint_kind,
+    run_outcome,
+    usage_limit_resets_at,
+)
 from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps import register_step_type
@@ -367,3 +372,71 @@ def test_a_pause_with_no_conflict_record_and_no_markers_is_other(tmp_path: Path)
         None,
         None,
     )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_kind_of_an_exhausted_loop(tmp_path: Path) -> None:
+    sm, run_id = await _run(tmp_path, _loop_definition(), {"review": _action([_review("FAIL")] * 2)})
+
+    assert checkpoint_kind(sm.load(run_id)) is CheckpointKind.LOOP_EXHAUSTED
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_kind_of_a_writers_question(tmp_path: Path) -> None:
+    from squadron.pipeline.failure_kind import AGENT_QUESTION_KEY
+
+    asked = ActionResult(
+        success=False,
+        action_type="work",
+        outputs={},
+        error="agent stopped on a question",
+        metadata={
+            FAILURE_KIND_KEY: FailureKind.AGENT_QUESTION.value,
+            AGENT_QUESTION_KEY: "Which option?",
+        },
+    )
+    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([asked])})
+
+    assert checkpoint_kind(sm.load(run_id)) is CheckpointKind.AGENT_QUESTION
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_kind_of_a_hand_off(tmp_path: Path) -> None:
+    blocked = ActionResult(
+        success=False, action_type="work", outputs={}, error="BLOCKED: x", awaits_human=True
+    )
+    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([blocked])})
+
+    assert checkpoint_kind(sm.load(run_id)) is CheckpointKind.AWAITS_HUMAN
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_kind_and_reset_time_of_a_completed_run_are_none(tmp_path: Path) -> None:
+    done = ActionResult(success=True, action_type="work", outputs={})
+    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([done])})
+    state = sm.load(run_id)
+
+    assert state.status == ExecutionStatus.COMPLETED.value
+    assert checkpoint_kind(state) is None
+    assert usage_limit_resets_at(state) is None
+
+
+@pytest.mark.asyncio
+async def test_usage_limit_reset_time_comes_from_the_state(tmp_path: Path) -> None:
+    from squadron.pipeline.failure_kind import USAGE_LIMIT_RESETS_AT_KEY
+
+    limited = ActionResult(
+        success=False,
+        action_type="work",
+        outputs={},
+        error="usage limit reached",
+        metadata={
+            FAILURE_KIND_KEY: FailureKind.USAGE_LIMIT.value,
+            USAGE_LIMIT_RESETS_AT_KEY: 1792547400,
+        },
+    )
+    sm, run_id = await _run(tmp_path, _single("implement", "work"), {"work": _action([limited])})
+    state = sm.load(run_id)
+
+    assert checkpoint_kind(state) is CheckpointKind.USAGE_LIMIT
+    assert usage_limit_resets_at(state) == "2026-10-21T01:50:00+00:00"

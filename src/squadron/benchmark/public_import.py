@@ -155,10 +155,11 @@ def order_candidates(
 ) -> list[Mapping[str, Any]]:
     """Rows ordered by sha256 of the seed and the instance id, limited to *repos* when given."""
     wanted = [row for row in rows if not repos or public_harness.repository(row) in repos]
-    return sorted(wanted, key=lambda row: _order_key(seed, public_harness.instance_id(row)))
+    return sorted(wanted, key=lambda row: order_key(seed, public_harness.instance_id(row)))
 
 
-def _order_key(seed: int, instance: str) -> str:
+def order_key(seed: int, instance: str) -> str:
+    """The sort key of *instance* under *seed*: ``sha256(f"{seed}:{instance}")``."""
     return hashlib.sha256(f"{seed}{SEED_SEPARATOR}{instance}".encode()).hexdigest()
 
 
@@ -382,11 +383,6 @@ def build_public_case(
         start_sha=public_harness.base_commit(row),
         reference_sha=digest,
         task_text=public_harness.issue_text(row),
-        hidden_tests=(),
-        hidden_fixtures=(),
-        superseded_tests=(),
-        excluded_tests=(),
-        grader_commands=(),
         provenance=CaseProvenance(
             source_ref=f"{public_harness.PUBLIC_DATASET_NAME}@{dataset_revision} {instance}",
             created_at=created_at,

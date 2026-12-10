@@ -8,9 +8,9 @@ does not answer halts the run.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from pathlib import Path
 
+from squadron.benchmark.case_repos import CaseRepos
 from squadron.benchmark.diff_judge_plan import JudgeHalted, JudgeRefusal
 from squadron.benchmark.slice_git import SliceHarnessError, git_result
 from squadron.core.process_runner import ProcessResult, ProcessRunner
@@ -22,13 +22,13 @@ _logger = logging.getLogger(__name__)
 class ReferenceDiffReader:
     """``start..tip`` of a case, read with ``git diff --binary`` in the case project's checkout."""
 
-    def __init__(self, runner: ProcessRunner, repos: Mapping[str, Path], timeout_s: float) -> None:
+    def __init__(self, runner: ProcessRunner, repos: CaseRepos, timeout_s: float) -> None:
         self._runner = runner
         self._repos = repos
         self._timeout_s = timeout_s
 
     def __call__(self, case: BenchmarkCase) -> bytes:
-        repo = self._repos[case.project_id.value]
+        repo = self._repos.checkout_for(case)
         for sha in (case.start_sha, case.reference_sha):
             if self._git(repo, ["cat-file", "-e", f"{sha}^{{commit}}"]).returncode != 0:
                 raise JudgeRefusal(

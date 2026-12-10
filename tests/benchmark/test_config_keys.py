@@ -11,14 +11,11 @@ from squadron.config.keys import (
     BENCHMARK_INSTALL_TIMEOUT_KEY,
     BENCHMARK_PLANNED_SAMPLES_KEY,
     BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY,
-    BENCHMARK_QUALIFICATION_REPEATS_KEY,
     BENCHMARK_RECALL_FETCH_TIMEOUT_KEY,
     BENCHMARK_SUITE_TIMEOUT_KEY,
-    BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY,
     CONFIG_KEYS,
 )
 from squadron.config.manager import (
-    get_open_unit_interval_config,
     get_positive_int_config,
     set_config,
 )
@@ -59,7 +56,6 @@ def test_public_pull_timeout_default_and_override(patch_config_paths: dict[str, 
 @pytest.mark.parametrize(
     ("key", "default"),
     [
-        (BENCHMARK_QUALIFICATION_REPEATS_KEY, 3),
         (BENCHMARK_PLANNED_SAMPLES_KEY, 3),
     ],
 )
@@ -72,29 +68,11 @@ def test_positive_int_keys_default_and_override(
     assert get_positive_int_config(key) == 5
 
 
-@pytest.mark.parametrize("key", [BENCHMARK_QUALIFICATION_REPEATS_KEY, BENCHMARK_PLANNED_SAMPLES_KEY])
+@pytest.mark.parametrize("key", [BENCHMARK_PLANNED_SAMPLES_KEY])
 def test_zero_count_is_rejected(patch_config_paths: dict[str, Path], key: str) -> None:
     set_config(key, "0")
     with pytest.raises(ValueError, match=key):
         get_positive_int_config(key)
-
-
-def test_target_difference_default_and_override(patch_config_paths: dict[str, Path]) -> None:
-    key = BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY
-    assert CONFIG_KEYS[key].type_ is float
-    assert get_open_unit_interval_config(key) == pytest.approx(0.20)
-    set_config(key, "0.35")
-    assert get_open_unit_interval_config(key) == pytest.approx(0.35)
-
-
-@pytest.mark.parametrize("value", ["0", "-0.1", "1", "1.5"])
-def test_target_difference_out_of_range_is_rejected(
-    patch_config_paths: dict[str, Path], value: str
-) -> None:
-    key = BENCHMARK_TARGET_PASS_RATE_DIFFERENCE_KEY
-    set_config(key, value)
-    with pytest.raises(ValueError, match=key):
-        get_open_unit_interval_config(key)
 
 
 def test_recall_fetch_timeout_default(patch_config_paths: dict[str, Path]) -> None:

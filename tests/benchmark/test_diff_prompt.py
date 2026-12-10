@@ -51,5 +51,15 @@ def test_the_hash_is_the_files_and_differs_from_the_design_judges() -> None:
     assert diff_judge_prompt_hash() != judge_prompt_hash()
 
 
+DESIGN_426_PROMPT_HASH = "62dc68f5e2f925d4ba3828b768d9a639b4edae4052b8066090e817ea8544f10f"
+
+
+def test_the_prompt_asks_for_reasons_with_quotes_and_its_hash_is_not_426s() -> None:
+    prompt = diff_judge_prompt()
+
+    assert "REASON 1:" in prompt and "up to five reasons" in prompt
+    assert diff_judge_prompt_hash() != DESIGN_426_PROMPT_HASH  # 426's judgments never mix in
+
+
 def test_the_packaged_file_is_found_through_data_dir() -> None:
     assert data_dir().joinpath("benchmark", "pairwise-diff-judge.md").is_file()

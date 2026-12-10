@@ -11,8 +11,13 @@ import pytest
 from squadron.benchmark.report_public import build_public_report
 from squadron.benchmark.report_public_models import TRAINING_DATA_LINE, PublicReport
 from squadron.benchmark.report_public_render import render_public_json, render_public_text
-from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome, ReplayArm
-from squadron.metrology.benchmark_replay_models import ReviewLoopOutcome
+from squadron.metrology.benchmark_replay_enums import (
+    AbsenceClass,
+    LeakVerdict,
+    ProducerOutcome,
+    ReplayArm,
+)
+from squadron.metrology.benchmark_replay_models import LeakScanResult, ReviewLoopOutcome
 from squadron.metrology.grade_models import GradeAbsence
 from squadron.metrology.public_case_models import PassCount, PublicGrade
 from squadron.metrology.replay_models import ProducerConfigRef
@@ -217,6 +222,22 @@ def test_a_harness_absence_in_a_replay_drops_the_case(fx: Fixture) -> None:
         update={"absence": AbsenceClass.HARNESS, "outcome": ProducerOutcome.ENVIRONMENT_FAILED}
     )
     fx.env.replays[index] = (replay_id, broken)
+    report = fx.report()
+    assert report.counts.dropped == 1
+    assert all(row.cases == 2 for row in report.rows)
+
+
+def test_a_leak_flagged_replay_drops_the_case_as_a_harness_absence_did(fx: Fixture) -> None:
+    """Slice 428 D7: the flag (no absence on the record) reports as it did before."""
+    fx.fill()
+    replay_id = fx.replay_ids["i-1", "opus", SOLO]
+    index = next(i for i, (rid, _) in enumerate(fx.env.replays) if rid == replay_id)
+    leak = LeakScanResult(
+        verdict=LeakVerdict.LEAKED, rules_version=1, tool_calls_seen=3, hits=(), detail=""
+    )
+    leaked = fx.env.replays[index][1].model_copy(update={"leak": leak})
+    assert leaked.absence is None
+    fx.env.replays[index] = (replay_id, leaked)
     report = fx.report()
     assert report.counts.dropped == 1
     assert all(row.cases == 2 for row in report.rows)

@@ -43,7 +43,6 @@ def test_the_protocol_names_every_design_method() -> None:
         "deps_changed",
         "test_side_edits",
         "restore_test_files",
-        "inject_hidden",
         "count_suppressions",
     }
     assert names <= set(dir(GradingAdapter))

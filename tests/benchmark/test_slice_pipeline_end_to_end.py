@@ -1,32 +1,35 @@
 """A slice case replayed through the real ``SliceCaseRunner`` on the fixture project
-(slice 426, Task 26; Task 41 extends this file with grading, judging and the report).
+(slice 426, Task 26; Task 41 extends this file with grading and judging;
+the head-to-head report is slice 428 Task 32).
 
 Sandboxes, git, cf registration under the scrubbed home, uv and pytest are real; the
-runner's ``sq run P6 --producer-only`` call is scripted (``slice_pipeline_support``). The
+runner's ``sq run P6 --until revise-code`` call is scripted (``slice_pipeline_support``). The
 world is built once per module: it installs the fixture project several times.
 """
 
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from squadron.benchmark.bench_report_render import render_text
+from squadron.benchmark.h2h_report import build_h2h_report
+from squadron.benchmark.h2h_report_models import SHIPPED
+from squadron.benchmark.slice_runner import SLICE_UNTIL_STEP
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
 from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.grade_records import ImplementationGrade
 from squadron.metrology.grade_store import GradeRecordStore
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
+from squadron.pipeline.until import UNTIL_FLAG
 from tests.benchmark.slice_pipeline_grading import (
     GradedRun,
     Judged,
     grade_all,
     judge_all,
-    report_of,
+    report_inputs,
 )
 from tests.benchmark.slice_pipeline_support import (
     BENCHMARK_ID,
@@ -102,7 +105,38 @@ def test_each_replay_ran_the_producer_in_its_own_tree_with_the_run_id(world: Sli
     assert len(trees) == 3
     for argv, _ in world.producer.calls:
         assert argv[1:4] == ["run", "P6", "511"]
-        assert "--producer-only" in argv
+        assert f"{UNTIL_FLAG} {SLICE_UNTIL_STEP}".split() == argv[argv.index(UNTIL_FLAG) :][:2]
+        assert "--producer-only" not in argv
+
+
+def test_a_committed_replay_records_the_recipe_review_loop_of_p6(world: SliceWorld) -> None:
+    """The loop's reviewer is P6's own default: a recipe, named with its reviewers' models and
+    sending no single effort."""
+    committed = [
+        replay for _, replay in world.replays_with_ids() if replay.outcome is ProducerOutcome.COMMITTED
+    ]
+
+    assert committed
+    for replay in committed:
+        assert replay.review_loop is not None
+        assert replay.review_loop.reviewer_alias == "haiku-line-pass"
+        assert "+" in replay.review_loop.reviewer_model
+        assert replay.review_loop.effort_sent is None
+
+
+def test_a_committed_replay_records_the_tree_its_first_review_read(world: SliceWorld) -> None:
+    for _, replay in world.replays_with_ids():
+        if replay.outcome is not ProducerOutcome.COMMITTED:
+            assert (replay.first_review_commit_sha, replay.first_review_diff) == (None, None)
+            continue
+        # The scripted implement step committed once and no revision followed, so the first
+        # review read the final tree: both diffs are the same bytes.
+        assert replay.first_review_commit_sha == replay.commit_sha
+        assert replay.first_review_diff is not None and replay.diff is not None
+        records = world.setup.records
+        assert records.diffs.get(replay.first_review_diff.sha256) == records.diffs.get(
+            replay.diff.sha256
+        )
 
 
 def test_the_replays_are_stored_under_the_benchmark(world: SliceWorld) -> None:
@@ -136,7 +170,7 @@ def grades_by_alias(world: SliceWorld) -> dict[str, ImplementationGrade]:
     return {aliases[grade.replay_id]: grade for _, grade in stored}
 
 
-def test_grading_passes_the_reference_and_the_good_replay_and_fails_the_breaking_one(
+def test_grading_counts_the_breaking_replays_failing_test_and_no_other(
     world: SliceWorld, graded: GradedRun
 ) -> None:
     records = world.setup.records
@@ -144,16 +178,16 @@ def test_grading_passes_the_reference_and_the_good_replay_and_fails_the_breaking
         world.case.case_id, graded.plan.grader.digest, graded.plan.references[0].environment_digest
     )
     assert reference is not None and reference.result is not None
-    assert reference.result.passed
+    assert reference.result.suite_failed == 0
     by_alias = grades_by_alias(world)
     assert set(by_alias) == {CONFIG_REFERENCE.alias, CONFIG_BREAKING.alias}, (
         "the no-commit replay is not graded"
     )
     good, broken = by_alias[CONFIG_REFERENCE.alias], by_alias[CONFIG_BREAKING.alias]
-    assert good.result is not None and good.result.passed
-    assert broken.result is not None and not broken.result.passed
-    assert broken.result.regression_failure_count == 1
-    assert broken.result.regression_failures == ("tests/test_calc.py::test_sub",)
+    assert good.result is not None and good.result.suite_failed == 0
+    assert broken.result is not None
+    assert (broken.result.suite_failed, broken.result.suite_errors) == (1, 0)
+    assert broken.result.suite_passed == good.result.suite_passed - 1
     assert (graded.summary.references_graded, graded.summary.replays_graded) == (1, 2)
 
 
@@ -166,32 +200,41 @@ def test_every_pair_with_the_silent_replay_is_a_forfeit_and_the_rest_are_judged(
         if replay.config.alias == CONFIG_SILENT.alias
     )
     judgments = SliceCaseRecordStore(world.setup.records).diff_judgments_for(BENCHMARK_ID)
-    assert len(judgments) == 6
+    # The "reference" writer replays the shipped diff itself, so its pair against the shipped
+    # code is unchanged: no call, no record (slice 428 D8).
+    assert len(judgments) == 5
     with_silent = [j for j in judgments if silent_id in (j.a, j.b)]
     others = [j for j in judgments if silent_id not in (j.a, j.b)]
     assert len(with_silent) == 3 and all(j.forfeit for j in with_silent)
-    assert len(others) == 3 and not any(j.forfeit for j in others)
-    assert len(judged.dispatcher.prompts) == 6, (
-        "three judged pairs, two orders each, no call for a forfeit"
+    assert len(others) == 2 and not any(j.forfeit for j in others)
+    assert len(judged.dispatcher.prompts) == 4, (
+        "two judged pairs, two orders each, no call for a forfeit or an unchanged pair"
     )
-    assert (judged.result.summary.judged, judged.result.summary.forfeits) == (3, 3)
+    assert (judged.result.summary.judged, judged.result.summary.forfeits) == (2, 3)
+    # Unchanged: that pair, and the two reviewed replays whose review changed nothing; the
+    # silent replay has no before-review result, so its before/after pair is unknown.
+    assert (judged.result.unchanged, judged.result.unknown) == (3, 1)
     bound, *pair_lines = judged.lines
-    assert "pairs 6 (3 forfeits)" in bound, "the bound is the first thing printed"
-    assert len(pair_lines) == 6
+    assert "pairs 5 (3 forfeits)" in bound, "the bound is the first thing printed"
+    assert len(pair_lines) == 5
 
 
-def test_the_report_has_the_slice_table_and_the_pairwise_section(
+def test_the_report_ranks_the_case_from_the_stored_records(
     world: SliceWorld, graded: GradedRun, judged: Judged
 ) -> None:
-    text = render_text(report_of(world))
+    report = build_h2h_report(report_inputs(world))
 
-    assert "slice cases" in text and "no regressions" in text
-    pairwise = text[text.index("pairwise (judge") :]
-    assert "strength" in pairwise
-    assert re.search(r"reference\s+1\.00\s+\(reference line, not ranked\)", pairwise)
-    assert re.search(r"opus vs sol\s+d \+1\.00\s+too few cases \(1\)", pairwise)
-    assert "judged 1 · over size 0 · harness-absent 0 · pending 0" in pairwise
-    forfeits = sorted(row.forfeits for row in report_of(world).pairwise.configs)  # type: ignore[union-attr]
-    assert forfeits == [1, 1, 3], (
-        "each judged config forfeits once to the silent one; it forfeits three"
-    )
+    footer = report.footer
+    assert (footer.cases_ranked, footer.cases_incomplete) == (1, 0)
+    # The pair counts the judge's own run printed, now read back from the records alone.
+    assert footer.pairs.judged == 2 and footer.pairs.forfeit == 3
+    assert footer.pairs.unchanged == 3 and footer.pairs.unknown == 1
+    assert footer.pairs.pending == 0
+    by_name = {row.contestant: row for row in report.ranking}
+    assert set(by_name) == {CONFIG_REFERENCE.alias, CONFIG_BREAKING.alias, CONFIG_SILENT.alias, SHIPPED}
+    assert by_name[CONFIG_SILENT.alias].forfeits == 3  # against both writers and the shipped code
+    measures = {row.contestant: row for row in report.measures}
+    assert measures[CONFIG_BREAKING.alias].suite_failed.mean == 1
+    assert measures[CONFIG_REFERENCE.alias].suite_failed.mean == 0
+    assert measures[SHIPPED].graded == 1 and measures[SHIPPED].suite_failed.mean == 0
+    assert measures[CONFIG_SILENT.alias].forfeits == 1

@@ -16,7 +16,6 @@ from typing import Any, Self
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 
-from squadron.metrology.benchmark_nodes import NodeResult
 from squadron.metrology.benchmark_replay_enums import AbsenceClass
 from squadron.metrology.review_models import CodeReviewFinding
 
@@ -47,7 +46,6 @@ class GradeAbsence(StrEnum):
     CHECK_TOOL_MISMATCH = "check_tool_mismatch"
     SNAPSHOT_FAILED = "snapshot_failed"
     REFERENCE_UNREADABLE = "reference_unreadable"
-    REFERENCE_FAILED_GRADE = "reference_failed_grade"
     #: The set's own harness failed or its report could not be read (slice 429 D8).
     GRADER_INFRA_FAILURE = "grader_infra_failure"
 
@@ -130,7 +128,8 @@ class ReviewerRef(BaseModel):
 
 #: Bumped whenever any grading step changes: a new version is a new grader identity (D10).
 #: 2: the grading review shows producer edits to *.toml, *.yaml and *.yml (#335).
-GRADER_VERSION = 2
+#: 3: grading measures counts (suite, producer-new) and decides no pass (slice 428 D9).
+GRADER_VERSION = 3
 
 
 class GraderIdentity(BaseModel):
@@ -255,26 +254,21 @@ def _check_listing(name: str, listed: tuple[object, ...], true_count: int) -> No
 
 
 class GradeResult(BaseModel):
-    """The measurements of one graded subject (D1, D2, Database Schema).
+    """The measurements of one graded subject (slice 428 D9, Database Schema).
 
-    ``passed`` is a property over stored fields and is never stored itself. Every capped
-    listing sits beside its true count.
+    Grading measures and never decides: there is no pass or fail here. The suite counts are
+    for the tests in files that existed at the start commit, run as that commit had them;
+    ``producer_new_*`` are for test files the subject added. Every capped listing sits
+    beside its true count.
     """
 
     model_config = ConfigDict(frozen=True)
 
-    hidden_total: int
-    hidden_passed: int
-    #: Hidden nodes whose outcome is not ``passed``, cut to ``MAX_LISTED_ITEMS``; the true
-    #: count is ``hidden_total - hidden_passed``.
-    hidden_failures: tuple[NodeResult, ...]
-    #: ``nodes`` sidecar holding the injected id map.
-    hidden_id_map_sha256: str
-    injection_clashes: tuple[str, ...]
-    injection_clash_count: int
-    regression_selected: int
-    regression_failures: tuple[str, ...]
-    regression_failure_count: int
+    suite_passed: int
+    suite_failed: int
+    suite_errors: int
+    #: Why tests errored (a file that did not collect, and the exception); ``None`` with no errors.
+    suite_error_detail: str | None = None
     producer_new_passed: int
     producer_new_failed: int
     config_edits: tuple[str, ...]
@@ -291,25 +285,13 @@ class GradeResult(BaseModel):
     #: One review for a replay, ``review_floor_runs`` for a reference.
     reviews: tuple[ReviewSummary, ...]
 
-    @property
-    def passed(self) -> bool:
-        """Every hidden test passed and no regression node failed (D2)."""
-        return self.hidden_passed == self.hidden_total and self.regression_failure_count == 0
-
-    @field_validator("hidden_id_map_sha256")
+    @field_validator("suite_error_detail")
     @classmethod
-    def _is_digest(cls, value: str) -> str:
-        if not _SHA256.fullmatch(value):
-            raise ValueError(f"{value!r} is not a sha256 hex digest")
-        return value
+    def _detail_is_bounded(cls, value: str | None) -> str | None:
+        return check_detail(value)
 
     @model_validator(mode="after")
     def _listings_are_capped_and_consistent(self) -> Self:
-        if not 0 <= self.hidden_passed <= self.hidden_total:
-            raise ValueError("hidden_passed must be between 0 and hidden_total")
-        _check_listing("hidden_failures", self.hidden_failures, self.hidden_total - self.hidden_passed)
-        _check_listing("injection_clashes", self.injection_clashes, self.injection_clash_count)
-        _check_listing("regression_failures", self.regression_failures, self.regression_failure_count)
         _check_listing("config_edits", self.config_edits, self.config_edit_count)
         _check_listing("test_edits", self.test_edits, self.test_edit_count)
         return self
