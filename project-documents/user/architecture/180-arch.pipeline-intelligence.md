@@ -5,8 +5,8 @@ project: squadron
 archIndex: 180
 component: pipeline-intelligence
 dateCreated: 20260327
-dateUpdated: 20261004
-status: in_progress
+dateUpdated: 20261210
+status: complete
 ---
 
 # Architecture: Pipeline Intelligence
