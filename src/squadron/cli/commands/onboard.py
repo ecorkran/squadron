@@ -9,7 +9,7 @@ agent surfaces (``/sq:onboard``, the ``sq-onboard`` Codex skill) loop: run
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, cast
@@ -54,7 +54,7 @@ def _fail(message: str) -> typer.Exit:
 
 
 @contextmanager
-def cf_errors() -> Iterator[None]:
+def cf_errors() -> Generator[None]:
     """Turn a cf failure into one stderr line and exit 1 (API Contracts, Errors)."""
     try:
         yield

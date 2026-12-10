@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TextIO
@@ -55,7 +55,7 @@ class MetadataLockError(CodeHostError):
 
 
 @contextmanager
-def git_metadata_lock(root: Path) -> Iterator[None]:
+def git_metadata_lock(root: Path) -> Generator[None]:
     """Hold the exclusive git-metadata lock under *root* for the ``with`` body.
 
     Every failure to acquire raises ``MetadataLockError`` (design D7). A fresh file is

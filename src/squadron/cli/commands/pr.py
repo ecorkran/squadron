@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 
 import typer
@@ -148,7 +148,7 @@ class _RenderedRecordFilter(logging.Filter):
 
 
 @contextmanager
-def code_host_logging(verbosity: int) -> Iterator[None]:
+def code_host_logging(verbosity: int) -> Generator[None]:
     """Print ``squadron.codehost`` diagnostics once, and leave nothing behind.
 
     The adapter logs every failure at WARNING before raising, and the command then

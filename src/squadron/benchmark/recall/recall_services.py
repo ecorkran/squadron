@@ -7,7 +7,7 @@ pass doubles, so no test runs a model, a sandbox outside fixtures, or git on rea
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -59,7 +59,7 @@ RecallServicesFactory = Callable[[Path], RecallServices]
 
 
 @contextmanager
-def recall_lock(services: RecallServices) -> Iterator[None]:
+def recall_lock(services: RecallServices) -> Generator[None]:
     """Hold the recall benchmark lock; a live holder is an ERROR and a refusal naming its pid."""
     try:
         lock = BenchmarkLock.acquire(services.bench_root, RECALL_LOCK_ID, services.process_runner)

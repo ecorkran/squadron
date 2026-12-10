@@ -12,7 +12,7 @@ import logging
 import os
 import tarfile
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -112,7 +112,7 @@ def _link_node_modules(environment_root: Path, tree: Path) -> None:
 @contextmanager
 def export_commit(
     repo_root: Path, sha: str, exclusions: Iterable[str], environment_root: Path
-) -> Iterator[ExportedTree]:
+) -> Generator[ExportedTree]:
     """Export commit *sha* to a temp tree; the directory is removed when the block exits.
 
     *exclusions* are the effective snapshot exclusions. When the live checkout has a

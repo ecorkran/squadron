@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import webbrowser
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
@@ -28,7 +28,7 @@ LOGIN_TIMEOUT_KEY = "codex.login_timeout_s"
 
 
 @asynccontextmanager
-async def _codex_session() -> AsyncIterator[AsyncCodex]:
+async def _codex_session() -> AsyncGenerator[AsyncCodex]:
     """Start the Codex runtime for one operation and always shut it down."""
     from openai_codex import AsyncCodex, CodexConfig, CodexError
 

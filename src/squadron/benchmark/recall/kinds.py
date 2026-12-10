@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -140,7 +140,7 @@ def register_kind(kind: RecallCaseKind, implementation: RecallKind) -> None:
 
 
 @contextmanager
-def registered_kind(kind: RecallCaseKind, implementation: RecallKind) -> Iterator[None]:
+def registered_kind(kind: RecallCaseKind, implementation: RecallKind) -> Generator[None]:
     """Register *implementation* for the block, then restore the previous entry."""
     previous = _REGISTRY.get(kind)
     _REGISTRY[kind] = implementation

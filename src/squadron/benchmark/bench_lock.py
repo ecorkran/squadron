@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -34,7 +34,7 @@ def _guard_path(lock_path: Path) -> Path:
 
 
 @contextmanager
-def _acquisition_guard(lock_path: Path) -> Iterator[None]:
+def _acquisition_guard(lock_path: Path) -> Generator[None]:
     """Serialize the take-or-take-over step of one benchmark's lock across processes.
 
     Without it two processes can both judge a stale lock dead, one links its own lock and

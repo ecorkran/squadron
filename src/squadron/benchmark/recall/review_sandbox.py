@@ -9,7 +9,7 @@ ancestors, so no commit later than ``head`` (and so no fix) can be present. No r
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -29,7 +29,7 @@ def review_sandbox(
     root: Path,
     sandbox_id: str,
     fetch_timeout: float,
-) -> Iterator[Path]:
+) -> Generator[Path]:
     """Yield the sandbox tree; any build failure raises ``SandboxError`` with its reason."""
     if not repo.is_dir():
         raise SandboxError(f"source repo missing: {repo}")

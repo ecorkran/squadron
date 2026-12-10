@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TextIO, cast
@@ -72,7 +72,7 @@ class RunLockHeldError(RunLockError):
 
 
 @contextmanager
-def project_run_lock(cwd: str) -> Iterator[Path]:
+def project_run_lock(cwd: str) -> Generator[Path]:
     """Hold the checkout's run lock for the ``with`` body; yields the lock path.
 
     Raises:

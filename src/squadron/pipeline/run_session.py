@@ -6,7 +6,7 @@ the persistent Claude session the same way (slice 941).
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 
 from squadron.pipeline.classification import (
@@ -68,7 +68,7 @@ async def pipeline_session(
     classification: PipelineClassification,
     *,
     max_budget_usd: float | None = None,
-) -> AsyncIterator[SDKExecutionSession | None]:
+) -> AsyncGenerator[SDKExecutionSession | None]:
     """Yield a connected SDK session when *classification* needs one, else ``None``.
 
     The session is disconnected on exit, whether the body succeeds, fails,

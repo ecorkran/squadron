@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,7 +38,7 @@ class QualityContext:
 
 
 @contextmanager
-def exit_on_failure() -> Iterator[None]:
+def exit_on_failure() -> Generator[None]:
     """Turn a known failure into a stderr message and exit 1; anything else propagates."""
     try:
         yield
