@@ -201,7 +201,7 @@ Nothing planned depends on this slice.
 - `sq tools` lists the three groups with members and every registered tool with a one-line description.
 - A one-shot `feedback: review` dispatch on a provider that cannot read files sends a prompt containing the full text of the file under revision, the architecture document and the slice plan.
 - The same dispatch on the session route sends today's prompt unchanged.
-- `slices-plan` and `tasks-plan` validate with `{model}` resolved to a non-SDK alias. `sq run <pipeline> --validate` ignores `-p` (`cli/commands/run.py` calls `validate_pipeline(definition)` with no params) and validation skips a model value containing `{`, so the proof is a unit test that resolves `{model}` with `pipeline/executor.py::resolve_placeholders` on every step config and runs `validate_pipeline(..., strict=True)`.
+- `slices-plan` and `tasks-plan` validate with `{model}` resolved to a non-SDK alias. `sq run <pipeline> --validate` ignores `-p` (`cli/commands/run.py` calls `validate_pipeline(definition)` with no params) and validation skips a model value containing `{`, and `validate_pipeline` does not read the steps inside an `each` body, so the proof is a unit test that flattens the pipeline through each container's `inner_steps()`, resolves `{model}` with `pipeline/executor.py::resolve_placeholders` on every step config, and runs `validate_pipeline(..., strict=True)` on the result. A bad alias is the control: it must be reported by all three producer steps.
 - The live run (D7) passes once and its output is recorded in the DEVLOG.
 
 ### Technical Requirements
@@ -227,7 +227,7 @@ Nothing planned depends on this slice.
    ```
    Expect it to pass. Change `read` to `reed`; expect an error naming `reed` and listing tools and groups.
 
-3. Smoke check that both plan pipelines still load and validate. `--validate` ignores `-p`, so this does not test the model; the proof of that is the unit test in `tests/pipeline/test_builtin_pipelines.py`:
+3. Smoke check that both plan pipelines still load and validate. `--validate` ignores `-p` and does not read the steps inside an `each` body, so this does not test the model; the proof of that is the unit test in `tests/pipeline/test_builtin_pipelines.py`:
    ```bash
    sq run slices-plan 260 -p model=kimi3 --validate
    sq run tasks-plan 260 -p model=kimi3 --validate

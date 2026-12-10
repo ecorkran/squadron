@@ -163,6 +163,7 @@ revision_number: 1
 - [x] Reader: absent key → `None`; non-list value → `TypeError`
 - [x] Tests that pin a review's exact outputs gain the key (D6 names this change); note each under this task
 - [x] Success: `pytest tests/pipeline tests/review -q` passes
+- Note: the only exact-output test whose assertion changed is `test_review_action_single_file.py` (D6)
 
 **Commit**: `feat: record the parent documents of a reviewed file`
 
@@ -208,10 +209,11 @@ revision_number: 1
 **Commit**: `feat: embed revise documents for providers that cannot read files`
 
 ### Task 18: Plan pipeline pins (D5)
-- [ ] In `tests/pipeline/test_builtin_pipelines.py`:
-  - [ ] For `slices-plan` and `tasks-plan`, walk every step at every depth (an `each` body, a `loop` body, a loop's `resolve` block, a phase step's `review` dict) and assert none declares `allowed_tools`. The walker must recurse; a top-level check alone is not enough
-  - [ ] For both, resolve `{model}` to a shipped non-SDK alias (`kimi3`) on every step config with `pipeline/executor.py::resolve_placeholders`, and assert `validate_pipeline(definition, strict=True, cwd=".") == []`
-- [ ] Success: `pytest tests/pipeline/test_builtin_pipelines.py -q` passes; no YAML changed
+- [x] In `tests/pipeline/test_builtin_pipelines.py`:
+  - [x] For `slices-plan` and `tasks-plan`, walk every step at every depth (an `each` body, a `loop` body, a loop's `resolve` block, a phase step's `review` dict) and assert none declares `allowed_tools`. The walker must recurse; a top-level check alone is not enough
+  - [x] For both, resolve `{model}` to a shipped non-SDK alias (`kimi3`) on every step config with `pipeline/executor.py::resolve_placeholders`, and assert `validate_pipeline(definition, strict=True, cwd=".") == []`
+- [x] Success: `pytest tests/pipeline/test_builtin_pipelines.py -q` passes; no YAML changed
+- Decided: `validate_pipeline` does not read an `each` body (it accepts any alias there), so the producer test validates the flattened steps from each container's `inner_steps()`, with a bad-alias control; the design's Test Cases and walkthrough step 3 say so
 
 **Commit**: `test: pin plan pipelines to no allowed_tools and a non-SDK producer`
 
