@@ -37,7 +37,8 @@ def snapshot_values(snapshot: CodeSnapshot) -> dict[str, float]:
             if measurement.absent is not None:
                 continue
             match measurement.metric:
-                case SnapshotMetric.FUNCTION_LENGTH:
+                # With no declared limit nothing was counted, and not measured is not zero.
+                case SnapshotMetric.FUNCTION_LENGTH if measurement.limit is not None:
                     values[FUNCTIONS_OVER_LIMIT] = values.get(FUNCTIONS_OVER_LIMIT, 0) + len(
                         measurement.over_limit
                     )
