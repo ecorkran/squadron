@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261210
 
+### Release 0.25.6
+
+- **Contents:** slice 268 (tool groups, `sq tools`, self-contained revise prompts for non-SDK models). Initiative 260 closed.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
