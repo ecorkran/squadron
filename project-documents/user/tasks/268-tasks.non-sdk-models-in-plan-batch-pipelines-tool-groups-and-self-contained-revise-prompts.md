@@ -218,12 +218,12 @@ revision_number: 1
 **Commit**: `test: pin plan pipelines to no allowed_tools and a non-SDK producer`
 
 ### Task 19: Documentation and CHANGELOG
-- [ ] `docs/PIPELINES.md`, next to the `allowed_tools: []` bullet: the three groups and their members, that groups and names mix in one list, that review templates keep concrete names, and a pointer to `sq tools`
-- [ ] `docs/COMMANDS.md`: a `## tools` section with usage and the output shape
-- [ ] `src/squadron/data/pipelines/example.yaml`: the `allowed_tools` comment mentions `read`, `write`, `shell` and `sq tools`
-- [ ] `user/architecture/260-arch.non-sdk-agent-tool-use-openai-compatible-agentic-loop.md`: confirm the amendments named in D1 and D5 are present (Allowlist principle; write-step default tools); add them if not
-- [ ] `CHANGELOG.md` under `[Unreleased]`, `### Added`: tool groups and `sq tools`; one-shot revises on providers that cannot read files get the file and its parent documents in the prompt
-- [ ] Success: the example pipeline still validates (`tests/pipeline/test_builtin_pipelines.py`)
+- [x] `docs/PIPELINES.md`, next to the `allowed_tools: []` bullet: the three groups and their members, that groups and names mix in one list, that review templates keep concrete names, and a pointer to `sq tools`
+- [x] `docs/COMMANDS.md`: a `## tools` section with usage and the output shape
+- [x] `src/squadron/data/pipelines/example.yaml`: the `allowed_tools` comment mentions `read`, `write`, `shell` and `sq tools`
+- [x] `user/architecture/260-arch.non-sdk-agent-tool-use-openai-compatible-agentic-loop.md`: confirm the amendments named in D1 and D5 are present (Allowlist principle; write-step default tools); add them if not
+- [x] `CHANGELOG.md` under `[Unreleased]`, `### Added`: tool groups and `sq tools`; one-shot revises on providers that cannot read files get the file and its parent documents in the prompt
+- [x] Success: the example pipeline still validates (`tests/pipeline/test_builtin_pipelines.py`)
 
 **Commit**: `docs: document tool groups, sq tools and self-contained revise prompts`
 

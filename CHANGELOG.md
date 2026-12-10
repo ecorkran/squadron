@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A pipeline step's `allowed_tools` accepts the groups `read`, `write` and `shell` as well as tool names, and `sq tools` lists the groups and tools.
+- A revise step on an OpenAI-compatible model (such as an OpenRouter alias) now gets the file under revision and its parent documents in the prompt, since that model holds no earlier conversation. Claude and Codex prompts are unchanged.
+
 ## [0.25.5] - 20261209
 
 ### Added
