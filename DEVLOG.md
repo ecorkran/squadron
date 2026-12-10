@@ -13,6 +13,12 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261210
 
+### Slice 268: Task Breakdown Complete
+
+- **Delivered:** `user/tasks/268-tasks.non-sdk-models-in-plan-batch-pipelines-tool-groups-and-self-contained-revise-prompts.md`, 21 tasks, 10 commit markers. Not yet reviewed.
+- **Found against the code (Task 1 writes these into the design):** the two stem-to-path copies differ (`get_project` keeps a `.md` value as given; `commit_plan` prefixes it), so the shared helper treats a value with `/` as a path; `sq run --validate` ignores `-p`, so the non-SDK validation proof is a unit test using `resolve_placeholders`; embedded files are read with `dispatch_io`'s regular-file check, moved into one shared helper; the history guard fires after the first tool round, not before the first turn.
+- **Pending:** tasks review, then Phase 6. Task 21 is one live run on `kimi3` in a scratch project.
+
 ### Slice 268: Non-SDK Models in Plan Batch Pipelines — Design Complete
 
 - **Delivered:** `user/slices/268-slice.non-sdk-models-in-plan-batch-pipelines-tool-groups-and-self-contained-revise-prompts.md` (`cf validate design` passes). Slice plan entry 268 part (c) revised to match D5. Not yet reviewed.
