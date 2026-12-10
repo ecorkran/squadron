@@ -12,12 +12,16 @@ from pathlib import Path, PurePosixPath
 
 from squadron.benchmark.slice_git import run_git
 from squadron.core.process_runner import ProcessRunner
+from squadron.integrations.context_forge import DOCS_ROOT
 from squadron.metrology.replay_models import ReplayPhase
 from squadron.metrology.slice_case_models import SliceCandidateRejection
 from squadron.replay.start_point import ARTIFACT_KINDS, artifact_pattern, suffix_order
 from squadron.stats.git_history import path_matches
 
 FILE_HEADING = "## File: {path}"
+#: The guide's templates, which P6's ``cf validate`` reads. A sandbox never fetches
+#: submodules, so a fork where the guide is one has no templates there.
+GUIDE_TEMPLATES_DIR = f"{DOCS_ROOT}/ai-project-guide/project-guides/templates"
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,12 @@ def task_text_at(
         return TaskTextRejection(
             SliceCandidateRejection.NO_TASKS_AT_FORK,
             f"no {artifact_pattern(ReplayPhase.TASKS, index)} at {fork_sha[:12]}",
+        )
+    if not _ls_tree(fork_sha, GUIDE_TEMPLATES_DIR, repo, runner, timeout_s):
+        return TaskTextRejection(
+            SliceCandidateRejection.NO_GUIDE_AT_FORK,
+            f"no {GUIDE_TEMPLATES_DIR} at {fork_sha[:12]}, the fork of slice {index} "
+            "(the guide is not tracked as files there)",
         )
     files = [*designs, *tasks]
     sections = [_section(fork_sha, path, repo, runner, timeout_s) for path in files]

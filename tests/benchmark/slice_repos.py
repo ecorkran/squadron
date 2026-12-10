@@ -23,6 +23,7 @@ SOURCE_FILE = "src/app.py"
 TEST_FILE = "tests/test_app.py"
 NEW_TEST_FILE = "tests/test_feature.py"
 DEVLOG = "DEVLOG.md"
+GUIDE_TEMPLATE = f"{DOCS}/ai-project-guide/project-guides/templates/slice-design.md"
 INITIATIVE = 500
 SLICE_NAME = "demo"
 MAIN_BRANCH = "main"
@@ -107,6 +108,7 @@ def _start_files(
     design: bool = True,
     tasks: bool | Sequence[str] = True,
     plan: bool = True,
+    guide: bool = True,
 ) -> dict[str, str]:
     """The fork commit's files; ``tasks`` may list split-file suffixes such as ``-1``."""
     files = {
@@ -114,6 +116,8 @@ def _start_files(
         TEST_FILE: "from src.app import run\n\n\ndef test_run() -> None:\n    assert run() == 1\n",
         DEVLOG: "# DEVLOG\n",
     }
+    if guide:
+        files[GUIDE_TEMPLATE] = "# Slice design template\n"
     if design:
         files[design_path(index)] = f"---\nslice: {SLICE_NAME}\n---\n# Design {index}\n"
     if tasks:
@@ -222,6 +226,11 @@ def no_design_at_fork(tmp_path: Path) -> SliceRepo:
     return _landing_via_merge(tmp_path, 506, _start_files(506, design=False))
 
 
+def no_guide_at_fork(tmp_path: Path) -> SliceRepo:
+    """Slice 513's fork has a design, a task file and a plan but no guide templates."""
+    return _landing_via_merge(tmp_path, 513, _start_files(513, guide=False))
+
+
 def design_written_on_branch(tmp_path: Path) -> SliceRepo:
     """Slice 513's design file arrives on its branch: the fork has a task file but no design,
     and the target has the design only after the merge."""
@@ -326,6 +335,7 @@ def _slice_project_docs() -> dict[str, str]:
     """Design and task file for both slices, the plan listing them and the initiative's
     architecture file (cf resolves ``cf set arch <initiative>`` against it)."""
     files = {
+        GUIDE_TEMPLATE: "# Slice design template\n",
         plan_path(): _slice_project_plan(),
         f"{DOCS}/user/architecture/{INITIATIVE}-arch.{SLICE_NAME}-initiative.md": (
             f"---\ndocType: architecture\n---\n# Architecture {INITIATIVE}\n"

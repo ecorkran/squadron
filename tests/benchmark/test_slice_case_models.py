@@ -28,10 +28,11 @@ from tests.benchmark.slice_case_support import (
 MAX_JUDGMENT_BYTES = 4096
 
 
-def test_the_rejection_values_are_the_three_the_build_prints() -> None:
+def test_the_rejection_values_are_the_ones_the_build_prints() -> None:
     assert {rejection.value for rejection in SliceCandidateRejection} == {
         "no_design_at_fork",
         "no_tasks_at_fork",
+        "no_guide_at_fork",
         "no_code_change",
     }
 

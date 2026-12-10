@@ -71,11 +71,22 @@ class CfCall:
     replace_env: bool
 
 
+LOCAL_CONFIG = ".context-forge.local.toml"
+
+
 class CfRecorder:
     """A process runner that records every ``cf`` call and fails the ones it is told to."""
 
-    def __init__(self, events: Events, fail_prefix: tuple[str, ...] | None = None) -> None:
+    def __init__(
+        self,
+        events: Events,
+        fail_prefix: tuple[str, ...] | None = None,
+        *,
+        writes_local_config: bool = False,
+    ) -> None:
         self.calls: list[CfCall] = []
+        #: ``cf init`` 0.19.31 appends its local config file to ``.gitignore`` and creates it.
+        self._writes_local_config = writes_local_config
         self._events = events
         self._fail_prefix = fail_prefix
         self._lock = threading.Lock()
@@ -96,6 +107,11 @@ class CfRecorder:
         self._events.add("cf " + " ".join(call[1:]))
         if self._fail_prefix and call[1 : 1 + len(self._fail_prefix)] == self._fail_prefix:
             return ProcessResult(argv=call, returncode=1, stdout="", stderr="cf exploded\n")
+        if self._writes_local_config and call[1] == "init" and cwd is not None:
+            tree = Path(cwd)
+            with (tree / ".gitignore").open("a", encoding="utf-8") as handle:
+                handle.write(f"{LOCAL_CONFIG}\n")
+            (tree / LOCAL_CONFIG).write_text("[project]\n", encoding="utf-8")
         return ProcessResult(argv=call, returncode=0, stdout="", stderr="")
 
 

@@ -363,7 +363,7 @@ case set all v1
 ### Functional Requirements
 
 - [ ] `slice-cases build` with two `--repo` paths writes one set holding cases of both projects, with no model call, no sandbox and no suite run.
-- [ ] Run on squadron, amoeba, trading-data and migratory, it writes more than 100 cases.
+- [ ] Run on squadron, amoeba, trading-data and migratory, it writes the cases whose fork has guide templates (74 on 2026-12-09; forks without them are rejected as `no_guide_at_fork`).
 - [ ] `sq run P6 <slice> --until revise-code` runs through the revise loop and stops before DEVLOG, merge and summary.
 - [ ] A slice replay record holds the final diff, the first-review diff and the review loop summary.
 - [ ] A replay whose leak scan flagged something is judged and ranked, and the report prints the flag.
@@ -402,7 +402,7 @@ None of the new commands exists yet. Paths assume the PM's checkouts under `~/so
      --repo ~/source/repos/manta/squadron --repo ~/source/repos/manta/amoeba \
      --repo <trading-data checkout> --repo <migratory checkout>
    ```
-   Expect a line per slice, a counts line with more than 100 cases, and `case set all v1`. It finishes in seconds and prints no cost.
+   Expect a line per slice, a counts line (74 cases on 2026-12-09, the rest rejected, most as `no_guide_at_fork`), and `case set all v1`. It finishes in seconds and prints no cost.
 3. Draw the first ranking's cases:
    ```
    sq benchmark slice-cases sample --from all --set first15 --count 15 --seed 1

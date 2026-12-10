@@ -16,6 +16,7 @@ from tests.benchmark.slice_repos import (
     SliceRepo,
     design_path,
     no_design_at_fork,
+    no_guide_at_fork,
     no_slice_plan_at_fork,
     no_task_file_at_fork,
     split_task_files_at_fork,
@@ -86,6 +87,7 @@ def test_split_task_files_are_ordered_2_before_10(tmp_path: Path) -> None:
     [
         (no_design_at_fork, SliceCandidateRejection.NO_DESIGN_AT_FORK),
         (no_task_file_at_fork, SliceCandidateRejection.NO_TASKS_AT_FORK),
+        (no_guide_at_fork, SliceCandidateRejection.NO_GUIDE_AT_FORK),
     ],
 )
 def test_each_missing_piece_is_its_rejection(

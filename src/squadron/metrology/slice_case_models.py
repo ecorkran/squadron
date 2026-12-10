@@ -37,6 +37,7 @@ class SliceCandidateRejection(StrEnum):
 
     NO_DESIGN_AT_FORK = "no_design_at_fork"
     NO_TASKS_AT_FORK = "no_tasks_at_fork"
+    NO_GUIDE_AT_FORK = "no_guide_at_fork"
     NO_CODE_CHANGE = "no_code_change"
 
 

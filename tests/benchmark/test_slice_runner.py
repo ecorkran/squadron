@@ -110,6 +110,29 @@ def test_registration_happens_before_the_producer_and_under_the_same_env(
     assert {call.cwd for call in recorder.calls} == {str(sandbox.tree)}
 
 
+def _registered_name(recorder: CfRecorder) -> str:
+    init = next(c for c in recorder.calls if c.argv[1] == "init")
+    return init.argv[init.argv.index("--name") + 1]
+
+
+def test_two_sandboxes_of_one_case_register_the_same_project_name(
+    tmp_path: Path, events: Events
+) -> None:
+    # cf writes the project name into the context prompt, and the report compares replays
+    # of a case only when their prompts hash the same.
+    names: list[str] = []
+    for sandbox_name in ("sandbox-1", "sandbox-2"):
+        recorder = CfRecorder(events)
+        sandbox = _sandbox(tmp_path / sandbox_name, detached=True, name=sandbox_name)
+        _runner(tmp_path / sandbox_name, recorder, Invoker(events)).run(
+            slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.REVIEW_LOOP
+        )
+        names.append(_registered_name(recorder))
+
+    assert names[0] == names[1]
+    assert "sandbox" not in names[0]
+
+
 def _registered_target(recorder: CfRecorder) -> str:
     set_branch = next(
         c for c in recorder.calls if c.argv[1:4] == ("config", "set", "git.integration_branch")
@@ -209,7 +232,8 @@ def _classify(state: RunState | None, tmp_path: Path, events: Events) -> Produce
 
 
 def _implement_run(*actions: dict[str, object]) -> RunState:
-    return run("implreplay-r1", [step("implement", "implement", list(actions))], pipeline="P6")
+    # The name P6 gives its unnamed implement step ({type}-{index}), as real run files hold it.
+    return run("implreplay-r1", [step("implement-1", "implement", list(actions))], pipeline="P6")
 
 
 def _commit(sha: str | None, *, committed: bool = True) -> dict[str, object]:
@@ -260,3 +284,25 @@ def test_a_config_without_a_profile_is_refused_before_anything_runs(
         )
 
     assert recorder.calls == [] and invoker.calls == []
+
+
+@pytest.mark.parametrize("tracked_gitignore", [True, False])
+def test_the_tree_is_clean_after_registration_wrote_its_local_config(
+    tmp_path: Path, events: Events, tracked_gitignore: bool
+) -> None:
+    """``cf init`` edits or creates ``.gitignore``; P6's branch step needs a clean tree."""
+    recorder, invoker = CfRecorder(events, writes_local_config=True), Invoker(events)
+    sandbox = _sandbox(tmp_path, detached=True)
+    if tracked_gitignore:
+        (sandbox.tree / ".gitignore").write_text("__pycache__/\n")
+        run_test_git(sandbox.tree, "add", ".gitignore")
+        run_test_git(sandbox.tree, "commit", "-q", "-m", "ignore")
+
+    _runner(tmp_path, recorder, invoker).run(
+        slice_case(), CONFIG, sandbox, CAPS, "implreplay-r1", ReplayArm.REVIEW_LOOP
+    )
+
+    assert run_test_git(sandbox.tree, "status", "--porcelain", "-uall").strip() == ""
+    assert (sandbox.tree / ".context-forge.local.toml").exists()
+    if tracked_gitignore:
+        assert (sandbox.tree / ".gitignore").read_text() == "__pycache__/\n"

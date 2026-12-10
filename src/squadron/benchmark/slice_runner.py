@@ -50,7 +50,8 @@ SLICE_PIPELINE = "P6"
 #: The step a slice replay stops after (``sq run --until``): the revise loop, so the run holds
 #: the implementation, its review and the loop's revisions, and nothing after them.
 SLICE_UNTIL_STEP = "revise-code"
-#: The step that makes the first implementation; the replay record names it.
+#: The type of the step that makes the first implementation; the replay record names it.
+#: P6 leaves that step unnamed, so its name in run state is ``implement-<index>``.
 SLICE_PRODUCER_STEP = "implement"
 #: cf is a node script, so the scrubbed ``PATH`` needs ``node`` as well as ``cf`` (Task 10 spike).
 CF_TOOLS = ("cf", "node")
@@ -113,13 +114,14 @@ class SliceCaseRunner:
         env = sandbox.producer_env(ProfileName(config.profile), CF_TOOLS)
         target = self._enter_slice_branch(sandbox, index)
         try:
-            self._registration_for(env).register(sandbox.tree, sandbox.tree.name, target, index)
+            self._registration_for(env).register(sandbox.tree, _project_name(case), target, index)
         except CfRegistrationError as exc:
             # The producer never ran, so replay_one records a harness absence, not the config's.
             _logger.exception(
                 "cf registration failed for slice %d replay %s: %s", index, record_id, exc
             )
             raise SandboxError(str(exc)) from exc
+        self._hide_registration(sandbox.tree)
         argv = [
             self._sq_path, "run", SLICE_PIPELINE, str(index),
             "-m", config.alias,
@@ -173,13 +175,33 @@ class SliceCaseRunner:
 
     def _current_branch(self, tree: Path) -> str:
         """``git branch --show-current`` in *tree*; empty for a detached HEAD."""
+        return self._git(tree, ["branch", "--show-current"]).strip()
+
+    def _git(self, tree: Path, args: list[str]) -> str:
         try:
-            return run_git(
-                self._runner, tree, ["branch", "--show-current"], GIT_QUERY_TIMEOUT_SECONDS
-            ).strip()
+            return run_git(self._runner, tree, args, GIT_QUERY_TIMEOUT_SECONDS)
         except SliceHarnessError as exc:
             # ``run_git`` logged it; the tree cannot be used.
             raise SandboxError(str(exc)) from exc
+
+    def _hide_registration(self, tree: Path) -> None:
+        """Leave the tree as clean as the start commit, whatever ``cf init`` wrote into it.
+
+        cf appends its local config file to ``.gitignore`` (or creates the file), and P6's
+        ``branch: enter`` refuses a dirty tree. The tree was clean before registration, so
+        tracked edits are undone and each new file is excluded in the sandbox's own
+        ``.git/info/exclude``; neither shows in the replay's diff.
+        """
+        self._git(tree, ["checkout", "--", "."])
+        listing = self._git(tree, ["ls-files", "--others", "--exclude-standard", "-z"])
+        paths = [path for path in listing.split("\0") if path]
+        if not paths:
+            return
+        exclude = Path(self._git(tree, ["rev-parse", "--git-path", "info/exclude"]).strip())
+        exclude = exclude if exclude.is_absolute() else tree / exclude
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        with exclude.open("a", encoding="utf-8") as handle:
+            handle.writelines(f"/{path}\n" for path in paths)
 
 
 def _first_review_sha(state: RunState | None) -> str | None:
@@ -187,7 +209,7 @@ def _first_review_sha(state: RunState | None) -> str | None:
     that committed. ``None`` (with a warning naming the replay) when there is no such action."""
     if state is not None:
         for step in state.completed_steps:
-            if step.step_name != SLICE_PRODUCER_STEP:
+            if step.step_type != SLICE_PRODUCER_STEP:
                 continue
             commits = [
                 outputs
@@ -204,6 +226,15 @@ def _first_review_sha(state: RunState | None) -> str | None:
         run_id,
     )
     return None
+
+
+def _project_name(case: BenchmarkCase) -> str:
+    """The cf project name every replay of *case* registers under.
+
+    cf writes the name into the context prompt, so it must not vary between sandboxes: the
+    report compares replays of a case only when their prompts hash the same.
+    """
+    return case.project_id.value.rstrip("/").rsplit("/", 1)[-1]
 
 
 def _checkout(sandbox: ReplaySandbox, name: str, index: int) -> None:

@@ -48,9 +48,7 @@ _SOURCE_REF = re.compile(r"^slice:(?P<index>\d+)@(?P<after>\w+)$")
 _SHA_PREVIEW = 12
 #: The order the counts line lists outcomes in: the build's own rejections, then 403's reasons.
 _OUTCOME_ORDER = (
-    SliceCandidateRejection.NO_DESIGN_AT_FORK.value,
-    SliceCandidateRejection.NO_TASKS_AT_FORK.value,
-    SliceCandidateRejection.NO_CODE_CHANGE.value,
+    *(rejection.value for rejection in SliceCandidateRejection),
     *(reason.value for reason in RangeUnresolvedReason),
 )
 
