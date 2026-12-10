@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -26,6 +27,7 @@ from squadron.metrology.replay_models import PairOutcome
 from tests.benchmark.h2h_support import REFERENCE_DIFF, World, diff_bytes
 from tests.benchmark.slice_case_support import judge_check, judgment, reason
 from tests.benchmark.test_grade_identity import make_identity
+from tests.benchmark.test_grade_records import make_reference
 
 # Between two writers the pair is (opus, sonnet): configs sort by identity, "model-opus" first.
 OPUS_V_SONNET = ("opus", "sonnet")
@@ -279,6 +281,17 @@ class TestSideMeasures:
             assert item.suite_failed.n == 0 and item.suite_failed.mean is None
             assert item.lint_total.mean is None
 
+    def test_cost_total_is_not_measured_when_no_replay_was_priced(self) -> None:
+        world = complete_world(cases=1)
+        world.judge_all()
+        world.replays = [
+            (rid, replay.model_copy(update={"cost_usd": None})) for rid, replay in world.replays
+        ]
+
+        report = build_h2h_report(world.inputs())
+
+        assert measure(report, "sonnet").cost_total is None
+
     def test_grades_give_means_with_the_n_measured(self) -> None:
         world = complete_world()
         world.judge_all()
@@ -313,9 +326,10 @@ class TestSideMeasures:
     def test_judge_checks_give_agreement_and_reasons_true_with_n(self) -> None:
         world = complete_world()
         world.judge_all()
+        ranked = world.case_ids[0]
         world.checks += [
-            judge_check(same_pick=True),
-            judge_check(same_pick=False, a="implreplay-other"),
+            judge_check(same_pick=True).model_copy(update={"case_id": ranked}),
+            judge_check(same_pick=False, a="implreplay-other").model_copy(update={"case_id": ranked}),
         ]
 
         report = build_h2h_report(world.inputs())
@@ -323,6 +337,33 @@ class TestSideMeasures:
         check = report.footer.pm_check
         assert (check.pairs, check.same_pick) == (2, 1)
         assert (check.reasons, check.reasons_true, check.reasons_matter) == (2, 2, 0)
+
+    def test_a_check_of_a_case_that_is_not_ranked_is_not_counted(self) -> None:
+        world = complete_world(cases=1)
+        world.judge_all()
+        world.checks.append(judge_check())  # its case is not one of this benchmark's
+
+        report = build_h2h_report(world.inputs())
+
+        assert report.footer.pm_check.pairs == 0
+
+    def test_reference_grades_are_left_out_when_no_implementation_is_graded(self) -> None:
+        world = complete_world(cases=1)
+        world.judge_all()
+        inputs = replace(world.inputs(), reference_grades=[make_reference(case_id=world.case_ids[0])])
+
+        report = build_h2h_report(inputs)
+
+        (item,) = [i for i in report.footer.not_comparable if i.kind is NotComparableKind.GRADE]
+        assert item.record_id == f"reference:{world.case_ids[0]}"
+
+    def test_a_committed_replay_with_no_diff_raises_instead_of_pending(self) -> None:
+        world = complete_world(cases=1)
+        record_id, replay = world.replays[0]
+        world.replays[0] = (record_id, replay.model_copy(update={"diff": None}))
+
+        with pytest.raises(ValueError, match="committed but has no diff"):
+            build_h2h_report(world.inputs())
 
     def test_quotes_and_picks_without_reasons_are_counted(self) -> None:
         world = complete_world(cases=1)

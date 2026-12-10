@@ -100,5 +100,5 @@ def build_footer(
         quotes_found=quotes_found,
         reasons_dropped=sum(j.first_reasons_dropped + j.second_reasons_dropped for j in judged),
         picks_without_reasons=sum(j.outcome in _PICKS and not j.first_reasons for j in judged),
-        pm_check=pm_check(comparable.checks),
+        pm_check=pm_check([check for check in comparable.checks if check.case_id in complete]),
     )

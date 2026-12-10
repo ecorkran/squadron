@@ -87,7 +87,9 @@ def _inputs(replays: Sequence[tuple[str, ImplementationReplay]]) -> list[ReplayI
         ReplayInput(
             record_id,
             replay,
-            _NO_BYTES if replay.absence is None else None,
+            # A committed replay with no diff must reach the guard in ``contestants_for``
+            # and raise, not pass as a present side that is later read as pending.
+            _NO_BYTES if replay.absence is None and replay.diff is not None else None,
             _NO_BYTES if replay.first_review_diff is not None else None,
         )
         for record_id, replay in replays

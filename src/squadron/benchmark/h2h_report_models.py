@@ -107,7 +107,7 @@ class MeasureRow(_Frozen):
     contestant: str
     replays: int
     cost: Mean
-    cost_total: float
+    cost_total: float | None
     review_cost_share: float | None
     turns: Mean
     wall_seconds: Mean

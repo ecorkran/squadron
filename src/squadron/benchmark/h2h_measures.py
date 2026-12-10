@@ -96,7 +96,7 @@ def _replay_columns(replays: Sequence[ImplementationReplay]) -> dict[str, object
     return {
         "replays": len(replays),
         "cost": mean_of(costs),
-        "cost_total": total,
+        "cost_total": total if costs else None,
         "review_cost_share": math.fsum(review_costs) / total if total > 0 else None,
         "turns": mean_of(replay.turns for replay in replays),
         "wall_seconds": mean_of(replay.wall_seconds for replay in replays),

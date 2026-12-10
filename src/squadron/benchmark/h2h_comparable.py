@@ -176,6 +176,10 @@ def comparable_grades(
     mine = [grade for grade in grades if grade.replay_id in kept_ids]
     grader = latest_grader(mine)
     if grader is None:
+        # No implementation grade sets the grader's identity, so no reference grade can match it.
+        for reference in reference_grades:
+            detail = f"no implementation grade to match grader {reference.grader.digest[:12]}"
+            out.append(_left_out(NotComparableKind.GRADE, f"reference:{reference.case_id}", detail))
         return {}, {}
     kept: dict[str, ImplementationGrade] = {}
     for grade in mine:
