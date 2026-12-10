@@ -14,7 +14,7 @@ projectState: Slices 195, 263, 266 and 267 are implemented (step allowed_tools w
   unless cf config get git.integration_branch says otherwise.
 dateCreated: 20261210
 dateUpdated: 20261210
-status: not_started
+status: in_progress
 turns: 67
 promptTokens: 6807915
 cachedTokens: 6652281
@@ -46,8 +46,8 @@ revision_number: 1
 ## Tasks
 
 ### Task 1: Branch and design corrections
-- [ ] Read the target with `cf config get git.integration_branch` (its value, or `main` when empty). Check out `268-slice.non-sdk-models-in-plan-batch-pipelines-tool-groups-and-self-contained-revise-prompts`, creating it from the target if it does not exist
-- [ ] Edit the slice design so it states each correction below (found while checking this plan against the code). These bullets are the spec; afterwards the design holds them
+- [x] Read the target with `cf config get git.integration_branch` (its value, or `main` when empty). Check out `268-slice.non-sdk-models-in-plan-batch-pipelines-tool-groups-and-self-contained-revise-prompts`, creating it from the target if it does not exist
+- [x] Edit the slice design so it states each correction below (found while checking this plan against the code). These bullets are the spec; afterwards the design holds them
   - **D6, stem-to-path rule.** The two existing copies differ. `get_project()` keeps a `fileArch` value ending in `.md` exactly as given (`tests/integrations/test_context_forge.py::test_get_project_arch_already_has_md` pins `custom/path/arch.md`); `commit_plan.py` puts a slice plan value ending in `.md` under `ARCHITECTURE_DIR`. The one helper's rule: a value containing `/` is a project-relative path and is returned unchanged; any other non-empty value becomes `ARCHITECTURE_DIR/<value>`, with `.md` appended when missing; an empty value returns empty. Replace D6's "a value already ending in `.md` kept as given" with this rule. Context Forge reports bare stems (every fixture uses one, e.g. `tests/pipeline/commit_fixtures.py`), and for bare stems and the pinned `custom/path/arch.md` both sites keep today's results. Three forms change, and Task 9 pins the new results: a bare `X.md` `fileArch` gains the architecture directory; a slice plan value containing `/` is no longer prefixed; a `fileArch` or slice plan value containing `/` without `.md` (`a/b`) is returned unchanged instead of `ARCHITECTURE_DIR/a/b.md`
   - **Integration Requirements.** Replace "The only existing tests edited are those that pin a review's exact outputs (D6)" with the task file's rule: mechanical updates (signature, moved name, pinned set, count, order or text) are made where the change is made; only tests that pin a review's exact outputs (D6) change what they assert
   - **Verification step 4 and Special Considerations.** The script uses `git init -q -b main`, because planning commits are refused off the target, which is `main` when `git.integration_branch` is unset. The run needs Claude credentials as well as OpenRouter: `review-model` defaults to `haiku-xhigh`, an SDK alias. The script runs this checkout's `sq` as `uv run --project "$REPO" sq` (`$REPO` set before the `cd`), and its first command, `$SQ tools`, must list the three groups, so the run tests this slice's code and not an older install. It keeps the full `cf init --name sq-268-scratch --no-ide`, not the replay harness's `--lite`, because `--lite` skips the guides that phase 4's `cf build` prompt reads; the replay sandbox registers a clone that already has them
@@ -56,7 +56,7 @@ revision_number: 1
   - **Success Criteria and Verification step 3.** `sq run <pipeline> --validate` ignores `-p` (`cli/commands/run.py`, the `--validate` branch calls `validate_pipeline(definition)` with no params), and validation skips any model value containing `{`. So the CLI command passes without testing the model. The proof is a unit test that resolves `{model}` to a non-SDK alias with `pipeline/executor.py::resolve_placeholders` on every step config and runs `validate_pipeline(..., strict=True)` (Task 18). Walkthrough step 3 stays as a smoke check and says so
   - **D4, reading embedded files.** Each embedded file is read the way `dispatch_io._read_prompt_file` reads a prompt file: refuse anything that is not a regular file (missing, directory, FIFO), read bytes, decode UTF-8, and turn `OSError` or `UnicodeDecodeError` into the step's error naming the path. The shared check moves into one helper in `pipeline/actions/dispatch_io.py`
   - **Test Cases, history budget.** The loop checks the budget after a tool round, not before the first turn (`providers/openai/agent.py`, the `budget_guard_fired` check). An over-budget embedded prompt therefore gets one tool round, then the WARNING and a final turn with no tools
-- [ ] Success: the design states every correction above; `cf validate design` still passes on the file
+- [x] Success: the design states every correction above; `cf validate design` still passes on the file
 
 **Commit**: `docs: correct slice 268 design against the code`
 
