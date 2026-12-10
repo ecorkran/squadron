@@ -161,7 +161,7 @@ The plan asks for one small live run, not a suite test. It is the last step of t
 One-shot revise prompt when embedding, in order: explicit prompt if any; findings block with `REVISE_GUIDANCE`; the "Revise ... in place" line; then
 
 ```
-The file to revise and the documents it was written from follow.
+The content to revise and the documents it was written from follow.
 
 --- BEGIN FILE: <input path> ---
 ...

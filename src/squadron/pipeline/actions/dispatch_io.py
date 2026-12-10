@@ -77,12 +77,14 @@ def extract_json_object(text: str) -> str | None:
 
 
 def read_regular_text(cwd: Path, relative: str, label: str) -> str:
-    """The content of ``cwd / relative``, verbatim UTF-8.
+    """The content of ``cwd / relative``, verbatim UTF-8; *relative* must pass ``path_error``.
 
     Raises:
         UnreadableFileError: naming *relative* and *label*; an ``OSError``'s own text,
             included in the message, may also name the joined path.
     """
+    if (problem := path_error(relative)) is not None:
+        raise UnreadableFileError(f"{label}: {problem}")
     path = cwd / relative
     try:
         # is_file() first: it refuses missing paths, directories, FIFOs and devices, so the
@@ -99,8 +101,6 @@ def read_regular_text(cwd: Path, relative: str, label: str) -> str:
 
 def _read_prompt_file(relative: str, cwd: Path) -> str:
     """One prompt file's content, verbatim UTF-8 (D2)."""
-    if (problem := path_error(relative)) is not None:
-        raise DispatchInputError(f"'{PROMPT_FILES_KEY}': {problem}")
     try:
         return read_regular_text(cwd, relative, "prompt file")
     except UnreadableFileError as exc:
