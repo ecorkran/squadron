@@ -1993,3 +1993,24 @@ async def test_the_review_call_gets_the_parent_conflict_ruling(
 
     assert mock_run_review.await_args is not None
     assert mock_run_review.await_args.kwargs["ruling"] == ruling
+
+
+@pytest.mark.asyncio
+@patch(f"{_P}.save_review_result", return_value=Path("/tmp/reviews/review.md"))
+@patch(f"{_P}.run_review_with_profile")
+@patch(f"{_P}.get_template")
+@patch(f"{_P}.load_all_templates")
+async def test_a_tool_group_reaches_the_review_provider_as_concrete_names(
+    mock_load: MagicMock,
+    mock_get_template: MagicMock,
+    mock_run_review: MagicMock,
+    mock_save: MagicMock,
+) -> None:
+    mock_get_template.return_value = _mock_template()
+    mock_run_review.return_value = _make_review_result()
+    ctx = _make_context(params={"template": "code", "allowed_tools": ["read"]})
+
+    result = await ReviewAction().execute(ctx)
+
+    assert result.success is True
+    assert mock_run_review.call_args.kwargs["allowed_tools"] == ["read_file", "list_files", "grep"]

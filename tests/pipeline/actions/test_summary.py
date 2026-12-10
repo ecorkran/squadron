@@ -900,6 +900,31 @@ async def test_summary_passes_allowed_tools_to_agent_config() -> None:
 
 
 @pytest.mark.asyncio
+async def test_summary_expands_a_tool_group() -> None:
+    from squadron.pipeline.actions.summary import _execute_summary
+
+    ctx = _make_context(params={"allowed_tools": ["read"]}, sdk_session=None)
+    ctx.resolver.resolve.return_value = ("minimax-01", "openrouter")
+    ctx.resolver.resolve_full.return_value = ResolvedModel("minimax-01", "openrouter")
+    with (
+        patch(
+            "squadron.pipeline.actions.summary.capture_summary_via_profile_with_telemetry",
+            new=AsyncMock(return_value=("SUMMARY", {})),
+        ) as mock_oneshot,
+        patch("squadron.pipeline.actions.summary.get_emit", return_value=_fake_emit_ok),
+    ):
+        await _execute_summary(
+            context=ctx,
+            instructions="summarize",
+            summary_model_alias="minimax31-flash",
+            emit_destinations=[EmitDestination(kind=EmitKind.STDOUT)],
+            action_type="summary",
+        )
+
+    assert mock_oneshot.call_args.kwargs["allowed_tools"] == ["read_file", "list_files", "grep"]
+
+
+@pytest.mark.asyncio
 async def test_summary_without_allowed_tools_leaves_field_none() -> None:
     from squadron.pipeline.actions.summary import _execute_summary
 

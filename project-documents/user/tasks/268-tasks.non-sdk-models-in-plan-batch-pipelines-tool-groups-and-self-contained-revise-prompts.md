@@ -61,46 +61,46 @@ revision_number: 1
 **Commit**: `docs: correct slice 268 design against the code`
 
 ### Task 2: Tool group definitions and expansion (D1, D2)
-- [ ] In `tools/builtin/_shared.py`, beside the name constants, add `ToolGroup(StrEnum)` with `READ = "read"`, `WRITE = "write"`, `SHELL = "shell"`, and `TOOL_GROUPS: Mapping[ToolGroup, tuple[str, ...]]`: `READ` → `READ_FILE_NAME, LIST_FILES_NAME, GREP_NAME`; `WRITE` → `WRITE_FILE_NAME`; `SHELL` → `BASH_NAME`
-  - [ ] Rebuild `READ_TOOL_NAMES` as `frozenset(TOOL_GROUPS[ToolGroup.READ])`, `WRITE_TOOL_NAMES` as the members of `WRITE` and `SHELL` in one frozenset (its users, `providers/openai/agent.py` and `pipeline/actions/dispatch_outcome.py`, are unchanged, as is `READ_TOOL_NAMES`'s user `providers/codex/agent.py`), and `DEFAULT_WRITE_STEP_TOOLS` as the members of `READ`, `WRITE`, `SHELL` joined in that order (a tuple). Its order becomes `read_file, list_files, grep, write_file, bash`; members unchanged. Keep the existing comments' meaning
-  - [ ] Export `ToolGroup` and `TOOL_GROUPS` from `tools/builtin/__init__.py` (import list and `__all__`)
-- [ ] Create `tools/groups.py` with:
-  - [ ] `expand_tool_names(declared: Sequence[str]) -> list[str]`: each entry that is a `ToolGroup` value is replaced by its members; any other entry is kept as is (validation rejects unknown names later); duplicates removed, first-seen order kept
-  - [ ] `group_of(tool_name: str) -> ToolGroup | None`, the reverse lookup `sq tools` needs
-  - [ ] Module docstring: a group is shorthand for canonical names and never reaches a provider, template, telemetry record or `AgentConfig`
-- [ ] Success: `pyright` clean; `from squadron.tools.groups import expand_tool_names` works without a circular import (`groups.py` imports from `tools.builtin`, never the reverse)
+- [x] In `tools/builtin/_shared.py`, beside the name constants, add `ToolGroup(StrEnum)` with `READ = "read"`, `WRITE = "write"`, `SHELL = "shell"`, and `TOOL_GROUPS: Mapping[ToolGroup, tuple[str, ...]]`: `READ` → `READ_FILE_NAME, LIST_FILES_NAME, GREP_NAME`; `WRITE` → `WRITE_FILE_NAME`; `SHELL` → `BASH_NAME`
+  - [x] Rebuild `READ_TOOL_NAMES` as `frozenset(TOOL_GROUPS[ToolGroup.READ])`, `WRITE_TOOL_NAMES` as the members of `WRITE` and `SHELL` in one frozenset (its users, `providers/openai/agent.py` and `pipeline/actions/dispatch_outcome.py`, are unchanged, as is `READ_TOOL_NAMES`'s user `providers/codex/agent.py`), and `DEFAULT_WRITE_STEP_TOOLS` as the members of `READ`, `WRITE`, `SHELL` joined in that order (a tuple). Its order becomes `read_file, list_files, grep, write_file, bash`; members unchanged. Keep the existing comments' meaning
+  - [x] Export `ToolGroup` and `TOOL_GROUPS` from `tools/builtin/__init__.py` (import list and `__all__`)
+- [x] Create `tools/groups.py` with:
+  - [x] `expand_tool_names(declared: Sequence[str]) -> list[str]`: each entry that is a `ToolGroup` value is replaced by its members; any other entry is kept as is (validation rejects unknown names later); duplicates removed, first-seen order kept
+  - [x] `group_of(tool_name: str) -> ToolGroup | None`, the reverse lookup `sq tools` needs
+  - [x] Module docstring: a group is shorthand for canonical names and never reaches a provider, template, telemetry record or `AgentConfig`
+- [x] Success: `pyright` clean; `from squadron.tools.groups import expand_tool_names` works without a circular import (`groups.py` imports from `tools.builtin`, never the reverse)
 
 ### Task 3: Tests for group definitions
-- [ ] New `tests/tools/test_groups.py`:
-  - [ ] `[read, read_file]` → `read_file, list_files, grep`, no duplicate
-  - [ ] `[shell, read]` → `bash, read_file, list_files, grep`, declared order kept
-  - [ ] `[]` → `[]`; an unknown entry passes through unchanged
-  - [ ] Group names and `tools.list_tools()` are disjoint (D2)
-  - [ ] `set(DEFAULT_WRITE_STEP_TOOLS)` equals the five tools `read_file, write_file, list_files, grep, bash`, length 5; the tuple's order is `read_file, list_files, grep, write_file, bash`, and the guidance prompt `compose_system_prompt` builds for it lists the tools in that order
-  - [ ] `group_of` returns the group for each member and `None` for a `cf_*` tool
-- [ ] Mechanical updates in this task: any test pinning the old order of `DEFAULT_WRITE_STEP_TOOLS` (`tests/pipeline/actions/test_dispatch_outcome_wiring.py` compares with `list(DEFAULT_WRITE_STEP_TOOLS)` and needs no change)
-- [ ] Success: `pytest tests/tools -q` passes
+- [x] New `tests/tools/test_groups.py`:
+  - [x] `[read, read_file]` → `read_file, list_files, grep`, no duplicate
+  - [x] `[shell, read]` → `bash, read_file, list_files, grep`, declared order kept
+  - [x] `[]` → `[]`; an unknown entry passes through unchanged
+  - [x] Group names and `tools.list_tools()` are disjoint (D2)
+  - [x] `set(DEFAULT_WRITE_STEP_TOOLS)` equals the five tools `read_file, write_file, list_files, grep, bash`, length 5; the tuple's order is `read_file, list_files, grep, write_file, bash`, and the guidance prompt `compose_system_prompt` builds for it lists the tools in that order
+  - [x] `group_of` returns the group for each member and `None` for a `cf_*` tool
+- [x] Mechanical updates in this task: any test pinning the old order of `DEFAULT_WRITE_STEP_TOOLS` (`tests/pipeline/actions/test_dispatch_outcome_wiring.py` compares with `list(DEFAULT_WRITE_STEP_TOOLS)` and needs no change)
+- [x] Success: `pytest tests/tools -q` passes
 
 ### Task 4: Expand groups in the two readers of `allowed_tools` (D1)
-- [ ] `pipeline/steps/utils.py::validate_allowed_tools`: after collecting string entries and importing `squadron.tools`, check `expand_tool_names(names)` against `tools.list_tools()`. The "not registered" message lists registered tools and the group names (`sorted(ToolGroup)` values). Non-list and non-string errors unchanged
-- [ ] `pipeline/actions/tool_support.py::resolve_allowed_tools`: after the existing type check, return `expand_tool_names(raw)`. `None` stays `None`; `[]` stays `[]`. Update its docstring: names are expanded, not re-validated
-- [ ] Do not touch `isolation_validation.py` or `classification.py`: they compare the raw value with `[]`, and a group never expands to empty (D1)
-- [ ] Success: `pyright` clean; a step with `allowed_tools: [read, write]` passes `sq run <file> --validate`
+- [x] `pipeline/steps/utils.py::validate_allowed_tools`: after collecting string entries and importing `squadron.tools`, check `expand_tool_names(names)` against `tools.list_tools()`. The "not registered" message lists registered tools and the group names (`sorted(ToolGroup)` values). Non-list and non-string errors unchanged
+- [x] `pipeline/actions/tool_support.py::resolve_allowed_tools`: after the existing type check, return `expand_tool_names(raw)`. `None` stays `None`; `[]` stays `[]`. Update its docstring: names are expanded, not re-validated
+- [x] Do not touch `isolation_validation.py` or `classification.py`: they compare the raw value with `[]`, and a group never expands to empty (D1)
+- [x] Success: `pyright` clean; a step with `allowed_tools: [read, write]` passes `sq run <file> --validate`
 
 ### Task 5: Tests for groups in validation and at runtime
-- [ ] In `tests/pipeline/steps/test_allowed_tools_validation.py`:
-  - [ ] `[read, write]` validates on a dispatch, phase, review and summary step
-  - [ ] `allowed_tools: read` (not a list) → the existing "must be a list" error
-  - [ ] `allowed_tools: []` validates; the no-tools isolation check (`isolation_validation.py`) still fires on a dispatch step whose named model cannot be isolated
-  - [ ] Unknown name `reed` → one error naming `reed`, listing registered tools and `read`, `write`, `shell`
-  - [ ] Loop `resolve` block: a group validates; an unknown name fails naming it (validated through the dispatch validator, `pipeline/steps/loop.py`)
-- [ ] Runtime, in the existing dispatch tests (`tests/pipeline/actions/test_dispatch_routing.py`, `test_dispatch_session.py`, `test_tool_isolation.py` as fits):
-  - [ ] `resolve_allowed_tools` returns concrete names for `[read, write]`, in expansion order
-  - [ ] A review step with `allowed_tools: [read]` passes `read_file, list_files, grep` to its review provider (`tests/pipeline/actions/test_review_action.py`; `review.py` reads it through `resolve_allowed_tools`); a summary step with `[read]` does the same (`tests/pipeline/actions/test_summary.py`). A phase step copies the raw value into its dispatch config (`pipeline/steps/phase.py`), so the dispatch cases cover it
-  - [ ] A loop `resolve` dispatch with a group receives the concrete names in its `AgentConfig.allowed_tools` (`pipeline/loop_resolve.py` copies the block)
-  - [ ] A group on a step that resolves to the SDK session → the existing "declares 'allowed_tools'" failure
-  - [ ] A group on a one-shot SDK dispatch → translated to Claude tool names (`providers/sdk/tool_names.py::translate_tool_names`)
-- [ ] Success: `pytest tests/pipeline tests/tools -q` passes
+- [x] In `tests/pipeline/steps/test_allowed_tools_validation.py`:
+  - [x] `[read, write]` validates on a dispatch, phase, review and summary step
+  - [x] `allowed_tools: read` (not a list) → the existing "must be a list" error
+  - [x] `allowed_tools: []` validates; the no-tools isolation check (`isolation_validation.py`) still fires on a dispatch step whose named model cannot be isolated
+  - [x] Unknown name `reed` → one error naming `reed`, listing registered tools and `read`, `write`, `shell`
+  - [x] Loop `resolve` block: a group validates; an unknown name fails naming it (validated through the dispatch validator, `pipeline/steps/loop.py`)
+- [x] Runtime, in the existing dispatch tests (`tests/pipeline/actions/test_dispatch_routing.py`, `test_dispatch_session.py`, `test_tool_isolation.py` as fits):
+  - [x] `resolve_allowed_tools` returns concrete names for `[read, write]`, in expansion order
+  - [x] A review step with `allowed_tools: [read]` passes `read_file, list_files, grep` to its review provider (`tests/pipeline/actions/test_review_action.py`; `review.py` reads it through `resolve_allowed_tools`); a summary step with `[read]` does the same (`tests/pipeline/actions/test_summary.py`). A phase step copies the raw value into its dispatch config (`pipeline/steps/phase.py`), so the dispatch cases cover it
+  - [x] A loop `resolve` dispatch with a group receives the concrete names in its `AgentConfig.allowed_tools` (`pipeline/loop_resolve.py` copies the block)
+  - [x] A group on a step that resolves to the SDK session → the existing "declares 'allowed_tools'" failure
+  - [x] A group on a one-shot SDK dispatch → translated to Claude tool names (`providers/sdk/tool_names.py::translate_tool_names`)
+- [x] Success: `pytest tests/pipeline tests/tools -q` passes
 
 **Commit**: `feat: add read, write and shell tool groups for allowed_tools`
 
