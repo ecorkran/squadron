@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.9] - 20261211
+
 ### Fixed
 - A review call that hangs no longer hangs the review, and the pipeline step and run with it. Each call is stopped after `review.call_timeout_s` seconds (default 3600) and the review fails with a timeout error, recorded like any other provider failure. A Codex turn timeout is now reported as a timeout error too (#354).
 
