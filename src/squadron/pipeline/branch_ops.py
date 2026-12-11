@@ -25,6 +25,7 @@ from squadron.pipeline.git_ops import (
     branch_work_count,
     current_branch,
     read_integration_target,
+    run_git_write,
     slice_branch_name,
     verify_git_state,
 )
@@ -276,7 +277,7 @@ def _catch_up(slice_index: int, branch: str, target: str, cwd: str) -> None:
         args = ["merge", "--ff-only", target]
     else:
         args = ["merge", "--no-ff", "-m", f"merge: {target} into slice {slice_index}", target]
-    merged = run_git(args, cwd=cwd)
+    merged = run_git_write(args, cwd=cwd)
     if merged is not None and merged.returncode == 0:
         _logger.info("caught %s up to %s (%s)", branch, target, " ".join(args[:2]))
         return
@@ -307,7 +308,7 @@ def _checkout(args: list[str], cwd: str, expected_branch: str) -> None:
 
 
 def _write_or_unknown(args: list[str], cwd: str, expected_branch: str, label: str) -> None:
-    result = run_git(args, cwd=cwd)
+    result = run_git_write(args, cwd=cwd)
     if result is not None and result.returncode == 0:
         return
     stderr = result.stderr.strip() if result is not None else "git timed out"
@@ -351,7 +352,7 @@ def merge_slice_branch(slice_index: int, cwd: str, cf_client: CfClientProtocol) 
     # Read on the slice branch, where the design is sure to exist in its final form.
     message = _merge_message(slice_index, info["name"], info["design_file"], cwd)
     _checkout(["checkout", target], cwd, branch)
-    merged = run_git(["merge", "--no-ff", "-m", message, branch], cwd=cwd)
+    merged = run_git_write(["merge", "--no-ff", "-m", message, branch], cwd=cwd)
     if merged is None or merged.returncode != 0:
         raise _abort_merge(
             merged,

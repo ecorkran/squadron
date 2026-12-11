@@ -96,7 +96,7 @@ def test_not_behind_attempts_no_merge(temp_git_repo: Path) -> None:
     run_test_git(temp_git_repo, "checkout", "-q", "main")
     before = run_test_git(temp_git_repo, "rev-parse", BRANCH)
 
-    with patch("squadron.pipeline.branch_ops.run_git", wraps=_real_run_git()) as spy:
+    with patch("squadron.pipeline.branch_ops.run_git_write", wraps=_real_run_git()) as spy:
         _enter(temp_git_repo)
 
     assert run_test_git(temp_git_repo, "rev-parse", BRANCH) == before
@@ -234,7 +234,7 @@ def _failing_merge(
 def test_refusal_with_a_settled_state_is_an_other_item_failure(
     behind_with_work: Path, answer: subprocess.CompletedProcess[str] | None
 ) -> None:
-    with patch("squadron.pipeline.branch_ops.run_git", side_effect=_failing_merge(answer)):
+    with patch("squadron.pipeline.branch_ops.run_git_write", side_effect=_failing_merge(answer)):
         with pytest.raises(MergeFailedError) as excinfo:
             _enter(behind_with_work)
 
@@ -256,7 +256,7 @@ def test_refusal_with_an_unverifiable_state_raises_and_logs_error(
         return real(args, cwd=cwd)
 
     with (
-        patch("squadron.pipeline.branch_ops.run_git", side_effect=fake),
+        patch("squadron.pipeline.branch_ops.run_git_write", side_effect=fake),
         caplog.at_level(logging.ERROR, logger="squadron.pipeline.git_ops"),
     ):
         with pytest.raises(GitStateUnknownError, match="tracked changes: README.md"):

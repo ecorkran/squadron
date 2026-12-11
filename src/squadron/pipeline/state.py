@@ -276,6 +276,10 @@ class RunState(BaseModel):
     # files and in scratch runs that never record it.
     working_directory: str | None = None
 
+    # Set when a git fault ended the run before its step was recorded (#381).
+    halt_step: str | None = None
+    halt_message: str | None = None
+
     @property
     def load_target(self) -> str:
         """What ``load_pipeline`` is given to reload this run's pipeline (D4).
@@ -699,9 +703,11 @@ class StateManager:
         state.updated_at = datetime.now(UTC)
         self._save(state)
 
-    def finalize(self, run_id: str, result: PipelineResult) -> None:
-        """Write terminal status to the run file."""
+    def finalize(self, run_id: str, result: PipelineResult, *, halt_message: str | None = None) -> None:
+        """Write terminal status to the run file, with the fault that halted it, if any."""
         state = self.load(run_id)
+        state.halt_message = halt_message
+        state.halt_step = state.active_step if halt_message is not None else None
         state.status = result.status.value
         state.updated_at = datetime.now(UTC)
         # Clear current_step for terminal statuses

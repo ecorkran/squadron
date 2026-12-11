@@ -458,7 +458,7 @@ async def _run_pipeline(
                 item_rerun=item_rerun,
                 _action_registry=_action_registry,
             )
-        except BaseException:
+        except BaseException as exc:
             # Finalize with a synthetic failed result on any unhandled exception
             failed = PipelineResult(
                 pipeline_name=pipeline_name,
@@ -466,7 +466,8 @@ async def _run_pipeline(
                 step_results=[],
                 error="Interrupted or unhandled exception",
             )
-            state_mgr.finalize(run_id, failed)
+            halt_message = str(exc) if isinstance(exc, GitEnvironmentError) else None
+            state_mgr.finalize(run_id, failed, halt_message=halt_message)
             raise
 
     state_mgr.finalize(run_id, result)

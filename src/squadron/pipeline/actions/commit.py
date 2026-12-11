@@ -41,8 +41,10 @@ from squadron.pipeline.git_ops import (
     GitStateUnknownError,
     SliceNotInPlanError,
     current_branch,
+    index_lock_note,
     parse_slice_index,
     read_integration_target,
+    run_git_write,
 )
 from squadron.pipeline.guarded_commit import GUARDED_PARAM, guarded_plan
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
@@ -368,12 +370,9 @@ def _planning_refusal(scope: str, branch: str, integration: str) -> str:
 
 def _run_or_unknown(args: list[str], cwd: str, label: str) -> subprocess.CompletedProcess[str]:
     """Run git; a timeout means nobody knows whether the write landed (D6)."""
-    result = run_git(args, cwd=cwd)
+    result = run_git_write(args, cwd=cwd)
     if result is None:
-        message = (
-            f"{label} timed out or could not run: the index or an index.lock may be left "
-            "in an unknown state"
-        )
+        message = f"{label} timed out or could not run; {index_lock_note(cwd)}"
         _logger.error(message)
         raise GitStateUnknownError(message)
     return result

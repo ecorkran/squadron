@@ -277,7 +277,8 @@ def test_a_refusal_without_a_conflict_is_an_item_failure_with_gits_text(slice_re
     )
 
     with patch(
-        "squadron.pipeline.branch_ops.run_git", side_effect=_fake_git(**{"merge --no-ff": refusal})
+        "squadron.pipeline.branch_ops.run_git_write",
+        side_effect=_fake_git(**{"merge --no-ff": refusal}),
     ):
         with pytest.raises(MergeFailedError, match="untracked working tree files") as excinfo:
             _merge(slice_repo)
@@ -338,7 +339,7 @@ def test_checkout_timeout_with_an_unverifiable_state_raises_state_unknown(
 
 def test_merge_timeout_with_a_clean_target_is_an_item_failure(slice_repo: Path) -> None:
     with patch(
-        "squadron.pipeline.branch_ops.run_git", side_effect=_fake_git(**{"merge --no-ff": None})
+        "squadron.pipeline.branch_ops.run_git_write", side_effect=_fake_git(**{"merge --no-ff": None})
     ):
         with pytest.raises(MergeFailedError, match="git timed out"):
             _merge(slice_repo)
@@ -353,7 +354,10 @@ def test_merge_timeout_with_an_unverifiable_state_raises_state_unknown(
         return None if args[0] == "status" else real_run_git(args, cwd=cwd)
 
     with (
-        patch("squadron.pipeline.branch_ops.run_git", side_effect=_fake_git(**{"merge --no-ff": None})),
+        patch(
+            "squadron.pipeline.branch_ops.run_git_write",
+            side_effect=_fake_git(**{"merge --no-ff": None}),
+        ),
         patch("squadron.pipeline.git_ops.run_git", side_effect=status_hangs),
         caplog.at_level(logging.ERROR, logger="squadron.pipeline.git_ops"),
     ):

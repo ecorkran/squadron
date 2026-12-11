@@ -411,7 +411,7 @@ async def test_a_git_timeout_raises_state_unknown_and_logs_error(
 
     _write(temp_git_repo, DESIGN_FILE)
     with (
-        patch("squadron.pipeline.actions.commit.run_git", side_effect=fake_run_git),
+        patch("squadron.pipeline.actions.commit.run_git_write", side_effect=fake_run_git),
         caplog.at_level(logging.ERROR, logger="squadron.pipeline.actions.commit"),
     ):
         with pytest.raises(GitStateUnknownError, match=f"git {hung_command} timed out"):

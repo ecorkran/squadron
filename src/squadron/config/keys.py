@@ -194,6 +194,15 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "pipeline.foreground_idle_timeout_s."
         ),
     ),
+    "pipeline.git_write_timeout_s": ConfigKey(
+        name="pipeline.git_write_timeout_s",
+        type_=int,
+        default=600,
+        description=(
+            "Seconds a pipeline commit or merge may take, the repository's hooks "
+            "included. Other git calls are bounded at 30 seconds."
+        ),
+    ),
     ON_PAUSE_COMMAND_KEY: ConfigKey(
         name=ON_PAUSE_COMMAND_KEY,
         type_=str,

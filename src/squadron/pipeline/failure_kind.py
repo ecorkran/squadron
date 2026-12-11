@@ -37,6 +37,7 @@ class FailureKind(StrEnum):
     UNFINISHED_TASKS = "unfinished_tasks"  # an implement dispatch stopped with unchecked items (#293)
     FIX_REPORT = "fix_report"  # the fix report is missing, defective, or blocked (slice 423)
     CONTEXT_CEILING = "context_ceiling"  # a dispatch could not be rotated under the ceiling (951)
+    GIT_ENVIRONMENT = "git_environment"  # a git fault ended the run (#381)
 
 
 #: Kinds that wait on something outside the run (a reset, an answer); the rest fail it.

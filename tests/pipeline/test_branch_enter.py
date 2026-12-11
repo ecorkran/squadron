@@ -421,6 +421,7 @@ def test_restore_target_failure_raises_state_unknown_and_logs_error(
 
     with (
         patch("squadron.pipeline.branch_ops.run_git", side_effect=fake_run_git),
+        patch("squadron.pipeline.branch_ops.run_git_write", side_effect=fake_run_git),
         caplog.at_level(logging.ERROR),
     ):
         with pytest.raises(GitStateUnknownError):

@@ -31,7 +31,11 @@ GIT_COMMAND_TIMEOUT_SECONDS = 30
 
 
 def run_git(
-    args: list[str], *, cwd: str, env: dict[str, str] | None = None
+    args: list[str],
+    *,
+    cwd: str,
+    env: dict[str, str] | None = None,
+    timeout: int | None = None,
 ) -> subprocess.CompletedProcess[str] | None:
     """Run a git command, returning the CompletedProcess or None if it could not answer.
 
@@ -43,12 +47,14 @@ def run_git(
     refused. Callers must distinguish the two — they are different failures.
 
     Every git call in this module goes through here so the UTF-8 decoding
-    pin (issue #63) is applied once, and so every call is bounded by
-    ``GIT_COMMAND_TIMEOUT_SECONDS``.
+    pin (issue #63) is applied once, and so every call is bounded: by ``timeout``
+    when given, else by ``GIT_COMMAND_TIMEOUT_SECONDS``.
     """
+    bound = GIT_COMMAND_TIMEOUT_SECONDS if timeout is None else timeout
     return _bounded(
         args,
         cwd,
+        bound,
         lambda: subprocess.run(
             ["git", *args],
             capture_output=True,
@@ -57,7 +63,7 @@ def run_git(
             cwd=cwd,
             env=env,
             check=False,
-            timeout=GIT_COMMAND_TIMEOUT_SECONDS,
+            timeout=bound,
         ),
     )
 
@@ -73,6 +79,7 @@ def run_git_bytes(
     return _bounded(
         args,
         cwd,
+        GIT_COMMAND_TIMEOUT_SECONDS,
         lambda: subprocess.run(
             ["git", *args],
             input=stdin,
@@ -85,7 +92,10 @@ def run_git_bytes(
 
 
 def _bounded[T](
-    args: list[str], cwd: str, invoke: Callable[[], subprocess.CompletedProcess[T]]
+    args: list[str],
+    cwd: str,
+    timeout: int,
+    invoke: Callable[[], subprocess.CompletedProcess[T]],
 ) -> subprocess.CompletedProcess[T] | None:
     """Run ``invoke``, mapping a timeout or a missing git to ``None`` (see ``run_git``)."""
     try:
@@ -97,7 +107,7 @@ def _bounded[T](
         _logger.warning(
             "git %s timed out after %ds in %r; treating as unavailable",
             " ".join(args),
-            GIT_COMMAND_TIMEOUT_SECONDS,
+            timeout,
             cwd,
         )
         return None

@@ -262,6 +262,13 @@ def _max_rounds(state: RunState, step_name: str, load_definition: DefinitionLoad
 
 
 def _failure(state: RunState) -> dict[str, object]:
+    if state.halt_message is not None:
+        return {
+            "kind": FailureKind.GIT_ENVIRONMENT.value,
+            "step": state.halt_step,
+            "message": state.halt_message,
+            "agent_text": None,
+        }
     step = _last_step(state, None, ExecutionStatus.FAILED.value)
     failed = (
         next((a for a in reversed(step.action_results) if a.get("success") is False), None)

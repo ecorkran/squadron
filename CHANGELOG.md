@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A pipeline commit or merge no longer halts the run when the repository's hooks take over 30 seconds. They now get 10 minutes (`pipeline.git_write_timeout_s`), and `sq runs wait --json` reports why a git fault ended a run (#381).
+
 ## [0.25.6] - 20261210
 
 ### Added
