@@ -21,18 +21,14 @@ EXPECTED_FILES = {
     "analysis.md",
     "auth.md",
     "benchmark.md",
-    "list.md",
     "monitor.md",
     "onboard.md",
     "pr.md",
     "replay.md",
     "review.md",
     "run.md",
-    "shutdown.md",
-    "spawn.md",
     "stats.md",
     "summary.md",
-    "task.md",
 }
 
 
@@ -96,14 +92,14 @@ def test_install_overwrites_existing(tmp_path: Path) -> None:
     """Install overwrites existing files."""
     sq_dir = tmp_path / "sq"
     sq_dir.mkdir(parents=True)
-    (sq_dir / "spawn.md").write_text("old content")
+    (sq_dir / "review.md").write_text("old content")
 
     result = _install(runner, tmp_path)
     assert result.exit_code == 0  # type: ignore[attr-defined]
 
-    content = (sq_dir / "spawn.md").read_text()
+    content = (sq_dir / "review.md").read_text()
     assert content != "old content"
-    assert "sq spawn" in content
+    assert "sq review" in content
 
 
 def test_uninstall_removes_sq_directory(tmp_path: Path) -> None:
@@ -163,10 +159,6 @@ def test_get_commands_source_returns_valid_dir() -> None:
 
 EXPECTED_COMMANDS = {
     "analysis.md": "/sq:analysis",
-    "spawn.md": "sq spawn",
-    "task.md": "sq task",
-    "list.md": "sq agents list",
-    "shutdown.md": "sq shutdown",
     "review.md": "sq review",
     "auth.md": "sq auth",
     "run.md": "/sq:run",
@@ -179,7 +171,7 @@ EXPECTED_COMMANDS = {
 
 
 def test_all_command_files_exist_in_source() -> None:
-    """All 11 expected command files exist in commands/sq/."""
+    """Every expected command file exists in commands/sq/."""
     source = get_commands_source()
     sq_dir = source / "sq"
     for filename in EXPECTED_COMMANDS:
@@ -287,7 +279,7 @@ def test_uninstall_removes_every_subdirectory_squadron_installed(tmp_path: Path)
 
 def test_squadron_files_are_refreshed_on_reinstall(tmp_path: Path) -> None:
     _install(runner, tmp_path)
-    stale = tmp_path / "sq" / "spawn.md"
+    stale = tmp_path / "sq" / "review.md"
     stale.write_text("edited by hand")
 
     result = _install(runner, tmp_path)
@@ -608,7 +600,7 @@ def test_no_agents_skill_uses_claude_argument_substitution() -> None:
 
 #: Skills whose commands can run for minutes. Under Codex a still-running command returns a
 #: session the model polls, and every poll is a billed turn (#126).
-_LONG_COMMAND_SKILLS = ("sq-review", "sq-run", "sq-task", "sq-pr")
+_LONG_COMMAND_SKILLS = ("sq-review", "sq-run", "sq-pr")
 _WAITING_HEADING = "## Waiting on the command"
 
 
@@ -640,8 +632,6 @@ def test_network_skills_carry_the_sandbox_hint() -> None:
         text = (_agents_skill(skill_name) / "SKILL.md").read_text()
         assert _SANDBOX_HINT_HEADING in text, f"{skill_name} has no sandbox hint (#127)"
         assert _SANDBOX_README_SECTION in text, f"{skill_name} hint does not name the README section"
-    # D12 names exactly three skills; sq-task is out of scope.
-    assert _SANDBOX_HINT_HEADING not in (_agents_skill("sq-task") / "SKILL.md").read_text()
 
 
 def test_readme_has_the_section_the_sandbox_hint_names() -> None:

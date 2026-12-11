@@ -132,7 +132,7 @@ def describe_system_prompt(config: AgentConfig) -> SystemPromptMode:
 
 SETTING_SOURCES_NON_SDK = "n/a (non-SDK)"
 SETTING_SOURCES_NONE = "none"
-# Only `sq serve` agents can still reach the SDK with None (slice 932 D10).
+# A caller that leaves setting_sources unset reaches the SDK with None (slice 932 D10).
 SETTING_SOURCES_CLI_DEFAULT = "cli default"
 
 

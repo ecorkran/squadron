@@ -576,37 +576,6 @@ A finding whose severity isn't a review severity is dropped from its record with
 
 Exit 1 if any file failed, a path doesn't exist, the reviews directory is missing, the project has no identity, or a store write fails (the counts so far are printed first).
 
-## spawn
-
-Spawn a new agent instance.
-
-```
-sq spawn --name <NAME> [OPTIONS]
-```
-
-| Option | Type | Required | Default | Description |
-|--------|------|----------|---------|-------------|
-| `--name` | string | yes | — | Unique agent name |
-| `--type` | string | no | `sdk` | Agent type |
-| `--provider` | string | no | `sdk` | Provider to use |
-| `--cwd` | string | no | `.` | Working directory |
-| `--system-prompt` | string | no | — | System prompt |
-| `--permission-mode` | string | no | `acceptEdits` | Permission mode |
-| `--model` | string | no | config `default_model` | Model override (e.g. `opus`, `sonnet`) |
-
-## agents list
-
-List running agents.
-
-```
-sq agents list [OPTIONS]
-```
-
-| Option | Type | Required | Default | Description |
-|--------|------|----------|---------|-------------|
-| `--state` | string | no | — | Filter by agent state |
-| `--provider` | string | no | — | Filter by provider |
-
 ## pipelines list
 
 List the pipelines `sq run` can load, grouped by source (built-in, project, user), names sorted within each group. A project or user pipeline that shadows a built-in is listed only under its own source.
@@ -737,33 +706,6 @@ Exits 0 on success, 1 when a named run is live or missing or a file could not be
 | `pipeline.context_rotate_tokens` | 200000 | Context size past which a dispatch's session is replaced at the agent's next commit |
 | `pipeline.context_ceiling_tokens` | 500000 | Context size at which the session is replaced at its next tool call, commit or not |
 | `pipeline.context_warn_share` | 0.8 | Share of the model's window past which one warning is logged per connection |
-
-## task
-
-Send a task prompt to an agent.
-
-```
-sq task <AGENT_NAME> <PROMPT>
-```
-
-| Argument | Type | Required | Description |
-|----------|------|----------|-------------|
-| `AGENT_NAME` | string | yes | Target agent name |
-| `PROMPT` | string | yes | Task prompt to send |
-
-## shutdown
-
-Shutdown agents.
-
-```
-sq shutdown <AGENT_NAME>
-sq shutdown --all
-```
-
-| Argument/Option | Type | Required | Description |
-|----------------|------|----------|-------------|
-| `AGENT_NAME` | string | no | Agent to shut down |
-| `--all` | flag | no | Shutdown all agents |
 
 ## onboard
 

@@ -92,13 +92,6 @@ _SITES = [
         "`--model` is passed raw, so no alias resolves",
     ),
     Site(
-        "server/routes/agents.py",
-        "AgentConfig",
-        2,
-        SiteKind.NO_ALIAS,
-        "daemon agents take their model from the request body, not an alias",
-    ),
-    Site(
         "providers/auth.py",
         "AgentConfig",
         1,

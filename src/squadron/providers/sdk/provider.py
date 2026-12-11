@@ -116,7 +116,7 @@ class ClaudeSDKProvider:
         if config.cwd is not None:
             kwargs["cwd"] = config.cwd
         # Auto-memory is an explicit per-path choice (slice 932 D11), always
-        # applied; setting_sources only when given (sq serve callers may pass None).
+        # applied; setting_sources only when given (a caller may leave it None).
         settings = sdk_settings_options(
             config.setting_sources or [],
             auto_memory=config.auto_memory,

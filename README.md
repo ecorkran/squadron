@@ -396,10 +396,6 @@ The skill's flows and other requirements are in [`commands/analysis/understand.m
 
 CONCERNS exits 0, so CI can gate on FAIL without failing on warnings. A review whose file couldn't be written exits 1 even though you saw the output, because tools read the file.
 
-## Agent management (experimental)
-
-Squadron still has agent lifecycle commands (`sq serve`, `sq spawn`, `sq task`, `sq agents list`, `sq shutdown`). They're no longer a main feature and are moving to the Amoeba project. They need the daemon: `sq serve`.
-
 ## Other install options
 
 ### Install script

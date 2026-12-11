@@ -17,10 +17,7 @@ from squadron.cli.commands.dispatch_run import dispatch_run
 from squadron.cli.commands.doctor import doctor
 from squadron.cli.commands.events import events_app
 from squadron.cli.commands.fix_prompt_run import fix_prompt_run
-from squadron.cli.commands.history import history
 from squadron.cli.commands.install import install_commands, uninstall_commands
-from squadron.cli.commands.list import agents_app
-from squadron.cli.commands.message import message
 from squadron.cli.commands.metrology import metrology_app
 from squadron.cli.commands.models import models_app
 from squadron.cli.commands.onboard import onboard_app
@@ -38,15 +35,11 @@ from squadron.cli.commands.review_pr import (
 )
 from squadron.cli.commands.run import run as run_command
 from squadron.cli.commands.runs import runs_app
-from squadron.cli.commands.serve import serve
 from squadron.cli.commands.setup import setup
-from squadron.cli.commands.shutdown import shutdown
 from squadron.cli.commands.skills import skills_app
-from squadron.cli.commands.spawn import spawn
 from squadron.cli.commands.stats import stats_app
 from squadron.cli.commands.summary_instructions import summary_instructions
 from squadron.cli.commands.summary_run import summary_run
-from squadron.cli.commands.task import task
 from squadron.cli.commands.tools import tools
 
 app = typer.Typer(
@@ -55,13 +48,6 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
-app.command("serve")(serve)
-app.command("spawn")(spawn)
-app.add_typer(agents_app, name="agents")
-app.command("task")(task)
-app.command("message")(message)
-app.command("history")(history)
-app.command("shutdown")(shutdown)
 app.add_typer(review_app, name="review")
 app.add_typer(models_app, name="models")
 app.add_typer(pools_app, name="pools")
