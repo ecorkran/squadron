@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261210
+dateUpdated: 20261211
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261210
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261211
+
+### Release 0.25.8
+
+- **Contents:** removes the agent daemon and its commands (`sq serve`, `spawn`, `task`, `message`, `history`, `agents list`, `shutdown`), their skills, and the fastapi/uvicorn dependencies (#118). Slices 165 and 907 marked deprecated; #415 filed for the `/sq:run` checkpoint gap.
 
 ## 20261210
 

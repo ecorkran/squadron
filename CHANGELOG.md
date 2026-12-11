@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.8] - 20261211
+
 ### Removed
 - The agent daemon and its commands: `sq serve`, `sq spawn`, `sq task`, `sq message`, `sq history`, `sq agents list` and `sq shutdown`, with the `/sq:spawn`, `/sq:task`, `/sq:list` and `/sq:shutdown` skills. Amoeba now covers this ground. `fastapi` and `uvicorn` are no longer installed with squadron. Run `sq install-commands` to remove the old skills from your IDE (#118).
 
