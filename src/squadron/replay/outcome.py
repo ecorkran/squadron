@@ -47,6 +47,7 @@ class FailureClass(StrEnum):
     UNFINISHED_TASKS = "unfinished_tasks"
     FIX_REPORT = "fix_report"
     CONTEXT_CEILING = "context_ceiling"
+    GIT_ENVIRONMENT = "git_environment"
     OTHER = "other"
     NO_RUN_STATE = "no_run_state"
 
@@ -63,6 +64,7 @@ _CLASS_OF_KIND: dict[FailureKind, FailureClass] = {
     FailureKind.UNFINISHED_TASKS: FailureClass.UNFINISHED_TASKS,
     FailureKind.FIX_REPORT: FailureClass.FIX_REPORT,
     FailureKind.CONTEXT_CEILING: FailureClass.CONTEXT_CEILING,
+    FailureKind.GIT_ENVIRONMENT: FailureClass.GIT_ENVIRONMENT,
 }
 
 
