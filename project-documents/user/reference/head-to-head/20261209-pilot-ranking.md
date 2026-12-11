@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261209
-dateUpdated: 20261209
+dateUpdated: 20261210
 status: complete
 ---
 
@@ -78,3 +78,25 @@ sq benchmark report bench-fe61c88717e8c9c1
 ```
 
 The first replay (sonnet, `case-00ca63126a4fd68d`) was recorded before the first-review commit lookup was fixed, so its before-review diff is unknown. `grade` needs `--review-cost` for a reviewer with no stored grade.
+
+## Next run (#413)
+
+Sample again without the two cases that cannot be replayed, with a higher cap for large opus slices:
+
+```
+sq benchmark slice-cases sample --from all --set pilot5 --count 5 --seed 1 --exclude case-7caa9a4a4acbfae5 --exclude case-2d3a17a34a51a5ce
+sq benchmark run --set pilot5 --model sonnet --model opus --samples 1 --max-cost-per-replay 40 --max-cost 300 --repo <four checkouts>
+```
+
+The newly sampled cases have not been replayed. One that needs access a sandbox lacks ends `BLOCKED:`; add it to the `--exclude` list. `grade`, `judge` and `report` run as above.
+
+### Suite failures
+
+Rerun of `case-0c2f1b9854b1964b`'s shipped diff in a sandbox, built as grading builds it: 7 failures, all caused by the sandbox and the same for every contestant, so they add no bias and are left.
+
+- 5 in `tests/documents`: `cf` is not on the suite sandbox's `PATH`.
+- `test_real_history_resolves_slice_176_to_the_spike_start_sha`: the sandbox has no history.
+- `TestScopedDiff.test_explicit_diff_overrides_resolution`: exits 1 in the history-free tree (cause inferred).
+
+The pilot recorded 10 for the shipped code. The other 3 did not reproduce, and grading stores counts without test names, so what they were is unknown. The other two cases were not rerun.
+

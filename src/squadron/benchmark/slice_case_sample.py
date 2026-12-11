@@ -40,12 +40,20 @@ def write_sample(
     count: int,
     seed: int,
     on_line: Callable[[str], None],
+    exclude: Sequence[str] = (),
 ) -> CaseSet:
-    """Sample the latest version of *source_set* into the set *name* and print what was chosen."""
+    """Sample the latest version of *source_set* into the set *name* and print what was chosen.
+
+    *exclude* names cases to leave out, such as slices a sandbox cannot replay (#413). An id
+    the source set does not hold halts: a mistyped id would silently keep its case.
+    """
     source = store.get_case_set(source_set)
     if source is None:
         raise halt(f"no case set named '{source_set}'")
-    cases = [_load(store, case_id) for case_id in source.case_ids]
+    unknown = sorted(set(exclude) - set(source.case_ids))
+    if unknown:
+        raise halt(f"set '{source_set}' has no case {', '.join(unknown)}")
+    cases = [_load(store, case_id) for case_id in source.case_ids if case_id not in exclude]
     chosen = sample_cases(cases, count, seed)
     if len(chosen) < count:
         on_line(f"set '{source_set}' v{source.version} has {len(cases)} cases: taking all of them")

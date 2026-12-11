@@ -46,9 +46,14 @@ def sample_command(
     set_name: Annotated[str, typer.Option("--set", help="Name of the case set to write.")],
     count: Annotated[int, typer.Option("--count", min=1, help="Number of cases to take.")],
     seed: Annotated[int, typer.Option("--seed", help="Seed that orders each project's cases.")],
+    exclude: Annotated[
+        list[str] | None,
+        typer.Option("--exclude", help="Case id to leave out; repeat for more."),
+    ] = None,
 ) -> None:
     """Write a sample of a case set, spread across its projects, as a new case set."""
     try:
-        write_sample(open_store(Path.cwd()), from_set, set_name, count, seed, typer.echo)
+        store = open_store(Path.cwd())
+        write_sample(store, from_set, set_name, count, seed, typer.echo, exclude or ())
     except BuildHalted as exc:
         raise stderr_exit(f"Error: {exc}") from exc

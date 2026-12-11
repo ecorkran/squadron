@@ -80,6 +80,10 @@ def _symlinks_on(path: Path) -> list[Path]:
     return found
 
 
+#: The code host holds every case's answer and takes writes (#413), so no replay reaches it.
+DENIED_HOSTS = ("github.com", "*.github.com", "*.githubusercontent.com")
+
+
 def confinement_settings(
     *,
     real_home: Path,
@@ -92,7 +96,8 @@ def confinement_settings(
 
     The sandbox refuses every ``AF_UNIX`` connect, so a producer reaches the testbed relay
     only through *unix_sockets*, the sockets named here and no others (never the Docker
-    socket, slice 429 D11). With none, the settings carry no network section.
+    socket, slice 429 D11). ``DENIED_HOSTS`` are refused for commands and for WebFetch,
+    in every permission mode.
     """
     allowed = [str(tree), str(home), *(str(path) for path in readable)]
     sandbox: dict[str, object] = {
@@ -106,13 +111,16 @@ def confinement_settings(
         },
     }
     sockets = [str(path) for path in unix_sockets]
+    network: dict[str, object] = {"deniedDomains": list(DENIED_HOSTS)}
     if sockets:
-        sandbox["network"] = {"allowUnixSockets": sockets}
+        network["allowUnixSockets"] = sockets
+    sandbox["network"] = network
     settings = {
         "sandbox": sandbox,
         "permissions": {
             "blockReadsOutsideWorkingDirectories": True,
             "blockWritesOutsideWorkingDirectories": True,
+            "deny": [f"WebFetch(domain:{host})" for host in DENIED_HOSTS],
         },
     }
     return json.dumps(settings, separators=(",", ":"))

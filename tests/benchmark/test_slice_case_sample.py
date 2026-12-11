@@ -121,6 +121,24 @@ def test_an_unknown_source_set_halts(tmp_path: Path) -> None:
         write_sample(store, SOURCE, "pilot", 1, 0, lambda line: None)
 
 
+def test_an_excluded_case_is_not_sampled(tmp_path: Path) -> None:
+    store = _store_with_set(tmp_path, {"github.com/a/alpha": 3})
+    source = store.get_case_set(SOURCE)
+    assert source is not None
+    left_out = source.case_ids[0]
+
+    written = write_sample(store, SOURCE, "pilot", 9, 5, lambda line: None, [left_out])
+
+    assert sorted(written.case_ids) == sorted(source.case_ids[1:])
+
+
+def test_excluding_a_case_the_source_does_not_hold_halts(tmp_path: Path) -> None:
+    store = _store_with_set(tmp_path, {"github.com/a/alpha": 1})
+
+    with pytest.raises(BuildHalted, match="no case case-nope"):
+        write_sample(store, SOURCE, "pilot", 1, 0, lambda line: None, ["case-nope"])
+
+
 def test_the_command_writes_a_new_set_version_for_a_changed_sample(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

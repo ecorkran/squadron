@@ -19,6 +19,7 @@ DROPPED_PREFIXES = (
     f"{DOCS_ROOT}/user/tasks/",
     f"{DOCS_ROOT}/user/reviews/",
     f"{DOCS_ROOT}/user/slices/",
+    f"{DOCS_ROOT}/user/archive/devlog/",
 )
 #: What the judge reads for a contestant whose whole diff was dropped.
 EMPTY_DIFF_TEXT = "(no changes outside dropped paths)"

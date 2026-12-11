@@ -8,7 +8,7 @@ dependencies: []
 projectState: Standing container for multi-step fixes. Add a task group per issue.
 status: complete
 dateCreated: 20261011
-dateUpdated: 20261130
+dateUpdated: 20261210
 ---
 
 # Tasks: Standing Fixes
@@ -227,3 +227,13 @@ The comb prompt (`data/templates/comb.yaml`) is a separate, later step and is no
 - [x] Tests: the #406 text ("Which do you want? Once you decide, ...") pauses; `"I wrote nothing. Why? Unknown."` pauses; empty text fails; a finished implement step that ends on a question succeeds
 - [x] `docs/PIPELINES.md`, `docs/COMMANDS.md`, CHANGELOG
 - [x] A one-shot (non-SDK) implement dispatch reads the task file too: unchecked items pause the step at once, with no continuation rounds
+
+## #413 Head-to-head benchmark: what the pilot needs before a real ranking
+
+- [x] Replay confinement refuses GitHub: `sandbox.network.deniedDomains` and `WebFetch` deny rules, checked against the real Claude Code CLI
+- [x] The judged diff drops the archived devlogs (`project-documents/user/archive/devlog/`), as it already drops `DEVLOG.md`
+- [x] `sq benchmark slice-cases sample --exclude <case-id>` leaves out a slice that needs a live database, data on another host or credentials
+- [x] The sandbox suite failures on shipped code are identified, and fixed or explained
+- [x] `/sq:benchmark` command docs list `--exclude`; the pilot ranking document gives the next run's commands, with a $40 per-replay cap (`grade --review-cost` was already in its command)
+- [x] CHANGELOG bullet; format, lint, typecheck and benchmark tests pass
+- **Commit**: `fix: make head-to-head replays confined and comparable (#413)`

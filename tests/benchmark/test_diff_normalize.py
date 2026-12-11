@@ -59,7 +59,8 @@ def test_is_dropped_is_true_for_each_dropped_path(path: str) -> None:
 
 def test_dropped_constants_are_what_the_samples_exercise() -> None:
     assert {"DEVLOG.md", "CHANGELOG.md", "uv.lock"} == DROPPED_ROOT_FILES
-    assert len(DROPPED_PREFIXES) == 3
+    assert len(DROPPED_PREFIXES) == 4
+    assert is_dropped("project-documents/user/archive/devlog/DEVLOG-2026-Q4.md")
 
 
 @pytest.mark.parametrize("path", [_CODE, "tests/test_app.py", "docs/DEVLOG.md", "pyproject.toml"])

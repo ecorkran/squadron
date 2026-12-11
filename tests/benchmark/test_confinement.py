@@ -10,6 +10,7 @@ import pytest
 
 from squadron.benchmark.confinement import (
     CLAUDE_SETTINGS_KEY,
+    DENIED_HOSTS,
     SymlinkLoopError,
     confine_producer,
     confinement_settings,
@@ -38,6 +39,7 @@ def test_the_settings_deny_the_real_home_but_allow_the_sandbox_and_tools(tmp_pat
     assert settings["permissions"] == {
         "blockReadsOutsideWorkingDirectories": True,
         "blockWritesOutsideWorkingDirectories": True,
+        "deny": [f"WebFetch(domain:{host})" for host in DENIED_HOSTS],
     }
 
 
@@ -161,5 +163,8 @@ def test_unix_sockets_are_listed_under_the_network_section_and_default_to_none(
         )
     )
 
-    assert "network" not in plain["sandbox"]
-    assert allowing["sandbox"]["network"] == {"allowUnixSockets": [str(socket_path)]}
+    assert "allowUnixSockets" not in plain["sandbox"]["network"]
+    assert allowing["sandbox"]["network"]["allowUnixSockets"] == [str(socket_path)]
+    for settings in (plain, allowing):
+        assert "github.com" in settings["sandbox"]["network"]["deniedDomains"]
+        assert "WebFetch(domain:github.com)" in settings["permissions"]["deny"]
