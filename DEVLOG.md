@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261210
 
+### Release 0.25.7
+
+- **Contents:** fixes #381 (separate timeout for pipeline commits and merges) and #413 (head-to-head replay confinement, devlog-free judged diff, `sample --exclude`). ruff 0.17.7 and pyright 1.1.414.
+
 ### Release 0.25.6
 
 - **Contents:** slice 268 (tool groups, `sq tools`, self-contained revise prompts for non-SDK models). Initiative 260 closed.
