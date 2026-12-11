@@ -524,7 +524,7 @@ Sequenced **before 914**: Part A adds and moves conftest fixtures, and 914 then 
 Deferred work — not scheduled, kept for reference. Promote back into
 Maintenance Slices when picked up.
 
-1. [ ] **(907) Optional Dependency Split — `serve` and `codex` Extras** — Move `fastapi` and `uvicorn` out of mandatory dependencies into an optional `[serve]` extra (`pip install squadron-ai[serve]`), since they are only needed for `sq serve` (the daemon). Add a runtime check in `sq serve` that fails fast with an actionable install hint if the extras are absent. Similarly, define a `[codex]` extra noting the manual GitHub install requirement for the Codex SDK, and add a runtime check in codex-profile dispatch that produces a clear "run this to install" error rather than a raw `ImportError`. Scope: `pyproject.toml` restructure + two runtime guards. No behavior change for users who have the full install. Risk: Low. Effort: 1/5. Dependencies: none.
+1. [~] **(907) Optional Dependency Split — `serve` and `codex` Extras** — **Deprecated (20261211, PM):** the codex half landed in `07bc50ee` and Codex is now a plain PyPI dependency; the `[serve]` half is moot because `sq serve` and its daemon commands are obsolete, with anything still useful in them now belonging to Amoeba (issue #118). Original text: Move `fastapi` and `uvicorn` out of mandatory dependencies into an optional `[serve]` extra (`pip install squadron-ai[serve]`), since they are only needed for `sq serve` (the daemon). Add a runtime check in `sq serve` that fails fast with an actionable install hint if the extras are absent. Similarly, define a `[codex]` extra noting the manual GitHub install requirement for the Codex SDK, and add a runtime check in codex-profile dispatch that produces a clear "run this to install" error rather than a raw `ImportError`. Scope: `pyproject.toml` restructure + two runtime guards. No behavior change for users who have the full install. Risk: Low. Effort: 1/5. Dependencies: none.
 
 **Note (20260919) — split; `[serve]` half tracked in [issue #118](https://github.com/ecorkran/squadron/issues/118).** The #65 dependency cleanup formerly folded in here moved to slice 922. What remains is the `[serve]` extra, and it will probably be closed without implementation: Amoeba is building its own resident substrate (it evaluated reusing this daemon and declined, 20260913), and once that exists squadron's daemon becomes mostly redundant and will probably be dropped — taking `fastapi`/`uvicorn` with it. The codex guard and `server/pid.py` extraction already landed in `07bc50ee`.
 
@@ -532,7 +532,7 @@ Maintenance Slices when picked up.
 
 **Slice design:** `user/slices/907-slice.optional-dependency-split-serve-and-codex-extras.md`
 **Task file:** `user/tasks/907-tasks.optional-dependency-split-serve-and-codex-extras.md`
-**Status:** deferred (20260712) · **Risk:** Low · **Effort:** 1/5 · **Dependencies:** none
+**Status:** deprecated (20261211) · **Risk:** Low · **Effort:** 1/5 · **Dependencies:** none
 
 **Note (20261130) — deferred (PM).** Designed, then deferred: an agent can run the approval itself, so the gate stops drift only, and it adds a command the Project Manager types for every slice. If picked up, ship it off by default and let a bare `sq approve` mean the current slice.
 
