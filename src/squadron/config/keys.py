@@ -28,6 +28,9 @@ BENCHMARK_PUBLIC_PULL_TIMEOUT_KEY = "benchmark.public_pull_timeout_s"
 # Slice 434 D3, D5: a recipe review stage still running after this many seconds logs one
 # WARNING naming it; the call is not stopped. Read with get_positive_int_config.
 REVIEW_RECIPE_STAGE_SLOW_KEY = "review.recipe_stage_slow_s"
+# #354: wall-clock cap on one review provider call (each turn); past it the call ends as
+# ProviderTimeoutError. Read with get_positive_int_config.
+REVIEW_CALL_TIMEOUT_KEY = "review.call_timeout_s"
 BENCHMARK_PLANNED_SAMPLES_KEY = "benchmark.planned_samples"
 # Slice 425 D7, D8: the benchmark grading review. The first two have no default and
 # read as unset (None) until configured; `grade` refuses naming each one.
@@ -274,6 +277,17 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
         description=(
             "Seconds between a running pipeline's heartbeat writes to its run state. "
             "A run is listed as stale after ten missed intervals; must be positive."
+        ),
+    ),
+    REVIEW_CALL_TIMEOUT_KEY: ConfigKey(
+        name=REVIEW_CALL_TIMEOUT_KEY,
+        type_=int,
+        default=3600,
+        description=(
+            "Wall-clock cap in seconds on one review provider call (each turn, recovery "
+            "turn included). A call still running then is stopped and the review fails "
+            "with a timeout error. Agentic reviews are legitimately slow, so keep it "
+            "generous; must be positive."
         ),
     ),
     REVIEW_RECIPE_STAGE_SLOW_KEY: ConfigKey(

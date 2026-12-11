@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -9,7 +10,7 @@ import pytest
 
 from squadron.core.models import Message, MessageType
 from squadron.core.usage import RunTelemetry, TokenUsage
-from squadron.providers.errors import EmptyFinalTurnError
+from squadron.providers.errors import EmptyFinalTurnError, ProviderTimeoutError
 from squadron.review.turn_capture import (
     TurnCapture,
     budget_exhausted,
@@ -17,6 +18,9 @@ from squadron.review.turn_capture import (
     describe_budget,
     fold_empty_turn,
 )
+
+#: Generous for the replying fakes; the hanging-agent test passes its own short deadline.
+_DEADLINE_S = 60.0
 
 
 class _FakeAgent:
@@ -51,7 +55,7 @@ async def test_single_call_folds_stamped_models() -> None:
     agent = _FakeAgent([[_stamped("review text", answering_models=["gpt-4o"])]])
     capture = TurnCapture()
 
-    await collect_turn(agent, content="go", recipient="bot", capture=capture)
+    await collect_turn(agent, content="go", recipient="bot", capture=capture, deadline_s=_DEADLINE_S)
 
     assert capture.answering_models == ["gpt-4o"]
 
@@ -67,8 +71,10 @@ async def test_two_calls_combine_into_a_distinct_list() -> None:
     )
     capture = TurnCapture()
 
-    await collect_turn(agent, content="go", recipient="bot", capture=capture)
-    await collect_turn(agent, content="finish", recipient="bot", capture=capture)
+    await collect_turn(agent, content="go", recipient="bot", capture=capture, deadline_s=_DEADLINE_S)
+    await collect_turn(
+        agent, content="finish", recipient="bot", capture=capture, deadline_s=_DEADLINE_S
+    )
 
     assert capture.answering_models == ["gpt-4o", "gpt-4.1"]
 
@@ -83,8 +89,10 @@ async def test_repeated_model_across_calls_stays_distinct() -> None:
     )
     capture = TurnCapture()
 
-    await collect_turn(agent, content="go", recipient="bot", capture=capture)
-    await collect_turn(agent, content="finish", recipient="bot", capture=capture)
+    await collect_turn(agent, content="go", recipient="bot", capture=capture, deadline_s=_DEADLINE_S)
+    await collect_turn(
+        agent, content="finish", recipient="bot", capture=capture, deadline_s=_DEADLINE_S
+    )
 
     assert capture.answering_models == ["gpt-4o"]
 
@@ -94,7 +102,7 @@ async def test_turn_with_no_stamp_leaves_the_list_unchanged() -> None:
     agent = _FakeAgent([[_stamped("no models here")]])
     capture = TurnCapture(answering_models=["gpt-4o"])
 
-    await collect_turn(agent, content="go", recipient="bot", capture=capture)
+    await collect_turn(agent, content="go", recipient="bot", capture=capture, deadline_s=_DEADLINE_S)
 
     assert capture.answering_models == ["gpt-4o"]
 
@@ -151,7 +159,7 @@ async def test_empty_turn_then_recovery_sums_turns_usage_and_run_reasoning() -> 
         ]
     )
 
-    await collect_turn(agent, content="finish", recipient="r", capture=capture)
+    await collect_turn(agent, content="finish", recipient="r", capture=capture, deadline_s=_DEADLINE_S)
 
     assert capture.turns == 5
     assert capture.usage == TokenUsage(prompt=80, cached=20, completion=8, reasoning=None)
@@ -169,8 +177,8 @@ async def test_two_calls_sum_turns_and_usage() -> None:
         ]
     )
 
-    await collect_turn(agent, content="x", recipient="r", capture=capture)
-    await collect_turn(agent, content="y", recipient="r", capture=capture)
+    await collect_turn(agent, content="x", recipient="r", capture=capture, deadline_s=_DEADLINE_S)
+    await collect_turn(agent, content="y", recipient="r", capture=capture, deadline_s=_DEADLINE_S)
 
     assert capture.turns == 3
     assert capture.usage == TokenUsage(prompt=12, reasoning=1)
@@ -190,7 +198,41 @@ def test_error_without_telemetry_folds_as_before() -> None:
 async def test_provider_that_stamps_no_usage_leaves_fields_unreported() -> None:
     capture = TurnCapture()
 
-    await collect_turn(_FakeAgent([[_stamped("a")]]), content="x", recipient="r", capture=capture)
+    await collect_turn(
+        _FakeAgent([[_stamped("a")]]),
+        content="x",
+        recipient="r",
+        capture=capture,
+        deadline_s=_DEADLINE_S,
+    )
 
     assert capture.turns is None
     assert capture.usage == TokenUsage()
+
+
+class _HangingAgent:
+    """An agent whose reply never arrives; records whether its stream was closed."""
+
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def handle_message(self, message: Message) -> AsyncIterator[Message]:
+        try:
+            yield _stamped("started")
+            await asyncio.sleep(3600)
+        finally:
+            self.closed = True
+
+
+@pytest.mark.asyncio
+async def test_a_call_past_its_deadline_raises_provider_timeout(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """#354: a hung provider call ends as ProviderTimeoutError, logged, stream closed."""
+    agent = _HangingAgent()
+
+    with pytest.raises(ProviderTimeoutError, match=r"0\.05 s"):
+        await collect_turn(agent, content="go", recipient="bot", capture=TurnCapture(), deadline_s=0.05)
+
+    assert agent.closed
+    assert any(r.levelname == "WARNING" and "0.05 s" in r.getMessage() for r in caplog.records)

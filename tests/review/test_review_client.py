@@ -1581,7 +1581,9 @@ class TestRunCost:
             patch(f"{_P}.get_profile") as mock_get_profile,
             patch(f"{_P}.get_provider", return_value=provider),
             patch(f"{_P}.ensure_provider_loaded"),
-            patch(f"{_P}.time.monotonic", side_effect=clock),
+            # The module's own `time` name only: patching time.monotonic itself would also
+            # feed the event loop's clock (the review call's deadline reads it, #354).
+            patch(f"{_P}.time", **{"monotonic.side_effect": clock}),
         ):
             mock_get_profile.return_value = ProviderProfile(name="p", provider=provider_type)
             return await run_review_with_profile(_make_template(), {"input": "file.md"}, profile="p")

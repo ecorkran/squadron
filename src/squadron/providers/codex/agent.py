@@ -16,7 +16,7 @@ from squadron.core.usage import TokenUsage
 from squadron.logging import get_logger
 from squadron.providers.base import TURNS_KEY, USAGE_KEY, ProviderType
 from squadron.providers.codex.auth import OAuthFileStrategy
-from squadron.providers.errors import ProviderError
+from squadron.providers.errors import ProviderError, ProviderTimeoutError
 from squadron.tools.builtin import READ_TOOL_NAMES
 
 if TYPE_CHECKING:
@@ -170,7 +170,7 @@ class CodexAgent:
         except TimeoutError as exc:
             if turn is not None:
                 await self._interrupt(turn)
-            raise ProviderError(f"Codex turn timed out after {timeout_s} s") from exc
+            raise ProviderTimeoutError(f"Codex turn timed out after {timeout_s} s") from exc
         except RuntimeError as exc:
             # The SDK reports a failed turn (and a missing completion event)
             # as a bare RuntimeError carrying the runtime's error message.

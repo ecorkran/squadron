@@ -13,7 +13,7 @@ from squadron.core.models import AgentConfig, AgentState, Effort, Message, Messa
 from squadron.core.usage import TokenUsage
 from squadron.data import data_dir
 from squadron.providers.codex.agent import CodexAgent
-from squadron.providers.errors import ProviderError
+from squadron.providers.errors import ProviderError, ProviderTimeoutError
 from squadron.review.templates import load_template
 from squadron.tools.builtin import READ_FILE_NAME, WRITE_FILE_NAME, WRITE_TOOL_NAMES
 from squadron.tools.cf_tools import CF_SET_PHASE_NAME
@@ -267,7 +267,7 @@ class TestTurnResultChecks:
                 await agent.shutdown()
 
         with patch(_CONFIG, return_value=0):
-            with pytest.raises(ProviderError, match="Codex turn timed out after 0 s"):
+            with pytest.raises(ProviderTimeoutError, match="Codex turn timed out after 0 s"):
                 asyncio.run(run())
         fake_sdk.turn.interrupt.assert_awaited_once()
         fake_sdk.client.close.assert_awaited_once()
@@ -283,7 +283,7 @@ class TestTurnResultChecks:
         fake_sdk.turn.run.side_effect = hang
         fake_sdk.turn.interrupt.side_effect = RuntimeError("runtime gone")
         with patch(_CONFIG, return_value=0), caplog.at_level(logging.WARNING):
-            with pytest.raises(ProviderError, match="Codex turn timed out after 0 s"):
+            with pytest.raises(ProviderTimeoutError, match="Codex turn timed out after 0 s"):
                 _send(agent, "hi")
         assert "interrupt after timeout did not complete" in caplog.text
 

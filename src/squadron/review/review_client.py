@@ -16,7 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from squadron.config.manager import get_config
+from squadron.config.keys import REVIEW_CALL_TIMEOUT_KEY
+from squadron.config.manager import get_config, get_positive_int_config
 from squadron.core.models import (
     AgentConfig,
     Effort,
@@ -389,6 +390,7 @@ async def run_review_with_profile(
 
     # Slice 931 D9: wall-clock from agent creation through the recovery turn, for every
     # provider. A failure carries it on the error to its artifact.
+    deadline_s = get_positive_int_config(REVIEW_CALL_TIMEOUT_KEY, inputs.get("cwd", "."))
     started = time.monotonic()
     capture = TurnCapture()
     warned = pricing_warned if pricing_warned is not None else set[str]()
@@ -405,6 +407,7 @@ async def run_review_with_profile(
                 template_name=template.name,
                 model=resolved_model,
                 max_output_tokens=sent_budget,
+                deadline_s=deadline_s,
             )
         finally:
             await agent.shutdown()
@@ -510,11 +513,14 @@ async def _collect_review(
     template_name: str,
     model: str | None,
     max_output_tokens: int | None,
+    deadline_s: float,
 ) -> tuple[ReviewResult, bool]:
     """The first turn, then at most one recovery turn. Returns the result and whether
     the recovery turn ran (#92; slice 924 D2, D7)."""
     try:
-        await collect_turn(agent, content=prompt, recipient=recipient, capture=capture)
+        await collect_turn(
+            agent, content=prompt, recipient=recipient, capture=capture, deadline_s=deadline_s
+        )
     except EmptyFinalTurnError as error:
         # D7: reasoning with no reply is the same stop as a mid-task ending. Only the
         # first turn is caught; an empty recovery turn propagates.
@@ -550,7 +556,13 @@ async def _collect_review(
             model or "(default)",
             capture.stop_reason or "not reported",
         )
-    await collect_turn(agent, content=FINISH_REVIEW_PROMPT, recipient=recipient, capture=capture)
+    await collect_turn(
+        agent,
+        content=FINISH_REVIEW_PROMPT,
+        recipient=recipient,
+        capture=capture,
+        deadline_s=deadline_s,
+    )
     return parse(capture.raw_output), True
 
 

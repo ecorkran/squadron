@@ -11,9 +11,13 @@ overwritten: prose parts append, per-call counts sum, and the stop reason is the
 
 from __future__ import annotations
 
+import asyncio
+import logging
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Any
 
+from squadron.config.keys import REVIEW_CALL_TIMEOUT_KEY
 from squadron.core.models import (
     RATE_LIMIT_EVENT_TYPE,
     SDK_RESULT_TYPE,
@@ -34,8 +38,10 @@ from squadron.providers.base import (
     TURNS_KEY,
     USAGE_KEY,
 )
-from squadron.providers.errors import EmptyFinalTurnError
+from squadron.providers.errors import EmptyFinalTurnError, ProviderTimeoutError
 from squadron.review.models import ReviewResult, Verdict
+
+_logger = logging.getLogger(__name__)
 
 #: SDK message kinds that narrate the run rather than carry review prose. SDK providers emit
 #: both an AssistantMessage and a ResultMessage with identical content (the result is the
@@ -134,8 +140,14 @@ def fold_empty_turn(capture: TurnCapture, error: EmptyFinalTurnError) -> None:
     capture.failed_tool_calls = add_optional(capture.failed_tool_calls, error.failed_tool_calls)
 
 
-async def collect_turn(agent: Any, *, content: str, recipient: str, capture: TurnCapture) -> None:
+async def collect_turn(
+    agent: Any, *, content: str, recipient: str, capture: TurnCapture, deadline_s: float
+) -> None:
     """Send ``content`` to ``agent`` and fold its reply into ``capture``.
+
+    The whole call must finish within ``deadline_s`` (#354): a provider that stops
+    answering would otherwise hang the review, and a pipeline's step and run with it.
+    Past the deadline the reply stream is closed and ``ProviderTimeoutError`` is raised.
 
     Telemetry rides the final Message's metadata (design D4), and is read from every
     response rather than only the prose ones, because the filtered-out SDK result message
@@ -155,37 +167,44 @@ async def collect_turn(agent: Any, *, content: str, recipient: str, capture: Tur
     turn_count: int | None = None
     turn_usage: TokenUsage | None = None
     turn_cost: float | None = None
-    async for response in agent.handle_message(message):
-        metadata: dict[str, Any] = response.metadata
-        given = metadata.get(TOOLS_GIVEN_KEY)
-        if given is not None:
-            capture.tools_given = given
-            turn_calls = metadata.get(TOOL_CALLS_MADE_KEY, 0)
-        if metadata.get(TOOL_CALLS_KEY) is not None:
-            turn_records = list(metadata[TOOL_CALLS_KEY])
-        # Guarded per key rather than on one of them: a later response that stamps nothing
-        # must not erase what an earlier one reported. Counts are checked against None, not
-        # truthiness — a stamped 0 is a real answer.
-        if metadata.get("tools_suppressed_reason") is not None:
-            capture.suppressed_reason = metadata["tools_suppressed_reason"]
-        if metadata.get("stop_reason") is not None:
-            capture.stop_reason = metadata["stop_reason"]
-        if metadata.get("reasoning_chars") is not None:
-            turn_reasoning = metadata["reasoning_chars"]
-        if metadata.get(FAILED_TOOL_CALLS_KEY) is not None:
-            turn_failures = metadata[FAILED_TOOL_CALLS_KEY]
-        if metadata.get(TURNS_KEY) is not None:
-            turn_count = metadata[TURNS_KEY]
-        if metadata.get(USAGE_KEY) is not None:
-            turn_usage = metadata[USAGE_KEY]
-        if metadata.get(COST_USD_KEY) is not None:
-            turn_cost = metadata[COST_USD_KEY]
-        for model in metadata.get(ANSWERING_MODELS_KEY) or ():
-            if model not in capture.answering_models:
-                capture.answering_models.append(model)
-        if metadata.get("sdk_type") in _NON_PROSE_SDK_TYPES:
-            continue
-        capture.text_parts.append(response.content)
+    try:
+        async with asyncio.timeout(deadline_s), aclosing(agent.handle_message(message)) as stream:
+            async for response in stream:
+                metadata: dict[str, Any] = response.metadata
+                given = metadata.get(TOOLS_GIVEN_KEY)
+                if given is not None:
+                    capture.tools_given = given
+                    turn_calls = metadata.get(TOOL_CALLS_MADE_KEY, 0)
+                if metadata.get(TOOL_CALLS_KEY) is not None:
+                    turn_records = list(metadata[TOOL_CALLS_KEY])
+                # Guarded per key rather than on one of them: a later response that stamps nothing
+                # must not erase what an earlier one reported. Counts are checked against None, not
+                # truthiness — a stamped 0 is a real answer.
+                if metadata.get("tools_suppressed_reason") is not None:
+                    capture.suppressed_reason = metadata["tools_suppressed_reason"]
+                if metadata.get("stop_reason") is not None:
+                    capture.stop_reason = metadata["stop_reason"]
+                if metadata.get("reasoning_chars") is not None:
+                    turn_reasoning = metadata["reasoning_chars"]
+                if metadata.get(FAILED_TOOL_CALLS_KEY) is not None:
+                    turn_failures = metadata[FAILED_TOOL_CALLS_KEY]
+                if metadata.get(TURNS_KEY) is not None:
+                    turn_count = metadata[TURNS_KEY]
+                if metadata.get(USAGE_KEY) is not None:
+                    turn_usage = metadata[USAGE_KEY]
+                if metadata.get(COST_USD_KEY) is not None:
+                    turn_cost = metadata[COST_USD_KEY]
+                for model in metadata.get(ANSWERING_MODELS_KEY) or ():
+                    if model not in capture.answering_models:
+                        capture.answering_models.append(model)
+                if metadata.get("sdk_type") in _NON_PROSE_SDK_TYPES:
+                    continue
+                capture.text_parts.append(response.content)
+    except TimeoutError as exc:
+        _logger.warning("review call to %s got no complete reply within %g s", recipient, deadline_s)
+        raise ProviderTimeoutError(
+            f"review call got no complete reply within {deadline_s:g} s ({REVIEW_CALL_TIMEOUT_KEY})"
+        ) from exc
 
     capture.tool_calls_made = add_optional(capture.tool_calls_made, turn_calls)
     if turn_records is not None:
