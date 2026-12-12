@@ -13,6 +13,15 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261211
 
+### Slice 950: Usage-Limit Handling Across Providers — Design Complete
+
+- **Document:** `project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md`; `cf validate design` passes. Not committed in this step; no pending-pm decisions.
+- **Design-step finding:** the one-shot SDK path (`SDKAgent`) never raises `UsageLimitReached`. It backs off through the whole retry budget and raises `ProviderRateLimitError`, and the pipeline review action does not stamp a usage limit, so a review that hits one fails the run. D3 gives both SDK paths one rule.
+- **Key decisions:** `UsageLimitReached` moves to `providers/errors.py` with a `LimitWindow` (session, weekly, overage, credits, unknown); only `session` is auto-resumed, by `sq runs wait --resume-on-limit` starting `sq run --resume` as a child. Early pause is `pipeline.usage_pause_share` (no default), session windows only. Codex collects its own turn stream to keep the typed error and reads windows with `account/rateLimits/read`. OpenAI-compatible classifiers are chosen by a new profile field `limit_classifier`.
+- **Slice plan edited:** Codex `rateLimitExceeded` with no used-up window is a throttle, not a usage limit.
+- **Out of scope by decision:** OpenRouter budget polling (`GET /api/v1/key`), any provider or model switch.
+- **Not confirmable here:** Kimi and MiniMax have no profile on this machine; their classifiers rest on documentation until a real limit response is seen.
+
 ### Release 0.25.9
 
 - **Contents:** fix #354: every review provider call is bounded by `review.call_timeout_s` (default 3600) and fails as `ProviderTimeoutError`; Codex turn timeouts raise the same error.
