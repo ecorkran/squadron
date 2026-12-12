@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261211
+dateUpdated: 20261212
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261211
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261212
+
+### Release 0.25.10
+
+- **Contents:** `/sq:monitor` rules on a parent-conflict pause itself when the design is the document that should change (fix f07cd8d3). Slice 950 was removed from the 900 plan with its design and reviews.
 
 ## 20261211
 

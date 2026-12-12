@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.10] - 20261212
+
 ### Changed
 - `/sq:monitor` rules on a parent-conflict pause itself and resumes the run when the design is the document that should change. It still waits for the Project Manager when the parent would change, or when it cannot tell which document is right.
 
