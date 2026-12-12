@@ -8,21 +8,21 @@ interfaces: []
 dateCreated: 20261211
 dateUpdated: 20261212
 status: not_started
-turns: 35
-promptTokens: 2568089
-cachedTokens: 2390138
-cacheWriteTokens: 177905
-completionTokens: 60759
-durationSeconds: 592.9
-costUsd: 5.755884
-usageRounds: 2
-pricedRounds: 2
+turns: 74
+promptTokens: 3197608
+cachedTokens: 2919213
+cacheWriteTokens: 278329
+completionTokens: 79562
+durationSeconds: 759.8
+costUsd: 8.221185
+usageRounds: 3
+pricedRounds: 3
 usageByModel:
   claude-fable-5-2:
-    rounds: 2
-    costUsd: 5.755884600000001
-    completionTokens: 60759
-revision_number: 1
+    rounds: 3
+    costUsd: 8.2211853
+    completionTokens: 79562
+revision_number: 2
 ---
 
 # Slice Design: usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible
@@ -40,16 +40,11 @@ This slice makes these paths report a usage limit as the same typed error with a
 
 ## Value
 
-- An unattended run that hits a five-hour limit continues by itself after the reset when its caller asked for that.
-- A weekly, overage or credit limit pauses the run with its type in the outcome document, so the caller knows a person decides.
-- A review, a rotation or a Codex dispatch that hits a limit pauses the run instead of failing it.
-- With a threshold configured, a run on the Claude SDK stops between steps instead of in the middle of one.
-
-A limit that arrives mid-dispatch still interrupts that dispatch, as it has since #248: its uncommitted edits stay in the working tree and the step reruns over them on resume. Only the early pause avoids that.
+A usage limit on any provider pauses the run with its window type recorded instead of failing it, and an unattended run that hits a five-hour limit continues after the reset when its caller asked for that.
 
 ## Technical Scope
 
-This is operational hardening of existing commands: one flag on `sq runs wait`, one config key, one profile field, and corrected failure classification. It adds no new command or subsystem, which is what the maintenance initiative's scope allows.
+This is operational hardening of existing commands: one flag on `sq runs wait`, one config key, one profile field, and corrected failure classification. It adds no new command.
 
 Included:
 
@@ -113,8 +108,8 @@ Early pause (Claude SDK only):
 
 ```
 SDK RateLimitEvent ──> usage readings
-executor, before a step, batch item or loop round ──> usage_pause.check(readings, now)
-   └─> session window at or above threshold ──> step PAUSED before it starts, early flag set
+executor, before a Claude SDK step, batch item or loop round ──> usage_pause.check(readings, now)
+   └─> session window above threshold ──> step PAUSED before it starts, early flag set
 ```
 
 Auto-resume:
@@ -123,7 +118,7 @@ Auto-resume:
 sq runs wait <id> --resume-on-limit
   wait_for_run ──> PAUSED ──> limit_resume.decide(state, now)
      ├─ decline ──> exit 3 as today, reason on stderr
-     └─ resume at T ──> sleep to T (re-reading state) ──> child `sq run --resume <id>` ──> wait_for_run again
+     └─ resume at T ──> sleep to T (re-reading state) ──> child `sq run --resume <id>` ──> wait_for_run again, with the time left
 ```
 
 ### State Management
@@ -139,7 +134,7 @@ Status: decided
 
 `UsageLimitReached` moves from `providers/sdk/rate_limit.py` to `providers/errors.py`, so Codex and the OpenAI-compatible agent can raise it without importing `claude_agent_sdk`. Importers (`pipeline/failure_kind.py`, `pipeline/sdk_session.py`) change their import; no re-export is left behind.
 
-It gains a `window: LimitWindow` attribute. `limit_type` stays as the provider's own label, for the message and logs only. `resets_at` stays Unix seconds or `None`. The SDK-specific `from_info` constructor becomes a function in `providers/sdk/rate_limit.py`.
+It gains a `window: LimitWindow` attribute. The constructor is `UsageLimitReached(limit_type: str | None, resets_at: int | None, *, window: LimitWindow)`: `window` is keyword-only and required, with no default. `limit_type` stays as the provider's own label, for the message and logs only. `resets_at` stays Unix seconds or `None`. The SDK-specific `from_info` constructor becomes a function in `providers/sdk/rate_limit.py`.
 
 ### D2 — `LimitWindow` decides behavior
 Status: decided
@@ -165,13 +160,13 @@ Verified in the code: `SDKAgent._skip_unparseable` raises `RateLimitRejected` fo
 
 **Rejected events.** One function in `providers/sdk/rate_limit.py` takes a rejected `RateLimitInfo` and the current time and returns the exception to raise: `UsageLimitReached` when `is_usage_limit` holds, `RateLimitRejected` otherwise. `_read_turn` and `_skip_unparseable` both call it. `UsageLimitReached` is not a `ClaudeSDKError`, so the agent's retry loops do not catch it.
 
-**The CLI's limit reply (one-shot path).** The CLI can report a used-up limit as an assistant reply whose typed `error` is `rate_limit` (`providers/sdk/api_error.py`). The CLI retries throttles itself, so this reply means it gave up. `SDKAgent` keeps the last `RateLimitInfo` it saw on the stream; for this reply it raises `UsageLimitReached` with that info's window and reset time, or window `unknown` and no reset time when it saw none.
+**The CLI's limit reply (both paths).** The CLI can report a used-up limit as an assistant reply whose typed `error` is `rate_limit` (`providers/sdk/api_error.py`). The CLI retries throttles itself, so this reply means it gave up. Today only `SDKAgent` checks for it; `_read_turn` does not, and fails the turn on the error result that follows. Both now apply one rule, a second function in `providers/sdk/rate_limit.py`: each path keeps the last `RateLimitInfo` it saw on the stream, and for this reply raises `UsageLimitReached` with that info's window and reset time, or window `unknown` and no reset time when it saw none. `_read_turn` checks each assistant reply before collecting it.
 
 **The session's second trigger stays.** `_read_turn` also raises `UsageLimitReached` when an error result follows a rejected event, whatever the reset time. That is session-only and unchanged; the one-shot path raises on the rejected event itself, so it has no such case.
 
 **Windows.** `five_hour` is `session`; `seven_day`, `seven_day_opus` and `seven_day_sonnet` are `weekly`; `overage` is `overage`; a missing or unrecognized type is `unknown`, logged at WARNING with its raw value.
 
-**Stamps.** The pipeline review action and the compact action add `usage_limit_stamp(exc)` to their failed results, as dispatch and summary do, so a limit during a review or a rotation pauses the run.
+**Stamps.** The pipeline review action and the compact action add `usage_limit_stamp(exc)` to their failed results, as dispatch and summary do, so a limit during a review or a rotation pauses the run. The recipe review stages that catch `ProviderError` and record a harness failure (the reviewer and comb stages in `recipes/recipe_runner.py`, the dedupe stage in `recipes/dedupe_stage.py`) re-raise `UsageLimitReached` ahead of that clause, so it reaches the review action.
 
 **Metrology audit.** `metrology/audit.py` stops a campaign on `ProviderRateLimitError`. It catches `UsageLimitReached` in the same clause, so a usage limit still ends the audit as `RATE_LIMITED`.
 
@@ -188,11 +183,11 @@ Status: decided
 | either `workspace_*_credits_depleted` | `UsageLimitReached(credits, no reset)` |
 | not set | `ProviderError("Codex turn failed: …")` as today |
 
-The used-up window is the one at 100 percent (`primary` or `secondary`); with both at 100, the one that resets later. Its type is `session` when `window_duration_mins` is one day or less, `weekly` when longer, `unknown` when absent. With no window at 100 the error has window `unknown` and no reset time.
+The used-up window is the one at 100 percent (`primary` or `secondary`). Its type is `session` when `window_duration_mins` is one day or less, `weekly` when longer, `unknown` when absent. With no window at 100 the error has window `unknown` and no reset time.
 
-If the read fails or times out, the turn failure is raised as today and one WARNING is logged.
+The public `AsyncCodex` class has no method for this request. The read is `codex._client.request("account/rateLimits/read", None, response_model=GetAccountRateLimitsResponse)`, a private attribute, used in one function in `limits.py`.
 
-The public `AsyncCodex` class has no method for this request. The read is `codex._client.request("account/rateLimits/read", None, response_model=GetAccountRateLimitsResponse)`, a private attribute, used in one function in `limits.py`. An `AttributeError` there counts as a failed read.
+That function catches the failed-read set and nothing else: `TimeoutError` (the read's own bound), `CodexRpcError` (a runtime without the request), `TransportClosedError`, `AttributeError` (the private attribute is gone) and pydantic's `ValidationError` (the response shape differs). For each it logs one WARNING and returns no snapshot, so the agent raises `ProviderError("Codex turn failed: …")` with the text unchanged. A closed transport is not handled further here: the next message's turn raises `TransportClosedError` itself and the agent drops the runtime as it does today.
 
 Nothing is read after a successful turn, so Codex contributes no utilization to early pause (issue #416). The slice plan entry is edited to match.
 
@@ -209,17 +204,16 @@ class HttpFailure:
     body: Mapping[str, object] | None
 
 class LimitClassifier(Protocol):
+    # None: not a usage limit; the agent's existing mapping applies.
     def classify(self, failure: HttpFailure) -> UsageLimitReached | None: ...
 ```
-
-`None` means "not a usage limit"; the agent's existing mapping then applies unchanged, including 429 as `ProviderAPIError` with status 429.
 
 Wiring:
 
 - `LimitClassifierName` is a `StrEnum` in `providers/base.py`, beside `ProfileName`. This slice defines one value, `openrouter`.
 - `ProviderProfile` gains `limit_classifier: str | None`, readable from `providers.toml`. `profiles.py` validates it against the enum only and fails loading with the valid names listed; it does not import the classifiers.
 - The value reaches the provider through `profile_credentials`, as `sends_stream_usage` does. `providers/openai/provider.py` looks the name up in the registry in `providers/openai/limits.py` and passes the classifier to the agent's constructor. A profile with none passes `None` and nothing is classified.
-- The agent asks the classifier when it catches `openai.APIStatusError` or one of its subclasses, before its existing mapping.
+- In `_respond` (`providers/openai/agent.py`) the classifier is asked for every `openai.APIStatusError`, subclasses included, ahead of the `AuthenticationError`, `PermissionDeniedError` and `RateLimitError` clauses. Those clauses sit before the generic `APIStatusError` clause today, so a call placed at that clause would never see a 401, 403 or 429. When the classifier returns `None` the existing clauses apply unchanged.
 
 The built-in `openrouter` profile sets the field. Its rules, from OpenRouter's documentation:
 
@@ -234,16 +228,16 @@ The slice plan requires each rule to be confirmed against a live response before
 ### D6 — Latest Claude SDK utilization, kept in the process
 Status: decided
 
-`providers/sdk/usage_readings.py` holds the latest reading per SDK limit type: `utilization`, `resets_at`, `window`, `observed_at`. One store per process, reached through a module-level accessor; tests reset it in a fixture. It is process-wide because the account is, and because `SDKAgent` instances are built inside the provider registry with no handle on the run. All access is on the event loop.
+`providers/sdk/usage_readings.py` holds the latest reading per SDK limit type: `utilization`, `resets_at`, `window`. One store per process, reached through a module-level accessor; tests reset it in a fixture. It is process-wide because the account is, and because `SDKAgent` instances are built inside the provider registry with no handle on the run. All access is on the event loop.
 
-The two places that inspect a `RateLimitEvent` (`_read_turn` and `_skip_unparseable`) record every event, informational or rejected, that carries both a utilization and a reset time. An event missing either is not recorded. A reading whose reset time has passed is dropped when read.
+`_read_turn` and `_skip_unparseable` record every `RateLimitEvent`, informational or rejected, that carries both a utilization and a reset time. A reading whose reset time has passed is dropped when read.
 
 ### D7 — Early pause: Claude session window only, behind `pipeline.usage_pause_share`
 Status: decided
 
-New config key `pipeline.usage_pause_share`, registered in `CONFIG_KEYS` (`config/keys.py`) with no default: a fraction in (0, 1). Unset means no early pause. A value outside the range is an error at run start.
+New config key `pipeline.usage_pause_share`, registered in `CONFIG_KEYS` (`config/keys.py`) with no default: a fraction in (0, 1). Unset means no early pause.
 
-With the key set, the executor calls `usage_pause.check` before each top-level step, before each item of an `each` step, and before each round of a loop step. If a `session` reading is at or above the share, the work does not start. The executor returns a paused step whose single action result carries the usage-limit metadata (D9) with the early flag, so the run pauses as a reactive limit pauses it. On resume the step starts over; a loop resumes at the round it paused before, as a paused loop does today.
+With the key set, the executor calls `usage_pause.check` before each top-level step, before each item of an `each` step, and before each round of a loop step, and only when the model that work resolves to has an SDK profile (`is_sdk_profile`). Work on any other profile, or whose model is not known before it starts (a pool reference), is never paused early: the readings are the Claude account's. If a `session` reading is above the share, the work does not start. The executor returns a paused step whose single action result carries the usage-limit metadata (D9) with the early flag, so the run pauses as a reactive limit pauses it. On resume the step starts over; a loop resumes at the round it paused before, as a paused loop does today.
 
 Weekly and overage readings never pause early: stopping at 90 percent of a weekly window gives up a tenth of a week's allowance to save one step's partial work. Crossing the share on such a window logs one WARNING per run. The slice plan entry is edited to say early pause covers the session window.
 
@@ -252,18 +246,20 @@ Status: decided
 
 A flag, off by default, with no config key behind it: a run resumes by itself only when whoever waits on it says so on that command.
 
-When the wait sees the run paused, `limit_resume.decide` returns a resume time or a decline with a reason. It resumes only when all hold:
+The command computes one deadline from `--timeout` when it starts (none when the flag is absent). Every `wait_for_run` call in the loop gets the seconds left to that deadline as its timeout, never the full value again.
+
+When the wait sees the run paused, `limit_resume.decide(state, now, deadline)` returns a resume time or a decline with a reason. It resumes only when all hold:
 
 - the pause's checkpoint kind is `usage_limit`;
 - the window is `session`;
 - a reset time is recorded;
 - the run records a working directory;
-- the reset time plus the margin falls inside what is left of `--timeout`, when one is given;
+- the reset time plus the margin falls before the deadline, when there is one;
 - this wait has not already resumed the run for a reset time at or after this one.
 
 A decline ends the wait as today (exit 3, the status panel or JSON), plus one stderr line with the reason.
 
-On a resume decision the wait sleeps until the reset time plus a fixed margin (60 s, a named constant in `limit_resume.py`), re-reading state at the normal poll interval. If the state stops being that same pause, it goes back to plain waiting. At the resume time it starts `sq run --resume <run_id>` as a child process in the run's working directory. The child's stdout and stderr are both the wait's own stderr, handed over directly and not through a pipe, so `--json` output stays one document and the child does not depend on the wait staying alive. The wait then holds until run state shows `running` or the child exits. A child that exits while the run is still paused on that same limit ends the wait with exit 3 and the child's exit code on stderr. Otherwise the normal wait continues, and a later limit pause goes through the same decision.
+On a resume decision the wait sleeps until the reset time plus a fixed margin (60 s, a named constant in `limit_resume.py`), re-reading state at the normal poll interval. If the state stops being that same pause, it goes back to plain waiting. At the resume time it starts `sq run --resume <run_id>` as a child process in the run's working directory. The `sq` executable is found with `shutil.which`, as the benchmark runner finds it (`benchmark/production_deps.resolve_sq_path`). The child starts in a new session (`start_new_session=True`), so a Ctrl-C on the wait does not reach it. Its stdout and stderr are both the wait's own stderr, handed over directly and not through a pipe, so `--json` output stays one document and the child does not depend on the wait staying alive. If `sq` is not found or the spawn raises `OSError`, the wait logs a WARNING and exits 3 with the reason on stderr, and no resume is counted. The wait then holds until run state shows `running` or the child exits. A child that exits while the run is still paused on that same limit ends the wait with exit 3 and the child's exit code on stderr. Otherwise the normal wait continues, and a later limit pause goes through the same decision.
 
 The resume is injected into `limit_resume` as a callable; the CLI supplies the child-process one, tests supply a fake. `--timeout` bounds the whole command; on timeout the wait exits 4 and a started child keeps running.
 
@@ -281,16 +277,22 @@ Status: decided
 - `usage_limit_early`: `true` on an early pause, `false` on a reactive one
 - `usage_limit_utilization`: only on an early pause
 
-The key names are constants in `pipeline/failure_kind.py`. `checkpoint_document` adds `limit_window`, `limit_early` and `utilization` to the `checkpoint` object, so `sq runs wait --json` and `sq runs list --json` show them. A pause recorded before this slice has no window; it reads as `unknown` and is never auto-resumed.
+The key names are constants in `pipeline/failure_kind.py`. `checkpoint_document` adds `limit_window`, `limit_early` and `utilization` to the `checkpoint` object, so `sq runs wait --json` and `sq runs list --json` show them.
 
 The pause line `sq run` prints names the window and the reset time, and for a `session` window names `sq runs wait <id> --resume-on-limit`.
+
+### D10 — Project Manager ruling on a parent conflict (20261212)
+Status: decided
+
+The first revision applied the CLI `rate_limit` reply rule to the one-shot path only, which conflicted with `project-documents/user/architecture/900-slices.maintenance-and-refactoring.md` ("make both SDK paths behave the same"). The Project Manager ruled on 20261212 that the design changes to agree with the parent: the session path (`_read_turn`) applies the same reply rule as the one-shot path, with a session-path test (D3), and the OpenAI-compatible classifier call goes before the 401, 403 and 429 `except` clauses so the OpenRouter 403 rule can fire, with an agent-level test (D5).
 
 ## Implementation Details
 
 ### Migration Plan
 
-- `UsageLimitReached` moves to `providers/errors.py`; `providers/sdk/rate_limit.py` keeps the SDK rule and mapping. Consumers to update: `pipeline/failure_kind.py`, `pipeline/sdk_session.py`.
+- `UsageLimitReached` moves to `providers/errors.py`; `providers/sdk/rate_limit.py` keeps the SDK rule and mapping. Importers to update: `pipeline/failure_kind.py`, `pipeline/sdk_session.py`, `tests/pipeline/test_sdk_session.py` and `tests/pipeline/actions/test_dispatch_session.py`. Each place that builds the error passes `window=`.
 - Existing #248 tests for the session path must pass with only import and constructor changes.
+- Two tests in `tests/providers/sdk/test_api_error_reply.py` pin the old CLI-reply behavior and are updated to expect `UsageLimitReached` in place of `ProviderRateLimitError`: `test_usage_limit_reply_raises_with_the_cli_notice` and `test_client_mode_raises_so_no_recovery_turn_follows`. Their other assertions stay.
 
 ### API Contracts
 
@@ -304,24 +306,24 @@ The pause line `sq run` prints names the window and the reset time, and for a `s
 ### Provides to Other Slices
 
 - `UsageLimitReached` and `LimitWindow` as the one way a provider reports a used-up limit.
-- `LimitClassifier` and its registry: the classifiers deferred in issue #416 each add one class and one registry entry.
+- `LimitClassifier` and its registry: the classifiers deferred in issue #416 each add one `LimitClassifierName` member, one class and one registry entry.
 
 ### Consumes from Other Slices
 
 - The #248 pause path, unchanged in shape.
 - Slice 947's pre-step cost-cap result as the pattern for a step that pauses before it starts.
-- Benchmark and replay (`benchmark/bench_runner.py`, `replay/outcome.py`) already read `usage_limit` as "the harness could not run", not as a result of the model under test, and a benchmark run stops at the first one. They need no change. After this slice a limit during a review, a rotation, a Codex call or an OpenRouter call reaches them as `usage_limit` where it was a provider error before, which is the reading they are built for.
+- Benchmark and replay (`benchmark/bench_runner.py`, `replay/outcome.py`) already read `usage_limit` as "the harness could not run" and need no change.
 
 ## Success Criteria
 
 ### Functional Requirements
 
 - [ ] A rejected SDK limit resetting beyond the horizon raises `UsageLimitReached` from the one-shot path, in query mode and in client mode, without a backoff sleep.
-- [ ] The CLI's `rate_limit` reply raises `UsageLimitReached` from the one-shot path.
-- [ ] A pipeline review step or a rotation that hits a usage limit pauses the run with the reset time and window recorded.
+- [ ] The CLI's `rate_limit` reply raises `UsageLimitReached` from the one-shot path and from the session path.
+- [ ] A pipeline review step, a recipe review stage or a rotation that hits a usage limit pauses the run with the reset time and window recorded.
 - [ ] A Codex turn that fails while the snapshot reports a reached limit pauses the run with the used-up window and its reset time.
 - [ ] Each OpenRouter rule that was confirmed live pauses the run; a 429 is raised as before.
-- [ ] With `pipeline.usage_pause_share` set and a session reading at or above it, the next step, item or loop round does not start and the run pauses with `limit_early: true`.
+- [ ] With `pipeline.usage_pause_share` set and a session reading above it, the next Claude SDK step, item or loop round does not start and the run pauses with `limit_early: true`.
 - [ ] With the key unset, nothing is paused early.
 - [ ] `sq runs wait <id> --resume-on-limit` on a session-window pause waits past the reset, resumes the run, and exits with the resumed run's outcome.
 - [ ] The same command on a weekly, overage, credits or unknown pause exits 3 without resuming and says why.
@@ -331,7 +333,7 @@ The pause line `sq run` prints names the window and the reset time, and for a `s
 
 - [ ] No classifier or mapping matches on message text.
 - [ ] `providers/errors.py`, `providers/profiles.py` and the OpenAI and Codex providers do not import `claude_agent_sdk`; `profiles.py` does not import `providers/openai`.
-- [ ] Every new failure path (Codex limits read failed, unknown SDK limit type, unparseable OpenRouter `resets_at`, resume child exited early) logs at WARNING or above, and a test asserts the log for each.
+- [ ] Every new failure path (Codex limits read failed, unknown SDK limit type, unparseable OpenRouter `resets_at`, resume child failed to start, resume child exited early) logs at WARNING or above, and a test asserts the log for each.
 - [ ] The Codex test fake gains the limits request; existing Codex agent tests pass unchanged.
 - [ ] `ruff format`, `ruff check` and `pyright` clean; tests for `providers`, `pipeline`, `metrology` and `cli` pass.
 - [ ] `docs/COMMANDS.md` documents the flag; `docs/PIPELINES.md` documents the key, the window types and which pauses resume by themselves; CHANGELOG has an entry.
@@ -376,15 +378,15 @@ New in this slice: the `--resume-on-limit` flag, the `pipeline.usage_pause_share
 
 5. **OpenRouter rules, live.** Produce the 402 and the 403 as D5 describes and confirm each pauses a one-step run with the documented window. Record any rule that could not be produced in issue #416.
 
-6. **Codex.** Run one Codex review and confirm it succeeds with no limits request logged (the request happens only after a failed turn).
-
 ### Test Cases
 
 - SDK event `rejected`, reset 4 minutes out: throttle backoff, not a usage limit (unchanged).
 - SDK event `rejected`, reset 2 hours out, query mode: `UsageLimitReached` on the first event, zero backoff sleeps.
 - SDK event `rejected`, reset 2 hours out, client mode: `UsageLimitReached`, zero backoff sleeps.
 - SDK event `rejected` with no reset time: throttle path, as today.
-- Session path, error result after a rejected event with a short reset: `UsageLimitReached`, as the existing test pins.
+- Session path, error result after a rejected event with no reset time: `UsageLimitReached`, as the existing test pins.
+- Session path, CLI `rate_limit` reply then an error result, no rejected event before it: `UsageLimitReached`, not `ProviderAPIError`.
+- Recipe review whose reviewer, comb or dedupe stage raises `UsageLimitReached`: the run pauses, and no harness-failure stage is recorded.
 - CLI `rate_limit` reply after a `five_hour` event: `UsageLimitReached(session)` with that event's reset time.
 - CLI `rate_limit` reply with no event seen: `UsageLimitReached(unknown, no reset)`.
 - SDK limit type not in the map: window `unknown`, one WARNING with the raw value.
@@ -393,7 +395,8 @@ New in this slice: the `--resume-on-limit` flag, the `pipeline.usage_pause_share
 - SDK event with a utilization and no reset time: not recorded, no early pause.
 - SDK event `allowed_warning` with no utilization: not recorded.
 - Reading whose reset time has passed: dropped, no early pause.
-- Session reading exactly at the share: pauses.
+- Session reading exactly at the share: no pause.
+- Session reading above the share, next step on an OpenRouter profile: the step runs.
 - Weekly reading above the share: no pause, one WARNING for the run.
 - `pipeline.usage_pause_share` of 0, 1 or a non-number: error at run start naming the key.
 - `sq config set pipeline.usage_pause_share 0.9`: accepted, and reads back.
@@ -402,10 +405,11 @@ New in this slice: the `--resume-on-limit` flag, the `pipeline.usage_pause_share
 - Codex failed turn, snapshot `rate_limit_reached`, both windows at 100 percent: the later reset time is used.
 - Codex failed turn, snapshot `workspace_owner_credits_depleted`: `UsageLimitReached(credits, no reset)`.
 - Codex failed turn, snapshot with no reached type: `ProviderError("Codex turn failed: …")`, as today.
-- Codex failed turn and the limits read times out or raises `AttributeError`: `ProviderError` as today, one WARNING.
+- Codex failed turn and the limits read raises each of `TimeoutError`, `CodexRpcError`, `TransportClosedError`, `AttributeError`, `ValidationError`: `ProviderError("Codex turn failed: …")` as today, one WARNING.
 - Codex successful turn: no limits request is sent.
 - OpenAI-compatible 429 on any profile: `ProviderAPIError` with status 429 (existing test, unchanged).
 - OpenRouter 403 with `resets_at`: window `unknown`, that reset time.
+- Agent on the `openrouter` profile whose call raises `openai.PermissionDeniedError` (403) with `resets_at`: `handle_message` raises `UsageLimitReached`, not `ProviderAuthError`.
 - OpenRouter 403 with an unparseable `resets_at`: classifier returns `None`, one WARNING, stays an auth error.
 - OpenRouter 403 with no `resets_at`: stays an auth error, no warning.
 - Profile naming an unregistered classifier: profile loading fails and lists the valid names.
@@ -417,6 +421,8 @@ New in this slice: the `--resume-on-limit` flag, the `pipeline.usage_pause_share
 - `--resume-on-limit`, resumed run pauses again with the same reset time: exit 3, not resumed again.
 - `--resume-on-limit`, child exits non-zero with the run still paused: exit 3, child's exit code on stderr.
 - `--resume-on-limit`, `--timeout` expires after the child started: exit 4, the child is still running.
+- `--resume-on-limit --timeout 600`, resume at 400 s: the `wait_for_run` call after the resume gets a timeout of about 200 s.
+- `--resume-on-limit`, `sq` not found or the spawn raises `OSError`: exit 3 with the reason, one WARNING, `auto_resumes` is 0.
 - `--resume-on-limit`, run has no recorded working directory: exit 3 with that reason.
 - `--json` with a resume: stdout holds exactly one JSON document.
 - `--json` without the flag: no `auto_resumes` key.
