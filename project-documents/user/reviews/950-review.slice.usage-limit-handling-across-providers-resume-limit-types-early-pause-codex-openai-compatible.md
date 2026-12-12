@@ -14,19 +14,19 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261212
 dateUpdated: 20261212
-reviewedSha: f07e71f5f156e4e0e15b9681ada4f8bbf233dcf5
-reviewedBlob: da2882f79b687118dfd04265fefd419ff0137094
+reviewedSha: 5268b467bede9964d0f7b71f541eb6b93c1a39ee
+reviewedBlob: 3a624774d012c9dd059e9b85885a81f6ceb5af1b
 reviewedBlobCurrent: false
 parentBlob: 48bf9c774034ecd197766b0699ee6b9df9e0ed74
 parentBlobCurrent: true
 revision_number: 2
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 141
+toolCallsMade: 109
 injected:
   - key: input
     path: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md"
-    chars: 34492
-    sha256: e02e0b2fb077378e81b37f738ad58cdb5e706c8d0b0d216c820a320206431365
+    chars: 38084
+    sha256: 0b8e66809f813214f433d32408ac0f352d9cdb399790e0be73b014598fd48711
     whole: true
   - key: against
     path: "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md"
@@ -35,264 +35,281 @@ injected:
     whole: true
 filesRead:
   - "src/squadron/providers/sdk/rate_limit.py"
-  - "src/squadron/providers/sdk/agent.py"
-  - "src/squadron/pipeline/sdk_session.py"
-  - "src/squadron/pipeline/failure_kind.py"
-  - "src/squadron/providers/sdk/api_error.py"
   - "src/squadron/providers/errors.py"
-  - "tests/providers/sdk/test_api_error_reply.py"
-  - "src/squadron/providers/codex/agent.py"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/recipes/recipe_runner.py"
-  - "src/squadron/recipes/dedupe_stage.py"
-  - "src/squadron/pipeline/context_rotation.py"
-  - "src/squadron/pipeline/actions/summary.py"
-  - "src/squadron/metrology/audit.py"
-  - "src/squadron/pipeline/run_outcome.py"
-  - "src/squadron/pipeline/run_wait.py"
-  - "src/squadron/cli/commands/runs.py"
-  - "src/squadron/config/manager.py"
-  - "src/squadron/config/keys.py"
-  - ".venv/lib/python3.13/site-packages/openai_codex/errors.py"
-  - ".venv/lib/python3.13/site-packages/openai_codex/generated/v2_all.py"
-  - ".venv/lib/python3.13/site-packages/openai_codex/async_client.py"
-  - "src/squadron/providers/openai/agent.py"
-  - "src/squadron/providers/profiles.py"
-  - "src/squadron/pipeline/executor.py"
-  - "tests/pipeline/test_sdk_session.py"
-  - "tests/providers/sdk/test_agent.py"
-  - "tests/providers/codex/test_agent.py"
-  - "tests/providers/test_profiles.py"
-  - "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "src/squadron/pipeline/actions/compact.py"
-  - "src/squadron/benchmark/production_deps.py"
-  - "src/squadron/pipeline/actions/dispatch.py"
-  - "src/squadron/pipeline/implement_progress.py"
-  - "src/squadron/cli/commands/run.py"
-  - "src/squadron/cli/commands/run_item.py"
+  - "src/squadron/providers/sdk/agent.py"
+  - "src/squadron/providers/sdk/api_error.py"
+  - "src/squadron/pipeline/sdk_session.py"
   - "src/squadron/review/review_client.py"
-  - "src/squadron/recipes/stage_run.py"
-  - "tests/providers/codex/fake_sdk.py"
-  - "tests/providers/codex/test_sdk_surface.py"
-  - "tests/providers/openai/test_provider.py"
-  - "src/squadron/providers/openai/provider.py"
-  - "src/squadron/core/agent_registry.py"
+  - "src/squadron/pipeline/implement_progress.py"
+  - "src/squadron/pipeline/context_rotation.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/pipeline/actions/compact.py"
+  - "src/squadron/recipes/recipe_runner.py"
+  - "src/squadron/pipeline/failure_kind.py"
+  - "src/squadron/pipeline/executor.py"
+  - "src/squadron/providers/codex/agent.py"
+  - "src/squadron/providers/openai/agent.py"
+  - "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "src/squadron/pipeline/run_wait.py"
+  - "src/squadron/config/manager.py"
+  - "src/squadron/providers/profiles.py"
+  - ".venv/lib/python3.13/site-packages/openai_codex/_version.py"
+  - ".venv/lib/python3.13/site-packages/openai_codex/async_client.py"
+  - ".venv/lib/python3.13/site-packages/openai_codex/generated/v2_all.py"
+  - "src/squadron/recipes/dedupe_stage.py"
+  - "src/squadron/metrology/audit.py"
+  - "src/squadron/cli/commands/review.py"
+  - "src/squadron/pipeline/actions/review_recipe.py"
+  - "src/squadron/recipes/recipe_review.py"
+  - "src/squadron/pipeline/actions/dispatch.py"
   - "src/squadron/pipeline/sdk_turns.py"
-  - "tests/providers/openai/test_agent.py"
-  - ".venv/lib/python3.13/site-packages/openai_codex/client.py"
+  - "src/squadron/pipeline/resolver.py"
+  - ".venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "tests/cli/test_runs_command.py"
+  - "tests/pipeline/test_sdk_session.py"
+  - "src/squadron/benchmark/bench_runner.py"
 searches:
-  - "list_files **/providers/sdk/rate_limit.py in ."
-  - "grep UsageLimitReached in ."
-  - "grep usage_limit|USAGE_LIMIT in ."
-  - "grep UsageLimitReached|RateLimitRejected|is_usage_limit|usage_limit_stamp|from_info in ."
-  - "grep def test_|^from|^import in /Users/manta/source/repos/manta/squadron/tests/providers/sdk/test_api_error_reply.py"
-  - "grep claude-agent-sdk|openai-codex|openai|requires-python|ruff|pyright in ."
-  - "grep ProviderRateLimitError|except ProviderError|except \\(ProviderError|RuntimeError in ."
-  - "list_files **/site-packages/claude_agent_sdk/types.py in /Users/manta/source/repos/manta/squadron"
-  - "list_files **/site-packages/codex*/**/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep def _run_recipe_part|def timed|async def timed|failure_kind|FAILURE_KIND|usage_limit|cost_cap_stamp|context_ceiling_stamp|_stamp|metadata in ."
-  - "grep async def run_recipe_part|except|ProviderError|raise  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_recipe.py"
-  - "grep compact in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep usage_limit|cost_cap_stamp|context_ceiling_stamp in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep wait_for_run|WAIT_EXIT_CODES|def runs_wait|def wait|--resume|\\\"--timeout\\\"|working_directory|\\\"--json\\\" in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep resolve_sq_path|def resolve_sq_path in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep CONFIG_KEYS|def get_config|def get_typed_config|def get_positive_int_config in /Users/manta/source/repos/manta/squadron/src/squadron/config"
-  - "grep class RateLimitInfo|class RateLimitEvent|rate_limit_type|resets_at|utilization|overage|five_hour|seven_day|class AssistantMessage|error:|AssistantMessageError|__version__ in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
-  - "list_files *.dist-info/METADATA in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages"
-  - "grep rate_limit_reached_type|GetAccountRateLimitsResponse|account/rateLimits/read|class RateLimitSnapshot|class RateLimitWindow|window_duration_mins|used_percent|class RateLimitReachedType|workspace_.*credits_depleted|usage_limit_reached|class TransportClosedError|class CodexRpcError|def request\\(|self\\.\u2026 in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex"
+  - "grep UsageLimitReached|LimitWindow|usage_limit_stamp in ."
+  - "grep behave the same|both SDK paths in /Users/manta/source/repos/manta/squadron/project-documents"
+  - "list_files **/*{errors,rate_limit,failure_kind,sdk_session,run_wait,limit_resume,usage_pause}*.py in /Users/manta/source/repos/manta/squadron"
+  - "grep SDK paths|behave the same|950|usage.limit in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "grep _skip_unparseable|_read_turn|api_error_from_reply|rate_limit_rejection|is_usage_limit|RateLimitRejected|from_info|ProviderRateLimitError|usage_limit_stamp in /Users/manta/source/repos/manta/squadron/src"
+  - "grep class AssistantMessage\\b|class RateLimitInfo|rate_limit_type|AssistantMessageError|RateLimitStatus|RateLimitType|^    error:|^    utilization:|^    resets_at: in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "grep MagicMock\\(spec=AssistantMessage\\)|error = None|\\.error\\b in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_sdk_session.py"
+  - "grep def test_usage_limit_reply_raises_with_the_cli_notice|def test_client_mode_raises_so_no_recovery_turn_follows in /Users/manta/source/repos/manta/squadron/tests/providers/sdk"
+  - "grep except\\s*\\(?\\s*(ProviderError|ProviderAPIError|ProviderRateLimitError|ProviderAuthError|BudgetExhaustedError)\\b|except\\s+Exception|except\\s*: in /Users/manta/source/repos/manta/squadron/src"
+  - "grep UsageLimitReached in /Users/manta/source/repos/manta/squadron"
+  - "grep pauses_run|USAGE_LIMIT|usage_limit_resets_at|def checkpoint_document|class CheckpointKind|def cost_cap_stamp|claude_agent_sdk\\.query|sdk_query\\(|from claude_agent_sdk import .*\\bquery\\b|_execute_prompt_only\\( in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def wait\\b|def runs_wait|\\\"wait\\\"|timeout|resume|exit_code|Exit\\(|typer.Exit|WAIT_EXIT_CODES|--json|--timeout in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/runs.py"
+  - "grep owner|already running|lock|flock|RUNNING_STATUS|def resume|working_directory in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep _step_sdk_candidate|def is_sdk_profile|def read_cost_cap|remaining_budget\\(|usage_pause|pool_policy ==|def _budget_exhausted_result|PoolClassificationPolicy\\.|each|loop in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep owner|working_directory|already|RUNNING_STATUS in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def is_sdk_profile|def get_open_unit_interval_config|def get_config\\b|def get_typed_config|def read_cost_cap|def resolve_sq_path|PERSISTENT_SESSION_STEP_TYPES\\s*=|CONFIG_KEYS\\s*[:=]|^CODEX_|pipeline\\.max_cost_usd|sandbox|usage_pause in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def is_sdk_profile|def get_open_unit_interval_config|def get_typed_config|def get_config\\b|def read_cost_cap|def resolve_sq_path|def profile_credentials|def remaining_budget|^CONFIG_KEYS|PERSISTENT_SESSION_STEP_TYPES\\s*[:=]|class LimitClassifier|class ProfileName|class ProviderProfile|MIN_VALUE|clas\u2026 in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep default=None|default=\"\"|\\\"pipeline\\.|_KEY\\b.*= in /Users/manta/source/repos/manta/squadron/src/squadron/config/keys.py"
+  - "grep RateLimitReachedType|GetAccountRateLimitsResponse|rate_limit_reached_type|window_duration_mins|used_percent|resets_at|^class (CodexError|JsonRpcError|CodexRpcError|TransportClosedError|ServerBusyError|RetryLimitExceededError)|account/rateLimits/read|raise RuntimeError|def request\\b|self\\._client\\b|_\u2026 in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex"
+  - "grep RateLimit in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex"
   - "list_files **/*.py in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex"
-  - "grep rate_limit_reached_type|GetAccountRateLimitsResponse|account/rateLimits/read|class RateLimitSnapshot|window_duration_mins|class TransportClosedError|class CodexRpcError in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages"
-  - "grep (?i)ratelimit|rate_limit|credits_depleted|usage_limit in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex"
-  - "grep (?i)class CodexRpcError|class TransportClosedError|class CodexError|class RetryLimit|class ServerBusyError|def request|_client\\b in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex"
-  - "grep (?i)rate_?limit in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/generated/v2_all.py"
-  - "grep _client\\b|def request|def close|def __aenter__|self\\._client\\s*= in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/async_client.py"
-  - "grep def request|response_model|raise |TransportClosedError|timeout in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/client.py"
-  - "grep class AsyncCodex\\b|class AsyncCodex\\(|self\\._client|_client:|_client =|def account|rate|def thread_start in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/api.py"
-  - "grep except |def _respond|class |def handle_message|APIStatusError|AuthenticationError|PermissionDeniedError|RateLimitError|sends_stream_usage|import in /Users/manta/source/repos/manta/squadron/src/squadron/providers/openai/agent.py"
-  - "grep sends_stream_usage|def profile_credentials|class ProviderProfile|limit_classifier|providers/openai|from squadron.providers.openai|import in /Users/manta/source/repos/manta/squadron/src/squadron/providers/profiles.py"
-  - "grep class ProfileName|StrEnum|sends_stream_usage|class  in /Users/manta/source/repos/manta/squadron/src/squadron/providers/base.py"
-  - "grep sends_stream_usage|profile_credentials|OpenAICompatibleAgent\\(|import|def  in /Users/manta/source/repos/manta/squadron/src/squadron/providers/openai/provider.py"
-  - "grep read_cost_cap|cost_cap|COST_CAP|def _run_step|def run_step|async def |def _execute|paused|PAUSED|each|loop in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "list_files src/squadron/pipeline/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep def _execute_each_step|def _execute_fan_out|PAUSED|paused|flagged|FLAGGED|item_rerun|def _each_item in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep UsageLimitReached|from squadron\\.providers\\.sdk\\.rate_limit import|USAGE_LIMIT_RESET_HORIZON_S|is_usage_limit in ."
-  - "grep 950 in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep resets_at|rejected|usage_limit|hit your|rate_limit\"|ProviderRateLimitError|ProviderError\\) in /Users/manta/source/repos/manta/squadron/tests/providers/sdk/test_agent.py"
-  - "grep ProviderRateLimitError|Codex turn failed|account/rateLimits|rate_limit|RuntimeError in ."
-  - "grep class Fake|def fake_|_codex|AsyncCodex|patch\\(|caplog|warning in /Users/manta/source/repos/manta/squadron/tests/providers/codex/test_agent.py"
-  - "grep 402|PermissionDenied|status_code=403|status_code=429|ProviderAuthError in ."
-  - "grep profile_credentials\\(|== \\{\\s*$|\"sends_stream_usage\" in ."
-  - "grep CONFIG_KEYS|len\\(CONFIG_KEYS|default is None|\\.default in ."
-  - "grep \"resets_at\"|\"reply\"|\"checkpoint\"\\] ==|== \\{$|assert doc ==|== expected in ."
-  - "grep USAGE_LIMIT|usage_limit in /Users/manta/source/repos/manta/squadron/src/squadron/replay/outcome.py"
-  - "grep USAGE_LIMIT|usage_limit|harness could not run|HARNESS_UNAVAILABLE in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/bench_runner.py"
-  - "grep async def set_model|async def seed_context|async def compact|async def capture_summary|_read_turn\\(|_read_turn_with_retry\\(|unusable_reason|def close|async def shutdown in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/sdk_session.py"
-  - "grep resets|usage_limit_resets|usage limit|def _step_sdk_candidate|def _paused_line|project: bool|\"--project\" in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def print_stop_line|def _exit_code|stop line|Stopped|stopped at in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep --resume|resume|auto_resume|--timeout|--json in /Users/manta/source/repos/manta/squadron/docs/COMMANDS.md"
-  - "grep typer\\.confirm|Confirm\\.ask|input\\(|prompt_yes|_confirm_|isatty|stdin in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep rate_limit_rejection|class DispatchTurns|def collect|def fold_result in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/sdk_turns.py"
-  - "grep PAUSED|paused|usage|USAGE|def _paused_unfinished|AWAITS_ANSWER|pauses_run in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep gather|create_task|TaskGroup|return_exceptions in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
-  - "grep gather\\(|TaskGroup|create_task in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_recipe.py"
-  - "grep class FakeSdk|class _Fake|_client|def fake_sdk|spec= in ."
-  - "grep def runs_dir|runs_dir\\b.*=|class StateManager|working_directory: str \\| None = None|usage_limit|def load\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
-  - "grep usage_limit|--resume-on-limit|resume_on_limit|auto_resumes|usage_pause|limit_window|limit_early in /Users/manta/source/repos/manta/squadron/CHANGELOG.md"
-  - "grep error=\"rate_limit\"|error=\\\"rate_limit\\\"|hit your|ProviderAPIError\\)|\"rate_limit\" in ."
-  - "grep spec=AssistantMessage|MagicMock\\(spec=AssistantMessage|AssistantMessage\\( in ."
-  - "grep \\.error\\b|error = None|parent_tool_use_id =  in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_sdk_session.py"
-  - "grep \\.state\\b.*AgentState\\.(failed|processing)|agent\\.state|\\.state == AgentState|state is AgentState in /Users/manta/source/repos/manta/squadron/src"
-  - "grep api_error_from_reply|\\.error\\b in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/sdk_turns.py"
-  - "grep api_error_from_reply in /Users/manta/source/repos/manta/squadron/src"
-  - "grep Give up after SECONDS|--timeout|exit codes|Exit codes: |WAIT_HELP|_WAIT_HELP in ."
-  - "grep status_code=|APIStatusError\\(|RateLimitError\\(|PermissionDeniedError\\(|AuthenticationError\\(|body=|response= in ."
-  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep openai-codex|openai_codex|claude-agent-sdk|claude_agent_sdk in /Users/manta/source/repos/manta/squadron"
+  - "list_files openai_codex*.dist-info/* in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages"
+  - "grep ^Version:|^Name: in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages"
+  - "grep rate.?limit|ratelimit in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages"
+  - "grep ^class (CodexError|JsonRpcError|CodexRpcError|TransportClosedError|ServerBusyError|RetryLimitExceededError|RpcError|CodexProtocolError)\\b|^class \\w+\\((CodexError|JsonRpcError|CodexRpcError)\\) in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/errors.py"
+  - "grep def request|_client|class AsyncCodex\\b|class AsyncCodex\\(|RuntimeError in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex"
+  - "grep RateLimit|rateLimits|rate_limit|GetAccountRateLimits in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/generated/v2_all.py"
+  - "grep class AsyncCodex|_client|def request|RuntimeError|def thread_start in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/async_client.py"
+  - "grep RuntimeError|class TurnHandle|class AsyncTurnHandle|def run\\b|async def run\\b in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/_run.py"
+  - "grep class AsyncCodex\\b|self\\._client|_client:|_client =|async def __aenter__|def __init__ in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/api.py"
+  - "grep RateLimit|GetAccountRateLimits|CodexError|JsonRpcError|TransportClosedError|CodexRpcError in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/__init__.py"
+  - "grep rate|Rate in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/api.py"
+  - "grep Codex turn failed|RuntimeError\\(|rate_limit|test_sdk_surface|_client in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep def _display_recovery in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "list_files {docs/COMMANDS.md,docs/PIPELINES.md,CHANGELOG.md,tests/providers/codex/test_sdk_surface.py,tests/cli/**/test_runs*.py,tests/pipeline/test_run_wait.py} in /Users/manta/source/repos/manta/squadron"
+  - "grep except ProviderError|except \\(|usage_limit|failure_kind|FAILURE_KIND in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
+  - "grep RecipePartAborted|\\.cause\\b in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def _exception_result|def _provider_failure|_save_failure_artifact\\(|return ActionResult|stamp\\(|failure_kind|FAILURE_KIND_KEY in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep except Exception|except ProviderError|ProviderError|usage_limit|run_review|create_agent in /Users/manta/source/repos/manta/squadron/src/squadron/review/addressed/judge.py"
+  - "grep DispatchTurns\\(|turns = |rate_limit_rejection in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep resets_at|rejected|UsageLimitReached|ProviderRateLimitError|backoff|sleep in /Users/manta/source/repos/manta/squadron/tests/providers/sdk"
+  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/providers/openai/agent.py"
+  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/runs.py"
   - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/sdk_session.py"
+  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
   - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/agent.py"
-  - "grep map_jsonrpc_error|def _request_raw|raise JsonRpcError|raise map_ in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/client.py"
-  - "grep map_jsonrpc_error|JsonRpcError\\(|raise .*Error\\( in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/openai_codex/_message_router.py"
+  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep def runs_dir|runs_dir\\b.*=|def runs_dir in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
+  - "grep \"--project\"|\\\"unset\\\"|def unset|def set_command|def config_set|--project in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
+  - "grep def test_profile_credentials_keys_and_values|sandbox|BUILT_IN_PROFILES\\s*[:=]|\"openrouter\":|ProfileName\\.OPENROUTER in /Users/manta/source/repos/manta/squadron"
+  - "grep test_profile_credentials_keys_and_values|def test_client_and_config_names in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep except openai\\.|except \\(openai\\.|APIStatusError|RateLimitError|AuthenticationError|PermissionDeniedError in /Users/manta/source/repos/manta/squadron/src/squadron/providers/openai"
+  - "grep \\.claim\\(|RuntimeError|is_live\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "list_files {tests/cli,tests/metrology,tests/pipeline,tests/providers} in /Users/manta/source/repos/manta/squadron"
+  - "grep def cascade_candidates in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/resolver.py"
+  - "grep CONFIG_KEYS|\"checkpoint\"|checkpoint_document|Resume with|usage_limit_resets_at|limit_window|WAIT_EXIT_CODES in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep USAGE_LIMIT|hit_usage_limit|usage_limit in /Users/manta/source/repos/manta/squadron/src/squadron/replay/outcome.py"
+  - "grep sys\\.stdin|\\binput\\(|typer\\.prompt|typer\\.confirm|isatty\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep _interactive_available\\(\\)|def _interactive|interactive in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep _is_interactive\\(\\) in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
 sectionsInDocument: 39
-sectionsCovered: 37
-sectionsNotCovered:
-  - "D5 \u2014 OpenAI-compatible providers: a classifier chosen by profile"
-  - "D7 \u2014 Early pause: Claude session window only, behind `pipeline.usage_pause_share`"
+sectionsCovered: 39
 effort: xhigh
-turns: 142
-promptTokens: 13919092
-cachedTokens: 13599988
-cacheWriteTokens: 318964
-completionTokens: 180060
-durationSeconds: 815.3
-costUsd: 1.310712
+turns: 110
+promptTokens: 9941946
+cachedTokens: 9635185
+cacheWriteTokens: 306659
+completionTokens: 210542
+durationSeconds: 915.0
+costUsd: 1.125403
 costBasis: provider
 runId: run-20261212-p4-6ed8e585
 squadronVersion: 0.25.9
 findings:
   - id: F001
     severity: fail
-    category: test-compatibility
-    summary: "Session-path reply rule breaks nine existing session tests, and the Migration Plan omits them"
-    location: "tests/pipeline/test_sdk_session.py:274"
+    category: correctness
+    summary: "Auto-resumed child inherits the wait's stdin, so an interactive checkpoint blocks the unattended run"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:266"
   - id: F002
     severity: fail
-    category: test-compatibility
-    summary: "`UsageLimitReached` drops the CLI notice, breaking an assertion the design says stays"
-    location: "tests/providers/sdk/test_api_error_reply.py:88"
+    category: error-handling
+    summary: "Recipe-review limits reach a branch that never stamps the pause"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:171"
   - id: F003
     severity: concern
-    category: scope
-    summary: "Per-item and per-round early pause goes beyond the plan's \"before starting a step\""
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:240"
+    category: architecture
+    summary: "The session path still diverges from the one-shot path on the same rejected event, which conflicts with the plan"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:167"
+    conflictsWith: "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
   - id: F004
     severity: concern
-    category: duplication
-    summary: "Early-pause step selection duplicates existing logic, and the threshold is read at the wrong point"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:240"
+    category: error-handling
+    summary: "Session rejection state persists across throttle retries and pre-empts the budget stop"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:163"
   - id: F005
     severity: concern
-    category: error-handling
-    summary: "The Codex failed-read set omits SDK exception types, so \"text unchanged\" is false"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:190"
+    category: integration
+    summary: "Benchmark and replay are affected by the new `usage_limit` outcome, not \"no change\""
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:319"
   - id: F006
     severity: concern
-    category: test-compatibility
-    summary: "The Codex test fake does not provide the types the limits path needs"
-    location: "tests/providers/codex/fake_sdk.py:115"
+    category: error-handling
+    summary: "Compact's prompt-only path is a third SDK path outside D3, and it can report a limit as success"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:171"
   - id: F007
     severity: concern
-    category: test-compatibility
-    summary: "The classifier name would break an exact-dict test on `profile_credentials`"
-    location: "tests/providers/test_profiles.py:209"
+    category: error-handling
+    summary: "Another broad catch on the model path turns a limit into a verdict"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:171"
   - id: F008
     severity: concern
     category: correctness
-    summary: "\"Last RateLimitInfo\" is ambiguous, and the wrong choice misclassifies the window"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:163"
+    summary: "D7 misstates the existing SDK-step selector, and the test at line 410 depends on the misstatement"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:244"
   - id: F009
     severity: concern
-    category: integration
-    summary: "The wait's \"hold until running or child exits\" has no mechanism"
-    location: "src/squadron/pipeline/run_wait.py:97"
+    category: correctness
+    summary: "The Codex snapshot contradicts D8's reset-time resume, and D4 does not name the snapshot field"
+    location: ".venv/lib/python3.13/site-packages/openai_codex/generated/v2_all.py:10782"
   - id: F010
     severity: concern
-    category: integration
-    summary: "The named `sq` lookup raises a benchmark error and crosses layers"
-    location: "src/squadron/benchmark/production_deps.py:71"
+    category: correctness
+    summary: "The import path is not the package root, and the ImportError branch would hide a wrong path"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:192"
   - id: F011
     severity: concern
-    category: test-coverage
-    summary: "The pause line naming the window and reset does not exist yet"
-    location: "src/squadron/cli/commands/run.py:791"
+    category: error-handling
+    summary: "The child's inherited stderr keeps a caller's pipe open, and the child can then write to a closed pipe"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:266"
   - id: F012
     severity: concern
-    category: verification
-    summary: "Walkthrough step 1 does not prove what it claims"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:352"
+    category: concurrency
+    summary: "Two resumers can each spawn a child for the same reset, and the guard D8 relies on is non-atomic"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:266"
   - id: F013
-    severity: note
-    category: state
-    summary: "One-shot agent state stays `processing` after a usage-limit raise"
-    location: "src/squadron/providers/sdk/agent.py:292"
+    severity: concern
+    category: error-handling
+    summary: "The sleep and hold loops have no handling for state reads that fail"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:266"
   - id: F014
-    severity: note
-    category: state
-    summary: "Session raises leave the CLI's remaining result unread, and the design does not say what happens to the session"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:163"
+    severity: concern
+    category: correctness
+    summary: "Pre-slice paused runs show `limit_window: unknown`, a fallback that hides \"not recorded\""
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:440"
   - id: F015
-    severity: note
-    category: test-coverage
-    summary: "The Codex drift-alarm test does not pin the new SDK surface"
-    location: "tests/providers/codex/test_sdk_surface.py:1"
+    severity: concern
+    category: correctness
+    summary: "D1 and D9 disagree on whether `limit_type` is persisted"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:137"
   - id: F016
-    severity: note
-    category: integration
-    summary: "\"Benchmark and replay need no change\" hides a classification shift"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:315"
+    severity: concern
+    category: scope
+    summary: "The eight-step plan does not meet the architecture's grouped-slice rule, and it calls new capabilities hardening"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:460"
   - id: F017
-    severity: note
-    category: process
-    summary: "Lines 192 and 242 instruct editing the plan entry, which already says what they want"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:242"
+    severity: concern
+    category: proportionality
+    summary: "The design is sized for a feature, not for a maintenance slice"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md"
   - id: F018
-    severity: note
-    category: integration
-    summary: "The slice 947 precedent is a failure result, not a pause"
-    location: "src/squadron/pipeline/executor.py:811"
+    severity: concern
+    category: architecture
+    summary: "Readings live in a process-wide module global that the executor reads, which is a hidden dependency"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:233"
   - id: F019
     severity: note
-    category: under-specification
-    summary: "The OpenRouter `resets_at` location is not named"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:223"
+    category: correctness
+    summary: "The early-pause call site is more than one line, and its order against the slice 947 cap is not stated"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:244"
   - id: F020
     severity: note
-    category: under-specification
-    summary: "The review stamp site is not named"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:169"
+    category: risk
+    summary: "Early pause fires only when the CLI sends a reading, and the risk list does not say so"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:446"
   - id: F021
     severity: note
-    category: under-specification
-    summary: "Ctrl-C on the wait and the child's output after exit are unspecified"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:262"
+    category: testing
+    summary: "The nine mock edits are not needed"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:298"
   - id: F022
     severity: note
-    category: integration
-    summary: "`shutil.which(\"sq\")` can find a different install"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:262"
+    category: error-handling
+    summary: "The reply check in `_read_turn` also runs during the interrupt drain"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:163"
   - id: F023
     severity: note
-    category: code-structure
-    summary: "The design grows two files that are already far over the size guideline"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:466"
+    category: correctness
+    summary: "A limit reported as a JSON-RPC error on turn start never reaches the Codex snapshot check"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:180"
   - id: F024
     severity: note
-    category: duplication
-    summary: "Two rules would map one CLI reply"
-    location: "src/squadron/providers/sdk/api_error.py:25"
+    category: structure
+    summary: "A second `sq` lookup duplicates `resolve_sq_path`"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:266"
   - id: F025
+    severity: note
+    category: structure
+    summary: "Two files the design grows exceed the size guideline"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:476"
+  - id: F026
+    severity: note
+    category: testability
+    summary: "The walkthrough's state-file edits do not say how to find the paused action"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:372"
+  - id: F027
+    severity: note
+    category: operability
+    summary: "A \"wait ended: paused\" WARNING is logged on every intermediate pause"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:268"
+  - id: F028
+    severity: note
+    category: documentation
+    summary: "Frontmatter lists no dependencies, but the body consumes slice 947"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:6"
+  - id: F029
     severity: pass
-    category: alignment
-    summary: "Plan scope and SDK surfaces match the design"
-    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:73"
+    category: verification
+    summary: "`UsageLimitReached` importers and the test migration match the code"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:297"
+  - id: F030
+    severity: pass
+    category: verification
+    summary: "SDK window types, horizon and retry budget match the design"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:169"
+  - id: F031
+    severity: pass
+    category: verification
+    summary: "The OpenAI-compatible classifier placement is correct"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:218"
+  - id: F032
+    severity: pass
+    category: verification
+    summary: "The Codex SDK surface D4 needs exists in the locked version"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:190"
+  - id: F033
+    severity: pass
+    category: verification
+    summary: "The D10 quote matches the plan entry"
+    location: "project-documents/user/slices/950-slice.usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible.md:291"
 ---
 
 # Review: slice — slice 950
@@ -302,114 +319,148 @@ findings:
 
 ## Findings
 
-### [FAIL] Session-path reply rule breaks nine existing session tests, and the Migration Plan omits them
+### [FAIL] Auto-resumed child inherits the wait's stdin, so an interactive checkpoint blocks the unattended run
 
-Design line 163 applies the one-shot CLI reply check to `_read_turn`. That check is `api_error_from_reply` (`providers/sdk/api_error.py:36-41`), which reads `message.error`. The session tests build `MagicMock(spec=AssistantMessage)` and set only `parent_tool_use_id = None`, never `error` (lines 168, 188, 221, 235, 274, 311, 407, 432, 536). `AssistantMessage.error` has a class-level default, so the spec'd mock exposes it as a truthy child. The check then builds a `ProviderAPIError`, and every one of these dispatches raises. `test_dispatch_excludes_informational_rate_limit_event` (line 255) is one of them. Today `observe_context` (`pipeline/sdk_turns.py:248`) only skips on the mock's `error`, which is why nothing fails. Design line 294 says the session tests change only in imports and constructors, which is false for this rule. Fix: set `error = None` on these mocks, or use real `AssistantMessage` objects, and list `tests/pipeline/test_sdk_session.py` in the Migration Plan.
+D8 starts `sq run --resume` with `start_new_session=True` and sets stdout and stderr, but says nothing about stdin, so the child inherits the wait's terminal. `_is_interactive()` is `sys.stdin.isatty()` (`src/squadron/pipeline/executor.py:379-381`). When that is true, a checkpoint shows its menu and calls `input()` (`executor.py:404-466`). In a detached session that read blocks on a prompt nobody can answer, so the run hangs until `--timeout`. The walkthrough's step 4 runs from a terminal and reaches this. Fix: D8 sets `stdin=subprocess.DEVNULL`. The child then takes the non-interactive path, which falls back to EXIT (`executor.py:414-417`). Add a test that asserts the child's stdin.
 
-### [FAIL] `UsageLimitReached` drops the CLI notice, breaking an assertion the design says stays
+### [FAIL] Recipe-review limits reach a branch that never stamps the pause
 
-Design line 137 builds the message from `limit_type` and `resets_at` only. Line 295 says the rewritten test keeps "its other assertions". `test_usage_limit_reply_raises_with_the_cli_notice` asserts `_LIMIT_TEXT in str(caught.value)` (line 88). Today that text reaches the exception through `api_error.py:39`. The new message (`providers/sdk/rate_limit.py:83`) would not contain it. The module docstring (`api_error.py:6-7`) says the notice is carried for the operator, so this is also an operator regression. Fix: pass the notice to `UsageLimitReached` as a keyword used only in the message, or name this assertion as changed in line 295.
+D3 says the recipe stages re-raise `UsageLimitReached` "so it reaches the review action". Success criterion line 327 and test line 394 require the run to pause. But `run_recipe_part` wraps any exception as `RecipePartAborted` (`src/squadron/pipeline/actions/review_recipe.py:187-192`). The review action handles that wrapper at `src/squadron/pipeline/actions/review.py:243-248`. That branch builds its result through `_exception_result` (`review.py:253-284`) and stamps only `aborted.record`, never `usage_limit_stamp`. The stamp the design names is on the `ProviderError` clause (`review.py:599`), which a recipe error never reaches. As written, a recipe limit fails the step. Fix: stamp `usage_limit_stamp(aborted.error)` in `_exception_result`, which covers every branch, and name that place in D3.
 
-### [CONCERN] Per-item and per-round early pause goes beyond the plan's "before starting a step"
+### [CONCERN] The session path still diverges from the one-shot path on the same rejected event, which conflicts with the plan
 
-Plan item (3) says "pause before starting a step" (`900-slices.maintenance-and-refactoring.md:518`). Line 240 adds checks before each `each` item and each loop round, with tests at lines 403–404. Those are the executor's most intricate states. An each item's pause is recorded through the FLAGGED/PAUSED path (`pipeline/executor.py:2464-2474`, `2533-2545`), and a loop pause resumes at a round index (`executor.py:1437-1452`). The design neither justifies these sites nor describes their records. Limit the check to top-level steps for this slice, or justify the sites against the plan and specify their state.
+Plan entry 950 says "make both SDK paths behave the same" (`900-slices…md:518`). D10 (line 291) says the design now agrees. But D3 keeps a session-only trigger: `_read_turn` raises `UsageLimitReached` for an error result after any rejected event, whatever the reset time (`src/squadron/pipeline/sdk_session.py:504-505`). The one-shot path backs off on a rejected event whose reset is inside 300 s (`src/squadron/providers/sdk/agent.py:194-198`, `rate_limit.py:67`). The ruling covered only the reply rule and the classifier call, so this conflict is still open. It needs a PM ruling, or one path needs to change.
 
-### [CONCERN] Early-pause step selection duplicates existing logic, and the threshold is read at the wrong point
+### [CONCERN] Session rejection state persists across throttle retries and pre-empts the budget stop
 
-- `_step_sdk_candidate` (`pipeline/executor.py:846-850`) already answers "which step has a statically known SDK model" and excludes pool references. Reuse it. It also excludes review steps, and line 240 does not say whether reviews pause early. Decide and state it.
-- Calling `is_sdk_profile` directly is wrong. It returns True for `None` (`providers/profiles.py:198`), so a step with no model would pause.
-- `get_open_unit_interval_config` (`config/manager.py:167-172`) already validates a fraction in (0, 1). An unset key reads as `None`, which `get_typed_config` rejects (`manager.py:150-151`), so the unset check must come first.
-- Line 94 says `usage_pause.check` "reads the threshold". Resolve it once at run start, as `read_cost_cap` is (`executor.py:620-624`). The repo keeps config I/O out of async turns (`providers/openai/agent.py:210-212`).
+D3 says each path keeps the last rejected info "of the current call". In the session, `DispatchTurns` is created once per dispatch (`sdk_session.py:290`), and `rate_limit_rejection` is set at `sdk_session.py:497`. `_read_turn_with_retry` (`sdk_session.py:434-461`) retries the throttle inside that same dispatch without clearing it. `_read_turn` then checks the stale rejection before the budget subtype (`sdk_session.py:504-510`). A throttled dispatch that later stops at the run's budget therefore raises `UsageLimitReached` with an old reset time, instead of `BudgetExhaustedError` (the slice 947 cost cap). Line 167 keeps this "unchanged", so it would ship. Fix: clear `turns.rate_limit_rejection` at the start of each pass, and add the throttle-then-budget case to the test list.
 
-### [CONCERN] The Codex failed-read set omits SDK exception types, so "text unchanged" is false
+### [CONCERN] Benchmark and replay are affected by the new `usage_limit` outcome, not "no change"
 
-Line 190 says the read catches its listed types "and nothing else", and that the agent then raises `Codex turn failed: …` with the text unchanged. The SDK raises other types from the same call. `JsonRpcError` is the base for JSON-RPC codes outside the mapped ranges (`openai_codex/errors.py:109`). `CodexError` is raised for a non-object response (`openai_codex/client.py:365`). Neither is caught, so `_run_turn`'s RuntimeError clause does not handle them. `handle_message` then wraps them as `Codex agent error: …` (`providers/codex/agent.py:108-111`). Fix: catch `CodexError`, the SDK base, in place of the list, keep the single WARNING, and say so. Line 436 already names SDK drift as a risk, so this is reachable.
+Line 319 says benchmark and replay "need no change". Routing Codex, OpenAI-compatible and review-stage limits into `usage_limit` changes their recorded results. `src/squadron/benchmark/bench_runner.py:201-214` stops the whole benchmark early (status PARTIAL) on `ProducerOutcome.USAGE_LIMIT`. `src/squadron/benchmark/replay_outcome.py:62` maps that outcome to `AbsenceClass.HARNESS`. These cases were generic failures before. The design should state the change and either accept it with a test, or keep those failures out of the usage-limit path.
 
-### [CONCERN] The Codex test fake does not provide the types the limits path needs
+### [CONCERN] Compact's prompt-only path is a third SDK path outside D3, and it can report a limit as success
 
-Line 337 says the fake "gains the limits request" and existing tests pass unchanged. The fake's `types` module exports only `ReasoningEffort` and `TurnStatus` (lines 115–131). If `limits.py` imports `RateLimitReachedType` or the response model lazily, which is the pattern `codex/agent.py:202` uses, the import fails inside the failed-turn path. That `ImportError` is outside the design's caught set, so `handle_message` rewrites it as "Codex agent error". `test_failed_turn_carries_sdk_message` (`tests/providers/codex/test_agent.py:290-295`, `match="401 Unauthorized"`) then fails. Name the imports in the design and add them to the fake.
+D3 stamps only the session branch of the compact action. With no session, `_execute_prompt_only` runs (`src/squadron/pipeline/actions/compact.py:73`). It calls `claude_agent_sdk.query` directly (`compact.py:163`), ignores rate-limit events and error replies, and catches `Exception` into a stampless failure (`compact.py:183-193`). Separately, `_await_boundary` returns normally when the stream ends without `compact_boundary` (`compact.py:159-182`). The action then returns `success=True` (`compact.py:195-203`). As far as the code shows, a limit on this path is reported as a successful compact. Bring this path under the rule, or state that it is out of scope, and fix the success-without-boundary case.
 
-### [CONCERN] The classifier name would break an exact-dict test on `profile_credentials`
+### [CONCERN] Another broad catch on the model path turns a limit into a verdict
 
-Line 215 says the classifier name reaches the provider through `profile_credentials`, "as `sends_stream_usage` does". That key is always present. `test_profile_credentials_keys_and_values` pins the Gemini credentials as an exact dict (lines 209–213), so a new always-present key fails it. The sandbox precedent leaves the key absent when unset (`providers/profiles.py:158-160`, pinned at `tests/providers/test_profiles.py:232-236`). Specify that the key is absent when unset, and add the test to the Migration Plan.
+The stamp paragraph lists the catch sites to change but omits the findings-addressed judge. It calls `run_review_with_profile` inside `except Exception` and fails closed to UNKNOWN (`src/squadron/review/addressed/judge.py:117-130`). A usage limit there becomes a verdict a human must decide, not a pause. Add `UsageLimitReached` to the re-raise list, or name the judge as out of scope.
 
-### [CONCERN] "Last RateLimitInfo" is ambiguous, and the wrong choice misclassifies the window
+### [CONCERN] D7 misstates the existing SDK-step selector, and the test at line 410 depends on the misstatement
 
-Line 163 says each path "keeps the last RateLimitInfo it saw on the stream". Line 233 records every event, but the session path's existing attribute holds only rejected events (`pipeline/sdk_turns.py:215`, set at `sdk_session.py:497`). If the last event is an informational `seven_day` event, a CLI reply after a five-hour rejection becomes `UsageLimitReached(weekly)`. Weekly never auto-resumes (line 154), so a five-hour limit that resets in hours pauses for a person. Specify "last rejected info", and add a test for a reply after a rejected five-hour event followed by an informational seven-day event.
+Line 244 says `is_sdk_profile` "is true for no profile at all". It is true for `"sdk"` and for `None` (`src/squadron/providers/profiles.py:183-191`), so the design is right not to call it but wrong about why. Line 244 also says the selector excludes "steps with no model". `_step_sdk_candidate` returns None only when every cascade level is empty (`src/squadron/pipeline/executor.py:878-880`). `cascade_candidates` includes `cli_override`, `pipeline_model` and `config_default` (`src/squadron/pipeline/resolver.py:144-150`). A no-model step that inherits an SDK default is therefore checked. The test at line 410 ("has no model: the step runs") expects the opposite. Decide which behaviour is wanted, then restate both the reason and the test.
 
-### [CONCERN] The wait's "hold until running or child exits" has no mechanism
+### [CONCERN] The Codex snapshot contradicts D8's reset-time resume, and D4 does not name the snapshot field
 
-Line 262 says the wait "holds until run state shows running or the child exits", and line 121 says it calls `wait_for_run` again. `wait_for_run` returns on any terminal status, and PAUSED is terminal (`run_wait.py:57-61`, `97-100`, `115-117`). Just after spawning, the state can still read paused. The second call then returns PAUSED at once, and the dedupe rule declines with exit 3 while the child is still starting. The hold needs its own loop that polls both the state and the child (`Popen.poll()`). Specify that loop, and say what a child that neither exits nor sets `running` does: it is bounded only by `--timeout`, under the existing running-run rules.
+The installed SDK documents `ordinary_usage_allowed` as the backend's permission and says "clients must not infer recovery from percentages or reset times" (`v2_all.py:10782-10788`). D8 (line 259) resumes a used-up session window at its reset time plus 60 s, which is that inference. D4 also does not say whether it reads `rate_limits` (the single-bucket view) or `rate_limits_by_limit_id` (`v2_all.py:10799-10812`), which are different views of the same account. Fix: gate auto-resume on `ordinary_usage_allowed` being false, or justify the reset-time inference. Name the field read.
 
-### [CONCERN] The named `sq` lookup raises a benchmark error and crosses layers
+### [CONCERN] The import path is not the package root, and the ImportError branch would hide a wrong path
 
-Line 262 names `benchmark/production_deps.resolve_sq_path` as the lookup to reuse. It raises `BenchmarkRefusal` with a benchmark-specific message when `sq` is missing (lines 71–76). It does not return None, so "logs a WARNING and exits 3" needs an adapter. Also, `cli/commands/runs.py` would import from the benchmark package for a pipeline concern. Use a small lookup in the pipeline or CLI layer that returns None, and state the behavior.
+`RateLimitReachedType` and `GetAccountRateLimitsResponse` are not exported from `openai_codex`. They live in `openai_codex.generated.v2_all` (`v2_all.py:3622`, `:10771`; `openai_codex/__init__.py` exports neither). D4 gives no path. It also catches `ImportError` as "the installed SDK lacks" these names, but the locked 0.160.0 has them, so that branch covers a case the floor excludes. A wrong import path would turn every Codex limit into a WARNING and a plain `ProviderError`, with no classification. Name the module path, and pin it in the `test_sdk_surface.py` change (line 342).
 
-### [CONCERN] The pause line naming the window and reset does not exist yet
+### [CONCERN] The child's inherited stderr keeps a caller's pipe open, and the child can then write to a closed pipe
 
-Line 282 describes the pause line as already naming the window and the reset time. `_display_recovery` (lines 791–805) prints only `Resume with: sq run --resume <id>` for every pause. No usage-limit line exists, and no Test Cases line covers one. Walkthrough step 2 (line 361) expects the window and reset in that line. Name the function to change, give the new text, and add a Test Cases line.
+The child writes to the wait's stderr fd. A caller that reads that stream to EOF (for example `subprocess.run(..., capture_output=True)` in automation) gets EOF only when the child exits. The wait's own exit on `--timeout` (exit 4) or after a decline is therefore not seen. Once the wait's reader is gone, the child's next write fails with EPIPE, and D8 does not say what the child does then. Line 266 also says the child "does not depend on the wait staying alive", but it does depend on its stderr. Fix: send the child's output to a log file under the run directory, or state the caller-visible behaviour and the EPIPE handling.
 
-### [CONCERN] Walkthrough step 1 does not prove what it claims
+### [CONCERN] Two resumers can each spawn a child for the same reset, and the guard D8 relies on is non-atomic
 
-Step 1 runs `pytest … -k "limit"`. That selects by test name, and the Test Cases do not require names containing "limit". Codex, OpenRouter and early-pause tests named otherwise would not run, so "expect the SDK, Codex, OpenRouter, early-pause … tests to pass" is not proved. Name the test files or a marker instead, and say which tests the step covers.
+The per-wait rule (line 262) does not stop two waits, or a wait plus a manual `sq run --resume`, from both spawning for the same reset. The code's guard is `RunState` claim, which checks and writes non-atomically (`src/squadron/pipeline/state.py:500-516`, with the caveat stated at line 504). `sq run` also pre-checks liveness (`src/squadron/cli/commands/run.py:296-311`). D8 names neither. Name the guard. State that a child refused by `claim` makes its wait follow the running run. Acknowledge the race.
 
-### [NOTE] One-shot agent state stays `processing` after a usage-limit raise
+### [CONCERN] The sleep and hold loops have no handling for state reads that fail
 
-`_handle_query_mode` sets `processing` at line 292. The new `UsageLimitReached` raised from `_skip_unparseable` is not caught by the except clauses at lines 303–325, and `handle_message` sets no state. Client mode (lines 336–382) behaves the same way. The reply path sets `failed` explicitly (`agent.py:208`). Review callers shut the agent down in `finally` (`review/review_client.py:412-413`), which limits the effect. State the terminal state for the new raises.
+Both loops re-read run state, and the design says nothing about a read that fails. `wait_for_run`'s `_poll` maps `FileNotFoundError` to NOT_FOUND (exit 5) and `STATE_READ_ERRORS` to UNREADABLE (exit 6) (`src/squadron/pipeline/run_wait.py:105-117`). The new loops need the same outcomes stated explicitly.
 
-### [NOTE] Session raises leave the CLI's remaining result unread, and the design does not say what happens to the session
+### [CONCERN] Pre-slice paused runs show `limit_window: unknown`, a fallback that hides "not recorded"
 
-Both session raises (the reply raise and the rejected-event raise) stop reading the turn before the CLI's result arrives. Nothing marks the session unusable, though stalls do (`sdk_session.py:544`). The run pauses at that step, so nothing retries in-process. I did not confirm where the session is closed on pause. The design should say the session is discarded on pause.
+Line 440 makes a missing `usage_limit_window` read as `unknown`. General rules forbid silent fallback values. A missing key should read as not recorded (`null`). `unknown` is also what a provider that gave no type reports (line 152), so the two cases become indistinguishable. The impact is display-only, since D8 declines any non-session window (line 258).
 
-### [NOTE] The Codex drift-alarm test does not pin the new SDK surface
+### [CONCERN] D1 and D9 disagree on whether `limit_type` is persisted
 
-This file's header says it pins the surface squadron uses against the installed SDK. Line 188 adds `AsyncCodex._client`, `request`, `RateLimitReachedType` and `GetAccountRateLimitsResponse`, and the file does not pin them. Line 436 names SDK renames as a risk. Add those four pins.
+Line 137 says `limit_type` is "for the message and logs only". Line 280 writes it into step metadata as `usage_limit_type`. Pick one and fix the other.
 
-### [NOTE] "Benchmark and replay need no change" hides a classification shift
+### [CONCERN] The eight-step plan does not meet the architecture's grouped-slice rule, and it calls new capabilities hardening
 
-Replay and benchmark map `usage_limit` to "harness could not run" (`replay/outcome.py:61`, `benchmark/replay_outcome.py:191-195`). The new stamps move Codex, OpenRouter and review-step limits from `provider_error` into that class, which changes grading. Say so, so it is a decision.
+The architecture allows a grouped slice only when each item commits separately and reverts without touching the others (`900-arch…md:39`). It also excludes new feature areas (line 33). The design's own dependencies block independent reverts. Steps 2–7 import the types step 1 moves. Step 4 reads the readings from step 3. Step 7 needs step 1's window type and step 4's early flag. The design states no per-step commit plan. Line 47 calls auto-resume, early pause and a classifier registry "operational hardening… adds no new command". Either split into three slices (classification D1–D5 and D9; early pause D6–D7; auto-resume D8), or state a commit-and-revert plan and confirm the feature/maintenance placement with the PM.
 
-### [NOTE] Lines 192 and 242 instruct editing the plan entry, which already says what they want
+### [CONCERN] The design is sized for a feature, not for a maintenance slice
 
-Entry 950 already says the early pause covers the session window and that Codex per-turn windows are deferred (`900-slices.maintenance-and-refactoring.md:518`). Drop the instruction, or name the wording that changes.
+The architecture asks for a "lighter-weight" process given the maintenance nature (`900-arch…md:41`). The design has 10 decisions, 5 new modules, 53 test-case lines, 4 metadata keys, 3 checkpoint fields and a process supervisor. Line 47 describes the slice as "one flag, one config key, one profile field". Cuts, largest first:
+- **D8's hold loop and the deadline split across a resume.** If `--timeout` need not bound the resumed run, a blocking child removes the hold loop, `Popen.poll` and the exit-4-with-child-running path. The plan's "exits with the resumed run's outcome" criterion still holds.
+- **The user-facing `limit_classifier` field and the `LimitClassifierName` enum.** The plan requires "a single protocol, selected by provider profile" (`900-slices…md:518`). Keep the protocol, select the built-in OpenRouter classifier by profile name, and let #416 add the config surface.
+- **The Codex `ImportError` branch** (line 192). The floor excludes that case.
+- **D10, the Overview history (lines 32–37), the migration list that repeats D1 and the tests (297–299), and Success Criteria (321–349) that repeat Test Cases (386–440).**
+- **The `notice` keyword (line 137).** Only the message reads it.
 
-### [NOTE] The slice 947 precedent is a failure result, not a pause
+### [CONCERN] Readings live in a process-wide module global that the executor reads, which is a hidden dependency
 
-Line 314 cites slice 947's pre-step result as the pattern for a step that pauses. `_budget_exhausted_result` returns a FAILED result (`executor.py:811-834`). The PAUSED precedent is the parent-conflict pause before a loop round (`executor.py:1437-1452`). Cite that instead.
+`providers/sdk/usage_readings.py` is written by SDK agents and read by `pipeline/usage_pause.py` through a module-level accessor (D6). The executor already carries run-scoped state in `services` (`executor.py`, `services.spend.known_usd`). Line 233 says SDK agents have no handle on the run. Pass one store from the provider registry, or from run services, to both ends instead. A hidden global is what "program to interfaces" rules out.
 
-### [NOTE] The OpenRouter `resets_at` location is not named
+### [NOTE] The early-pause call site is more than one line, and its order against the slice 947 cap is not stated
 
-"An ISO `resets_at` in the body" does not name the JSON path. The live check and the unit test must pin the same path. Name it in D5.
+Returning a paused step needs a helper like `_budget_exhausted_result` (`executor.py:811-843`), which builds the StepResult, notifies the observer and returns PAUSED. The check also has to sit before the `sdk_session is None` block that holds the 947 cap check (`executor.py:699-707`). Line 318 does not say which runs first.
 
-### [NOTE] The review stamp site is not named
+### [NOTE] Early pause fires only when the CLI sends a reading, and the risk list does not say so
 
-Line 169 says the review action adds the stamp to its failed results. Failures are built in `_exception_result` (`pipeline/actions/review.py:253-284`), which serves both the part-failure path (239–242) and the `RecipePartAborted` path (243–248). Name `_exception_result` as the single stamp site.
+The SDK documents `RateLimitInfo` as emitted "when rate limit state changes" (`claude_agent_sdk/types.py:1765`). The walkthrough (line 366) admits a run may get no reading. The risk list (446–448) omits this, and success criterion line 330 reads as if readings are routine. Add it as a risk with its consequence.
 
-### [NOTE] Ctrl-C on the wait and the child's output after exit are unspecified
+### [NOTE] The nine mock edits are not needed
 
-Ctrl-C on the wait leaves the child running in its own session and writing to the terminal. The design does not say what exit code the wait gives on interrupt, or that child output may appear after the prompt returns. State both.
+`AssistantMessage.parent_tool_use_id` is a defaulted dataclass field (`claude_agent_sdk/types.py:1394`). A spec'd mock therefore returns a truthy child for it, and `api_error_from_reply` returns None for any reply with a parent id (`src/squadron/providers/sdk/api_error.py:36`). The new check reuses that function (line 165), so the nine mocks are not read as errors. The edit is harmless, but the stated reason is wrong.
 
-### [NOTE] `shutil.which("sq")` can find a different install
+### [NOTE] The reply check in `_read_turn` also runs during the interrupt drain
 
-A global install can differ from the one running the wait. Spawn with the running interpreter's entry point, or state that the mismatch is accepted.
+`_interrupt_and_drain` calls `_read_turn(accept_error=True)` (`sdk_session.py:560-562`) and catches only `_IdleTimeout`. A `rate_limit` reply during the drain would raise `UsageLimitReached` out of `_interrupt_and_drain`, past the `DispatchStalledError` and `session_usable` handling in `_interrupt_stalled_turn` (`sdk_session.py:535-546`). Name the drain in D3.
 
-### [NOTE] The design grows two files that are already far over the size guideline
+### [NOTE] A limit reported as a JSON-RPC error on turn start never reaches the Codex snapshot check
 
-`providers/openai/agent.py` is 779 lines and `pipeline/executor.py` is 2,787 lines, against the ~300-line guideline. The design adds to both: the `_respond` clauses and constructor in one, three early-pause call sites in the other. Put the classifier call and the early-pause wiring in the new modules, and say so.
+D4 checks only the RuntimeError path. `_run_turn_translating_errors` maps `CodexRpcError` to "Codex rejected the request" with no limit check (`src/squadron/providers/codex/agent.py:155-158`). If the runtime reports a reached limit as an RPC error, the design misses it. Verify on a live account, or check that branch too.
 
-### [NOTE] Two rules would map one CLI reply
+### [NOTE] A second `sq` lookup duplicates `resolve_sq_path`
 
-`_ERROR_TYPES` still maps `rate_limit` to `ProviderRateLimitError`. After the change, one reply has two rules: this map and the new function in `rate_limit.py`. Say whether the map loses the entry or the new function calls it.
+`resolve_sq_path` (`src/squadron/benchmark/production_deps.py:71-76`) finds `sq` with `shutil.which` and raises a benchmark refusal. The design's lookup repeats the `which` step and adds the interpreter-relative candidate. Factor the lookup into a neutral helper that returns None, and have `resolve_sq_path` wrap it.
 
-### [PASS] Plan scope and SDK surfaces match the design
+### [NOTE] Two files the design grows exceed the size guideline
 
-The five capabilities, the non-goals (no provider switch, backoff unchanged, cost caps excluded) and the #416 deferrals match entry 950. The SDK surfaces match the installed packages: `RateLimitInfo` fields (`claude_agent_sdk/types.py:1764-1786`), the `RateLimitReachedType` members (`openai_codex/generated/v2_all.py:3622-3628`), and `RateLimitWindow.window_duration_mins` and `used_percent` (`v2_all.py:3642-3648`). `openai-codex` 0.160.0 is installed.
+The design flags `providers/openai/agent.py` (779 lines). It also grows `pipeline/sdk_session.py`, which is 813 lines, through the reply check and the rejection path (lines 163 and 167), and does not mention that. Keep the rule in `providers/sdk/rate_limit.py`, as D3 intends.
+
+### [NOTE] The walkthrough's state-file edits do not say how to find the paused action
+
+Steps 3 and 4 hand-edit the state file. The design does not name the file format, the path to the paused action's metadata, or how the keys nest. An operator would have to read the code to do it.
+
+### [NOTE] A "wait ended: paused" WARNING is logged on every intermediate pause
+
+`wait_for_run` logs a WARNING whenever it returns a non-COMPLETED outcome (`src/squadron/pipeline/run_wait.py:97-100`). D8 calls it repeatedly, so each intermediate limit pause logs "wait on run … ended: paused" while the wait carries on. Log the resume decision instead, or suppress the warning on the resume path.
+
+### [NOTE] Frontmatter lists no dependencies, but the body consumes slice 947
+
+`dependencies: []` conflicts with Integration Points, which consume 947's cap result (line 318). 947 is marked complete in the plan (`900-slices…md:506`), so nothing is blocked, but the frontmatter should show it.
+
+### [PASS] `UsageLimitReached` importers and the test migration match the code
+
+Importers are `src/squadron/pipeline/failure_kind.py:14` and `src/squadron/pipeline/sdk_session.py:64`, plus the two test files. `from_info` is called only at `sdk_session.py:496` and `:505`. `tests/pipeline/actions/test_dispatch_session.py:399` constructs the error with two positional arguments, which the keyword-only `window=` breaks, and the migration list names that file. The nine `MagicMock(spec=AssistantMessage)` sites in `tests/pipeline/test_sdk_session.py` (lines 168–536) number nine.
+
+### [PASS] SDK window types, horizon and retry budget match the design
+
+`RateLimitType` is `five_hour | seven_day | seven_day_opus | seven_day_sonnet | overage` (`claude_agent_sdk/types.py:1758-1760`), which matches D3's table. The 300 s horizon and the 2–60 s backoff match `rate_limit.py:30-40` and `:67`. Query mode raises `ProviderRateLimitError` (`agent.py:322-325`), and client mode raises `ProviderError` (`agent.py:380-382`).
+
+### [PASS] The OpenAI-compatible classifier placement is correct
+
+`_respond` (`src/squadron/providers/openai/agent.py:329-336`) has the Auth, PermissionDenied, RateLimit and APIStatusError clauses in the order D5 says. It is the only place status errors are mapped, so a classifier call ahead of those clauses sees every case.
+
+### [PASS] The Codex SDK surface D4 needs exists in the locked version
+
+`uv.lock` and the installed package are both 0.160.0. The package has `AsyncCodex._client` (`api.py:317`), `AsyncCodexClient.request(method, params, *, response_model)` (`async_client.py:132-138`), `RateLimitSnapshot.primary`, `secondary` and `rate_limit_reached_type` (`v2_all.py:8886-8908`), and the five `RateLimitReachedType` values D4 names (`v2_all.py:3622-3627`). A failed turn raises a bare `RuntimeError` (`_run.py:64-65`). `CodexRpcError`, `JsonRpcError` and `TransportClosedError` all derive from `CodexError` (`errors.py:6-24`).
+
+### [PASS] The D10 quote matches the plan entry
+
+D10 quotes "make both SDK paths behave the same" from the plan. The text matches `project-documents/user/architecture/900-slices.maintenance-and-refactoring.md:518`. The quote is accurate; the open issue is the residual divergence (see the session-path finding above).
 
 ### Run Digest
 
-- Response length: 22373 chars
+- Response length: 40456 chars
 - Response is newline-free: no
-- Tool calls made: 141
+- Tool calls made: 109
 - Tool calls failed: 0
 - Stop reason: end_turn
 - Output budget: backend default
@@ -417,13 +468,13 @@ The five capabilities, the non-goals (no provider switch, backoff unchanged, cos
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 142
-- Tokens — prompt / cached / cache write / completion / reasoning: 13919092 / 13599988 / 318964 / 180060 / not computed
-- Duration: 815.3 s
-- Cost: $1.31 (provider)
+- Turns: 110
+- Tokens — prompt / cached / cache write / completion / reasoning: 9941946 / 9635185 / 306659 / 210542 / not computed
+- Duration: 915.0 s
+- Cost: $1.13 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
-- Finding-shaped matches — whole response: 25
+- Finding-shaped matches — whole response: 33
 - Finding-shaped matches — inside fences: 0
-- Finding-shaped matches — in findings section: 25
-- Finding-shaped matches — surviving validation: 25
+- Finding-shaped matches — in findings section: 33
+- Finding-shaped matches — surviving validation: 33

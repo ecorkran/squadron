@@ -8,21 +8,21 @@ interfaces: []
 dateCreated: 20261211
 dateUpdated: 20261212
 status: not_started
-turns: 74
-promptTokens: 3197608
-cachedTokens: 2919213
-cacheWriteTokens: 278329
-completionTokens: 79562
-durationSeconds: 759.8
-costUsd: 8.221185
-usageRounds: 3
-pricedRounds: 3
+turns: 81
+promptTokens: 3440914
+cachedTokens: 3116584
+cacheWriteTokens: 324254
+completionTokens: 83000
+durationSeconds: 794.5
+costUsd: 9.13341
+usageRounds: 4
+pricedRounds: 4
 usageByModel:
   claude-fable-5-2:
-    rounds: 3
-    costUsd: 8.2211853
-    completionTokens: 79562
-revision_number: 2
+    rounds: 4
+    costUsd: 9.1334106
+    completionTokens: 83000
+revision_number: 3
 ---
 
 # Slice Design: usage-limit-handling-across-providers-resume-limit-types-early-pause-codex-openai-compatible
@@ -118,7 +118,7 @@ Auto-resume:
 sq runs wait <id> --resume-on-limit
   wait_for_run ──> PAUSED ──> limit_resume.decide(state, now)
      ├─ decline ──> exit 3 as today, reason on stderr
-     └─ resume at T ──> sleep to T (re-reading state) ──> child `sq run --resume <id>` ──> wait_for_run again, with the time left
+     └─ resume at T ──> sleep to T (re-reading state) ──> child `sq run --resume <id>` ──> hold until the state shows running or the child exits ──> wait_for_run again, with the time left
 ```
 
 ### State Management
