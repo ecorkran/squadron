@@ -168,6 +168,7 @@ class MetrologyStore:
 
     def __init__(self, store_dir: Path | None = None) -> None:
         self._store_dir = store_dir if store_dir is not None else _default_store_dir()
+        self._warned_unreadable: set[Path] = set()
         try:
             self._store_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -223,7 +224,10 @@ class MetrologyStore:
             try:
                 record = self._load_raw(path)
             except (OSError, ValueError, SchemaVersionError):
-                _logger.warning("Skipping unreadable metrology record: %s", path)
+                # One report scans the store many times; warn once per file.
+                if path not in self._warned_unreadable:
+                    self._warned_unreadable.add(path)
+                    _logger.warning("Skipping unreadable metrology record: %s", path)
                 continue
             yield path.stem, record
 

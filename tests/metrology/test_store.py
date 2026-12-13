@@ -197,6 +197,16 @@ class TestPublicRecordPrimitives:
         assert ids == ["sample-20260722-cccc3333"]
         assert "Skipping unreadable metrology record" in caplog.text
 
+    def test_unreadable_record_is_warned_about_once_across_scans(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        store = MetrologyStore(store_dir=tmp_path)
+        (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
+        with caplog.at_level("WARNING"):
+            for _ in range(3):
+                list(store.iter_records())
+        assert caplog.text.count("Skipping unreadable metrology record") == 1
+
     def test_record_written_before_benchmark_fields_still_loads(self, tmp_path: Path) -> None:
         store = MetrologyStore(store_dir=tmp_path)
         data = self._envelope().model_dump(mode="json")
