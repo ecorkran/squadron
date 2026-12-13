@@ -3,8 +3,8 @@ docType: slice-plan
 parent: 140-arch.pipeline-foundation.md
 project: squadron
 dateCreated: 20260327
-dateUpdated: 20261212
-status: in_progress
+dateUpdated: 20261213
+status: complete
 ---
 
 # Slice Plan: Pipeline Foundation
@@ -121,10 +121,6 @@ Dependencies: [context-forge#72, context-forge#73]. Risk: Low. Effort: 1/5. **De
 
 34. [x] **(178) Artifact Usage Stamping** *(added 20261016; implemented 20261017)* — Fixes [#222](https://github.com/ecorkran/squadron/issues/222). 175 captures a `UsageRecord` for dispatch, summary, compact and review actions, but only reviews write it into artifact frontmatter (`review/run_cost.py`, `review/persistence.py`); for the other actions it lives only in run state and is lost when the run is pruned. Stamp the same usage keys, reusing the review key names and `RunCost` rather than a second format, into every artifact with frontmatter that dispatch writes (slice design, task breakdown, architecture document). Summary and compact write no frontmatter artifact, so their usage stays in run state only (178 design). Design decides how a file revised in a loop is stamped (cumulative cost or one entry per round; 176 D3 already persists every round in run state), and extends `sq stats` to read artifacts as well as runs. Dependencies: [175, 176]. Risk: Med (touches every artifact-writing action). Effort: 3/5. **Design Complete: [178-slice.artifact-usage-stamping.md](../slices/178-slice.artifact-usage-stamping.md)**
 
-35. [ ] **(179) Staged Effort Estimates and Accuracy** *(added 20261016)* — Fixes [#221](https://github.com/ecorkran/squadron/issues/221). Effort is estimated once, in the slice plan. Re-estimate at slice design and after design, task and code reviews that change scope; keep the estimate history per slice (plan, design, revised) so drift is visible; extend 176's planned-vs-actual report with per-stage estimates and an accuracy measure. Routing work to models by estimated effort is out of scope. Dependencies: [176, 178]. Risk: Med. Effort: 3/5
-
-**Deferred (20261212, PM):** it measures estimate drift and does not prevent a slice that outgrows its plan; slice 952 covers that. The accuracy table has no data until finished slices carry design-stage estimates, which waits on ai-project-guide#43.
-
 ---
 
 ## Integration Work
@@ -146,6 +142,10 @@ Dependencies: [context-forge#72, context-forge#73]. Risk: Low. Effort: 1/5. **De
 5. [ ] **`/sq:summary --restore` Improvements** — Two gaps: (a) **key selection** — `--restore` always picks most-recent when multiple summaries exist; needs `--key` flag on `sq _summary-instructions` and skill prompt threading; (b) **clipboard summaries not restorable** — interactive runs should also write to `~/.config/squadron/runs/summaries/{project}-{template}.md` so they are available to `--restore` in a new session. Tracked: [ecorkran/squadron#7](https://github.com/ecorkran/squadron/issues/7). Dependencies: [162, 163]. Effort: 1/5
 
 6. [ ] **Task-Kind Effort Rollup** *(added 20261016)* — [#218](https://github.com/ecorkran/squadron/issues/218), deferred from 176 (D7). Parse the per-task `**Kind**: <value>` field in `stats/planning_docs.py` and add the by-kind table to `sq stats slices` plus a kind column to `sq stats slice`. Blocked on [ai-project-guide#42](https://github.com/ecorkran/ai-project-guide/issues/42) (open), which defines the field; until task files carry it every task is untagged. Promote to a slice once #42 lands. Dependencies: [176; external ai-project-guide#42]. Effort: 2/5
+
+7. [ ] **(179) Staged Effort Estimates and Accuracy** *(added 20261016)* — Fixes [#221](https://github.com/ecorkran/squadron/issues/221). Effort is estimated once, in the slice plan. Re-estimate at slice design and after design, task and code reviews that change scope; keep the estimate history per slice (plan, design, revised) so drift is visible; extend 176's planned-vs-actual report with per-stage estimates and an accuracy measure. Routing work to models by estimated effort is out of scope. Dependencies: [176, 178]. Risk: Med. Effort: 3/5
+
+**Deferred (20261212, PM):** it measures estimate drift and does not prevent a slice that outgrows its plan; slice 952 covers that. The accuracy table has no data until finished slices carry design-stage estimates, which waits on ai-project-guide#43.
 
 --- 
 
