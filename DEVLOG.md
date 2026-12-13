@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261212
+dateUpdated: 20261213
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261212
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261213
+
+### Release 0.25.11
+
+- **Contents:** fix: an unreadable metrology record is warned about once per command, not once per store scan (`sq benchmark report` repeated each warning eight times). Docs: slice 179 deferred and moved to Future Work, initiative 140 marked complete.
 
 ## 20261212
 

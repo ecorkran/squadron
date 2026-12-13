@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.11] - 20261213
+
 ### Fixed
 - An unreadable metrology record is warned about once per command, not once per scan of the store. `sq benchmark report` printed the same warnings eight times over.
 
