@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261213
 
+### Slice 952: Review Loops Stop When They Are Not Converging — Design Complete
+
+- **Document:** `project-documents/user/slices/952-slice.review-loops-stop-when-they-are-not-converging.md`; `cf validate design` passes. Not committed in this step; no pending-pm decisions.
+- **Key decisions:** loop key `on_not_converging: checkpoint` (top-level `loop:` only, needs a review threshold in `until`), set on the design loops of `P4`, `P45` and `P456` only. The rule is the slice plan's baseline over the two latest reviews of the same input files; no findings-addressed judge and no three-review rule. The check runs after the parent-conflict check, before each round except the first one a process runs, and at exhaustion after `accept_if`. New kind `not_converging` with a `checkpoint.convergence` object; size limit is `pipeline.document_max_lines` (no default).
+- **Resume:** no new flag. Plain resume runs one more round, `--decision accept` accepts. `/sq:monitor` never resumes it plainly: it holds when a split is advised, otherwise handles the review itself and resumes with `--decision accept`.
+- **Not confirmable here:** the state file of `run-20261212-p4-6ed8e585` is not on this machine; what Amoeba does with an unknown `checkpoint.kind` is checked in that repository.
+
 ### Release 0.25.11
 
 - **Contents:** fix: an unreadable metrology record is warned about once per command, not once per store scan (`sq benchmark report` repeated each warning eight times). Docs: slice 179 deferred and moved to Future Work, initiative 140 marked complete.
