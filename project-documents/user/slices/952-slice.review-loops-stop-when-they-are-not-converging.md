@@ -188,9 +188,9 @@ An interactive `sq run` that finds this paused run shows the pause and asks `Sta
 ### D7 — Document size and its config key
 Status: decided
 
-`pipeline.document_max_lines`: int, default `None`. When `on_not_converging` is set the loop reads it once at loop entry with `get_config`: `None` means unset, and any other value goes through `check_positive_int`, so a bad value fails the step before any round is spent.
+`pipeline.document_max_lines`: int, default `None`. When `on_not_converging` is set the loop reads it once at loop entry with `get_config`, passing the run's working directory (the executor's `effective_cwd`, as `read_cost_cap` gets it), never the default `"."`: `None` means unset, and any other value goes through `check_positive_int`, so a bad value fails the step before any round is spent.
 
-The document's size is the number of lines in the body `split_document` returns (the whole text when it returns `None`). The read catches `OSError` and `UnicodeDecodeError`.
+The document's size is the number of lines in the body `split_document` returns (the whole text when it returns `None`). The document path resolves against the same run directory. The read catches `OSError` and `UnicodeDecodeError`.
 
 ### D8 — What `sq run` prints
 Status: decided
@@ -263,7 +263,7 @@ None of these exist yet; they are the demo once the slice is implemented.
 
    Expect the pipeline reported valid. Then copy `P4.yaml` to a scratch file, change `until` on the loop to `action.success`, and validate that file: expect an error naming `on_not_converging` and the loop step.
 
-2. A live pause4. A live pause, when one occurs on a real `sq run P4 <slice>`. Set a limit first if split advice is wanted:
+2. A live pause, when one occurs on a real `sq run P4 <slice>`. Set a limit first if split advice is wanted:
 
    ```bash
    sq config set pipeline.document_max_lines 300
