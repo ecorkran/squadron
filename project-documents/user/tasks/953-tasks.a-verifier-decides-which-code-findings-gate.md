@@ -256,23 +256,23 @@ Tasks 8 to 15 share one commit: a build that loads `verifiers` must also plan, c
 Work in `project-documents/user/reference/review-recall-results/20261122-martian/` (below, `martian/`). Outside the repository, work in `~/.config/squadron/martian-20261122/` (below, `$WORK`), not in `/tmp`: macOS empties files there. Stay on the slice branch while reviews run, because `.venv/bin/sq` runs the checked-out code. The spend is pre-authorized. Every step here can be stopped and run again.
 
 ## Task 19: Repoint the sandboxes — Effort 1
-- [ ] `setup.py`: skip a case only when its sandbox holds the case's `base_local` commit (`git cat-file -e`). Today it skips when the directory exists, and the directories `cases.json` names under `/private/tmp` exist but are empty.
-- [ ] `cases.json`: set each case's `sandbox` to `$WORK/martian-work/sandbox/<name>`, as an absolute path, and its `base_local` to the full SHA of that sandbox's `HEAD~1`. That copy was checked on 20261214: 50 repositories of two commits, whose `git diff --shortstat HEAD~1 HEAD` equals the case's `diffstat`.
-- [ ] Success: for all 50 cases the base commit exists in the sandbox and the diffstat matches
+- [x] `setup.py`: skip a case only when its sandbox holds the case's `base_local` commit (`git cat-file -e`). Today it skips when the directory exists, and the directories `cases.json` names under `/private/tmp` exist but are empty.
+- [x] `cases.json`: set each case's `sandbox` to `$WORK/martian-work/sandbox/<name>`, as an absolute path, and its `base_local` to the full SHA of that sandbox's `HEAD~1`. That copy was checked on 20261214: 50 repositories of two commits, whose `git diff --shortstat HEAD~1 HEAD` equals the case's `diffstat`.
+- [x] Success: for all 50 cases the base commit exists in the sandbox and the diffstat matches
 
 If that copy is damaged, `python3 setup.py $WORK/martian-work` rebuilds the missing sandboxes and rewrites `cases.json`.
 
 ## Task 20: The run scripts — Effort 2
-- [ ] `run_review.sh`: add the variables of D8
-  - [ ] `SQ`: the path of the `sq` to run; unset, the installed path it has today
-  - [ ] `REVIEW_CASES`: the cases file to read; unset, `cases.json`
-  - [ ] `REVIEW_SAVE`: after the run, write the review's Recipe section to `out/<case>-<label>-<n>.md`. `--no-save` stays. The section is the log's text from its last line that is exactly `## Recipe` to the end. Export `COLUMNS=100000` for the `sq` call so no table row is wrapped. Write to a temporary name and rename it.
-  - [ ] With `REVIEW_SAVE` set, a case is done only when its `.json` and its `.md` both exist and are not empty, so a run killed between the two is run again. A log with no Recipe section is reported as `NO OUTPUT`.
-- [ ] `batch.py`: read `REVIEW_CASES` too. With `REVIEW_SAVE` set, count a case as having output only when both files exist.
-- [ ] `convert.py`: add the option `--disputed`. It adds the rows of the review's "Disputed" table to the entry, as comments with the row's location and title. Undo the cell escaping; `rich` prints `\[` as `[`, so accept both. A review with no `.md` is left out and reported, like a missing `.json`; an `.md` with no "Disputed" table adds no row.
-  - [ ] Take the option out of the arguments before the positional ones are read by index: left in, it is read as the category list and drops every finding. Any other argument that starts with `--` is an error.
-  - [ ] Write `benchmark_data.json` to a temporary file beside it and rename it, so a killed run leaves the harness data whole
-- [ ] Success: with none of the new settings, `convert.py` on a copy of the harness data gives the same entry for `haiku-line-pass` as before the change; with `--disputed` on a label that has no `.md`, it reports every PR as left out
+- [x] `run_review.sh`: add the variables of D8
+  - [x] `SQ`: the path of the `sq` to run; unset, the installed path it has today
+  - [x] `REVIEW_CASES`: the cases file to read; unset, `cases.json`
+  - [x] `REVIEW_SAVE`: after the run, write the review's Recipe section to `out/<case>-<label>-<n>.md`. `--no-save` stays. The section is the log's text from its last line that is exactly `## Recipe` to the end. Export `COLUMNS=100000` for the `sq` call so no table row is wrapped. Write to a temporary name and rename it.
+  - [x] With `REVIEW_SAVE` set, a case is done only when its `.json` and its `.md` both exist and are not empty, so a run killed between the two is run again. A log with no Recipe section is reported as `NO OUTPUT`.
+- [x] `batch.py`: read `REVIEW_CASES` too. With `REVIEW_SAVE` set, count a case as having output only when both files exist.
+- [x] `convert.py`: add the option `--disputed`. It adds the rows of the review's "Disputed" table to the entry, as comments with the row's location and title. Undo the cell escaping; `rich` prints `\[` as `[`, so accept both. A review with no `.md` is left out and reported, like a missing `.json`; an `.md` with no "Disputed" table adds no row.
+  - [x] Take the option out of the arguments before the positional ones are read by index: left in, it is read as the category list and drops every finding. Any other argument that starts with `--` is an error.
+  - [x] Write `benchmark_data.json` to a temporary file beside it and rename it, so a killed run leaves the harness data whole
+- [x] Success: with none of the new settings, `convert.py` on a copy of the harness data gives the same entry for `haiku-line-pass` as before the change; with `--disputed` on a label that has no `.md`, it reports every PR as left out
 
 **Commit**: `chore: repoint the benchmark sandboxes and record disputed findings in the run scripts`
 
