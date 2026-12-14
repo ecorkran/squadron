@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from squadron.core.finding_categories import ReviewCategory
-from squadron.recipes.recipe import Recipe, ReviewerOptions
+from squadron.models import aliases
+from squadron.recipes.recipe import Recipe, ReviewerOptions, load_recipe
 from squadron.recipes.recipe_merge import (
     INCOMPLETE_FAIL_NOTE,
     INCOMPLETE_UNKNOWN_NOTE,
@@ -15,6 +16,7 @@ from squadron.recipes.recipe_merge import (
     RECIPE_SECTION_HEADING,
     merge_recipe,
 )
+from squadron.recipes.recipe_search import shipped_recipes_dir
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
 from tests.recipes.support import (
     Scripted,
@@ -337,3 +339,45 @@ def test_a_dedupe_that_made_no_call_says_so(deduped: Recipe, tmp_path: Path) -> 
     result = _deduped(deduped, tmp_path, _groups("unused"), run2=provider_error())
     (row,) = [line for line in result.raw_output.splitlines() if line.startswith("| dedupe")]
     assert f"| ok | {DEDUPE_NO_CALL} | — |" in row
+
+
+# --- Slice 953: the shipped recipe's section is pinned --------------------------------------
+
+LINE_PASS_SECTION = """## Recipe
+
+Recipe `haiku-line-pass`; complete: yes.
+
+| Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
+|---|---|---|---|---|---|---|
+| review haiku-xhigh | review | haiku-xhigh | vendor/x | ok | 3 findings | $0.0100 |
+| review haiku | review | haiku | vendor/x | ok | 1 findings | $0.0100 |
+| dedupe haiku | dedupe | haiku | vendor/x | ok | 3 → 2 findings | $0.0010 |
+
+### Not gating
+
+| Reviewer | Category | Severity | Location | Title |
+|---|---|---|---|---|
+| haiku-xhigh | test-debt | CONCERN | src/app.py:3 | debt |"""
+
+
+def test_the_shipped_line_pass_section_is_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(aliases, "load_user_aliases", lambda: {})
+    recipe = load_recipe(shipped_recipes_dir() / "haiku-line-pass.yaml")
+    deep = [
+        review_finding("shared", Severity.CONCERN, CORRECT),
+        review_finding("deep-only", Severity.CONCERN, CORRECT),
+        review_finding("debt", Severity.CONCERN, TEST_DEBT),
+    ]
+    quick = [review_finding("shared-again", Severity.CONCERN, CORRECT)]
+    script: dict[str, list[Scripted]] = {
+        "haiku-xhigh": [review_result(deep)],
+        "haiku": [review_result(quick), _groups('{"groups": [["A1", "B1"]]}')],
+    }
+    outcome = run_scripted(recipe, ScriptedReviewCall(script), tmp_path)
+
+    result = merge_recipe(outcome, recipe.name, "code", {"diff": "HEAD~1"})
+
+    assert result.recipe is not None
+    assert result.recipe.stage_section == LINE_PASS_SECTION

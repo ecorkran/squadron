@@ -65,11 +65,12 @@ usageByModel:
 **Commit**: `feat: add the rules for which findings a verifier is sent and disputes`
 
 ## Task 3: Pin `haiku-line-pass` as it ships — Effort 1
-- [ ] `tests/recipes/test_identity_pins.py` pins `haiku-line-pass` without its `dedupe`. Add a test that pins the shipped recipe whole. These values were computed on 20261214 from the code before this slice; do not regenerate them.
-  - [ ] `recipe_hash`: `a387f114dc01c78c4fd3bab78c478e15b608cac639acbd5963fe7a1c641084d5`
-  - [ ] Stage config keys with `REVIEW_TEMPLATE_HASH`: the two already in `PINS["haiku-line-pass"]`, then `caba177ad0a158c36740e19aeba9d25dcc4319f098504cec1abb06ba5f850ff2` for the dedupe stage
-- [ ] `tests/recipes/test_recipe_merge.py`: run the shipped `haiku-line-pass` with scripted answers that give a merged finding, a finding raised once and a not-gating finding. Assert that the whole `stage_section` equals the text the code renders now, stored in the test.
-- [ ] Success: both tests pass before any change under `src/`
+- [x] `tests/recipes/test_identity_pins.py` pins `haiku-line-pass` without its `dedupe`. Add a test that pins the shipped recipe whole. These values were computed on 20261214 from the code before this slice; do not regenerate them.
+  - [x] `recipe_hash`: `a387f114dc01c78c4fd3bab78c478e15b608cac639acbd5963fe7a1c641084d5`
+  - [x] Stage config keys with `REVIEW_TEMPLATE_HASH`: the two already in `PINS["haiku-line-pass"]`, then `caba177ad0a158c36740e19aeba9d25dcc4319f098504cec1abb06ba5f850ff2` for the dedupe stage
+- [x] `tests/recipes/test_recipe_merge.py`: run the shipped `haiku-line-pass` with scripted answers that give a merged finding, a finding raised once and a not-gating finding. Assert that the whole `stage_section` equals the text the code renders now, stored in the test.
+- [x] Success: both tests pass before any change under `src/`
+- Verified: both pass against `main`'s `src/` as well (Tasks 1-2 had already added the stage kind and pure rules).
 
 **Commit**: `test: pin the identity and Recipe section of the shipped haiku-line-pass`
 
