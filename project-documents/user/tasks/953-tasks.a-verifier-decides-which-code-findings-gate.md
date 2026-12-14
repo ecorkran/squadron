@@ -301,11 +301,12 @@ If a PR is missing from an entry after a second `judge.sh` run (an upstream fail
 **Commit**: `docs: add the judged results of haiku-line-pass-verified`
 
 ## Task 23: Run the ten original cases — Effort 2
-- [ ] Write `martian/ten-cases.json` in the shape of `cases.json`, with `name`, `sandbox` and `base_local`, for the ten cases listed under `## Cases` of `user/reference/review-recall-cases.md`, without Batch 2. Take `repo`, `base` and `head` from the case files in `user/reference/review-recall-cases/`. `sandbox` is `$WORK/ten-cases/<case>`.
-- [ ] For each case, add a detached worktree of its repository at `head` in that directory, unless it is already there (`git worktree list`). Do not touch the repository's own working tree or branches.
-- [ ] In each worktree, set the project config key `metrology.store_dir` to `$WORK/ten-cases-store`, so these reviews do not enter the real-work report
-- [ ] Run `batch.py` with `REVIEW_CASES` set to `ten-cases.json` and Task 21's settings, for `RUN` 1, 2 and 3. Treat incomplete reviews and failed verify stages as in Task 21.
-- [ ] Success: 30 `.json` and 30 `.md` files; the shared metrology store has no new record from these runs
+- Note: run in chunks of 5 (some reviews took over 9 minutes). 30 of 30 complete, no failed verify stage, no rerun. All 30 records are in `$WORK/ten-cases-store`, none in the shared store.
+- [x] Write `martian/ten-cases.json` in the shape of `cases.json`, with `name`, `sandbox` and `base_local`, for the ten cases listed under `## Cases` of `user/reference/review-recall-cases.md`, without Batch 2. Take `repo`, `base` and `head` from the case files in `user/reference/review-recall-cases/`. `sandbox` is `$WORK/ten-cases/<case>`.
+- [x] For each case, add a detached worktree of its repository at `head` in that directory, unless it is already there (`git worktree list`). Do not touch the repository's own working tree or branches.
+- [x] In each worktree, set the project config key `metrology.store_dir` to `$WORK/ten-cases-store`, so these reviews do not enter the real-work report
+- [x] Run `batch.py` with `REVIEW_CASES` set to `ten-cases.json` and Task 21's settings, for `RUN` 1, 2 and 3. Treat incomplete reviews and failed verify stages as in Task 21.
+- [x] Success: 30 `.json` and 30 `.md` files; the shared metrology store has no new record from these runs
 
 **Commit**: `docs: add haiku-line-pass-verified reviews of the ten original cases`
 
