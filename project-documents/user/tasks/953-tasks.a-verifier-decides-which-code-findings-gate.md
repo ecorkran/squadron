@@ -277,10 +277,11 @@ If that copy is damaged, `python3 setup.py $WORK/martian-work` rebuilds the miss
 **Commit**: `chore: repoint the benchmark sandboxes and record disputed findings in the run scripts`
 
 ## Task 21: One review, then all 50 — Effort 2
-- [ ] Run one sandbox with `SQ=<checkout>/.venv/bin/sq`, `REVIEW_SAVE=1` and the alias `haiku-line-pass-verified`. Check its `.md`: verify rows, one line per table row, and a reason from each verifier in each "Disputed" row. If it has no disputed finding, run further sandboxes until one has.
-- [ ] Run the rest with `batch.py haiku-line-pass-verified 4` and the same settings. A rerun continues where it stopped.
-- [ ] Look at every `.md` that says `complete: no` or has a failed verify stage. Delete that review's two output files and run it once more. If it fails again, keep it and name it in RESULTS.md.
-- [ ] Success: 50 `.json` and 50 `.md` files for the label
+- Note: run in chunks of 8 at 8 jobs (`REVIEW_CASES` chunk files in `$WORK/chunks`), because a foreground command is limited to 10 minutes. 50 of 50 complete, no failed verify stage, no rerun. The first sandbox (cal.com-ca8087) already had a disputed finding.
+- [x] Run one sandbox with `SQ=<checkout>/.venv/bin/sq`, `REVIEW_SAVE=1` and the alias `haiku-line-pass-verified`. Check its `.md`: verify rows, one line per table row, and a reason from each verifier in each "Disputed" row. If it has no disputed finding, run further sandboxes until one has.
+- [x] Run the rest with `batch.py haiku-line-pass-verified 4` and the same settings. A rerun continues where it stopped.
+- [x] Look at every `.md` that says `complete: no` or has a failed verify stage. Delete that review's two output files and run it once more. If it fails again, keep it and name it in RESULTS.md.
+- [x] Success: 50 `.json` and 50 `.md` files for the label
 
 **Commit**: `docs: add haiku-line-pass-verified reviews of the 50 public PRs`
 

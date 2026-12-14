@@ -1,0 +1,210 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Dead `config` copy means the event context carries the raw `schedule_type`",
+      "description": "`get_monitor_environment_context` copies the monitor config and rewrites `config[\"schedule_type\"]` to the display label (lines 160-162). The returned dict, however, uses `monitor_environment.monitor.config` (line 168), so the rewritten copy is discarded. The event's `contexts.monitor.config` therefore keeps the integer `schedule_type`. `tests/sentry/monitors/logic/test_mark_failed.py:118-120` asserts that raw `\"schedule_type\": 2`, so the test locks in the dead computation. The code was moved verbatim from `mark_failed.py`, so the behavior is unchanged and the bug predates this diff. It is still worth fixing here, since the file is new. Pick one: return `config` and update the test's expected value to the display label, or delete the dead block and keep the raw value the test asserts.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`get_monitor_environment_context` discards the `schedule_type` display value it computes\" (src/sentry/monitors/logic/incident_occurrence.py:151-163)\n\nThe function copies the monitor config into `config` and, when `\"schedule_type\"` is present, overwrites `config[\"schedule_type\"]` with `get_schedule_type_display()`. The function then returns `monitor_environment.monitor.config` (the original, unmodified dict) instead of `config`. The copy is computed and never used. As a result, the monitor context attached to the occurrence event carries the raw stored schedule type, not the display string the code intends to produce. The same function body was moved verbatim from `mark_failed.py`, so the slip is carried into the new file.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Module-level `logger` is defined but never used",
+      "description": "`logger = logging.getLogger(__name__)` is unused in `incidents.py`. The same is true of `incident_occurrence.py:25`. The old `mark_failed.py` had the same unused logger, so the new modules copied the pattern. Either log on the failure branches (such as the `return False` paths) or drop the logger.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Docstring has a typo and an example the function cannot produce",
+      "description": "The docstring says \"humam readible\" (line 132). Its third example, \"A failed check-in was detected\" (line 136), is never returned. The function returns one of the `SINGULAR_HUMAN_FAILURE_MAP` strings: \"An error\u2026\", \"A missed\u2026\", or \"A timeout check-in was detected\". Fix the typo and replace the example with one of those.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:131-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`get_failure_reason` has no return annotation and returns two types",
+      "description": "`get_failure_reason` (line 130) and `get_monitor_environment_context` (line 159) have no return annotations. `get_failure_reason` also returns inconsistent types. The single-status branch returns a lazy `_StrPromise` from `SINGULAR_HUMAN_FAILURE_MAP` (line 146). The other branch returns an evaluated `str` from the `%` formatting (line 156). The caller wraps the result in `str()` (line 62), which hides the mismatch. Annotate it as `-> str` and wrap the singular branch in `str(...)`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Several queries per check-in inside the occurrence loop",
+      "description": "`try_incident_threshold` loops over `checkins` and calls `create_incident_occurrence` for each one. `MonitorCheckIn.objects.filter(id__in=...)` has no `select_related`. Each check-in therefore triggers a fetch of `monitor_environment` (a `FlexibleForeignKey`, models.py:478) and of `monitor`. `get_last_successful_checkin()` (models.py:707-712) runs one more query per check-in. The total is O(`failure_issue_threshold`), so the cost is bounded and this is informational. The double `get_environment()` call (incident_occurrence.py:67 and :90) is cheap because `get_environment` uses `get_from_cache` (models.py:697-698). This cost predates the diff.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:94-100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Imports in `mark_failed.py` may be stale after the extraction",
+      "description": "The diff removes most of the module's logic and imports. The retained imports (`datetime`, `Q`, `CheckInStatus`, `MonitorCheckIn`, `MonitorEnvironment`) must still be used by the remaining `mark_failed` body, which the hunks do not show. Confirm each one is still referenced, or remove the unused ones.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:1-12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`SimpleCheckIn` depends on `TypedDict` and `datetime` imports that the hunk does not show",
+      "description": "The new `SimpleCheckIn(TypedDict)` class uses `TypedDict` and `datetime` in its annotations. Neither import appears in the diff hunk. If `types.py` does not already import them, the module will fail at import time. Verify the top-of-file imports.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/types.py",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dead `config` copy means the event context carries the raw `schedule_type`",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Module-level `logger` is defined but never used",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring has a typo and an example the function cannot produce",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:131-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`get_failure_reason` has no return annotation and returns two types",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Several queries per check-in inside the occurrence loop",
+      "location": "src/sentry/monitors/logic/incidents.py:94-100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Imports in `mark_failed.py` may be stale after the extraction",
+      "location": "src/sentry/monitors/logic/mark_failed.py:1-12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`SimpleCheckIn` depends on `TypedDict` and `datetime` imports that the hunk does not show",
+      "location": "src/sentry/monitors/types.py",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD"
+  },
+  "timestamp": "2026-12-14T10:01:09.012205",
+  "model": "haiku-line-pass-verified",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "src/sentry/monitors/logic/incidents.py",
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/models.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|logic\\.mark_failed import|logic\\.mark_failed\\.SimpleCheckIn|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|SINGULAR_HUMAN_FAILURE_MAP in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep SimpleCheckIn in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src",
+    "grep mark_failed\\.[A-Za-z_]+|incident_occurrence|logic\\.incidents in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep def get_environment\\(|def get_last_successful_checkin\\(|def monitor_environment\\(|monitor_environment = models\\.|def get_status_display|def get_schedule_type_display|schedule_type =  in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors",
+    "grep schedule_type|contexts.*monitor|\"monitor\":\\s*\\{ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors",
+    "grep occurrence|produce_occurrence|monitor\\.config|contexts|evidence|schedule in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors/logic/test_mark_failed.py",
+    "grep produce_occurrence_to_kafka|IssueOccurrence|get_failure_reason|Failure reason|detected in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests",
+    "grep monitor_environment\\s*=\\s*(Flexible)?ForeignKey|class MonitorCheckIn\\b|class MonitorEnvironment\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/models.py"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.12",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 17,
+  "prompt_tokens": 230599,
+  "cached_tokens": 169861,
+  "cache_write_tokens": 60722,
+  "completion_tokens": 26924,
+  "reasoning_tokens": null,
+  "duration_seconds": 123.0388414170593,
+  "cost_usd": 0.02933241,
+  "cost_basis": null
+}

@@ -1,0 +1,171 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "NOTE",
+      "title": "Dead branches in `getBaseConditions`",
+      "description": "Line 72 checks `authConditions &&`, but `getAuthorizationConditions()` returns a `Prisma.Sql` object, which is always truthy. The `else if (filterConditions)` branch (lines 76-77) and the final `NOTHING_CONDITION` return (line 79) can never run. The only reachable paths are \"auth AND filter\" and \"auth alone\".\n\nThe real fail-closed behavior lives in `buildAuthorizationConditions` (lines 126-128), so runtime behavior is unaffected. Remove the dead branches, or make the types reflect the nullable contract.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The join-with-AND/OR logic is duplicated four times",
+      "description": "The reduce-join pattern appears in `buildFilterConditions` (lines 119-122), `buildOrgAuthorizationCondition` (lines 171-174), and `buildTeamAuthorizationCondition` (lines 204-207). `getBaseConditions` (line 73) writes its AND explicitly. The org and team builders also repeat the \"team bookings OR member bookings\" pair (lines 164-168 and 196-202).\n\nA `joinConditions(parts, \"AND\" | \"OR\")` helper that always wraps its output would remove the duplication and also fix the precedence issue in the first finding.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Constructor input type is looser and invalid options fail silently",
+      "description": "The constructor now takes `InsightsBookingServicePublicOptions`, where `teamId` is optional for every scope. The previous discriminated union required `teamId` for `scope: \"team\"` at compile time. Runtime validation (`safeParse`, lines 62-63) still catches the mistake, but TypeScript no longer does.\n\nAn invalid options object becomes `null` and then `1=0` (lines 126-128) with no log or error. A caller that omits `teamId` gets an empty result with no signal. Keep the public type if it is intended for untrusted input, and add a comment saying so. Consider a warn-level log when `validation.success` is false.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`InsightsBookingService` has no production callers",
+      "description": "Searching the repo, `InsightsBookingService` is imported only by its own integration test. The `findMany` method this diff removes had no callers to migrate. The new `getBaseConditions()` returns SQL meant for `$queryRaw`, but nothing in the application runs it. The raw SQL is therefore not checked against the insights queries in `packages/features/insights/server/events.ts`, which still use Prisma `where` inputs.\n\nConfirm whether wiring the service in is part of this change. If not, the change may be larger than it needs to be.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Values are parameterized and column names match the view",
+      "description": "Every caller-supplied value (`userId`, `orgId`, `teamId`, `eventTypeId`, `memberUserId`, and the ID arrays) goes through `Prisma.sql` interpolation and is bound as a parameter. The column names are hardcoded literals that match the `BookingTimeStatusDenormalized` view in `packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql`. The `= ANY(${ids})` form matches an existing pattern in `packages/features/pbac/infrastructure/repositories/PermissionRepository.ts:133`.\n\nI compared each translated predicate with the old Prisma `where` input: `teamId: null` maps to `IS NULL`, `isTeamBooking: true` maps to `= true`, and the empty-array guards match the old `in: []` behavior.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:106-206",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead branches in `getBaseConditions`",
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The join-with-AND/OR logic is duplicated four times",
+      "location": "packages/lib/server/service/insightsBooking.ts:119-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Constructor input type is looser and invalid options fail silently",
+      "location": "packages/lib/server/service/insightsBooking.ts:29-34",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`InsightsBookingService` has no production callers",
+      "location": "packages/lib/server/service/insightsBooking.ts:68-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Values are parameterized and column names match the view",
+      "location": "packages/lib/server/service/insightsBooking.ts:106-206",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD"
+  },
+  "timestamp": "2026-12-14T10:28:26.055341",
+  "model": "haiku-line-pass-verified",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/prisma/migrations/20250505135207_create_booking_time_status_denormalized/migration.sql",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts",
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts"
+  ],
+  "searches": [
+    "grep InsightsBookingService|insightsBooking\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "grep model BookingTimeStatusDenormalized|BookingTimeStatusDenormalized in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/prisma",
+    "grep BookingTimeStatusDenormalized in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/prisma/schema.prisma",
+    "grep insightsBooking|InsightsBookingService|bookingTimeStatusDenormalized\\.findMany|BookingTimeStatusDenormalized\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "grep InsightsBookingService|insightsBooking|getBaseConditions|findMany|getAuthorizationConditions|getFilterConditions|buildFilterConditions|buildAuthorizationConditions in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages/features/insights/server",
+    "grep InsightsBookingService|insightsBooking\"|insightsBooking' in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "grep = ANY\\(\\$\\{|Prisma\\.join\\(|Prisma\\.sql` in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages",
+    "grep InsightsBookingService|getBaseConditions\\( in .",
+    "grep getBaseConditions|Prisma.sql`SELECT|WHERE in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345/packages",
+    "grep InsightsBookingService(Public)?Options|this\\.options|constructor|safeParse|\\.parse\\( in packages/lib/server/service/insightsBooking.ts"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.12",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 25,
+  "prompt_tokens": 297422,
+  "cached_tokens": 226098,
+  "cache_write_tokens": 63252,
+  "completion_tokens": 36712,
+  "reasoning_tokens": 92,
+  "duration_seconds": 194.25220562319737,
+  "cost_usd": 0.15566245,
+  "cost_basis": null
+}

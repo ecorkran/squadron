@@ -1,0 +1,205 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "PASS",
+      "title": "Cache accesses are fully guarded and the cached object is not mutated after publication",
+      "description": "All reads and writes of `entryPointAssetsCache` (lines 42, 69, 70) happen under `entryPointAssetsCacheMu`. The `RUnlock` before `Lock` avoids self-deadlock, and `defer Unlock` releases the lock on every return path. `SetContentDeliveryURL` runs only on fresh objects before they are published (line 64 on `result`, line 99 on the CDN `dto`). The three callers (`pkg/api/index.go:82`, `pkg/api/frontendsettings.go:62`, `pkg/middleware/recovery.go:141`) only read the returned pointer, so sharing it across requests is safe. The `var` block alignment at lines 35-38 matches gofmt.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:41-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Write lock is held across the CDN fetch, which has no timeout (latent)",
+      "description": "The write lock is held for the whole load, including `readWebAssetsFromCDN` (lines 85-102). That function uses `http.DefaultClient.Do` (line 90), which has no timeout, and cancels only through the request context. While it runs, every concurrent `GetWebAssets` call waits. The CDN branch is currently unreachable because `cdn := \"\"` is hardcoded at line 54, so this does not affect current behavior. It will matter if the CDN path is enabled. Consider loading outside the lock, or giving the client a timeout.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:48-56",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Error path leaves the cache nil, so every request retries behind the write lock",
+      "description": "If the load fails, `entryPointAssetsCache = result` stores `nil` (line 69), so the fast path misses on every subsequent request and each one takes the write lock to re-read the file. This retry behavior predates the change, but the lock now serializes the retries. Dev mode has the same effect: `cfg.Env == setting.Dev` skips the fast path, so every dev request is serialized through the write lock where it previously ran unsynchronized (and racily).\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:69-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Inconsistent local variable naming within the same function",
+      "description": "The fast-path local is named `ret`, while the load path in the same function uses `result` for the same kind of value. A name like `cached` would read more clearly and match the surrounding code.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:42",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cache write and remaining function body are not visible in the diff",
+      "description": "The new `Lock()` and `defer Unlock()` cover the rest of `GetWebAssets`, but the diff ends before the function body. I could not confirm that the computed `result` is assigned to `entryPointAssetsCache` while the write lock is held, or that the function does not call `GetWebAssets` again (which would deadlock on the non-reentrant mutex). Both should be checked against the full file.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cache misses are serialized and duplicated under contention",
+      "description": "The check is done under `RLock`, then the write lock is taken without re-checking the cache. Concurrent callers that all miss will each compute the assets in turn, and the exclusive lock is held during the whole computation, including any I/O or license calls. A re-check after acquiring `Lock()` would avoid the duplicate work. This is an efficiency point, not a correctness bug.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:47-50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dev mode takes the exclusive lock on every call",
+      "description": "When `cfg.Env == setting.Dev`, the cache is ignored, but every call still runs `RLock`/`RUnlock` and then `Lock`/`Unlock`, so dev-mode requests serialize on the write lock. This is acceptable for a development path, but it is worth knowing about.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:47-50",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache accesses are fully guarded and the cached object is not mutated after publication",
+      "location": "pkg/api/webassets/webassets.go:41-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Write lock is held across the CDN fetch, which has no timeout (latent)",
+      "location": "pkg/api/webassets/webassets.go:48-56",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Error path leaves the cache nil, so every request retries behind the write lock",
+      "location": "pkg/api/webassets/webassets.go:69-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Inconsistent local variable naming within the same function",
+      "location": "pkg/api/webassets/webassets.go:42",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache write and remaining function body are not visible in the diff",
+      "location": "pkg/api/webassets/webassets.go:50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Cache misses are serialized and duplicated under contention",
+      "location": "pkg/api/webassets/webassets.go:47-50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Dev mode takes the exclusive lock on every call",
+      "location": "pkg/api/webassets/webassets.go:47-50",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "bdd7e6ed4882870360dbca20ece7a8d430ecc35d...HEAD"
+  },
+  "timestamp": "2026-12-14T10:07:12.057715",
+  "model": "haiku-line-pass-verified",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "pkg/api/webassets/webassets.go",
+    "pkg/api/webassets/webassets_test.go",
+    "pkg/api/dtos/index.go",
+    "pkg/api/frontendsettings.go",
+    "pkg/api/index.go",
+    "pkg/middleware/recovery.go"
+  ],
+  "searches": [
+    "grep GetWebAssets|entryPointAssetsCache|EntryPointAssets in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg",
+    "list_files pkg/api/webassets/**/* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "grep SetContentDeliveryURL\\(|webassets\\. in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.12",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 12,
+  "prompt_tokens": 114655,
+  "cached_tokens": 90708,
+  "cache_write_tokens": 23933,
+  "completion_tokens": 15376,
+  "reasoning_tokens": null,
+  "duration_seconds": 79.64649191708304,
+  "cost_usd": 0.013848880000000001,
+  "cost_basis": null
+}

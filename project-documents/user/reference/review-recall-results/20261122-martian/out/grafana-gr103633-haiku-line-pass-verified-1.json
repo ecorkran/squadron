@@ -1,0 +1,193 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denial key joins unescaped fields with `_`",
+      "description": "`userPermDenialCacheKey` joins the user UID, action, name, and parent with `_` and no escaping. `validateCheckRequest` (service.go:199-230) passes name and folder through without validation, so `_` is possible in both. Two different requests can share a key: name `a_b` with empty parent and name `a` with parent `b_` both produce `\u2026_a_b_`. The result is a false deny for up to 30s. Because the user UID is part of the key, the collision stays within one user's requests in practice. Related issues: the key reuses the `.perm_` prefix of `userPermCacheKey`, and it uses the raw subject UID where `permCache` uses the resolved UID (service.go:360), so numeric-ID and UID subjects for the same user get separate entries. A cross-family collision would fail to decode and be logged and treated as a miss (cache.go:70-74), so it degrades to a warning. Fix: use a separator that cannot occur in these fields, or hash a length-prefixed encoding of the tuple.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Denial entries add 30s staleness with no invalidation",
+      "description": "I checked the bound. A grant at time g becomes visible at most 30s later, the same bound `permCache` already imposed, so the denial cache does not widen staleness. Revocation has the same 30s window through the cached allow, and that predates this diff. Add a comment at the `Set` site stating the bound so future readers don't assume invalidation exists.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`NoopCache`: receiver name, exported surface, and no interface assertion",
+      "description": "The receiver `lc` looks copied from a local-cache type. The type is exported, but grep finds no use outside `ProvideAuthZClient`. Make it unexported (`noopCache`), add a doc comment saying it disables client-side caching, and add `var _ cache.Cache = (*noopCache)(nil)`. That assertion would catch interface drift at compile time, which matters here because I could not confirm the authlib `Cache` method set (including `Delete`) locally.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead cache-hit branches left in `TestService_getUserPermissions`",
+      "description": "After the cache-hit case was removed, both remaining cases set `cacheHit: false`. The `cacheHit` field (line 337), the seed block (lines 367-369), and the `require.Equal(t, 1, store.calls)` branch (lines 388-392) are unreachable. Remove them, or move cache-hit coverage to `getCachedIdentityPermissions`, which now owns that read.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:367",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Pre-existing: cloud-mode client error is dropped when Zanzana is enabled",
+      "description": "This is not part of the diff. `newRemoteRBACClient`'s error lands in `err` at line 65, but when the Zanzana flag is on, lines 66-67 return `zanzana.WithShadowClient(rbacClient, ...)` before `return rbacClient, err` at line 69. A failed build passes a nil client into the shadow wrapper with the error discarded. The diff modifies `newRemoteRBACClient` but leaves this caller alone, so it's worth a follow-up.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:65-67",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Cache-first `Check` and `List` add no new allow path",
+      "description": "The denial short-circuit can only return deny. Allows come from the cached map, which `getUserPermissions` already read from `permCache` before this diff, or from the DB path, which runs after a cache miss or a cached non-match (service.go:139-158). In `List`, the cached map is used only on a hit (service.go:180-192). The fallback-to-DB behavior is covered by the \"Fallback to the database on cache miss\" and \"outdated cache\" subtests, and those assertions would fail if the cache path wrongly denied or allowed.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:116-158",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial key joins unescaped fields with `_`",
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial entries add 30s staleness with no invalidation",
+      "location": "pkg/services/authz/rbac/service.go:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`NoopCache`: receiver name, exported surface, and no interface assertion",
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Dead cache-hit branches left in `TestService_getUserPermissions`",
+      "location": "pkg/services/authz/rbac/service_test.go:367",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Pre-existing: cloud-mode client error is dropped when Zanzana is enabled",
+      "location": "pkg/services/authz/rbac.go:65-67",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache-first `Check` and `List` add no new allow path",
+      "location": "pkg/services/authz/rbac/service.go:116-158",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "e1285b747878f75e0e1248bec2e80263ab046fbe...HEAD"
+  },
+  "timestamp": "2026-12-14T10:10:07.233578",
+  "model": "haiku-line-pass-verified",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac/service_test.go",
+    "pkg/services/authz/rbac/mapper.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac.go"
+  ],
+  "searches": [
+    "grep rbac\\.Service\\{|&Service\\{|Service\\{$|permCache|permDenialCache|NoopCache|cacheHit in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "list_files **/authlib*/cache/*.go in /Users/manta/go/pkg/mod/github.com/grafana",
+    "grep rbac\\.Service\\{|[^a-zA-Z]Service\\{|permCache|permDenialCache|NoopCache|cacheHit|userPermDenialCacheKey in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz",
+    "grep grafana/authlib  in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/go.mod",
+    "grep func NewLocalCache|ErrNotFound|type Cache interface|Set\\(ctx in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz",
+    "grep func \\(f \\*fakeStore\\)|type fakeStore struct|func \\(f \\*fakeIdentityStore\\)|type fakeIdentityStore in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac",
+    "list_files **/grafana/authlib@*/cache/*.go in /Users/manta/go/pkg/mod",
+    "list_files **/authlib/cache/cache.go in /Users/manta",
+    "grep func newMapper|func \\(m mapper\\)|translation\\{|folderSupport|func \\(t translation\\) (action|scope|prefix) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.12",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 21,
+  "prompt_tokens": 480414,
+  "cached_tokens": 393928,
+  "cache_write_tokens": 77153,
+  "completion_tokens": 52366,
+  "reasoning_tokens": 0,
+  "duration_seconds": 266.4492658749223,
+  "cost_usd": 0.06710922,
+  "cost_basis": null
+}
