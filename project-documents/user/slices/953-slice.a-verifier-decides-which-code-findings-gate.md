@@ -11,7 +11,7 @@ interfaces:
 - 955-review-precision-from-what-happened-to-each-finding
 dateCreated: 20261213
 dateUpdated: 20261214
-status: in_progress
+status: complete
 turns: 45
 promptTokens: 4479987
 cachedTokens: 4261111
@@ -298,20 +298,45 @@ Review file, Recipe section (shape):
 
 ### Verification Walkthrough
 
-None of this exists yet; `verifiers` is a new key. Run from the slice branch's checkout with `OPENROUTER_API_KEY` set. `uv run sq` runs the checkout's build; a bare `sq` is the installed one, which cannot load the recipe.
+Run from the slice branch's checkout with `OPENROUTER_API_KEY` set (the checkout's `.env` is enough). `uv run sq` or `.venv/bin/sq` runs the checkout's build; a bare `sq` is the installed one, which cannot load the recipe until a release carries it. Run 2026-12-14.
 
 1. A verified review on a real change:
    ```bash
-   uv run sq review code --diff HEAD~1 --model haiku-line-pass-verified -v
+   .venv/bin/sq review code --commit a16d35cf --model haiku-line-pass-verified -v
    ```
-   With no slice number nothing is saved; `-v` prints the Recipe section. Expect verify rows in its stage table, and a "Disputed" table row with each verifier's reason for each disputed finding. Each finding the command lists is one the verifiers did not dispute.
-2. In a pipeline:
+   `--diff HEAD~1` works too when `HEAD~1` changes code. With no slice number nothing is saved (the command says `Review not saved: no slice identifier.`); `-v` prints the Recipe section, wrapped to the terminal's width. It exited 0 with verdict CONCERNS and this stage table:
+
+   | Stage | Outcome | Findings | Cost |
+   |---|---|---|---|
+   | review haiku-xhigh | ok | 3 findings | $0.0289 |
+   | review haiku | ok | 1 findings | $0.0051 |
+   | dedupe haiku | ok | 3 → 3 findings | $0.0007 |
+   | verify haiku-xhigh > sol-r | ok | confirmed 2 / disputed 0 / undecided 0 | $0.0074 |
+   | verify haiku-xhigh > sol-r > opus-high | ok | confirmed 0 / disputed 0 / undecided 0 | — |
+   | verify haiku > sol-r | ok | confirmed 1 / disputed 0 / undecided 0 | $0.0066 |
+   | verify haiku > sol-r > opus-high | ok | confirmed 0 / disputed 0 / undecided 0 | — |
+
+   A second verifier row reads all zeros with no cost when the first disputed nothing. A "Disputed" table appears only when a finding is disputed, so this run has none. The `dedupe` and `comb` stages log `No '## Findings' heading located` and `produced no usable '## Summary' verdict` warnings. They answer in their own line format, so the warnings are expected.
+2. In a pipeline, in a scratch git repository that holds a planted bug and a committed issue text file:
    ```bash
-   <checkout>/.venv/bin/sq run fix-reviewed --param issue=1 --param issue-file=<file> \
-     --param commit-to=current --param review-model=haiku-line-pass-verified
+   cd <scratch> && set -a && . <checkout>/.env && set +a
+   <checkout>/.venv/bin/sq run fix-reviewed 1 --param issue-file=issue.md \
+     --param commit-to=current --param review-model=haiku-line-pass-verified --max-cost 5
    ```
-   Run it in a scratch git repository that holds a planted bug and the issue text. `fix-reviewed` has `P6`'s review and revise loop. `P6` itself would implement and merge a slice, and this slice's own `P6` run cannot be used to check it. Expect the code review step's file to carry verify rows, and the revise step's prompt to hold only gating findings.
-3. Read the new dated section of `user/reference/review-recall-results/20261122-martian/RESULTS.md`: recall and precision with and without the disputed findings on both case sets, the count sent and disputed, and the list of real findings moved out of the gate.
+   The issue number is the target argument: `--param issue=1` is refused with `requires a 'issue' argument`. Output (run `run-20261214-fix-reviewed-ab9d99da`):
+   ```
+   Pipeline 'fix-reviewed' — completed
+     Steps: 2
+       fix-0: completed (PASS)
+       revise-code: completed
+   ```
+   The review file `project-documents/user/reviews/0-review.code.fix-0.md` has the four verify rows. No finding was CONCERN, so no verifier was called, and the first review passed, so there was no revise round and no revise prompt to read. `tests/pipeline/actions/test_dispatch.py` and `test_review_recipe.py` cover what the reviser is sent. A repository with no git remote also logs `recipe review record ... not written: No stable project identity`; set `metrology.project_id` to keep the record.
+3. Read "Added 2026-12-14" in `user/reference/review-recall-results/20261122-martian/RESULTS.md`, and reprint its numbers from that directory:
+   ```bash
+   python3 -I e11.py ~/.config/squadron/martian-20261122/martian-dl/harness/offline/results/anthropic_claude-sonnet-4.5
+   python3 -I e12.py
+   ```
+   `e11.py` needs the harness checkout, which is on this machine only. `e12.py` reads only committed files. They print recall and precision with and without the disputed findings (public 59.0% / 37.3% without, 61.2% / 32.7% with; ten cases 31.0% recall both, 93.7% and 68.2% precision), the counts sent and disputed (169 and 45; 147 and 49), and each disputed finding that matched a golden comment or carries a label. The labels on the ten cases are an agent's and were not checked by a person.
 
 ### Test Cases
 
