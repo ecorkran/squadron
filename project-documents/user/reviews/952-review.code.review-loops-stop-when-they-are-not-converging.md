@@ -14,103 +14,104 @@ recipeComplete: true
 status: complete
 dateCreated: 20261213
 dateUpdated: 20261213
-reviewedSha: 9fb7e41e491ec780703748403f71f35a63daee90
-reviewedBlob: f7d2cd97fbab7cb88d2bb49558fbb7cf747a710f
+reviewedSha: 355af2b81ea92c668105bd03f0f1ae76a03a1359
+reviewedBlob: 2938d1798d2d7ca38be3db7913c7b6543dd4e57f
 reviewedBlobCurrent: true
 parentBlob: 88d8b33e92158715edfb151c033a4b27750a55cf
 parentBlobCurrent: true
+revision_number: 1
 injected: []
 filesRead:
+  - "src/squadron/pipeline/convergence.py"
   - "src/squadron/pipeline/executor.py"
-  - "commands/agents/sq-monitor/SKILL.md"
+  - "src/squadron/cli/commands/run.py"
   - "src/squadron/pipeline/actions/review_outputs.py"
   - "src/squadron/documents/frontmatter.py"
-  - "src/squadron/stats/producer_units.py"
-  - "src/squadron/cli/commands/run.py"
-  - "src/squadron/pipeline/run_outcome.py"
-  - "src/squadron/benchmark/replay_outcome.py"
+  - "src/squadron/config/manager.py"
+  - "src/squadron/pipeline/loop_config.py"
   - "src/squadron/pipeline/state.py"
-  - "src/squadron/review/models.py"
-  - "tests/pipeline/parent_conflict_support.py"
-  - "src/squadron/pipeline/actions/review_fold.py"
-  - "CHANGELOG.md"
+  - "src/squadron/pipeline/run_outcome.py"
+  - "src/squadron/stats/producer_units.py"
+  - "src/squadron/replay/outcome.py"
+  - "src/squadron/benchmark/replay_outcome.py"
+  - "src/squadron/pipeline/steps/loop.py"
+  - "project-documents/user/slices/952-slice.review-loops-stop-when-they-are-not-converging.md"
+  - "commands/sq/monitor.md"
+  - "tests/stats/test_producer_units.py"
 searches:
-  - "grep def _run_loop_rounds|def _not_converging_result|def _loop_exhaust_result|def _parent_conflict_result|on_not_converging|not_converging in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "list_files **/monitor.md in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files **/sq-monitor/SKILL.md in /Users/manta/source/repos/manta/squadron"
-  - "grep ParentConflictBehavior|parent_conflict_key_errors|_print_parent_conflict|_confirm_new_run_over_conflict in /Users/manta/source/repos/manta/squadron"
-  - "grep monitor|Step 3|not_converging|NOT_CONVERGING in /Users/manta/source/repos/manta/squadron/commands/agents/sq-monitor/SKILL.md"
-  - "grep def get_commands_source in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files **/monitor.md in /Users/manta/source/repos/manta/squadron/commands"
-  - "grep ^def |^class |^    [A-Z_]+ =  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_outputs.py"
-  - "grep class Severity|class Verdict|FAIL|CONCERN|NOTE|PASS|class StructuredFinding|severity in /Users/manta/source/repos/manta/squadron/src/squadron/review/models.py"
-  - "grep def split_document|def check_positive_int|def get_config\\b|def get_config\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ACTION_SUCCESS|def met_by_verdict|class LoopCondition in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/loop_config.py"
-  - "grep def _loop_accept_decision_result|def _loop_skip_result|def _degenerate_start_iteration_result in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep loop_rounds\\(|def _loop_after|prior_round_results in /Users/manta/source/repos/manta/squadron/src"
-  - "grep ^from |^import |ItemDecision|escape\\(|rprint in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep def _display_result|def _display_recovery|_command_line\\(|def _confirm_new_run_over_pause|_held_pause_text\\(|_not_converging\\(result|raise ValueError\\(f\"step \\{sr in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep def _inner_step_configs|def _validate_resolve|def validate|_validate_not_converging|StepTypeName in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "grep \"severity\"|severity=|\\.severity\\b in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep line-length|line_length|max-line|E501 in /Users/manta/source/repos/manta/squadron"
-  - "grep ^.{101,}$ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep ^.{101,}$ in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep ^def (conflict_finding|review_result|fake_registry|contexts|dispatched|resume_recorded|run_recorded|step|action|run|restored_action_results)\\(|^(DESIGN|LOOP_STEP|PARENT|PRE_STEP|REVIEW_FILE) = in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep not_converging in /Users/manta/source/repos/manta/squadron/commands"
-  - "grep ^_CAP|^def _round|^def _phase|^def run\\(|^def step\\( in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep on_parent_conflict|pipeline\\.max_cost_usd|pipeline\\.on_pause_command|ON_PAUSE_COMMAND_KEY|COST_CAP_KEY in /Users/manta/source/repos/manta/squadron"
-  - "grep findings=|structured_findings in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep on_parent_conflict|on_not_converging|on_exhaust|not_converging|document_max_lines in /Users/manta/source/repos/manta/squadron/docs/PIPELINES.md"
-  - "grep ACCEPT = |class ItemDecision in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/batch_report.py"
-  - "grep parent.conflict|438|slice 43|Unreleased in /Users/manta/source/repos/manta/squadron/CHANGELOG.md"
-  - "grep converg|not_converging|document_max_lines|952 in /Users/manta/source/repos/manta/squadron"
-  - "grep commit_each_iteration in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "grep def _is_placeholder in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-turns: 53
-promptTokens: 3426993
-cachedTokens: 3159235
-cacheWriteTokens: 267708
-completionTokens: 108008
-durationSeconds: 468.3
-costUsd: 0.499272
+  - "grep . in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/convergence.py"
+  - "grep def (split_document|review_input_files|latest_review|review_file|check_positive_int|get_config|met_by_verdict|_ran_no_rounds|_inner_step_configs|parent_conflict_key_errors)\\b in /Users/manta/source/repos/manta/squadron/src"
+  - "grep parent_conflict_key_errors|not_converging|NOT_CONVERGING|on_not_converging in /Users/manta/source/repos/manta/squadron"
+  - "grep async def _run_loop_rounds|def _loop_exhaust_result|async def _run_loop_step|def _parent_conflict_result|_run_loop_rounds\\(|def _seed_resume_outputs|prior_outputs in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep start_iteration|start_from_iteration|resume_round in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep start_from_iteration|\\.iteration\\b in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep from_iteration in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
+  - "grep resume_iteration|implicit_iteration in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep def resume_iteration_for in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
+  - "grep except (Exception|BaseException)|except: in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep except (ValueError|Exception|typer\\.Exit|PluginLoadError)|finalize\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep class ActionResult|findings|verdict: in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/models.py"
+  - "grep class Severity|class Verdict|FAIL =|CONCERN =|NOTE =|PASS = in /Users/manta/source/repos/manta/squadron/src/squadron/review/models.py"
+  - "grep \"severity\" in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep Severity\\(|\\.findings\\s*=|findings= in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep checkpoint_document\\(|run_outcome\\( in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def _loop_after|from squadron.stats.producer_units import|_loop_after in /Users/manta/source/repos/manta/squadron/src/squadron/replay/outcome.py"
+  - "grep def _loop_accept_decision_result|def _loop_skip_result in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep parent_conflict_key_errors in /Users/manta/source/repos/manta/squadron"
+  - "grep on_not_converging|on_parent_conflict in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
+  - "grep accept|CONCERNS|not_converging|D2|D3 in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/952-slice.review-loops-stop-when-they-are-not-converging.md"
+  - "grep class StepState\\b|class ParentConflictPause|class CheckpointState|def restored_action_results in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep line-length|line_length|\\[tool\\.ruff|select\\s*=|extend-select in /Users/manta/source/repos/manta/squadron"
+  - "grep ^.{105,}$ in /Users/manta/source/repos/manta/squadron"
+  - "grep ParentConflictBehavior|_print_parent_conflict|_confirm_new_run_over_conflict in /Users/manta/source/repos/manta/squadron"
+  - "grep not_converging|Not converging|not converging in /Users/manta/source/repos/manta/squadron/commands"
+  - "grep \\breview_file\\b in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep def finalize|error=|halt_message|Interrupted or unhandled in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
+  - "grep def _failure\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/run_outcome.py"
+turns: 57
+promptTokens: 6674082
+cachedTokens: 6419054
+cacheWriteTokens: 254938
+completionTokens: 115994
+durationSeconds: 526.8
+costUsd: 0.690725
 runId: run-20261214-p6-d95ecdc4
 squadronVersion: 0.25.11
 findings:
   - id: F001
     severity: concern
-    category: correctness
-    summary: "Accepting a not-converging pause records zero revise rounds"
-    location: "src/squadron/stats/producer_units.py:179"
+    category: consistency-rot
+    summary: "Accept-by-decision rounds are fixed in stats but not in the replay reader"
+    location: "src/squadron/replay/outcome.py:171"
   - id: F002
     severity: concern
-    category: correctness
-    summary: "Built-in pipeline YAMLs may not set `on_not_converging`, which the tests assume"
-    location: "tests/pipeline/test_builtin_pipelines.py"
+    category: error-handling-observability
+    summary: "`severity_counts` silently drops non-dict findings in the pause decision"
+    location: "src/squadron/pipeline/convergence.py:68"
   - id: F003
     severity: concern
-    category: correctness
-    summary: "`StepTypeName` and `_inner_step_configs` may not be defined in `loop.py`"
-    location: "src/squadron/pipeline/steps/loop.py#_validate_not_converging"
+    category: error-handling-observability
+    summary: "A resume-time config error leaves the run FAILED with no recorded reason"
+    location: "src/squadron/pipeline/executor.py:2070"
   - id: F004
     severity: note
-    category: documentation-drift
-    summary: "The resume labels are wrong for an exhaustion pause, and the rendered line has a double space"
-    location: "src/squadron/cli/commands/run.py:849"
+    category: correctness
+    summary: "Resumed loops drop pre-pause usage from producer stats"
+    location: "src/squadron/stats/producer_units.py:239"
   - id: F005
     severity: note
-    category: documentation-drift
-    summary: "`_not_converging_result` says it returns None only when the loop is converging"
-    location: "src/squadron/pipeline/executor.py:1483"
+    category: correctness
+    summary: "Pause text names only the first file of a multi-file review"
+    location: "src/squadron/pipeline/executor.py:1497"
   - id: F006
     severity: note
-    category: error-handling-observability
-    summary: "Unknown severities are handled in one caller and raise in the other"
-    location: "src/squadron/pipeline/convergence.py#compare_reviews"
+    category: test-debt
+    summary: "`NotConvergingPause` test fixtures are copied across three test modules"
+    location: "tests/cli/commands/test_run.py#_stalled_pause"
   - id: F007
     severity: note
-    category: correctness
-    summary: "A trailing space in the label gives a double space before the command"
+    category: other
+    summary: "Doubled space in the \"Run one more round anyway\" command label"
     location: "src/squadron/cli/commands/run.py#_not_converging_text"
 ---
 
@@ -125,69 +126,63 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 5 findings | $0.4720 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 3 findings | $0.0268 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 3 → 3 findings | $0.0004 |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 7 findings | $0.6678 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 1 findings | $0.0229 |
+| dedupe haiku | dedupe | haiku | — | ok | no call | — |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku-xhigh | architectural-decay | CONCERN | src/squadron/pipeline/executor.py:2137 | The round loop gains another eight-argument call and grows an already oversized function |
+| haiku-xhigh | architectural-decay | CONCERN | src/squadron/pipeline/executor.py:2029 | `_run_loop_rounds` is about 355 lines and keeps growing |
 
 ## Findings
 
-### [CONCERN] Accepting a not-converging pause records zero revise rounds
+### [CONCERN] Accept-by-decision rounds are fixed in stats but not in the replay reader
 
-`--decision accept` on a not-converging pause is the option the monitor skill and `docs/PIPELINES.md` recommend. It ends the loop in `_loop_accept_decision_result` (`src/squadron/pipeline/executor.py:1346-1361`) with `iteration=0` and no action results. That record is the loop's last record, so `loop_rounds` returns 0 (`producer_units.py:189`). Replay (`replay/outcome.py:130`) and the stats median (`producer_report.py:166`) both count zero revise rounds, although the paused process ran at least one.
-
-The same undercount happened before this branch after an exhaustion pause followed by accept. This branch changed `loop_rounds` to say it counts the rounds that ran, and it made accept the normal answer to the new pause, so the gap now matters more. No test covers accept after a pause. The `loop_rounds` parametrization in `tests/stats/test_producer_units.py` has no accept case.
-
-A fix has to carry the rounds run before the pause onto the accept record, or have the readers total the loop's earlier records. `_ran_no_rounds` (`producer_units.py:215-216`) tests `iteration == 0`, so it has to change with the fix.
+`_loop_after` here still returns the last record of the loop. The copy in `stats/producer_units.py:137-150` was changed in this diff to return the paused record's rounds when the last record is a `--decision accept`. Here the accept record is returned instead. That record has `iteration=0` and no action results (`executor.py:1354-1361`), so `loop_rounds` gives 0 and `read_outcome` reports `rounds = 1` even though the loop ran rounds before the pause. The replay copy was already wrong before this diff. The new test `test_a_loop_accepted_by_decision_keeps_the_rounds_it_accepted` covers only the stats copy. Keep one `_loop_after` in a shared module and call it from both readers, and add a replay test for accept-by-decision after a pause.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] Built-in pipeline YAMLs may not set `on_not_converging`, which the tests assume
+### [CONCERN] `severity_counts` silently drops non-dict findings in the pause decision
 
-`test_only_the_design_loops_of_p4_p45_and_p456_pause_for_a_person` is now parametrized over `NOT_CONVERGING_KEY`. It expects the P4, P45 and P456 design loops to carry `on_not_converging: checkpoint`. `test_the_composed_loop_never_pauses_for_a_person` in `tests/pipeline/test_review_revise.py` makes the same assumption about the P4 loop. No pipeline YAML appears in the diff. If the YAMLs were not updated, these tests fail, and the convergence pause never activates for the built-in design loops. Please confirm the YAML changes exist outside the shown diff.
-
-Reviewer: haiku
-
-### [CONCERN] `StepTypeName` and `_inner_step_configs` may not be defined in `loop.py`
-
-`_validate_not_converging` uses `StepTypeName.GATE` and `self._inner_step_configs(...)`. The shown hunks do not add an import for `StepTypeName` to this file, and I could not confirm that it is already imported or that `_inner_step_configs` exists. If either is missing, every loop that sets `on_not_converging` raises during validation. Confirm both names resolve.
-
-Reviewer: haiku
-
-### [NOTE] The resume labels are wrong for an exhaustion pause, and the rendered line has a double space
-
-`_not_converging_text` prints "Run one more round anyway:" for every not-converging pause. For a pause at `max`, the resume re-runs round `max` and does not add a round past it. `test_an_exhaustion_pause_at_max_one_resumes_from_the_paused_review` asserts `revise.iteration == 1` with `max=1`. `docs/PIPELINES.md` says "the last one again."
-
-The label also ends in a space, and `_command_line` adds another, so the output reads "anyway:  sq run…". The test passes only because it collapses whitespace. For an exhaustion pause, the label should say the last round runs again, and the trailing space should go.
+Lines 68-70 `continue` past any entry that is not a dict, with no log. The counts feed `compare_reviews`, so a malformed entry lowers `fail` or `concern` and can change whether the loop pauses, with nothing in the log. This goes against the project rule "Never use silent fallback values", and against `run_outcome._severity_counts`, which says it reports counts as unknown "never as a partial tally". Unknown severities already raise at line 72, and `run_outcome` already catches that `ValueError`. Raising for a non-dict entry would be consistent with both. The test `test_severity_counts_orders_keys_and_skips_non_dicts` would need to change.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] `_not_converging_result` says it returns None only when the loop is converging
+### [CONCERN] A resume-time config error leaves the run FAILED with no recorded reason
 
-The docstring says None means the loop "does not set `on_not_converging` or is converging." The function also returns None when `compare_reviews` cannot compare the two reviews, for example when a review is missing, the input files differ, or there is no FAIL or CONCERN finding. Those cases are not convergence. `compare_reviews` logs a warning for some of them and not for others. The docstring should list them.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Unknown severities are handled in one caller and raise in the other
-
-`run_outcome._severity_counts` catches the `ValueError` that `severity_counts` raises for an unknown severity and reports the counts as unknown. `compare_reviews` calls `severity_counts` with no guard, so the same bad value would abort the round loop. Review findings come from `Severity`-validated output (`review/models.py`, the `structured_findings` path), so this cannot happen today. Pick one behavior for both callers, or note why they differ.
+`read_document_max_lines` raises `ValueError` at loop entry. Propagating it is deliberate, so the pause record survives. That part works: the record survives and resume succeeds once the value is fixed. But the outer handler (`cli/commands/run.py:463-473`) finalizes the run as FAILED with no step records. `StateManager.finalize` (`state.py:753-766`) stores only `halt_message`, which is set for git faults only. `run_outcome._failure` then finds no failed step and returns an empty kind and message (`run_outcome.py:300-318`). So `sq runs wait --json` and the monitor see a failed run with no cause, and the message appears only in the one terminal session. `test_a_resume_with_a_bad_limit_keeps_the_pause` checks the record and the resume, but not the status or the failure. Record the message somewhere the monitor can read, and assert it in that test.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] A trailing space in the label gives a double space before the command
+### [NOTE] Resumed loops drop pre-pause usage from producer stats
 
-`_not_converging_text` calls `_command_line("Run one more round anyway: ", resume)` and `_command_line("Accept the document as is: ", accept)`. `_command_line` formats `f"{label} [bold]..."`, so the rendered line has two spaces before the command. The tests pass because they collapse whitespace, so the defect is not caught. Remove the trailing space from the labels.
+Pre-existing and not introduced here. `_loop_after` returns the last record of a resumed loop, and `unit_usage` sums only that record's `prior_round_results` and `action_results`. `_run_loop_rounds` starts `earlier_rounds` empty in each process (`executor.py:2079`), so the record written after a resume leaves out the rounds that ran before the pause. Their LLM actions and usage are then lost, while `loop_rounds` still counts them through `iteration`. The accept-by-decision fix covers only the accept path. The new `loop_rounds` docstring says the persisted rounds are partial after a resume, which makes this mismatch visible.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Pause text names only the first file of a multi-file review
+
+`path = next(iter(review_input_files(later)), None)` takes the first input file. When a review covers several files (`review_fold.py` builds those lists), the printed "Document:" line and the split advice use one file's path and line count, and the message does not say so. Either count all parts or label the line as the first part.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `NotConvergingPause` test fixtures are copied across three test modules
+
+`_stalled_pause` here, `_stalled_step` in `tests/pipeline/test_run_outcome.py`, and `_not_converging` in `tests/pipeline/test_state.py` each build the same pause with the same counts. `tests/pipeline/convergence_support.py` already exists for this slice. Move one shared factory there.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Doubled space in the "Run one more round anyway" command label
+
+The label passed to `_command_line` is `"Run one more round anyway: "`, with a trailing space. `_command_line` then joins label and command with another space, so the operator sees `anyway:  sq run --resume ...` with two spaces. The "Accept the document as is:" label has no trailing space, so the two lines are inconsistent. The tests collapse whitespace with `" ".join(output.split())`, so they do not catch this. Dropping the trailing space in the label fixes it.
 
 Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 5378 chars
+- Response length: 5351 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -197,10 +192,10 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 53
-- Tokens — prompt / cached / cache write / completion / reasoning: 3426993 / 3159235 / 267708 / 108008 / not computed
-- Duration: 468.3 s
-- Cost: $0.50
+- Turns: 57
+- Tokens — prompt / cached / cache write / completion / reasoning: 6674082 / 6419054 / 254938 / 115994 / not computed
+- Duration: 526.8 s
+- Cost: $0.69
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed
