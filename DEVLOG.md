@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261213
+dateUpdated: 20261214
 ---
 
 # Development Log
@@ -10,6 +10,16 @@ dateUpdated: 20261213
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261214
+
+### Slice 953: A Verifier Decides Which Code Findings Gate — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/953-tasks.a-verifier-decides-which-code-findings-gate.md`, 27 tasks in six parts. Not committed in this step; no implementation started.
+- **Order:** pure rules, shared code moved, the readers of a verify stage (review file, real-work report), then the `verifiers` key with its planning, refusals and runner in one commit, the shipped recipe, docs, and last D8's measurement. No commit accepts `verifiers` and ignores it.
+- **Design corrected against the code (D8 and walkthrough step 1):** a review with no slice number never saves a review file, so the measurement takes the Recipe section from what `-v` prints. The sandbox directories `20261122-martian/cases.json` names under `/private/tmp` exist but are empty, and `setup.py` skips any that exist; the working copy of the 50 sandboxes and the harness is under `~/.config/squadron/martian-20261122/`, with other base commit hashes, so `cases.json` is repointed.
+- **Pinned before any change:** the `recipe_hash` and stage keys of `haiku-line-pass` with its `dedupe`, which the existing pins leave out.
+- **Live pipeline check:** `fix-reviewed` in a scratch repository instead of the walkthrough's `P6 <slice>`, which needs another slice to implement.
 
 ## 20261213
 

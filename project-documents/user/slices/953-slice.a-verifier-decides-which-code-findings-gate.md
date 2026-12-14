@@ -81,7 +81,7 @@ Excluded:
 
 - Slices 434, 435 and 437 (complete): recipe reviews, the dedupe stage, the category filter and the "Not gating" table.
 - The `sol-r` alias needs `OPENROUTER_API_KEY`; `opus-high` runs on the Claude subscription. Both exist in `data/models.toml`.
-- For D8: the benchmark sandboxes at the paths in `20261122-martian/cases.json`, the harness checkout that `judge.sh` drives, and the ten original cases of `user/reference/review-recall-cases.md`.
+- For D8: the 50 benchmark sandboxes and the harness checkout that `judge.sh` drives, both under `~/.config/squadron/martian-20261122/`, and the ten original cases of `user/reference/review-recall-cases.md`. `20261122-martian/cases.json` names another copy of the sandboxes, whose directories are still there but empty, so it is repointed first (D8).
 
 ### Interfaces Required
 
@@ -206,8 +206,9 @@ Status: decided
 
 The recipe is run on the 50 public PRs and on the ten original cases, from the slice branch. Results are added to `user/reference/review-recall-results/20261122-martian/RESULTS.md` as a dated section, as the 20261207 and 20261208 results were, and `ANSWERS.yaml` gains an answer holding the numbers. Whether the recipe is recommended or avoided in `recommendations.code_review` is the Project Manager's to write.
 
-- **Which build.** The runs use the slice branch's checkout (`uv run --project <checkout> sq`), where the recipe is in `data/recipes/` and resolves by name from any directory. The installed `sq` predates the `verifiers` key and cannot load the recipe.
-- **Scripts.** No script is copied. `20261122-martian/run_review.sh` gains two variables: `SQ`, the command to run (unset, it is the installed path the script has today), and `REVIEW_SAVE`, which drops `--no-save` and copies the review file `sq` saved to `out/<case>-<label>-<n>.md`. `convert.py` gains an option that adds to an entry the rows of that file's "Disputed" table, with the cell escaping undone. Outputs go in the existing `out/` and `logs/` under a `REVIEW_LABEL`. If a sandbox in `cases.json` is gone, `python3 setup.py <work dir>` rebuilds them and rewrites `cases.json`.
+- **Which build.** The runs use the slice branch's checkout (`<checkout>/.venv/bin/sq`, an editable install), where the recipe is in `data/recipes/` and resolves by name from any directory. The installed `sq` predates the `verifiers` key and cannot load the recipe.
+- **Scripts.** No script is copied. `20261122-martian/run_review.sh` gains three variables: `SQ`, the `sq` to run (unset, it is the installed path the script has today); `REVIEW_SAVE`, which writes the review's Recipe section to `out/<case>-<label>-<n>.md`; and `REVIEW_CASES`, the cases file to read (unset, `cases.json`), which `batch.py` reads too, so the ten original cases run through the same scripts. A review with no slice number is never saved as a review file, so the section is taken from what `-v` prints, at a width that wraps no row. `convert.py` gains an option that adds to an entry the rows of that file's "Disputed" table, with the cell escaping undone. Outputs go in the existing `out/` and `logs/` under a `REVIEW_LABEL`.
+- **Sandboxes.** `cases.json` is repointed at the copy under `~/.config/squadron/martian-20261122/martian-work/sandbox/`, with each sandbox's own base commit. `setup.py` skips a case whose sandbox directory exists, even an empty one; it is changed to skip only a sandbox that holds the case's base commit, so that it rebuilds the rest.
 - **Public set.** One run of the recipe on each sandbox. From the same 50 reviews, two harness entries are judged: the gating findings (the JSON `findings`), and those plus the disputed findings. The two differ only by the verifier, so reviewer run-to-run spread does not enter. RESULTS.md records recall and precision of both, the verify stages' cost, how many findings were sent and disputed, and every disputed finding that matched a golden comment of any type, with its severity and the verifiers' reasons.
 - **Ten original cases.** The runbook's hand-run method with the same build, three runs per case. The implementing agent applies the runbook's rules to every gating and disputed finding: the hit rule against the 14 known bugs, and the `real`, `style` or `wrong` label for the rest. RESULTS.md records recall and precision with and without the disputed findings, and lists every disputed finding with the verifiers' reasons and its label. The section says the labels are an agent's and were not checked by a person, as `ANSWERS.yaml` says of the earlier grading. The runbook asks for a person; this departs from it so that the slice records what baseline (e) requires.
 
@@ -302,12 +303,13 @@ None of this exists yet; `verifiers` is a new key. Run from the slice branch's c
    ```bash
    uv run sq review code --diff HEAD~1 --model haiku-line-pass-verified -v
    ```
-   Open the saved review file. Expect verify rows in the Recipe section's stage table, and a "Disputed" table row with each verifier's reason for each disputed finding. Each finding under `## Findings` is one the verifiers did not dispute.
+   With no slice number nothing is saved; `-v` prints the Recipe section. Expect verify rows in its stage table, and a "Disputed" table row with each verifier's reason for each disputed finding. Each finding the command lists is one the verifiers did not dispute.
 2. In a pipeline:
    ```bash
-   uv run sq run P6 <slice> --param review-model=haiku-line-pass-verified
+   <checkout>/.venv/bin/sq run fix-reviewed --param issue=1 --param issue-file=<file> \
+     --param commit-to=current --param review-model=haiku-line-pass-verified
    ```
-   Expect the code review step's file to carry verify rows, and the revise step's prompt to hold only gating findings.
+   Run it in a scratch git repository that holds a planted bug and the issue text. `fix-reviewed` has `P6`'s review and revise loop. `P6` itself would implement and merge a slice, and this slice's own `P6` run cannot be used to check it. Expect the code review step's file to carry verify rows, and the revise step's prompt to hold only gating findings.
 3. Read the new dated section of `user/reference/review-recall-results/20261122-martian/RESULTS.md`: recall and precision with and without the disputed findings on both case sets, the count sent and disputed, and the list of real findings moved out of the gate.
 
 ### Test Cases
