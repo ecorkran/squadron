@@ -7,21 +7,8 @@ one comment per finding with its path and line. SEVERITIES (default CONCERN,FAIL
 """
 import json, os, pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
-
-def disputed_rows(text):
-    """(location, title) of each row of the table whose last column is "Disputed by", cell escaping undone."""
-    columns, rows = None, []
-    for line in text.splitlines():
-        # A separator follows a space; a pipe inside a cell follows a backslash.
-        cells = [re.sub(r"\\([\\|\[#])", r"\1", c.strip()) for c in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
-        if cells and cells[-1] == "Disputed by":
-            columns = cells
-        elif columns and not cells:
-            columns = None
-        elif columns and not all(set(c) <= set("-") for c in cells):
-            row = dict(zip(columns, cells, strict=True))
-            rows.append((row["Location"], row["Title"]))
-    return rows
+sys.path.insert(0, str(HERE))  # also under python3 -I, which leaves the script's directory off the path
+from recipe_sections import disputed_rows
 
 def comment(location, body):
     m = re.match(r"\s*`?([^:`\s]+):(\d+)", location or "")
@@ -55,7 +42,7 @@ for url, entry in data.items():
             if str(f.get("severity", "")).upper() not in ACTED_ON or (kept is not None and i not in kept) or (categories is not None and str(f.get("category")) not in categories):
                 continue
             review_comments.append(comment(str(f.get("location") or ""), f["title"] if title_only else f"{f['title']}\n\n{f['description']}"))
-    review_comments += [comment(location, title) for path in sections for location, title in disputed_rows(path.read_text())]
+    review_comments += [comment(row["Location"], row["Title"]) for path in sections for row in disputed_rows(path.read_text())]
     entry["reviews"].append({"tool": tool, "repo_name": case["name"], "pr_url": url, "review_comments": review_comments})
     added += 1; comments += len(review_comments)
 partial = data_path.with_name(data_path.name + ".part")

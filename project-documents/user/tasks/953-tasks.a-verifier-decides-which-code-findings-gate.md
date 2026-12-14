@@ -286,15 +286,15 @@ If that copy is damaged, `python3 setup.py $WORK/martian-work` rebuilds the miss
 **Commit**: `docs: add haiku-line-pass-verified reviews of the 50 public PRs`
 
 ## Task 22: Judge both entries and compute the numbers — Effort 2
-- [ ] The harness is `$WORK/martian-dl/harness/offline`. Its `results/anthropic_claude-sonnet-4.5/` is older than `martian/harness-results/`: copy the three result files from the repository into it before the first judge run only. Before any later copy in that direction, check that the harness does not already hold the new entries.
-- [ ] Add the entry `sq-verified-t`: `convert.py` with the label, `-`, `CONCERN,FAIL` and `title`. Add `sq-verified-all-t`: the same with `--disputed`.
-- [ ] Run `judge.sh` for each entry with `anthropic/claude-sonnet-4.5`. Check that both entries hold all 50 PRs, and copy the three result files back to `martian/harness-results/`.
-- [ ] Write `martian/e11.py` in the form of `e10.py`. From the judge results and the `.md` files it prints:
-  - [ ] Recall and precision of both entries on the strict profile, with hits, false flags and critical plus high found
-  - [ ] How many findings were sent to the first verifier and how many were disputed, from the verify rows of the stage tables
-  - [ ] The verify stages' summed cost, per verifier, and how many of them were unpriced
-  - [ ] Each disputed finding that matched a golden comment of any type, traced by closest title as `e10.py` does: PR, title, the golden comment and its severity, and each verifier's reason
-- [ ] Success: the disputed findings `e11.py` counts equal the rows of the "Disputed" tables
+- [x] The harness is `$WORK/martian-dl/harness/offline`. Its `results/anthropic_claude-sonnet-4.5/` is older than `martian/harness-results/`: copy the three result files from the repository into it before the first judge run only. Before any later copy in that direction, check that the harness does not already hold the new entries.
+- [x] Add the entry `sq-verified-t`: `convert.py` with the label, `-`, `CONCERN,FAIL` and `title`. Add `sq-verified-all-t`: the same with `--disputed`.
+- [x] Run `judge.sh` for each entry with `anthropic/claude-sonnet-4.5`. Check that both entries hold all 50 PRs, and copy the three result files back to `martian/harness-results/`.
+- [x] Write `martian/e11.py` in the form of `e10.py`. From the judge results and the `.md` files it prints:
+  - [x] Recall and precision of both entries on the strict profile, with hits, false flags and critical plus high found
+  - [x] How many findings were sent to the first verifier and how many were disputed, from the verify rows of the stage tables
+  - [x] The verify stages' summed cost, per verifier, and how many of them were unpriced
+  - [x] Each disputed finding that matched a golden comment of any type, traced by closest title as `e10.py` does: PR, title, the golden comment and its severity, and each verifier's reason
+- [x] Success: the disputed findings `e11.py` counts equal the rows of the "Disputed" tables
 
 If a PR is missing from an entry after a second `judge.sh` run (an upstream failure, as getsentry/sentry#93824 on 20261207), keep the result and name the PR in RESULTS.md.
 
