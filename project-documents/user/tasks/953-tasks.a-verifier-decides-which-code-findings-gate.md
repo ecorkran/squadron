@@ -311,12 +311,13 @@ If a PR is missing from an entry after a second `judge.sh` run (an upstream fail
 **Commit**: `docs: add haiku-line-pass-verified reviews of the ten original cases`
 
 ## Task 24: Label the ten cases' findings — Effort 3
-- [ ] Write `martian/ten-cases-labels.json`: one entry for every CONCERN and FAIL finding and every disputed finding of the 30 reviews, with case, run, title, whether it was disputed, its label and a one-line reason
-  - [ ] The label is a bug id of the case (a hit), `adjacent`, `real`, `style` or `wrong`, by the rules under "Scoring" in `user/reference/review-recall-runbook.md`
-  - [ ] Read the cited code in the case's worktree before labelling. Do not take a verifier's reason as the answer.
-- [ ] Write `martian/e12.py`. It checks that every finding has exactly one label, then prints recall (known bugs hit, of 14 per run) and precision (hits, `adjacent` and `real`, over all labelled), each with and without the disputed findings. It lists every disputed finding with its label and reasons, and prints the sent and disputed counts and the verify cost as `e11.py` does.
-- [ ] Remove the ten worktrees with `git worktree remove --force`, and run `git worktree prune` in each repository
-- [ ] Success: `e12.py` reports no unlabelled finding, and `git worktree list` in each repository shows none of them
+- [x] Write `martian/ten-cases-labels.json`: one entry for every CONCERN and FAIL finding and every disputed finding of the 30 reviews, with case, run, title, whether it was disputed, its label and a one-line reason
+  - [x] The label is a bug id of the case (a hit), `adjacent`, `real`, `style` or `wrong`, by the rules under "Scoring" in `user/reference/review-recall-runbook.md`
+  - [x] Read the cited code in the case's worktree before labelling. Do not take a verifier's reason as the answer.
+- [x] Write `martian/e12.py`. It checks that every finding has exactly one label, then prints recall (known bugs hit, of 14 per run) and precision (hits, `adjacent` and `real`, over all labelled), each with and without the disputed findings. It lists every disputed finding with its label and reasons, and prints the sent and disputed counts and the verify cost as `e11.py` does.
+- [x] Remove the ten worktrees with `git worktree remove --force`, and run `git worktree prune` in each repository
+- [x] Success: `e12.py` reports no unlabelled finding, and `git worktree list` in each repository shows none of them
+- Decided: the findings labelled are each review's JSON `findings` and its Disputed rows; the category-filtered "Not gating" rows are neither gating nor disputed, so they are not labelled.
 
 **Commit**: `docs: label the ten original cases' findings`
 
