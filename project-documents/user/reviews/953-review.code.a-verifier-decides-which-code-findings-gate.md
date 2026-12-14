@@ -14,103 +14,118 @@ recipeComplete: true
 status: complete
 dateCreated: 20261214
 dateUpdated: 20261214
-reviewedSha: b47b77039ca3d6a81e04b0592b364147f228951d
+reviewedSha: 94ee4b07befe38945df8a31a45065d23b9144cad
 reviewedBlob: 40b2d3389bb03868a4c8b4a601ae92e7b0b69eb3
 reviewedBlobCurrent: true
 parentBlob: 058a01cf7821fa7ac91a68e44c8bda16d2eecea5
 parentBlobCurrent: true
+revision_number: 1
 injected: []
 filesRead:
-  - "src/squadron/recipes/recipe_runner.py"
   - "src/squadron/recipes/verify_stage.py"
-  - "src/squadron/recipes/stage_run.py"
   - "src/squadron/recipes/kept_findings.py"
-  - "src/squadron/recipes/recipe_outcome.py"
-  - "src/squadron/data/recipes/haiku-line-pass-verified.yaml"
-  - "src/squadron/recipes/model_ref.py"
+  - "src/squadron/recipes/stage_run.py"
+  - "src/squadron/recipes/recipe_runner.py"
+  - "src/squadron/documents/frontmatter.py"
   - "src/squadron/recipes/recipe_merge.py"
-  - "src/squadron/benchmark/recall/real_work.py"
+  - "src/squadron/recipes/recipe_outcome.py"
+  - "src/squadron/recipes/dedupe.py"
+  - "src/squadron/data/recipes/haiku-line-pass-verified.yaml"
   - "src/squadron/recipes/decisions.py"
-  - "src/squadron/recipes/recipe.py"
-  - "tests/recipes/test_stage_config.py"
+  - "src/squadron/recipes/model_ref.py"
+  - "src/squadron/providers/auth.py"
+  - "src/squadron/providers/profiles.py"
   - "src/squadron/recipes/stage_config.py"
+  - "src/squadron/benchmark/recall/real_work.py"
+  - "src/squadron/data/models.toml"
+  - "project-documents/user/reference/review-recall-results/20261122-martian/recipe_sections.py"
   - "project-documents/user/reference/review-recall-results/20261122-martian/setup.py"
-  - "project-documents/user/reference/review-recall-results/20261122-martian/convert.py"
-  - ".gitignore"
-  - "project-documents/user/reference/review-recall-results/20261122-martian/batch.py"
-  - "pyproject.toml"
-  - "project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh"
   - "src/squadron/recipes/dedupe_stage.py"
 searches:
+  - "grep StageKind\\.COMB|kind is StageKind|kind == StageKind|kind != StageKind|kind in \\( in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def run_key|def stage_label|def _cell|_ESCAPED|def plan_recipe|def get_profile|def resolve_model_alias|def model_allows_tools|api_key_env in /Users/manta/source/repos/manta/squadron/src"
+  - "grep split\\(\"---\"|split\\('---'|startswith\\(\"---\"\\)|\\\"---\\\" in /Users/manta/source/repos/manta/squadron/src"
   - "list_files **/haiku-line-pass*.yaml in /Users/manta/source/repos/manta/squadron"
-  - "grep StageKind\\.(COMB|DEDUPE|VERIFY) in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def run_key|class DedupeMember|reviewer: str|class RunSources|RunSources = in /Users/manta/source/repos/manta/squadron/src"
-  - "grep DedupeMember\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def resolve_model_alias|def model_allows_tools|def get_profile|api_key_env|def load_dotenv|load_dotenv\\(|environ\\.get\\(profile|os\\.environ\\.get\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/* in /Users/manta/source/repos/manta/squadron"
-  - "list_files project-documents/user/reference/review-recall-cases/*.yaml in /Users/manta/source/repos/manta/squadron"
-  - "grep martian|review-recall|\\.part|out/|logs/|ruff|exclude|extend-exclude in /Users/manta/source/repos/manta/squadron"
-  - "grep ten-cases-labels\\.json|ten-cases\\.json|recipe_sections\\.py in /Users/manta/source/repos/manta/squadron/.git/index"
-  - "grep ten-cases-labels\\.json in /Users/manta/source/repos/manta/squadron/.git/index"
-  - "grep ^.{105,}$ in /Users/manta/source/repos/manta/squadron"
-  - "grep class ScriptedReviewCall|def __call__|def aliases|pop\\(|self\\._script|exhaust|IndexError|script\\[ in /Users/manta/source/repos/manta/squadron/tests/recipes/support.py"
-  - "grep class Severity|CONCERN = |FAIL = |SCORED_SEVERITIES = in /Users/manta/source/repos/manta/squadron/src/squadron/review/models.py"
-  - "grep \"?(sol-r|opus-high)\"?\\s*[:=]|^\\s*(sol-r|opus-high):|sol-r:|opus-high: in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep not_combed in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep repeat|REPEAT|verifiers in /Users/manta/source/repos/manta/squadron/tests/recipes/test_verify_stage.py"
-  - "grep sol-r|opus-high in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/{out,logs}/*verified* in /Users/manta/source/repos/manta/squadron"
-  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/*evaluations*.json in /Users/manta/source/repos/manta/squadron"
-turns: 43
-promptTokens: 2680960
-cachedTokens: 2366204
-cacheWriteTokens: 314722
-completionTokens: 120483
-durationSeconds: 521.2
-costUsd: 0.525435
+  - "grep split_document|parse_frontmatter|read_frontmatter|_FRONTMATTER_FENCE|_FRONTMATTER_DELIMITER|_HEADER_DELIMITER in /Users/manta/source/repos/manta/squadron/src"
+  - "grep load_dotenv|dotenv|pydantic_settings|BaseSettings|os\\.environ\\[|os\\.environ\\.get\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep ^def run\\(|check: bool|base_local|^import|^from|sandbox in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/setup.py"
+  - "grep ^import|^from|os\\.environ in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/batch.py"
+  - "grep sol-r|opus-high in /Users/manta/source/repos/manta/squadron/src/squadron/data"
+  - "grep exclude|line-length|\\[tool\\.ruff|select|project-documents in /Users/manta/source/repos/manta/squadron/pyproject.toml"
+  - "grep extra=|model_config|ConfigDict|extra\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron/recipes/recipe.py"
+  - "grep repeat|def test_|verifiers in /Users/manta/source/repos/manta/squadron/tests/recipes/test_verify_stage.py"
+  - "grep verifiers|run_verify_stages in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep \\^- id: in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian"
+turns: 37
+promptTokens: 1894761
+cachedTokens: 1631256
+cacheWriteTokens: 263479
+completionTokens: 91375
+durationSeconds: 395.1
+costUsd: 0.411819
 runId: run-20261214-p6-fa9c4b5a
 squadronVersion: 0.25.12
 findings:
   - id: F001
     severity: concern
     category: correctness
-    summary: "run_review.sh deletes an existing review JSON before the re-run"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh:32"
+    summary: "`_REASON_TRIM` leading pattern lets a standalone hyphen run be stripped from the reason's start, not only markup"
+    location: "src/squadron/recipes/decisions.py:38"
   - id: F002
-    severity: concern
-    category: correctness
-    summary: "convert.py --disputed sends disputed rows that ignore SEVERITIES and CATEGORIES"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/convert.py:45"
-  - id: F003
-    severity: concern
-    category: correctness
-    summary: "Verify-totals report crashes when no verify stage is present"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/recipe_sections.py:print_verify_totals"
-  - id: F004
-    severity: note
-    category: documentation-drift
-    summary: "RecipeStageResult.not_combed is documented for comb stages only"
-    location: "src/squadron/recipes/recipe_outcome.py:60"
-  - id: F005
     severity: note
     category: error-handling-observability
-    summary: "A verifier skipped after an earlier failure is recorded as a successful stage"
-    location: "src/squadron/recipes/stage_run.py:178"
-  - id: F006
+    summary: "A later verifier that was never asked records an OK stage with zero counts"
+    location: "src/squadron/recipes/verify_stage.py:58-59"
+  - id: F003
+    severity: note
+    category: performance-resource
+    summary: "Verify stages run one reviewer run at a time"
+    location: "src/squadron/recipes/verify_stage.py:30-39"
+  - id: F004
+    severity: note
+    category: consistency-rot
+    summary: "`batch.py` reads `REVIEW_CASES` differently from `run_review.sh`"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/batch.py:14"
+  - id: F005
     severity: note
     category: correctness
-    summary: "Real-work \"Kept\" counts disputed findings as kept"
-    location: "src/squadron/benchmark/recall/real_work.py:89"
+    summary: "The Recipe-section reader runs past the section and can crash on an unexpected table"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/recipe_sections.py:10-20"
+  - id: F006
+    severity: note
+    category: other
+    summary: "The shipped verified recipe is not in the diff text I was given"
+    location: "src/squadron/data/recipes/haiku-line-pass-verified.yaml"
   - id: F007
     severity: note
-    category: documentation-drift
-    summary: "The saved Recipe section is the log tail, and the parser depends on the writer's literal format"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh:47"
+    category: consistency-rot
+    summary: "`e12.py` parses case YAML with a regex"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/e12.py:18"
   - id: F008
     severity: pass
     category: correctness
-    summary: "Verify rule matches the D2, D3 and D5 design"
-    location: "src/squadron/recipes/verify_stage.py:43-67"
+    summary: "The frontmatter closing-fence fix covers every consumer of the block"
+    location: "src/squadron/documents/frontmatter.py:19-22"
+  - id: F009
+    severity: pass
+    category: correctness
+    summary: "A verifier can dispute a finding only when every verifier it reached answered DROP"
+    location: "src/squadron/recipes/verify_stage.py:51-67"
+  - id: F010
+    severity: note
+    category: other
+    summary: "Verify stage failure is recorded as `CONFIG_FAILURE` reason text that names the decider"
+    location: "src/squadron/recipes/stage_run.py:_DECIDERS"
+  - id: F011
+    severity: note
+    category: correctness
+    summary: "Verify stage sends the shared `sent` list, so a later verifier's `reasons` dictionary may lose a finding"
+    location: "src/squadron/recipes/verify_stage.py:_verify_run"
+  - id: F012
+    severity: note
+    category: correctness
+    summary: "`frontmatter.py` closing-fence regex and body slice agree on the fence length"
+    location: "src/squadron/documents/frontmatter.py:_CLOSING_FENCE and split_document"
 ---
 
 # Review: code — slice 953
@@ -124,71 +139,95 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 9 findings | $0.4956 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 2 findings | $0.0295 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 3 → 3 findings | $0.0004 |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 10 findings | $0.3925 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 5 findings | $0.0194 |
+| dedupe haiku | dedupe | haiku | — | ok | no call | — |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku-xhigh | documentation-drift | CONCERN | src/squadron/data/recipes/haiku-line-pass-verified.yaml:3 | Shipped verified recipe says both verifiers need OPENROUTER_API_KEY; opus-high does not |
-| haiku-xhigh | test-debt | CONCERN | src/squadron/recipes/verify_stage.py:37-38 | No runtime test runs verify stages with a repeated reviewer |
-| haiku | documentation-drift | CONCERN | src/squadron/benchmark/recall/recipe_dirs.py:14-17 | Benchmark refusal comment gives the wrong reason for refusing verifiers |
+| haiku-xhigh | documentation-drift | CONCERN | src/squadron/data/recipes/haiku-line-pass-verified.yaml:1-4 | Shipped recipe header misstates which findings verifiers can dispute and what they need |
+| haiku-xhigh | test-debt | CONCERN | tests/recipes/test_verify_stage.py | No test runs a repeated reviewer through the verify stage |
+| haiku | test-debt | CONCERN | tests/benchmark/recall/test_recipe.py (SHIPPED set hunk) | Test fixture reads a mismatched recipe name in the shipped-recipe comparison |
 
 ## Findings
 
-### [CONCERN] run_review.sh deletes an existing review JSON before the re-run
+### [CONCERN] `_REASON_TRIM` leading pattern lets a standalone hyphen run be stripped from the reason's start, not only markup
 
-Under REVIEW_SAVE, when the JSON exists and the `.md` does not, line 32 runs `rm -f "$out" "$md"` before `sq` starts. Removing `$md` prevents a stale section from pairing with a new JSON. Removing `$out` is not needed, because a successful run writes the new JSON anyway. If the re-run fails, for example out of credits, which is the case batch.py's STOP path exists for, the earlier paid-for review is gone and the script reports only NO OUTPUT. The header on line 2 ("Skips if the output exists") does not mention deletion. Remove only `$md`.
-
-Reviewer: haiku-xhigh
-
-### [CONCERN] convert.py --disputed sends disputed rows that ignore SEVERITIES and CATEGORIES
-
-Gating findings are filtered by `ACTED_ON` and `categories` (lines 41-43), but the disputed rows added on line 45 are not. Disputed rows are always CONCERN, because `verifiable` sends only CONCERN (src/squadron/recipes/kept_findings.py:118-128). So with SEVERITIES=FAIL they still go in, and a CATEGORIES filter is ignored. With the defaults the output is correct. The Disputed table has Severity and Category columns, so the same filters can apply to those rows.
-
-Reviewer: haiku-xhigh
-
-### [CONCERN] Verify-totals report crashes when no verify stage is present
-
-`print_verify_totals` computes `last = max(map(depth, stages))` with no default. If `texts` contain no verify rows, for example a batch of reviews from non-verified recipes, `max` raises `ValueError` on an empty sequence. The script then fails instead of reporting zero verify stages. Passing `default=0` to `max`, or returning early when `stages` is empty, would fix it.
+The new leading alternative `[.*_`-]+(?=[\s:–—]|$)` strips a run of `.`, `*`, `_`, `` ` ``, or `-` only when it is followed by whitespace, a separator, or end of string. That matches the stated intent of keeping an attached leading character. The test `("F3: KEEP -- double hyphen", KEEP, "double hyphen")` relies on the run `--` being followed by a space, which holds. The pattern is correct for the cases tested, but a reason that is only a dash run, such as `F3: DROP — --`, would yield an empty reason where the old pattern also yielded an empty one. This is a narrow edge, so I rate it a concern for coverage rather than a defect.
 
 Reviewer: haiku
 
-### [NOTE] RecipeStageResult.not_combed is documented for comb stages only
+### [NOTE] A later verifier that was never asked records an OK stage with zero counts
 
-The comment reads "Comb stages that failed". `run_decision_stage` also sets `not_combed=passed` for a failed verify stage (src/squadron/recipes/stage_run.py:202, 215). Nothing is affected today: `_counts` returns on the VERIFY branch before the not_combed check, and `_run_chain` reads only comb stages. The neighbouring fields were updated to "Comb and verify stages", and this one was missed.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] A verifier skipped after an earlier failure is recorded as a successful stage
-
-If verifier 1 fails, `sent` becomes empty. Verifier 2 then takes the empty-input path and records an OK stage reading "confirmed 0 / disputed 0 / undecided 0" (src/squadron/recipes/recipe_merge.py:141-148). The failure is still visible: verifier 1's row shows `harness_failure`, a "Failed stage" line appears, and the findings stay gating (covered by `test_a_failed_first_verifier_leaves_every_finding_gating`). But verifier 2's row reads like a decision made on nothing, not a call that never happened. Consider a distinct label for the skipped case.
+When an earlier verifier fails or answers nothing to decide, `sent` becomes empty. `run_decision_stage` then records the next verifier as OK with no call (`src/squadron/recipes/stage_run.py:178-180`). The table shows `ok | confirmed 0 / disputed 0 / undecided 0`, the same row an all-KEEP run produces. The failed earlier stage is logged and listed, so nothing is silent, but the later row says it looked and found nothing. Consider a distinct reason for "not asked because no finding was left" when the cause is a failure.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Real-work "Kept" counts disputed findings as kept
+### [NOTE] Verify stages run one reviewer run at a time
 
-`chain_counts` reads only comb stages, so for a verified recipe the Kept column includes findings the verifiers disputed. The row is flagged `disputed counted as kept`, and the flag is documented. Anyone comparing that column with the Recipe section will see a gap.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The saved Recipe section is the log tail, and the parser depends on the writer's literal format
-
-Line 47 writes every line from the last "## Recipe" to the end of the log, not only the section that the comments on lines 5 and 39 describe. `recipe_sections.py` reads only tables with specific headers, so the extra text is harmless today. The parser also repeats the writer's literal format ("confirmed N / disputed N / undecided N", "not verified", the "Disputed by" header; `recipe_sections.py:30`, `:34`). No test ties the two together, so a change in `recipe_merge._counts` would break the scripts without any test failing.
+`run_verify_stages` awaits each reviewer run's verifier chain in turn, while `_run_chains` runs review chains concurrently. The module docstring says this is intended, and it keeps stage order deterministic. The cost is wall time: a two-reviewer recipe with two verifiers makes up to four model calls in sequence. If latency matters, run the chains with their own `RecipeProgress` as `_run_chains` does, then merge in order. This is a trade-off to confirm, not a defect.
 
 Reviewer: haiku-xhigh
 
-### [PASS] Verify rule matches the D2, D3 and D5 design
+### [NOTE] `batch.py` reads `REVIEW_CASES` differently from `run_review.sh`
 
-Only CONCERN findings that no dedupe group holds are sent (`verifiable`, kept_findings.py:118-128). Later verifiers see only the earlier DROPs (`apply_verifier`). A finding is disputed only when the last verifier answers DROP. A KEEP, a missing decision, or a failed stage leaves it gating, since a failed stage yields `{}` and `apply_verifier` then returns nothing. Grouped members are matched by `(reviewer, repeat)`, the same key the merge uses (recipe_merge.py:94-99). Only the `ProviderError` path is caught; other exceptions propagate.
+`batch.py` uses `os.environ.get("REVIEW_CASES", "cases.json")`, while `run_review.sh` uses `${REVIEW_CASES:-cases.json}`. The docstring says the two read it "as run_review.sh reads them", but they differ when the variable is set and empty. `HERE / ""` is the directory itself, so `open(...)` raises `IsADirectoryError`, while the runner would use `cases.json`. Use `os.environ.get("REVIEW_CASES") or "cases.json"`.
 
 Reviewer: haiku-xhigh
+
+### [NOTE] The Recipe-section reader runs past the section and can crash on an unexpected table
+
+`run_review.sh` saves `lines[starts[-1]:]`, which runs from the "## Recipe" line to the end of the log. The `.md` file therefore holds whatever the printed review contains after the section. `_rows` reads every table in that text, and `zip(columns, cells, strict=True)` raises `ValueError` on any table whose row width differs from its header. `convert.py`, `e11.py` and `e12.py` all call it. If the printed Findings section has an uneven pipe table, the measurement stops. Stop the reader at the next `##` heading, or skip rows whose width does not match the header.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] The shipped verified recipe is not in the diff text I was given
+
+Tests load this file, including `tests/benchmark/recall/test_recipe.py` and the "Known recipes" list in `tests/pipeline/test_classification.py`. The diff text omits it. I read the working-tree copy, and it exists. I cannot run git here, so I could not confirm it is committed at 14d0d52f. Run `git ls-files src/squadron/data/recipes/haiku-line-pass-verified.yaml` at that commit. If it is untracked, these tests fail on a clean checkout.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `e12.py` parses case YAML with a regex
+
+`re.findall(r"^- id: (\S+)", ...)` reads the bug ids, although `yaml` is already a project dependency (`src/squadron/documents/frontmatter.py` imports it). A quoted id such as `- id: "x"` keeps its quotes, and the mismatch surfaces only as a "bad label" error. Use `yaml.safe_load`. Ruff excludes this directory (`pyproject.toml`, `extend-exclude`), so nothing else flags it.
+
+Reviewer: haiku-xhigh
+
+### [PASS] The frontmatter closing-fence fix covers every consumer of the block
+
+`_CLOSING_FENCE` requires `---` on a line of its own. The verdict gate (`src/squadron/events/builtin/review_verdict_gate.py:121`), `convergence.py:134`, `pack_layouts.py:134`, `parse_frontmatter` and `update_frontmatter` all go through `split_document`. The other fence readers (`src/squadron/review/task_gate.py:123-126`, `src/squadron/replay/judge.py:68-71`, `src/squadron/metrology/preemption.py:231`) compare whole stripped lines, so they never had the substring bug. The dashes-in-value and CRLF cases are in the parametrized test.
+
+Reviewer: haiku-xhigh
+
+### [PASS] A verifier can dispute a finding only when every verifier it reached answered DROP
+
+`apply_verifier` (`src/squadron/recipes/kept_findings.py:131-141`) requires an explicit DROP. A failed stage yields `{}`, which empties the set. A missing decision leaves the finding in `kept`. Disputed ids are removed from `kept`, and `reasons` records only verifiers that were asked the finding. Dedupe-grouped and FAIL findings never reach a verifier. Failed stages log at WARNING through `StageRun.record`.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Verify stage failure is recorded as `CONFIG_FAILURE` reason text that names the decider
+
+`_DECIDERS` maps `StageKind.VERIFY` to `"verifier"`. The lookup `_DECIDERS[required.kind]` is only reached on the parse-failure path, and `run_decision_stage` is also called for COMB, so both kinds are covered. No defect is visible in the hunk.
+
+Reviewer: haiku
+
+### [NOTE] Verify stage sends the shared `sent` list, so a later verifier's `reasons` dictionary may lose a finding
+
+In `_verify_run`, `reasons` is keyed on the ids of the first `sent`. Each later loop iteration appends to `reasons[finding.finding_id]` for each finding in the narrowed `sent`. Since `sent` only shrinks, every key exists, so no `KeyError` arises. A finding whose decision is missing from `decisions` would raise `KeyError` at `decisions[finding.finding_id]`, because `apply_verifier` keeps it only when a DROP is present, which means its decision exists. This is consistent. No defect is visible.
+
+Reviewer: haiku
+
+### [NOTE] `frontmatter.py` closing-fence regex and body slice agree on the fence length
+
+`_CLOSING_FENCE` matches `^---[ \t\r]*$` with MULTILINE. The body is sliced from `closing.start() + len(_FENCE)`, which skips only three characters, leaving any trailing `[ \t\r]*` in the body. The original code also left the trailing text in the body. This preserves prior behavior for the body. No defect is visible in the hunk.
+
+Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 5547 chars
+- Response length: 7787 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -198,10 +237,10 @@ Reviewer: haiku-xhigh
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 43
-- Tokens — prompt / cached / cache write / completion / reasoning: 2680960 / 2366204 / 314722 / 120483 / not computed
-- Duration: 521.2 s
-- Cost: $0.53
+- Turns: 37
+- Tokens — prompt / cached / cache write / completion / reasoning: 1894761 / 1631256 / 263479 / 91375 / not computed
+- Duration: 395.1 s
+- Cost: $0.41
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed
