@@ -3,6 +3,9 @@
 ``RecipeRecordSink.write`` is synchronous: normal paths call it through
 ``asyncio.to_thread``; the cancellation path calls it directly, because an awaited call
 would be cancelled with the task.
+
+A record names the recipe that ran by ``recipe_hash``, which covers its ``verifiers`` in
+listed order; the verify stages are recorded beside the other stages.
 """
 
 from __future__ import annotations

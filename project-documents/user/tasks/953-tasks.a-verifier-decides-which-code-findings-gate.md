@@ -141,6 +141,7 @@ Tasks 8 to 15 share one commit: a build that loads `verifiers` must also plan, c
 - [x] `required_stages`: after the dedupe stage, for each reviewer and each repeat, one `RequiredStage(VERIFY, reviewer, verifiers[:depth], repeat)` per depth, in order
 - [x] `recipes/recipe_record.py`, `recipe_hash`: add `verifiers`, in listed order, only when it is set. Update the comment above.
 - [x] Update the docstrings of both modules
+  - Close-out audit: the `recipes/recipe_record.py` module docstring had not been updated; added then.
 - [x] Success: Task 3's pins pass unchanged
 
 ## Task 9: Tests for the recipe key — Effort 1
