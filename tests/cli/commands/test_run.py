@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ from squadron.cli.commands.run_dry_run import (
     DRY_RUN_NO_ITEMS_DISPLAY,
     DRY_RUN_NO_UNTIL_DISPLAY,
 )
+from squadron.config.keys import DOCUMENT_MAX_LINES_KEY
 from squadron.integrations.context_forge import (
     ContextForgeError,
     ContextForgeNotAvailable,
@@ -36,6 +38,7 @@ from squadron.pipeline.classification import (
     StepClass,
     StepClassification,
 )
+from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, StepResult
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.parent_conflict import ParentConflictPause
@@ -74,6 +77,22 @@ def _make_definition(
 # ---------------------------------------------------------------------------
 # T4: Mutual exclusivity validation
 # ---------------------------------------------------------------------------
+
+
+def _stalled_pause(**changes: Any) -> NotConvergingPause:
+    """A not-converging pause under its limit, with *changes* applied."""
+    earlier = ComparedReview("FAIL", {"fail": 2, "concern": 8, "note": 15, "pass": 2})
+    later = ComparedReview("FAIL", {"fail": 2, "concern": 10, "note": 11, "pass": 1})
+    pause = NotConvergingPause(
+        review_file="reviews/1-review.md",
+        resume_round=2,
+        verdict="FAIL",
+        compared_reviews=(earlier, later),
+        document_path="docs/design.md",
+        document_lines=250,
+        max_lines=300,
+    )
+    return replace(pause, **changes)
 
 
 class TestMutualExclusivity:
@@ -739,6 +758,56 @@ class TestImplicitResume:
         assert mock_asyncio.run.called is starts_new_run
         # A new run never reuses the paused one.
         mock_mgr.first_unfinished_step.assert_called_once()
+
+    @pytest.mark.parametrize(
+        ("answer", "starts_new_run"), [("\n", False), ("y\n", True)], ids=["default", "yes"]
+    )
+    def test_a_not_converging_pause_is_not_resumed_implicitly(
+        self, tmp_path: Path, answer: str, starts_new_run: bool
+    ) -> None:
+        """Slice 952 D6: the pause is shown; only a new run can start from here."""
+        runs = StateManager(runs_dir=tmp_path)
+        run_id = runs.init_run("test-pipeline", {"slice": "191"})
+        runs.record_step_completed(
+            run_id,
+            StepResult(
+                step_name="design",
+                step_type="loop",
+                status=ExecutionStatus.PAUSED,
+                action_results=[],
+                error="loop design is not converging (paused before round 2)",
+                not_converging=_stalled_pause(),
+            ),
+        )
+        defn = _make_definition(
+            params={"slice": "required"},
+            steps=[StepConfig(step_type="phase", name="design", config={})],
+        )
+        with (
+            patch("squadron.cli.commands.run.load_pipeline", return_value=defn),
+            patch("squadron.cli.commands.run.StateManager") as mock_cls,
+            patch("squadron.cli.commands.run._check_cf"),
+            patch("squadron.cli.commands.run.sys") as mock_sys,
+            patch("squadron.cli.commands.run.asyncio") as mock_asyncio,
+        ):
+            mock_sys.stdin.isatty.return_value = True
+            mock_mgr = MagicMock()
+            mock_mgr.find_matching_run.return_value = runs.load(run_id)
+            mock_mgr.first_unfinished_step.return_value = "design"
+            mock_cls.return_value = mock_mgr
+            mock_result = MagicMock()
+            mock_result.status.value = "completed"
+            mock_result.pipeline_name = "test-pipeline"
+            mock_result.step_results = []
+            mock_asyncio.run.return_value = mock_result
+            result = runner.invoke(app, ["run", "test-pipeline", "191"], input=answer)
+
+        out = " ".join(result.output.split())
+        assert "Loop design is not converging (paused before round 2)." in out
+        assert f"sq run --resume {run_id} --decision accept" in out
+        assert "Start a new run instead?" in out
+        assert "Resume?" not in out
+        assert mock_asyncio.run.called is starts_new_run
 
     def test_no_matching_run_proceeds_fresh(self) -> None:
         defn = _make_definition(params={"slice": "required"})
@@ -1948,6 +2017,71 @@ def test_a_run_paused_on_a_parent_conflict_prints_the_question_and_the_answer_co
     assert "Review: reviews/1-review.md" in out
     assert 'Answer with: sq run --resume r1 --instructions "<answer>"' in out
     assert "Resume with:" not in out
+
+
+def _stalled_output(capsys: pytest.CaptureFixture[str], pause: NotConvergingPause) -> str:
+    """What the end of a run prints for *pause*, with whitespace collapsed."""
+    from squadron.cli.commands.run import _display_result
+    from squadron.pipeline.executor import PipelineResult
+
+    step = StepResult(
+        "revise-design",
+        "loop",
+        ExecutionStatus.PAUSED,
+        [],
+        error="loop revise-design is not converging (paused before round 2)",
+        not_converging=pause,
+    )
+    _display_result(PipelineResult("p4", ExecutionStatus.PAUSED, [step], run_id="r1"))
+    return " ".join(capsys.readouterr().out.split())
+
+
+def test_a_run_paused_as_not_converging_prints_both_reviews_and_the_commands(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Slice 952 D8."""
+    out = _stalled_output(capsys, _stalled_pause())
+
+    assert "Loop revise-design is not converging (paused before round 2)." in out
+    assert "verdict FAIL CONCERN NOTE PASS FAIL 2 8 15 2 FAIL 2 10 11 1" in out
+    assert "Document: docs/design.md: 250 lines (limit 300)." in out
+    assert "Review: reviews/1-review.md" in out
+    assert "Run one more round anyway: sq run --resume r1 " in out
+    assert "Accept the document as is: sq run --resume r1 --decision accept" in out
+    assert "Over the limit" not in out
+    assert "Resume with:" not in out
+
+
+def test_a_document_over_the_limit_prints_the_split_line_and_no_resume(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out = _stalled_output(capsys, _stalled_pause(document_lines=450))
+
+    assert "450 lines (limit 300). Review: reviews/1-review.md Over the limit. Split" in out
+    assert "sq run --resume" not in out
+
+
+def test_an_unset_limit_is_named_and_advises_no_split(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out = _stalled_output(capsys, _stalled_pause(document_lines=450, max_lines=None))
+
+    assert f"450 lines (no limit set: {DOCUMENT_MAX_LINES_KEY})." in out
+    assert "Over the limit" not in out
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({"document_lines": None}, "docs/design.md: line count unavailable (limit 300)."),
+        ({"document_path": None}, "Document: (no input file recorded)"),
+        ({"review_file": None}, "(limit 300). Run one more round anyway:"),
+    ],
+)
+def test_a_pause_with_missing_values_still_prints(
+    changes: dict[str, Any], expected: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert expected in _stalled_output(capsys, _stalled_pause(**changes))
 
 
 class TestUnknownAliasRejectedPreRun:

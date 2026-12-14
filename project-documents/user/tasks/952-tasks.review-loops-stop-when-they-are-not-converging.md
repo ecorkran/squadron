@@ -150,25 +150,26 @@ usageByModel:
 **Commit**: `feat: read not_converging replays as exhausted loops`
 
 ## Task 10: `sq run` prints the pause and does not offer to resume it (D6, D8) — Effort 2
-- [ ] `cli/commands/run.py`: one helper formats a labelled command line. `_print_parent_conflict` and the new text both use it; the parent-conflict output does not change.
-- [ ] `_print_not_converging` prints the D8 text from the run id, the pause's reason and the `NotConvergingPause`. The first line is the reason (`loop <step> is not converging (paused before round N)`, or `(exhausted at round N)`) with a capital letter and a full stop.
-  - [ ] The document line ends with `(limit N)`, or with the D8 text naming the config key when no limit is set
-  - [ ] No document path: `Document: (no input file recorded)`. A null line count: say the line count is unavailable in place of the number.
-  - [ ] No review file: leave the `Review:` line out, as the parent-conflict text does
-  - [ ] `split_advised`: the split line and no command. Otherwise the two command lines.
-  - [ ] Escape every value before it reaches `rprint`
-- [ ] `_display_recovery`: look for `StepResult.not_converging` after the parent conflict, print its text from the in-memory result, and return. It reads no state file.
-- [ ] Implicit resume: the branch tests `paused_on_parent_conflict` or `paused_not_converging`. `_confirm_new_run_over_conflict` takes the text to show and loses its `question` assert. For a not-converging pause, the reason is `CheckpointState.reason` and the pause comes from Task 4's method. Rename the function if its name no longer fits.
-- [ ] Success: a paused run of any other kind prints what it printed before
+- [x] `cli/commands/run.py`: one helper formats a labelled command line. `_print_parent_conflict` and the new text both use it; the parent-conflict output does not change.
+- [x] `_print_not_converging` prints the D8 text from the run id, the pause's reason and the `NotConvergingPause`. The first line is the reason (`loop <step> is not converging (paused before round N)`, or `(exhausted at round N)`) with a capital letter and a full stop.
+  - [x] The document line ends with `(limit N)`, or with the D8 text naming the config key when no limit is set
+  - [x] No document path: `Document: (no input file recorded)`. A null line count: say the line count is unavailable in place of the number.
+  - [x] No review file: leave the `Review:` line out, as the parent-conflict text does
+  - [x] `split_advised`: the split line and no command. Otherwise the two command lines.
+  - [x] Escape every value before it reaches `rprint`
+- [x] `_display_recovery`: look for `StepResult.not_converging` after the parent conflict, print its text from the in-memory result, and return. It reads no state file.
+- [x] Implicit resume: the branch tests `paused_on_parent_conflict` or `paused_not_converging`. `_confirm_new_run_over_conflict` takes the text to show and loses its `question` assert. For a not-converging pause, the reason is `CheckpointState.reason` and the pause comes from Task 4's method. Rename the function if its name no longer fits.
+- [x] Success: a paused run of any other kind prints what it printed before
+  - Decided: both pause texts are built by functions that return a string (`_parent_conflict_text`, `_not_converging_text`), so `_confirm_new_run_over_pause` (the renamed `_confirm_new_run_over_conflict`) takes the text itself.
 
 ## Task 11: Tests for the `sq run` text — Effort 2
-- [ ] In `tests/cli/commands/test_run.py`, beside the parent-conflict print test:
-  - [ ] No split advised: both reviews' verdicts and counts, the document line with its limit, the review line and both commands
-  - [ ] `split_advised`: the split line and no `sq run --resume` anywhere in the output
-  - [ ] No limit set: the document line names `pipeline.document_max_lines`, and there is no split line
-  - [ ] Null line count, no document path and no review file each print without error
-- [ ] Extend `test_a_parent_conflict_pause_is_not_resumed_implicitly`, or add a sibling: an interactive `sq run` over a not-converging pause shows the pause, asks `Start a new run instead?`, and never asks `Resume?`
-- [ ] Success: tests pass
+- [x] In `tests/cli/commands/test_run.py`, beside the parent-conflict print test:
+  - [x] No split advised: both reviews' verdicts and counts, the document line with its limit, the review line and both commands
+  - [x] `split_advised`: the split line and no `sq run --resume` anywhere in the output
+  - [x] No limit set: the document line names `pipeline.document_max_lines`, and there is no split line
+  - [x] Null line count, no document path and no review file each print without error
+- [x] Extend `test_a_parent_conflict_pause_is_not_resumed_implicitly`, or add a sibling: an interactive `sq run` over a not-converging pause shows the pause, asks `Start a new run instead?`, and never asks `Resume?`
+- [x] Success: tests pass
 
 **Commit**: `feat: print why a loop stopped converging`
 

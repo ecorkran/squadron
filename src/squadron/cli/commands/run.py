@@ -44,6 +44,7 @@ from squadron.cli.commands.run_producer_only import (
 )
 from squadron.cli.commands.run_until import apply_until, check_until_flags
 from squadron.cli.run_views import render_run_status, status_color
+from squadron.config.keys import DOCUMENT_MAX_LINES_KEY
 from squadron.events import EventType, bootstrap_event_actions
 from squadron.events.contexts import PostActionContext
 from squadron.events.discovery import PluginLoadError
@@ -73,6 +74,7 @@ from squadron.pipeline.control_params import (
     RUN_MAX_COST,
     reserved_param_error,
 )
+from squadron.pipeline.convergence import NotConvergingPause
 from squadron.pipeline.executor import (
     ExecutionStatus,
     LazySessionConnectError,
@@ -795,7 +797,10 @@ def _display_recovery(result: PipelineResult) -> None:
     run_id = escape(result.run_id)
     if result.status in (ExecutionStatus.PAUSED, ExecutionStatus.FAILED):
         if (conflict := _parent_conflict(result)) is not None:
-            _print_parent_conflict(result.run_id, conflict.question, conflict.review_file)
+            rprint(_parent_conflict_text(result.run_id, conflict.question, conflict.review_file))
+            return
+        if (stalled := _not_converging(result)) is not None:
+            rprint(_not_converging_text(result.run_id, *stalled))
             return
         if (question := _agent_question(result)) is not None:
             rprint(f"Agent is waiting for an answer: {escape(question)}")
@@ -812,24 +817,87 @@ def _display_recovery(result: PipelineResult) -> None:
         rprint(f"Retry flagged items: [bold]sq run --resume {run_id} --flagged[/bold]")
 
 
-def _print_parent_conflict(run_id: str, question: str, review_file: str | None) -> None:
+def _command_line(label: str, command: str) -> str:
+    """A labelled command for the operator to copy."""
+    return f"{label} [bold]{escape(command)}[/bold]"
+
+
+def _parent_conflict_text(run_id: str, question: str, review_file: str | None) -> str:
     """A parent-conflict pause's question and the command that answers it (slice 438)."""
-    rprint(escape(question))
+    lines = [escape(question)]
     if review_file is not None:
-        rprint(f"Review: {escape(review_file)}")
-    rprint(f'Answer with: [bold]sq run --resume {escape(run_id)} --instructions "<answer>"[/bold]')
+        lines.append(f"Review: {escape(review_file)}")
+    answer = f'sq run --resume {run_id} --instructions "<answer>"'
+    lines.append(_command_line("Answer with:", answer))
+    return "\n".join(lines)
 
 
-def _confirm_new_run_over_conflict(run: RunState) -> None:
-    """Show a parent-conflict pause instead of offering to resume it (slice 438 D5).
+def _not_converging_text(run_id: str, reason: str, pause: NotConvergingPause) -> str:
+    """Why a loop stopped converging, and what to do about it (slice 952 D8)."""
+    lines = [escape(f"{reason[:1].upper()}{reason[1:]}."), *_counts_table(pause)]
+    lines.append(escape(_document_line(pause)))
+    if pause.review_file is not None:
+        lines.append(f"Review: {escape(pause.review_file)}")
+    if pause.split_advised:
+        lines.append(
+            "Over the limit. Split this slice into smaller slices in its slice plan and "
+            "run each one; do not resume this run."
+        )
+    else:
+        resume = f"sq run --resume {run_id}"
+        accept = f"{resume} --decision {ItemDecision.ACCEPT.value}"
+        lines.append(_command_line("Run one more round anyway: ", resume))
+        lines.append(_command_line("Accept the document as is: ", accept))
+    return "\n".join(lines)
+
+
+def _counts_table(pause: NotConvergingPause) -> list[str]:
+    """One row of finding counts per compared review, earlier first."""
+    severities = list(pause.compared_reviews[0].counts)
+    rows = [["verdict", *(name.upper() for name in severities)]]
+    rows += [
+        [review.verdict, *(str(review.counts[name]) for name in severities)]
+        for review in pause.compared_reviews
+    ]
+    widths = [max(len(cell) for cell in column) + 2 for column in zip(*rows, strict=True)]
+    return ["  " + escape("".join(map(str.ljust, row, widths)).rstrip()) for row in rows]
+
+
+def _document_line(pause: NotConvergingPause) -> str:
+    """The reviewed document's size against the configured limit (slice 952 D7)."""
+    if pause.document_path is None:
+        return "Document: (no input file recorded)"
+    size = "line count unavailable" if pause.document_lines is None else f"{pause.document_lines} lines"
+    limit = (
+        f"no limit set: {DOCUMENT_MAX_LINES_KEY}"
+        if pause.max_lines is None
+        else f"limit {pause.max_lines}"
+    )
+    return f"Document: {pause.document_path}: {size} ({limit})."
+
+
+def _confirm_new_run_over_pause(text: str) -> None:
+    """Show a pause that is not resumed implicitly (438 D5, 952 D6).
 
     Returns when a new run is wanted; otherwise exits with nothing run.
     """
-    checkpoint = run.checkpoint
-    assert checkpoint is not None and checkpoint.question is not None
-    _print_parent_conflict(run.run_id, checkpoint.question, checkpoint.review_file)
+    rprint(text)
     if not typer.confirm("Start a new run instead?", default=False):
         raise typer.Exit(0)
+
+
+def _held_pause_text(run: RunState, step_name: str) -> str | None:
+    """What to show for a paused *run* that a plain resume must not pick up, or None."""
+    checkpoint = run.checkpoint
+    if checkpoint is None:
+        return None
+    if checkpoint.question is not None and run.paused_on_parent_conflict(step_name):
+        return _parent_conflict_text(run.run_id, checkpoint.question, checkpoint.review_file)
+    if run.paused_not_converging(step_name):
+        pause = checkpoint.not_converging_pause()
+        if pause is not None:
+            return _not_converging_text(run.run_id, checkpoint.reason, pause)
+    return None
 
 
 def _parent_conflict(result: PipelineResult) -> ParentConflictPause | None:
@@ -837,6 +905,16 @@ def _parent_conflict(result: PipelineResult) -> ParentConflictPause | None:
     return next(
         (sr.parent_conflict for sr in result.step_results if sr.parent_conflict is not None), None
     )
+
+
+def _not_converging(result: PipelineResult) -> tuple[str, NotConvergingPause] | None:
+    """The reason and record of a loop that paused as not converging (slice 952)."""
+    for sr in result.step_results:
+        if sr.not_converging is not None:
+            if sr.error is None:
+                raise ValueError(f"step {sr.step_name}: a not-converging pause has no reason")
+            return sr.error, sr.not_converging
+    return None
 
 
 def _agent_question(result: PipelineResult) -> str | None:
@@ -1656,8 +1734,9 @@ def run(
         match = state_mgr.find_matching_run(_run_record_identity(pipeline)[0], params, status="paused")
         if match is not None:
             implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
-            if implicit_from is not None and match.paused_on_parent_conflict(implicit_from):
-                _confirm_new_run_over_conflict(match)
+            held = None if implicit_from is None else _held_pause_text(match, implicit_from)
+            if held is not None:
+                _confirm_new_run_over_pause(held)
             elif typer.confirm(f"Found a paused run ({match.run_id}). Resume?", default=True):
                 implicit_params = dict(match.params)
                 _set_run_options(implicit_params, max_cost, io_dir)
