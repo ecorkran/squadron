@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261213
 
+### Release 0.25.12
+
+- **Contents:** slice 952 (review loops stop when they are not converging: the `not_converging` pause on the P4, P45 and P456 design loops, and the `pipeline.document_max_lines` config key), with its fix to producer stats for a loop accepted by `--decision accept` after a pause.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
