@@ -9,6 +9,8 @@ from squadron.stats.producer_units import (
     ProducerKey,
     extract_units,
     loop_rounds,
+    phase_accepted,
+    unit_usage,
 )
 from tests.stats.producer_support import action, producer_actions, run, step
 
@@ -123,6 +125,25 @@ def test_a_resumed_loop_uses_its_last_recorded_step() -> None:
     (unit,) = extract_units([state]).units
 
     assert unit.loop_step is not None and unit.loop_step.accepted
+
+
+def test_a_loop_accepted_by_decision_keeps_the_rounds_it_accepted() -> None:
+    """The accept record ran no round; the paused record before it holds them (952)."""
+    revise = [action("dispatch", model="m", profile="sdk")]
+    state = run(
+        "r1",
+        [
+            step("design-0", "design", producer_actions()),
+            step("loop-1", "loop", status="paused", iteration=2, prior_rounds=[revise]),
+            step("loop-1", "loop", accepted=True),
+        ],
+    )
+
+    (unit,) = extract_units([state]).units
+
+    assert loop_rounds(unit.loop_step) == 1
+    assert phase_accepted(unit.phase_step, unit.loop_step)
+    assert unit_usage("r1", unit.phase_step, unit.loop_step).llm_actions == 3
 
 
 def test_a_loop_with_no_phase_step_before_it_is_counted_not_a_unit() -> None:

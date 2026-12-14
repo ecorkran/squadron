@@ -135,11 +135,19 @@ def _unit(state: RunState, steps: list[StepState], position: int) -> ProducerUni
 
 
 def _loop_after(steps: list[StepState], position: int) -> StepState | None:
-    """The loop directly after the phase step; a resumed run's last record of it wins."""
+    """The loop directly after the phase step; a resumed run's last record of it wins.
+
+    A ``--decision accept`` record ran no round, so it is returned with the rounds of
+    the record it accepted.
+    """
     if position + 1 >= len(steps) or steps[position + 1].step_type != StepTypeName.LOOP:
         return None
     name = steps[position + 1].step_name
-    return next(step for step in reversed(steps[position + 1 :]) if step.step_name == name)
+    records = [step for step in steps[position + 1 :] if step.step_name == name]
+    last = records[-1]
+    if len(records) > 1 and last.accepted and _ran_no_rounds(last):
+        return records[-2].model_copy(update={"status": last.status, "accepted": True})
+    return last
 
 
 def _reviewer(review: Mapping[str, object]) -> str | None:

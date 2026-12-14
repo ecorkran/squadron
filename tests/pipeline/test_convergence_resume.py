@@ -144,6 +144,9 @@ async def test_accept_completes_the_loop_and_resolves_nothing(run: _Run) -> None
     assert result.status == ExecutionStatus.COMPLETED
     assert result.step_results[-1].accepted
     assert result.step_results[-1].iteration == 0
+    # The paused record stays beside the accept record: producer stats read its rounds.
+    records = [s for s in run.sm.load(run.run_id).completed_steps if s.step_type == "loop"]
+    assert [s.iteration for s in records] == [2, 0]
     assert contexts(registry, ActionType.DISPATCH) == []
 
 

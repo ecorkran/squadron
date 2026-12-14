@@ -1483,7 +1483,7 @@ async def _not_converging_result(
     """The PAUSED result of a loop whose latest review is no better (slice 952 D2).
 
     *reviews* are the loop's two latest, earlier first. None when the loop does not
-    set ``on_not_converging`` or is converging.
+    set ``on_not_converging`` or ``compare_reviews`` finds no reason to pause.
     """
     if loop_config.on_not_converging is None:
         return None

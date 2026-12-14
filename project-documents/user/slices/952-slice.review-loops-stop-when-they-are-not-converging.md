@@ -314,6 +314,7 @@ Step 1 was run on 20261213 at the end of Phase 6, from the repository root. Step
 - Resume of a pause before round N: round N runs without a check; a non-converging round N then pauses before round N+1, or at exhaustion when N is the last round.
 - `max: 1` loop paused at exhaustion, then resumed: round 1 revises from the review that paused and is compared with it.
 - `--decision accept` on the pause: zero rounds, loop completes, `resolve` does not run.
+- Producer stats for a loop accepted by decision: the rounds and usage from before the pause are still counted.
 - State record: the four new fields round-trip; a state file without them loads and its kind is unchanged.
 - Reviewed path is missing, is a directory, or is not UTF-8 at pause time: `lines` is null, WARNING logged, pause still recorded.
 - `pipeline.document_max_lines` unset: the loop starts; the size is printed, `split_advised` false, no split advice.
