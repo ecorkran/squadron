@@ -328,12 +328,12 @@ If a PR is missing from an entry after a second `judge.sh` run (an upstream fail
 **Commit**: `fix: keep leading backticks and hyphens in a decision's reason`
 
 ## Task 25: Record the result — Effort 2
-- [ ] `martian/RESULTS.md`: add a section headed with the date, as the 20261207 and 20261208 sections are, holding everything D8 lists. For both case sets that includes the sent and disputed counts and the verify stages' cost. Put the stored vote prediction (design § Value) beside the measured counts.
-  - [ ] Say that the ten cases' labels are an agent's and were not checked by a person
-  - [ ] Say that this is one run of the public set with one judge model, and that the two entries were judged in separate calls
-- [ ] `user/reference/review-recall-results/ANSWERS.yaml`, one level above `martian/`: add one answer with the numbers, its confidence, caveats and evidence, and update `meta.updated`. Do not change `recommendations`: that is the Project Manager's.
-- [ ] `martian/README.md`: add the new files and settings
-- [ ] Success: each number in the section comes from the output of `e11.py` or `e12.py`, and `ANSWERS.yaml` parses
+- [x] `martian/RESULTS.md`: add a section headed with the date, as the 20261207 and 20261208 sections are, holding everything D8 lists. For both case sets that includes the sent and disputed counts and the verify stages' cost. Put the stored vote prediction (design § Value) beside the measured counts.
+  - [x] Say that the ten cases' labels are an agent's and were not checked by a person
+  - [x] Say that this is one run of the public set with one judge model, and that the two entries were judged in separate calls
+- [x] `user/reference/review-recall-results/ANSWERS.yaml`, one level above `martian/`: add one answer with the numbers, its confidence, caveats and evidence, and update `meta.updated`. Do not change `recommendations`: that is the Project Manager's.
+- [x] `martian/README.md`: add the new files and settings
+- [x] Success: each number in the section comes from the output of `e11.py` or `e12.py`, and `ANSWERS.yaml` parses
 
 **Commit**: `docs: record the measured result of haiku-line-pass-verified`
 

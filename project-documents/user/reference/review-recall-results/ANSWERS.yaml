@@ -3,7 +3,7 @@
 # confidence: high | medium | low. It describes the evidence, not the model.
 # Dollars are API-equivalent on a subscription, not charges.
 meta:
-  updated: 20261123
+  updated: 20261214
   aliases_used: [haiku-xhigh, haiku, opus-high, opus-medium, sonnet-high, sonnet-medium, sonnet, fable-medium, fable-high, sol, sol-r, sol-high, luna, luna-r]
   design_cases: {mined: 43, flaws: 82, arch_flaws: 19, slice_flaws: 32, tasks_flaws: 31, need_code: 35, doc_alone: 29, doc_plus_parent: 18, material: 39, never_found_by_any_model: 14}
   design_cases_never_reviewed_by_a_model: {cases: [squadron-197-tasks, squadron-917-tasks], flaws: 4, why: the task gate returns its own FAIL for a merge step and no reviewer is called}
@@ -158,6 +158,12 @@ answers:
     confidence: low
     caveats: four slices; strength fit did not converge, use win-loss; position consistency 86%
     evidence: [RESULTS 17]
+  - id: verifier_on_concern_findings
+    question: Does a verifier on CONCERN findings (recipe haiku-line-pass-verified, sol-r then opus-high) remove false findings without losing real ones?
+    answer: "Mostly. Public benchmark, one run, without / with the disputed findings: recall 59.0% / 61.2% (82 / 85 of 139), precision 37.3% / 32.7%, false flags 138 / 175, critical or high 48 of 66 both. 45 of 169 sent findings disputed; 2 of them matched a golden comment (a Medium and a Low bug); verify stages $4.73 over 50 reviews. Ten original cases, three runs, without / with: recall 31.0% both (7 of 14 bugs ever hit), precision 93.7% / 68.2% over 127 / 176 findings; 49 of 147 sent findings disputed (29 wrong, 19 style, 1 real, no known bug); verify stages $5.98 over 30 reviews."
+    confidence: medium
+    caveats: one public run with one judge model, the two entries judged in separate calls (one of the three extra hits traces to no disputed finding); the ten cases' labels are an agent's and were not checked by a person, so their precision is soft; other verifier pairs and other reviewers were not measured
+    evidence: [20261122-martian/RESULTS.md, 20261122-martian/e11.py, 20261122-martian/e12.py]
 
 ideas:   # recipes and results not to lose
   line_pass_pair:
@@ -207,7 +213,7 @@ not_measured:
   - document review precision (only recall measured; findings raised rose about 60% on the current templates)
   - whether an architecture review that reads little is worse (19 arch flaws in the key, 6 needing code)
   - the 93 verifier-confirmed code findings that match no golden comment (not checked by hand or against later fixes)
-  - the line-pass pair under a second judge model (Opus 4.5 and GPT-5.2 judges not run) and on our own code
+  - the line-pass pair under a second judge model (Opus 4.5 and GPT-5.2 judges not run)
   - which of the 20261121 template changes did the work
   - every non-Claude and effort-variant document reviewer on the current templates
   - combs on fable-medium or pooled design reviews (skipped by decision)
