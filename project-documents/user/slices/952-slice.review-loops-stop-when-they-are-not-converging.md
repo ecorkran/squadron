@@ -137,7 +137,7 @@ Status: decided
 Callers that run P4's loop without a resume path:
 
 - `sq review <kind> --max` copies P4's loop and writes no resumable state. `build_review_revise_definition` removes the key, as it removes `on_parent_conflict`.
-- The replay runner regenerates designs with P4, and a pause ends the replay. Both readers treat this pause, before a round or at exhaustion, as an exhausted loop: `read_outcome` passes `_decide` whether `state.paused_not_converging(loop step)`, and `_decide` then returns `EXHAUSTED`; `benchmark/replay_outcome.py` returns `COMMITTED` for the kind when HEAD moved. A pause before a round records its finished rounds as `prior_round_results` and no `action_results`, so `loop_rounds` (`stats/producer_units.py`) adds the final round only when `action_results` is not empty. That also corrects the count for a parent-conflict pause.
+- The replay runner regenerates designs with P4, and a pause ends the replay. Both readers treat this pause, before a round or at exhaustion, as an exhausted loop: `read_outcome` passes `_decide` whether `state.paused_not_converging(loop step)`, and `_decide` then returns `EXHAUSTED`; `benchmark/replay_outcome.py` returns `COMMITTED` for the kind when HEAD moved. A pause before a round records its finished rounds as `prior_round_results` and no `action_results`, so `loop_rounds` (`stats/producer_units.py`) returns the loop's `iteration` when `action_results` is not empty and `iteration - 1` otherwise. That also corrects the count for a parent-conflict pause.
 
 Rejected: applying the check to every review loop. It would change user pipelines without their asking.
 
@@ -149,6 +149,7 @@ Load-time errors, each naming the step and the key:
 - the key on a `loop:` sub-field, or on a loop inside another step (same rule and reason as `on_parent_conflict`: the container builds its own result and would lose the pause record);
 - the key on a loop whose `until` is absent or is `action.success`, or whose `accept_if` is `action.success`;
 - the key on a loop without `commit_each_iteration: true` (the same rule `resolve` has);
+- the key on a loop whose body has a gate: the gate decides `until`, and D1 reads reviews;
 - a value other than `checkpoint`.
 
 ### D5 — The pause record and the checkpoint JSON
@@ -296,7 +297,7 @@ None of these exist yet; they are the demo once the slice is implemented.
 - `pipeline.document_max_lines` unset: the loop starts; the size is printed, `split_advised` false, no split advice.
 - `pipeline.document_max_lines` set to 0 or a negative number: the loop step fails at entry with an error naming the key.
 - Document's body line count equal to the limit: `split_advised` is false.
-- Each D4 error: the key on a sub-field loop, on a nested loop, with `until: action.success`, with `accept_if: action.success`, without `commit_each_iteration`, with a value other than `checkpoint`.
+- Each D4 error: the key on a sub-field loop, on a nested loop, with `until: action.success`, with `accept_if: action.success`, without `commit_each_iteration`, with a gate in the body, with a value other than `checkpoint`.
 - `accept_if` placeholder that resolves to `action.success`: the loop step fails at entry, no round run.
 - `sq run` at the pause (pattern: `tests/cli/commands/test_run.py`, the parent-conflict print test): prints both reviews' counts, the document line, and both commands; with `split_advised` it prints the split line and no resume command.
 - The loop `sq review slice --max` composes from P4 has no `on_not_converging` key.

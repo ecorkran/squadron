@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261213
 
+### Slice 952: Review Loops Stop When They Are Not Converging — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/952-tasks.review-loops-stop-when-they-are-not-converging.md`, 23 tasks in four parts. Not committed in this step; no implementation started.
+- **Order:** the pause record, its readers and the `sq run` text come before the executor check, and `P4`, `P45` and `P456` get the key last, so every commit marker leaves a working tree.
+- **Settled against the code:** a bad `pipeline.document_max_lines` raises at loop entry instead of returning a failed step, because a failed record would replace the pause record and lose the resume round. The body `split_document` returns starts with the newline ending the closing fence, so that newline is dropped before counting lines. A review with no verdict is checked before the input files are compared, so a failed review (which records no input file) still logs its warning.
+- **Not a task:** the live pause in the design's walkthrough step 2 needs a real loop that stops converging; loop tests with fake reviews cover the pause, and `/sq:monitor` on a live pause stays unverified.
+
 ### Slice 952: Review Loops Stop When They Are Not Converging — Design Complete
 
 - **Document:** `project-documents/user/slices/952-slice.review-loops-stop-when-they-are-not-converging.md`; `cf validate design` passes. Not committed in this step; no pending-pm decisions.
