@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- A design review loop that is not converging now pauses instead of spending more rounds: when the latest review has no fewer FAIL findings, and no fewer FAIL plus CONCERN findings, than the one before it. On by default in `P4`, `P45` and `P456` (`on_not_converging: checkpoint`).
+- `pipeline.document_max_lines` config key: a pause on a longer document recommends splitting the slice. No limit unless set.
+
+### Fixed
+- Producer stats no longer report zero revise rounds, or drop their usage, for a loop you accepted with `--decision accept` after a pause.
+
 ## [0.25.11] - 20261213
 
 ### Fixed

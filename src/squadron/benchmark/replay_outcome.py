@@ -215,9 +215,9 @@ def classify_producer_run(
             _detail("a review action failed", state, process),
             state,
         )
-    # A revise loop that ran out of rounds paused at its checkpoint; its commits stand and the
-    # loop's last verdict is on the record (slice 428 D5).
-    if kind is CheckpointKind.LOOP_EXHAUSTED and moved:
+    # A revise loop that ran out of rounds, or stopped converging (952 D3), paused at its
+    # checkpoint; its commits stand and the loop's last verdict is on the record (428 D5).
+    if kind in (CheckpointKind.LOOP_EXHAUSTED, CheckpointKind.NOT_CONVERGING) and moved:
         return _result(reviewer, ProducerOutcome.COMMITTED, None, state)
     if state.status == ExecutionStatus.COMPLETED and moved:
         return _result(reviewer, ProducerOutcome.COMMITTED, None, state)

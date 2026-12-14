@@ -9,7 +9,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261213
 dateUpdated: 20261213
-status: not_started
+status: complete
 turns: 35
 promptTokens: 2751590
 cachedTokens: 2566099
@@ -189,7 +189,7 @@ An interactive `sq run` that finds this paused run shows the pause and asks `Sta
 ### D7 — Document size and its config key
 Status: decided
 
-`pipeline.document_max_lines`: int, default `None`. When `on_not_converging` is set the loop reads it once at loop entry with `get_config`, passing the run's working directory (the executor's `effective_cwd`, as `read_cost_cap` gets it), never the default `"."`: `None` means unset, and any other value goes through `check_positive_int`, so a bad value fails the step before any round is spent.
+`pipeline.document_max_lines`: int, default `None`. When `on_not_converging` is set the loop reads it once at loop entry with `get_config`, passing the run's working directory (the executor's `effective_cwd`, as `read_cost_cap` gets it), never the default `"."`: `None` means unset, and any other value goes through `check_positive_int`, so a bad value fails the step before any round is spent. `sq run` also reads it before it creates or claims a run whose loop sets the key, so a bad value is refused with the run untouched: a paused run stays paused.
 
 The document's size is the number of lines in the body `split_document` returns (the whole text when it returns `None`). The document path resolves against the same run directory. The read catches `OSError` and `UnicodeDecodeError`.
 
@@ -254,15 +254,35 @@ A new branch under exit 3, placed before the generic `review_file` branch so tha
 
 ### Verification Walkthrough
 
-None of these exist yet; they are the demo once the slice is implemented.
+Step 1 was run on 20261213 at the end of Phase 6, from the repository root. Step 2 has not been run: it needs a real design loop that stops converging.
 
 1. Validation:
 
    ```bash
-   sq run P4 952 --validate --strict
+   .venv/bin/sq run P4 952 --validate --strict
    ```
 
-   Expect the pipeline reported valid. Then copy `P4.yaml` to a scratch file, change `until` on the loop to `action.success`, and validate that file: expect an error naming `on_not_converging` and the loop step.
+   ```
+   Pipeline 'p4' is valid.
+   ```
+
+   Exit 0. `P45` and `P456` report valid the same way.
+
+   Then validate a scratch copy of `P4.yaml`, outside the repository, with the loop's `until` set to `action.success`:
+
+   ```bash
+   scratch=$(mktemp -d)
+   sed -E 's/^(      until: ).*/\1action.success/' src/squadron/data/pipelines/P4.yaml > "$scratch/P4-scratch.yaml"
+   .venv/bin/sq run "$scratch/P4-scratch.yaml" 952 --validate --strict
+   ```
+
+   ```
+   Validation errors for 'p4-scratch':
+     on_not_converging: loop step 'loop-1': 'on_not_converging' needs a review 
+   threshold in 'until', got: 'action.success'
+   ```
+
+   Exit 1.
 
 2. A live pause, when one occurs on a real `sq run P4 <slice>`. Set a limit first if split advice is wanted:
 
@@ -272,6 +292,8 @@ None of these exist yet; they are the demo once the slice is implemented.
    ```
 
    Exit code 3; `checkpoint.kind` is `not_converging`; `checkpoint.convergence.compared_reviews` has two entries. `sq run` printed the D8 text when it paused. `/sq:monitor <run-id>` reports the pause and does not resume it.
+
+   Unverified on a live run. The pause, the run JSON and the `sq run` text are covered without an LLM by `tests/pipeline/test_convergence_loop.py`, `tests/pipeline/test_run_outcome.py` and `tests/cli/commands/test_run.py`. The `/sq:monitor` branch is only checked as text (`tests/cli/test_install_commands.py`).
 
 ### Test Cases
 
@@ -292,10 +314,13 @@ None of these exist yet; they are the demo once the slice is implemented.
 - Resume of a pause before round N: round N runs without a check; a non-converging round N then pauses before round N+1, or at exhaustion when N is the last round.
 - `max: 1` loop paused at exhaustion, then resumed: round 1 revises from the review that paused and is compared with it.
 - `--decision accept` on the pause: zero rounds, loop completes, `resolve` does not run.
+- Producer stats for a loop accepted by decision: the rounds and usage from before the pause are still counted.
 - State record: the four new fields round-trip; a state file without them loads and its kind is unchanged.
 - Reviewed path is missing, is a directory, or is not UTF-8 at pause time: `lines` is null, WARNING logged, pause still recorded.
 - `pipeline.document_max_lines` unset: the loop starts; the size is printed, `split_advised` false, no split advice.
 - `pipeline.document_max_lines` set to 0 or a negative number: the loop step fails at entry with an error naming the key.
+- The same under `sq run`, fresh or resumed: refused with that error before any run state is written; a paused run stays paused.
+- A review in the pair has a finding that cannot be counted (not a mapping, or an unknown severity): no pause, WARNING logged.
 - Document's body line count equal to the limit: `split_advised` is false.
 - Each D4 error: the key on a sub-field loop, on a nested loop, with `until: action.success`, with `accept_if: action.success`, without `commit_each_iteration`, with a gate in the body, with a value other than `checkpoint`.
 - `accept_if` placeholder that resolves to `action.success`: the loop step fails at entry, no round run.

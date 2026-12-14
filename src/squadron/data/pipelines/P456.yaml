@@ -38,6 +38,7 @@ steps:
       resolve: { model: "{design-model}" }
       on_exhaust: checkpoint
       on_parent_conflict: checkpoint
+      on_not_converging: checkpoint
       steps:
         - dispatch: { name: revise, model: "{design-model}", feedback: review, artifact: design }
         - review: { template: slice, model: "{review-model}", slice: "{slice}" }

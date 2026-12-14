@@ -21,7 +21,7 @@ from squadron.data import data_dir
 from squadron.pipeline.actions.gate import policy_contract
 from squadron.pipeline.branch_rules import implement_branch_errors
 from squadron.pipeline.dispatch_keys import REPLY_FROM_KEY
-from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY
+from squadron.pipeline.loop_config import NOT_CONVERGING_KEY, PARENT_CONFLICT_KEY
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.schema import PipelineSchema
 from squadron.pipeline.steps import StepTypeName
@@ -350,39 +350,47 @@ def _body_steps(step_impl: object, step: StepConfig) -> list[StepConfig]:
 def parent_conflict_key_errors(
     steps: Sequence[StepConfig], *, nested: bool = False
 ) -> list[ValidationError]:
-    """``on_parent_conflict`` anywhere but a top-level ``loop:`` step (slice 438 D4).
+    """A loop's pause keys anywhere but a top-level ``loop:`` step (438 D4, 952 D4).
 
-    A sub-field loop runs no check. A loop inside an ``each`` or ``fan_out`` body would
-    lose its pause record and its ruling, because the container builds its own result.
+    ``on_parent_conflict`` and ``on_not_converging``: a sub-field loop runs no check.
+    A loop inside an ``each`` or ``fan_out`` body would lose its pause record, because
+    the container builds its own result.
     """
     from squadron.pipeline.steps import bootstrap_step_types, get_step_type, list_step_types
 
     bootstrap_step_types()
     registered = list_step_types()
-    needs_top_level = f"'{PARENT_CONFLICT_KEY}' needs a top-level 'loop:' step"
     errors: list[ValidationError] = []
     for step in steps:
-        loop_raw = step.config.get("loop")
-        is_loop = step.step_type == StepTypeName.LOOP
-        if not is_loop and isinstance(loop_raw, dict) and PARENT_CONFLICT_KEY in loop_raw:
+        errors.extend(_misplaced_pause_keys(step, nested=nested))
+        if step.step_type in registered:
+            body = _body_steps(get_step_type(step.step_type), step)
+            errors.extend(parent_conflict_key_errors(body, nested=True))
+    return errors
+
+
+def _misplaced_pause_keys(step: StepConfig, *, nested: bool) -> list[ValidationError]:
+    loop_raw = step.config.get("loop")
+    is_loop = step.step_type == StepTypeName.LOOP
+    errors: list[ValidationError] = []
+    for key in (PARENT_CONFLICT_KEY, NOT_CONVERGING_KEY):
+        needs_top_level = f"'{key}' needs a top-level 'loop:' step"
+        if not is_loop and isinstance(loop_raw, dict) and key in loop_raw:
             errors.append(
                 ValidationError(
-                    field=f"steps[{step.name}].loop.{PARENT_CONFLICT_KEY}",
+                    field=f"steps[{step.name}].loop.{key}",
                     message=f"{needs_top_level}; step '{step.name}' uses the 'loop:' sub-field",
                     action_type=step.step_type,
                 )
             )
-        if is_loop and nested and PARENT_CONFLICT_KEY in step.config:
+        if is_loop and nested and key in step.config:
             errors.append(
                 ValidationError(
-                    field=f"steps[{step.name}].{PARENT_CONFLICT_KEY}",
+                    field=f"steps[{step.name}].{key}",
                     message=f"{needs_top_level}; loop step '{step.name}' is inside another step",
                     action_type=step.step_type,
                 )
             )
-        if step.step_type in registered:
-            body = _body_steps(get_step_type(step.step_type), step)
-            errors.extend(parent_conflict_key_errors(body, nested=True))
     return errors
 
 

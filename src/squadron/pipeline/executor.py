@@ -30,6 +30,11 @@ from squadron.integrations.context_forge import ContextForgeError, ContextForgeN
 from squadron.models.aliases import model_effort
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.protocol import RunPreflight
+from squadron.pipeline.actions.review_outputs import (
+    latest_review,
+    review_file,
+    review_input_files,
+)
 from squadron.pipeline.batch_report import (
     BatchItemRecord,
     BatchReport,
@@ -53,6 +58,12 @@ from squadron.pipeline.control_params import (
     RUN_FIRST_HEAD,
     RUN_MAX_COST,
     RUN_START_HEAD,
+)
+from squadron.pipeline.convergence import (
+    NotConvergingPause,
+    compare_reviews,
+    document_line_count,
+    read_document_max_lines,
 )
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
@@ -265,6 +276,8 @@ class StepResult:
     loop_commits: LoopCommitLedger | None = None
     # Set when a loop paused because its review contradicts a parent file (slice 438).
     parent_conflict: ParentConflictPause | None = None
+    # Set when the loop paused as not converging (slice 952 D5).
+    not_converging: NotConvergingPause | None = None
 
 
 @dataclass
@@ -927,8 +940,8 @@ def _seed_resume_outputs(
     steps skipped by the resume would otherwise leave it empty. A loop resumed above
     round 1 also restores its own earlier rounds. At round 1 it does not: those results
     belong to the attempt being redone, and a stale verdict could satisfy ``skip_if_met``.
-    A parent-conflict pause restores them at any round: the resumed round revises from the
-    review that paused (slice 438 D5).
+    A parent-conflict or not-converging pause restores them at any round: the resumed
+    round revises from the review that paused (438 D5, 952 D6).
     """
     from squadron.pipeline.state import StateManager, restored_action_results
 
@@ -943,7 +956,10 @@ def _seed_resume_outputs(
     resumed_above_round_1 = (
         start_from_iteration > 1 and definition.steps[start_idx].step_type == StepTypeName.LOOP
     )
-    if resumed_above_round_1 or state.paused_on_parent_conflict(start_from):
+    paused_for_review = state.paused_on_parent_conflict(start_from) or state.paused_not_converging(
+        start_from
+    )
+    if resumed_above_round_1 or paused_for_review:
         wanted.add(start_from)
     for step_state in state.completed_steps:
         if step_state.step_name not in wanted:
@@ -1449,6 +1465,58 @@ def _parent_conflict_result(
         error=error,
         exhausted=exhausted,
         parent_conflict=pause,
+    )
+
+
+async def _not_converging_result(
+    *,
+    step: Any,
+    loop_config: LoopConfig,
+    reviews: tuple[ActionResult | None, ActionResult | None],
+    max_lines: int | None,
+    cwd: str,
+    iteration: int,
+    action_results: list[ActionResult],
+    prior_rounds: list[list[ActionResult]],
+    exhausted: bool = False,
+) -> StepResult | None:
+    """The PAUSED result of a loop whose latest review is no better (slice 952 D2).
+
+    *reviews* are the loop's two latest, earlier first. None when the loop does not
+    set ``on_not_converging`` or ``compare_reviews`` finds no reason to pause.
+    """
+    if loop_config.on_not_converging is None:
+        return None
+    accept = loop_config.accept_if or loop_config.until
+    if accept is None:
+        raise ValueError(f"loop {step.name}: a convergence check needs 'until'")
+    earlier, later = reviews
+    compared = compare_reviews(earlier, later, accept)
+    if compared is None or later is None:
+        return None
+    path = next(iter(review_input_files(later)), None)
+    lines = None if path is None else await asyncio.to_thread(document_line_count, path, cwd)
+    when = "exhausted at" if exhausted else "paused before"
+    error = f"loop {step.name} is not converging ({when} round {iteration})"
+    _logger.warning("%s", error)
+    return StepResult(
+        step_name=step.name,
+        step_type=step.step_type,
+        status=ExecutionStatus.PAUSED,
+        action_results=action_results,
+        prior_rounds=prior_rounds,
+        iteration=iteration,
+        error=error,
+        exhausted=exhausted,
+        not_converging=NotConvergingPause(
+            review_file=review_file(later),
+            resume_round=iteration,
+            verdict=later.verdict,
+            compared_reviews=compared,
+            document_path=path,
+            document_lines=lines,
+            max_lines=max_lines,
+        ),
     )
 
 
@@ -1996,6 +2064,12 @@ async def _run_loop_rounds(
             loop_config.strategy,
         )
 
+    # Read before any round, so a mistyped limit spends nothing (952 D7). It propagates:
+    # a FAILED step result would replace the pause record a resume needs.
+    max_lines: int | None = None
+    if loop_config.on_not_converging is not None:
+        max_lines = await asyncio.to_thread(read_document_max_lines, cwd)
+
     inner_steps = _unpack_body(resolved_config)
 
     # Bound across the loop so the exhaustion path can return the latest
@@ -2039,6 +2113,10 @@ async def _run_loop_rounds(
     ):
         return skipped
 
+    # The loop's two latest reviews, which the convergence check compares (952 D2).
+    earlier_review: ActionResult | None = None
+    later_review = latest_review(list(prior_outputs.values()))
+
     for iteration in range(start_iteration, loop_config.max + 1):
         if iteration > start_iteration:
             earlier_rounds.append(iteration_action_results)
@@ -2054,6 +2132,21 @@ async def _run_loop_rounds(
                     action_results=[],
                     prior_rounds=list(earlier_rounds),
                 )
+        # The first round this process runs is never checked: on a resume it is the
+        # round the Project Manager chose to run.
+        if iteration > start_iteration and (
+            stalled := await _not_converging_result(
+                step=step,
+                loop_config=loop_config,
+                reviews=(earlier_review, later_review),
+                max_lines=max_lines,
+                cwd=cwd,
+                iteration=iteration,
+                action_results=[],
+                prior_rounds=list(earlier_rounds),
+            )
+        ):
+            return stalled
         iteration_action_results = []
         iteration_step_outputs: dict[str, ActionResult] = {}
         # What the body's actions resolve step names against this round:
@@ -2234,6 +2327,8 @@ async def _run_loop_rounds(
         else:
             _report_round(observer, step.name, iteration, iteration_action_results)
 
+        earlier_review, later_review = later_review, latest_review(iteration_action_results)
+
         # Evaluate until condition after all inner steps complete
         if loop_config.until is not None:
             if evaluate_condition(loop_config.until, iteration_action_results):
@@ -2268,6 +2363,18 @@ async def _run_loop_rounds(
                 prior_rounds=earlier_rounds,
                 exhausted=True,
             )
+    if stalled := await _not_converging_result(
+        step=step,
+        loop_config=loop_config,
+        reviews=(earlier_review, later_review),
+        max_lines=max_lines,
+        cwd=cwd,
+        iteration=loop_config.max,
+        action_results=iteration_action_results,
+        prior_rounds=earlier_rounds,
+        exhausted=True,
+    ):
+        return stalled
     return _loop_exhaust_result(
         step=step,
         loop_config=loop_config,

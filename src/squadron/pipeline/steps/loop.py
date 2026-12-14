@@ -11,10 +11,12 @@ from typing import cast
 
 from squadron.pipeline.actions.gate import GatePolicy, policy_contract
 from squadron.pipeline.loop_config import (
+    NOT_CONVERGING_KEY,
     PARENT_CONFLICT_KEY,
     ExhaustBehavior,
     LoopCondition,
-    ParentConflictBehavior,
+    LoopPauseBehavior,
+    not_converging_problems,
 )
 from squadron.pipeline.loop_resolve import RESOLVE_KEY, RESOLVE_STEP_NAME
 from squadron.pipeline.models import StepConfig, ValidationError
@@ -31,6 +33,7 @@ _KNOWN_KEYS = frozenset(
         "skip_if_met",
         "on_exhaust",
         PARENT_CONFLICT_KEY,
+        NOT_CONVERGING_KEY,
         "strategy",
         "commit_each_iteration",
         RESOLVE_KEY,
@@ -63,9 +66,9 @@ def _validate_condition_field(value: object, field: str, step_type: str) -> list
 
 
 def _validate_choice(
-    value: object, field: str, choices: type[StrEnum], step_type: str
+    value: object, field: str, choices: type[StrEnum], step_type: str, where: str = ""
 ) -> list[ValidationError]:
-    """An optional key whose value must be one of *choices*."""
+    """An optional key whose value must be one of *choices*; *where* leads the message."""
     if value is None:
         return []
     valid = [choice.value for choice in choices]
@@ -74,7 +77,7 @@ def _validate_choice(
     return [
         ValidationError(
             field=field,
-            message=f"'{field}' must be one of {valid}, got: {value!r}",
+            message=f"{where}'{field}' must be one of {valid}, got: {value!r}",
             action_type=step_type,
         )
     ]
@@ -142,12 +145,15 @@ class LoopStepType:
                 )
             )
 
-        # on_exhaust / on_parent_conflict: optional, closed sets of values
-        for field, choices in (
-            ("on_exhaust", ExhaustBehavior),
-            (PARENT_CONFLICT_KEY, ParentConflictBehavior),
+        # on_exhaust and the two pause keys: optional, closed sets of values. The CLI
+        # prints only field and message, so a convergence message names the loop.
+        for field, choices, where in (
+            ("on_exhaust", ExhaustBehavior, ""),
+            (PARENT_CONFLICT_KEY, LoopPauseBehavior, ""),
+            (NOT_CONVERGING_KEY, LoopPauseBehavior, f"loop step '{config.name}': "),
         ):
-            errors.extend(_validate_choice(cfg.get(field), field, choices, step_type))
+            errors.extend(_validate_choice(cfg.get(field), field, choices, step_type, where))
+        errors.extend(self._validate_not_converging(config))
 
         # strategy: optional, must be a string (strategies implemented in slice 184)
         strategy_val = cfg.get("strategy")
@@ -214,6 +220,30 @@ class LoopStepType:
                 )
 
         return errors
+
+    def _validate_not_converging(self, config: StepConfig) -> list[ValidationError]:
+        """What the convergence check needs of its loop (952 D4)."""
+        cfg = config.config
+        if cfg.get(NOT_CONVERGING_KEY) is None:
+            return []
+        problems = not_converging_problems(cfg)
+        steps = cfg.get("steps")
+        if isinstance(steps, list) and any(
+            inner.step_type == StepTypeName.GATE
+            for inner in self._inner_step_configs(cast(list[object], steps))
+        ):
+            problems.append(
+                f"'{NOT_CONVERGING_KEY}' may not be set on a loop with a gate: the gate "
+                f"decides 'until', and the convergence check reads reviews"
+            )
+        return [
+            ValidationError(
+                field=NOT_CONVERGING_KEY,
+                message=f"loop step '{config.name}': {problem}",
+                action_type=self.step_type,
+            )
+            for problem in problems
+        ]
 
     def _validate_resolve(self, cfg: dict[str, object], step_type: str) -> list[ValidationError]:
         """``resolve`` (#287): a dispatch config whose commit joins the loop's collapse."""

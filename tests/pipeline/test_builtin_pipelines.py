@@ -20,7 +20,11 @@ from squadron.pipeline.classification import classify_pipeline
 from squadron.pipeline.executor import resolve_placeholders
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.loader import load_pipeline, validate_pipeline
-from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY, ParentConflictBehavior
+from squadron.pipeline.loop_config import (
+    NOT_CONVERGING_KEY,
+    PARENT_CONFLICT_KEY,
+    LoopPauseBehavior,
+)
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.resolver import ModelResolver
 from squadron.pipeline.steps import bootstrap_step_types, get_step_type
@@ -263,19 +267,19 @@ def test_a_pipeline_with_a_squash_step_is_told_to_delete_it() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Parent-conflict pause: design loops only (slice 438 D3, D4)
+# Parent-conflict and not-converging pauses: design loops only (slice 438 D3, D4; 952 D3)
 # ---------------------------------------------------------------------------
 
 
-def _loops_asking_about_parent_conflicts(name: str) -> list[tuple[object, object]]:
-    """(loop name, revised artifact) of each loop in *name* that sets the key."""
+def _loops_pausing_on(name: str, key: str) -> list[tuple[object, object]]:
+    """(loop name, revised artifact) of each loop in *name* that sets *key*."""
     found: list[tuple[object, object]] = []
 
     def walk(value: object) -> None:
         if isinstance(value, dict):
             node = cast(dict[str, object], value)
-            if PARENT_CONFLICT_KEY in node:
-                assert node[PARENT_CONFLICT_KEY] == ParentConflictBehavior.CHECKPOINT
+            if key in node:
+                assert node[key] == LoopPauseBehavior.CHECKPOINT
                 body = cast(list[dict[str, dict[str, object]]], node["steps"])
                 (revise,) = [step["dispatch"] for step in body if "dispatch" in step]
                 found.append((node.get("name"), revise.get("artifact")))
@@ -289,10 +293,11 @@ def _loops_asking_about_parent_conflicts(name: str) -> list[tuple[object, object
     return found
 
 
-def test_only_the_design_loops_of_p4_p45_and_p456_pause_on_a_parent_conflict() -> None:
+@pytest.mark.parametrize("key", [PARENT_CONFLICT_KEY, NOT_CONVERGING_KEY])
+def test_only_the_design_loops_of_p4_p45_and_p456_pause_for_a_person(key: str) -> None:
     names = sorted(path.stem for path in (data_dir() / "pipelines").glob("*.yaml"))
 
-    asking = {name: found for name in names if (found := _loops_asking_about_parent_conflicts(name))}
+    asking = {name: found for name in names if (found := _loops_pausing_on(name, key))}
 
     assert asking == {
         "P4": [(None, "design")],

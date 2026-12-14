@@ -388,6 +388,7 @@ Named steps must appear **earlier** than the `gate` step. At the top level the l
 | `skip_if_met` | bool | no | Before round 1, check `until` against the most recent verdict already in scope (e.g. the review a preceding phase step ran). If it passes, the loop runs zero rounds. Requires `until`. Default `false` |
 | `on_exhaust` | string | no | What happens if `max` is reached without `until` (or `accept_if`) passing: `fail` (mark the step FAILED, default), `checkpoint` (pause for a human), `skip` |
 | `on_parent_conflict` | string | no | `checkpoint`: pause for the Project Manager when the latest review says the document contradicts a file. Unset means no check. Accepted only on a top-level `loop:` step. See [Pausing on a parent conflict](#pausing-on-a-parent-conflict) |
+| `on_not_converging` | string | no | `checkpoint`: pause when the latest review is no better than the one before it. Unset means no check. Requires a review threshold in `until` (not `action.success`, which `accept_if` may not be either), `commit_each_iteration: true`, a top-level `loop:` step and no `gate` in the body. See [Pausing a loop that is not converging](#pausing-a-loop-that-is-not-converging) |
 | `commit_each_iteration` | bool | no | Commit after each iteration's body completes, before `until:` is evaluated. Default `false`. Rejected at validation time if the body already commits — see [`commit_each_iteration` and per-round history](#commit_each_iteration-and-per-round-history) |
 | `resolve` | mapping | no | Dispatch keys (e.g. `{ model: "{model}" }`) for one resolve step that runs when the loop completes and its final review still has findings: it applies them and appends a `## Resolution` section to the review file, then commits. Requires `commit_each_iteration: true`; `prompt` and `feedback` are set by the loop. See [Resolving review notes](#resolving-review-notes) |
 | `steps` | list | yes | Body — an ordered list of step definitions, using any registered step type except `loop` and `each` |
@@ -427,7 +428,7 @@ Give each model role its own named `params` entry (as above) rather than leaving
 - **A used-up usage limit pauses the run.** When the account's session, weekly or overage limit is hit (a rejected rate limit that resets more than 5 minutes out, or an error result after a rejection), the step pauses instead of failing, with no retries. In a batch the item is flagged `paused` and later items wait. After the reset, `sq run --resume <id>` reruns the step, or the loop at its round. `sq runs wait --json` reports `checkpoint.kind: usage_limit` with `resets_at`. A short throttle still backs off and retries as before.
 - **An agent that stops short pauses the run.** When a phase dispatch writes no artifact but the agent said something, the step pauses instead of failing, whatever the text's punctuation: the agent is waiting on you. A dispatch that wrote no artifact and no text fails, as does one whose check could not run (a Context Forge error). An implement step has no artifact to miss; it is held to its task file instead. On the SDK path, an implementer that ends its turn with task items unchecked is sent back to them, and if two continuations in a row check nothing off, the step pauses the same way. An implementer on any other provider runs one-shot, with no session to send back, so unchecked items pause the step straight away. An implement step whose items are all checked is finished, even if its last line is a question. The end of the run prints the agent's final text (its last 400 characters); answer it with `sq run --resume <id> --instructions "<answer>"`, or resume without instructions to send the agent back as it was. `sq runs wait --json` reports `checkpoint.kind: agent_question` with that text in `checkpoint.question`.
 - **A `FAILED` step resumes the same way a `PAUSED` one does** — no checkpoint required. Resume returns to a failed step rather than treating it as done.
-- **Resuming an exhausted loop is one more round.** A loop that ran out of rounds with `on_exhaust: checkpoint` resumes at its final round and runs it once more (`skip_if_met` does not apply). If that round meets `until` or `accept_if`, the run continues past the loop; otherwise it pauses again. Resume never accepts or skips the loop on its own, so each resume of an exhausted loop is a paid retry. Callers that launch runs rely on this.
+- **Resuming an exhausted loop is one more round.** A loop that ran out of rounds with `on_exhaust: checkpoint` resumes at its final round and runs it once more (`skip_if_met` does not apply). If that round meets `until` or `accept_if`, the run continues past the loop; otherwise it pauses again. Resume never accepts or skips the loop on its own, so each resume of an exhausted loop is a paid retry. Callers that launch runs rely on this. A loop with `on_not_converging` may instead pause as [`not_converging`](#pausing-a-loop-that-is-not-converging), both when it runs out of rounds and after the retry.
 - **A non-interactive resume can't answer a checkpoint prompt.** When stdin is not a TTY (or `SQUADRON_NO_INTERACTIVE` is set), an interactive `checkpoint:` takes *exit* and the run pauses again. Pass the decision on the command line instead (below).
 - **Deciding on resume.** `sq run --resume <id> --decision accept` takes the paused loop's last review and continues past the loop with no round run. It stamps `pmAccepted: YYYYMMDD` on each review file that fell short and leaves its `verdict` as written, so Context Forge reads the review as accepted rather than failed; a loop that commits its rounds commits the stamp too. It applies only to the loop the run paused at: a later loop in the same run still has to pass, and a run paused at any other kind of step refuses it (exit 2). `--decision retry` is the plain resume. `--instructions "..."` prepends text to every dispatch the resumed run makes, except on a `parent_conflict` pause, where the text is the ruling for [that loop only](#pausing-on-a-parent-conflict). With `--item N` the same flags act on one batch item.
 
@@ -452,6 +453,25 @@ The review that paused does not pause the resumed round again, but a later revie
 The ruling reaches that loop's revise dispatch and reviews, and nothing after the loop. The reviews treat what it decides as not a finding. The revise prompt asks the writer to record it in the document as a decision naming the file and date. That entry is the only lasting record: squadron stores no rulings, so a review in a later run is not told and may raise the conflict again.
 
 `sq review slice <n> --max <rounds>` never pauses on a conflict.
+
+#### Pausing a loop that is not converging
+
+Some documents do not improve with more revise rounds: each round fixes what the last review found and the next review finds as much again. The design loops of `P4`, `P45` and `P456` set `on_not_converging: checkpoint` to stop there.
+
+**The rule.** The loop compares its two latest reviews of the same document. It is not converging when both fall short of the accept condition (`accept_if`, else `until`), the later one has at least as many FAIL findings, and at least as many FAIL plus CONCERN findings. A round that lowers either number is converging. NOTE and PASS findings are ignored, and findings are not matched by id or text. Reviews that fall short with no FAIL or CONCERN finding, or that have no verdict, cannot be compared: a warning is logged and the loop goes on.
+
+**Where it runs.** Before each revise round, except the first round a process runs (round 1 of a fresh loop, or the round you resumed), and again when the loop reaches `max`. The [parent-conflict check](#pausing-on-a-parent-conflict) goes first in both places. At `max`, a final review that meets `accept_if` is accepted as usual; otherwise a loop that is not converging pauses as `not_converging` in place of its `on_exhaust` behavior.
+
+The run prints both reviews' finding counts, the document's path and size, and the latest review file; `sq runs wait --json` reports the same in [`checkpoint.convergence`](COMMANDS.md#runs-wait).
+
+| Command | What happens |
+|---|---|
+| `sq run --resume <id>` | One more round runs: the one the pause stopped before, or the last one again. The check runs again after it |
+| `sq run --resume <id> --decision accept` | The loop completes as accepted, with no round run |
+
+**Splitting the slice.** Set `pipeline.document_max_lines` to have a pause on a document over that many body lines recommend a split instead of printing the resume commands. Splitting is manual: replace the slice's entry in its slice plan with one entry per part, each with its own index, and run `sq run P4 <index>` for each. Do not resume the paused run, which would revise or accept the unsplit document.
+
+`sq review slice <n> --max <rounds>` never pauses this way.
 
 ---
 
@@ -1136,6 +1156,7 @@ The end of every run prints the command for its state. By what stopped it:
 | Usage limit used up | `paused` (`checkpoint.kind: usage_limit`) | after `resets_at`: `sq run --resume <run_id>` |
 | Agent stopped short: no artifact, or task items left unchecked | `paused` (`checkpoint.kind: agent_question`) | `sq run --resume <run_id> --instructions "<answer>"` |
 | A document contradicts a parent file ([how](#pausing-on-a-parent-conflict)) | `paused` (`checkpoint.kind: parent_conflict`) | `sq run --resume <run_id> --instructions "<ruling>"` |
+| A loop is not converging ([how](#pausing-a-loop-that-is-not-converging)) | `paused` (`checkpoint.kind: not_converging`) | when `split_advised`, split the slice in its slice plan and run each new slice; otherwise `sq run --resume <run_id> --decision accept`, or `sq run --resume <run_id>` for one more round |
 | Any other checkpoint, hand-off or interrupt (Ctrl-C) | `paused` or `failed` | `sq run --resume <run_id>` |
 | Items flagged, run completed | `completed` | `sq run --resume <run_id> --flagged`, or one item with `--item N --decision retry\|accept` |
 
@@ -1292,6 +1313,7 @@ These config keys tune this (set with `sq config set`):
 | `pipeline.context_rotate_tokens` | 200000 | Context size past which a dispatch's session is replaced at the agent's next commit (see below) |
 | `pipeline.context_ceiling_tokens` | 500000 | Context size at which the session is replaced at its next tool call, commit or not |
 | `pipeline.context_warn_share` | 0.8 | Share of the model's window past which one warning is logged per connection |
+| `pipeline.document_max_lines` | none | Document size, in body lines, above which a [`not_converging` pause](#pausing-a-loop-that-is-not-converging) recommends splitting the slice instead of resuming. Unset means no limit |
 
 ### Context ceiling
 

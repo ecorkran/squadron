@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, cast
 from pydantic import BaseModel, ValidationError
 
 from squadron.pipeline.control_params import RUN_FIRST_HEAD
+from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loop_ledger import LoopCommitLedger
 from squadron.pipeline.models import ActionResult, prior_output_key
@@ -173,16 +174,43 @@ class CheckpointState(BaseModel):
     step: str
     verdict: str | None = None
     paused_at: datetime
-    # Set only by a parent-conflict pause (slice 438 D5): what the Project Manager is
-    # asked, the review that raised it, and the round a resume runs. Absent in older files.
+    # Set by a parent-conflict pause (slice 438 D5) and a not-converging one (slice 952
+    # D5): the review that paused and the round a resume runs. Only a parent conflict
+    # records a question, what the Project Manager is asked. Absent in older files.
     question: str | None = None
     review_file: str | None = None
     resume_round: int | None = None
+    # Set only by a not-converging pause (slice 952 D5). Absent in older files.
+    compared_reviews: tuple[ComparedReview, ComparedReview] | None = None
+    document_path: str | None = None
+    document_lines: int | None = None
+    max_lines: int | None = None
 
     @property
     def parent_conflict(self) -> bool:
         """True for a parent-conflict pause, the only kind that records a question."""
         return self.question is not None
+
+    @property
+    def not_converging(self) -> bool:
+        """True for a not-converging pause, the only kind that records compared reviews."""
+        return self.compared_reviews is not None
+
+    def not_converging_pause(self) -> NotConvergingPause | None:
+        """The recorded not-converging pause, or None for a pause of another kind."""
+        if self.compared_reviews is None:
+            return None
+        if self.resume_round is None:
+            raise ValueError(f"step {self.step}: a not-converging record has no resume round")
+        return NotConvergingPause(
+            review_file=self.review_file,
+            resume_round=self.resume_round,
+            verdict=self.verdict,
+            compared_reviews=self.compared_reviews,
+            document_path=self.document_path,
+            document_lines=self.document_lines,
+            max_lines=self.max_lines,
+        )
 
 
 class CompactSummary(BaseModel):
@@ -295,7 +323,20 @@ class RunState(BaseModel):
         A run killed during the ruled round writes neither, so it resumes the same way.
         """
         checkpoint = self.checkpoint
-        if checkpoint is None or not checkpoint.parent_conflict or checkpoint.step != step_name:
+        if checkpoint is None or not checkpoint.parent_conflict:
+            return False
+        return self._still_paused_at(step_name, checkpoint)
+
+    def paused_not_converging(self, step_name: str) -> bool:
+        """True while *step_name*'s latest record is its not-converging pause (952 D6)."""
+        checkpoint = self.checkpoint
+        if checkpoint is None or not checkpoint.not_converging:
+            return False
+        return self._still_paused_at(step_name, checkpoint)
+
+    def _still_paused_at(self, step_name: str, checkpoint: CheckpointState) -> bool:
+        """Whether *checkpoint* is *step_name*'s and no newer record of the step follows it."""
+        if checkpoint.step != step_name:
             return False
         latest = next((s for s in reversed(self.completed_steps) if s.step_name == step_name), None)
         return latest is not None and latest.status == ExecutionStatus.PAUSED.value
@@ -657,16 +698,22 @@ class StateManager:
 
         if step_result.status == ExecutionStatus.PAUSED:
             state.status = ExecutionStatus.PAUSED.value
-            pause = step_result.parent_conflict
+            conflict = step_result.parent_conflict
+            stalled = step_result.not_converging
+            pause = conflict or stalled
             state.checkpoint = CheckpointState(
                 reason=step_result.error or "checkpoint",
                 step=step_result.step_name,
                 # A pause before a round has no action results to read a verdict from.
                 verdict=pause.verdict if pause else verdict,
                 paused_at=now,
-                question=pause.question if pause else None,
+                question=conflict.question if conflict else None,
                 review_file=pause.review_file if pause else None,
                 resume_round=pause.resume_round if pause else None,
+                compared_reviews=stalled.compared_reviews if stalled else None,
+                document_path=stalled.document_path if stalled else None,
+                document_lines=stalled.document_lines if stalled else None,
+                max_lines=stalled.max_lines if stalled else None,
             )
 
         self._save(state)

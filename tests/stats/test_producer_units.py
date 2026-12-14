@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
-from squadron.stats.producer_units import ExcludedCounts, ProducerKey, extract_units
+import pytest
+
+from squadron.stats.producer_units import (
+    ExcludedCounts,
+    ProducerKey,
+    extract_units,
+    loop_rounds,
+    phase_accepted,
+    unit_usage,
+)
 from tests.stats.producer_support import action, producer_actions, run, step
 
 
@@ -118,6 +127,25 @@ def test_a_resumed_loop_uses_its_last_recorded_step() -> None:
     assert unit.loop_step is not None and unit.loop_step.accepted
 
 
+def test_a_loop_accepted_by_decision_keeps_the_rounds_it_accepted() -> None:
+    """The accept record ran no round; the paused record before it holds them (952)."""
+    revise = [action("dispatch", model="m", profile="sdk")]
+    state = run(
+        "r1",
+        [
+            step("design-0", "design", producer_actions()),
+            step("loop-1", "loop", status="paused", iteration=2, prior_rounds=[revise]),
+            step("loop-1", "loop", accepted=True),
+        ],
+    )
+
+    (unit,) = extract_units([state]).units
+
+    assert loop_rounds(unit.loop_step) == 1
+    assert phase_accepted(unit.phase_step, unit.loop_step)
+    assert unit_usage("r1", unit.phase_step, unit.loop_step).llm_actions == 3
+
+
 def test_a_loop_with_no_phase_step_before_it_is_counted_not_a_unit() -> None:
     state = run(
         "r1",
@@ -201,3 +229,28 @@ def test_a_record_without_a_stamp_keys_on_its_usage_effort() -> None:
     (unit,) = extract_units([state]).units
 
     assert unit.key.effort == "medium"
+
+
+_ROUND = [action("review", verdict="FAIL")]
+
+
+@pytest.mark.parametrize(
+    ("final_round", "prior_rounds", "iteration", "rounds"),
+    [
+        pytest.param(_ROUND, [_ROUND], 2, 2, id="prior rounds and a final round"),
+        pytest.param([], [_ROUND], 2, 1, id="paused before a round"),
+        pytest.param([], [], 1, 0, id="paused before round 1"),
+        pytest.param([], [], 0, 0, id="no rounds"),
+        pytest.param(_ROUND, [], 3, 3, id="older record with only an iteration"),
+        pytest.param([], [_ROUND], 3, 2, id="resumed at round 2, paused before round 3"),
+    ],
+)
+def test_loop_rounds_counts_the_rounds_that_ran(
+    final_round: list[dict[str, object]],
+    prior_rounds: list[list[dict[str, object]]],
+    iteration: int,
+    rounds: int,
+) -> None:
+    loop = step("loop-1", "loop", final_round, iteration=iteration, prior_rounds=prior_rounds)
+
+    assert loop_rounds(loop) == rounds

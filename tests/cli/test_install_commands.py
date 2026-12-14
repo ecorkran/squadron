@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands import install as install_module
 from squadron.cli.commands.install import get_commands_source
+from squadron.pipeline.run_outcome import CheckpointKind
 from squadron.skills.targets import DELIVERIES, CommandTarget
 
 runner = CliRunner()
@@ -1190,3 +1191,18 @@ def test_monitor_waits_in_chunks_under_the_prompt_cache_ttl(relative: str) -> No
     assert "sq runs wait <run-id> --json --timeout 3000" in step2, relative
     assert "Exit 4" in step2, f"{relative}: Step 2 does not say what a timed-out wait means"
     assert "re-run the wait" not in step2, f"{relative}: Step 2 still forbids waiting again"
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_holds_a_not_converging_pause(relative: str) -> None:
+    """The generic review branch resumes the run, so this branch must come first."""
+    content = (get_commands_source() / relative).read_text()
+    step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
+    before, _, rest = step3.partition(f"`kind` is `{CheckpointKind.NOT_CONVERGING}`")
+    assert rest, f"{relative}: Step 3 has no not_converging branch"
+    assert "`review_file` is set" not in before, f"{relative}: the branch comes too late"
+
+    branch = rest.split("\n", 1)[0]
+    assert "Do not resume" in branch, relative
+    assert "split_advised" in branch, relative
+    assert branch.rstrip().endswith("Go to Step 7."), relative

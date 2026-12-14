@@ -7,6 +7,7 @@ D7). ``squadron.pipeline.executor`` re-exports these names.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import cast
@@ -16,6 +17,8 @@ from squadron.review.models import Verdict
 
 #: The loop key that turns the parent-conflict check on (slice 438 D4).
 PARENT_CONFLICT_KEY = "on_parent_conflict"
+#: The loop key that turns the convergence check on (slice 952 D3).
+NOT_CONVERGING_KEY = "on_not_converging"
 
 
 class LoopCondition(StrEnum):
@@ -85,8 +88,8 @@ class ExhaustBehavior(StrEnum):
     SKIP = "skip"
 
 
-class ParentConflictBehavior(StrEnum):
-    """What a loop does when its review reports a parent conflict (slice 438 D4)."""
+class LoopPauseBehavior(StrEnum):
+    """What a loop does when a check on its reviews says to stop (438 D4, 952 D3)."""
 
     CHECKPOINT = "checkpoint"
 
@@ -107,14 +110,17 @@ class LoopConfig:
     # Dispatch config of the step that resolves the final review's notes (#287).
     resolve: dict[str, object] | None = None
     # None runs no parent-conflict check (slice 438 D4).
-    on_parent_conflict: ParentConflictBehavior | None = None
+    on_parent_conflict: LoopPauseBehavior | None = None
+    # None runs no convergence check (slice 952 D3).
+    on_not_converging: LoopPauseBehavior | None = None
 
 
 def parse_loop_config(loop_dict: dict[str, object]) -> LoopConfig:
     """Parse a raw loop dict into a LoopConfig.
 
     Raises ValueError for invalid ``max``, ``until``, ``accept_if``,
-    ``on_exhaust`` or ``on_parent_conflict`` values, naming the field.
+    ``on_exhaust``, ``on_parent_conflict`` or ``on_not_converging`` values, naming
+    the field, and for a loop that cannot be checked for convergence (952 D4).
     """
     # A param-sourced max arrives as the placeholder's string (D6).
     max_raw = loop_dict.get("max")
@@ -130,6 +136,10 @@ def parse_loop_config(loop_dict: dict[str, object]) -> LoopConfig:
         raise ValueError(f"Invalid on_exhaust value {on_exhaust_raw!r}. Valid: {valid_ex}") from None
 
     strategy = loop_dict.get("strategy")
+    on_parent_conflict = _parse_pause_behavior(loop_dict, PARENT_CONFLICT_KEY)
+    on_not_converging = _parse_pause_behavior(loop_dict, NOT_CONVERGING_KEY)
+    if problems := not_converging_problems(loop_dict):
+        raise ValueError("; ".join(problems))
 
     return LoopConfig(
         max=max_iter,
@@ -140,18 +150,41 @@ def parse_loop_config(loop_dict: dict[str, object]) -> LoopConfig:
         accept_if=_parse_loop_condition(loop_dict, "accept_if"),
         skip_if_met=loop_dict.get("skip_if_met") is True,
         resolve=_parse_resolve(loop_dict.get("resolve")),
-        on_parent_conflict=_parse_parent_conflict(loop_dict.get(PARENT_CONFLICT_KEY)),
+        on_parent_conflict=on_parent_conflict,
+        on_not_converging=on_not_converging,
     )
 
 
-def _parse_parent_conflict(raw: object) -> ParentConflictBehavior | None:
+def not_converging_problems(loop_dict: Mapping[str, object]) -> list[str]:
+    """Why a loop that sets ``on_not_converging`` cannot be checked (952 D4).
+
+    Works on raw config values, so the validator and the parser share it. A
+    ``{param}`` value passes until it resolves. Empty when the key is unset.
+    """
+    if loop_dict.get(NOT_CONVERGING_KEY) is None:
+        return []
+    key = f"'{NOT_CONVERGING_KEY}'"
+    no_verdict = LoopCondition.ACTION_SUCCESS.value
+    problems: list[str] = []
+    until = loop_dict.get("until")
+    if until is None or until == no_verdict:
+        problems.append(f"{key} needs a review threshold in 'until', got: {until!r}")
+    if loop_dict.get("accept_if") == no_verdict:
+        problems.append(f"{key} reads review verdicts, so 'accept_if' may not be {no_verdict!r}")
+    if loop_dict.get("commit_each_iteration") is not True:
+        problems.append(f"{key} requires 'commit_each_iteration: true'")
+    return problems
+
+
+def _parse_pause_behavior(loop_dict: dict[str, object], key: str) -> LoopPauseBehavior | None:
+    raw = loop_dict.get(key)
     if raw is None:
         return None
     try:
-        return ParentConflictBehavior(raw)
+        return LoopPauseBehavior(raw)
     except ValueError:
-        valid = [b.value for b in ParentConflictBehavior]
-        raise ValueError(f"Invalid {PARENT_CONFLICT_KEY} value {raw!r}. Valid: {valid}") from None
+        valid = [b.value for b in LoopPauseBehavior]
+        raise ValueError(f"Invalid {key} value {raw!r}. Valid: {valid}") from None
 
 
 def _parse_resolve(raw: object) -> dict[str, object] | None:

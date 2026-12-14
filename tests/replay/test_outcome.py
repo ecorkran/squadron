@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 
 from squadron.metrology.replay_models import ReplayOutcome
+from squadron.pipeline.convergence import ComparedReview
 from squadron.pipeline.failure_kind import FailureKind
+from squadron.pipeline.state import CheckpointState, RunState
 from squadron.replay.outcome import (
     FailureClass,
     no_run_state_reading,
@@ -324,3 +328,54 @@ def test_a_record_with_no_stamp_still_reads_the_usage_effort() -> None:
     state = run("r17", [step("design-0", "design", [dispatch]), step("loop-1", "loop")])
 
     assert read_outcome(state).effort_sent == "medium"
+
+
+def _paused_before_round_two(**record: object) -> RunState:
+    """A run whose loop paused before round 2, with the given checkpoint fields."""
+    loop = step("loop-1", "loop", status="paused", iteration=2, prior_rounds=[_round("FAIL")])
+    checkpoint = CheckpointState.model_validate(
+        {"reason": "r", "step": "loop-1", "paused_at": datetime.now(UTC), **record}
+    )
+    state = run("r9", [_phase("FAIL"), loop], status="paused")
+    return state.model_copy(update={"checkpoint": checkpoint})
+
+
+def _compared() -> tuple[ComparedReview, ComparedReview]:
+    review = ComparedReview("FAIL", {"fail": 2, "concern": 8, "note": 0, "pass": 0})
+    return review, review
+
+
+def test_a_not_converging_pause_before_a_round_is_exhausted() -> None:
+    reading = read_outcome(_paused_before_round_two(compared_reviews=_compared(), resume_round=2))
+
+    assert (reading.outcome, reading.rounds) == (ReplayOutcome.EXHAUSTED, 2)
+
+
+def test_a_not_converging_pause_at_exhaustion_is_exhausted() -> None:
+    loop = step(
+        "loop-1",
+        "loop",
+        _round("FAIL"),
+        status="paused",
+        iteration=_CAP,
+        exhausted=True,
+        prior_rounds=[_round("FAIL")],
+    )
+    checkpoint = CheckpointState(
+        reason="r",
+        step="loop-1",
+        paused_at=datetime.now(UTC),
+        compared_reviews=_compared(),
+        resume_round=_CAP,
+    )
+    state = run("r10", [_phase("FAIL"), loop], status="paused")
+
+    reading = read_outcome(state.model_copy(update={"checkpoint": checkpoint}))
+
+    assert (reading.outcome, reading.rounds) == (ReplayOutcome.EXHAUSTED, _CAP + 1)
+
+
+def test_a_parent_conflict_pause_before_a_round_is_not_exhausted() -> None:
+    reading = read_outcome(_paused_before_round_two(question="Which wins?", resume_round=2))
+
+    assert reading.outcome == ReplayOutcome.FAILED

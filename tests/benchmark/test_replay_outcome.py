@@ -14,9 +14,10 @@ from squadron.benchmark.replay_outcome import (
 )
 from squadron.core.process_runner import ProcessResult
 from squadron.metrology.benchmark_replay_enums import AbsenceClass, ProducerOutcome
+from squadron.pipeline.convergence import ComparedReview
 from squadron.pipeline.failure_kind import USAGE_LIMIT_RESETS_AT_KEY, FailureKind
 from squadron.pipeline.fix_keys import ISSUE_SOURCE_KEY, ISSUE_TEXT_SHA256_KEY
-from squadron.pipeline.state import RunState
+from squadron.pipeline.state import CheckpointState, RunState
 from tests.stats.producer_support import action, prompt_identity, run, step, usage
 
 ISSUE_SHA = "a" * 64
@@ -200,6 +201,30 @@ class TestRows:
         result = classify_producer_run(process(), state, BEFORE, BEFORE, None)
 
         assert result.outcome == ProducerOutcome.PRODUCER_FAILED
+
+    @pytest.mark.parametrize(
+        ("after", "outcome"),
+        [(AFTER, ProducerOutcome.COMMITTED), (BEFORE, ProducerOutcome.PRODUCER_FAILED)],
+    )
+    def test_a_loop_that_stopped_converging_is_committed_only_with_commits(
+        self, after: str, outcome: ProducerOutcome
+    ) -> None:
+        loop = step("revise-0", "loop", status="paused", iteration=2)
+        counts = {"fail": 2, "concern": 8, "note": 0, "pass": 0}
+        compared = ComparedReview("FAIL", counts)
+        checkpoint = CheckpointState(
+            reason="r",
+            step="revise-0",
+            paused_at=datetime.now(UTC),
+            resume_round=2,
+            compared_reviews=(compared, compared),
+        )
+        state = run(RECORD_ID, [loop], pipeline="fix", status="paused")
+        state = state.model_copy(update={"checkpoint": checkpoint})
+
+        result = classify_producer_run(process(), state, BEFORE, after, None)
+
+        assert result.outcome == outcome
 
     def test_failed_fix_report_run_with_head_moved_is_not_committed(self) -> None:
         refusal = action("commit", success=False, failure_kind=FailureKind.FIX_REPORT.value)

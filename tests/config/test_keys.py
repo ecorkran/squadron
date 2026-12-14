@@ -17,6 +17,7 @@ from squadron.config.keys import (
     CONTEXT_CEILING_TOKENS_KEY,
     CONTEXT_ROTATE_TOKENS_KEY,
     CONTEXT_WARN_SHARE_KEY,
+    DOCUMENT_MAX_LINES_KEY,
     FOREGROUND_IDLE_TIMEOUT_KEY,
     REVIEW_RECIPE_STAGE_SLOW_KEY,
     RUN_HEARTBEAT_INTERVAL_KEY,
@@ -338,3 +339,15 @@ class TestRecipeStageSlowKey:
     def test_a_set_value_is_returned(self, patch_config_paths: dict[str, Path]) -> None:
         set_config(REVIEW_RECIPE_STAGE_SLOW_KEY, "60")
         assert get_positive_int_config(REVIEW_RECIPE_STAGE_SLOW_KEY) == 60
+
+
+class TestDocumentMaxLinesKey:
+    """Key added by slice 952 (D7): the size over which a pause advises a split."""
+
+    def test_registered_as_int_with_no_default(self) -> None:
+        key = CONFIG_KEYS[DOCUMENT_MAX_LINES_KEY]
+        assert key.type_ is int and key.default is None
+
+    def test_a_set_value_round_trips(self, patch_config_paths: dict[str, Path]) -> None:
+        set_config(DOCUMENT_MAX_LINES_KEY, "300")
+        assert get_config(DOCUMENT_MAX_LINES_KEY) == 300

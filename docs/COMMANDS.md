@@ -673,11 +673,20 @@ sq runs wait <RUN_ID> [--timeout SECONDS] [--json]
 | `status` | The status the run recorded: `running`, `completed`, `paused`, `failed` |
 | `pipeline` | Pipeline name |
 | `started_at`, `updated_at` | ISO 8601 timestamps; `updated_at` gives a pause's age |
-| `checkpoint` | When paused, else `null`: `kind` (`loop_exhausted`, `interactive_checkpoint`, `awaits_human`, `usage_limit`, `agent_question`, `parent_conflict`, `other`), `step`, `step_type`, `is_loop`, `round` and `max_rounds` (loops only), `verdict` (last review), `review_file` (that review's artifact path), `reason`, `paused_at`, `question` (`agent_question` and `parent_conflict` only, else `null`: the final text of an agent that stopped with no artifact or with task items unchecked, or the conflicts you are asked to rule on; a `parent_conflict` pause also fills `review_file` with the review that raised them; an agent's text here is whitespace-collapsed and cut to its last 400 characters), `reply` (the whole final text of that agent, uncut, else `null`), `resets_at` (`usage_limit` only, else `null`: when the account's usage limit resets, UTC ISO 8601; `null` if the CLI gave no time) |
+| `checkpoint` | When paused, else `null`: `kind` (`loop_exhausted`, `interactive_checkpoint`, `awaits_human`, `usage_limit`, `agent_question`, `parent_conflict`, `not_converging`, `other`), `step`, `step_type`, `is_loop`, `round` and `max_rounds` (loops only), `verdict` (last review), `review_file` (that review's artifact path), `reason`, `paused_at`, `question` (`agent_question` and `parent_conflict` only, else `null`: the final text of an agent that stopped with no artifact or with task items unchecked, or the conflicts you are asked to rule on; a `parent_conflict` pause also fills `review_file` with the review that raised them; an agent's text here is whitespace-collapsed and cut to its last 400 characters), `reply` (the whole final text of that agent, uncut, else `null`), `resets_at` (`usage_limit` only, else `null`: when the account's usage limit resets, UTC ISO 8601; `null` if the CLI gave no time), `convergence` (`not_converging` only, else `null`; see below) |
 | `failure` | When failed, else `null`: `kind` (`provider_error`, `stall`, `artifact_missing`, `artifact_invalid`, `cost_cap`, or `null` when untagged), `step`, `message`, `agent_text` (the agent's final text, whitespace-collapsed and cut to its last 400 characters, when a dispatch's artifact could not be checked or the agent wrote nothing at all; else `null`) |
-| `reviews` | Every review the run recorded, in the order written (an empty list when there were none): `path` (the review artifact), `paths` (every part file of a split review, else `null`), `template`, `verdict`, `step`, and `round` for a loop step (else `null`). A resumed step's reviews follow its earlier ones |
+| `reviews` | Every review the run recorded, in the order written (an empty list when there were none): `path` (the review artifact), `paths` (every part file of a split review, else `null`), `template`, `verdict`, `step`, `round` for a loop step (else `null`), and `counts`: the review's findings per severity (`fail`, `concern`, `note`, `pass`), or `null` when the stored findings cannot be counted. A resumed step's reviews follow its earlier ones |
 
-`--decision accept` on resume needs `checkpoint.is_loop` to be true. No prompt text is included.
+`checkpoint.convergence` describes a loop that paused because another revise round is unlikely to help ([the rule](PIPELINES.md#pausing-a-loop-that-is-not-converging)):
+
+| Field | Meaning |
+|---|---|
+| `compared_reviews` | The two reviews compared, earlier first, each with `verdict`, `fail`, `concern`, `note` and `pass` |
+| `document` | `path` (project-relative) and `lines` (body line count) of the reviewed document; either is `null` if it can't be determined |
+| `max_lines` | `pipeline.document_max_lines`, or `null` when unset |
+| `split_advised` | `true` when the document is known to be over `max_lines`. Do not resume such a run: split the slice |
+
+Do not resume a paused run whose `checkpoint.kind` you do not know. `--decision accept` on resume needs `checkpoint.is_loop` to be true. No prompt text is included.
 
 ## runs prune
 
@@ -706,6 +715,7 @@ Exits 0 on success, 1 when a named run is live or missing or a file could not be
 | `pipeline.context_rotate_tokens` | 200000 | Context size past which a dispatch's session is replaced at the agent's next commit |
 | `pipeline.context_ceiling_tokens` | 500000 | Context size at which the session is replaced at its next tool call, commit or not |
 | `pipeline.context_warn_share` | 0.8 | Share of the model's window past which one warning is logged per connection |
+| `pipeline.document_max_lines` | none | Document size, in body lines, above which a [`not_converging` pause](PIPELINES.md#pausing-a-loop-that-is-not-converging) recommends splitting the slice instead of resuming. Unset means no limit |
 
 ## onboard
 
