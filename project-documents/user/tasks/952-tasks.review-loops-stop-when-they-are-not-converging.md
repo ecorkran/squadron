@@ -275,10 +275,10 @@ Tasks 12–18 share one commit, so no commit accepts a key that never pauses.
 **Commit**: `feat: stop P4, P45 and P456 design loops that are not converging`
 
 ## Task 21: `/sq:monitor` branch, both files (D9) — Effort 1
-- [ ] `commands/sq/monitor.md`, Step 3, under exit 3: add the `not_converging` branch from D9, directly before the `review_file` branch. It says not to resume and not to edit the document, what to report, when to recommend the split, and to go to Step 7.
-- [ ] `commands/agents/sq-monitor/SKILL.md`: the same branch
-- [ ] Test in `tests/cli/test_install_commands.py`, parametrized over both files: Step 3 has the branch before the `review_file` branch, it forbids a resume, it names `split_advised`, and it ends at Step 7
-- [ ] Success: the existing monitor tests pass (Step 3 must not mention Step 6)
+- [x] `commands/sq/monitor.md`, Step 3, under exit 3: add the `not_converging` branch from D9, directly before the `review_file` branch. It says not to resume and not to edit the document, what to report, when to recommend the split, and to go to Step 7.
+- [x] `commands/agents/sq-monitor/SKILL.md`: the same branch
+- [x] Test in `tests/cli/test_install_commands.py`, parametrized over both files: Step 3 has the branch before the `review_file` branch, it forbids a resume, it names `split_advised`, and it ends at Step 7
+- [x] Success: the existing monitor tests pass (Step 3 must not mention Step 6)
 
 **Commit**: `feat: make sq monitor hold a not_converging pause`
 
