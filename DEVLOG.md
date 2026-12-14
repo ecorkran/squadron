@@ -13,6 +13,14 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261213
 
+### Slice 953: A Verifier Decides Which Code Findings Gate — Design Complete
+
+- **Document:** `project-documents/user/slices/953-slice.a-verifier-decides-which-code-findings-gate.md`; `cf validate design` passes. Not committed in this step; no pending-pm decisions.
+- **Key decisions:** new recipe key `verifiers` and stage kind `verify` (not a comb outcome), run per reviewer run after dedupe, sending the shipped `comb` template unchanged. Only gating CONCERN findings outside a dedupe group are sent; FAIL and agreed findings always gate. A finding is disputed only when every verifier answers DROP; verifiers run in order and each sees only what the earlier ones disputed. A verifier without tools, or whose profile's own key variable is unset, is refused before any call; a verifier call that fails leaves findings gating and the review complete. Disputed findings go to a "Disputed" table under "Not gating" with each verifier's reason; the JSON output and the category table are unchanged.
+- **Shipped recipe:** `haiku-line-pass-verified` = `haiku-line-pass` plus `verifiers: [sol-r, opus-high]` (needs `OPENROUTER_API_KEY`). No pipeline default changes.
+- **Evidence:** stored truth-only votes recounted (`20261122-martian/e10.py`, new) for haiku-xhigh's 172 CONCERN behavior findings: sol-r and opus-high together dispute 26, 3 of them real; sol-r alone 31 and 5.
+- **Measurement (D8):** the recipe ships with the slice (opt-in). Before the merge it is run from the slice branch's build on the 50 public PRs (once) and the ten original cases (three runs each, agent-labelled by the runbook's rules); a dated section of `20261122-martian/RESULTS.md` and `ANSWERS.yaml` record the numbers. The recommendation is the Project Manager's.
+
 ### Release 0.25.12
 
 - **Contents:** slice 952 (review loops stop when they are not converging: the `not_converging` pause on the P4, P45 and P456 design loops, and the `pipeline.document_max_lines` config key), with its fix to producer stats for a loop accepted by `--decision accept` after a pause.
