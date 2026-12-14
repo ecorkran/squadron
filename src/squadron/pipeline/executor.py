@@ -54,6 +54,7 @@ from squadron.pipeline.control_params import (
     RUN_MAX_COST,
     RUN_START_HEAD,
 )
+from squadron.pipeline.convergence import NotConvergingPause
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
     AGENT_REPLY_KEY,
@@ -265,6 +266,8 @@ class StepResult:
     loop_commits: LoopCommitLedger | None = None
     # Set when a loop paused because its review contradicts a parent file (slice 438).
     parent_conflict: ParentConflictPause | None = None
+    # Set when the loop paused as not converging (slice 952 D5).
+    not_converging: NotConvergingPause | None = None
 
 
 @dataclass

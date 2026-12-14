@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
+from squadron.pipeline.convergence import NotConvergingPause, severity_counts
 from squadron.pipeline.executor import ExecutionStatus, resolve_placeholders
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
@@ -49,6 +50,8 @@ class CheckpointKind(StrEnum):
     AGENT_QUESTION = "agent_question"  # the agent stopped to wait; resume with --instructions
     # A review says the document contradicts a parent file; answer with --instructions.
     PARENT_CONFLICT = "parent_conflict"
+    # A loop's latest review is no better than the one before; resuming rarely helps.
+    NOT_CONVERGING = "not_converging"
     OTHER = "other"
 
 
@@ -114,7 +117,22 @@ def _review_entry(
         "verdict": verdict if isinstance(verdict, str) else None,
         "step": step.step_name,
         "round": round_number,
+        "counts": _severity_counts(step, action),
     }
+
+
+def _severity_counts(step: StepState, action: dict[str, object]) -> dict[str, int] | None:
+    """The review's findings per severity; ``None`` when they cannot be counted."""
+    findings = action.get("findings")
+    if not isinstance(findings, list):
+        _logger.warning("step %s: a stored review has no findings list", step.step_name)
+        return None
+    try:
+        return severity_counts(findings)  # type: ignore[arg-type]
+    except ValueError as exc:
+        # An unknown severity: report the counts as unknown, never as a partial tally.
+        _logger.warning("step %s: cannot count a review's findings: %s", step.step_name, exc)
+        return None
 
 
 def _last_step(state: RunState, name: str | None, status: str) -> StepState | None:
@@ -153,6 +171,8 @@ def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> d
     # A parent-conflict pause records its own question, review and round: a pause
     # before a round has no action results to read them from (slice 438 D5).
     conflict = recorded if recorded is not None and recorded.parent_conflict else None
+    # A not-converging pause records its review and round for the same reason (952 D5).
+    stalled = recorded.not_converging_pause() if recorded is not None else None
     round_number = step.iteration if is_loop and step is not None else None
     review_path = _review_file(step) if step is not None else None
     question = _agent_question(step) if step is not None else None
@@ -160,6 +180,9 @@ def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> d
         round_number = conflict.resume_round
         review_path = conflict.review_file
         question = conflict.question
+    if stalled is not None:
+        round_number = stalled.resume_round
+        review_path = stalled.review_file
     return {
         "kind": kind.value if kind is not None else None,
         "step": step.step_name if step is not None else (recorded.step if recorded else None),
@@ -176,6 +199,17 @@ def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> d
         "resets_at": usage_limit_resets_at(state),
         "question": question,
         "reply": _agent_metadata(step, AGENT_REPLY_KEY) if step is not None else None,
+        "convergence": _convergence(stalled) if stalled is not None else None,
+    }
+
+
+def _convergence(pause: NotConvergingPause) -> dict[str, object]:
+    """The ``checkpoint.convergence`` object of a not-converging pause (952 D5)."""
+    return {
+        "compared_reviews": [{"verdict": r.verdict, **r.counts} for r in pause.compared_reviews],
+        "document": {"path": pause.document_path, "lines": pause.document_lines},
+        "max_lines": pause.max_lines,
+        "split_advised": pause.split_advised,
     }
 
 
@@ -193,6 +227,8 @@ def _checkpoint_kind(step: StepState, recorded: CheckpointState | None) -> Check
     # Ahead of exhaustion: a conflict at the last round asks the Project Manager first.
     if recorded is not None and recorded.parent_conflict:
         return CheckpointKind.PARENT_CONFLICT
+    if recorded is not None and recorded.not_converging:
+        return CheckpointKind.NOT_CONVERGING
     if step.exhausted:
         return CheckpointKind.LOOP_EXHAUSTED
     return CheckpointKind.OTHER

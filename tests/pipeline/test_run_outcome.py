@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -11,6 +12,7 @@ from typer.testing import CliRunner
 
 import squadron.pipeline.steps.loop  # noqa: F401 — trigger LoopStepType registration
 from squadron.cli.app import app
+from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, StepResult, execute_pipeline
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
@@ -243,6 +245,7 @@ async def test_a_completed_run_lists_every_review_in_order(tmp_path: Path) -> No
             "verdict": "FAIL",
             "step": "revise-code",
             "round": 1,
+            "counts": {"fail": 0, "concern": 0, "note": 0, "pass": 0},
         },
         {
             "path": path,
@@ -251,6 +254,7 @@ async def test_a_completed_run_lists_every_review_in_order(tmp_path: Path) -> No
             "verdict": "PASS",
             "step": "revise-code",
             "round": 2,
+            "counts": {"fail": 0, "concern": 0, "note": 0, "pass": 0},
         },
     ]
 
@@ -442,3 +446,126 @@ async def test_usage_limit_reset_time_comes_from_the_state(tmp_path: Path) -> No
 
     assert checkpoint_kind(state) is CheckpointKind.USAGE_LIMIT
     assert usage_limit_resets_at(state) == "2026-10-21T01:50:00+00:00"
+
+
+def _stalled_step(*, exhausted: bool) -> StepResult:
+    counts = {"fail": 2, "concern": 8, "note": 15, "pass": 2}
+    later = {"fail": 2, "concern": 10, "note": 11, "pass": 1}
+    return StepResult(
+        step_name="revise-code",
+        step_type="loop",
+        status=ExecutionStatus.PAUSED,
+        action_results=[_review("CONCERNS")] if exhausted else [],
+        iteration=2,
+        exhausted=exhausted,
+        not_converging=NotConvergingPause(
+            review_file="paused.md",
+            resume_round=2,
+            verdict="FAIL",
+            compared_reviews=(ComparedReview("FAIL", counts), ComparedReview("FAIL", later)),
+            document_path="docs/design.md",
+            document_lines=450,
+            max_lines=300,
+        ),
+    )
+
+
+def _checkpoint_of(tmp_path: Path, step: StepResult) -> dict[str, object]:
+    definition = _loop_definition()
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = sm.init_run("outcome", {})
+    sm.record_step_completed(run_id, step)
+    doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)
+    checkpoint = doc["checkpoint"]
+    assert isinstance(checkpoint, dict)
+    return checkpoint  # type: ignore[return-value]
+
+
+@pytest.mark.parametrize("exhausted", [False, True])
+def test_a_not_converging_pause_reports_its_record(tmp_path: Path, exhausted: bool) -> None:
+    checkpoint = _checkpoint_of(tmp_path, _stalled_step(exhausted=exhausted))
+
+    assert checkpoint["kind"] == "not_converging"
+    assert (checkpoint["round"], checkpoint["max_rounds"]) == (2, 2)
+    assert (checkpoint["review_file"], checkpoint["verdict"]) == ("paused.md", "FAIL")
+    assert checkpoint["question"] is None
+    assert checkpoint["convergence"] == {
+        "compared_reviews": [
+            {"verdict": "FAIL", "fail": 2, "concern": 8, "note": 15, "pass": 2},
+            {"verdict": "FAIL", "fail": 2, "concern": 10, "note": 11, "pass": 1},
+        ],
+        "document": {"path": "docs/design.md", "lines": 450},
+        "max_lines": 300,
+        "split_advised": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "conflict",
+    [None, ParentConflictPause(question="q", review_file="r", resume_round=2, verdict="FAIL")],
+)
+def test_other_pauses_report_no_convergence(
+    tmp_path: Path, conflict: ParentConflictPause | None
+) -> None:
+    step = StepResult(
+        step_name="revise-code",
+        step_type="loop",
+        status=ExecutionStatus.PAUSED,
+        action_results=[_review("FAIL")],
+        iteration=2,
+        exhausted=True,
+        parent_conflict=conflict,
+    )
+
+    assert _checkpoint_of(tmp_path, step)["convergence"] is None
+
+
+def test_an_old_state_files_exhausted_loop_is_still_loop_exhausted(tmp_path: Path) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = sm.init_run("outcome", {})
+    step = StepResult(
+        step_name="revise-code",
+        step_type="loop",
+        status=ExecutionStatus.PAUSED,
+        action_results=[_review("FAIL")],
+        iteration=2,
+        exhausted=True,
+    )
+    sm.record_step_completed(run_id, step)
+    path = tmp_path / "runs" / f"{run_id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for key in ("compared_reviews", "document_path", "document_lines", "max_lines"):
+        del data["checkpoint"][key]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    assert checkpoint_kind(sm.load(run_id)) is CheckpointKind.LOOP_EXHAUSTED
+
+
+def test_each_review_entry_counts_its_findings(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    counted, unknown = _review("FAIL"), _review("FAIL")
+    counted.findings = [{"severity": s} for s in ("fail", "concern", "concern", "note")]
+    unknown.findings = [{"severity": "blocker"}]
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id = sm.init_run("outcome", {})
+    sm.record_step_completed(
+        run_id,
+        StepResult(
+            step_name="revise-code",
+            step_type="loop",
+            status=ExecutionStatus.COMPLETED,
+            action_results=[counted, unknown],
+            iteration=1,
+        ),
+    )
+
+    doc = run_outcome(run_id, WaitOutcome.COMPLETED, sm.load(run_id))
+
+    reviews = doc["reviews"]
+    assert isinstance(reviews, list)
+    assert [r["counts"] for r in reviews] == [  # type: ignore[index]
+        {"fail": 1, "concern": 2, "note": 1, "pass": 0},
+        None,
+    ]
+    assert any(r.levelno == logging.WARNING for r in caplog.records)

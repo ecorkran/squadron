@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from squadron.pipeline.control_params import RUN_FIRST_HEAD
+from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
@@ -1674,3 +1675,92 @@ def test_a_later_pause_of_another_kind_ends_the_parent_conflict_pause(tmp_path: 
 
     assert not state.paused_on_parent_conflict("revise-design")
     assert state.checkpoint is not None and state.checkpoint.question is None
+
+
+# ---------------------------------------------------------------------------
+# Slice 952: the not-converging pause record
+# ---------------------------------------------------------------------------
+
+
+def _not_converging() -> NotConvergingPause:
+    counts = {"fail": 2, "concern": 8, "note": 15, "pass": 2}
+    return NotConvergingPause(
+        review_file="reviews/1-review.md",
+        resume_round=2,
+        verdict="FAIL",
+        compared_reviews=(ComparedReview("FAIL", counts), ComparedReview("FAIL", counts)),
+        document_path="docs/design.md",
+        document_lines=450,
+        max_lines=300,
+    )
+
+
+def _not_converging_step(step_name: str = "revise-design") -> StepResult:
+    return StepResult(
+        step_name=step_name,
+        step_type="loop",
+        status=ExecutionStatus.PAUSED,
+        action_results=[],
+        error="loop revise-design is not converging (paused before round 2)",
+        not_converging=_not_converging(),
+    )
+
+
+def test_a_not_converging_record_round_trips(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+
+    checkpoint = mgr.load(run_id).checkpoint
+
+    assert checkpoint is not None and checkpoint.not_converging
+    assert not checkpoint.parent_conflict and checkpoint.question is None
+    assert checkpoint.not_converging_pause() == _not_converging()
+
+
+def test_a_state_file_without_the_convergence_keys_loads(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _conflict_pause())  # pyright: ignore[reportPrivateUsage]
+    path = tmp_path / f"{run_id}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for key in ("compared_reviews", "document_path", "document_lines", "max_lines"):
+        del data["checkpoint"][key]
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    checkpoint = mgr.load(run_id).checkpoint
+
+    assert checkpoint is not None and not checkpoint.not_converging
+    assert checkpoint.not_converging_pause() is None
+
+
+def test_paused_not_converging_names_only_the_paused_step(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+
+    state = mgr.load(run_id)
+
+    assert state.paused_not_converging("revise-design")
+    assert not state.paused_not_converging("revise-tasks")
+    assert not state.paused_on_parent_conflict("revise-design")
+
+
+@pytest.mark.parametrize("status", [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+def test_a_newer_record_ends_the_not_converging_pause(tmp_path: Path, status: ExecutionStatus) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+    newer = StepResult(step_name="revise-design", step_type="loop", status=status, action_results=[])
+    mgr._append_step(run_id, newer)  # pyright: ignore[reportPrivateUsage]
+
+    assert not mgr.load(run_id).paused_not_converging("revise-design")
+
+
+def test_a_later_pause_of_another_kind_ends_the_not_converging_pause(tmp_path: Path) -> None:
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = mgr.init_run("p4", {})
+    mgr._append_step(run_id, _not_converging_step())  # pyright: ignore[reportPrivateUsage]
+    mgr._append_step(run_id, _conflict_pause())  # pyright: ignore[reportPrivateUsage]
+
+    assert not mgr.load(run_id).paused_not_converging("revise-design")

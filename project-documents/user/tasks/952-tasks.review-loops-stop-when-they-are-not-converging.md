@@ -101,37 +101,37 @@ usageByModel:
 ## Part B — The pause record and its readers
 
 ## Task 4: Record the pause in run state (D5) — Effort 2
-- [ ] `pipeline/executor.py`: add `StepResult.not_converging: NotConvergingPause | None = None`. Nothing sets it yet; Task 15 does.
-- [ ] `pipeline/state.py`, `CheckpointState`: add `compared_reviews` (a pair of `ComparedReview`), `document_path`, `document_lines` and `max_lines`, all optional with default `None`. Update the comment above `question`, which says the three existing fields are set only by a parent conflict.
-- [ ] Add the property `CheckpointState.not_converging` (`compared_reviews is not None`)
-- [ ] Add a method that rebuilds the `NotConvergingPause` from a not-converging record and returns `None` for any other. Tasks 6 and 10 read the pause through it, so `split_advised` has one definition.
-- [ ] Add `RunState.paused_not_converging(step_name)`. It follows the same rule as `paused_on_parent_conflict`; move the shared part into one helper.
-- [ ] `_append_step`: verdict, review file and resume round come from `step_result.parent_conflict or step_result.not_converging`. `question` comes from the parent conflict only. The four new fields come from the not-converging pause only.
-- [ ] Success: no schema-version bump, and existing state tests pass unchanged
+- [x] `pipeline/executor.py`: add `StepResult.not_converging: NotConvergingPause | None = None`. Nothing sets it yet; Task 15 does.
+- [x] `pipeline/state.py`, `CheckpointState`: add `compared_reviews` (a pair of `ComparedReview`), `document_path`, `document_lines` and `max_lines`, all optional with default `None`. Update the comment above `question`, which says the three existing fields are set only by a parent conflict.
+- [x] Add the property `CheckpointState.not_converging` (`compared_reviews is not None`)
+- [x] Add a method that rebuilds the `NotConvergingPause` from a not-converging record and returns `None` for any other. Tasks 6 and 10 read the pause through it, so `split_advised` has one definition.
+- [x] Add `RunState.paused_not_converging(step_name)`. It follows the same rule as `paused_on_parent_conflict`; move the shared part into one helper.
+- [x] `_append_step`: verdict, review file and resume round come from `step_result.parent_conflict or step_result.not_converging`. `question` comes from the parent conflict only. The four new fields come from the not-converging pause only.
+- [x] Success: no schema-version bump, and existing state tests pass unchanged
 
 ## Task 5: Tests for the state record — Effort 1
-- [ ] In `tests/pipeline/test_state.py`, beside the slice 438 section:
-  - [ ] The four fields round-trip through the JSON file, and the rebuilt pause equals the one recorded
-  - [ ] A not-converging record has `parent_conflict` false, and `question` is `None`
-  - [ ] A state file without the four fields loads, and `not_converging` is false
-  - [ ] `paused_not_converging` is true for the paused step only, and false after a newer record of that step (completed, failed, or paused another way)
-- [ ] Success: tests pass
+- [x] In `tests/pipeline/test_state.py`, beside the slice 438 section:
+  - [x] The four fields round-trip through the JSON file, and the rebuilt pause equals the one recorded
+  - [x] A not-converging record has `parent_conflict` false, and `question` is `None`
+  - [x] A state file without the four fields loads, and `not_converging` is false
+  - [x] `paused_not_converging` is true for the paused step only, and false after a newer record of that step (completed, failed, or paused another way)
+- [x] Success: tests pass
 
 ## Task 6: `CheckpointKind.NOT_CONVERGING`, `convergence` and `counts` in the run JSON (D5) — Effort 2
-- [ ] `pipeline/run_outcome.py`: add the enum member with a one-line comment like its neighbors
-- [ ] `_checkpoint_kind` returns it when the record is not-converging, after the parent-conflict test and before `step.exhausted`
-- [ ] `checkpoint_document`: for this pause, `round` and `review_file` also come from the record. Add `convergence` in the D5 shape, `null` for every other kind.
-- [ ] `_review_entry`: add `counts`, from `severity_counts` over the action's findings. If the stored findings cannot be counted, log a WARNING and report `null`, per the module's rule for values that cannot be determined.
-- [ ] Success: `sq runs list --json` needs no change, because it reuses `checkpoint_document`
+- [x] `pipeline/run_outcome.py`: add the enum member with a one-line comment like its neighbors
+- [x] `_checkpoint_kind` returns it when the record is not-converging, after the parent-conflict test and before `step.exhausted`
+- [x] `checkpoint_document`: for this pause, `round` and `review_file` also come from the record. Add `convergence` in the D5 shape, `null` for every other kind.
+- [x] `_review_entry`: add `counts`, from `severity_counts` over the action's findings. If the stored findings cannot be counted, log a WARNING and report `null`, per the module's rule for values that cannot be determined.
+- [x] Success: `sq runs list --json` needs no change, because it reuses `checkpoint_document`
 
 ## Task 7: Tests for the run JSON — Effort 1
-- [ ] In `tests/pipeline/test_run_outcome.py`:
-  - [ ] A not-converging pause before a round, and one at exhaustion: kind is `not_converging`, not `loop_exhausted`; `round`, `review_file` and `verdict` come from the record; `convergence` matches D5 key for key
-  - [ ] `convergence` is `null` for an exhausted loop and for a parent conflict
-  - [ ] An old state file's exhausted loop is still `loop_exhausted`
-  - [ ] Every `reviews` entry carries `counts` for the four severities; an entry whose stored severity is unknown has `counts: null` and logs a WARNING
-- [ ] Mechanical: `test_a_completed_run_lists_every_review_in_order` compares whole entries, so it gains `counts`
-- [ ] Success: tests pass
+- [x] In `tests/pipeline/test_run_outcome.py`:
+  - [x] A not-converging pause before a round, and one at exhaustion: kind is `not_converging`, not `loop_exhausted`; `round`, `review_file` and `verdict` come from the record; `convergence` matches D5 key for key
+  - [x] `convergence` is `null` for an exhausted loop and for a parent conflict
+  - [x] An old state file's exhausted loop is still `loop_exhausted`
+  - [x] Every `reviews` entry carries `counts` for the four severities; an entry whose stored severity is unknown has `counts: null` and logs a WARNING
+- [x] Mechanical: `test_a_completed_run_lists_every_review_in_order` compares whole entries, so it gains `counts`
+- [x] Success: tests pass
 
 **Commit**: `feat: record and report not_converging pauses`
 
