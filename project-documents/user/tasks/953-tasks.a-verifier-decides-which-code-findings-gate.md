@@ -360,11 +360,11 @@ When the first review passes, the loop is skipped and there is no revise prompt 
 **Commit**: `fix: trim a decision's reason the same way for both line forms`
 
 ## Task 27: Final validation — Effort 1
-- [ ] Walkthrough step 1: `.venv/bin/sq review code --diff HEAD~1 --model haiku-line-pass-verified -v`, with `OPENROUTER_API_KEY` set, on a range that changes code (use `--commit <sha>` if `HEAD~1` does not). Expect the verify rows in the printed Recipe section. This is a check of the command, not the slice's code review, which the pipeline runs.
-- [ ] Walkthrough step 3: read the new section of `martian/RESULTS.md` against the last Functional Requirement of the design
-- [ ] `ruff format --check`, `ruff check` and `pyright` are clean, and the full test suite passes
-- [ ] `git diff --stat` against the fork point shows no change under `src/squadron/data/pipelines/` or `src/squadron/data/templates/`
-- [ ] Check off each success criterion in the slice design that its task's check has confirmed
-- [ ] Success: every box above is checked
+- [x] Walkthrough step 1: `.venv/bin/sq review code --diff HEAD~1 --model haiku-line-pass-verified -v`, with `OPENROUTER_API_KEY` set, on a range that changes code (use `--commit <sha>` if `HEAD~1` does not). Expect the verify rows in the printed Recipe section. This is a check of the command, not the slice's code review, which the pipeline runs.
+- [x] Walkthrough step 3: read the new section of `martian/RESULTS.md` against the last Functional Requirement of the design
+- [x] `ruff format --check`, `ruff check` and `pyright` are clean, and the full test suite passes
+- [x] `git diff --stat` against the fork point shows no change under `src/squadron/data/pipelines/` or `src/squadron/data/templates/`
+- [x] Check off each success criterion in the slice design that its task's check has confirmed
+- [x] Success: every box above is checked
 
 **Commit**: `docs: close out slice 953 tasks`

@@ -271,29 +271,30 @@ Review file, Recipe section (shape):
 
 ### Functional Requirements
 
-- [ ] A recipe with `verifiers` runs its verify stages after dedupe, and a finding every verifier answers DROP is absent from `ReviewResult.findings` and from the verdict.
-- [ ] A verifier is sent only gating CONCERN findings that are in no OK dedupe group; a FAIL finding is never sent.
-- [ ] The verify call sends the shipped `comb` template unchanged; a verify stage's config equals `alias_stage_config(verifier, comb_hash)`.
-- [ ] Each disputed finding has a row in the "Disputed" table with every verifier's reason, and the stage table has one row per verify stage with confirmed, disputed and undecided counts.
-- [ ] A finding a verifier did not decide, and every finding sent to a verifier whose stage failed, keeps gating.
-- [ ] A failed verify stage leaves the review complete, logs a WARNING and is listed under the stage table.
-- [ ] A recipe whose verifier has no tools, or whose profile's own key variable is unset, is refused by `validate_recipe_review` before any model call.
-- [ ] A recipe review's `to_dict()` keys are unchanged.
-- [ ] A `--real-work` row whose reviews have verify stages carries the flag `disputed counted as kept`.
-- [ ] `haiku-line-pass-verified` is in `data/recipes/`; no file under `data/pipelines/` changes.
-- [ ] `haiku-line-pass` produces the same stages, record hash and review file as before this slice.
-- [ ] RESULTS.md has D8's dated section: for the public set and for the ten original cases, recall and precision with and without the disputed findings, the verify cost, and each real finding moved out of the gate; `ANSWERS.yaml` has the numbers.
+- [x] A recipe with `verifiers` runs its verify stages after dedupe, and a finding every verifier answers DROP is absent from `ReviewResult.findings` and from the verdict.
+- [x] A verifier is sent only gating CONCERN findings that are in no OK dedupe group; a FAIL finding is never sent.
+- [x] The verify call sends the shipped `comb` template unchanged; a verify stage's config equals `alias_stage_config(verifier, comb_hash)`.
+- [x] Each disputed finding has a row in the "Disputed" table with every verifier's reason, and the stage table has one row per verify stage with confirmed, disputed and undecided counts.
+- [x] A finding a verifier did not decide, and every finding sent to a verifier whose stage failed, keeps gating.
+- [x] A failed verify stage leaves the review complete, logs a WARNING and is listed under the stage table.
+- [x] A recipe whose verifier has no tools, or whose profile's own key variable is unset, is refused by `validate_recipe_review` before any model call.
+- [x] A recipe review's `to_dict()` keys are unchanged.
+- [x] A `--real-work` row whose reviews have verify stages carries the flag `disputed counted as kept`.
+- [x] `haiku-line-pass-verified` is in `data/recipes/`; no file under `data/pipelines/` changes.
+- [x] `haiku-line-pass` produces the same stages, record hash and review file as before this slice.
+- [x] RESULTS.md has D8's dated section: for the public set and for the ten original cases, recall and precision with and without the disputed findings, the verify cost, and each real finding moved out of the gate; `ANSWERS.yaml` has the numbers.
 
 ### Technical Requirements
 
-- [ ] `ruff format`, `ruff check` and `pyright` pass with zero errors.
-- [ ] The rules of D2 and D3 are tested as pure functions; the stage, merge and record paths are tested with an injected comb call.
-- [ ] `tests/benchmark/recall/test_recipe.py` (`SHIPPED`) and `tests/pipeline/test_classification.py` ("Known recipes:") are updated in the task that adds the recipe file: the shipped recipes include `haiku-line-pass-verified`.
-- [ ] `docs/PIPELINES.md` describes `verifiers` beside `keep_categories` and `dedupe`, and the CHANGELOG has an entry.
+- [x] `ruff format`, `ruff check` and `pyright` pass with zero errors.
+- [x] The rules of D2 and D3 are tested as pure functions; the stage, merge and record paths are tested with an injected comb call.
+- [x] `tests/benchmark/recall/test_recipe.py` (`SHIPPED`) and `tests/pipeline/test_classification.py` ("Known recipes:") are updated in the task that adds the recipe file: the shipped recipes include `haiku-line-pass-verified`.
+- [x] `docs/PIPELINES.md` describes `verifiers` beside `keep_categories` and `dedupe`, and the CHANGELOG has an entry.
 
 ### Integration Requirements
 
-- [ ] A pipeline run with `--param review-model=haiku-line-pass-verified` completes a code review loop, and the reviser's feedback holds no disputed finding.
+- [x] A pipeline run with `--param review-model=haiku-line-pass-verified` completes a code review loop, and the reviser's feedback holds no disputed finding.
+  - The live run passed its first review, so it had no revise round; the reviser's feedback is covered by the end-to-end tests of Task 17.
 
 ### Verification Walkthrough
 
