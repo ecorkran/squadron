@@ -23,12 +23,12 @@ from collections.abc import Iterable
 
 from squadron.core.tool_calls import ToolCallRecord
 from squadron.metrology.recall_run_models import CombVerdict, RecallFinding, StageKind, StageOutcome
-from squadron.metrology.recipe_review_models import DedupeMember
 from squadron.recipes.dedupe import RunSources, merge_group, representative, run_key
 from squadron.recipes.recipe_outcome import (
     RecipeOutcome,
     RecipeStageResult,
     ReviewerOutcome,
+    ok_dedupe_groups,
     stage_totals,
 )
 from squadron.review.models import (
@@ -83,20 +83,12 @@ def _from(reviewer: ReviewerOutcome, findings: Iterable[RecallFinding]) -> list[
     return [_mark(reviewer, f.finding_id, reviewer.source[f.finding_id]) for f in findings]
 
 
-def _dedupe_groups(outcome: RecipeOutcome) -> tuple[tuple[DedupeMember, ...], ...]:
-    """The groups of the OK dedupe stage; none when there is no stage or it failed."""
-    for stage in outcome.stages:
-        if stage.kind is StageKind.DEDUPE and stage.outcome is StageOutcome.OK:
-            return stage.groups
-    return ()
-
-
 def _kept(outcome: RecipeOutcome) -> list[ReviewFinding]:
     """Each dedupe group once, then the findings raised once; both in recipe order."""
     sources: RunSources = {(r.reviewer, r.repeat): r.source for r in outcome.reviewers}
     group_of = {
         (run_key(member), member.finding_id): group
-        for group in _dedupe_groups(outcome)
+        for group in ok_dedupe_groups(outcome.stages)
         for member in group
     }
     agreed: list[ReviewFinding] = []

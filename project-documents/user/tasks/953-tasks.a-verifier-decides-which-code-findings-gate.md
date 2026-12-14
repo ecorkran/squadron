@@ -76,14 +76,14 @@ usageByModel:
 
 ## Task 4: Move the code the verify stage shares (D3) — Effort 2
 Behavior does not change in this task.
-- [ ] `recipes/stage_run.py`: add `run_decision_stage(run, required, findings)`, moved from `recipe_runner._run_comb` with `_warn_counts`. It records the stage and returns the decisions by finding id, or `None` when the stage failed.
-  - [ ] With no findings it records an OK stage, makes no call and returns an empty dict
-  - [ ] The "no parseable decision line" reason starts "the comb's output" for a comb stage, as today, and "the verifier's output" for a verify stage
-  - [ ] Keep the logger name `stage_run.py` already uses (`squadron.recipes.recipe_runner`)
-- [ ] `recipes/recipe_runner.py`: `_run_comb` calls it, then returns `pass_through(findings)` for `None` and `apply_comb(findings, decisions)` otherwise
-- [ ] Move `_ok_runs` from `dedupe_stage.py` to `stage_run.py` as `ok_runs`; `dedupe_stage.py` imports it. Rename the local variable `ok_runs` in `run_dedupe_stage`, which would otherwise shadow the import and raise `UnboundLocalError`.
-- [ ] Move `recipe_merge._dedupe_groups` to `recipe_outcome.py` as `ok_dedupe_groups(stages)`, taking the stages instead of the outcome; `recipe_merge.py` imports it
-- [ ] Success: `tests/recipes`, `tests/pipeline/actions/test_review_recipe.py` and `tests/cli/test_review_recipe.py` pass with no assertion changed. They cover the moved code, so this task has no test task of its own. The verifier's wording of the reason is first reached in Task 15.
+- [x] `recipes/stage_run.py`: add `run_decision_stage(run, required, findings)`, moved from `recipe_runner._run_comb` with `_warn_counts`. It records the stage and returns the decisions by finding id, or `None` when the stage failed.
+  - [x] With no findings it records an OK stage, makes no call and returns an empty dict
+  - [x] The "no parseable decision line" reason starts "the comb's output" for a comb stage, as today, and "the verifier's output" for a verify stage
+  - [x] Keep the logger name `stage_run.py` already uses (`squadron.recipes.recipe_runner`)
+- [x] `recipes/recipe_runner.py`: `_run_comb` calls it, then returns `pass_through(findings)` for `None` and `apply_comb(findings, decisions)` otherwise
+- [x] Move `_ok_runs` from `dedupe_stage.py` to `stage_run.py` as `ok_runs`; `dedupe_stage.py` imports it. Rename the local variable `ok_runs` in `run_dedupe_stage`, which would otherwise shadow the import and raise `UnboundLocalError`.
+- [x] Move `recipe_merge._dedupe_groups` to `recipe_outcome.py` as `ok_dedupe_groups(stages)`, taking the stages instead of the outcome; `recipe_merge.py` imports it
+- [x] Success: `tests/recipes`, `tests/pipeline/actions/test_review_recipe.py` and `tests/cli/test_review_recipe.py` pass with no assertion changed. They cover the moved code, so this task has no test task of its own. The verifier's wording of the reason is first reached in Task 15.
 
 **Commit**: `refactor: share the comb stage body, the OK runs and the dedupe groups`
 

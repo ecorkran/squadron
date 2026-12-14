@@ -145,6 +145,16 @@ class StageTotals:
     tokens: TokenUsage
 
 
+def ok_dedupe_groups(
+    stages: Iterable[RecipeStageResult],
+) -> tuple[tuple[DedupeMember, ...], ...]:
+    """The groups of the OK dedupe stage; none when there is no stage or it failed."""
+    for stage in stages:
+        if stage.kind is StageKind.DEDUPE and stage.outcome is StageOutcome.OK:
+            return stage.groups
+    return ()
+
+
 def stage_totals(stages: Iterable[RecipeStageResult]) -> StageTotals:
     """Sum cost, duration, turns, tool calls and tokens over *stages*."""
     cost: float | None = None

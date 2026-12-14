@@ -33,7 +33,6 @@ from squadron.recipes.kept_findings import (
     apply_comb,
     chain_result,
     comb_input,
-    decisions_by_finding,
     pass_through,
     split_by_category,
 )
@@ -46,7 +45,7 @@ from squadron.recipes.recipe_outcome import (
 )
 from squadron.recipes.reviewer_options import reviewer_call_options
 from squadron.recipes.stage_config import RecipePlan
-from squadron.recipes.stage_run import StageRun, stage_result
+from squadron.recipes.stage_run import StageRun, run_decision_stage, stage_result
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.templates import ReviewTemplate
 
@@ -215,71 +214,7 @@ async def _run_chain(
 async def _run_comb(
     run: StageRun, required: RequiredStage, findings: tuple[RecallFinding, ...]
 ) -> CombStep:
-    if not findings:
-        run.record(stage_result(run, required, outcome=StageOutcome.OK))
-        return CombStep(kept=(), dropped=(), undecided=())
-    alias = required.chain[-1]
-    passed = tuple(f.finding_id for f in findings)
-    call = run.call.comb_call(
-        template=run.comb_template,
-        findings=list(findings),
-        changed=run.changed,
-        cwd=run.cwd,
-        model=run.models[alias],
-        review_call=run.call.review_call,
-    )
-    label = run.label(required)
-    try:
-        answer = await run.timed(label, alias, call)
-    except ProviderError as exc:
-        failed = stage_result(
-            run,
-            required,
-            outcome=StageOutcome.HARNESS_FAILURE,
-            error=exc,
-            findings=findings,
-            reason=str(exc),
-            not_combed=passed,
-        )
-        run.record(failed)
+    decisions = await run_decision_stage(run, required, findings)
+    if decisions is None:
         return pass_through(findings)
-    if answer.parsed.is_empty:
-        reason = "the comb's output has no parseable decision line"
-        failed = stage_result(
-            run,
-            required,
-            outcome=StageOutcome.CONFIG_FAILURE,
-            result=answer.result,
-            findings=findings,
-            reason=reason,
-            not_combed=passed,
-        )
-        run.record(failed)
-        return pass_through(findings)
-    decisions = decisions_by_finding(findings, answer.parsed.decisions)
-    _warn_counts(run, label, answer.parsed.duplicate_decisions, answer.parsed.unknown_ids)
-    run.record(
-        stage_result(
-            run,
-            required,
-            outcome=StageOutcome.OK,
-            result=answer.result,
-            findings=findings,
-            decisions=decisions,
-            duplicate_decisions=answer.parsed.duplicate_decisions,
-            unknown_ids=answer.parsed.unknown_ids,
-        )
-    )
     return apply_comb(findings, decisions)
-
-
-def _warn_counts(run: StageRun, label: str, duplicates: int, unknown: int) -> None:
-    if duplicates or unknown:
-        _logger.warning(
-            "recipe %s: stage %s repeated %d decision(s) and named %d unknown id(s); "
-            "the first decision per id was used",
-            run.recipe.name,
-            label,
-            duplicates,
-            unknown,
-        )
