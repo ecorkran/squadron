@@ -7,6 +7,7 @@ from pathlib import Path
 
 from squadron.benchmark.recall.real_work import (
     CONFIG_DIFFERS,
+    DISPUTED_COUNTED_KEPT,
     EFFORT_DIFFERS,
     build_rows,
     chain_counts,
@@ -262,3 +263,29 @@ def test_a_dedupe_that_made_no_call_is_not_averaged() -> None:
     no_call = _dedupe().model_copy(update={"raw_ref": None, "usage": StageUsage()})
     records = [_deduped(_dedupe(groups=2)), _deduped(no_call, minutes=1)]
     assert "| 0.0 | 2.0 | 0 |" in render_real_work(build_rows(records))
+
+
+def _verify(decisions: dict[str, CombVerdict]) -> RecipeStage:
+    return _comb(decisions).model_copy(update={"kind": StageKind.VERIFY, "alias": "verifier"})
+
+
+def test_a_row_with_one_verified_record_is_flagged() -> None:
+    records = [_record([_review()]), _record([_review(), _verify({"F1": CombVerdict.DROP})], minutes=1)]
+
+    (row,) = build_rows(records)
+
+    assert row.flags == [DISPUTED_COUNTED_KEPT]
+    assert f"({DISPUTED_COUNTED_KEPT})" in render_real_work([row])
+
+
+def test_a_row_with_no_verify_stage_is_not_flagged() -> None:
+    (row,) = build_rows([_record([_review(), _comb(DECIDED)])])
+
+    assert DISPUTED_COUNTED_KEPT not in row.flags
+    assert DISPUTED_COUNTED_KEPT not in render_real_work([row])
+
+
+def test_chain_counts_keep_a_disputed_finding() -> None:
+    counts = chain_counts(_record([_review(), _verify({"F1": CombVerdict.DROP})]))
+
+    assert (counts.raw, counts.kept, counts.dropped, counts.undecided) == (3, 3, 0, 0)

@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 
 from squadron.metrology.models import RECORD_TYPE_RECIPE_REVIEW, MetrologyRecord
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
-from squadron.metrology.recall_run_models import StageKind
+from squadron.metrology.recall_run_models import CombDecision, CombVerdict, StageKind
 from squadron.metrology.recipe_review_models import DedupeMember
 from squadron.recipes.recipe import Recipe, ReviewerOptions
+from squadron.recipes.recipe_outcome import RecipeStageResult
 from squadron.recipes.recipe_record import (
     RecipeRecordContext,
     RecipeRecordFacts,
@@ -21,14 +22,14 @@ NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 GROUP = (DedupeMember(repeat=1, finding_id="F1"), DedupeMember(repeat=2, finding_id="F1"))
 
 
-def _record() -> MetrologyRecord:
+def _record(stages: list[RecipeStageResult] | None = None) -> MetrologyRecord:
     recipe = Recipe(
         name="x2",
         reviewers=("rev-a",),
         reviewer_options={"rev-a": ReviewerOptions(repeat=2)},
         dedupe="haiku",
     )
-    stages = [
+    stages = stages or [
         stage(
             StageKind.REVIEW, "rev-a", repeat=1, repeat_count=2, findings=(recall_finding(1),), raw="r1"
         ),
@@ -42,7 +43,7 @@ def _record() -> MetrologyRecord:
         recipe=recipe,
         template_name="slice",
         template_hash="h",
-        planned=[STAGE_CONFIG] * 3,
+        planned=[STAGE_CONFIG] * len(stages),
         stages=stages,
         verdict=Verdict.CONCERNS,
         complete=True,
@@ -68,3 +69,25 @@ def test_record_carries_repeat_and_groups() -> None:
 def test_record_round_trips() -> None:
     envelope = _record()
     assert MetrologyRecord.model_validate_json(envelope.model_dump_json()) == envelope
+
+
+def test_a_verify_stage_round_trips_at_the_same_schema_version() -> None:
+    decisions = {"F1": CombDecision(verdict=CombVerdict.DROP, reason="wrong")}
+    facts_stage = stage(
+        StageKind.VERIFY,
+        "rev-a",
+        chain=("v1",),
+        findings=(recall_finding(1),),
+        decisions=decisions,
+        raw="F1: DROP",
+    )
+    envelope = _record([facts_stage])
+
+    read = MetrologyRecord.model_validate_json(envelope.model_dump_json())
+
+    assert read.schema_version == 1
+    assert read.recipe_review is not None
+    (stored,) = read.recipe_review.stages
+    assert stored.kind is StageKind.VERIFY
+    assert stored.findings == [recall_finding(1)]
+    assert stored.decisions == decisions

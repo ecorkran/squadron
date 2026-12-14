@@ -120,12 +120,12 @@ Behavior does not change in this task.
 **Commit**: `feat: show verify stages and disputed findings in a recipe's review file`
 
 ## Task 7: The real-work report flags verify stages (D9) — Effort 1
-- [ ] `benchmark/recall/real_work.py`: add the flag constant with the text `disputed counted as kept`, beside `EFFORT_DIFFERS`. `build_rows` appends it to a row when any of its records holds a verify stage. `chain_counts` does not change.
-- [ ] `tests/benchmark/recall/test_real_work.py`:
-  - [ ] A row with one record that holds a verify stage has the flag, in `flags` and in the rendered row; a row with none does not
-  - [ ] `chain_counts` of a record with a verify stage counts the disputed finding as kept
-- [ ] `tests/recipes/test_recipe_record.py`: a record with a verify stage round-trips with its kind, findings and decisions, and the schema version stays 1
-- [ ] Success: tests pass
+- [x] `benchmark/recall/real_work.py`: add the flag constant with the text `disputed counted as kept`, beside `EFFORT_DIFFERS`. `build_rows` appends it to a row when any of its records holds a verify stage. `chain_counts` does not change.
+- [x] `tests/benchmark/recall/test_real_work.py`:
+  - [x] A row with one record that holds a verify stage has the flag, in `flags` and in the rendered row; a row with none does not
+  - [x] `chain_counts` of a record with a verify stage counts the disputed finding as kept
+- [x] `tests/recipes/test_recipe_record.py`: a record with a verify stage round-trips with its kind, findings and decisions, and the schema version stays 1
+- [x] Success: tests pass
 
 **Commit**: `feat: flag real-work rows whose disputed findings count as kept`
 
