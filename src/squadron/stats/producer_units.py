@@ -177,10 +177,16 @@ def _text(value: object) -> str | None:
 
 
 def loop_rounds(loop: StepState | None) -> int:
-    """Loop rounds run: from the persisted rounds (176 D3), else the loop's own iteration."""
+    """Loop rounds run, from the loop's own iteration.
+
+    A record with no final round paused (or failed) before the round it names, as a
+    parent-conflict or not-converging pause does, so that round is not counted. The
+    persisted rounds are not counted: after a resume they hold only the rounds that
+    process ran.
+    """
     if loop is None:
         return 0
-    return len(loop.prior_round_results) + 1 if loop.prior_round_results else loop.iteration
+    return loop.iteration if loop.action_results else max(loop.iteration - 1, 0)
 
 
 def phase_accepted(phase_step: StepState, loop_step: StepState | None) -> bool:

@@ -113,12 +113,13 @@ def read_outcome(state: RunState) -> OutcomeReading:
             state, None, None, ReplayOutcome.FAILED, None, *_failure_of(steps, "no phase step ran")
         )
     loop = _loop_after(steps, phase)
-    outcome, rounds, failure = _decide(phase, loop)
+    stalled = loop is not None and state.paused_not_converging(loop.step_name)
+    outcome, rounds, failure = _decide(phase, loop, stalled)
     return _reading(state, phase, loop, outcome, rounds, *failure)
 
 
 def _decide(
-    phase: StepState, loop: StepState | None
+    phase: StepState, loop: StepState | None, not_converging: bool
 ) -> tuple[ReplayOutcome, int | None, tuple[FailureClass | None, str | None]]:
     none: tuple[FailureClass | None, str | None] = (None, None)
     # A paused phase step carries a stamped kind too (an agent waiting for an answer).
@@ -127,7 +128,8 @@ def _decide(
     if phase.status != ExecutionStatus.COMPLETED:
         return ReplayOutcome.FAILED, None, (FailureClass.OTHER, f"phase step {phase.status}")
     rounds = 1 + loop_rounds(loop)
-    if loop is not None and loop.exhausted and not loop.accepted:
+    # A not-converging pause ends a replay as running out of rounds does (952 D3).
+    if loop is not None and (not_converging or (loop.exhausted and not loop.accepted)):
         return ReplayOutcome.EXHAUSTED, rounds, none  # whatever on_exhaust did next
     if loop is not None and loop.status == ExecutionStatus.FAILED:
         return ReplayOutcome.FAILED, None, _failure_of([loop], "loop step failed")

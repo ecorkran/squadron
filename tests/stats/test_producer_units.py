@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from squadron.stats.producer_units import ExcludedCounts, ProducerKey, extract_units
+import pytest
+
+from squadron.stats.producer_units import (
+    ExcludedCounts,
+    ProducerKey,
+    extract_units,
+    loop_rounds,
+)
 from tests.stats.producer_support import action, producer_actions, run, step
 
 
@@ -201,3 +208,28 @@ def test_a_record_without_a_stamp_keys_on_its_usage_effort() -> None:
     (unit,) = extract_units([state]).units
 
     assert unit.key.effort == "medium"
+
+
+_ROUND = [action("review", verdict="FAIL")]
+
+
+@pytest.mark.parametrize(
+    ("final_round", "prior_rounds", "iteration", "rounds"),
+    [
+        pytest.param(_ROUND, [_ROUND], 2, 2, id="prior rounds and a final round"),
+        pytest.param([], [_ROUND], 2, 1, id="paused before a round"),
+        pytest.param([], [], 1, 0, id="paused before round 1"),
+        pytest.param([], [], 0, 0, id="no rounds"),
+        pytest.param(_ROUND, [], 3, 3, id="older record with only an iteration"),
+        pytest.param([], [_ROUND], 3, 2, id="resumed at round 2, paused before round 3"),
+    ],
+)
+def test_loop_rounds_counts_the_rounds_that_ran(
+    final_round: list[dict[str, object]],
+    prior_rounds: list[list[dict[str, object]]],
+    iteration: int,
+    rounds: int,
+) -> None:
+    loop = step("loop-1", "loop", final_round, iteration=iteration, prior_rounds=prior_rounds)
+
+    assert loop_rounds(loop) == rounds

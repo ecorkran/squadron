@@ -136,16 +136,16 @@ usageByModel:
 **Commit**: `feat: record and report not_converging pauses`
 
 ## Task 8: The replay readers treat the pause as an exhausted loop (D3) — Effort 2
-- [ ] `stats/producer_units.py`, `loop_rounds`: return the loop's `iteration` when `action_results` is not empty, else `iteration - 1`, never below 0. Do not count `prior_round_results`: after a resume they hold only the rounds that process ran. This also corrects the count of a parent-conflict pause; say so in the docstring.
-  - [ ] Check both callers: `replay/outcome.py` and `stats/producer_report.py`
-- [ ] `replay/outcome.py`: `_decide` takes a flag for whether the loop paused as not converging and returns `EXHAUSTED` for it. `read_outcome` passes `state.paused_not_converging(loop step name)`, or false when there is no loop.
-- [ ] `benchmark/replay_outcome.py`: a `NOT_CONVERGING` checkpoint with HEAD moved is `COMMITTED`, beside `LOOP_EXHAUSTED`. Update the comment.
+- [x] `stats/producer_units.py`, `loop_rounds`: return the loop's `iteration` when `action_results` is not empty, else `iteration - 1`, never below 0. Do not count `prior_round_results`: after a resume they hold only the rounds that process ran. This also corrects the count of a parent-conflict pause; say so in the docstring.
+  - [x] Check both callers: `replay/outcome.py` and `stats/producer_report.py`
+- [x] `replay/outcome.py`: `_decide` takes a flag for whether the loop paused as not converging and returns `EXHAUSTED` for it. `read_outcome` passes `state.paused_not_converging(loop step name)`, or false when there is no loop.
+- [x] `benchmark/replay_outcome.py`: a `NOT_CONVERGING` checkpoint with HEAD moved is `COMMITTED`, beside `LOOP_EXHAUSTED`. Update the comment.
 
 ## Task 9: Tests for the replay readers — Effort 1
-- [ ] `tests/stats/test_producer_units.py`, for `loop_rounds`: prior rounds plus a final round; prior rounds and no final round; a pause before round 1 with no rounds (0); an older record with only an `iteration` and a final round; a loop resumed at round 2 and paused before round 3 (`iteration` 3, one prior round, no final round: 2)
-- [ ] `tests/replay/test_outcome.py`: a not-converging pause before round 2 reads as `EXHAUSTED` with 2 rounds; one at exhaustion reads as `EXHAUSTED`; a parent-conflict pause before round 2 keeps the outcome it has today
-- [ ] `tests/benchmark/test_replay_outcome.py`: a `not_converging` pause with commits is `COMMITTED`; without commits it is not
-- [ ] Success: tests pass
+- [x] `tests/stats/test_producer_units.py`, for `loop_rounds`: prior rounds plus a final round; prior rounds and no final round; a pause before round 1 with no rounds (0); an older record with only an `iteration` and a final round; a loop resumed at round 2 and paused before round 3 (`iteration` 3, one prior round, no final round: 2)
+- [x] `tests/replay/test_outcome.py`: a not-converging pause before round 2 reads as `EXHAUSTED` with 2 rounds; one at exhaustion reads as `EXHAUSTED`; a parent-conflict pause before round 2 keeps the outcome it has today
+- [x] `tests/benchmark/test_replay_outcome.py`: a `not_converging` pause with commits is `COMMITTED`; without commits it is not
+- [x] Success: tests pass
 
 **Commit**: `feat: read not_converging replays as exhausted loops`
 
