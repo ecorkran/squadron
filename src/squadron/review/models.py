@@ -199,8 +199,9 @@ class RecipeReviewInfo:
     name: str
     complete: bool
     stage_section: str
-    #: How many findings the recipe's category filter left out of ``findings`` (437 D6);
-    #: they are listed only in ``stage_section``'s "Not gating" table.
+    #: How many findings are left out of ``findings``: those the recipe's category filter
+    #: did not keep (437 D6) and those every verifier disputed (953 D7). They are listed
+    #: only in the tables under ``stage_section``'s "Not gating" heading.
     not_gating: int = 0
 
 

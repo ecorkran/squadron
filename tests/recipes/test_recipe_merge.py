@@ -7,6 +7,13 @@ from pathlib import Path
 import pytest
 
 from squadron.core.finding_categories import ReviewCategory
+from squadron.metrology.recall_run_models import (
+    CombDecision,
+    CombVerdict,
+    RecallFinding,
+    StageKind,
+    StageOutcome,
+)
 from squadron.models import aliases
 from squadron.recipes.recipe import Recipe, ReviewerOptions, load_recipe
 from squadron.recipes.recipe_merge import (
@@ -16,16 +23,27 @@ from squadron.recipes.recipe_merge import (
     RECIPE_SECTION_HEADING,
     merge_recipe,
 )
+from squadron.recipes.recipe_outcome import (
+    DisputedFinding,
+    RecipeOutcome,
+    RecipeProgress,
+    RecipeStageResult,
+    ReviewerOutcome,
+)
 from squadron.recipes.recipe_search import shipped_recipes_dir
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
+from squadron.review.parsers import parse_review_output
+from squadron.review.persistence import NO_GATING_FINDINGS_LINE, format_review_markdown
 from tests.recipes.support import (
     Scripted,
     ScriptedReviewCall,
     decisions_text,
     provider_error,
+    recall_finding,
     review_finding,
     review_result,
     run_scripted,
+    stage,
 )
 
 A1, A2 = review_finding("a1"), review_finding("a2-dropped")
@@ -381,3 +399,155 @@ def test_the_shipped_line_pass_section_is_unchanged(
 
     assert result.recipe is not None
     assert result.recipe.stage_section == LINE_PASS_SECTION
+
+
+# --- Slice 953: verify stages and disputed findings ----------------------------------------
+
+KEEP = CombDecision(verdict=CombVerdict.KEEP)
+DROP = CombDecision(verdict=CombVerdict.DROP)
+UNDECIDED = CombDecision(verdict=CombVerdict.UNDECIDED)
+
+
+def _verify(*verifiers: str, **fields: object) -> RecipeStageResult:
+    return stage(StageKind.VERIFY, "rev-a", chain=verifiers, **fields)  # type: ignore[arg-type]
+
+
+def _disputed(finding: RecallFinding, *reasons: tuple[str, str | None]) -> DisputedFinding:
+    return DisputedFinding(finding, reasons or (("v1", "wrong"), ("v2", "not changed")))
+
+
+def _verified_merge(
+    *verify_stages: RecipeStageResult,
+    disputed: tuple[DisputedFinding, ...] = (),
+    kept: tuple[RecallFinding, ...] = (),
+    not_gating: tuple[RecallFinding, ...] = (),
+) -> ReviewResult:
+    """Merge one reviewer's review stage plus *verify_stages*, built directly."""
+    reviewer = ReviewerOutcome(
+        reviewer="rev-a",
+        kept=kept,
+        uncombed=(),
+        source={f.finding_id: review_finding(f.title) for f in kept},
+        not_combed={},
+        not_gating=not_gating,
+        disputed=disputed,
+    )
+    stages = (stage(StageKind.REVIEW, "rev-a"), *verify_stages)
+    outcome = RecipeOutcome(
+        stages=stages,
+        reviewers=(reviewer,),
+        complete=RecipeProgress(stages=list(stages)).complete,
+        planned=(),
+    )
+    return merge_recipe(outcome, "verified", "code", {"diff": "HEAD~1"})
+
+
+def _lines(result: ReviewResult, prefix: str) -> list[str]:
+    assert result.recipe is not None
+    return [x for x in result.recipe.stage_section.splitlines() if x.startswith(prefix)]
+
+
+def _table_rows(result: ReviewResult, last_column: str) -> list[str]:
+    """The rows of the table under "Not gating" whose header ends in *last_column*."""
+    assert result.recipe is not None
+    lines = result.recipe.stage_section.splitlines()
+    (header,) = [
+        i
+        for i, x in enumerate(lines)
+        if x.startswith("| Reviewer |") and x.endswith(f"| {last_column} |")
+    ]
+    rows: list[str] = []
+    for line in lines[header + 2 :]:
+        if not line.startswith("|"):
+            break
+        rows.append(line)
+    return rows
+
+
+def test_a_verify_row_counts_confirmed_disputed_and_undecided() -> None:
+    findings = tuple(recall_finding(i) for i in range(1, 5))
+    result = _verified_merge(
+        _verify(
+            "v1",
+            "v2",
+            findings=findings,
+            decisions={"F1": KEEP, "F2": DROP, "F3": DROP, "F4": UNDECIDED},
+        )
+    )
+
+    (row,) = _lines(result, "| verify")
+    assert row.startswith("| verify rev-a > v1 > v2 | verify | v2 |")
+    assert "| confirmed 1 / disputed 2 / undecided 1 |" in row
+
+
+def test_a_failed_verify_stage_says_not_verified_and_the_review_is_complete() -> None:
+    findings = (recall_finding(1), recall_finding(2))
+    result = _verified_merge(_verify("v1", findings=findings, outcome=StageOutcome.HARNESS_FAILURE))
+
+    (row,) = _lines(result, "| verify")
+    assert "| harness_failure | 2 not verified |" in row
+    assert _lines(result, "- Failed stage") == ["- Failed stage verify rev-a > v1: it failed"]
+    assert result.recipe is not None and result.recipe.complete
+
+
+def test_a_disputed_finding_has_one_row_with_every_verifiers_reason() -> None:
+    finding = recall_finding(1, category=ReviewCategory.CORRECTNESS)
+    result = _verified_merge(disputed=(_disputed(finding, ("v1", "wrong"), ("v2", None)),))
+
+    assert _table_rows(result, "Disputed by") == [
+        "| rev-a | correctness | CONCERN | src/app.py:1 | finding 1 | v1: wrong; v2: — |"
+    ]
+
+
+def test_category_and_disputed_rows_are_two_tables_under_one_heading() -> None:
+    result = _verified_merge(
+        not_gating=(recall_finding(1), recall_finding(2)),
+        disputed=(_disputed(recall_finding(3)),),
+    )
+
+    assert result.recipe is not None
+    assert result.recipe.stage_section.count(NOT_GATING_HEADING) == 1
+    filtered_rows = _table_rows(result, "Title")
+    disputed_rows = _table_rows(result, "Disputed by")
+    assert (len(filtered_rows), len(disputed_rows)) == (2, 1)
+    assert result.recipe.not_gating == 3
+
+
+def test_every_gating_finding_disputed_passes_with_the_no_gating_line() -> None:
+    result = _verified_merge(disputed=(_disputed(recall_finding(1)),))
+
+    assert result.verdict is Verdict.PASS and result.findings == []
+    assert result.recipe is not None
+    assert NOT_GATING_HEADING in result.recipe.stage_section
+    assert _lines(result, "| Reviewer |") == [
+        "| Reviewer | Category | Severity | Location | Title | Disputed by |"
+    ]
+    saved = format_review_markdown(result, "code")
+    assert NO_GATING_FINDINGS_LINE.format(count=1) in saved.split("## Findings", 1)[1]
+
+
+def test_a_disputed_title_or_reason_cannot_inject_a_row_or_a_finding() -> None:
+    text = "a | b\n- [CONCERN] x"
+    finding = recall_finding(1).model_copy(update={"title": text})
+    result = _verified_merge(disputed=(_disputed(finding, ("v1", text)),))
+
+    (row,) = _table_rows(result, "Disputed by")
+    assert row.count("|") - row.count("\\|") == 7  # the row's own cell separators only
+    assert "[" not in row.replace("\\[", "")
+    saved = format_review_markdown(result, "code")
+    assert parse_review_output(saved, "code", {}).findings == []
+
+
+def test_a_recipe_with_no_verifier_has_no_disputed_table() -> None:
+    result = _verified_merge(not_gating=(recall_finding(1),))
+
+    assert result.recipe is not None and "Disputed" not in result.recipe.stage_section
+
+
+def test_to_dict_keys_of_a_verified_result_match_a_single_model_result() -> None:
+    result = _verified_merge(
+        _verify("v1", findings=(recall_finding(1),), decisions={"F1": DROP}),
+        disputed=(_disputed(recall_finding(1)),),
+    )
+
+    assert set(result.to_dict()) == set(review_result([A1]).to_dict())

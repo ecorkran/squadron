@@ -92,30 +92,30 @@ Behavior does not change in this task.
 ## Part B — Readers of a verify stage
 
 ## Task 5: The review file shows verify stages and disputed findings (D7) — Effort 2
-- [ ] `recipes/recipe_outcome.py`: add a frozen dataclass `DisputedFinding` (`finding: RecallFinding`, `reasons`: one `(verifier alias, reason or None)` pair per verifier, in order) and `ReviewerOutcome.disputed: tuple[DisputedFinding, ...] = ()`. Nothing sets it until Task 14.
-- [ ] `recipes/recipe_merge.py`, `_counts`: add a VERIFY branch before the comb's wording
-  - [ ] OK stage: `confirmed N / disputed M / undecided K`, counted from KEEP, DROP and UNDECIDED. Define the words "confirmed" and "disputed" once, as constants beside this code.
-  - [ ] Failed stage: `N not verified`, where N is the number of findings it was sent
-- [ ] "Disputed" table: after the category table, one row per disputed finding, with the columns of the category table and then `Disputed by`
-  - [ ] The last cell is `<alias>: <reason>` per verifier, joined by `; `. A verifier that gave no reason shows `_NO_VALUE` as its reason.
-  - [ ] Every cell goes through `_cell`
-  - [ ] Both tables render through one helper. `NOT_GATING_HEADING` is written once when either table has a row. With only disputed findings, the heading is followed by the "Disputed" table alone.
-- [ ] `not_gating_count` counts both kinds. Update the comments that say the count is the category filter's alone: `RecipeReviewInfo.not_gating` in `review/models.py`, and `NO_GATING_FINDINGS_LINE` in `review/persistence.py`.
-- [ ] Update the module docstring of `recipe_merge.py`
-- [ ] Success: Task 3's pin of the rendered Recipe section passes unchanged
+- [x] `recipes/recipe_outcome.py`: add a frozen dataclass `DisputedFinding` (`finding: RecallFinding`, `reasons`: one `(verifier alias, reason or None)` pair per verifier, in order) and `ReviewerOutcome.disputed: tuple[DisputedFinding, ...] = ()`. Nothing sets it until Task 14.
+- [x] `recipes/recipe_merge.py`, `_counts`: add a VERIFY branch before the comb's wording
+  - [x] OK stage: `confirmed N / disputed M / undecided K`, counted from KEEP, DROP and UNDECIDED. Define the words "confirmed" and "disputed" once, as constants beside this code.
+  - [x] Failed stage: `N not verified`, where N is the number of findings it was sent
+- [x] "Disputed" table: after the category table, one row per disputed finding, with the columns of the category table and then `Disputed by`
+  - [x] The last cell is `<alias>: <reason>` per verifier, joined by `; `. A verifier that gave no reason shows `_NO_VALUE` as its reason.
+  - [x] Every cell goes through `_cell`
+  - [x] Both tables render through one helper. `NOT_GATING_HEADING` is written once when either table has a row. With only disputed findings, the heading is followed by the "Disputed" table alone.
+- [x] `not_gating_count` counts both kinds. Update the comments that say the count is the category filter's alone: `RecipeReviewInfo.not_gating` in `review/models.py`, and `NO_GATING_FINDINGS_LINE` in `review/persistence.py`.
+- [x] Update the module docstring of `recipe_merge.py`
+- [x] Success: Task 3's pin of the rendered Recipe section passes unchanged
 
 ## Task 6: Tests for the review file — Effort 2
-- [ ] `tests/recipes/support.py`: let `stage` take `decisions`. Build `RecipeOutcome` values directly, since no recipe can run a verify stage yet.
-- [ ] `tests/recipes/test_recipe_merge.py`:
-  - [ ] A verify row: the label `verify rev-a > v1 > v2`, and its confirmed, disputed and undecided counts
-  - [ ] A failed verify stage: the row reads `N not verified`, the "Failed stage" line names it, and the review is still complete
-  - [ ] A disputed finding has one row with both verifiers' reasons; a verifier with no reason shows the placeholder
-  - [ ] Category rows and disputed rows together: one heading, two tables, and `not_gating` equals the rows of both
-  - [ ] Every gating finding disputed: verdict PASS, no findings, and `format_review_markdown` writes the "No gating findings" line
-  - [ ] A title and a reason that each contain `|` and `- [CONCERN] `: one table row, and the review parser finds no finding in the saved text
-  - [ ] A recipe with no verifier and a not-gating finding: no "Disputed" table
-  - [ ] `to_dict()` keys of a result with a verify stage equal a single-model result's, as `test_to_dict_keys_match_a_single_model_result` checks
-- [ ] Success: tests pass
+- [x] `tests/recipes/support.py`: let `stage` take `decisions`. Build `RecipeOutcome` values directly, since no recipe can run a verify stage yet.
+- [x] `tests/recipes/test_recipe_merge.py`:
+  - [x] A verify row: the label `verify rev-a > v1 > v2`, and its confirmed, disputed and undecided counts
+  - [x] A failed verify stage: the row reads `N not verified`, the "Failed stage" line names it, and the review is still complete
+  - [x] A disputed finding has one row with both verifiers' reasons; a verifier with no reason shows the placeholder
+  - [x] Category rows and disputed rows together: one heading, two tables, and `not_gating` equals the rows of both
+  - [x] Every gating finding disputed: verdict PASS, no findings, and `format_review_markdown` writes the "No gating findings" line
+  - [x] A title and a reason that each contain `|` and `- [CONCERN] `: one table row, and the review parser finds no finding in the saved text
+  - [x] A recipe with no verifier and a not-gating finding: no "Disputed" table
+  - [x] `to_dict()` keys of a result with a verify stage equal a single-model result's, as `test_to_dict_keys_match_a_single_model_result` checks
+- [x] Success: tests pass
 
 **Commit**: `feat: show verify stages and disputed findings in a recipe's review file`
 

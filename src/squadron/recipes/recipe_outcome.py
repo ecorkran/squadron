@@ -106,6 +106,15 @@ class RecipeProgress:
 
 
 @dataclass(frozen=True)
+class DisputedFinding:
+    """A finding every verifier answered DROP (slice 953, D3): it no longer gates."""
+
+    finding: RecallFinding
+    #: One ``(verifier alias, its reason or None)`` pair per verifier, in the order asked.
+    reasons: tuple[tuple[str, str | None], ...]
+
+
+@dataclass(frozen=True)
 class ReviewerOutcome:
     """One reviewer's contribution: kept CONCERN/FAIL findings and uncombed NOTE/PASS."""
 
@@ -121,6 +130,8 @@ class ReviewerOutcome:
     #: Which run of the reviewer, and how many runs it has (slice 435, D2).
     repeat: int = 1
     repeat_count: int = 1
+    #: Findings every verifier disputed (953 D3), moved out of ``kept``.
+    disputed: tuple[DisputedFinding, ...] = ()
 
 
 @dataclass(frozen=True)
