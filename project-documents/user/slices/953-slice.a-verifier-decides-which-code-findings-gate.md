@@ -11,7 +11,7 @@ interfaces:
 - 955-review-precision-from-what-happened-to-each-finding
 dateCreated: 20261213
 dateUpdated: 20261214
-status: not_started
+status: in_progress
 turns: 45
 promptTokens: 4479987
 cachedTokens: 4261111

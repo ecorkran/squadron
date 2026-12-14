@@ -47,9 +47,9 @@ class RecipeStageResult:
     chain: tuple[str, ...]
     config: StageConfig
     effort_sent: Effort | None
-    #: Review stages: every finding returned. Comb stages: the findings the comb was given.
+    #: Review stages: every finding returned. Comb and verify stages: the findings given.
     findings: tuple[RecallFinding, ...]
-    #: Comb stages: decision per reviewer finding id.
+    #: Comb and verify stages: decision per reviewer finding id.
     decisions: dict[str, CombDecision]
     duplicate_decisions: int
     unknown_ids: int

@@ -11,7 +11,7 @@ projectState: 0.25.12 released; slice 953 design complete (review CONCERNS, resp
   committed); no 953 code exists
 dateCreated: 20261214
 dateUpdated: 20261214
-status: not_started
+status: in_progress
 turns: 53
 promptTokens: 3880413
 cachedTokens: 3553717
@@ -51,16 +51,16 @@ usageByModel:
 ## Part A — Rules and shared code
 
 ## Task 1: `StageKind.VERIFY` and the two pure rules (D1, D2, D3) — Effort 1
-- [ ] `metrology/recall_run_models.py`: add `StageKind.VERIFY = "verify"` with a one-line comment, as `DEDUPE` has. Update the comments that describe a stage's `findings` and `decisions` in `metrology/recipe_review_models.py` to cover a verify stage.
-- [ ] `recipes/kept_findings.py`: add `verifiable(findings, grouped_ids)`. It returns, in order, the findings with severity CONCERN whose id is not in `grouped_ids` (the ids of this reviewer run's findings that are in an OK dedupe group). Compare with `Severity.CONCERN.value`.
-- [ ] `recipes/kept_findings.py`: add `apply_verifier(findings, decisions)`. It returns, in order, the findings whose decision is DROP. KEEP, UNDECIDED and a missing decision are not returned.
-- [ ] Success: both functions are pure, and nothing calls them yet
+- [x] `metrology/recall_run_models.py`: add `StageKind.VERIFY = "verify"` with a one-line comment, as `DEDUPE` has. Update the comments that describe a stage's `findings` and `decisions` in `metrology/recipe_review_models.py` to cover a verify stage.
+- [x] `recipes/kept_findings.py`: add `verifiable(findings, grouped_ids)`. It returns, in order, the findings with severity CONCERN whose id is not in `grouped_ids` (the ids of this reviewer run's findings that are in an OK dedupe group). Compare with `Severity.CONCERN.value`.
+- [x] `recipes/kept_findings.py`: add `apply_verifier(findings, decisions)`. It returns, in order, the findings whose decision is DROP. KEEP, UNDECIDED and a missing decision are not returned.
+- [x] Success: both functions are pure, and nothing calls them yet
 
 ## Task 2: Tests for the pure rules — Effort 1
-- [ ] `tests/recipes/test_kept_findings.py`:
-  - [ ] `verifiable`: a CONCERN in no group is returned; a FAIL, a NOTE, a PASS and a grouped CONCERN are not; no groups returns every CONCERN, in order
-  - [ ] `apply_verifier`: KEEP, DROP, UNDECIDED and a missing decision in one input; only the DROP finding is returned
-- [ ] Success: tests pass
+- [x] `tests/recipes/test_kept_findings.py`:
+  - [x] `verifiable`: a CONCERN in no group is returned; a FAIL, a NOTE, a PASS and a grouped CONCERN are not; no groups returns every CONCERN, in order
+  - [x] `apply_verifier`: KEEP, DROP, UNDECIDED and a missing decision in one input; only the DROP finding is returned
+- [x] Success: tests pass
 
 **Commit**: `feat: add the rules for which findings a verifier is sent and disputes`
 
