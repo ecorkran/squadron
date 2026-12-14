@@ -10,7 +10,11 @@ import pytest
 
 import squadron.pipeline.review_revise as review_revise
 from squadron.pipeline.loader import load_pipeline
-from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY, LoopPauseBehavior
+from squadron.pipeline.loop_config import (
+    NOT_CONVERGING_KEY,
+    PARENT_CONFLICT_KEY,
+    LoopPauseBehavior,
+)
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.review_revise import (
     REVISE_PIPELINE_BY_KIND,
@@ -99,16 +103,15 @@ def test_loaded_pipeline_is_unchanged_after_building(monkeypatch: pytest.MonkeyP
     assert _loop(before).config["on_exhaust"] == "checkpoint"
 
 
-def test_the_composed_loop_never_pauses_on_a_parent_conflict(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+@pytest.mark.parametrize("key", [PARENT_CONFLICT_KEY, NOT_CONVERGING_KEY])
+def test_the_composed_loop_never_pauses_for_a_person(key: str, monkeypatch: pytest.MonkeyPatch) -> None:
     loaded = _p4()
     _serve(monkeypatch, loaded)
 
     definition = build_review_revise_definition(BuiltinReviewTemplate.SLICE)
 
-    assert PARENT_CONFLICT_KEY not in _loop(definition).config
-    assert _loop(loaded).config[PARENT_CONFLICT_KEY] == LoopPauseBehavior.CHECKPOINT
+    assert key not in _loop(definition).config
+    assert _loop(loaded).config[key] == LoopPauseBehavior.CHECKPOINT
 
 
 def test_project_override_of_the_pipeline_is_picked_up(monkeypatch: pytest.MonkeyPatch) -> None:

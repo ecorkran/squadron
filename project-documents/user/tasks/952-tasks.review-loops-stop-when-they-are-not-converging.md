@@ -263,14 +263,14 @@ Tasks 12–18 share one commit, so no commit accepts a key that never pauses.
 ## Part D — Shipped pipelines, monitor, docs
 
 ## Task 19: Set the key on the shipped design loops and drop it from composed loops (D3) — Effort 2
-- [ ] `pipeline/review_revise.py`: remove `NOT_CONVERGING_KEY` from the composed loop beside `PARENT_CONFLICT_KEY`, and update the docstring
-- [ ] `data/pipelines/P4.yaml`, `P45.yaml`, `P456.yaml`: add `on_not_converging: checkpoint` under `on_parent_conflict` on the design loop only
-- [ ] If a test that runs a shipped design loop now pauses because its fake reviews repeat the same findings, D3 reverses what it pins. Change its reviews or its assertion, and note the test here.
+- [x] `pipeline/review_revise.py`: remove `NOT_CONVERGING_KEY` from the composed loop beside `PARENT_CONFLICT_KEY`, and update the docstring
+- [x] `data/pipelines/P4.yaml`, `P45.yaml`, `P456.yaml`: add `on_not_converging: checkpoint` under `on_parent_conflict` on the design loop only
+- [x] If a test that runs a shipped design loop now pauses because its fake reviews repeat the same findings, D3 reverses what it pins. Change its reviews or its assertion, and note the test here.
 
 ## Task 20: Tests for the shipped pipelines — Effort 1
-- [ ] `tests/pipeline/test_builtin_pipelines.py`: make the helper behind `test_only_the_design_loops_of_p4_p45_and_p456_pause_on_a_parent_conflict` take the key, and assert the same three loops carry both keys and no other loop does
-- [ ] `tests/pipeline/test_review_revise.py`: the loop composed from P4 has no `on_not_converging` key, and the loaded pipeline still has it
-- [ ] Success: the tests pass, and `.venv/bin/sq run P4 --validate --strict` passes, as it does for `P45` and `P456`
+- [x] `tests/pipeline/test_builtin_pipelines.py`: make the helper behind `test_only_the_design_loops_of_p4_p45_and_p456_pause_on_a_parent_conflict` take the key, and assert the same three loops carry both keys and no other loop does
+- [x] `tests/pipeline/test_review_revise.py`: the loop composed from P4 has no `on_not_converging` key, and the loaded pipeline still has it
+- [x] Success: the tests pass, and `.venv/bin/sq run P4 --validate --strict` passes, as it does for `P45` and `P456`
 
 **Commit**: `feat: stop P4, P45 and P456 design loops that are not converging`
 
