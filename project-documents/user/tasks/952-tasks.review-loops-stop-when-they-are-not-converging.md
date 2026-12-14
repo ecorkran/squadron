@@ -10,7 +10,7 @@ projectState: 0.25.11 released; slice 952 design complete (review CONCERNS, resp
   committed); no 952 code exists
 dateCreated: 20261213
 dateUpdated: 20261213
-status: in_progress
+status: complete
 turns: 40
 promptTokens: 2040782
 cachedTokens: 1770402
@@ -299,11 +299,11 @@ Tasks 12–18 share one commit, so no commit accepts a key that never pauses.
 **Commit**: `docs: document the not_converging pause`
 
 ## Task 23: Verification — Effort 1
-- [ ] Run the full test suite once, with `ruff format`, `ruff check` and `pyright` clean
-- [ ] Run design § Verification Walkthrough step 1: `sq run P4 952 --validate --strict` reports the pipeline valid. A scratch copy of `P4.yaml` outside the repository, with the loop's `until` set to `action.success`, is rejected with an error naming `on_not_converging` and the loop step.
-- [ ] Update walkthrough step 1 in the design with the commands as run and their output
-- [ ] Confirm that every line under the design's Test Cases has a passing test
-- [ ] Success: the suite passes and step 1's output is recorded
+- [x] Run the full test suite once, with `ruff format`, `ruff check` and `pyright` clean
+- [x] Run design § Verification Walkthrough step 1: `sq run P4 952 --validate --strict` reports the pipeline valid. A scratch copy of `P4.yaml` outside the repository, with the loop's `until` set to `action.success`, is rejected with an error naming `on_not_converging` and the loop step.
+- [x] Update walkthrough step 1 in the design with the commands as run and their output
+- [x] Confirm that every line under the design's Test Cases has a passing test
+- [x] Success: the suite passes and step 1's output is recorded
 
 Walkthrough step 2 needs a real design loop that stops converging, so it is not a task. Task 17 covers the pause and Task 11 the `sq run` text, both without an LLM. `/sq:monitor` on a live pause stays unverified.
 

@@ -9,7 +9,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261213
 dateUpdated: 20261213
-status: not_started
+status: complete
 turns: 35
 promptTokens: 2751590
 cachedTokens: 2566099
@@ -254,15 +254,35 @@ A new branch under exit 3, placed before the generic `review_file` branch so tha
 
 ### Verification Walkthrough
 
-None of these exist yet; they are the demo once the slice is implemented.
+Step 1 was run on 20261213 at the end of Phase 6, from the repository root. Step 2 has not been run: it needs a real design loop that stops converging.
 
 1. Validation:
 
    ```bash
-   sq run P4 952 --validate --strict
+   .venv/bin/sq run P4 952 --validate --strict
    ```
 
-   Expect the pipeline reported valid. Then copy `P4.yaml` to a scratch file, change `until` on the loop to `action.success`, and validate that file: expect an error naming `on_not_converging` and the loop step.
+   ```
+   Pipeline 'p4' is valid.
+   ```
+
+   Exit 0. `P45` and `P456` report valid the same way.
+
+   Then validate a scratch copy of `P4.yaml`, outside the repository, with the loop's `until` set to `action.success`:
+
+   ```bash
+   scratch=$(mktemp -d)
+   sed -E 's/^(      until: ).*/\1action.success/' src/squadron/data/pipelines/P4.yaml > "$scratch/P4-scratch.yaml"
+   .venv/bin/sq run "$scratch/P4-scratch.yaml" 952 --validate --strict
+   ```
+
+   ```
+   Validation errors for 'p4-scratch':
+     on_not_converging: loop step 'loop-1': 'on_not_converging' needs a review 
+   threshold in 'until', got: 'action.success'
+   ```
+
+   Exit 1.
 
 2. A live pause, when one occurs on a real `sq run P4 <slice>`. Set a limit first if split advice is wanted:
 
@@ -272,6 +292,8 @@ None of these exist yet; they are the demo once the slice is implemented.
    ```
 
    Exit code 3; `checkpoint.kind` is `not_converging`; `checkpoint.convergence.compared_reviews` has two entries. `sq run` printed the D8 text when it paused. `/sq:monitor <run-id>` reports the pause and does not resume it.
+
+   Unverified on a live run. The pause, the run JSON and the `sq run` text are covered without an LLM by `tests/pipeline/test_convergence_loop.py`, `tests/pipeline/test_run_outcome.py` and `tests/cli/commands/test_run.py`. The `/sq:monitor` branch is only checked as text (`tests/cli/test_install_commands.py`).
 
 ### Test Cases
 

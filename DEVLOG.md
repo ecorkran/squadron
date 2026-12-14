@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261213
 
+### Slice 952: Review Loops Stop When They Are Not Converging — Complete
+
+- **Commits** on `952-slice.review-loops-stop-when-they-are-not-converging`, not merged or pushed: `d0e2db70` convergence rule; `828472f6` config key; `23cd57c6` pause record and reporting; `651cadbb` replay readers; `1a9ba694` `sq run` text; `819d2b4b` executor pause; `ac7dba39` `P4`/`P45`/`P456` design loops; `e761eef3` `/sq:monitor` branch; `27a29fd8` docs and CHANGELOG; plus the closing walkthrough commit.
+- **Delivered:** loop key `on_not_converging: checkpoint`, checkpoint kind `not_converging` with `checkpoint.convergence`, `counts` on each run-JSON review, config key `pipeline.document_max_lines`.
+- **Checks:** `ruff format`, `ruff check` and `pyright` clean; full suite 12390 passed, 8 skipped, 4 deselected, run as two halves to stay inside the shell time limit. Walkthrough step 1 passed. `cf check --slice 952` marked the slice complete.
+- **Unverified:** walkthrough step 2 (a live pause on a real design loop), and so `/sq:monitor` on a live pause.
+
 ### Slice 952: Review Loops Stop When They Are Not Converging — Task Breakdown Complete
 
 - **Document:** `project-documents/user/tasks/952-tasks.review-loops-stop-when-they-are-not-converging.md`, 23 tasks in four parts. Not committed in this step; no implementation started.
