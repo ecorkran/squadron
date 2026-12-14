@@ -343,14 +343,21 @@ If a PR is missing from an entry after a second `judge.sh` run (an upstream fail
 
 ## Task 26: A live pipeline run — Effort 2
 This is the design's walkthrough step 2.
-- [ ] In `$WORK/loop-check`, make a small git repository: one Python module with a planted bug, a test file, and an issue text file that describes the bug, all committed
-- [ ] From that directory, with the checkout's `.env` loaded, run `<checkout>/.venv/bin/sq run fix-reviewed` with the params `issue=1`, `issue-file=<file>`, `commit-to=current` and `review-model=haiku-line-pass-verified`, and `--max-cost 5`
-- [ ] Check that the run completes and that the review file it wrote has the verify rows
-- [ ] If a revise round ran, check that its prompt holds no title from the "Disputed" table
-- [ ] Write one line under this task with the run id, the verdicts and whether a revise round ran
-- [ ] Success: the run is `completed`
+- [x] In `$WORK/loop-check`, make a small git repository: one Python module with a planted bug, a test file, and an issue text file that describes the bug, all committed
+- [x] From that directory, with the checkout's `.env` loaded, run `<checkout>/.venv/bin/sq run fix-reviewed` with the params `issue=1`, `issue-file=<file>`, `commit-to=current` and `review-model=haiku-line-pass-verified`, and `--max-cost 5`
+- [x] Check that the run completes and that the review file it wrote has the verify rows
+- [x] If a revise round ran, check that its prompt holds no title from the "Disputed" table
+- [x] Write one line under this task with the run id, the verdicts and whether a revise round ran
+- [x] Success: the run is `completed`
+- Result: `run-20261214-fix-reviewed-ab9d99da` completed; fix-0 PASS, so no revise round ran (no revise prompt to check). The review file has the four verify rows; no finding was CONCERN, so no verifier was called. `sq run` takes the issue as the target argument (`sq run fix-reviewed 1 ...`); `--param issue=1` is refused.
 
 When the first review passes, the loop is skipped and there is no revise prompt to read. That is a valid result; Task 17 covers the prompt and the loop.
+
+## Task 26a: One trim rule for both decision-line forms — Effort 1
+- [x] Found by Task 27's walkthrough review of `a16d35cf`: a trailing-verdict line still lost a reason's opening backtick, and `KEEP -- reason` kept the `--`. Its third point (leading emphasis kept) is intended.
+  - [x] Trim only separators and markup standing alone before one; test both line forms
+
+**Commit**: `fix: trim a decision's reason the same way for both line forms`
 
 ## Task 27: Final validation — Effort 1
 - [ ] Walkthrough step 1: `.venv/bin/sq review code --diff HEAD~1 --model haiku-line-pass-verified -v`, with `OPENROUTER_API_KEY` set, on a range that changes code (use `--commit <sha>` if `HEAD~1` does not). Expect the verify rows in the printed Recipe section. This is a check of the command, not the slice's code review, which the pipeline runs.
