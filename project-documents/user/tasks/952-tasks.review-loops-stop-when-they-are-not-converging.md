@@ -86,13 +86,13 @@ usageByModel:
 **Commit**: `feat: add the review loop convergence rule`
 
 ## Task 3: Config key `pipeline.document_max_lines` (D7) — Effort 1
-- [ ] `config/keys.py`: add `DOCUMENT_MAX_LINES_KEY = "pipeline.document_max_lines"` with a comment naming its reader, and its `ConfigKey` (`int`, default `None`). The description says what is counted (body lines, without frontmatter), that over the limit a not-converging pause advises a split, and that unset means no split advice.
-- [ ] `convergence.py`: add a reader that takes the run's `cwd`, calls `get_config` with it, returns `None` for `None`, and passes any other value through `check_positive_int`. Pattern: `run_spend.read_cost_cap`.
-- [ ] Tests:
-  - [ ] `tests/config/test_keys.py`: the key is registered with type `int` and default `None`, and a set value round-trips
-  - [ ] `tests/pipeline/test_convergence.py`: unset gives `None`; 0 and a negative number each raise `ValueError` naming the key (use the `patch_config_paths` fixture)
-  - [ ] The reader uses its `cwd`: the value is in `.squadron.toml` of one directory and the process runs in another. `patch_config_paths` returns one project file for every directory, so it would hide the bug; this test patches only `squadron.config.manager.user_config_path`.
-- [ ] Success: tests pass
+- [x] `config/keys.py`: add `DOCUMENT_MAX_LINES_KEY = "pipeline.document_max_lines"` with a comment naming its reader, and its `ConfigKey` (`int`, default `None`). The description says what is counted (body lines, without frontmatter), that over the limit a not-converging pause advises a split, and that unset means no split advice.
+- [x] `convergence.py`: add a reader that takes the run's `cwd`, calls `get_config` with it, returns `None` for `None`, and passes any other value through `check_positive_int`. Pattern: `run_spend.read_cost_cap`.
+- [x] Tests:
+  - [x] `tests/config/test_keys.py`: the key is registered with type `int` and default `None`, and a set value round-trips
+  - [x] `tests/pipeline/test_convergence.py`: unset gives `None`; 0 and a negative number each raise `ValueError` naming the key (use the `patch_config_paths` fixture)
+  - [x] The reader uses its `cwd`: the value is in `.squadron.toml` of one directory and the process runs in another. `patch_config_paths` returns one project file for every directory, so it would hide the bug; this test patches only `squadron.config.manager.user_config_path`.
+- [x] Success: tests pass
 
 **Commit**: `feat: add the pipeline.document_max_lines config key`
 

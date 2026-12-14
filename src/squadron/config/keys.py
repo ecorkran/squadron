@@ -52,6 +52,9 @@ BENCHMARK_JUDGE_MAX_PROMPT_CHARS_KEY = "benchmark.judge_max_prompt_chars"
 METROLOGY_JUDGE_TIMEOUT_KEY = "metrology.judge_timeout_s"
 # Read by pipeline.run_spend.read_cost_cap (slice 947 D3); unset means no cap.
 COST_CAP_KEY = "pipeline.max_cost_usd"
+# Read by pipeline.convergence.read_document_max_lines (slice 952 D7); unset means no
+# split advice.
+DOCUMENT_MAX_LINES_KEY = "pipeline.document_max_lines"
 # Read by pipeline.pause_hook.start_pause_command (#302); unset means no command.
 ON_PAUSE_COMMAND_KEY = "pipeline.on_pause_command"
 # Slice 951 D5: the summary template a rotation renders; read with get_typed_config.
@@ -230,6 +233,16 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "of a fan_out step). A resumed run counts from $0. Actions that report no cost "
             "are not counted; an action whose usage record is unreadable fails the run, "
             "since the tally can't be trusted. Must be positive."
+        ),
+    ),
+    DOCUMENT_MAX_LINES_KEY: ConfigKey(
+        name=DOCUMENT_MAX_LINES_KEY,
+        type_=int,
+        default=None,
+        description=(
+            "Lines a reviewed document may have before a loop that paused as "
+            "not_converging advises splitting it. Body lines are counted, without the "
+            "frontmatter. Unset means no split advice. Must be positive."
         ),
     ),
     CONTEXT_ROTATE_TOKENS_KEY: ConfigKey(

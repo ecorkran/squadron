@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from squadron.config.keys import DOCUMENT_MAX_LINES_KEY
 from squadron.pipeline.convergence import (
     ComparedReview,
     NotConvergingPause,
     compare_reviews,
     document_line_count,
+    read_document_max_lines,
     severity_counts,
 )
 from squadron.pipeline.loop_config import LoopCondition
@@ -171,3 +174,32 @@ def test_split_is_advised_only_over_a_set_limit(
     )
 
     assert pause.split_advised is advised
+
+
+def test_an_unset_limit_reads_as_none(patch_config_paths: dict[str, Path], project_dir: Path) -> None:
+    assert read_document_max_lines(str(project_dir)) is None
+
+
+@pytest.mark.parametrize("value", [0, -5])
+def test_a_limit_that_is_not_positive_is_rejected_naming_the_key(
+    value: int, patch_config_paths: dict[str, Path], project_dir: Path
+) -> None:
+    patch_config_paths["project"].write_text(
+        f'"{DOCUMENT_MAX_LINES_KEY}" = {value}\n', encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match=DOCUMENT_MAX_LINES_KEY):
+        read_document_max_lines(str(project_dir))
+
+
+def test_the_limit_is_read_from_the_runs_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir, process_dir = tmp_path / "run", tmp_path / "process"
+    run_dir.mkdir()
+    process_dir.mkdir()
+    (run_dir / ".squadron.toml").write_text(f'"{DOCUMENT_MAX_LINES_KEY}" = 12\n', encoding="utf-8")
+    monkeypatch.chdir(process_dir)
+
+    with patch("squadron.config.manager.user_config_path", return_value=tmp_path / "none.toml"):
+        assert read_document_max_lines(str(run_dir)) == 12

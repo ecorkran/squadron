@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from squadron.config.keys import DOCUMENT_MAX_LINES_KEY
+from squadron.config.manager import check_positive_int, get_config
 from squadron.documents.frontmatter import split_document
 from squadron.pipeline.actions.review_outputs import review_input_files
 from squadron.pipeline.loop_config import LoopCondition
@@ -103,6 +105,17 @@ def compare_reviews(
     if _blocking(after.counts) < _blocking(before.counts):
         return None
     return before, after
+
+
+def read_document_max_lines(cwd: str) -> int | None:
+    """``pipeline.document_max_lines`` as *cwd* configures it, or None when unset.
+
+    Raises ``ValueError`` naming the key for anything but a positive integer.
+    """
+    value = get_config(DOCUMENT_MAX_LINES_KEY, cwd=cwd)
+    if value is None:
+        return None
+    return check_positive_int(DOCUMENT_MAX_LINES_KEY, value)
 
 
 def document_line_count(path: str, cwd: str) -> int | None:
