@@ -34,7 +34,13 @@ COMMITTED = {
     "haiku-sol-luna-opus",
     "haiku-solr-luna-opus",
 }
-SHIPPED = {"haiku-sol-luna", "haiku-solr-luna", "haiku-line-pass", "haiku-xhigh-x2"}
+SHIPPED = {
+    "haiku-sol-luna",
+    "haiku-solr-luna",
+    "haiku-line-pass",
+    "haiku-line-pass-verified",
+    "haiku-xhigh-x2",
+}
 MARTIAN_RULES = (
     REPO_ROOT / "project-documents/user/reference/review-recall-results/20261122-martian"
     / "rules-line-pass.md"
@@ -196,6 +202,15 @@ def test_haiku_line_pass_loads_from_the_shipped_directory_with_its_options() -> 
         ReviewCategory.ERROR_HANDLING_OBSERVABILITY,
         ReviewCategory.CONSISTENCY_ROT,
         ReviewCategory.TYPE_CONTRACT_DEBT,
+    )
+
+
+def test_the_verified_recipe_is_haiku_line_pass_plus_its_verifiers() -> None:
+    plain = load_recipe(SHIPPED_DIR / "haiku-line-pass.yaml")
+    verified = load_recipe(SHIPPED_DIR / "haiku-line-pass-verified.yaml")
+    assert verified.verifiers == ("sol-r", "opus-high")
+    assert verified == plain.model_copy(
+        update={"name": "haiku-line-pass-verified", "verifiers": verified.verifiers}
     )
 
 

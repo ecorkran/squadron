@@ -221,20 +221,20 @@ Tasks 8 to 15 share one commit: a build that loads `verifiers` must also plan, c
 ## Part D — The shipped recipe and docs
 
 ## Task 16: Ship `haiku-line-pass-verified` (D6) — Effort 1
-- [ ] Create `data/recipes/haiku-line-pass-verified.yaml`: `haiku-line-pass` plus `verifiers: [sol-r, opus-high]`. A comment says it needs `OPENROUTER_API_KEY` and that no pipeline uses it by default.
-- [ ] Update the pins of the shipped recipe names: `SHIPPED` in `tests/benchmark/recall/test_recipe.py` and the "Known recipes:" text in `tests/pipeline/test_classification.py`
-- [ ] `tests/benchmark/recall/test_recipe.py`: the two recipes differ only in `name` and `verifiers`
-- [ ] Success: tests pass, and no file under `data/pipelines/` or `data/templates/` changed
+- [x] Create `data/recipes/haiku-line-pass-verified.yaml`: `haiku-line-pass` plus `verifiers: [sol-r, opus-high]`. A comment says it needs `OPENROUTER_API_KEY` and that no pipeline uses it by default.
+- [x] Update the pins of the shipped recipe names: `SHIPPED` in `tests/benchmark/recall/test_recipe.py` and the "Known recipes:" text in `tests/pipeline/test_classification.py`
+- [x] `tests/benchmark/recall/test_recipe.py`: the two recipes differ only in `name` and `verifiers`
+- [x] Success: tests pass, and no file under `data/pipelines/` or `data/templates/` changed
 
 ## Task 17: End-to-end tests of the shipped recipe — Effort 2
-- [ ] Extend `tests/pipeline/actions/line_pass_support.py` so its script and context can run either recipe. Plain `haiku` answers both the line pass and the dedupe, and its call order depends on whether the dedupe makes a call.
-- [ ] `tests/cli/test_review_recipe.py`, through `sq review code`:
-  - [ ] One confirmed and one disputed CONCERN: the saved file has the verify rows and the "Disputed" row, and the disputed title is not under `## Findings`
-  - [ ] Review ingest of a saved file with a disputed finding records no disputed finding
-  - [ ] With no `OPENROUTER_API_KEY` the command exits 1 with no model call
-- [ ] `tests/pipeline/actions/test_dispatch.py`: the reviser's findings block holds the confirmed finding and not the disputed one
-- [ ] `tests/pipeline/actions/test_review_recipe.py`, through the executor: a review loop with `until: review.pass`. Its first round keeps a confirmed CONCERN and its second round has only disputed ones. The loop completes after the second round.
-- [ ] Success: tests pass
+- [x] Extend `tests/pipeline/actions/line_pass_support.py` so its script and context can run either recipe. Plain `haiku` answers both the line pass and the dedupe, and its call order depends on whether the dedupe makes a call.
+- [x] `tests/cli/test_review_recipe.py`, through `sq review code`:
+  - [x] One confirmed and one disputed CONCERN: the saved file has the verify rows and the "Disputed" row, and the disputed title is not under `## Findings`
+  - [x] Review ingest of a saved file with a disputed finding records no disputed finding
+  - [x] With no `OPENROUTER_API_KEY` the command exits 1 with no model call
+- [x] `tests/pipeline/actions/test_dispatch.py`: the reviser's findings block holds the confirmed finding and not the disputed one
+- [x] `tests/pipeline/actions/test_review_recipe.py`, through the executor: a review loop with `until: review.pass`. Its first round keeps a confirmed CONCERN and its second round has only disputed ones. The loop completes after the second round.
+- [x] Success: tests pass
 
 **Commit**: `feat: ship the haiku-line-pass-verified recipe`
 

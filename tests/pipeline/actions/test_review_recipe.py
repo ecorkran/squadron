@@ -42,10 +42,15 @@ from squadron.recipes.stage_config import builtin_template
 from squadron.review.models import ReviewResult, Severity, Verdict
 from squadron.review.persistence import NO_GATING_FINDINGS_LINE, REVIEWS_DIR
 from tests.pipeline.actions.line_pass_support import (
+    CONFIRMED,
+    DISPUTED,
+    LINE_PASS_VERIFIED,
     STEP_RULES,
     X_DEBT,
+    decisions,
     prepare_repo,
     run_line_pass_review,
+    verified_script,
 )
 from tests.recipes.conftest import RECIPE_ALIASES
 from tests.recipes.support import (
@@ -386,11 +391,11 @@ async def test_empty_scope_makes_no_call_and_no_record(
 # --- executor: loops and the cost cap -------------------------------------------------------
 
 
-def _loop_pipeline(loop: dict[str, object]) -> PipelineDefinition:
+def _loop_pipeline(loop: dict[str, object], model: str = RECIPE_NAME) -> PipelineDefinition:
     step = StepConfig(
         step_type="review",
         name="review",
-        config={"template": "code", "model": RECIPE_NAME, "loop": loop},
+        config={"template": "code", "model": model, "loop": loop},
     )
     return PipelineDefinition(name="recipe-loop", description="t", params={}, steps=[step])
 
@@ -419,6 +424,29 @@ async def test_revise_loop_runs_every_stage_in_each_round(
     assert result.status is ExecutionStatus.FAILED  # FAIL both rounds: exhausted
     assert len(scripted.calls) == 12
     assert [r.iteration for r, _ in sink.writes] == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_loop_passes_once_every_gating_finding_is_disputed(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    script = verified_script(
+        **{
+            "haiku-xhigh": [review_result([CONFIRMED]), review_result([DISPUTED])],
+            "haiku": [review_result([], Verdict.PASS), review_result([], Verdict.PASS)],
+            "sol-r": [decisions(("F1", "KEEP")), decisions(("F1", "DROP"))],
+        }
+    )
+    monkeypatch.setattr(recipe_review, "run_review_with_profile", ScriptedReviewCall(script))
+    loop: dict[str, object] = {"max": 3, "until": "review.pass"}
+    result = await _run_pipeline(repo, _loop_pipeline(loop, LINE_PASS_VERIFIED), FakeRecipeSink())
+    assert result.status is ExecutionStatus.COMPLETED
+    (step,) = result.step_results
+    (first_round,) = step.prior_rounds
+    assert [r.verdict for r in first_round] == [Verdict.CONCERNS.value]
+    assert [r.verdict for r in step.action_results] == [Verdict.PASS.value]
+    assert step.iteration == 2
 
 
 @pytest.mark.asyncio

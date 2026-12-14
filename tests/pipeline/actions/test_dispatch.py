@@ -23,6 +23,9 @@ from tests.pipeline.actions.dispatch_helpers import make_registry as _make_regis
 from tests.pipeline.actions.dispatch_helpers import openrouter_profile as _openrouter_profile
 from tests.pipeline.actions.dispatch_helpers import sdk_profile as _sdk_profile
 from tests.pipeline.actions.line_pass_support import (
+    CONFIRMED,
+    DISPUTED,
+    LINE_PASS_VERIFIED,
     NOT_GATING_TITLES,
     prepare_repo,
     run_line_pass_review,
@@ -885,3 +888,15 @@ async def test_reviser_findings_block_holds_no_not_gating_finding(
     block = DispatchAction._findings_block(review)  # pyright: ignore[reportPrivateUsage]
     assert "x-gate" in block and "h-gate" in block
     assert not [title for title in NOT_GATING_TITLES if title in block]
+
+
+@pytest.mark.asyncio
+async def test_reviser_findings_block_holds_no_disputed_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, patch_config_paths: dict[str, Path]
+) -> None:
+    repo = prepare_repo(tmp_path, monkeypatch)
+    review, _ = await run_line_pass_review(
+        repo, monkeypatch, FakeRecipeSink(), recipe=LINE_PASS_VERIFIED
+    )
+    block = DispatchAction._findings_block(review)  # pyright: ignore[reportPrivateUsage]
+    assert CONFIRMED.title in block and DISPUTED.title not in block

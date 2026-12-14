@@ -1241,7 +1241,8 @@ def test_recipe_no_longer_shipped_is_refused_at_the_pre_run_check(tmp_path: Path
         classify_pipeline(make_pipeline(steps), make_resolver(), cwd=str(tmp_path))
     message = str(excinfo.value)
     assert f"unknown model alias '{removed}'" in message
-    assert "Known recipes: haiku-line-pass, haiku-sol-luna, haiku-solr-luna, haiku-xhigh-x2." in message
+    known = "haiku-line-pass, haiku-line-pass-verified, haiku-sol-luna, haiku-solr-luna"
+    assert f"Known recipes: {known}, haiku-xhigh-x2." in message
 
 
 def test_recipe_with_unknown_member_fails_naming_it(

@@ -1,0 +1,18 @@
+# haiku-line-pass with two verifiers (slice 953). A finding that would fail the review stops
+# gating only when sol-r and then opus-high both dispute it; it stays in the review file.
+# Both verifiers run through OpenRouter and need OPENROUTER_API_KEY. No pipeline uses this
+# recipe by default.
+name: haiku-line-pass-verified
+reviewers: [haiku-xhigh, haiku]
+reviewer_options:
+  haiku:
+    tools: false
+    rules: line-pass.rules.md
+dedupe: haiku
+keep_categories:
+  - correctness
+  - security-hygiene
+  - error-handling-observability
+  - consistency-rot
+  - type-contract-debt
+verifiers: [sol-r, opus-high]

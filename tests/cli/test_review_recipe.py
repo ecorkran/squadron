@@ -26,6 +26,12 @@ from squadron.recipes.recipe_search import PROJECT_RECIPES_DIR, shipped_recipes_
 from squadron.review.models import Severity, Verdict
 from squadron.review.persistence import SliceInfo
 from squadron.review.templates import BuiltinReviewTemplate
+from tests.pipeline.actions.line_pass_support import (
+    CONFIRMED,
+    DISPUTED,
+    LINE_PASS_VERIFIED,
+    verified_script,
+)
 from tests.recipes.conftest import RECIPE_ALIASES
 from tests.recipes.support import (
     RECIPE_NAME,
@@ -473,3 +479,55 @@ def test_x2_recipe_writes_the_shared_review_structure(
     assert [row.split(" | ")[0].removeprefix("| ") for row in rows] == x2_support.STAGE_LABELS
     assert rows == x2_support.RECIPE_ROWS
     assert x2_support.finding_titles(text) == x2_support.FINDING_TITLES
+
+
+# --- Slice 953: the shipped haiku-line-pass-verified recipe, end to end --------------------
+
+
+def _run_verified(repo: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, ScriptedReviewCall]:
+    scripted = ScriptedReviewCall(verified_script())
+    monkeypatch.setattr(recipe_review, "run_review_with_profile", scripted)
+    result = _code(repo, "--diff", "HEAD~1", "--model", LINE_PASS_VERIFIED)
+    return result, scripted
+
+
+def test_verified_recipe_saves_the_verify_rows_and_the_disputed_finding(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, sink: FakeRecipeSink
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    _, scripted = _run_verified(repo, monkeypatch)
+    assert [c.alias for c in scripted.calls if c.alias in ("sol-r", "opus-high")] == [
+        "sol-r",
+        "opus-high",
+    ]
+    (review_file,) = _review_files(repo)
+    text = review_file.read_text(encoding="utf-8")
+    recipe_section, findings = text.split("## Findings", 1)
+    assert "| verify haiku-xhigh > sol-r |" in recipe_section
+    assert "| verify haiku-xhigh > sol-r > opus-high |" in recipe_section
+    table = recipe_section.split(NOT_GATING_HEADING, 1)[1]
+    (row,) = [line for line in table.splitlines() if DISPUTED.title in line]
+    assert "sol-r: because" in row and "opus-high: because" in row
+    assert CONFIRMED.title in findings and DISPUTED.title not in findings
+
+
+def test_verified_review_ingest_records_no_disputed_finding(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, sink: FakeRecipeSink, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    _run_verified(repo, monkeypatch)
+    (review_file,) = _review_files(repo)
+    store = MetrologyStore(tmp_path / "ingest-store")
+    ingest_reviews(PROJECT, repo, [review_file], store, IngestResult())
+    (record,) = store.list_code_reviews(PROJECT)
+    assert [finding.summary for finding in record.findings] == [CONFIRMED.title]
+
+
+def test_verified_recipe_without_the_verifier_key_exits_1_with_no_call(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, sink: FakeRecipeSink
+) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    result, scripted = _run_verified(repo, monkeypatch)
+    assert result.exit_code == 1, result.output
+    assert "OPENROUTER_API_KEY" in result.output
+    assert scripted.calls == [] and sink.writes == []
