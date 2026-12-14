@@ -7,12 +7,14 @@ from pathlib import Path
 import pytest
 
 from squadron.core.finding_categories import ReviewCategory
+from squadron.metrology.recall_run_models import StageKind
 from squadron.recipes.recipe import (
     KEEP_CATEGORIES_COMBS_ISSUE,
     Recipe,
     RecipeError,
     ReviewerOptions,
     load_recipe,
+    required_stages,
     rules_sha256,
 )
 from squadron.recipes.recipe_record import recipe_hash
@@ -227,3 +229,60 @@ def test_repeat_alone_does_not_change_how_the_reviewer_is_called() -> None:
     )
     assert recipe.call_options("a") is None
     assert recipe.call_options("b") == ReviewerOptions(repeat=2, tools=False)
+
+
+# --- Slice 953: verifiers -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("verifiers: []\n", "omit it for no verifier"),
+        ("verifiers: [v1, v1]\n", "duplicate verifiers"),
+        ("combs: [c]\nverifiers: [v1]\n", "verifiers with combs"),
+    ],
+)
+def test_verifiers_refusals(tmp_path: Path, text: str, reason: str) -> None:
+    path = _write(tmp_path, "name: r\nreviewers: [a, b]\n" + text)
+    with pytest.raises(RecipeError, match=reason):
+        load_recipe(path)
+
+
+def test_verifiers_and_their_order_change_equality_and_the_hash() -> None:
+    plain = Recipe(name="r", reviewers=("a",))
+    ordered = Recipe(name="r", reviewers=("a",), verifiers=("v1", "v2"))
+    reversed_order = Recipe(name="r", reviewers=("a",), verifiers=("v2", "v1"))
+
+    recipes = [plain, ordered, reversed_order]
+    assert plain != ordered and ordered != reversed_order
+    assert len({recipe_hash(recipe) for recipe in recipes}) == len(recipes)
+    assert len({hash(recipe) for recipe in recipes}) == len(recipes)
+    assert ordered.member_aliases == ("a", "v1", "v2")
+
+
+def test_verify_stages_follow_the_dedupe_stage_in_reviewer_order() -> None:
+    recipe = Recipe(name="r", reviewers=("a", "b"), dedupe="d", verifiers=("v1", "v2"))
+
+    stages = [(s.kind, s.reviewer, s.chain) for s in required_stages(recipe)]
+
+    assert stages == [
+        (StageKind.REVIEW, "a", ()),
+        (StageKind.REVIEW, "b", ()),
+        (StageKind.DEDUPE, "d", ()),
+        (StageKind.VERIFY, "a", ("v1",)),
+        (StageKind.VERIFY, "a", ("v1", "v2")),
+        (StageKind.VERIFY, "b", ("v1",)),
+        (StageKind.VERIFY, "b", ("v1", "v2")),
+    ]
+
+
+def test_a_repeated_reviewer_has_verify_stages_for_each_run() -> None:
+    options = {"a": ReviewerOptions(repeat=2)}
+    recipe = Recipe(name="r", reviewers=("a",), reviewer_options=options, verifiers=("v1",))
+
+    verify = [s for s in required_stages(recipe) if s.kind is StageKind.VERIFY]
+
+    assert [(s.reviewer, s.chain, s.repeat) for s in verify] == [
+        ("a", ("v1",), 1),
+        ("a", ("v1",), 2),
+    ]

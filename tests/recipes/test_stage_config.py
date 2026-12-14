@@ -13,7 +13,9 @@ from squadron.recipes.stage_config import (
     COMB_TEMPLATE_NAME,
     StageConfigError,
     alias_stage_config,
+    builtin_template,
     builtin_template_hash,
+    plan_recipe,
     planned_stages,
     stage_alias,
 )
@@ -136,3 +138,25 @@ def test_recipe_without_dedupe_loads_no_dedupe_template() -> None:
 
     plan = plan_recipe(Recipe(name="r", reviewers=("rev-a",)), load_template(DEDUPE_TEMPLATE))
     assert plan.dedupe_template is None
+
+
+def test_a_verify_stage_is_a_comb_stage_of_its_verifier() -> None:
+    recipe = Recipe(name="r", reviewers=("rev-a",), verifiers=("comb-1", "comb-2"))
+    comb_hash = builtin_template_hash(COMB_TEMPLATE_NAME)
+    stages = required_stages(recipe)
+    planned = planned_stages(recipe, REVIEW_HASH)
+
+    verify = [(s, c) for s, c in zip(stages, planned, strict=True) if s.kind is StageKind.VERIFY]
+    assert [stage_alias(stage) for stage, _ in verify] == ["comb-1", "comb-2"]
+    assert [config for _, config in verify] == [
+        alias_stage_config("comb-1", comb_hash),
+        alias_stage_config("comb-2", comb_hash),
+    ]
+
+
+def test_the_plan_resolves_every_verifier() -> None:
+    recipe = Recipe(name="r", reviewers=("rev-a",), verifiers=("comb-1", "comb-2"))
+
+    plan = plan_recipe(recipe, builtin_template("code"))
+
+    assert set(plan.models) == {"rev-a", "comb-1", "comb-2"}

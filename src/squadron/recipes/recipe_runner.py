@@ -4,10 +4,10 @@ Each reviewer run is one chain: its review stage (the step's own template, input
 rules, the reviewer's own ``reviewer_options`` (tools, rules file; 437) and its alias), then
 its comb chain. The chains run at once, since none reads another's result; their stages
 reach the caller's ``RecipeProgress`` in recipe order, as a serial run's did. A dedupe
-stage runs after every chain. A ``ProviderError`` or an unusable answer fails the stage
-(D5's first table); anything else cancels the other chains and propagates, with every
-finished stage already in the caller's ``RecipeProgress``. The runner runs no ``git``
-of its own: ``changed_files`` comes from the caller's scope check.
+stage runs after every chain, then the verify stages (slice 953). A ``ProviderError`` or an
+unusable answer fails the stage (D5's first table); anything else cancels the other chains
+and propagates, with every finished stage already in the caller's ``RecipeProgress``. The
+runner runs no ``git`` of its own: ``changed_files`` comes from the caller's scope check.
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ from squadron.recipes.recipe_outcome import (
 from squadron.recipes.reviewer_options import reviewer_call_options
 from squadron.recipes.stage_config import RecipePlan
 from squadron.recipes.stage_run import StageRun, run_decision_stage, stage_result
+from squadron.recipes.verify_stage import run_verify_stages
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.templates import ReviewTemplate
 
@@ -98,6 +99,8 @@ async def run_recipe(
     reviewers = await _run_chains(run, chains)
     if recipe.dedupe is not None:
         await run_dedupe_stage(run, recipe.dedupe, plan, reviewers)
+    if recipe.verifiers is not None:
+        reviewers = await run_verify_stages(run, recipe.verifiers, reviewers)
     return RecipeOutcome(
         stages=tuple(progress.stages),
         reviewers=tuple(reviewers),

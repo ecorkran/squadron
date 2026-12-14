@@ -136,83 +136,83 @@ Behavior does not change in this task.
 Tasks 8 to 15 share one commit: a build that loads `verifiers` must also plan, check and run it.
 
 ## Task 8: The recipe key (D1, D4) — Effort 2
-- [ ] `recipes/recipe.py`: add `verifiers: tuple[str, ...] | None = None`, include it in `__hash__`, and add its aliases last in `member_aliases`
-- [ ] Refuse at load, beside the other checks: an empty list ("verifiers is empty; omit it for no verifier"), a repeated alias, and `verifiers` with `combs`
-- [ ] `required_stages`: after the dedupe stage, for each reviewer and each repeat, one `RequiredStage(VERIFY, reviewer, verifiers[:depth], repeat)` per depth, in order
-- [ ] `recipes/recipe_record.py`, `recipe_hash`: add `verifiers`, in listed order, only when it is set. Update the comment above.
-- [ ] Update the docstrings of both modules
-- [ ] Success: Task 3's pins pass unchanged
+- [x] `recipes/recipe.py`: add `verifiers: tuple[str, ...] | None = None`, include it in `__hash__`, and add its aliases last in `member_aliases`
+- [x] Refuse at load, beside the other checks: an empty list ("verifiers is empty; omit it for no verifier"), a repeated alias, and `verifiers` with `combs`
+- [x] `required_stages`: after the dedupe stage, for each reviewer and each repeat, one `RequiredStage(VERIFY, reviewer, verifiers[:depth], repeat)` per depth, in order
+- [x] `recipes/recipe_record.py`, `recipe_hash`: add `verifiers`, in listed order, only when it is set. Update the comment above.
+- [x] Update the docstrings of both modules
+- [x] Success: Task 3's pins pass unchanged
 
 ## Task 9: Tests for the recipe key — Effort 1
-- [ ] `tests/recipes/test_recipe_options.py`:
-  - [ ] `verifiers: []` is refused and the message says to omit it; a repeated alias is refused; `verifiers` with `combs` is refused
-  - [ ] Two recipes that differ only in `verifiers` are not equal and have different `recipe_hash` values; a different order gives a different hash
-  - [ ] `required_stages` of a two-reviewer recipe with `dedupe` and two verifiers: reviews, dedupe, then four verify stages in reviewer order
-  - [ ] A recipe with `repeat: 2` has verify stages for each repeat
-- [ ] Success: tests pass
+- [x] `tests/recipes/test_recipe_options.py`:
+  - [x] `verifiers: []` is refused and the message says to omit it; a repeated alias is refused; `verifiers` with `combs` is refused
+  - [x] Two recipes that differ only in `verifiers` are not equal and have different `recipe_hash` values; a different order gives a different hash
+  - [x] `required_stages` of a two-reviewer recipe with `dedupe` and two verifiers: reviews, dedupe, then four verify stages in reviewer order
+  - [x] A recipe with `repeat: 2` has verify stages for each repeat
+- [x] Success: tests pass
 
 ## Task 10: Stage identity (D4) — Effort 1
-- [ ] `recipes/stage_config.py`, `stage_alias`: a VERIFY stage's alias is the last of its chain, as a COMB stage's is
-- [ ] `recipes/stage_config.py`, `planned_stages`: a VERIFY stage's config is `alias_stage_config(verifier, comb_hash)`
-- [ ] Update the module docstring
-- [ ] Success: no other branch on the stage kind in `src/` treats a verify stage as a review. Read the uses `grep -rn "StageKind\." src` lists; the ones under `benchmark/recall/` other than `real_work.py` never see a verify stage, because Task 12 refuses the recipe.
+- [x] `recipes/stage_config.py`, `stage_alias`: a VERIFY stage's alias is the last of its chain, as a COMB stage's is
+- [x] `recipes/stage_config.py`, `planned_stages`: a VERIFY stage's config is `alias_stage_config(verifier, comb_hash)`
+- [x] Update the module docstring
+- [x] Success: no other branch on the stage kind in `src/` treats a verify stage as a review. Read the uses `grep -rn "StageKind\." src` lists; the ones under `benchmark/recall/` other than `real_work.py` never see a verify stage, because Task 12 refuses the recipe.
 
 ## Task 11: Tests for stage identity — Effort 1
-- [ ] `tests/recipes/test_stage_config.py`: each verify stage's config equals `alias_stage_config(verifier, builtin_template_hash(COMB_TEMPLATE_NAME))`; `stage_alias` gives the verifier; `plan_recipe` has every verifier in `models`
-- [ ] Success: tests pass
+- [x] `tests/recipes/test_stage_config.py`: each verify stage's config equals `alias_stage_config(verifier, builtin_template_hash(COMB_TEMPLATE_NAME))`; `stage_alias` gives the verifier; `plan_recipe` has every verifier in `models`
+- [x] Success: tests pass
 
 ## Task 12: Refusals (D5, D9) — Effort 2
-- [ ] `recipes/model_ref.py`, `check_recipe_members`: check verifier aliases under the role "verifier"
-- [ ] `recipes/model_ref.py`, `validate_recipe_review`: refuse each of these with a `ReviewModelError` that names the recipe and the verifier, in this order:
-  - [ ] A review with no diff, in the comb refusal's words with "verifier" for "comb"
-  - [ ] A verifier whose alias has `tool_use` false (`model_allows_tools`)
-  - [ ] A verifier whose profile names a key variable (`api_key_env`) that is unset or empty in the environment. The message names the variable. Read the profile with `providers.profiles.get_profile` and that one variable only; do not call the auth strategy.
-  - [ ] A verifier whose alias has no profile, or names a profile that does not exist. `get_profile` raises `KeyError` for the second; the callers catch only `ReviewModelError`.
-- [ ] `benchmark/recall/recipe_dirs.py`: `load_benchmark_recipes` refuses a recipe with `verifiers`, in the existing refusal's message with `verifiers` as the key. `_refused_key` checks `verifiers` first: today it returns `None` for any recipe with no `repeat: 2`, and would name `dedupe` for one that has both. Update the comment and the docstring.
-- [ ] Success: the review refusals live in `model_ref.py` only, so `sq review`, the pre-run check and the review action all get them; the case-set refusal lives in `recipe_dirs.py`
+- [x] `recipes/model_ref.py`, `check_recipe_members`: check verifier aliases under the role "verifier"
+- [x] `recipes/model_ref.py`, `validate_recipe_review`: refuse each of these with a `ReviewModelError` that names the recipe and the verifier, in this order:
+  - [x] A review with no diff, in the comb refusal's words with "verifier" for "comb"
+  - [x] A verifier whose alias has `tool_use` false (`model_allows_tools`)
+  - [x] A verifier whose profile names a key variable (`api_key_env`) that is unset or empty in the environment. The message names the variable. Read the profile with `providers.profiles.get_profile` and that one variable only; do not call the auth strategy.
+  - [x] A verifier whose alias has no profile, or names a profile that does not exist. `get_profile` raises `KeyError` for the second; the callers catch only `ReviewModelError`.
+- [x] `benchmark/recall/recipe_dirs.py`: `load_benchmark_recipes` refuses a recipe with `verifiers`, in the existing refusal's message with `verifiers` as the key. `_refused_key` checks `verifiers` first: today it returns `None` for any recipe with no `repeat: 2`, and would name `dedupe` for one that has both. Update the comment and the docstring.
+- [x] Success: the review refusals live in `model_ref.py` only, so `sq review`, the pre-run check and the review action all get them; the case-set refusal lives in `recipe_dirs.py`
 
 ## Task 13: Tests for the refusals — Effort 2
-- [ ] `tests/recipes/test_model_ref.py`:
-  - [ ] An unknown verifier alias is refused naming it, also when no template is given
-  - [ ] `verifiers` with no diff is refused
-  - [ ] A verifier with `tool_use` false is refused naming the alias
-  - [ ] The profile's own key variable unset while `OPENAI_API_KEY` is set: refused, naming the alias and the variable; the same with the variable set to an empty string
-  - [ ] The key set: passes. A verifier on a profile with no key variable (`sdk`): passes with no key set.
-  - [ ] A verifier on a profile that does not exist is a `ReviewModelError`
-- [ ] `tests/pipeline/test_classification.py`: the pre-run check refuses a project recipe whose verifier's key is unset, and passes it with the key set
-- [ ] `tests/benchmark/recall/test_repeat_dedupe_refusal.py`: the `run`, `label` and `report --set` commands refuse a recipe with `verifiers` and `dedupe` and no `repeat`, naming `verifiers`
-- [ ] Success: tests pass
+- [x] `tests/recipes/test_model_ref.py`:
+  - [x] An unknown verifier alias is refused naming it, also when no template is given
+  - [x] `verifiers` with no diff is refused
+  - [x] A verifier with `tool_use` false is refused naming the alias
+  - [x] The profile's own key variable unset while `OPENAI_API_KEY` is set: refused, naming the alias and the variable; the same with the variable set to an empty string
+  - [x] The key set: passes. A verifier on a profile with no key variable (`sdk`): passes with no key set.
+  - [x] A verifier on a profile that does not exist is a `ReviewModelError`
+- [x] `tests/pipeline/test_classification.py`: the pre-run check refuses a project recipe whose verifier's key is unset, and passes it with the key set
+- [x] `tests/benchmark/recall/test_repeat_dedupe_refusal.py`: the `run`, `label` and `report --set` commands refuse a recipe with `verifiers` and `dedupe` and no `repeat`, naming `verifiers`
+- [x] Success: tests pass
 
 ## Task 14: The verify stage and the runner (D2, D3, D5) — Effort 3
-- [ ] Create `recipes/verify_stage.py` with `run_verify_stages(run, verifiers, outcomes)`. It returns the reviewer outcomes in the same order, with disputed findings moved from `kept` to `disputed`.
-  - [ ] Go through the outcomes one after another. An outcome not in `ok_runs` is returned unchanged and gets no verify stage, as a failed reviewer gets no comb stage.
-  - [ ] The grouped ids are the members of `ok_dedupe_groups(run.progress.stages)` that belong to this reviewer run (`dedupe.run_key`)
-  - [ ] The first verifier is sent `verifiable(outcome.kept, grouped_ids)`. Each later one is sent what `apply_verifier` returned for the one before. A failed stage passes on nothing.
-  - [ ] Every verifier in the list gets a stage, also when there is nothing to send it: that stage is OK with no call
-  - [ ] What the last verifier returns is disputed. Collect each verifier's reason for it from the decisions of each stage.
-- [ ] `recipes/recipe_runner.py`: `run_recipe` calls it after the dedupe stage when the recipe has `verifiers`. Update the module docstring.
-- [ ] Success: the stages run in the order `required_stages` lists them, and any exception other than `ProviderError` propagates as it does from a comb
+- [x] Create `recipes/verify_stage.py` with `run_verify_stages(run, verifiers, outcomes)`. It returns the reviewer outcomes in the same order, with disputed findings moved from `kept` to `disputed`.
+  - [x] Go through the outcomes one after another. An outcome not in `ok_runs` is returned unchanged and gets no verify stage, as a failed reviewer gets no comb stage.
+  - [x] The grouped ids are the members of `ok_dedupe_groups(run.progress.stages)` that belong to this reviewer run (`dedupe.run_key`)
+  - [x] The first verifier is sent `verifiable(outcome.kept, grouped_ids)`. Each later one is sent what `apply_verifier` returned for the one before. A failed stage passes on nothing.
+  - [x] Every verifier in the list gets a stage, also when there is nothing to send it: that stage is OK with no call
+  - [x] What the last verifier returns is disputed. Collect each verifier's reason for it from the decisions of each stage.
+- [x] `recipes/recipe_runner.py`: `run_recipe` calls it after the dedupe stage when the recipe has `verifiers`. Update the module docstring.
+- [x] Success: the stages run in the order `required_stages` lists them, and any exception other than `ProviderError` propagates as it does from a comb
 
 ## Task 15: Tests for the verify stage — Effort 3
-- [ ] Create `tests/recipes/test_verify_stage.py` with a two-reviewer, two-verifier recipe run through `run_scripted`
-- [ ] What is sent:
-  - [ ] Only gating CONCERN findings are sent: not a FAIL, a NOTE or a finding the category filter left out. The call uses the `comb` template.
-  - [ ] A CONCERN finding in an OK dedupe group is not sent
-  - [ ] With no `dedupe` key, with a failed dedupe, and with a dedupe that made no call, every gating CONCERN is sent (parametrized)
-  - [ ] A reviewer run with nothing to verify has OK verify stages with no call and no cost
-  - [ ] One reviewer run failed: the other run's findings are still verified, and the failed run has no verify stage
-- [ ] The rule:
-  - [ ] First verifier KEEP: the finding gates, and the second verifier's stage makes no call
-  - [ ] DROP then KEEP: the finding gates. DROP then DROP: it is disputed, with both reasons in order
-  - [ ] An answer that leaves a finding out: UNDECIDED, the finding gates, and the stage's row counts it as undecided
-  - [ ] With one verifier in the list, its DROP is enough
-- [ ] Failures, each with `outcome.complete` true and a WARNING in the log:
-  - [ ] First verifier raises `ProviderError`: every finding gates, the second verifier makes no call
-  - [ ] First DROP, second raises `ProviderError`: the finding gates and nothing is disputed
-  - [ ] An answer with no decision line: the stage is `config_failure` and all its findings gate
-- [ ] An unexpected exception in a verify call propagates, and the finished stages are in the progress
-- [ ] After `merge_recipe`, a disputed finding is not in `ReviewResult.findings` and does not set the verdict
-- [ ] Success: tests pass, and Task 3's pins and the existing recipe tests pass
+- [x] Create `tests/recipes/test_verify_stage.py` with a two-reviewer, two-verifier recipe run through `run_scripted`
+- [x] What is sent:
+  - [x] Only gating CONCERN findings are sent: not a FAIL, a NOTE or a finding the category filter left out. The call uses the `comb` template.
+  - [x] A CONCERN finding in an OK dedupe group is not sent
+  - [x] With no `dedupe` key, with a failed dedupe, and with a dedupe that made no call, every gating CONCERN is sent (parametrized)
+  - [x] A reviewer run with nothing to verify has OK verify stages with no call and no cost
+  - [x] One reviewer run failed: the other run's findings are still verified, and the failed run has no verify stage
+- [x] The rule:
+  - [x] First verifier KEEP: the finding gates, and the second verifier's stage makes no call
+  - [x] DROP then KEEP: the finding gates. DROP then DROP: it is disputed, with both reasons in order
+  - [x] An answer that leaves a finding out: UNDECIDED, the finding gates, and the stage's row counts it as undecided
+  - [x] With one verifier in the list, its DROP is enough
+- [x] Failures, each with `outcome.complete` true and a WARNING in the log:
+  - [x] First verifier raises `ProviderError`: every finding gates, the second verifier makes no call
+  - [x] First DROP, second raises `ProviderError`: the finding gates and nothing is disputed
+  - [x] An answer with no decision line: the stage is `config_failure` and all its findings gate
+- [x] An unexpected exception in a verify call propagates, and the finished stages are in the progress
+- [x] After `merge_recipe`, a disputed finding is not in `ReviewResult.findings` and does not set the verdict
+- [x] Success: tests pass, and Task 3's pins and the existing recipe tests pass
 
 **Commit**: `feat: add verifiers to recipes, whose disputed findings stop gating`
 
