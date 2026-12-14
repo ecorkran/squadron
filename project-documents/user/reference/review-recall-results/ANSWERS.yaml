@@ -28,11 +28,12 @@ recommendations:
     arch: "Architecture reviews did not improve on the current templates (10 to 15 of 19 flaws, as before). sonnet-high makes 5 to 6 tool calls on an architecture document. The key (19 flaws, 6 needing code) is too small to rank reviewers on architecture."
     evidence: [RESULTS 15, RESULTS 16, RESULTS 18, RESULTS 23]
   code_review:
-    default: haiku-xhigh           # shipped: P6, implement, implement-plan, review.yaml
-    candidate: haiku-xhigh plus a no-tools haiku line pass, findings in the behavior categories only   # slice 437, not built
-    comb: none ending in opus-high   # PM 20261122, issue #389; the shipped comb prompt is truth-only
+    default: haiku-line-pass       # the shipped review-model of the code review loops (slice 437): haiku-xhigh plus a no-tools haiku line pass, findings in the behavior categories only
+    candidate: haiku-line-pass-verified   # PM 20261214, slice 953: opt-in by name, not a default; needs OPENROUTER_API_KEY
+    candidate_why: "The default plus two verifiers (sol-r, then opus-high) on the CONCERN findings only one reviewer raised. Same reviews with and without the verifier, recall / precision: public set 61.2% / 32.7% to 59.0% / 37.3% (37 false flags and 3 hits removed, critical or high 48 of 66 both); ten original cases recall 31.0% both, precision 68.2% to 93.7%. The verify stages add about $0.10 to $0.20 a review. One public run; answer verifier_on_concern_findings has the caveats."
+    comb: none ending in opus-high   # PM 20261122, issue #389; the shipped comb prompt is truth-only. A verifier list may end in opus-high: it is asked only about what sol-r disputed, and its KEEP puts the finding back in the gate
     avoid: [sonnet, sonnet-high, "recipes ending in an opus-high comb"]   # sonnet not rerun since grid 2
-    confidence: medium-high        # two runs each, one judge model, one public benchmark
+    confidence: medium-high        # two runs each, one judge model, one public benchmark; the candidate has one run
     why: "Public benchmark, recall / precision: pair 69.1% / 33.4% and 66.9% / 34.8% at $0.13 a review; haiku-xhigh alone 64.7% / 25.7% and 59.7% / 23.8% at $0.12; fable-high 64.0% / 27.5% at $1.43; sol-r 43.9% / 43.0%; the recipe with the opus-high comb 43.9% / 36.7%."
     evidence: [RESULTS 21, 20261122-martian/RESULTS.md]
   design_writing:
