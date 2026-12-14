@@ -1,0 +1,232 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "English fallback is only loaded on the web request path",
+      "description": "`set_locale` (`application_controller.rb:159`) is the only caller of `I18n.fallbacks.ensure_loaded!`. It loads the user locale, the default locale, and `:en`. Other locale switches skip that call. `Jobs::Base` sets `I18n.locale = SiteSetting.default_locale` (`app/jobs/base.rb:151`) and runs the job without it. `I18n.with_locale(user.effective_locale)` in `app/services/post_alerter.rb:138` switches locale the same way. `translate` loads only `config.locale` (line 68). So when `SiteSetting.default_locale` is not `:en`, a job that looks up a key missing from the user's locale never loads the `:en` file it falls back to. The lookup returns \"translation missing\", and the result is cached at lines 72-76. It keeps coming back for that key even after `:en` loads, so the output depends on which locales the process loaded earlier.\n\nSuggested fix: load the whole chain from the accelerator, inside the existing guard at line 68 (`I18n.fallbacks[config.locale].each { |l| ensure_loaded!(l) }`). That gives every entry point the same guarantee. Then remove the call from `set_locale`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`ApplicationController` method's return value changes because `I18n.fallbacks.ensure_loaded!` was appended after the locale expression",
+      "description": "The added call sits after the `if/else` that yields the locale, and it is now the last statement before `end`. If that method's implicit return value is used (it appears to be, given the expression's indentation), the method now returns whatever `ensure_loaded!` returns instead of the locale. `ensure_loaded!` returns the result of `each` on `self[I18n.locale]`, which is an array of locale symbols. Callers that expect a locale string or symbol would receive an array. Consider calling `ensure_loaded!` as a separate statement and keeping the locale expression as the final value, or assigning the locale to a local and returning it explicitly.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/application_controller.rb:158-159",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`FallbackLocaleList#ensure_loaded!` calls `I18n.ensure_loaded!`, which the freedom patch does not appear to define on the `I18n` module",
+      "description": "The patch in `lib/freedom_patches/translate_accelerator.rb` adds `ensure_loaded!(locale)` as an instance method in the backend class body, not on `module I18n` itself. The diff does not show a delegator that exposes it at module level. If none exists, `I18n.ensure_loaded! l` raises `NoMethodError` the first time `ensure_loaded!` runs. Confirm that `I18n.ensure_loaded!` resolves, or call `I18n.backend.ensure_loaded!(l)` directly.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:21",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Translation cache key ignores the fallback chain",
+      "description": "The cache key is `key + config.locale + backend.object_id`. The result also depends on the fallback chain, and that chain now includes `SiteSetting.default_locale` (`config/initializers/i18n.rb:17`). A grep finds no `I18n.reload!` call anywhere in the repo, so after an admin changes the default locale, cached entries keep resolving through the old chain until LRU eviction (300 entries). The impact is limited to keys missing in the requested locale and to the window before eviction. Fix by resetting `@cache` when the default locale changes, or by adding the default locale to the key.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:72",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Fallbacks now apply in development and test too",
+      "description": "Removing `config.i18n.fallbacks = true` from `production.rb`, `profile.rb`, and the cloud66 `production.rb`, and adding a global initializer, turns fallbacks on in every environment. A grep finds no `config.i18n` setting in `development.rb` or `test.rb`, so those environments previously ran without fallbacks. That is probably the intent, but the diff does not call it out. Missing keys in development and test will no longer show as \"translation missing\" for non-default locales. Confirm this is wanted, or gate it by environment.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:24",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`ensure_loaded!` repeats `load_locale`'s guard and uses an unexplained `||=`",
+      "description": "`load_locale` (lines 46-60) already returns early when the locale is loaded, under the mutex. `ensure_loaded!` repeats that check outside the mutex. That is reasonable for per-request calls, but it should be a comment on one definition, not a second copy of the logic. The `@loaded_locales ||= []` is also inconsistent with the rest of the module. `@loaded_locales` is assigned only in `reload!` (line 40), and `translate` at line 68 dereferences it without a guard. So either the `||=` hides an uninitialized state that `translate` would crash on anyway, or it is dead code. Drop it, and either document the fast path or call `load_locale` directly.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "lib/freedom_patches/translate_accelerator.rb:62-65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Initializer reaches the backend class two different ways",
+      "description": "Line 5 includes Pluralization into `I18n::Backend::Simple` directly. Line 9 includes Fallbacks into `I18n.backend.class`, which instantiates the backend at boot and binds to whatever instance exists then. Use `I18n::Backend::Simple` on both lines. The `# order: after 02-freedom_patches.rb` comment on line 1 is a one-off (no other initializer uses this form). It implies a load-order dependency that the file does not have, because `ensure_loaded!` runs only at request time.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Removed fallback setting and pluralization initializer have no leftover references",
+      "description": "I grepped the repo. No `config.i18n.fallbacks` remains, and `i18n/backend/pluralization` is required only from `config/initializers/i18n.rb`. The deleted `config/initializers/pluralization.rb` has no other dependents.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "config/environments/production.rb",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "English fallback is only loaded on the web request path",
+      "location": "lib/freedom_patches/translate_accelerator.rb:68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`ApplicationController` method's return value changes because `I18n.fallbacks.ensure_loaded!` was appended after the locale expression",
+      "location": "app/controllers/application_controller.rb:158-159",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`FallbackLocaleList#ensure_loaded!` calls `I18n.ensure_loaded!`, which the freedom patch does not appear to define on the `I18n` module",
+      "location": "config/initializers/i18n.rb:21",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Translation cache key ignores the fallback chain",
+      "location": "lib/freedom_patches/translate_accelerator.rb:72",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Fallbacks now apply in development and test too",
+      "location": "config/initializers/i18n.rb:24",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`ensure_loaded!` repeats `load_locale`'s guard and uses an unexplained `||=`",
+      "location": "lib/freedom_patches/translate_accelerator.rb:62-65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Initializer reaches the backend class two different ways",
+      "location": "config/initializers/i18n.rb:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Removed fallback setting and pluralization initializer have no leftover references",
+      "location": "config/environments/production.rb",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "3bf663a6c4c82bf9a92dadde7cf9de567813f102...HEAD"
+  },
+  "timestamp": "2026-12-14T15:19:43.838884",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "lib/freedom_patches/translate_accelerator.rb",
+    "app/controllers/application_controller.rb",
+    "app/jobs/base.rb",
+    "spec/controllers/application_controller_spec.rb",
+    "lib/js_locale_helper.rb",
+    "spec/integrity/i18n_spec.rb"
+  ],
+  "searches": [
+    "grep i18n\\.fallbacks|I18n\\.fallbacks|ensure_loaded|FallbackLocaleList|i18n/backend/pluralization|Backend::Pluralization|Backend::Fallbacks in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9",
+    "list_files config/initializers/*.rb in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9",
+    "grep set_locale|I18n\\.locale\\s*=|with_locale in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9",
+    "grep fallback|ensure_loaded|translation missing in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9/spec",
+    "grep I18n\\.reload!|reload!\\(|config\\.i18n|default_locale.*(on_change|change)|on_change.*default_locale in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9",
+    "grep ^    i18n \\(|^    rails \\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9/Gemfile.lock",
+    "grep @loaded_locales in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9",
+    "grep ^# order: in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9/config/initializers",
+    "grep skip_before_(filter|action) :set_locale in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9/app",
+    "grep def effective_locale|validates.*locale|locale.*inclusion in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9/app/models/user.rb"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.13",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 21,
+  "prompt_tokens": 183700,
+  "cached_tokens": 135247,
+  "cache_write_tokens": 48437,
+  "completion_tokens": 49998,
+  "reasoning_tokens": null,
+  "duration_seconds": 210.3153675000649,
+  "cost_usd": 0.03675637000000001,
+  "cost_basis": null
+}

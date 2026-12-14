@@ -1,0 +1,169 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Schedule-type rewrite in the monitor context is computed and then discarded",
+      "description": "`get_monitor_environment_context` copies `monitor.config` into a local `config` and replaces `schedule_type` with `get_schedule_type_display()`. It then returns `monitor_environment.monitor.config` on line 168, not the copy, so the rewritten `config` is dead code. The serializer does the same rewrite and returns the copy (`src/sentry/monitors/serializers.py:240-251`), so the copy is clearly the intent. The existing test at `tests/sentry/monitors/logic/test_mark_failed.py:118-123` asserts the raw `\"schedule_type\": 2`, so it encodes the discarded behavior. Fixing the return value will require updating that assertion. This was a verbatim move from `mark_failed.py`, so the bug was not introduced here. The refactor is still the right place to resolve it: either return `config` and update the test, or delete the dead copy if the raw integer is what's wanted.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`get_monitor_environment_context` modifies a copy of `config` and then returns the unmodified original\" (src/sentry/monitors/logic/incident_occurrence.py:160-168)\n\nAt line 160 the function takes a copy, `config = monitor_environment.monitor.config.copy()`. Line 162 then sets `config[\"schedule_type\"]` to the display value. The returned dict at line 168 uses `monitor_environment.monitor.config` instead of `config`, so the schedule-type display change is discarded. The copy is dead work and the `\"config\"` context in the occurrence event carries the raw stored value. This is a move-only refactor, so the slip was carried over from `mark_failed.py`, but it is visible in the newly added file. The fix is to return `config` at line 168.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused module-level loggers in the new modules",
+      "description": "`incidents.py:11` and `incident_occurrence.py:25` define `logger = logging.getLogger(__name__)` and never call it. `mark_failed.py:11` already had an unused logger before this change. Remove the unused loggers and their imports, or add logging on the failure paths if that was the intent.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Typo in the moved docstring",
+      "description": "\"humam readible\" should be \"human readable\". The text was moved verbatim from `mark_failed.py`, so this is a cheap fix while the code is being touched.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The moved helpers have no direct unit tests",
+      "description": "A grep of `tests/` finds no direct references to `get_failure_reason` or `get_monitor_environment_context`. They are only exercised indirectly through `tests/sentry/monitors/logic/test_mark_failed.py`, which checks the occurrence payload and evidence. That coverage is adequate for a pure move. Direct unit tests for both helpers would likely have caught the discarded `config` issue above.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Rename and extraction are consistent, with no stale references or import cycles",
+      "description": "- Every import left in `mark_failed.py` (`Q`, `datetime`, `CheckInStatus`, `MonitorCheckIn`, `MonitorEnvironment`, `try_incident_threshold`) is used.\n- `SimpleCheckIn` now lives at `src/sentry/monitors/types.py:105`, and the `datetime` and `TypedDict` imports it needs are present (lines 4 and 6).\n- No references to `mark_failed_threshold` or the monitor-side `create_issue_platform_occurrence` remain in `src/` or `tests/`. The uptime module has its own `create_issue_platform_occurrence` (`src/sentry/uptime/issue_platform.py:16`), so the rename removes a real naming collision.\n- The models, types, signals, and issues modules do not import from `sentry.monitors.logic`, so the new modules introduce no cycle.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Schedule-type rewrite in the monitor context is computed and then discarded",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:159-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused module-level loggers in the new modules",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Typo in the moved docstring",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The moved helpers have no direct unit tests",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Rename and extraction are consistent, with no stale references or import cycles",
+      "location": "src/sentry/monitors/logic/mark_failed.py",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD"
+  },
+  "timestamp": "2026-12-14T15:06:55.918139",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 13,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/logic/incidents.py",
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/serializers.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py",
+    "src/sentry/monitors/models.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|logic\\.mark_failed import|logic import mark_failed|SimpleCheckIn|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|SINGULAR_HUMAN_FAILURE_MAP|try_incident_threshold|create_incident_occurrence in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep get_schedule_type_display|schedule_type in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors",
+    "grep sentry\\.monitors\\.logic\\.(mark_failed|incidents|incident_occurrence)\\.|mark_failed_threshold|get_monitor_environment_context|get_failure_reason in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests",
+    "grep produce_occurrence_to_kafka|monitor\\.incident|contexts in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors",
+    "grep from sentry\\.monitors\\.logic|import sentry\\.monitors\\.logic in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry",
+    "grep \"config\": config|\"config\": obj\\.config in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/serializers.py"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.13",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 16,
+  "prompt_tokens": 185830,
+  "cached_tokens": 136709,
+  "cache_write_tokens": 49107,
+  "completion_tokens": 23801,
+  "reasoning_tokens": null,
+  "duration_seconds": 99.04998454195447,
+  "cost_usd": 0.02511519,
+  "cost_basis": null
+}

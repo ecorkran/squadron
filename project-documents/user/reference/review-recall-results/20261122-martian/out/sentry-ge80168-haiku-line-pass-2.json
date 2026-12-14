@@ -1,0 +1,189 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`MetricAlertDetectorHandler` is no longer instantiable",
+      "description": "`MetricAlertDetectorHandler` now subclasses `StatefulDetectorHandler` with only `pass` as its body. The base declares four abstract members: `counter_names`, `get_dedupe_value`, `get_group_key_values`, and `build_occurrence_and_event_data` (`src/sentry/workflow_engine/processors/detector.py:142-170`). The subclass implements none of them, so `MetricAlertDetectorHandler(detector)` raises `TypeError` at construction. It is the handler for `MetricAlertFire` (line 27). `Detector.detector_handler` calls `group_type.detector_handler(self)` at `src/sentry/workflow_engine/models/detector.py:86`, and `process_detectors` calls that property with no guard (`src/sentry/workflow_engine/processors/detector.py:53`). A `metric_alert_fire` detector therefore raises out of `process_detectors`, which stops processing for the rest of the detector list for that data packet.\n\nBefore this change, the handler's `evaluate` returned `[]`, so this is a regression. Nothing exercises it: a repo-wide search finds no test that references `MetricAlertFire`, `metric_alert_fire`, or `MetricAlertDetectorHandler`.\n\nFix: either restore a non-stateful `DetectorHandler` that returns `{}` until the stateful implementation exists, or implement the four abstract members. Add a test that builds the handler through `detector.detector_handler`.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`MetricAlertDetectorHandler` subclasses `StatefulDetectorHandler` with `pass` but the new abstract `build_occurrence_and_event_data` is not implemented\" (src/sentry/incidents/grouptype.py#MetricAlertDetectorHandler)\n\nThe diff adds `@abc.abstractmethod build_occurrence_and_event_data` to `StatefulDetectorHandler` and replaces the body of `MetricAlertDetectorHandler` with `pass`. Unless the base class supplies a concrete implementation (not visible in the diff), instantiating this handler raises `TypeError` for the unimplemented abstract method. I could not check the rest of `StatefulDetectorHandler` from the diff, so verify before merging.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Duplicate group-key guard removed without replacement",
+      "description": "The pre-change `process_detectors` detected duplicate `group_key`s, logged \"Duplicate detector state group keys found\" at error level with the comment \"This shouldn't happen... we should investigate this\", and skipped the duplicate. The new loop iterates `detector_results.values()` and emits every result, with no check and no log.\n\nThe dict is keyed by group key, but nothing checks that the key equals `result.group_key`. `StatefulDetectorHandler.evaluate` happens to keep them aligned (line 243), but the abstract contract (lines 125-128) doesn't require it. For any other `DetectorHandler` subclass, two results with the same `group_key` under different keys now produce two occurrences with the same fingerprint and no error signal.\n\nFix: restore a check that flags duplicate `group_key`s with a log, or document the key invariant and assert it.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:58-62",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`TestEvaluateGroupKeyValue.test_dedupe` builds the expected occurrence for group key \"val1\" but the expected result uses \"group_key\"",
+      "description": "The added lines build `occurrence, event_data` with `build_mock_occurrence_and_event(handler, \"val1\", 6, PriorityLevel.HIGH)`, but the `expected_result` a few lines below is `DetectorEvaluationResult(\"group_key\", True, ..., result=occurrence, event_data=event_data)`. The occurrence fingerprint is derived from the group key, so the fixture and the expected result describe different groups. Either the helper call should use `\"group_key\"` or the expected key should be `\"val1\"`. I could not confirm from the diff alone which key the `evaluate_group_key_value` call uses, so check that call before changing either value.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py#TestEvaluateGroupKeyValue.test_dedupe",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`build_mock_occurrence_and_event` ignores its `value` argument",
+      "description": "The helper takes `value` but never reads it. Some call sites pass values that don't match what the handler evaluated: `test_results_on_change` evaluates `100` (line 488) but passes `6` (line 490), and `test_dedupe` evaluates `8` (line 508) but passes `6` (line 510). The helper also rebuilds the expected occurrence through the same code path as `MockDetectorStateHandler.build_occurrence_and_event_data` (line 39), so these tests verify that the handler forwards to the builder, not that the occurrence is correct.\n\nFix: remove the parameter or use it, and pass values that match the evaluated input.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:244-275",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale TODO on `MetricAlertDetectorHandler`",
+      "description": "The comment \"TODO: This will be a stateful detector when we build that abstraction\" is now wrong, because the class subclasses `StatefulDetectorHandler`. Remove it, or reword it to describe what is still missing (see the FAIL above).\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:10",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Redundant `setUp` in `TestProcessDetectors`",
+      "description": "`TestProcessDetectors.setUp` only calls `super().setUp()`, which `BaseDetectorHandlerTest` already does. Delete it.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:125-126",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`MetricAlertDetectorHandler` is no longer instantiable",
+      "location": "src/sentry/incidents/grouptype.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Duplicate group-key guard removed without replacement",
+      "location": "src/sentry/workflow_engine/processors/detector.py:58-62",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`TestEvaluateGroupKeyValue.test_dedupe` builds the expected occurrence for group key \"val1\" but the expected result uses \"group_key\"",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py#TestEvaluateGroupKeyValue.test_dedupe",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`build_mock_occurrence_and_event` ignores its `value` argument",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:244-275",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Stale TODO on `MetricAlertDetectorHandler`",
+      "location": "src/sentry/incidents/grouptype.py:10",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Redundant `setUp` in `TestProcessDetectors`",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:125-126",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "feafc4b297275021a56ba865840b8849899b3f3e...HEAD"
+  },
+  "timestamp": "2026-12-14T15:07:33.919433",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "src/sentry/workflow_engine/processors/detector.py",
+    "src/sentry/incidents/grouptype.py",
+    "src/sentry/workflow_engine/models/detector.py",
+    "src/sentry/issues/grouptype.py",
+    "tests/sentry/issues/test_grouptype.py",
+    "tests/sentry/workflow_engine/processors/test_detector.py",
+    "src/sentry/issues/issue_occurrence.py"
+  ],
+  "searches": [
+    "grep StatefulDetectorHandler|DetectorHandler\\[|MetricAlertDetectorHandler|metric_alert_fire|MetricAlertFire in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep process_detectors\\(|\\.evaluate\\(|DetectorEvaluationResult|evaluate_group_key_value|build_occurrence_and_event_data in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src",
+    "grep class DetectorPriorityLevel|class PriorityLevel|def get_by_slug|class IssueOccurrence|class StatusChangeMessage in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry",
+    "grep def freeze_time|^freeze_time|import.*freeze_time in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/testutils/helpers",
+    "grep DetectorHandler\\b|process_detectors|detector_handler\\s*=|\\.detector_handler\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep def __eq__|__hash__|eq=False in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/issues/issue_occurrence.py"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.13",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 18,
+  "prompt_tokens": 522899,
+  "cached_tokens": 421629,
+  "cache_write_tokens": 101250,
+  "completion_tokens": 42609,
+  "reasoning_tokens": null,
+  "duration_seconds": 174.1468906670343,
+  "cost_usd": 0.048897989999999995,
+  "cost_basis": null
+}

@@ -436,3 +436,21 @@ The ten cases' disputed findings, each with its label and the verifiers' reasons
 - **squadron-175 run 3, `wrong`: `_collect_turns` may fold the same error result twice.** Label: the error branch folds and raises before collect, so the usage is counted once. Disputed by sol-r: The error-result branch folds and raises before turns.collect runs, so the result is counted only once.; opus-high: The `is_error` branch at `sdk_session.py:361-366` folds the result and then raises before `turns.collect(sdk_msg)` at line 367, so that message is counted only once.
 - **squadron-175 run 3, `wrong`: `alias_name` is referenced in the CLI review path without a visible definition.** Label: alias_name is assigned earlier in the same function. Disputed by sol-r: alias_name is assigned in the same scope using the flag/config/template model cascade before being passed onward.; opus-high: alias_name` is assigned at `review.py:766` from `_resolve_model(...)` in `_run_review_command`, before it is used at line 789, so there is no `NameError`.
 - **squadron-197 run 2, `wrong`: `_locked` may fail pyright's return check (unverified).** Label: pyright reports no return-path error for _locked, and ExitStack with the run lock suppresses nothing. Disputed by sol-r: The speculative pyright diagnostic is unverified and identifies no runtime behavior defect.; opus-high: This is a possible pyright complaint, not a behaviour defect. At runtime `ExitStack` only suppresses an exception if a context manager inside it does, and the run lock doesn't, so `_locked` always returns or raises.
+
+## Added 2026-12-14: haiku-line-pass rerun, and its five runs side by side
+
+The verified run's reviewers scored 61.2% with the verifier off, against 69.1% and 66.9% for the same pair in November. To see whether the default had dropped, `haiku-line-pass` was run once more on the 50 public PRs with squadron 0.25.13 (`out/` label `haiku-line-pass`, run 2; every review complete, no failed stage; stages $5.50). Entry `sq-linepass2-t`: titles only, CONCERN and FAIL, same judge.
+
+| When | How the pair was run | Entry | Recall | Precision | Hits | False flags | Critical+high |
+|---|---|---|---|---|---|---|---|
+| 2026-11-22 | two separate reviews, combined by `convert.py` | `sq-haiku-line-lane-t` | 69.1% | 33.4% | 96 | 191 | 55/66 |
+| 2026-11-22 | the same, run 2 of each reviewer | `sq-haiku-line-lane-2-t` | 66.9% | 34.8% | 93 | 174 | 52/66 |
+| 2026-12-07 | the recipe, before `dedupe` | `sq-linepass-lane-t` | 64.0% | 33.7% | 89 | 175 | 50/66 |
+| 2026-12-14 | the recipe with `dedupe`, inside `haiku-line-pass-verified`, disputed findings put back | `sq-verified-all-t` | 61.2% | 32.7% | 85 | 175 | 48/66 |
+| 2026-12-14 | the recipe with `dedupe`, squadron 0.25.13 | `sq-linepass2-t` | 63.3% | 33.3% | 88 | 176 | 49/66 |
+
+- Five runs: recall 61.2% to 69.1%, mean 64.9%; precision 32.7% to 34.8%, mean 33.6%. Precision barely moves between runs; recall moves by eight points.
+- The three recipe runs average 62.8% and the two November runs 68.0%. That is five points on three runs against two, with a spread this wide, so it is not shown to be a drop. Nothing separates the runs with and without `dedupe` (64.0% against 63.3% and 61.2%).
+- The verified run's baseline was the lowest of the five, not an outlier of the recipe. The verifier's own effect is measured inside one run (61.2% to 59.0% recall, 32.7% to 37.3% precision) and does not depend on which run it was.
+- Quote the default as about 65% / 34%, not as its best run.
+- The judge run ended with OpenRouter refusing a leftover `sq-opus-t` item for lack of credits (402). This entry was judged whole: 50 PRs, no errors.

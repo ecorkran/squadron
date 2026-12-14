@@ -1137,6 +1137,44 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Lithuanian bundles contain Italian text",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "zh_CN account bundle is in Traditional Chinese",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Diagnostic code can throw StringIndexOutOfBoundsException",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "English `error-invalid-multivalued-size` is broken in the admin and account consoles",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Runtime exceptions bypass the Mojo error path",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Missing English sibling aborts the build",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/keycloak/keycloak/pull/37634": {
@@ -2487,6 +2525,44 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Second null check in `AccessTokenContext` constructor tests `grantType` instead of `rawTokenId`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Client-credentials, UMA-permission and several token-exchange tokens never record their grant type",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Lightweight-token lookup now runs unguarded on every token issuance",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`postInit` does not validate shortcut format",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`isAccessTokenId` matcher has an inverted condition",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`isAccessTokenId` reads the grant shortcut from the wrong offset",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/keycloak/keycloak/pull/38446": {
@@ -3465,6 +3541,56 @@
       },
       {
         "text": "RecoveryAuthnCodesUtils used in the form authenticator with no import visible in the diff",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Recovery codes are sent to user storage in plaintext",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Regenerating codes does not revoke codes already stored locally",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Used codes are never consumed on the federated path",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Federated recovery credential is returned without an ID",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Authenticator removes a federated credential from the local store",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Alias typo \"delayed-suthenticator-config\" in the test flow setup",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "RecoveryAuthnCodesUtils import is not added in the form authenticator",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Use of `generatedCodes` in processAction is not visible in the diff",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -5369,6 +5495,56 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Client deletion throws when both FGAP flags are enabled",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Client-to-client token exchange throws under V2 instead of denying",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "getClientsWithPermission returns wrong ids and can crash its caller",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Cleanup listener is gated on the V1 flag, but V2 is the active provider",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Per-client resources don't inherit all-clients grants",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Existing V2 realms never receive the new Clients type resource or scopes",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "JUnit 4 Assert.fail static import in a JUnit 5 test class",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "kc.client.id attribute is populated with the client's clientId, not its id",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/keycloak/keycloak/pull/37038": {
@@ -6319,6 +6495,38 @@
       },
       {
         "text": "V2 user `canView`/`canManage` no longer grant the `ADMIN` role",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "AdminRoles.ADMIN removed from V2 user checks without explanation",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "VIEW-only all-groups grant gives global group manage",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "V2 group-view set contains resource UUIDs, not group IDs",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Group-level grants never reach the group filter; count and list disagree",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "UsersResource.searchForUser drops the per-user canView filter from the search stream",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -7371,6 +7579,32 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "getBouncyCastleProvider() returns a JDK keystore provider, not BouncyCastle",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Equal order() values make provider selection depend on classpath order",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Dynamic provider list is passed as a logger format string",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "getKeyStore uses format.name() while the FIPS provider uses format.toString(), causing inconsistency",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/keycloak/keycloak/pull/40940": {
@@ -8145,6 +8379,38 @@
       },
       {
         "text": "Response and ApiUtil may not be imported in GroupTest",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "getSubGroupsCount now returns null, which the GroupModel contract forbids",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Unguarded dereference remains in the sibling subgroup methods",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Parent lookup in hierarchy building has null hazard",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "modelSupplier field referenced in getSubGroupsCount may not exist",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Removed helper groupMatchesSearchOrIsPathElement may still be referenced",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -8997,6 +9263,20 @@
       },
       {
         "text": "The challenge override flips the passkey-setup condition from 'no user' to 'user present'",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "UsernameForm calls a zero-argument isConditionalPasskeysEnabled() that does not exist",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Passkey conditional UI is no longer set up on the initial login page",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -10291,6 +10571,26 @@
       },
       {
         "text": "--flusher-processes is not validated; negative values crash and zero changes meaning",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Hung flusher process is never killed on restart",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "flush_segments budget is now per process, not global",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Shard metric tags use three keys and two value shapes",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -12515,6 +12815,56 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Replay error details are paired with the wrong events",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Dashboard table stub discards query results behind a flag",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Strict serializer can drop whole report batches",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "PR-comment titles can inject markdown links",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Attribute-keys hook: query key omits the organization, and retry/environment behavior changed",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Blanket catch in `get_environment_info` hides failures on the PR-comment path",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Hidden attributes are only filtered when a search query is present",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Presence checks use truthiness, so `age: 0` or `timestamp: 0` bypass the mutual-exclusion rule",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/sentry-greptile/pull/1": {
@@ -14039,6 +14389,32 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Negative cursor offset is passed straight into a Django queryset slice, which raises on negative indexing",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Optimized audit-log pagination raises on every non-empty page",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Negative offsets are silently clamped for every paginator",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The admin gate uses a flag that does not mean \"admin\"",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/grafana/grafana/pull/97529": {
@@ -15015,6 +15391,32 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "BuildIndex no longer serializes builds, so concurrent callers overwrite each other's index",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Removing the Init gate lets RPCs run after Stop()",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "TotalDocs reads the cache map without the lock",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The diff adds a call to TotalDocs on the startup path",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/getsentry/sentry/pull/80168": {
@@ -15605,6 +16007,26 @@
     "sq-verified-all-t": [
       {
         "text": "MetricAlertDetectorHandler is abstract and cannot be instantiated",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "MetricAlertDetectorHandler is no longer instantiable",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Duplicate group-key guard removed without replacement",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "TestEvaluateGroupKeyValue.test_dedupe builds expected occurrence for group key 'val1' but expected result uses 'group_key'",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -16277,6 +16699,26 @@
       },
       {
         "text": "to_dict() output contains a raw datetime, which is passed as a Celery task kwarg",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "`queued` default is computed once at import time",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "A malformed source fails open and silently disables the loop guard",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`to_dict()` returns a raw `datetime` that is then passed as Celery task kwargs",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -17723,6 +18165,32 @@
       },
       {
         "text": "Offset gap detection is lost after a commit, so commits can pass a gap",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Factory-owned queue pool is shut down by each strategy's close(), so later assignments drop messages",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "OffsetTracker stops enforcing gaps after the first commit, and the gap tests pass on timing",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Blanket exception swallowing in Kafka test cleanup hides topic-deletion failures",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Commit callable runs on a background thread",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -19605,6 +20073,50 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Redirect-depth bound lowered from 10000 to 1000 without explanation",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Negative offset slice in OptimizedCursorPaginator.get_result is unsupported by Django querysets",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Optimized audit-log path raises TypeError on every non-empty page",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Shared BasePaginator now silently clamps negative offsets, and the comments say otherwise",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Span trimming silently discards spans and removes the existing error signal",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Changing keys from SET to ZSET has no migration plan; mixed versions will hit WRONGTYPE",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Lua trim threshold hardcodes 1000 separately from the Python span-count limit",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/sentry-greptile/pull/3": {
@@ -21045,6 +21557,26 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Substring match on `event.type:error` upsamples negated and OR queries",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Upsampling decision uses the outer dataset and raw query, not the executed ones",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Blanket `except Exception: pass` in the test factory",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/grafana/grafana/pull/103633": {
@@ -21761,6 +22293,26 @@
     "sq-verified-all-t": [
       {
         "text": "Denial key joins unescaped fields with `_`, which could cause collisions or injection issues",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Denial-cache key is ambiguous, causing false denials for some UIDs",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "NoopCache receiver is named `lc`, copied from a local-cache receiver",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Removed `newRBACClient` may still have callers",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -22981,6 +23533,50 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "OAuth `state` is a public constant, so the CSRF check does not protect the flow",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Sender check is skipped when no Integration row exists",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`sender` lookup raises KeyError when the row has no sender metadata",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Integration lookups are not scoped to the GitHub provider",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Token exchange and user-lookup failures are swallowed or escape as 500s",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`_()` is called on a variable in `error()`, so the messages cannot be extracted for translation",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "OAuth redirect URL interpolates `client_id`, `state` and `redirect_uri` without URL-encoding",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/keycloak/keycloak/pull/32918": {
@@ -23667,6 +24263,20 @@
       },
       {
         "text": "Test cleanup removes a hardcoded \"alias\" IDP instead of the IDPs the test creates",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Login-cache invalidation on update evaluates the stored IDP through the org-aware wrapper",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Org-aware wrapper can persist a derived `enabled=false`",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -24583,6 +25193,26 @@
       },
       {
         "text": "Replacement in-memory DB returns 'not implemented' for every operation",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "SQL expressions are non-functional: DB backend replaced by an always-erroring stub",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "sqlExpressions flag is ignored; the gate always rejects SQL queries",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "sql_command.go calls sql.NewInMemoryDB() but the diff does not add a pkg/expr/sql import",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -25925,6 +26555,26 @@
       },
       {
         "text": "`strings` package is used in `deleteByIDs` but no import for it appears in the diff",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Success-path cleanup logs emitted at ERROR level, including full ID lists",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Placeholder path exceeds driver bind-parameter limits on MySQL and PostgreSQL",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The `err` field logged in the 'Annotations to clean by time' line is always nil",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -27813,6 +28463,74 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Delete records the storage duration with `name` in the kind slot",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Legacy writes run on a request-scoped context that is cancelled when the handler returns",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Legacy failures are no longer logged",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Async legacy operations are unordered per object",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Update no longer persists the object that storage accepted",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Delete and DeleteCollection now skip legacy on any storage error",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Metrics are recorded against the wrong store",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Delete stores `d.Log` in the context instead of the `log` it just built",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Update records a storage error as a legacy duration",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "DeleteCollection goroutine records the legacy duration through the storage recorder",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Mode 1 test deletes the `p` registry declaration but still uses `p`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/grafana/grafana/pull/106778": {
@@ -29331,6 +30049,38 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Grafana rows in the filter view have no React key",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Grafana rule links drop `returnTo`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "\"Silence notifications\" in the list view does nothing",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Pause and Delete disappear from the list-view More menu",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Federated rule groups are no longer immutable in per-rule abilities",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/grafana/grafana/pull/107534": {
@@ -29919,6 +30669,20 @@
       },
       {
         "text": "The split paths skip the cross-datasource check that the backend path applies",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Shard path no longer drops targets whose expression resolves to empty",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Split sub-requests are interpolated more than once, which duplicates ad hoc filters",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -31081,6 +31845,38 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Rejected devices are admitted on their next request",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Device cap check is not atomic",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The 30-day window is defined four times under different names",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Wire registration is stale for the new store signature",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "GrafanaBootConfig.anonymousDeviceLimit is initialized to undefined, which narrows its inferred type",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/discourse-graphite/pull/9": {
@@ -31825,6 +32621,26 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "English fallback is only loaded on the web request path",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "ApplicationController method's return value changes because I18n.fallbacks.ensure_loaded! was appended after the locale expression",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "FallbackLocaleList#ensure_loaded! calls I18n.ensure_loaded!, which the freedom patch does not appear to define on the I18n module",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/grafana/grafana/pull/76186": {
@@ -32421,6 +33237,20 @@
       },
       {
         "text": "Fallback discards the context-derived logger",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "TestLogger.FromContext returns a fresh logger instead of the receiver, so logs written through it are lost",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Trace ID is no longer logged on completed plugin requests",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -34927,6 +35757,116 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Migration aborts when the embed_category or uncategorized row is missing",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "nil host crashes before validation runs",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "update and destroy don't handle a missing record",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The embedding PUT endpoint and its client action are dead",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Fabricator definitions are in the wrong files",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Legacy scheme-prefixed hosts are copied verbatim and never match",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Host lookup ignores ports and does not downcase its input",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Hostname regex rejects TLDs longer than five letters",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Nothing prevents duplicate hosts",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Type-name leakage is papered over in the REST adapter",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Plural embed hydration keeps undefined entries",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Migration builds SQL by string interpolation and is not reversible",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Imports not gated by host now land uncategorized",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Delete failures are not reported to the user",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "record_for_host lowercases the column but not the lookup value",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "basePath replaces only the first underscore in the type name",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "hydrated || [] fallback can never run",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Host values from site settings are interpolated directly into SQL",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/discourse-graphite/pull/7": {
@@ -35865,6 +36805,38 @@
     "sq-verified-all-t": [
       {
         "text": "Five selectors change their light-theme color, not just the dark branch",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Light-theme lightness changed for `.group-member-info .name` (30% \u2192 50%)",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Light-theme lightness changed for mobile topic-post `h3` (20% \u2192 50%)",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Light-theme lightness inverted for mobile `.custom-message-length` (70% \u2192 30%)",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Light-theme lightness changed for `.topic-meta-data h5 a` (30% \u2192 70%)",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`.username.new-user a` light-mode value changed from 30% to 70% lightness",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -37459,6 +38431,56 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Pagination shows an extra empty page at exact multiples",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Offset clamp can strand the user on an empty page",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Public members tab now shows only the first 50 members with no paging",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`alias_level` chosen for a new group is silently dropped on first save",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Public members endpoint takes unvalidated `limit` and `offset`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Pressing Enter in the Name field triggers \"Add members\" instead of saving",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`findMembers` returns `undefined` on the empty-name path instead of a promise",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`automatic` in the member item template is resolved against the member, not the group",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/discourse-graphite/pull/3": {
@@ -38381,6 +39403,32 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Blocklist match is case-sensitive, so case variants bypass it",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Block statistics double-count and are written from inside a validator",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Domain restriction regex is unanchored, so the whitelist can be bypassed",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "EmailValidator uses the locale key `user.email.blocked`, but the diff contains no locale change for it",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/discourse-graphite/pull/5": {
@@ -39007,6 +40055,38 @@
       },
       {
         "text": "`align-items` mixin emits a nonexistent `-ms-align-items` property",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Flex on `.contents` breaks the server-rendered header's login button placement",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Mobile `.custom-message` offset now overlaps the avatar column",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Edit and delete buttons no longer reach the right edge of small-action rows",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The `align-items` mixin emits nonexistent `-webkit-align-items` and `-ms-align-items` properties",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The `order` mixin emits a nonexistent `-webkit-order` property",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -39887,6 +40967,26 @@
       },
       {
         "text": "`ends_with?` is not a Ruby String method, so the fallback branch of `website_name` raises NoMethodError",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "`website_name` bypasses the TL0 anonymous restriction on `website`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`include_website_name` is never called because the name lacks `?`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Host comparisons are case-sensitive",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -42291,6 +43391,74 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "`<%- end if %>` is a stray modifier that breaks the `best` template",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Feed HTML is stored and rendered unsanitized (stored XSS)",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "PostCreator trusts `cook_method` from any options hash",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "One bad feed item aborts the whole poll and starves later items",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`TopicEmbed.import` writes a TopicEmbed row even when PostCreator failed",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Jobs are enqueued and messages published before the outer transaction commits",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Import crashes when the embed's post has been deleted",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`import_remote` fetches before validating the URL",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Disqus importer drops thread dates and the category option, and depends on live pages",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Embed postMessage origin check uses substring matching",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Migrations use `force: true` and alter a shipped migration",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/discourse-graphite/pull/1": {
@@ -43491,6 +44659,38 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Duplicate `OptimizedImage.downsize` definitions break the emoji resize job",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Hard-coded 10 MB limits bypass admin settings and disagree with server validation",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Oversized-image reduction ignores failures and can flatten animated GIFs",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Removal of `OptimizedImage.dimensions` may break existing callers",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`type` parameter in the client-side size check may now be unused",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/ai-code-review-evaluation/discourse-graphite/pull/2": {
@@ -44609,6 +45809,38 @@
       },
       {
         "text": "Page copy says notifications stop, but watching and tracking users only drop to `regular`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Unsubscribe raises NoMethodError when the user has no TopicUser row",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Direct save! bypasses TopicUser.change, so auto-tracking can undo the unsubscribe",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "State-changing GET that is not idempotent",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "MessageBuilder now requires unsubscribe_url implicitly",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Unsubscribe route renders a template name that Ember will not resolve",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -45995,6 +47227,44 @@
       },
       {
         "text": "Error-state branch loses its remove action when disableConnectionModification is set",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Connected-calendars handler bypasses the calendar-cache feature gate",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Deleting the cache does not refresh its status on the event-type tab",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Legacy cache rows get a fabricated \"Last updated\" time",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Authorization failure is thrown as a plain Error",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Script reports success on failure",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Script writes `.env` relative to the current directory",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -47481,6 +48751,44 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Two or more override ranges on one date reject every slot on that date",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Working-hours gate rejects any weekday that has more than one range",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Slots inside a date override skip the busy-time check",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Override day match formats in server-local time but compares against UTC",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Override minute mapping drops the day, and the day filter ignores the shift",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Optional `timeZone` flows into `.tz()` with no guard, and falls back silently",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/calcom/cal.com/pull/14943": {
@@ -48381,6 +49689,38 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Retry update in the catch block can throw and abort the whole batch",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Reminders are hard-deleted after two failed runs, including for locked accounts and quota errors",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The cap's delete is not scoped to SMS",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The deleteMany OR clause deletes every reminder with retryCount > 1, across all methods and regardless of schedule date",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Retry increment is a read-then-write using the in-memory reminder.retryCount",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/calcom/cal.com/pull/22345": {
@@ -48995,6 +50335,26 @@
       },
       {
         "text": "Constructor options type is widened to a non-discriminated public type that may not match the stored `InsightsBookingServiceOptions` field",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "getBaseConditions returns unparenthesized fragments that break when embedded",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Public options type is hand-written and looser than the Zod schema",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "authConditions && guard is always true, making two branches in getBaseConditions unreachable",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -51681,6 +53041,98 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Google refresh stores the safeParse wrapper as the credential key",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Zoho Bigin sends the credential id as the user id to the sync endpoint",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "In sharing mode, `refreshOAuthTokens` returns a raw fetch Response that most callers can't read",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Placeholder `\"refresh_token\"` overwrites real refresh tokens",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Sharing-mode schema strips the expiry and refresh fields its comment says it allows",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Salesforce refresh failure handling is fragile and partly dead",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Office365 refresh no longer logs the Microsoft error body",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Salesforce uses `prisma` without importing it",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Salesforce connects with the pre-refresh access token",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Webhook secret is compared with `!==`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Webhook error paths return 500 and log nothing",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`APP_CREDENTIAL_SHARING_ENABLED` holds the encryption key itself",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Zoom sends the wrong app slug to the sync endpoint",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The outbound sync request has no authentication and no timeout",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Office365 Video adapter passes the wrong app slug (`\"msteams\"`) to `refreshOAuthTokens`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/calcom/cal.com/pull/7232": {
@@ -53333,6 +54785,50 @@
       },
       {
         "text": "Async callback passed to forEach with no awaited work",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "DB writes are now unawaited inside callers that used to await them",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Deferred cancellation can still send reminders for cancelled bookings",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Cron cancel loop aborts on the first SendGrid error and drops pending deletes",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "SMS reminder rows now survive a failed Twilio cancel",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`immediateDelete` is misnamed, and callers use the two strategies inconsistently",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Reminder deletion in the disabled-event-types path drops the user ownership scope",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The immediate-delete branch leaves the reminder row untouched",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -55521,6 +57017,86 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Team admin/owner check uses `&&`, so only owners get through",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Emails are sent from the raw input list, not the deduplicated list",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Email failures are swallowed with `console.log`, and the error is dropped",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`onError` fallback is unreachable and can show `undefined:`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Any matching attendee can add guests, which grants meeting access to arbitrary addresses",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Blacklist check is case- and plus-tag-sensitive, unlike the booking path",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Guest list schema accepts unbounded and duplicate entries",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Cancelled, rejected, and past bookings are accepted",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Add-guests email ignores event-type \"disable emails\" settings",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Calendar sync failures are reported as success",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Permission error key is missing from the locale files",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Invalid-email error persists after success or close",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Tooltip text is hardcoded English",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/calcom/cal.com/pull/10600": {
@@ -57293,6 +58869,68 @@
       },
       {
         "text": "The minLength attribute does not match its comment",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "The backup-code component is named `TwoFactor` and its input has no accessible name",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Password check is skipped whenever a `totpCode` is supplied, so login can succeed without the password",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Backup-code redemption is not atomic, so one code can be used by two concurrent logins",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Backup codes are stored as reversible ciphertext rather than a one-way hash",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Backup codes are not normalized before comparison",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Empty backup code in lost-access login fails silently",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Dismissing the backup-codes step leaves the settings page showing 2FA as off",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The password-reveal toggle does nothing on the enable-2FA password field",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The success toast shows even when the clipboard write fails",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Backup codes state is typed as `never[]`",
         "path": null,
         "line": null,
         "source": "extracted"
@@ -59667,6 +61305,92 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Organization slug is set only when team billing is enabled (condition inverted)",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "EventManager.create throws for Google Meet when there is no destination calendar",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Google update/delete fallback always resolves to undefined",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Video reference drops credentialId, so cancellation never deletes the video meeting",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Collective members' calendars are silently dropped when the organizer has no destination calendar",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Google legacy destinations (no credentialId) now write to the primary calendar",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "updateLocation writes calendar references with no credentialId or externalCalendarId",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Non-Google calendar services ignore which destination the credential owns",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "The legacy branch runs once per destination, so events can be inserted twice",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Webhook payload destinationCalendar changed from an object to an array",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Team members' destination calendar records are now sent to webhook subscribers",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "\"No destination\" is represented as both null and []",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "loadUsers error handling hides failures and misclassifies input errors",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Error log removed from the updateAllCalendarEvents catch path",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/calcom/cal.com/pull/8087": {
@@ -60537,6 +62261,38 @@
         "line": null,
         "source": "extracted"
       }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "`forEach(async ...)` swallows errors and bypasses the surrounding try/catch",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Recurring-event calendar deletions are not awaited and can be lost",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Async callback passed to `forEach` in wipemycalother reschedule has unawaited-promise defect",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "Async callback passed to `forEach` in bookings router reschedule drops calendar delete promises",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      },
+      {
+        "text": "`getCalendarCredentials` calls `getCalendar` synchronously, so `calendar` is now a Promise in the returned objects instead of the resolved value",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
     ]
   },
   "https://github.com/getsentry/sentry/pull/80528": {
@@ -60731,6 +62487,14 @@
     "sq-verified-all-t": [
       {
         "text": "Dead `config` copy means the event context carries the raw `schedule_type`",
+        "path": null,
+        "line": null,
+        "source": "extracted"
+      }
+    ],
+    "sq-linepass2-t": [
+      {
+        "text": "Schedule-type rewrite in the monitor context is computed and then discarded",
         "path": null,
         "line": null,
         "source": "extracted"

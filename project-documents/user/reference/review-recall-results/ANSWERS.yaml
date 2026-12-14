@@ -34,6 +34,7 @@ recommendations:
     comb: none ending in opus-high   # PM 20261122, issue #389; the shipped comb prompt is truth-only. A verifier list may end in opus-high: it is asked only about what sol-r disputed, and its KEEP puts the finding back in the gate
     avoid: [sonnet, sonnet-high, "recipes ending in an opus-high comb"]   # sonnet not rerun since grid 2
     confidence: medium-high        # two runs each, one judge model, one public benchmark; the candidate has one run
+    default_runs: "Five runs of the pair on the public benchmark (20261214): recall 69.1%, 66.9%, 64.0%, 63.3%, 61.2% (mean 64.9%); precision 32.7% to 34.8% (mean 33.6%). The two highest are the November runs combined by script; the three lower are the shipped recipe. Quote about 65% / 34%. Not shown to be a drop: 20261122-martian/RESULTS.md, last section."
     why: "Public benchmark, recall / precision: pair 69.1% / 33.4% and 66.9% / 34.8% at $0.13 a review; haiku-xhigh alone 64.7% / 25.7% and 59.7% / 23.8% at $0.12; fable-high 64.0% / 27.5% at $1.43; sol-r 43.9% / 43.0%; the recipe with the opus-high comb 43.9% / 36.7%."
     evidence: [RESULTS 21, 20261122-martian/RESULTS.md]
   design_writing:

@@ -1,0 +1,230 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`website_name` bypasses the TL0 anonymous restriction on `website`",
+      "description": "`website` is hidden from restricted users by `untrusted_attributes :website` (user_serializer.rb:105-111). That helper defines `include_website?` to return false when `scope.restrict_user_fields?(object)` is true (user_serializer.rb:25-33). That check resolves to `user.trust_level == TrustLevel[0] && anonymous?` (lib/guardian/user_guardian.rb:58-60).\n\nThe new `website_name` attribute (user_serializer.rb:43) is not in that list. Its only guard is `include_website_name`, which checks `website.present?` and never looks at the restriction. So for a TL0 user, an anonymous request to `/u/<name>.json` returns `website_name` with the website host, and with the path too in the same-domain and parent-domain branches. The profile template renders it for anonymous visitors (user.hbs:66-71). The existing \"TL0 seen as anonymous\" spec (user_serializer_spec.rb:6-16) does not catch this because its fixture never sets a website.\n\nFix: add `:website_name` to the `untrusted_attributes` list (line 105-111) and delete the hand-written `include_website_name` (lines 153-155). The generated `include_website_name?` then checks both the restriction and `website_name.present?`. Also add `website_name` to the list at spec line 11, and add a case that sets a website on a TL0 user and asserts `website_name` is absent for anonymous viewers.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`include_website_name` is never called because the name lacks `?`",
+      "description": "Every other include predicate in this file ends in `?`, for example `include_email?` (line 117) and `include_card_image_badge_id?` (line 161). `def include_website_name` does not. AMS 0.8.3 (Gemfile.lock:22) appears to define a default `include_<attr>?` that returns true when `attributes :website_name` runs at line 43, so the `website.present?` check never executes. The likely result is that every user JSON includes `\"website_name\": null` when no website is set. The template's `{{#if}}` hides this, so nothing visible breaks. Confirm by serializing a user with no website and checking the key. The fix in the FAIL finding removes this method, so it resolves both issues.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Host comparisons are case-sensitive",
+      "description": "`URI#host` returns the host as the user typed it. The equality check on line 141 and the `split('.')` comparisons on lines 144-149 are case-sensitive. For example, a website of `http://Example.com/user` on a forum at `example.com` falls through to the else branch. There, `\"example.com\".ends_with?(\".Example.com\")` is false, so the result is `Example.com` with no path, not `example.com/user`. DNS names are case-insensitive, so both sides should be downcased before comparing.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:141",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`website_name` parses the URL four times and nests ternaries",
+      "description": "`URI(website.to_s)` is called on lines 138, 143, 146 and 149. Parsing once into a local would be clearer and would avoid repeating the parse. Line 146 packs a split/join comparison into a one-line ternary. The `\".\" << website_host` at line 149 mutates a string literal; `\".\" + website_host` avoids that. Extracting a small helper such as `same_organization?` would make the branches easier to read and test.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:137-151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Removed `websiteName` has no remaining references",
+      "description": "I grepped the repo. `websiteName` no longer appears anywhere outside the spec and serializer, and the template now reads `model.website_name` (lines 66, 69, 71). `linkWebsite` and `removeNoFollow` remain in the controller and are still used by the template (user.js.es6:17-21). The `profileBackground` doc comment fix in models/user.js.es6:59 is correct. The snake_case property name matches the existing `model.created_at` and `model.last_seen_at` usage in the same template.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`Discourse.current_hostname` exists",
+      "description": "`lib/discourse.rb:178` defines `self.current_hostname`, so the serializer call is valid. The spec's `Discourse.stubs(:current_hostname)` stubs the same method.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb:139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Serializer `website_name` branches match the spec expectations",
+      "description": "I traced the three new spec cases through `website_name`. For `discourse.org` with website `example.com`, the host lengths are equal but the instance host has only two labels, so the code falls to the `else` branch, which returns `example.com`. For `example.com`, the hosts are equal, so the code returns `example.com/user`. For `forums.example.com`, the lengths differ, and `\"forums.example.com\".ends_with?(\".example.com\")` is true, so the code returns `example.com/user`. All three match the expected values in `spec/serializers/user_serializer_spec.rb`.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/serializers/user_serializer.rb#website_name",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Template and controller changes are consistent",
+      "description": "The template now reads `model.website_name`, which the serializer exposes through `:website_name` and `include_website_name`. The removed `websiteName` computed property is no longer referenced in the changed hunks. The `linkWebsite` and `removeNoFollow` properties are still defined in the controller. I could not check the rest of the codebase for other references to `websiteName` without tools.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`website_name` bypasses the TL0 anonymous restriction on `website`",
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`include_website_name` is never called because the name lacks `?`",
+      "location": "app/serializers/user_serializer.rb:153-155",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Host comparisons are case-sensitive",
+      "location": "app/serializers/user_serializer.rb:141",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`website_name` parses the URL four times and nests ternaries",
+      "location": "app/serializers/user_serializer.rb:137-151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removed `websiteName` has no remaining references",
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs:66",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`Discourse.current_hostname` exists",
+      "location": "app/serializers/user_serializer.rb:139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Serializer `website_name` branches match the spec expectations",
+      "location": "app/serializers/user_serializer.rb#website_name",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Template and controller changes are consistent",
+      "location": "app/assets/javascripts/discourse/templates/user/user.hbs",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c49ca5ea63ffedcf975193b44ad65232e521badc...HEAD"
+  },
+  "timestamp": "2026-12-14T15:25:01.637342",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "app/serializers/user_serializer.rb",
+    "spec/serializers/user_serializer_spec.rb",
+    "app/assets/javascripts/discourse/controllers/user.js.es6",
+    "app/assets/javascripts/discourse/templates/user/user.hbs"
+  ],
+  "searches": [
+    "grep restrict_user_fields\\? in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep websiteName|website_name in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "grep def self\\.current_hostname|def current_hostname in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/lib",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/models/user_profile.rb",
+    "grep active_model_serializers|^\\s+activemodel-serializers in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/Gemfile.lock",
+    "grep def include_\\w+[^?\\w]|def include_\\w+$ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app/serializers",
+    "grep website in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6/app",
+    "list_files **/active_model_serializers-0.8.3/lib/active_model/serializer.rb in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai6",
+    "list_files **/active_model_serializers-0.8.3/lib/active_model/serializer.rb in /Users/manta/.rbenv",
+    "list_files **/active_model_serializers-0.8.3/lib/active_model/serializer.rb in /Users/manta/.rvm"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.13",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 17,
+  "prompt_tokens": 172751,
+  "cached_tokens": 137486,
+  "cache_write_tokens": 35251,
+  "completion_tokens": 23634,
+  "reasoning_tokens": null,
+  "duration_seconds": 101.01595987495966,
+  "cost_usd": 0.02099126,
+  "cost_basis": null
+}

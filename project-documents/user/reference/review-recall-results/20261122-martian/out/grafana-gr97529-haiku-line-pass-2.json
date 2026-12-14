@@ -1,0 +1,332 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "BuildIndex no longer serializes builds, so concurrent callers overwrite each other's index",
+      "description": "The old code held `cacheMu` for the whole build. A `GetIndex` that arrived mid-build (RLock, bleve.go:60-62) waited and then got the finished index. That lock is gone from the start of `BuildIndex`, and only the final cache write is locked now. `getOrCreateIndex` (search.go:287-307) calls `GetIndex`, then `build(\u2026, 10, 0)` on a miss, with no per-key deduplication. Search requests (server.go:916-920) and the `handleEvent` goroutine (search.go:207-213, 237) can both miss the same key and both build. The second `b.cache[key] = idx` (bleve.go:138) replaces the first. Writes that `handleEvent` already applied to the replaced index (search.go:257) are then missing from the cached index until the next rebuild. The old mutex was coarse rather than a real per-key dedupe, and the TODO at search.go:288-289 already names this gap. Add per-key singleflight in `getOrCreateIndex`, or keep a per-key lock around the build.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"BuildIndex no longer serializes concurrent builds for the same key\" (pkg/storage/unified/search/bleve.go#BuildIndex)\n\nThe hunk removes `b.cacheMu.Lock()`/`defer Unlock()` from the top of `BuildIndex` and only takes the lock around the final `b.cache[key] = idx` write. The file-backed path calls `bleve.New(dir, mapper)` on a fixed directory derived from namespace and resource. Two concurrent `BuildIndex` calls for the same key can now both reach that call and race on the same directory, and the second one can fail or corrupt the index. The previous code blocked this by holding the lock for the whole build. Keep the lock (or a per-key guard) across the build, or confirm that callers already serialize builds per key.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:85-88, 137-139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removing the Init gate lets RPCs run after Stop()",
+      "description": "`Stop()` sets `s.initErr` to \"service is stopping\" and then \"service is stopped\" (lines 321, 339). Before this diff, each RPC called `s.Init(ctx)`, which returned that stored error, so requests after `Stop` were rejected. The diff removes that call from Create (line 451), Update, Delete, Read, List, Watch, Search, History, Origin, IsHealthy, PutBlob and GetBlob. Nothing on the request path reads `initErr` any more. The sql backend's `Stop` only cancels its poller context (`sql/backend.go:119-122`), and `WriteEvent` (`sql/backend.go:157-171`) does not check it, so writes can still reach the database after `Stop`. `IsHealthy` (server.go:934-936) now reports the backend's ping result instead of the stopped state. No test in `pkg/storage/unified` calls the server's `Stop`, so nothing catches this. Keep a cheap stopped check at the top of the RPCs, or document that the gate is intentionally gone.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`TotalDocs` reads the cache map without the lock, and the diff adds a call on the startup path",
+      "description": "`TotalDocs` ranges over `b.cache` (bleve.go:146) without taking `cacheMu`. The diff adds a call from `searchSupport.init` (search.go:216), which runs right after the `handleEvent` goroutine starts (search.go:207-213). That goroutine can call `BuildIndex`, which writes `b.cache` under `cacheMu.Lock` (bleve.go:138). The Prometheus `Collect` also calls `TotalDocs` on every scrape (`bleve_index_metrics.go:96`). Concurrent map iteration and write is a fatal runtime error in Go, not a recoverable one. Take `cacheMu.RLock()` in `TotalDocs`, ideally copying the index list out before calling `DocCount()`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:144-154",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Constructor error path does not cancel the server context or call lifecycle Stop",
+      "description": "`NewResourceServer` creates a cancelable context (line 229) and then runs `Init`, which runs `lifecycle.Init` and possibly the watcher. On failure (lines 258-261) it returns `nil, err` without calling `s.cancel()` or `lifecycle.Stop`. Construction could not fail at `Init` before this diff, so this path is new. Impact looks small today: the sql poller starts only after the search build, and the DB handle may be shared. Still, a single `s.cancel()` on the error path is cheap cleanup.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:229, 258-262",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Eager `Init` moves blocking work into every constructor",
+      "description": "`NewResourceServer` now synchronously runs `lifecycle.Init` (the DB open and ping), builds every search index (search.go:172-222), and starts the watch broadcaster. Before this diff none of that ran until the first RPC. The callers at `client.go:67-76`, `apistore/restoptions.go:52-62` and `87-97`, `registry/apis/dashboard/legacy_storage.go:28`, and `watcher_test.go:122-156` now block on it, and init failures surface as construction errors. The comment at search.go:171 (\"any failure will block startup\") suggests this is intended, but the diff does not say so. The move of `initWatcher` to after the search build (server.go:307-311) is also unexplained. Confirm the intent and state it in the change description.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Duplicate error logging on constructor failure",
+      "description": "The same error is logged in `Init` (server.go:313-315) and again in the constructor (server.go:260). Drop one of them.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:258-261",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale comment in watcher test",
+      "description": "The comment \"Issue a health check to ensure the server is initialized\" is no longer accurate. `IsHealthy` does not initialize anything now (server.go:934-936), and the constructor does. Remove the call or fix the comment.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/storage/unified/apistore/watcher_test.go:127-129",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead `log` field and dangling TODO in the bleve backend",
+      "description": "The only reader of `b.log` was the `Info` call this diff removed from the file-index branch. The field is still set at line 50 and never read. The TODO at line 100 is now a free-floating comment. Remove the field, or log the TODO again.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:40, 50, 100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Pre-existing race: index init goroutines write shared variables",
+      "description": "This is not changed by the diff, but the function is, and it now runs during construction. The `group.Go` closures assign the outer `err` (line 190) and increment `totalBatchesIndexed` (line 189) from concurrent goroutines. `go test -race` should flag this. Give each closure its own error and use an atomic counter.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:186-193",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Pre-existing gap: writes during the index build can be missed",
+      "description": "This is also pre-existing. `build` returns the last RV it read (search.go:376), but `init` discards it (`_, _, err = s.build(...)`, line 190). The watch that feeds the index starts only after every build finishes (line 203). The sql `WatchWriteEvents` starts from the latest RV at subscription time (`sql/backend.go:558-568`). A write committed between the build's list and that subscription is never indexed until the next rebuild. Subscribe before building, or replay from the RV each build returned.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go:190, 201-206",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unverified method call in new init log line",
+      "description": "The added line `s.log.Info(\"search index initialized\", \"duration_secs\", end-start, \"total_docs\", s.search.TotalDocs())` calls `TotalDocs()` on `s.search`. I could not confirm from the diff that this method exists on that type or that `s.search` is non-nil at this point in `init`. Confirm both before merging.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go#searchSupport.init",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Possible compile error from `err :=` in NewResourceServer",
+      "description": "The new `err := s.Init(ctx)` uses `:=`. If `err` is already declared in the same scope earlier in `NewResourceServer`, this fails to compile with \"no new variables on left side of :=\". The surrounding function body is not in the diff, so I could not check. Also confirm that `ctx` is in scope at this point.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go#NewResourceServer",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Removed import may still be used elsewhere in search.go",
+      "description": "The `grafana-cli/logger` import is removed and its one shown call site is switched to `s.log.Warn`. If `logger` is used anywhere else in this file, the package will not compile. The rest of the file is not in the diff, so I could not check.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/search.go",
+      "conflicts_with": null
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "BuildIndex no longer serializes builds, so concurrent callers overwrite each other's index",
+      "location": "pkg/storage/unified/search/bleve.go:85-88, 137-139",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removing the Init gate lets RPCs run after Stop()",
+      "location": "pkg/storage/unified/resource/server.go:320-342",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`TotalDocs` reads the cache map without the lock, and the diff adds a call on the startup path",
+      "location": "pkg/storage/unified/search/bleve.go:144-154",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Constructor error path does not cancel the server context or call lifecycle Stop",
+      "location": "pkg/storage/unified/resource/server.go:229, 258-262",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Eager `Init` moves blocking work into every constructor",
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Duplicate error logging on constructor failure",
+      "location": "pkg/storage/unified/resource/server.go:258-261",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Stale comment in watcher test",
+      "location": "pkg/storage/unified/apistore/watcher_test.go:127-129",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead `log` field and dangling TODO in the bleve backend",
+      "location": "pkg/storage/unified/search/bleve.go:40, 50, 100",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Pre-existing race: index init goroutines write shared variables",
+      "location": "pkg/storage/unified/resource/search.go:186-193",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Pre-existing gap: writes during the index build can be missed",
+      "location": "pkg/storage/unified/resource/search.go:190, 201-206",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Unverified method call in new init log line",
+      "location": "pkg/storage/unified/resource/search.go#searchSupport.init",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Possible compile error from `err :=` in NewResourceServer",
+      "location": "pkg/storage/unified/resource/server.go#NewResourceServer",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removed import may still be used elsewhere in search.go",
+      "location": "pkg/storage/unified/resource/search.go",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "d6b412dc9d6b98231d88be94ff5ae1f1dfa6877c...HEAD"
+  },
+  "timestamp": "2026-12-14T15:07:18.738994",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "pkg/storage/unified/resource/server.go",
+    "pkg/storage/unified/resource/search.go",
+    "pkg/storage/unified/search/bleve.go",
+    "pkg/server/module_server_test.go",
+    "pkg/storage/unified/sql/backend.go",
+    "pkg/storage/unified/sql/server.go",
+    "pkg/storage/unified/sql/service.go",
+    "pkg/storage/unified/resource/server_test.go",
+    "pkg/storage/unified/apistore/restoptions.go",
+    "pkg/storage/unified/resource/bleve_index_metrics.go",
+    "pkg/storage/unified/client.go",
+    "pkg/storage/unified/apistore/watcher_test.go"
+  ],
+  "searches": [
+    "grep NewResourceServer\\(|\\.initErr|cacheMu|TotalDocs\\(\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg",
+    "grep b\\.log\\b|\\.Stop\\(|service is stop in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg/storage/unified",
+    "grep func \\(s \\*server\\) (Stop|initWatcher)|func \\(.*\\) WatchWriteEvents|func NewBroadcaster in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg/storage/unified/resource",
+    "grep func \\(b \\*backend\\) WatchWriteEvents|since|sinceRV|lastRV|latestRV in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529/pkg/storage/unified/sql/backend.go"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.13",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 21,
+  "prompt_tokens": 396757,
+  "cached_tokens": 312533,
+  "cache_write_tokens": 84204,
+  "completion_tokens": 43860,
+  "reasoning_tokens": null,
+  "duration_seconds": 194.41230529290624,
+  "cost_usd": 0.04319013,
+  "cost_basis": null
+}
