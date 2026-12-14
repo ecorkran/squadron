@@ -13,6 +13,14 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+### Slice 955: Review Precision from What Happened to Each Finding — Design Complete
+
+- **Document:** `project-documents/user/slices/955-slice.review-precision-from-what-happened-to-each-finding.md`; `cf validate design` passes. Not committed in this step; no pending-pm decisions.
+- **Key decisions:** outcomes are a new metrology record, `review_outcomes`, one per pipeline review that has a CONCERN or FAIL finding (not the review file, which the next round overwrites). The `feedback: review` prompt numbers its findings and asks for one `Finding <n>: <outcome> - <reason>` line each; the dispatch parses the reply. An outcome outside the four is `unknown`, a missing line `unanswered`. A `fixed` answer is checked against the files changed since the HEAD the dispatch started at. Design and task reviews and the loop's resolve step are included from the start.
+- **After the run:** `sq review outcome show|set` records an outcome for a finding no reviser answered; `/sq:monitor` uses it. It cannot replace a reviser's answer.
+- **Report:** `sq stats outcomes`, three tables (recipe, reviewer, category), each row keyed by review template too. Recipe findings gain reviewer attribution from the merge.
+- **Plan edit:** entry 48 baseline (b) now says an unsupported `fixed` is reported as "cited file untouched", not "disputed", which 953 and 305 already use.
+
 ### Release 0.25.13
 
 - **Contents:** slice 953 (a verifier decides which code findings gate: the `verifiers` recipe key and the opt-in `haiku-line-pass-verified` recipe, with its measured results); fix for review frontmatter that held `---` inside a value being refused by the commit gate.
