@@ -35,7 +35,9 @@ _VERDICT_LAST = re.compile(
     + _ID
     + rf"\s*:?\s*(?P<rest>.*?)\s*(?:{_DASH}|:)\s*{_MARKUP}(?P<word>[A-Za-z]+){_MARKUP}[.!]?\s*$"
 )
-_REASON_TRIM = re.compile(r"^[\s:.*_`–—-]+|[\s*_]+$")
+#: Leading: the verdict word's own closing markup, then the separator. A backtick or hyphen
+#: that opens the reason itself stays. Trailing: blanks and emphasis.
+_REASON_TRIM = re.compile(r"^[*_`]*(?:[\s:.–—]|-(?=\s|$))*|[\s*_]+$")
 
 
 @dataclass(frozen=True)

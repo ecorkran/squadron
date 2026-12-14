@@ -27,6 +27,12 @@ KEEP, DROP, UNDECIDED = CombVerdict.KEEP, CombVerdict.DROP, CombVerdict.UNDECIDE
         ("### [FAIL] F3: KEEP. The payload is read wrong", KEEP, "The payload is read wrong"),
         ("### [NOTE] F3: Module-level assert — DROP", DROP, "Module-level assert"),
         ("f3: keep — lower-case id", KEEP, "lower-case id"),
+        # A reason may open with code or a hyphen; only the separator and the verdict's
+        # own closing markup are trimmed.
+        ("F3: DROP — `Surface` is imported", DROP, "`Surface` is imported"),
+        ("F3: DROP — `-ms-align-items` is ignored", DROP, "`-ms-align-items` is ignored"),
+        ("**F3: DROP** - `--estimate` is meant to", DROP, "`--estimate` is meant to"),
+        ("F3: DROP: -x is the flag", DROP, "-x is the flag"),
     ],
 )
 def test_format_variants(line: str, verdict: CombVerdict, reason: str | None) -> None:

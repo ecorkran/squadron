@@ -321,6 +321,12 @@ If a PR is missing from an entry after a second `judge.sh` run (an upstream fail
 
 **Commit**: `docs: label the ten original cases' findings`
 
+## Task 24a: A verifier's reason keeps its first characters — Effort 1
+- [x] Added while writing Task 25: `parse_decisions` stripped every leading backtick and hyphen from a reason, so the Disputed table showed `ms-align-items` for `` `-ms-align-items` ``. The parser is slice 430's, but this slice is the first to show the reason in a review file. Verdicts and measured numbers are unaffected; the stored reviews keep the clipped text.
+  - [x] Trim only the verdict word's closing markup and the separator; test the four forms
+
+**Commit**: `fix: keep leading backticks and hyphens in a decision's reason`
+
 ## Task 25: Record the result — Effort 2
 - [ ] `martian/RESULTS.md`: add a section headed with the date, as the 20261207 and 20261208 sections are, holding everything D8 lists. For both case sets that includes the sent and disputed counts and the verify stages' cost. Put the stored vote prediction (design § Value) beside the measured counts.
   - [ ] Say that the ten cases' labels are an agent's and were not checked by a person
