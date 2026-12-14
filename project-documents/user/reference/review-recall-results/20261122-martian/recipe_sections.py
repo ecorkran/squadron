@@ -37,7 +37,7 @@ def print_verify_totals(texts):
     """Sent and disputed counts and the verify stages' cost; a stage with no call has no cost."""
     stages = [row for text in texts for row in verify_rows(text)]
     depth = lambda row: row["Stage"].count(" > ")
-    last = max(map(depth, stages))
+    last = max(map(depth, stages), default=0)  # 0: no verify stage, so every count below is 0
     sent = sum(_counted(r)[0] for r in stages if depth(r) == 1)
     disputed = sum(_counted(r)[1] for r in stages if depth(r) == last)
     listed = sum(len(disputed_rows(text)) for text in texts)

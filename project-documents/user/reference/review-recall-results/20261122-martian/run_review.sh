@@ -29,7 +29,7 @@ extra=()
 [ -n "${REVIEW_RULES:-}" ] && extra+=(--rules "$REVIEW_RULES")
 [ -n "${REVIEW_NO_TOOLS:-}" ] && extra+=(--no-tools)
 if [ -n "${REVIEW_SAVE:-}" ]; then
-  rm -f "$out" "$md"  # a half-saved earlier run must not pair with this run's file
+  rm -f "$md"  # an earlier section must not pair with this run's review; the JSON stays until a run replaces it
   export COLUMNS=100000  # no table row of the printed Recipe section is wrapped
 fi
 cd "$box" || exit 1

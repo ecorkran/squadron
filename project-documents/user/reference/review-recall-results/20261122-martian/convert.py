@@ -24,6 +24,10 @@ comb = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != "-" else None
 ACTED_ON = tuple(sys.argv[5].upper().split(",")) if len(sys.argv) > 5 else ("CONCERN", "FAIL")
 title_only = len(sys.argv) > 6 and sys.argv[6] == "title"
 categories = set(sys.argv[7].split(",")) if len(sys.argv) > 7 else None  # keep only findings the reviewer filed under these categories
+def wanted(severity, category):
+    """SEVERITIES and CATEGORIES, for a review's findings and its disputed rows alike."""
+    return str(severity).upper() in ACTED_ON and (categories is None or str(category) in categories)
+
 data = json.load(open(data_path)); cases = json.load(open(HERE / "cases.json"))
 added = comments = 0; missing = []
 for url, entry in data.items():
@@ -39,10 +43,10 @@ for url, entry in data.items():
         findings = json.loads(path.read_text())["findings"]
         kept = set(json.loads(combs[n].read_text())["kept"]) if comb else None
         for i, f in enumerate(findings):
-            if str(f.get("severity", "")).upper() not in ACTED_ON or (kept is not None and i not in kept) or (categories is not None and str(f.get("category")) not in categories):
+            if not wanted(f.get("severity", ""), f.get("category")) or (kept is not None and i not in kept):
                 continue
             review_comments.append(comment(str(f.get("location") or ""), f["title"] if title_only else f"{f['title']}\n\n{f['description']}"))
-    review_comments += [comment(row["Location"], row["Title"]) for path in sections for row in disputed_rows(path.read_text())]
+    review_comments += [comment(row["Location"], row["Title"]) for path in sections for row in disputed_rows(path.read_text()) if wanted(row["Severity"], row["Category"])]
     entry["reviews"].append({"tool": tool, "repo_name": case["name"], "pr_url": url, "review_comments": review_comments})
     added += 1; comments += len(review_comments)
 partial = data_path.with_name(data_path.name + ".part")

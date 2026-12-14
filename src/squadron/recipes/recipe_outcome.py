@@ -57,7 +57,7 @@ class RecipeStageResult:
     outcome: StageOutcome
     reason: str | None
     raw_output: str
-    #: Comb stages that failed: the finding ids that passed through uncombed.
+    #: Comb and verify stages that failed: the finding ids that passed through undecided.
     not_combed: tuple[str, ...] = ()
     #: The provider's result, when a call returned (token usage, answering model).
     result: ReviewResult | None = None
