@@ -1241,7 +1241,8 @@ def test_recipe_no_longer_shipped_is_refused_at_the_pre_run_check(tmp_path: Path
         classify_pipeline(make_pipeline(steps), make_resolver(), cwd=str(tmp_path))
     message = str(excinfo.value)
     assert f"unknown model alias '{removed}'" in message
-    assert "Known recipes: haiku-line-pass, haiku-sol-luna, haiku-solr-luna, haiku-xhigh-x2." in message
+    known = "haiku-line-pass, haiku-line-pass-verified, haiku-sol-luna, haiku-solr-luna"
+    assert f"Known recipes: {known}, haiku-xhigh-x2." in message
 
 
 def test_recipe_with_unknown_member_fails_naming_it(
@@ -1329,3 +1330,24 @@ def test_dedupe_recipe_on_an_isolated_provider_passes_the_pre_run_check(
     monkeypatch.chdir(tmp_path)
     result = classify_pipeline(make_pipeline(_dedupe_step()), make_resolver(), cwd=".")
     assert result.steps[0].rationale.startswith("recipe dd")
+
+
+# --- Slice 953: a verifier's key at the pre-run check -------------------------------------
+
+_VERIFIED_RECIPE = "reviewers: [haiku-xhigh]\nverifiers: [sol-r]\n"
+
+
+def test_recipe_whose_verifier_has_no_key_fails_the_pre_run_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project_recipe(tmp_path, "vv", _VERIFIED_RECIPE)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    steps = [make_step("review", "review-step", {"template": "code", "model": "vv"})]
+
+    with pytest.raises(ClassificationError, match="verifier 'sol-r' needs OPENROUTER_API_KEY"):
+        classify_pipeline(make_pipeline(steps), make_resolver(), cwd=".")
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "key")
+    result = classify_pipeline(make_pipeline(steps), make_resolver(), cwd=".")
+    assert result.steps[0].rationale.startswith("recipe vv")

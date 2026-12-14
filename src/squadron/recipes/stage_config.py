@@ -5,6 +5,8 @@ and, for a reviewer with options, its tools setting and ``rules_hash``. A recipe
 review stages use the step's own template hash; comb stages use the built-in ``comb``
 template's. A dedupe stage (slice 435, D3) uses the built-in ``dedupe`` template's, with
 tools withheld as for a ``tools: false`` reviewer; a repeat's config is its reviewer's.
+A verify stage (slice 953, D4) sends the ``comb`` template too, so its config is a comb's
+for its verifier alias.
 ``sq benchmark recall`` builds its live
 stage identity through ``stage_config`` too, so both sides key stages the same way.
 """
@@ -37,6 +39,8 @@ COMB_TEMPLATE_NAME = "comb"
 #: The built-in template the dedupe stage sends (slice 435, D5).
 DEDUPE_TEMPLATE_NAME = "dedupe"
 _TEMPLATES_SUBDIR = "templates"
+#: Stage kinds that send the comb template to the last alias of their chain.
+_CHAINED_KINDS = (StageKind.COMB, StageKind.VERIFY)
 _TEMPLATE_SUFFIX = ".yaml"
 
 
@@ -106,8 +110,8 @@ def stage_model(alias: str) -> StageModel:
 
 def stage_alias(stage: RequiredStage) -> str:
     """The alias a required stage calls: the reviewer (the dedupe alias for a dedupe stage),
-    or the last comb of its chain."""
-    return stage.chain[-1] if stage.kind is StageKind.COMB else stage.reviewer
+    or the last comb or verifier of its chain."""
+    return stage.chain[-1] if stage.kind in _CHAINED_KINDS else stage.reviewer
 
 
 def planned_stages(recipe: Recipe, review_template_hash: str) -> list[StageConfig]:
@@ -117,7 +121,7 @@ def planned_stages(recipe: Recipe, review_template_hash: str) -> list[StageConfi
     configs: list[StageConfig] = []
     for stage in required_stages(recipe):
         alias = stage_alias(stage)
-        if stage.kind is StageKind.COMB:
+        if stage.kind in _CHAINED_KINDS:
             configs.append(alias_stage_config(alias, comb_hash))
         elif stage.kind is StageKind.DEDUPE:
             assert dedupe_hash is not None  # a dedupe stage exists only when dedupe is set

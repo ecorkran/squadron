@@ -17,17 +17,7 @@ from squadron.recipes.dedupe import DedupeReplyError, DedupeRun, LabeledFinding,
 from squadron.recipes.recipe import DEDUPE_RUNS, RequiredStage
 from squadron.recipes.recipe_outcome import ReviewerOutcome
 from squadron.recipes.stage_config import RecipePlan
-from squadron.recipes.stage_run import StageRun, stage_result
-
-
-def _ok_runs(run: StageRun, outcomes: Sequence[ReviewerOutcome]) -> list[ReviewerOutcome]:
-    """The reviewer runs whose review stage succeeded, in recipe order."""
-    ok = {
-        (stage.reviewer, stage.repeat)
-        for stage in run.progress.stages
-        if stage.kind is StageKind.REVIEW and stage.outcome is StageOutcome.OK
-    }
-    return [outcome for outcome in outcomes if (outcome.reviewer, outcome.repeat) in ok]
+from squadron.recipes.stage_run import StageRun, ok_runs, stage_result
 
 
 def _sent(labeled: Sequence[LabeledFinding]) -> tuple[RecallFinding, ...]:
@@ -40,15 +30,15 @@ async def run_dedupe_stage(
 ) -> None:
     """Group the duplicates of the two runs' kept findings; the stage goes in ``run.progress``."""
     required = RequiredStage(StageKind.DEDUPE, alias, ())
-    ok_runs = _ok_runs(run, outcomes)
-    if len(ok_runs) < DEDUPE_RUNS or not all(outcome.kept for outcome in ok_runs):
+    reviewed = ok_runs(run, outcomes)
+    if len(reviewed) < DEDUPE_RUNS or not all(outcome.kept for outcome in reviewed):
         run.record(stage_result(run, required, outcome=StageOutcome.OK))
         return
     dedupe_call = run.call.dedupe_call
     template = plan.dedupe_template
     if dedupe_call is None or template is None:
         raise ValueError(f"recipe {run.recipe.name} has dedupe but no dedupe call or template")
-    first, second = (DedupeRun(o.reviewer, o.repeat, o.kept) for o in ok_runs)
+    first, second = (DedupeRun(o.reviewer, o.repeat, o.kept) for o in reviewed)
     labeled = label_findings(first, second)
     findings = _sent(labeled)
     call = dedupe_call(

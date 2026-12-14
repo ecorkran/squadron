@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `haiku-line-pass-verified`, a shipped review recipe: `haiku-line-pass` plus two verifiers, `sol-r` then `opus-high`, that check each CONCERN only one reviewer raised. A CONCERN both verifiers dispute no longer fails the review or reaches the reviser; it stays in the review file with their reasons. Select it with `--model haiku-line-pass-verified` or `--param review-model=haiku-line-pass-verified`. It needs `OPENROUTER_API_KEY`, and no pipeline uses it by default.
+- Recipes take a `verifiers` list of model aliases that confirm or dispute findings after the dedupe stage. Not with `combs`; `sq benchmark recall run` refuses such a recipe, and `report --real-work` flags its rows `disputed counted as kept`.
+
+### Fixed
+- A review file whose frontmatter held `---` inside a value (a recorded search such as `grep ^# --- Slice`) was refused by the commit gate as unreadable, which paused the pipeline. The frontmatter now ends only at a `---` on a line of its own. Two older reviews that were read with part of their frontmatter cut off are now read whole.
+
 ## [0.25.12] - 20261213
 
 ### Added

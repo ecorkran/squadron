@@ -275,8 +275,20 @@ def test_update_frontmatter_stamp_preserves_body_byte_for_byte(tmp_path: Path) -
         ("# no fence here\n", None),
         ("---\nverdict: PASS\nno closing fence\n", None),
         ("---\n- a\n- b\n---\nbody\n", None),
+        # A review's `searches` entry as squadron wrote it: three dashes inside a
+        # value are not the closing fence.
+        (
+            '---\nverdict: CONCERNS\nsearches:\n  - "grep ^# --- Slice 953 in tests/t.py"\n'
+            "turns: 54\n---\nbody\n\n---\n\nmore\n",
+            {
+                "verdict": "CONCERNS",
+                "searches": ["grep ^# --- Slice 953 in tests/t.py"],
+                "turns": 54,
+            },
+        ),
+        ("---\r\nverdict: PASS\r\n---\r\nbody\r\n", {"verdict": "PASS"}),
     ],
-    ids=["valid", "no-fence", "unclosed-fence", "non-mapping"],
+    ids=["valid", "no-fence", "unclosed-fence", "non-mapping", "dashes-in-value", "crlf"],
 )
 def test_parse_frontmatter(text: str, expected: dict[str, object] | None) -> None:
     assert parse_frontmatter(text) == expected

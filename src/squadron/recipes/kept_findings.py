@@ -6,17 +6,20 @@ NOTE and PASS findings are never combed. Pure functions: no I/O, no model call.
 
 Slice 437 adds ``split_by_category``: the recipe's category filter, the only place a
 finding's category is compared with the kept list (D5).
+
+Slice 953 adds ``verifiable`` and ``apply_verifier``: which findings a verifier is sent
+(D2) and which of them it disputes (D3).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.recall_run_models import CombDecision, CombVerdict, RecallFinding
 from squadron.recipes.comb_call import finding_id_at
-from squadron.review.models import SCORED_SEVERITIES
+from squadron.review.models import SCORED_SEVERITIES, Severity
 
 
 @dataclass(frozen=True)
@@ -110,3 +113,29 @@ def chain_result(
     kept_ids = {f.finding_id for f in steps[-1].kept}
     kept_ids.update(f.finding_id for step in steps for f in step.undecided)
     return tuple(f for f in initial if f.finding_id in kept_ids)
+
+
+def verifiable(
+    findings: Sequence[RecallFinding], grouped_ids: Collection[str]
+) -> tuple[RecallFinding, ...]:
+    """The CONCERN findings of one reviewer run that no dedupe group holds (953 D2).
+
+    *grouped_ids* are the ids of this run's findings that another run raised too; those
+    and FAIL findings are never sent to a verifier.
+    """
+    return tuple(
+        f for f in findings if f.severity == Severity.CONCERN.value and f.finding_id not in grouped_ids
+    )
+
+
+def apply_verifier(
+    findings: Sequence[RecallFinding], decisions: Mapping[str, CombDecision]
+) -> tuple[RecallFinding, ...]:
+    """The findings the verifier answered DROP (953 D3): no other answer, and no missing
+    one, disputes a finding."""
+    return tuple(
+        f
+        for f in findings
+        if (decision := decisions.get(f.finding_id)) is not None
+        and decision.verdict is CombVerdict.DROP
+    )

@@ -204,3 +204,89 @@ def test_filter_and_no_tools_reviewer_are_refused_without_a_diff(
 def test_code_review_with_a_diff_passes_the_option_refusals(option_dirs: list[Path]) -> None:
     _validate("filtered", option_dirs, "code", has_diff=True)
     _validate("linepass", option_dirs, "code", has_diff=True)
+
+
+# --- Slice 953: verifier refusals ---------------------------------------------------------
+
+VERIFIER_ALIASES: dict[str, ModelAlias] = {
+    "ver-1": {"profile": "openrouter", "model": "vendor/v"},
+    "ver-blind": {"profile": "openrouter", "model": "vendor/w", "tool_use": False},
+    "ver-sdk": {"profile": "sdk", "model": "vendor/s"},
+    "ver-lost": {"profile": "no-such-profile", "model": "vendor/l"},
+}
+KEY_VARIABLE = "OPENROUTER_API_KEY"
+
+
+def _verified(tmp_path: Path, verifier: str, monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    registry = {**TEST_ALIASES, **VERIFIER_ALIASES}
+    monkeypatch.setattr(aliases, "load_builtin_aliases", lambda: dict(registry))
+    project = tmp_path / "verified"
+    _write(project, "checked", f"reviewers: [rev-a]\nverifiers: [{verifier}]\n")
+    return [project]
+
+
+@pytest.mark.parametrize("has_template", [True, False])
+def test_unknown_verifier_alias_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, has_template: bool
+) -> None:
+    dirs = _verified(tmp_path, "ver-ghost", monkeypatch)
+
+    with pytest.raises(ReviewModelError, match="recipe 'checked': verifier 'ver-ghost'"):
+        resolve_review_model_ref(
+            "checked",
+            profile_source=False,
+            search_dirs=dirs,
+            template=builtin_template("code") if has_template else None,
+            has_diff=has_template,
+            explicit_profile=None,
+            no_tools=False,
+        )
+
+
+@pytest.mark.parametrize(
+    ("verifier", "has_diff", "reason"),
+    [
+        ("ver-1", False, "verifier 'ver-1' needs a diff"),
+        ("ver-blind", True, "verifier 'ver-blind' has tool_use = false"),
+        ("ver-lost", True, "verifier 'ver-lost': Profile 'no-such-profile' not found"),
+    ],
+)
+def test_a_verifier_that_cannot_work_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verifier: str, has_diff: bool, reason: str
+) -> None:
+    dirs = _verified(tmp_path, verifier, monkeypatch)
+    monkeypatch.setenv(KEY_VARIABLE, "key")
+
+    with pytest.raises(ReviewModelError, match=reason):
+        _validate("checked", dirs, "code", has_diff=has_diff)
+
+
+@pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
+def test_a_verifier_without_its_own_key_is_refused_despite_the_openai_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    dirs = _verified(tmp_path, "ver-1", monkeypatch)
+    monkeypatch.setenv("OPENAI_API_KEY", "fallback")
+    if value is None:
+        monkeypatch.delenv(KEY_VARIABLE, raising=False)
+    else:
+        monkeypatch.setenv(KEY_VARIABLE, value)
+
+    with pytest.raises(ReviewModelError, match=f"verifier 'ver-1' needs {KEY_VARIABLE}"):
+        _validate("checked", dirs, "code", has_diff=True)
+
+
+def test_a_verifier_with_its_key_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dirs = _verified(tmp_path, "ver-1", monkeypatch)
+    monkeypatch.setenv(KEY_VARIABLE, "key")
+
+    _validate("checked", dirs, "code", has_diff=True)
+
+
+def test_a_verifier_on_a_profile_with_no_key_variable_passes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dirs = _verified(tmp_path, "ver-sdk", monkeypatch)
+    monkeypatch.delenv(KEY_VARIABLE, raising=False)
+
+    _validate("checked", dirs, "code", has_diff=True)

@@ -15,6 +15,7 @@ from squadron.core.models import Effort
 from squadron.core.usage import CostBasis, RunTelemetry, TokenUsage
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.recall_run_models import (
+    CombDecision,
     RecallFinding,
     StageConfig,
     StageKind,
@@ -253,6 +254,7 @@ def stage(
     findings: tuple[RecallFinding, ...] = (),
     groups: tuple[tuple[DedupeMember, ...], ...] = (),
     raw: str = "",
+    decisions: dict[str, CombDecision] | None = None,
 ) -> RecipeStageResult:
     """A finished stage built directly, for tests of outcome, merge and record code."""
     return RecipeStageResult(
@@ -263,7 +265,7 @@ def stage(
         config=STAGE_CONFIG,
         effort_sent=None,
         findings=findings,
-        decisions={},
+        decisions=decisions or {},
         duplicate_decisions=0,
         unknown_ids=0,
         usage=StageUsage(cost_usd=0.01),

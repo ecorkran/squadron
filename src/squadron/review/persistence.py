@@ -235,7 +235,7 @@ def resolve_reviewed_sha(cwd: str) -> str | None:
 
 
 #: The Findings line of a recipe review with no gating finding; ``{count}`` is how many
-#: findings the category filter left out (437 D6).
+#: findings are not gating: filtered by category (437 D6) or disputed (953 D7).
 NO_GATING_FINDINGS_LINE = "No gating findings; {count} not gating (see the Recipe section)."
 
 

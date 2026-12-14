@@ -2,7 +2,8 @@
 
 Reuses 430's stage payload types (``StageKind``, ``StageConfig``, ``RecallFinding``,
 ``CombDecision``, ``StageUsage``, ``StageOutcome``). Slice 435 adds ``StageKind.DEDUPE``, a
-stage's repeat number and the dedupe groups (``DedupeMember``). ``StageEntry`` is not
+stage's repeat number and the dedupe groups (``DedupeMember``), and slice 953
+``StageKind.VERIFY``. ``StageEntry`` is not
 reused whole: it needs a case set and a leak verdict, which a real review has neither of.
 Raw stage output is in the ``REVIEWS`` content sidecar, keyed by ``raw_ref``.
 """
@@ -57,9 +58,9 @@ class RecipeStage(BaseModel):
     config: StageConfig
     #: The effort the provider applied; ``None`` when it applied none, never the configured one.
     effort_sent: Effort | None
-    #: Review stages: every finding. Comb stages: the findings the comb was given.
+    #: Review stages: every finding. Comb and verify stages: the findings the stage was given.
     findings: list[RecallFinding] = []
-    #: Comb stages: the decision per reviewer finding id.
+    #: Comb and verify stages: the decision per reviewer finding id.
     decisions: dict[str, CombDecision] = {}
     duplicate_decisions: int = 0
     #: Dedupe stages: each group of duplicate findings (slice 435).

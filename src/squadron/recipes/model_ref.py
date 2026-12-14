@@ -9,6 +9,7 @@ execution know different inputs.
 from __future__ import annotations
 
 import difflib
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,8 +17,11 @@ from pathlib import Path
 from squadron.models.aliases import (
     UnknownModelAliasError,
     get_all_aliases,
+    model_allows_tools,
     require_known_model,
+    resolve_model_alias,
 )
+from squadron.providers.profiles import get_profile
 from squadron.recipes.recipe import Recipe, RecipeError
 from squadron.recipes.recipe_search import find_recipe, known_recipe_names
 from squadron.review.templates import ReviewTemplate
@@ -102,11 +106,12 @@ def _refuse(recipe: Recipe, reason: str) -> ReviewModelError:
 
 
 def check_recipe_members(recipe: Recipe) -> None:
-    """Every reviewer, comb and dedupe alias must pass ``require_known_model``; else raise
-    naming it with its role."""
+    """Every reviewer, comb, dedupe and verifier alias must pass ``require_known_model``;
+    else raise naming it with its role."""
     roles: list[tuple[str, tuple[str, ...]]] = [("reviewer", recipe.reviewers), ("comb", recipe.combs)]
     if recipe.dedupe is not None:
         roles.append(("dedupe", (recipe.dedupe,)))
+    roles.append(("verifier", recipe.verifiers or ()))
     for role, members in roles:
         for alias in members:
             try:
@@ -128,6 +133,44 @@ def _refuse_without_diff_inputs(recipe: Recipe, template: ReviewTemplate, has_di
             )
 
 
+def _refuse_verifiers(recipe: Recipe, template: ReviewTemplate, has_diff: bool) -> None:
+    """A verifier must be able to check a claim and to be called at all (953 D5)."""
+    verifiers = recipe.verifiers or ()
+    if verifiers and not has_diff:
+        raise _refuse(
+            recipe,
+            f"verifier '{verifiers[0]}' needs a diff; "
+            f"template '{template.name}' has no diff input here",
+        )
+    for alias in verifiers:
+        if not model_allows_tools(alias):
+            raise _refuse(
+                recipe,
+                f"verifier '{alias}' has tool_use = false and could not read the code to check a claim",
+            )
+        _refuse_unusable_profile(recipe, alias)
+
+
+def _refuse_unusable_profile(recipe: Recipe, alias: str) -> None:
+    """Refuse a verifier with no profile, or whose profile's own key variable is unset.
+
+    Only that variable is read: the auth strategy would also accept ``OPENAI_API_KEY``
+    for any profile. A profile with no key variable has nothing to check.
+    """
+    _, profile_name = resolve_model_alias(alias)
+    if profile_name is None:
+        raise _refuse(recipe, f"verifier '{alias}' has no provider profile")
+    try:
+        profile = get_profile(profile_name)
+    except KeyError as exc:
+        raise _refuse(recipe, f"verifier '{alias}': {exc.args[0]}") from exc
+    if profile.api_key_env is not None and not os.environ.get(profile.api_key_env):
+        raise _refuse(
+            recipe,
+            f"verifier '{alias}' needs {profile.api_key_env}, which is unset or empty",
+        )
+
+
 def validate_recipe_review(
     ref: RecipeRef,
     *,
@@ -137,8 +180,9 @@ def validate_recipe_review(
     no_tools: bool,
 ) -> None:
     """Raise ``ReviewModelError`` naming the recipe and member when the recipe cannot run
-    as this review: unknown member alias, ``pool: true``, judge template, combs, a category
-    filter or a no-tools reviewer with no diff, an explicit profile, or a tool-less review."""
+    as this review: unknown member alias, ``pool: true``, judge template, combs, verifiers,
+    a category filter or a no-tools reviewer with no diff, a verifier with no tools or no
+    key, an explicit profile, or a tool-less review."""
     recipe = ref.recipe
     check_recipe_members(recipe)
     if recipe.pool:
@@ -154,6 +198,7 @@ def validate_recipe_review(
             recipe,
             f"comb '{recipe.combs[0]}' needs a diff; template '{template.name}' has no diff input here",
         )
+    _refuse_verifiers(recipe, template, has_diff)
     _refuse_without_diff_inputs(recipe, template, has_diff)
     if explicit_profile is not None:
         raise _refuse(

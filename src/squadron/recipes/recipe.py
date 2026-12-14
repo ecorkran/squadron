@@ -12,7 +12,11 @@ D1-D3) and ``keep_categories`` (the category filter, D5).
 Slice 435 adds ``repeat`` (a reviewer option, 1 or 2, D1) and ``dedupe`` (the alias that
 groups the duplicate findings of two reviewer runs, D3: one reviewer run twice, or two
 reviewers). A repeated reviewer needs one review stage per repeat; a recipe with ``dedupe``
-needs one dedupe stage, last.
+needs one dedupe stage.
+
+Slice 953 adds ``verifiers``: aliases that confirm or dispute, after the dedupe stage, the
+findings only one reviewer run raised. Each reviewer run needs one verify stage per prefix
+of the list, listed after the dedupe stage.
 """
 
 from __future__ import annotations
@@ -102,6 +106,8 @@ class Recipe(BaseModel):
     keep_categories: tuple[ReviewCategory, ...] | None = None
     #: The alias that groups the duplicate findings of two reviewer runs (435 D3).
     dedupe: str | None = None
+    #: The aliases asked in order to confirm or dispute findings (953 D1, D3).
+    verifiers: tuple[str, ...] | None = None
 
     def __hash__(self) -> int:
         # Explicit: the generated hash fails on the ``reviewer_options`` mapping.
@@ -114,6 +120,7 @@ class Recipe(BaseModel):
                 tuple(self.reviewer_options.items()),
                 self.keep_categories,
                 self.dedupe,
+                self.verifiers,
             )
         )
 
@@ -124,9 +131,9 @@ class Recipe(BaseModel):
 
     @property
     def member_aliases(self) -> tuple[str, ...]:
-        """Every alias the recipe calls: reviewers, then combs, then the dedupe alias."""
+        """Every alias the recipe calls: reviewers, combs, the dedupe alias, then verifiers."""
         dedupe = (self.dedupe,) if self.dedupe is not None else ()
-        return (*self.reviewers, *self.combs, *dedupe)
+        return (*self.reviewers, *self.combs, *dedupe, *(self.verifiers or ()))
 
     def call_options(self, reviewer: str) -> ReviewerOptions | None:
         """The options that change how *reviewer* is called; ``None`` when it has none.
@@ -170,7 +177,18 @@ class Recipe(BaseModel):
         if self.pool and len(self.reviewers) < 2:
             raise ValueError("pool: true needs at least two reviewers")
         self._check_repeat_and_dedupe()
+        self._check_verifiers()
         return self
+
+    def _check_verifiers(self) -> None:
+        if self.verifiers is None:
+            return
+        if not self.verifiers:
+            raise ValueError("verifiers is empty; omit it for no verifier")
+        if len(set(self.verifiers)) != len(self.verifiers):
+            raise ValueError(f"duplicate verifiers: {list(self.verifiers)}")
+        if self.combs:
+            raise ValueError("verifiers with combs is not supported")
 
     def _check_repeat_and_dedupe(self) -> None:
         repeated = [alias for alias in self.reviewers if self.repeats(alias) > 1]
@@ -191,7 +209,8 @@ class Recipe(BaseModel):
 
 @dataclass(frozen=True)
 class RequiredStage:
-    """One stage a recipe needs per case run; ``chain`` is empty for a review and a dedupe.
+    """One stage a recipe needs per case run; ``chain`` is empty for a review and a dedupe,
+    and for a comb or verify stage it names every alias asked up to and including this one.
 
     ``repeat`` tells the runs of a repeated reviewer apart (435 D2). A dedupe stage's
     ``reviewer`` is the dedupe alias.
@@ -259,7 +278,8 @@ def _with_rules_read(path: Path, recipe: Recipe) -> Recipe:
 
 def required_stages(recipe: Recipe) -> tuple[RequiredStage, ...]:
     """Per reviewer and per repeat: its review stage, then one comb stage per chain prefix,
-    in order; then the dedupe stage when the recipe has one."""
+    in order; then the dedupe stage when the recipe has one; then, per reviewer and repeat,
+    one verify stage per prefix of ``verifiers``."""
     stages: list[RequiredStage] = []
     for reviewer in recipe.reviewers:
         for repeat in range(1, recipe.repeats(reviewer) + 1):
@@ -268,4 +288,9 @@ def required_stages(recipe: Recipe) -> tuple[RequiredStage, ...]:
                 stages.append(RequiredStage(StageKind.COMB, reviewer, recipe.combs[:depth], repeat))
     if recipe.dedupe is not None:
         stages.append(RequiredStage(StageKind.DEDUPE, recipe.dedupe, ()))
+    verifiers = recipe.verifiers or ()
+    for reviewer in recipe.reviewers:
+        for repeat in range(1, recipe.repeats(reviewer) + 1):
+            for depth in range(1, len(verifiers) + 1):
+                stages.append(RequiredStage(StageKind.VERIFY, reviewer, verifiers[:depth], repeat))
     return tuple(stages)

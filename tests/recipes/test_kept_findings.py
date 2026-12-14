@@ -6,11 +6,13 @@ from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.recall_run_models import CombDecision, CombVerdict
 from squadron.recipes.kept_findings import (
     apply_comb,
+    apply_verifier,
     chain_result,
     comb_input,
     decisions_by_finding,
     pass_through,
     split_by_category,
+    verifiable,
 )
 from tests.recipes.support import recall_finding
 
@@ -81,3 +83,25 @@ def test_split_no_category_is_gating_and_note_pass_are_untouched() -> None:
 def test_split_without_a_filter_keeps_everything_gating() -> None:
     findings = [recall_finding(1, "CONCERN", TEST_DEBT), recall_finding(2, "FAIL", OTHER)]
     assert split_by_category(findings, None) == (tuple(findings), ())
+
+
+def test_verifiable_is_the_ungrouped_concerns_in_order() -> None:
+    severities = ("CONCERN", "FAIL", "NOTE", "PASS", "CONCERN", "CONCERN")
+    findings = [recall_finding(i, severity) for i, severity in enumerate(severities, start=1)]
+
+    assert [f.finding_id for f in verifiable(findings, {"F5"})] == ["F1", "F6"]
+
+
+def test_verifiable_with_no_groups_is_every_concern_in_order() -> None:
+    findings = [recall_finding(3), recall_finding(1), recall_finding(2)]
+
+    assert [f.finding_id for f in verifiable(findings, set())] == ["F3", "F1", "F2"]
+
+
+def test_only_a_drop_disputes_a_finding() -> None:
+    f1, f2, f3, f4 = (recall_finding(i) for i in range(1, 5))
+    undecided = CombDecision(verdict=CombVerdict.UNDECIDED)
+
+    disputed = apply_verifier([f1, f2, f3, f4], {"F1": KEEP, "F2": DROP, "F3": undecided})
+
+    assert disputed == (f2,)

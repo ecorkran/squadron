@@ -1,0 +1,52 @@
+{
+ "trading-data-307": {
+  "name": "trading-data-307",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-307",
+  "base_local": "dcfb86f1183b2c8ff87bb4309563930fbccd4bb0"
+ },
+ "trading-data-921": {
+  "name": "trading-data-921",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-921",
+  "base_local": "eaf1ab4e5913465369ad916785cce5974eaab08c"
+ },
+ "trading-data-188": {
+  "name": "trading-data-188",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-188",
+  "base_local": "0c6060f80be38524eb02585c44a481a9b6cdf453"
+ },
+ "trading-data-225": {
+  "name": "trading-data-225",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-225",
+  "base_local": "09106ab48bda1b7397cfefa0145928a82e3056ac"
+ },
+ "trading-data-227": {
+  "name": "trading-data-227",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-227",
+  "base_local": "11168d5b2ae7805e15a63888eb85ca26b1fdc811"
+ },
+ "amoeba-122": {
+  "name": "amoeba-122",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/amoeba-122",
+  "base_local": "f8097604697cfefb5fb7313d29648a1c6c22b221"
+ },
+ "trading-ui-103": {
+  "name": "trading-ui-103",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-ui-103",
+  "base_local": "a4f9b6cf446929d056689df48082a701467d74e7"
+ },
+ "squadron-932": {
+  "name": "squadron-932",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-932",
+  "base_local": "262d0ba064dcc6fa09efb5908eecc1447fd0582b"
+ },
+ "squadron-175": {
+  "name": "squadron-175",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-175",
+  "base_local": "3812c815b377eadfd7741ab1734c350c73789e2b"
+ },
+ "squadron-197": {
+  "name": "squadron-197",
+  "sandbox": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-197",
+  "base_local": "e0dc580dc806b526ab6fa57ccc2d381ca9b7eece"
+ }
+}

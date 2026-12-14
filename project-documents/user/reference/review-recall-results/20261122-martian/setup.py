@@ -33,11 +33,15 @@ def commit_tree(box, tar_path, message):
     run("git", "add", "-A", "-f", cwd=box)
     run("git", "-c", "user.name=bench", "-c", "user.email=bench@example.invalid", "commit", "-q", "--allow-empty", "-m", message, cwd=box)
     return run("git", "rev-parse", "HEAD", cwd=box).stdout.strip()
+def holds_base(case):
+    """True when the case's sandbox holds its base commit: an emptied directory is rebuilt."""
+    box = pathlib.Path(case["sandbox"])
+    return (box / ".git").is_dir() and not run("git", "cat-file", "-e", f"{case['base_local']}^{{commit}}", cwd=box, check=False).returncode
 prs = json.load(open(HERE / "prs.json")); cases_path = HERE / "cases.json"
 cases = json.load(open(cases_path)) if cases_path.exists() else {}
 for url, pr in prs.items():
     name = f"{pr['source_repo']}-{pr['owner'].split('-')[0][:2]}{pr['number']}"
-    if url in cases and pathlib.Path(cases[url]["sandbox"]).is_dir():
+    if url in cases and holds_base(cases[url]):
         continue
     try:
         graph = graph_repo(pr["owner"], pr["repo"])

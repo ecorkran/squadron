@@ -1,5 +1,5 @@
-"""The case-set benchmark refuses repeat and dedupe recipes; the real-work report does not
-(slice 435, D9)."""
+"""The case-set benchmark refuses repeat, dedupe and verifier recipes; the real-work report
+does not (slice 435, D9; slice 953, D9)."""
 
 from __future__ import annotations
 
@@ -20,7 +20,12 @@ from tests.benchmark.recall.test_real_work import (  # pyright: ignore[reportPri
 )
 
 REPEATED = "name: x2\nreviewers: [haiku-xhigh]\nreviewer_options:\n  haiku-xhigh: {repeat: 2}\n"
-RECIPES = {"repeat: 2": REPEATED, "dedupe": f"{REPEATED}dedupe: haiku\n"}
+VERIFIED = "name: x2\nreviewers: [haiku-xhigh, haiku]\ndedupe: haiku\nverifiers: [sol-r]\n"  # no repeat
+RECIPES = {
+    "repeat: 2": REPEATED,
+    "dedupe": f"{REPEATED}dedupe: haiku\n",
+    "verifiers": VERIFIED,
+}
 
 
 @pytest.mark.parametrize("key", sorted(RECIPES))

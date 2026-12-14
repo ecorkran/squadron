@@ -47,9 +47,9 @@ class RecipeStageResult:
     chain: tuple[str, ...]
     config: StageConfig
     effort_sent: Effort | None
-    #: Review stages: every finding returned. Comb stages: the findings the comb was given.
+    #: Review stages: every finding returned. Comb and verify stages: the findings given.
     findings: tuple[RecallFinding, ...]
-    #: Comb stages: decision per reviewer finding id.
+    #: Comb and verify stages: decision per reviewer finding id.
     decisions: dict[str, CombDecision]
     duplicate_decisions: int
     unknown_ids: int
@@ -57,7 +57,7 @@ class RecipeStageResult:
     outcome: StageOutcome
     reason: str | None
     raw_output: str
-    #: Comb stages that failed: the finding ids that passed through uncombed.
+    #: Comb and verify stages that failed: the finding ids that passed through undecided.
     not_combed: tuple[str, ...] = ()
     #: The provider's result, when a call returned (token usage, answering model).
     result: ReviewResult | None = None
@@ -106,6 +106,15 @@ class RecipeProgress:
 
 
 @dataclass(frozen=True)
+class DisputedFinding:
+    """A finding every verifier answered DROP (slice 953, D3): it no longer gates."""
+
+    finding: RecallFinding
+    #: One ``(verifier alias, its reason or None)`` pair per verifier, in the order asked.
+    reasons: tuple[tuple[str, str | None], ...]
+
+
+@dataclass(frozen=True)
 class ReviewerOutcome:
     """One reviewer's contribution: kept CONCERN/FAIL findings and uncombed NOTE/PASS."""
 
@@ -121,6 +130,8 @@ class ReviewerOutcome:
     #: Which run of the reviewer, and how many runs it has (slice 435, D2).
     repeat: int = 1
     repeat_count: int = 1
+    #: Findings every verifier disputed (953 D3), moved out of ``kept``.
+    disputed: tuple[DisputedFinding, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -143,6 +154,16 @@ class StageTotals:
     turns: int | None
     tool_calls: int | None
     tokens: TokenUsage
+
+
+def ok_dedupe_groups(
+    stages: Iterable[RecipeStageResult],
+) -> tuple[tuple[DedupeMember, ...], ...]:
+    """The groups of the OK dedupe stage; none when there is no stage or it failed."""
+    for stage in stages:
+        if stage.kind is StageKind.DEDUPE and stage.outcome is StageOutcome.OK:
+            return stage.groups
+    return ()
 
 
 def stage_totals(stages: Iterable[RecipeStageResult]) -> StageTotals:

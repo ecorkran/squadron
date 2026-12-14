@@ -7,6 +7,7 @@ closing ``---``, and ``yaml.safe_load`` the block.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import cast
 
@@ -14,6 +15,11 @@ import yaml
 
 from squadron.core.file_write import write_new_file
 from squadron.documents.schema import STATUS_ALIASES, DocumentStatus
+
+_FENCE = "---"
+#: The closing fence is a line of its own. Three dashes inside a value (a recorded
+#: search such as ``grep ^# --- Slice``) do not end the block.
+_CLOSING_FENCE = re.compile(r"^---[ \t\r]*$", re.MULTILINE)
 
 
 class FrontmatterError(Exception):
@@ -49,12 +55,13 @@ def split_document(text: str) -> tuple[str, str, str] | None:
     """
     stripped = text.lstrip("﻿ \n")
     leading = text[: len(text) - len(stripped)]
-    if not stripped.startswith("---"):
+    if not stripped.startswith(_FENCE):
         return None
-    parts = stripped.split("---", 2)
-    if len(parts) < 3:
+    closing = _CLOSING_FENCE.search(stripped, len(_FENCE))
+    if closing is None:
         return None
-    _, raw_block, body = parts
+    raw_block = stripped[len(_FENCE) : closing.start()]
+    body = stripped[closing.start() + len(_FENCE) :]
     return leading, raw_block, body
 
 

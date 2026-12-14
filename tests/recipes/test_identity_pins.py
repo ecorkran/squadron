@@ -10,6 +10,9 @@ stage outputs and ``recipe_review`` records still match. The files are named exp
 that a recipe without ``repeat`` or ``dedupe`` keeps its hash and stage keys. It got a
 ``dedupe`` on 2026-12-08, so it is pinned without it: the recipe as the case-set benchmark
 scores it, whose reviewers' stored outputs must still match.
+
+Slice 953 pins the shipped ``haiku-line-pass`` whole, dedupe stage included, at the values
+computed from the code before that slice.
 """
 
 from __future__ import annotations
@@ -143,6 +146,14 @@ PINS: dict[str, tuple[str, list[str]]] = {
 }
 
 
+#: ``haiku-line-pass`` as it ships, computed before slice 953; never regenerate.
+SHIPPED_LINE_PASS_HASH = "a387f114dc01c78c4fd3bab78c478e15b608cac639acbd5963fe7a1c641084d5"
+SHIPPED_LINE_PASS_KEYS = [
+    *PINS["haiku-line-pass"][1],
+    "caba177ad0a158c36740e19aeba9d25dcc4319f098504cec1abb06ba5f850ff2",
+]
+
+
 @pytest.fixture(autouse=True)
 def built_in_aliases_only(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(aliases, "load_user_aliases", lambda: {})
@@ -163,3 +174,11 @@ def test_stage_config_keys_are_unchanged(name: str) -> None:
     recipe = _recipe(name)
     keys = [config.config_key for config in planned_stages(recipe, REVIEW_TEMPLATE_HASH)]
     assert keys == PINS[name][1]
+
+
+def test_shipped_line_pass_is_unchanged_whole() -> None:
+    recipe = load_recipe(shipped_recipes_dir() / "haiku-line-pass.yaml")
+    keys = [config.config_key for config in planned_stages(recipe, REVIEW_TEMPLATE_HASH)]
+
+    assert recipe_hash(recipe) == SHIPPED_LINE_PASS_HASH
+    assert keys == SHIPPED_LINE_PASS_KEYS

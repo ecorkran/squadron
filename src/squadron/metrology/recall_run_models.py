@@ -37,6 +37,8 @@ class StageKind(StrEnum):
     COMB = "comb"
     #: Slice 435: the call that groups duplicate findings of a repeated reviewer.
     DEDUPE = "dedupe"
+    #: Slice 953: the call that confirms or disputes findings only one run raised.
+    VERIFY = "verify"
 
 
 class CombVerdict(StrEnum):

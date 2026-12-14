@@ -35,7 +35,10 @@ _VERDICT_LAST = re.compile(
     + _ID
     + rf"\s*:?\s*(?P<rest>.*?)\s*(?:{_DASH}|:)\s*{_MARKUP}(?P<word>[A-Za-z]+){_MARKUP}[.!]?\s*$"
 )
-_REASON_TRIM = re.compile(r"^[\s:.*_`–—-]+|[\s*_]+$")
+#: Leading: separators, and markup or punctuation standing alone before one (a closing
+#: ``**``, a ``--``). What is attached to the reason's first word (a backtick, a hyphen, a
+#: dot) is the reason's own and stays. Trailing: blanks and emphasis.
+_REASON_TRIM = re.compile(r"^(?:[\s:–—]|[.*_`-]+(?=[\s:–—]|$))*|[\s*_]+$")
 
 
 @dataclass(frozen=True)

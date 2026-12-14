@@ -9,6 +9,9 @@ Slice 435 (D9): a repeated reviewer's runs add together in the raw, not gating, 
 dropped and undecided columns (counts before merging). "Merged/review" is the findings an
 OK dedupe stage removed, averaged over the reviews whose dedupe succeeded; "Dedupe failed"
 counts the reviews whose dedupe stage failed. Both show a dash where they do not apply.
+
+Slice 953 (D9): only comb stages are read, so a finding the verifiers disputed counts as
+kept; a row with a verify stage in any record is flagged to say so.
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ COLUMNS = (
 )  # fmt: skip
 EFFORT_DIFFERS = "effort differs"
 CONFIG_DIFFERS = "config differs"
+#: Slice 953 (D9): the row's reviews have verify stages, whose disputes are not subtracted.
+DISPUTED_COUNTED_KEPT = "disputed counted as kept"
 _VERDICT_ORDER = (Verdict.PASS, Verdict.CONCERNS, Verdict.FAIL, Verdict.UNKNOWN)
 
 
@@ -116,6 +121,10 @@ def _effort_differs(records: Iterable[RecipeReview]) -> bool:
     return any(len(efforts) > 1 for efforts in sent.values())
 
 
+def _has_verify_stage(records: Iterable[RecipeReview]) -> bool:
+    return any(stage.kind is StageKind.VERIFY for record in records for stage in record.stages)
+
+
 def build_rows(records: Iterable[RecipeReview], recipe_filter: Sequence[str] = ()) -> list[RealWorkRow]:
     """Group records into rows by recipe, recipe hash and planned configs; flag rows."""
     rows: dict[tuple[str, str, tuple[str, ...]], RealWorkRow] = {}
@@ -134,6 +143,8 @@ def build_rows(records: Iterable[RecipeReview], recipe_filter: Sequence[str] = (
             row.flags.append(EFFORT_DIFFERS)
         if names[row.recipe] > 1:
             row.flags.append(CONFIG_DIFFERS)
+        if _has_verify_stage(row.records):
+            row.flags.append(DISPUTED_COUNTED_KEPT)
     return sorted(rows.values(), key=lambda row: (row.recipe, row.records[0].created))
 
 

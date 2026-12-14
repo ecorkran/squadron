@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261122
+dateUpdated: 20261214
 status: draft
 ---
 
@@ -20,6 +20,16 @@ Squadron's code reviewers run on the 50 public PRs of [Code Review Bench](https:
 - `e7.py`, `dedupe/line-pass/`: does plain haiku merge the findings both `haiku-line-pass` reviewers raised (2026-12-08), and its stored replies.
 - `e8.py`, `labels/`: do effect, trigger and certainty labels rank findings better than FAIL and agreement (2026-12-08), and the stored replies of haiku, sonnet-high and opus-high.
 - `harness-results/`: the harness's result files for the squadron entries, copied from the harness checkout.
+- `e11.py`: recall and precision of `haiku-line-pass-verified` on the public set with and without its disputed findings, and the disputed findings that match a golden comment (2026-12-14). Argument: the harness's result directory for the judge model.
+- `e12.py`, `ten-cases.json`, `ten-cases-labels.json`: the same recipe on the ten original cases of `../../review-recall-cases/`. The first JSON is the cases file for `run_review.sh`, the second one label per finding (an agent's, not checked by a person).
+- `recipe_sections.py`: reads the "Disputed" table and the verify rows of a saved Recipe section, for `convert.py`, `e11.py` and `e12.py`.
+
+## Settings
+
+- `run_review.sh` and `batch.py`: `REVIEW_CASES` is the cases file (unset: `cases.json`); `REVIEW_SAVE=1` also writes the review's Recipe section to `out/<case>-<label>-<n>.md`, and a case then needs both files.
+- `run_review.sh`: `SQ` is the `sq` to run, an absolute path (unset: the installed one). A recipe with `verifiers` needs a build that knows the key.
+- `convert.py --disputed`: also sends each review's "Disputed" rows to the entry.
+- `setup.py` skips a case only when its sandbox holds the case's base commit, so an empty sandbox directory is rebuilt.
 
 ## Notes
 

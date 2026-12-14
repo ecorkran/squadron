@@ -13,6 +13,36 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
+### Slice 953: A Verifier Decides Which Code Findings Gate — Complete
+
+- **Delivered:** recipe key `verifiers` and stage kind `verify`, the "Disputed" table, the shipped recipe `haiku-line-pass-verified` (`sol-r`, then `opus-high`), docs and CHANGELOG. No pipeline default changed. `ruff format --check`, `ruff check` and `pyright` clean; tests 5191 passed (`tests/pipeline`, `tests/cli`) and 7276 passed (the rest).
+- **Commits** (branch `953-slice.a-verifier-decides-which-code-findings-gate`, not merged or pushed): `730c0cde` to `fd416ed0` implementation, `e21617dc` docs, `e6aaf77b` to `0090197f` measurement, `a16d35cf` and `242095ec` reason-trim fixes, `4f878e78` results, `210fa45a` close-out, then the closing commit.
+- **Measured** (`review-recall-results/20261122-martian/RESULTS.md`, "Added 2026-12-14"): public set, without / with disputed: recall 59.0% / 61.2%, precision 37.3% / 32.7%; 45 of 169 sent findings disputed, 2 matching a golden comment (Medium and Low). Ten cases: recall 31.0% both, precision 93.7% / 68.2%; 49 of 147 disputed, 1 labelled real, no known bug. About twice as much leaves the gate as the stored votes predicted, with less of it real.
+- **Caveats:** one public run, one judge model; the ten cases' labels are an agent's and were not checked by a person.
+- **Surprise:** `parse_decisions` (slice 430) stripped a reason's leading backtick or hyphen, seen once reasons reached a review file. Fixed; the stored measurement reviews keep the clipped text. The walkthrough's own review found the gap in the first fix.
+- **Walkthrough:** `sq run fix-reviewed` takes the issue as its target argument, not `--param issue=1`. The live run (`run-20261214-fix-reviewed-ab9d99da`) passed its first review, so no revise round ran; the reviser's input is covered by tests.
+- **For the Project Manager:** whether `recommendations.code_review` in `ANSWERS.yaml` recommends or avoids the recipe (design D8).
+- **Noticed, not in this slice:** the stored `sq-opus-t` entry (opus-high run 1, 57.6% / 26.1%) has OpenRouter 402 judge errors on 4 PRs, so that older number may be understated.
+
 ### Slice 953: A Verifier Decides Which Code Findings Gate — Task Breakdown Complete
 
 - **Document:** `project-documents/user/tasks/953-tasks.a-verifier-decides-which-code-findings-gate.md`, 27 tasks in six parts. Not committed in this step; no implementation started.

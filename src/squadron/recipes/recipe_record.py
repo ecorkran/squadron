@@ -3,6 +3,9 @@
 ``RecipeRecordSink.write`` is synchronous: normal paths call it through
 ``asyncio.to_thread``; the cancellation path calls it directly, because an awaited call
 would be cancelled with the task.
+
+A record names the recipe that ran by ``recipe_hash``, which covers its ``verifiers`` in
+listed order; the verify stages are recorded beside the other stages.
 """
 
 from __future__ import annotations
@@ -102,9 +105,9 @@ class RecipeRecordFacts:
 def recipe_hash(recipe: Recipe) -> str:
     """sha256 of the recipe's canonical content."""
     # Explicit keys: a field added to ``Recipe`` must not change every recipe's hash (437 D1).
-    # The 437 keys, and 435's ``repeat`` (when 2) and ``dedupe``, appear only when set, so a
-    # recipe without them hashes as before; the loader-set ``rules_path`` and
-    # ``rules_content`` never do.
+    # The 437 keys, 435's ``repeat`` (when 2) and ``dedupe`` and 953's ``verifiers`` appear
+    # only when set, so a recipe without them hashes as before; the loader-set
+    # ``rules_path`` and ``rules_content`` never do.
     content = recipe.model_dump(mode="json", include={"name", "reviewers", "pool", "combs"})
     if recipe.reviewer_options:
         content["reviewer_options"] = {
@@ -112,6 +115,8 @@ def recipe_hash(recipe: Recipe) -> str:
         }
     if recipe.dedupe is not None:
         content["dedupe"] = recipe.dedupe
+    if recipe.verifiers is not None:
+        content["verifiers"] = list(recipe.verifiers)  # in order: it decides who is asked
     if recipe.keep_categories is not None:
         # Sorted: the filter is a set, so its order must not change the hash.
         content["keep_categories"] = sorted({str(category) for category in recipe.keep_categories})
