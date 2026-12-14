@@ -239,13 +239,13 @@ Tasks 8 to 15 share one commit: a build that loads `verifiers` must also plan, c
 **Commit**: `feat: ship the haiku-line-pass-verified recipe`
 
 ## Task 18: Docs and CHANGELOG — Effort 1
-- [ ] `docs/PIPELINES.md`, "Recipe reviews":
-  - [ ] Add `haiku-line-pass-verified` to the shipped recipes, with its key requirement and that no pipeline uses it by default
-  - [ ] Add `verifiers` to the key descriptions, beside `keep_categories` and `dedupe`: what is sent, the rule that every verifier must dispute, what happens to a disputed finding, and that a failed verifier leaves findings gating
-  - [ ] Add to the refusals: no diff, a verifier with no tools, a missing key, and `verifiers` with `combs`
-  - [ ] Say that `sq benchmark recall run` refuses the recipe and what the `disputed counted as kept` flag means
-- [ ] `CHANGELOG.md`, `[Unreleased]` → `### Added`: the recipe, what it does and how to select it; the `verifiers` key
-- [ ] Success: the docs name no number from D8, which is not measured yet
+- [x] `docs/PIPELINES.md`, "Recipe reviews":
+  - [x] Add `haiku-line-pass-verified` to the shipped recipes, with its key requirement and that no pipeline uses it by default
+  - [x] Add `verifiers` to the key descriptions, beside `keep_categories` and `dedupe`: what is sent, the rule that every verifier must dispute, what happens to a disputed finding, and that a failed verifier leaves findings gating
+  - [x] Add to the refusals: no diff, a verifier with no tools, a missing key, and `verifiers` with `combs`
+  - [x] Say that `sq benchmark recall run` refuses the recipe and what the `disputed counted as kept` flag means
+- [x] `CHANGELOG.md`, `[Unreleased]` → `### Added`: the recipe, what it does and how to select it; the `verifiers` key
+- [x] Success: the docs name no number from D8, which is not measured yet
 
 **Commit**: `docs: describe recipe verifiers and haiku-line-pass-verified`
 
