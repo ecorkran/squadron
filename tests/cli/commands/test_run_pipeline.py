@@ -8,15 +8,18 @@ normalisation at CLI boundary, and render_run_status execution_mode field.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from squadron.cli.commands.run import _handle_prompt_only_init
+from squadron.cli.commands.run import _handle_prompt_only_init, _run_pipeline
 from squadron.cli.run_views import render_run_status
+from squadron.config.keys import DOCUMENT_MAX_LINES_KEY
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult
+from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.state import ExecutionMode, RunState, StateManager
 
@@ -568,3 +571,36 @@ class TestDisplayRunStatus:
         render_run_status(state)
         captured = capsys.readouterr()
         assert "prompt-only" in captured.out
+
+
+# ---------------------------------------------------------------------------
+# A bad convergence limit refuses the run before it is touched (slice 952 D7)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("resuming", [False, True], ids=["fresh", "resume"])
+def test_a_bad_document_limit_is_refused_before_the_run_state_is_touched(
+    resuming: bool, tmp_path: Path, patch_config_paths: dict[str, Path]
+) -> None:
+    patch_config_paths["user"].write_text(f'"{DOCUMENT_MAX_LINES_KEY}" = 0\n', encoding="utf-8")
+    loop = StepConfig(step_type="loop", name="loop-1", config={NOT_CONVERGING_KEY: "checkpoint"})
+    definition = _make_definition(steps=[loop])
+    mgr = StateManager(runs_dir=tmp_path)
+    run_id = None
+    if resuming:
+        run_id = mgr.init_run("test-pipeline", {}, execution_mode=ExecutionMode.SDK)
+        paused = PipelineResult("test-pipeline", ExecutionStatus.PAUSED, [], run_id=run_id)
+        mgr.finalize(run_id, paused)
+    before = {path.name: path.read_text() for path in tmp_path.glob("*.json")}
+
+    with (
+        patch("squadron.cli.commands.run.load_pipeline", return_value=definition),
+        patch("squadron.cli.commands.run.validate_pipeline", return_value=[]),
+        patch("squadron.cli.commands.run._check_cf"),
+        patch("squadron.cli.commands.run.execute_pipeline", new_callable=AsyncMock) as execute,
+        pytest.raises(ValueError, match=DOCUMENT_MAX_LINES_KEY),
+    ):
+        asyncio.run(_run_pipeline("test-pipeline", {}, run_id=run_id, runs_dir=tmp_path))
+
+    execute.assert_not_called()
+    assert {path.name: path.read_text() for path in tmp_path.glob("*.json")} == before

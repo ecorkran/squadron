@@ -74,7 +74,7 @@ from squadron.pipeline.control_params import (
     RUN_MAX_COST,
     reserved_param_error,
 )
-from squadron.pipeline.convergence import NotConvergingPause
+from squadron.pipeline.convergence import NotConvergingPause, read_document_max_lines
 from squadron.pipeline.executor import (
     ExecutionStatus,
     LazySessionConnectError,
@@ -94,6 +94,7 @@ from squadron.pipeline.loader import (
     pipeline_identity,
     validate_pipeline,
 )
+from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.pause_hook import start_pause_command
@@ -397,6 +398,9 @@ async def _run_pipeline(
     if selection is not None:
         definition = selection.definition
     definition = narrow_until_for_params(definition, params)
+    if any(step.config.get(NOT_CONVERGING_KEY) is not None for step in definition.steps):
+        # Before the run is created or claimed: a bad limit leaves a paused run paused.
+        read_document_max_lines(os.getcwd())
 
     cf_client = ContextForgeClient()
     # #288: a pipeline whose steps never call cf (e.g. prompt-only dispatches) runs from any

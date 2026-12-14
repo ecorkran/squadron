@@ -189,7 +189,7 @@ An interactive `sq run` that finds this paused run shows the pause and asks `Sta
 ### D7 — Document size and its config key
 Status: decided
 
-`pipeline.document_max_lines`: int, default `None`. When `on_not_converging` is set the loop reads it once at loop entry with `get_config`, passing the run's working directory (the executor's `effective_cwd`, as `read_cost_cap` gets it), never the default `"."`: `None` means unset, and any other value goes through `check_positive_int`, so a bad value fails the step before any round is spent.
+`pipeline.document_max_lines`: int, default `None`. When `on_not_converging` is set the loop reads it once at loop entry with `get_config`, passing the run's working directory (the executor's `effective_cwd`, as `read_cost_cap` gets it), never the default `"."`: `None` means unset, and any other value goes through `check_positive_int`, so a bad value fails the step before any round is spent. `sq run` also reads it before it creates or claims a run whose loop sets the key, so a bad value is refused with the run untouched: a paused run stays paused.
 
 The document's size is the number of lines in the body `split_document` returns (the whole text when it returns `None`). The document path resolves against the same run directory. The read catches `OSError` and `UnicodeDecodeError`.
 
@@ -319,6 +319,8 @@ Step 1 was run on 20261213 at the end of Phase 6, from the repository root. Step
 - Reviewed path is missing, is a directory, or is not UTF-8 at pause time: `lines` is null, WARNING logged, pause still recorded.
 - `pipeline.document_max_lines` unset: the loop starts; the size is printed, `split_advised` false, no split advice.
 - `pipeline.document_max_lines` set to 0 or a negative number: the loop step fails at entry with an error naming the key.
+- The same under `sq run`, fresh or resumed: refused with that error before any run state is written; a paused run stays paused.
+- A review in the pair has a finding that cannot be counted (not a mapping, or an unknown severity): no pause, WARNING logged.
 - Document's body line count equal to the limit: `split_advised` is false.
 - Each D4 error: the key on a sub-field loop, on a nested loop, with `until: action.success`, with `accept_if: action.success`, without `commit_each_iteration`, with a gate in the body, with a value other than `checkpoint`.
 - `accept_if` placeholder that resolves to `action.success`: the loop step fails at entry, no round run.

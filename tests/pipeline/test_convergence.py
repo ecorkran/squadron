@@ -41,18 +41,33 @@ def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
 
 
-def test_severity_counts_orders_keys_and_skips_non_dicts() -> None:
-    findings = [*counted_review(1, 2, 0, 3).findings, "not a finding"]
-
-    counts = severity_counts(findings)
+def test_severity_counts_orders_keys() -> None:
+    counts = severity_counts(counted_review(1, 2, 0, 3).findings)
 
     assert list(counts) == ["fail", "concern", "note", "pass"]
     assert counts == _counts(1, 2, 0, 3)
 
 
-def test_severity_counts_rejects_an_unknown_severity() -> None:
+_UNCOUNTABLE = ["not a finding", {"severity": "blocker"}]
+
+
+@pytest.mark.parametrize("finding", _UNCOUNTABLE)
+def test_severity_counts_rejects_what_it_cannot_count(finding: object) -> None:
     with pytest.raises(ValueError):
-        severity_counts([{"severity": "blocker"}])
+        severity_counts([finding])
+
+
+@pytest.mark.parametrize("finding", _UNCOUNTABLE)
+def test_a_review_with_an_uncountable_finding_cannot_be_compared(
+    finding: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    later = counted_review(2, 8)
+    later.findings.append(finding)
+
+    assert _compare(counted_review(2, 8), later) is None
+
+    [warning] = _warnings(caplog)
+    assert "cannot be compared" in warning
 
 
 def test_more_concerns_and_the_same_fails_is_not_converging() -> None:

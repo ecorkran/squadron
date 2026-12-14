@@ -60,14 +60,14 @@ class NotConvergingPause:
 def severity_counts(findings: Iterable[object]) -> dict[str, int]:
     """How many of *findings* have each severity, keyed by lowercase name, worst first.
 
-    Entries that are not finding dicts are skipped. Raises ``ValueError`` for an
-    unknown severity.
+    Raises ``ValueError`` for an entry that is not a finding dict or has an unknown
+    severity.
     """
     ordered = (Severity.FAIL, Severity.CONCERN, Severity.NOTE, Severity.PASS)
     counts = {severity: 0 for severity in ordered}
     for finding in findings:
         if not isinstance(finding, dict):
-            continue
+            raise ValueError(f"a finding is not a mapping: {finding!r}")
         value = cast(dict[str, object], finding).get("severity")
         counts[Severity(str(value).upper())] += 1
     return {severity.value.lower(): count for severity, count in counts.items()}
@@ -94,8 +94,13 @@ def compare_reviews(
         return None
     if accept.met_by_verdict(earlier.verdict) or accept.met_by_verdict(later.verdict):
         return None
-    before = ComparedReview(earlier.verdict, severity_counts(earlier.findings))
-    after = ComparedReview(later.verdict, severity_counts(later.findings))
+    try:
+        before = ComparedReview(earlier.verdict, severity_counts(earlier.findings))
+        after = ComparedReview(later.verdict, severity_counts(later.findings))
+    except ValueError as exc:
+        # Not a fault of the run: the loop goes on, as for any pair it cannot compare.
+        _cannot_compare(str(exc))
+        return None
     if not _blocking(before.counts) or not _blocking(after.counts):
         _cannot_compare("a review falls short with no FAIL or CONCERN finding")
         return None

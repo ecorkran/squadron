@@ -130,7 +130,7 @@ def _severity_counts(step: StepState, action: dict[str, object]) -> dict[str, in
     try:
         return severity_counts(findings)  # type: ignore[arg-type]
     except ValueError as exc:
-        # An unknown severity: report the counts as unknown, never as a partial tally.
+        # An uncountable finding: report the counts as unknown, never as a partial tally.
         _logger.warning("step %s: cannot count a review's findings: %s", step.step_name, exc)
         return None
 
