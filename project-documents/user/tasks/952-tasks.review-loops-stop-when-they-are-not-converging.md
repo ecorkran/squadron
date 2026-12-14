@@ -283,18 +283,18 @@ Tasks 12–18 share one commit, so no commit accepts a key that never pauses.
 **Commit**: `feat: make sq monitor hold a not_converging pause`
 
 ## Task 22: Documentation — Effort 2
-- [ ] `docs/COMMANDS.md`, the `--json` outcome table:
-  - [ ] `checkpoint`: the kind `not_converging`, and the `convergence` object with its fields
-  - [ ] `reviews`: `counts`, and that it is `null` when the stored findings cannot be counted
-  - [ ] A consumer must not resume a paused run whose `kind` it does not know
-- [ ] `docs/PIPELINES.md`:
-  - [ ] The `loop` field table: an `on_not_converging` row, with its requirements (a review threshold in `until`, `commit_each_iteration: true`, a top-level loop, no gate in the body)
-  - [ ] A subsection after "Pausing on a parent conflict": the rule, where it runs, that the parent-conflict check goes first, that it replaces `on_exhaust` when the final reviews are not converging, which pipelines set it, the resume options, how to split a slice, and that `sq review slice <n> --max <rounds>` never pauses this way
-  - [ ] "Resuming an exhausted loop is one more round": say that a loop with the key may pause as `not_converging` instead
-  - [ ] The recovery table: the `not_converging` row above "Any other checkpoint", with the text the design gives
-- [ ] Add `pipeline.document_max_lines` (no default) to the config key tables in both files
-- [ ] `CHANGELOG.md`, `[Unreleased]` / `### Added`: one short user-facing bullet for the pause and one for the size limit
-- [ ] Success: both docs name the kind, the key and the config key
+- [x] `docs/COMMANDS.md`, the `--json` outcome table:
+  - [x] `checkpoint`: the kind `not_converging`, and the `convergence` object with its fields
+  - [x] `reviews`: `counts`, and that it is `null` when the stored findings cannot be counted
+  - [x] A consumer must not resume a paused run whose `kind` it does not know
+- [x] `docs/PIPELINES.md`:
+  - [x] The `loop` field table: an `on_not_converging` row, with its requirements (a review threshold in `until`, `commit_each_iteration: true`, a top-level loop, no gate in the body)
+  - [x] A subsection after "Pausing on a parent conflict": the rule, where it runs, that the parent-conflict check goes first, that it replaces `on_exhaust` when the final reviews are not converging, which pipelines set it, the resume options, how to split a slice, and that `sq review slice <n> --max <rounds>` never pauses this way
+  - [x] "Resuming an exhausted loop is one more round": say that a loop with the key may pause as `not_converging` instead
+  - [x] The recovery table: the `not_converging` row above "Any other checkpoint", with the text the design gives
+- [x] Add `pipeline.document_max_lines` (no default) to the config key tables in both files
+- [x] `CHANGELOG.md`, `[Unreleased]` / `### Added`: one short user-facing bullet for the pause and one for the size limit
+- [x] Success: both docs name the kind, the key and the config key
 
 **Commit**: `docs: document the not_converging pause`
 
