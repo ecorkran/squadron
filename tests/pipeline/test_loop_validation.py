@@ -10,7 +10,12 @@ import pytest
 
 import squadron.pipeline.steps.loop  # noqa: F401 — trigger registration
 from squadron.pipeline.loader import validate_pipeline
-from squadron.pipeline.loop_config import ParentConflictBehavior, parse_loop_config
+from squadron.pipeline.loop_config import (
+    NOT_CONVERGING_KEY,
+    PARENT_CONFLICT_KEY,
+    LoopPauseBehavior,
+    parse_loop_config,
+)
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 
 
@@ -412,7 +417,7 @@ def test_on_parent_conflict_on_a_top_level_loop_validates_and_parses() -> None:
 
     config = parse_loop_config({"max": 2, "on_parent_conflict": "checkpoint"})
 
-    assert config.on_parent_conflict is ParentConflictBehavior.CHECKPOINT
+    assert config.on_parent_conflict is LoopPauseBehavior.CHECKPOINT
 
 
 def test_a_loop_without_on_parent_conflict_parses_as_none() -> None:
@@ -449,28 +454,111 @@ def test_on_parent_conflict_on_a_sub_field_loop_rejects_naming_the_step() -> Non
     assert "needs a top-level 'loop:' step" in error.message
 
 
-_NESTED_LOOP: dict[str, object] = {
-    "loop": {
-        "name": "inner-loop",
-        "max": 2,
-        "on_parent_conflict": "checkpoint",
-        "steps": _REVIEW_BODY,
+def _nested_loop(key: str) -> dict[str, object]:
+    """A loop body entry that sets *key* and is otherwise valid."""
+    return {
+        "loop": {
+            "name": "inner-loop",
+            "max": 2,
+            "until": "review.pass",
+            "commit_each_iteration": True,
+            key: "checkpoint",
+            "steps": _REVIEW_BODY,
+        }
     }
-}
+
+
+@pytest.mark.parametrize("key", [PARENT_CONFLICT_KEY, NOT_CONVERGING_KEY])
+@pytest.mark.parametrize("step_type", ["each", "fan_out"])
+def test_a_pause_key_on_a_loop_inside_a_container_rejects(step_type: str, key: str) -> None:
+    configs: dict[str, dict[str, object]] = {
+        "each": {
+            "source": 'cf.unfinished_slices("1")',
+            "as": "slice",
+            "steps": [_nested_loop(key)],
+        },
+        "fan_out": {"models": ["opus", "sonnet"], "inner": _nested_loop(key)},
+    }
+
+    errors = validate_pipeline(_definition(step_type, "outer", configs[step_type]), cwd=".")
+
+    [error] = [e for e in errors if e.field.endswith(key)]
+    assert error.field == f"steps[inner-loop].{key}"
+    assert "needs a top-level 'loop:' step" in error.message
+    assert key in error.message
+
+
+# ---------------------------------------------------------------------------
+# Slice 952 — on_not_converging
+# ---------------------------------------------------------------------------
+
+
+def _checked_loop(**changes: object) -> dict[str, object]:
+    """A loop that sets the key validly, with *changes*; a ``None`` change removes."""
+    cfg: dict[str, object] = {
+        "max": 2,
+        "until": "review.pass",
+        "commit_each_iteration": True,
+        NOT_CONVERGING_KEY: "checkpoint",
+        "steps": _REVIEW_BODY,
+        **changes,
+    }
+    return {name: value for name, value in cfg.items() if value is not None}
+
+
+def test_on_not_converging_on_a_top_level_loop_validates_and_parses() -> None:
+    assert validate_pipeline(_definition("loop", "revise", _checked_loop()), cwd=".") == []
+
+    config = parse_loop_config(_checked_loop())
+
+    assert config.on_not_converging is LoopPauseBehavior.CHECKPOINT
+
+
+def test_a_loop_without_on_not_converging_parses_as_none() -> None:
+    assert parse_loop_config({"max": 2}).on_not_converging is None
+
+
+_GATE_BODY: list[object] = [
+    *_REVIEW_BODY,
+    {"gate": {"policy": "findings-addressed", "review_from": "review-0"}},
+]
 
 
 @pytest.mark.parametrize(
-    ("step_type", "config"),
+    "changes",
     [
-        ("each", {"source": 'cf.unfinished_slices("1")', "as": "slice", "steps": [_NESTED_LOOP]}),
-        ("fan_out", {"models": ["opus", "sonnet"], "inner": _NESTED_LOOP}),
+        pytest.param({"until": None}, id="no until"),
+        pytest.param({"until": "action.success"}, id="until action.success"),
+        pytest.param({"accept_if": "action.success"}, id="accept_if action.success"),
+        pytest.param({"commit_each_iteration": None}, id="no round commit"),
+        pytest.param({"steps": _GATE_BODY}, id="gate in the body"),
+        pytest.param({NOT_CONVERGING_KEY: "fail"}, id="another value"),
     ],
 )
-def test_on_parent_conflict_on_a_loop_inside_a_container_rejects(
-    step_type: str, config: dict[str, object]
-) -> None:
-    errors = validate_pipeline(_definition(step_type, "outer", config), cwd=".")
+def test_a_loop_that_cannot_be_checked_rejects(changes: dict[str, object]) -> None:
+    definition = _definition("loop", "revise", _checked_loop(**changes))
 
-    [error] = [e for e in errors if e.field.endswith("on_parent_conflict")]
-    assert error.field == "steps[inner-loop].on_parent_conflict"
-    assert "needs a top-level 'loop:' step" in error.message
+    errors = validate_pipeline(definition, cwd=".")
+
+    named = [e for e in errors if e.field == NOT_CONVERGING_KEY]
+    assert named, errors
+    assert all(NOT_CONVERGING_KEY in e.message and "'revise'" in e.message for e in named)
+
+
+def test_on_not_converging_on_a_sub_field_loop_rejects_naming_the_step() -> None:
+    definition = _definition(
+        "review",
+        "design-review",
+        {"template": "slice", "loop": {"max": 2, NOT_CONVERGING_KEY: "checkpoint"}},
+    )
+
+    errors = validate_pipeline(definition, cwd=".")
+
+    [error] = [e for e in errors if e.field.endswith(NOT_CONVERGING_KEY)]
+    assert error.field == f"steps[design-review].loop.{NOT_CONVERGING_KEY}"
+    assert "design-review" in error.message
+
+
+def test_parsing_a_loop_with_action_success_as_accept_if_names_the_key() -> None:
+    with pytest.raises(ValueError, match=NOT_CONVERGING_KEY):
+        parse_loop_config(_checked_loop(accept_if="action.success"))

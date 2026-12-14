@@ -20,7 +20,7 @@ from squadron.pipeline.classification import classify_pipeline
 from squadron.pipeline.executor import resolve_placeholders
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.loader import load_pipeline, validate_pipeline
-from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY, ParentConflictBehavior
+from squadron.pipeline.loop_config import PARENT_CONFLICT_KEY, LoopPauseBehavior
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.resolver import ModelResolver
 from squadron.pipeline.steps import bootstrap_step_types, get_step_type
@@ -275,7 +275,7 @@ def _loops_asking_about_parent_conflicts(name: str) -> list[tuple[object, object
         if isinstance(value, dict):
             node = cast(dict[str, object], value)
             if PARENT_CONFLICT_KEY in node:
-                assert node[PARENT_CONFLICT_KEY] == ParentConflictBehavior.CHECKPOINT
+                assert node[PARENT_CONFLICT_KEY] == LoopPauseBehavior.CHECKPOINT
                 body = cast(list[dict[str, dict[str, object]]], node["steps"])
                 (revise,) = [step["dispatch"] for step in body if "dispatch" in step]
                 found.append((node.get("name"), revise.get("artifact")))

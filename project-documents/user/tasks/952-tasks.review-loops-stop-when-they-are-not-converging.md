@@ -180,81 +180,81 @@ usageByModel:
 Tasks 12–18 share one commit, so no commit accepts a key that never pauses.
 
 ## Task 12: One pause-behavior type and the `on_not_converging` key in `loop_config.py` (D3, D4) — Effort 2
-- [ ] Rename `ParentConflictBehavior` to `LoopPauseBehavior`, with no alias, and generalize its docstring. Update every import: `pipeline/steps/loop.py`, `tests/pipeline/test_builtin_pipelines.py`, `test_loop_validation.py`, `test_review_revise.py`.
-- [ ] Replace `_parse_parent_conflict` with one parser that takes the key name and serves both keys. The existing error text for `on_parent_conflict` does not change.
-- [ ] Add `NOT_CONVERGING_KEY = "on_not_converging"` beside `PARENT_CONFLICT_KEY`, and `LoopConfig.on_not_converging: LoopPauseBehavior | None = None`
-- [ ] Add one function that returns the D4 problems of a loop that sets the key, as messages naming the key. It works on raw config values, so the validator and the parser share it:
-  - [ ] `until` is absent or is `action.success`
-  - [ ] `accept_if` is `action.success`
-  - [ ] `commit_each_iteration` is not `true`
-- [ ] `parse_loop_config` raises `ValueError` with those messages. This covers a `{param}` value that resolves to `action.success` at run time.
-- [ ] Success: `grep -rn ParentConflictBehavior src tests` finds nothing
+- [x] Rename `ParentConflictBehavior` to `LoopPauseBehavior`, with no alias, and generalize its docstring. Update every import: `pipeline/steps/loop.py`, `tests/pipeline/test_builtin_pipelines.py`, `test_loop_validation.py`, `test_review_revise.py`.
+- [x] Replace `_parse_parent_conflict` with one parser that takes the key name and serves both keys. The existing error text for `on_parent_conflict` does not change.
+- [x] Add `NOT_CONVERGING_KEY = "on_not_converging"` beside `PARENT_CONFLICT_KEY`, and `LoopConfig.on_not_converging: LoopPauseBehavior | None = None`
+- [x] Add one function that returns the D4 problems of a loop that sets the key, as messages naming the key. It works on raw config values, so the validator and the parser share it:
+  - [x] `until` is absent or is `action.success`
+  - [x] `accept_if` is `action.success`
+  - [x] `commit_each_iteration` is not `true`
+- [x] `parse_loop_config` raises `ValueError` with those messages. This covers a `{param}` value that resolves to `action.success` at run time.
+- [x] Success: `grep -rn ParentConflictBehavior src tests` finds nothing
 
 ## Task 13: Load-time validation of the key (D4) — Effort 2
-- [ ] `pipeline/steps/loop.py`: add `NOT_CONVERGING_KEY` to `_KNOWN_KEYS` and to the existing choice check
-- [ ] `LoopStepType.validate` reports Task 12's problems as `ValidationError`s with field `on_not_converging`. Each message names the loop step (`config.name`), because the CLI prints only field and message. A `{param}` placeholder in `until` or `accept_if` passes here.
-- [ ] `LoopStepType.validate` also rejects the key when the loop body has a gate (D4): the gate decides `until`, and the rule reads reviews
-- [ ] `pipeline/loader.py`: `parent_conflict_key_errors` keeps its name and checks both keys, with the same two errors (sub-field loop, loop inside another step) for each. The message and the field name the key that was found; today both are built from `PARENT_CONFLICT_KEY`. Update its docstring.
-- [ ] Success: existing `on_parent_conflict` tests in `tests/pipeline/test_loop_validation.py` pass with no assertion changed
+- [x] `pipeline/steps/loop.py`: add `NOT_CONVERGING_KEY` to `_KNOWN_KEYS` and to the existing choice check
+- [x] `LoopStepType.validate` reports Task 12's problems as `ValidationError`s with field `on_not_converging`. Each message names the loop step (`config.name`), because the CLI prints only field and message. A `{param}` placeholder in `until` or `accept_if` passes here.
+- [x] `LoopStepType.validate` also rejects the key when the loop body has a gate (D4): the gate decides `until`, and the rule reads reviews
+- [x] `pipeline/loader.py`: `parent_conflict_key_errors` keeps its name and checks both keys, with the same two errors (sub-field loop, loop inside another step) for each. The message and the field name the key that was found; today both are built from `PARENT_CONFLICT_KEY`. Update its docstring.
+- [x] Success: existing `on_parent_conflict` tests in `tests/pipeline/test_loop_validation.py` pass with no assertion changed
 
 ## Task 14: Tests for the key's grammar and validation — Effort 2
-- [ ] In `tests/pipeline/test_loop_validation.py`, beside the slice 438 section:
-  - [ ] A valid top-level loop with the key validates cleanly and parses to `LoopPauseBehavior.CHECKPOINT`; without the key the field is `None`
-  - [ ] Each D4 error, asserting the key and the step name appear: a sub-field loop, a loop inside `each` and inside `fan_out`, `until` absent, `until: action.success`, `accept_if: action.success`, no `commit_each_iteration`, a gate in the body, and a value other than `checkpoint`
-  - [ ] `parse_loop_config` raises `ValueError` naming the key for `accept_if: action.success`
-- [ ] Extend the existing parametrized container test to both keys instead of copying it. Give its nested loop `until: review.pass` and `commit_each_iteration: true`: `each` also runs the loop's own validation, and without them the D4 errors would break the test's single-error unpacking.
-- [ ] Success: `tests/pipeline/test_loop_validation.py`, `test_builtin_pipelines.py` and `test_review_revise.py` pass
+- [x] In `tests/pipeline/test_loop_validation.py`, beside the slice 438 section:
+  - [x] A valid top-level loop with the key validates cleanly and parses to `LoopPauseBehavior.CHECKPOINT`; without the key the field is `None`
+  - [x] Each D4 error, asserting the key and the step name appear: a sub-field loop, a loop inside `each` and inside `fan_out`, `until` absent, `until: action.success`, `accept_if: action.success`, no `commit_each_iteration`, a gate in the body, and a value other than `checkpoint`
+  - [x] `parse_loop_config` raises `ValueError` naming the key for `accept_if: action.success`
+- [x] Extend the existing parametrized container test to both keys instead of copying it. Give its nested loop `until: review.pass` and `commit_each_iteration: true`: `each` also runs the loop's own validation, and without them the D4 errors would break the test's single-error unpacking.
+- [x] Success: `tests/pipeline/test_loop_validation.py`, `test_builtin_pipelines.py` and `test_review_revise.py` pass
 
 ## Task 15: Run the check in `_run_loop_rounds` (D2, D7) — Effort 3
-- [ ] When `on_not_converging` is set, read the document limit with Task 3's reader, passing `cwd`, before any early return (decision accept, `skip_if_met`) and before any round
-  - [ ] Let a bad value's `ValueError` propagate, as a bad `loop.max` does today. Do not turn it into a FAILED step result: that would add a newer record of the step, and a paused run resumed with a bad value would then lose its resume round and its pause record.
-  - [ ] Accepted result, the same as for a mistyped cost cap: the error names the key, `sq run` finalizes the run as `failed`, and `checkpoint` and `failure` in the run JSON say nothing about it. `sq run --resume <id>` with the value fixed continues from the pause. Add no state field for it.
-- [ ] Track two reviews: `latest_review(list(prior_outputs.values()))` at loop entry, then after each completed round that round's `latest_review(...)` becomes the later one and the previous one the earlier
-- [ ] Write one async helper outside `_run_loop_rounds` that runs `compare_reviews`, and for a pair that is not converging builds and returns the PAUSED `StepResult`; otherwise it returns `None`
-  - [ ] The accept condition is `accept_if` when set, else `until`
-  - [ ] The document path is the later review's first input file, or `None`. Count its lines with `asyncio.to_thread`.
-  - [ ] `error` is the D5 reason text; log it once at WARNING
-  - [ ] `resume_round` and `iteration` are the round; `exhausted` is set only at exhaustion
-- [ ] Call it before a round, after the parent-conflict check, and never when `iteration == start_iteration`. Pass `action_results=[]` and the finished rounds as `prior_rounds`, as the parent-conflict pause does.
-- [ ] Call it at exhaustion, after the parent-conflict check and before `_loop_exhaust_result`, with the final round's results
-- [ ] `_run_loop_rounds` gains only the limit, the two reviews and the two calls
+- [x] When `on_not_converging` is set, read the document limit with Task 3's reader, passing `cwd`, before any early return (decision accept, `skip_if_met`) and before any round
+  - [x] Let a bad value's `ValueError` propagate, as a bad `loop.max` does today. Do not turn it into a FAILED step result: that would add a newer record of the step, and a paused run resumed with a bad value would then lose its resume round and its pause record.
+  - [x] Accepted result, the same as for a mistyped cost cap: the error names the key, `sq run` finalizes the run as `failed`, and `checkpoint` and `failure` in the run JSON say nothing about it. `sq run --resume <id>` with the value fixed continues from the pause. Add no state field for it.
+- [x] Track two reviews: `latest_review(list(prior_outputs.values()))` at loop entry, then after each completed round that round's `latest_review(...)` becomes the later one and the previous one the earlier
+- [x] Write one async helper outside `_run_loop_rounds` that runs `compare_reviews`, and for a pair that is not converging builds and returns the PAUSED `StepResult`; otherwise it returns `None`
+  - [x] The accept condition is `accept_if` when set, else `until`
+  - [x] The document path is the later review's first input file, or `None`. Count its lines with `asyncio.to_thread`.
+  - [x] `error` is the D5 reason text; log it once at WARNING
+  - [x] `resume_round` and `iteration` are the round; `exhausted` is set only at exhaustion
+- [x] Call it before a round, after the parent-conflict check, and never when `iteration == start_iteration`. Pass `action_results=[]` and the finished rounds as `prior_rounds`, as the parent-conflict pause does.
+- [x] Call it at exhaustion, after the parent-conflict check and before `_loop_exhaust_result`, with the final round's results
+- [x] `_run_loop_rounds` gains only the limit, the two reviews and the two calls
 
 ## Task 16: Resume restores the paused loop's rounds (D6) — Effort 1
-- [ ] `_seed_resume_outputs`: also restore the paused loop's rounds when `state.paused_not_converging(start_from)`. Update the docstring.
-- [ ] Do not set `PARENT_CONFLICT_RULING` for this pause. `--instructions` stays the ordinary override (`_resume_params` needs no change).
-- [ ] Success: every file in `tests/pipeline/test_parent_conflict*.py` passes unchanged
+- [x] `_seed_resume_outputs`: also restore the paused loop's rounds when `state.paused_not_converging(start_from)`. Update the docstring.
+- [x] Do not set `PARENT_CONFLICT_RULING` for this pause. `--instructions` stays the ordinary override (`_resume_params` needs no change).
+- [x] Success: every file in `tests/pipeline/test_parent_conflict*.py` passes unchanged
 
 ## Task 17: Loop tests — Effort 3
-- [ ] Extend `tests/pipeline/convergence_support.py` with a pipeline like `conflict_pipeline`: a review step, then a revise-and-review loop that sets the key and `commit_each_iteration: true`
-  - [ ] Its review step expands to a config with `template: slice` and a `slice`, because the round commit reads its scope from there (`pipeline/loop_commit.py`)
-  - [ ] The registry gets a fake `commit` action that always succeeds
-  - [ ] The project is a git repository (the `temp_git_repo` fixture) holding the reviewed document. Outside a repository the loop's commit ledger logs a WARNING of its own.
-  - [ ] Every test built on this pipeline uses `patch_config_paths`, except the one that checks which directory's config is read. A limit in the developer's own config then cannot change a result.
-- [ ] Create `tests/pipeline/test_convergence_loop.py`:
-  - [ ] (FAIL 2, CONCERN 8) then (FAIL 2, CONCERN 10): pauses before round 2 with one revise dispatched, `iteration` 2, one prior round, and one WARNING carrying the reason
-  - [ ] Only the pre-loop review exists: round 1 runs
-  - [ ] The pre-loop review read a different file: no pause after round 1
-  - [ ] The later review meets `accept_if` but not `until`: no pause before the round, and at exhaustion the loop completes as accepted
-  - [ ] Not converging at exhaustion: paused, `exhausted` true, and the kind is `not_converging`. Run it with `on_exhaust` set to `checkpoint`, `fail` and `skip`.
-  - [ ] Parent conflict and non-convergence both true before a round: pauses as `parent_conflict`
-  - [ ] Reviewed file missing at pause time: `document_lines` is null, WARNING logged, and the pause is still recorded
-  - [ ] `pipeline.document_max_lines` unset: the loop runs, and the pause has a line count and no split advice
-  - [ ] The limit is set in the project config of the run's directory, and the process runs in another directory: the pause carries that limit, and `split_advised` is true for a longer document. Patch only `user_config_path`, as in Task 3.
-  - [ ] Limit 0: `ValueError` naming the key, nothing dispatched
-  - [ ] `accept_if` is a placeholder that resolves to `action.success`: `ValueError` naming `on_not_converging`, nothing dispatched
-  - [ ] Without the key, the same reviews run every round and end as an ordinary exhausted loop
-- [ ] Success: tests pass
+- [x] Extend `tests/pipeline/convergence_support.py` with a pipeline like `conflict_pipeline`: a review step, then a revise-and-review loop that sets the key and `commit_each_iteration: true`
+  - [x] Its review step expands to a config with `template: slice` and a `slice`, because the round commit reads its scope from there (`pipeline/loop_commit.py`)
+  - [x] The registry gets a fake `commit` action that always succeeds
+  - [x] The project is a git repository (the `temp_git_repo` fixture) holding the reviewed document. Outside a repository the loop's commit ledger logs a WARNING of its own.
+  - [x] Every test built on this pipeline uses `patch_config_paths`, except the one that checks which directory's config is read. A limit in the developer's own config then cannot change a result.
+- [x] Create `tests/pipeline/test_convergence_loop.py`:
+  - [x] (FAIL 2, CONCERN 8) then (FAIL 2, CONCERN 10): pauses before round 2 with one revise dispatched, `iteration` 2, one prior round, and one WARNING carrying the reason
+  - [x] Only the pre-loop review exists: round 1 runs
+  - [x] The pre-loop review read a different file: no pause after round 1
+  - [x] The later review meets `accept_if` but not `until`: no pause before the round, and at exhaustion the loop completes as accepted
+  - [x] Not converging at exhaustion: paused, `exhausted` true, and the kind is `not_converging`. Run it with `on_exhaust` set to `checkpoint`, `fail` and `skip`.
+  - [x] Parent conflict and non-convergence both true before a round: pauses as `parent_conflict`
+  - [x] Reviewed file missing at pause time: `document_lines` is null, WARNING logged, and the pause is still recorded
+  - [x] `pipeline.document_max_lines` unset: the loop runs, and the pause has a line count and no split advice
+  - [x] The limit is set in the project config of the run's directory, and the process runs in another directory: the pause carries that limit, and `split_advised` is true for a longer document. Patch only `user_config_path`, as in Task 3.
+  - [x] Limit 0: `ValueError` naming the key, nothing dispatched
+  - [x] `accept_if` is a placeholder that resolves to `action.success`: `ValueError` naming `on_not_converging`, nothing dispatched
+  - [x] Without the key, the same reviews run every round and end as an ordinary exhausted loop
+- [x] Success: tests pass
 
 ## Task 18: Resume tests — Effort 2
-- [ ] Create `tests/pipeline/test_convergence_resume.py`, on the pattern of `test_parent_conflict_resume.py` (`run_recorded`, `resume_recorded`):
-  - [ ] Resume of a pause before round N runs round N without a check, revising from the review that paused
-  - [ ] That round is no better and rounds remain: pauses before round N+1. Round N was the last: pauses at exhaustion.
-  - [ ] That round meets `until`: the loop completes
-  - [ ] `max: 1`, paused at exhaustion, then resumed: round 1 revises from the review that paused and is compared with it
-  - [ ] `--decision accept`: no round runs, the loop completes as accepted, and nothing is dispatched. Give this test's loop a `resolve`, which would dispatch if it ran.
-  - [ ] `--instructions`: the text reaches the dispatch as `OVERRIDE_INSTRUCTIONS`, not as a ruling
-  - [ ] A resume that fails on a bad `pipeline.document_max_lines` raises `ValueError` naming the key. After the run is finalized as `failed`, as `sq run` does, the pause record is still in place, and a second resume with the value fixed runs round N from the review that paused
-- [ ] Success: the new tests and the full `tests/pipeline` suite pass
+- [x] Create `tests/pipeline/test_convergence_resume.py`, on the pattern of `test_parent_conflict_resume.py` (`run_recorded`, `resume_recorded`):
+  - [x] Resume of a pause before round N runs round N without a check, revising from the review that paused
+  - [x] That round is no better and rounds remain: pauses before round N+1. Round N was the last: pauses at exhaustion.
+  - [x] That round meets `until`: the loop completes
+  - [x] `max: 1`, paused at exhaustion, then resumed: round 1 revises from the review that paused and is compared with it
+  - [x] `--decision accept`: no round runs, the loop completes as accepted, and nothing is dispatched. Give this test's loop a `resolve`, which would dispatch if it ran.
+  - [x] `--instructions`: the text reaches the dispatch as `OVERRIDE_INSTRUCTIONS`, not as a ruling
+  - [x] A resume that fails on a bad `pipeline.document_max_lines` raises `ValueError` naming the key. After the run is finalized as `failed`, as `sq run` does, the pause record is still in place, and a second resume with the value fixed runs round N from the review that paused
+- [x] Success: the new tests and the full `tests/pipeline` suite pass
 
 **Commit**: `feat: pause a review loop that is not converging`
 
