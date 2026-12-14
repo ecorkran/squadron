@@ -10,7 +10,7 @@ projectState: 0.25.11 released; slice 952 design complete (review CONCERNS, resp
   committed); no 952 code exists
 dateCreated: 20261213
 dateUpdated: 20261213
-status: not_started
+status: in_progress
 turns: 40
 promptTokens: 2040782
 cachedTokens: 1770402
@@ -48,40 +48,40 @@ usageByModel:
 ## Part A — Rule and config key
 
 ## Task 1: `pipeline/convergence.py` — counts, rule, size, pause record (D1, D5, D7) — Effort 2
-- [ ] Create the module. It may import from `actions/review_outputs.py`, `loop_config.py`, `pipeline/models.py`, `review/models.py`, `documents/frontmatter.py` and `config/`. It must not import `executor.py` or `state.py`, because both will import it.
-- [ ] `severity_counts(findings)`: how many findings have each severity, as a dict keyed by the lowercase severity names in the order `fail`, `concern`, `note`, `pass`, all four always present
-  - [ ] Read a severity as `Severity(str(value).upper())`, as `parent_conflict.pausing_findings` does. Skip entries that are not dicts. An unknown severity raises `ValueError`.
-- [ ] `ComparedReview`: frozen dataclass with `verdict: str` and `counts: dict[str, int]`
-- [ ] `compare_reviews(earlier, later, accept)`: takes two `ActionResult | None` and the loop's accept `LoopCondition`; returns the two `ComparedReview`s, earlier first, when the loop is not converging by D1, else `None`. Check in this order:
-  - [ ] Either review missing: `None`
-  - [ ] Either verdict is `None`: log a WARNING that the pair cannot be compared, return `None`
-  - [ ] `review_input_files` differ: `None`
-  - [ ] Either verdict meets `accept` (`met_by_verdict`): `None`
-  - [ ] Either review has no FAIL and no CONCERN finding: log the same WARNING with its own reason, return `None`
-  - [ ] Otherwise apply the two count comparisons of D1
-- [ ] `document_line_count(path, cwd)`: the number of lines in the body `split_document` returns, or in the whole text when it returns `None`. `path` resolves against `cwd`.
-  - [ ] The returned body starts with the newline that ends the closing `---` line. Drop that one newline before counting, so a document with a 300-line body counts 300.
-  - [ ] Catch `OSError` and `UnicodeDecodeError`: log a WARNING naming the path and the error, return `None`
-- [ ] `NotConvergingPause`: frozen dataclass with the fields D5 lists and the property `split_advised`. The property is true only when `max_lines` and `document_lines` are both set and the count is greater than the limit.
-- [ ] Success: the module is under 300 lines and holds no text meant for the operator beyond log messages
+- [x] Create the module. It may import from `actions/review_outputs.py`, `loop_config.py`, `pipeline/models.py`, `review/models.py`, `documents/frontmatter.py` and `config/`. It must not import `executor.py` or `state.py`, because both will import it.
+- [x] `severity_counts(findings)`: how many findings have each severity, as a dict keyed by the lowercase severity names in the order `fail`, `concern`, `note`, `pass`, all four always present
+  - [x] Read a severity as `Severity(str(value).upper())`, as `parent_conflict.pausing_findings` does. Skip entries that are not dicts. An unknown severity raises `ValueError`.
+- [x] `ComparedReview`: frozen dataclass with `verdict: str` and `counts: dict[str, int]`
+- [x] `compare_reviews(earlier, later, accept)`: takes two `ActionResult | None` and the loop's accept `LoopCondition`; returns the two `ComparedReview`s, earlier first, when the loop is not converging by D1, else `None`. Check in this order:
+  - [x] Either review missing: `None`
+  - [x] Either verdict is `None`: log a WARNING that the pair cannot be compared, return `None`
+  - [x] `review_input_files` differ: `None`
+  - [x] Either verdict meets `accept` (`met_by_verdict`): `None`
+  - [x] Either review has no FAIL and no CONCERN finding: log the same WARNING with its own reason, return `None`
+  - [x] Otherwise apply the two count comparisons of D1
+- [x] `document_line_count(path, cwd)`: the number of lines in the body `split_document` returns, or in the whole text when it returns `None`. `path` resolves against `cwd`.
+  - [x] The returned body starts with the newline that ends the closing `---` line. Drop that one newline before counting, so a document with a 300-line body counts 300.
+  - [x] Catch `OSError` and `UnicodeDecodeError`: log a WARNING naming the path and the error, return `None`
+- [x] `NotConvergingPause`: frozen dataclass with the fields D5 lists and the property `split_advised`. The property is true only when `max_lines` and `document_lines` are both set and the count is greater than the limit.
+- [x] Success: the module is under 300 lines and holds no text meant for the operator beyond log messages
 
 ## Task 2: Tests for `convergence.py` — Effort 2
-- [ ] Create `tests/pipeline/convergence_support.py` with a helper that builds a review result from counts: FAIL, CONCERN, NOTE and PASS finding counts, a verdict, a review file and an input file. Build it on `review_result` in `tests/pipeline/parent_conflict_support.py`, which runs the real `structured_findings`, so severities are lowercase as in production.
-- [ ] Create `tests/pipeline/test_convergence.py`. Rule tests, parametrized where the shape is the same:
-  - [ ] (FAIL 2, CONCERN 8) then (FAIL 2, CONCERN 10): not converging, and the returned counts match
-  - [ ] Both counts equal: not converging
-  - [ ] FAIL drops while FAIL plus CONCERN rises: `None`
-  - [ ] FAIL rises while FAIL plus CONCERN drops: `None`
-  - [ ] NOTE rises while FAIL and CONCERN drop: `None`
-  - [ ] Only one review: `None`
-  - [ ] The two reviews have different input files: `None`
-  - [ ] The later review meets `accept`: `None`, with no WARNING
-  - [ ] Later review falls short with no FAIL or CONCERN finding: `None`, WARNING logged
-  - [ ] Earlier review falls short with no findings at all: `None`, WARNING logged
-  - [ ] A review in the pair has no verdict: `None`, WARNING logged
-- [ ] Size tests: a document with frontmatter counts its body only; one without frontmatter counts every line; a missing path, a directory and a file that is not UTF-8 each give `None` and a WARNING
-- [ ] `split_advised` tests: over the limit is true; equal to the limit, a null line count and an unset limit are each false
-- [ ] Success: all pass
+- [x] Create `tests/pipeline/convergence_support.py` with a helper that builds a review result from counts: FAIL, CONCERN, NOTE and PASS finding counts, a verdict, a review file and an input file. Build it on `review_result` in `tests/pipeline/parent_conflict_support.py`, which runs the real `structured_findings`, so severities are lowercase as in production.
+- [x] Create `tests/pipeline/test_convergence.py`. Rule tests, parametrized where the shape is the same:
+  - [x] (FAIL 2, CONCERN 8) then (FAIL 2, CONCERN 10): not converging, and the returned counts match
+  - [x] Both counts equal: not converging
+  - [x] FAIL drops while FAIL plus CONCERN rises: `None`
+  - [x] FAIL rises while FAIL plus CONCERN drops: `None`
+  - [x] NOTE rises while FAIL and CONCERN drop: `None`
+  - [x] Only one review: `None`
+  - [x] The two reviews have different input files: `None`
+  - [x] The later review meets `accept`: `None`, with no WARNING
+  - [x] Later review falls short with no FAIL or CONCERN finding: `None`, WARNING logged
+  - [x] Earlier review falls short with no findings at all: `None`, WARNING logged
+  - [x] A review in the pair has no verdict: `None`, WARNING logged
+- [x] Size tests: a document with frontmatter counts its body only; one without frontmatter counts every line; a missing path, a directory and a file that is not UTF-8 each give `None` and a WARNING
+- [x] `split_advised` tests: over the limit is true; equal to the limit, a null line count and an unset limit are each false
+- [x] Success: all pass
 
 **Commit**: `feat: add the review loop convergence rule`
 
