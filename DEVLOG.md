@@ -13,6 +13,9 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+### Release 0.25.13
+
+- **Contents:** slice 953 (a verifier decides which code findings gate: the `verifiers` recipe key and the opt-in `haiku-line-pass-verified` recipe, with its measured results); fix for review frontmatter that held `---` inside a value being refused by the commit gate.
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
