@@ -13,6 +13,25 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
 ### Slice 953: A Verifier Decides Which Code Findings Gate — Complete
 
 - **Delivered:** recipe key `verifiers` and stage kind `verify`, the "Disputed" table, the shipped recipe `haiku-line-pass-verified` (`sol-r`, then `opus-high`), docs and CHANGELOG. No pipeline default changed. `ruff format --check`, `ruff check` and `pyright` clean; tests 5191 passed (`tests/pipeline`, `tests/cli`) and 7276 passed (the rest).
