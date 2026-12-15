@@ -99,7 +99,7 @@ Excluded:
 | `review/rounds/gating_scope.py` (new) | `OutsideReason` enum, the pure rule `outside_reason(finding, whole, round)` (D1, D5), and `apply_gating_scope`, the one entry point every caller uses (D2). |
 | `review/rounds/earlier.py` (new) | Pure: the mapping of open-check statuses to open or closed (D6), and the later review's finding list with each carried finding's reviewers (D7). |
 | `review/table_cells.py` (new) | The cell escaping and table rendering now in `recipes/recipe_merge.py` (`_cell`, `_table`), moved so `review/` can use them. `recipe_merge` imports them. |
-| `review/models.py` | `ReviewResult.outside_change` and `earlier_findings`; `ReviewFinding.carried_from`; `StructuredFinding.carried_from`. The `location_verified` comment no longer says the field is never read. |
+| `review/models.py` | `ReviewResult.outside_change` and `earlier_findings`; `ReviewFinding.carried_from`; `StructuredFinding.carried_from` and `description` (D7). The `location_verified` comment no longer says the field is never read. |
 | `review/persistence.py` | Writes the "Earlier findings" and "Outside the change" tables and the `carried-from:` line; the "No gating findings" branch and text (D2). |
 | `review/parsers.py` | Reads the `carried-from:` tag line, as it reads `conflicts-with:`. |
 | `review/builders/code.py` | The round instructions and the fenced `earlier_findings` block (D5). |
@@ -200,12 +200,14 @@ The run's reviews directory, when it is inside the checkout, is left out of ever
 
 A later review runs in this order:
 
-1. `resolve_round`, in `ReviewAction._review` before `_resolve_rules`, lists the round's reviewable files: `git diff --name-only <round range>` with the reviews directory and the template's exclude patterns as exclusions. The existing empty-scope guards never see a round range. First reviews keep those guards.
+1. `resolve_round`, in `ReviewAction._review` before `_resolve_rules`, lists the round's reviewable files: `git diff --name-only <round range>` with the reviews directory and the template's exclude patterns as exclusions. The existing empty-scope guards never see a round range. First reviews keep those guards. If git cannot list the round range, the step fails as a first review of an uncomputable range does (`EmptyScopeCase.UNCOMPUTABLE`), with a WARNING; a git failure is never read as a round with no reviewable file.
 2. With no reviewable file, no reviewer is called and there are no new findings. Otherwise the reviewer is sent the round range as its `diff` input, with the same exclusions.
 3. `apply_gating_scope` classifies the new findings. One outside the whole range's lines is `pre-existing` (D1). One inside them but outside the round's lines is `earlier-code`. This enforces the round instructions by line range. A finding with no verifiable location keeps gating.
 4. `finish_later_round` runs the open check (D6) against the new findings that still gate.
 5. It composes the findings: the open earlier findings, then the new gating findings (D7). The verdict is `verdict_from_findings` over that list.
-6. The review is saved. A round with no reviewer call is saved too: its file has the "Earlier findings" table, the carried findings, the verdict and, in place of a model response, the line "No reviewer was called: the round changed no reviewable file." It has no reviewer usage record. Its `ActionResult` carries the review file path like any other.
+6. The review is saved. A round with no reviewer call is saved too: its file has the "Earlier findings" table, the carried findings, the verdict and, in place of a model response, the line "No reviewer was called: the round changed no reviewable file." It has no reviewer usage record. Its `ActionResult` is built as any review's is: the same `metadata` keys (`template`, the model keys and `review_range_end`), the verdict, the findings and the review file path. It goes through `ReviewAction._folded`, so `open_outcomes` records it and the next round finds it as its earlier review.
+
+**Recipe path.** `run_recipe_review` saves the review through the step's `save` callback and writes the recipe record before it returns. So on the recipe path steps 3 to 5 run inside that callback, before the file is written, and change the result in place: the saved file and the recipe record's verdict are the composed ones. Steps 1 and 2 (`resolve_round`) run before the recipe is started.
 
 **Round instructions.** They are built in `review/builders/code.py` and used when the `earlier_findings` input is present, which a later review always passes. They replace the sentence that tells the reviewer to review the changed files:
 
@@ -220,7 +222,7 @@ Status: decided
 
 The earlier findings checked are the earlier review's CONCERN and FAIL findings in `ActionResult.findings`: its own carried findings and its new ones. Findings it moved outside are not checked again.
 
-1. `compute_diff_since(<earlier end>)`, with `paths` that exclude the reviews directory, gives the `RoundDiff`. A git failure leaves every earlier finding open, with a WARNING.
+1. `compute_diff_since(<earlier end>, paths=...)` gives the `RoundDiff`. `paths` is an include list, so it is passed the tree with the reviews directory excluded: `.` and a `:!<reviews dir>` pathspec, the form `git_utils._changed_paths` builds. A git failure leaves every earlier finding open, with a WARNING.
 2. An empty diff: `screen_byte_identical`. Every earlier finding is open and no model is called.
 3. `screen_exact_match` against the new gating findings. A match means the reviewer raised it again despite the instruction: the earlier finding is open and the matching new finding is dropped as a repeat.
 4. The residue goes to `judge_residue`, then `verify_outcomes`.
@@ -228,7 +230,7 @@ The earlier findings checked are the earlier review's CONCERN and FAIL findings 
 `judge_residue` gains two keyword-only parameters. Their defaults keep the gate's behavior, so no existing call changes:
 
 - `model` (default `None`, today's resolver cascade). The review path passes the `judge.findings-addressed` template's model, and it is used ahead of the cascade. The review step's own model is a recipe name and cannot be used, and `sq run -m` or a config default must not pick the judge.
-- `action_type` (default `ActionType.GATE`). The review path passes the review action's type, so the judge's spend is captured under the review action and counts toward the run's totals and cost cap.
+- `action_type` (default `ActionType.GATE`). The review path passes the review action's type, so the judge's spend is captured under the review action and counts toward the run's totals and cost cap. A review result holds one usage record and `stamp` overwrites it, and the executor adds that one record to the run's spend. So the judge's record is added to the reviewer's or the recipe's, and the sum is what is stamped; a round with no reviewer call stamps the judge's alone. Adding two usage records is one pure function in `pipeline/usage_capture.py`, as `recipe_usage_record` combines a recipe's stages.
 
 Status to result:
 
@@ -248,7 +250,7 @@ Open is the fail-closed direction: an undecided finding goes back to the reviser
 ### D7 — A later review's file lists every earlier finding and marks the carried ones
 Status: decided
 
-- **Findings.** Carried findings come first, in the earlier review's order, with their original severity, category, location, title and description. Each has a tag line `carried-from: <round>` after `location:`, where the round is the `context.iteration` of the review that first raised it: 0 for a review outside a loop, and otherwise the number that review's file records as `revision_number` (`review.py`, `_save_part`). New findings follow with no tag. The location of a carried finding is the one first cited; lines may have moved since, and it is not classified or verified again. In a recipe review each carried finding brings its reviewers from the earlier result's finding dict into `finding_reviewers`, in the same order as `findings`.
+- **Findings.** Carried findings come first, in the earlier review's order, with their original severity, category, location, title and description. A carried finding is rebuilt from the earlier result's finding dict, which run state stores: `StructuredFinding` gains `description` beside `carried_from`, so every finding dict has both keys (`carried_from` is null on a finding that is not carried). The dict's lowercase severity becomes the `Severity` enum and its `summary` the title. `to_dict()` and the frontmatter `findings:` block list their fields one by one and do not gain `description`. The exact-dict assertion in `tests/pipeline/actions/test_review_action_single_file.py` gains the two keys. Each has a tag line `carried-from: <round>` after `location:`, where the round is the `context.iteration` of the review that first raised it: 0 for a review outside a loop, and otherwise the number that review's file records as `revision_number` (`review.py`, `_save_part`). New findings follow with no tag. The location of a carried finding is the one first cited; lines may have moved since, and it is not classified or verified again. In a recipe review each carried finding brings its reviewers from the earlier result's finding dict into `finding_reviewers`, in the same order as `findings`.
 - **"Earlier findings" table.** A section `## Earlier findings`, before `## Findings`: one row per earlier finding checked, with its id in the earlier review, severity, location, title, result (`open` or `closed`), what decided it (the `SettlingScreen` value) and the note. Cells are escaped. A first review has no such section.
 - **Summary line.** The review's summary gains one line: carried N, new M, closed K.
 - **Reviser.** `dispatch.py::_findings_block` labels a carried finding "(carried: still open after the last round)". The label is added to the finding's text only: carried findings are numbered with the others, so the feedback numbers and the outcome answer numbers stay the same list.
@@ -267,7 +269,7 @@ The field is optional with a default, so records written before this slice read 
 ### D9 — The template change is measured before it ships, and ships only if recall does not drop
 Status: decided
 
-**Decision (Project Manager, 20261215).** An earlier draft's 2.5-point recall tolerance conflicted with `project-documents/user/architecture/900-slices.maintenance-and-refactoring.md`, plan entry 47 criterion (e). The design changes to agree with the plan: no tolerance, the same run counts, and both means and the run-to-run spread recorded.
+**Ruling (the monitoring agent at the run's parent-conflict pause, 20261215; not a Project Manager decision).** An earlier draft's 2.5-point recall tolerance conflicted with `project-documents/user/architecture/900-slices.maintenance-and-refactoring.md`, plan entry 47 criterion (e). The design changes to agree with the plan: no tolerance, the same run counts, and both means and the run-to-run spread recorded.
 
 `data/templates/code.yaml` gains one paragraph in its system prompt, as its own commit:
 
@@ -279,6 +281,7 @@ The second point supports D1: a break in an untouched caller is located at the c
 Measurement, from the slice branch, with the scripts of `user/reference/review-recall-results/20261122-martian/` as 953 D8 left them:
 
 - **Builds.** The old template is run from a git worktree at the commit before the template commit; the new from the slice branch. `SQ` selects each. Recipe: `haiku-line-pass`, the default code gate.
+- **Labels.** `run_review.sh` skips a case whose output file exists, and `out/` already holds `haiku-line-pass` outputs under the default label. Each template gets its own `REVIEW_LABEL`, and a template's runs start only after checking that `out/` and `logs/` hold no file under that label. Without this the new template would be scored on the old template's stored outputs.
 - **Public set.** Two runs of each template on the 50 PRs. Scored on every finding the reviewer raised: the JSON `findings` plus `outside_change` (`convert.py` gains an option that adds them). Recall is the mean of the two runs.
 - **Ten original cases.** Three runs of each template, scored by the runbook's hit rule against the 14 known bugs.
 - **Rule.** The paragraph ships only when both hold: the new template's mean recall on the public set is not below the old template's, and its hits on the ten cases, summed over three runs, are not fewer. If either fails, the template commit is reverted on the branch, the result is recorded, and the rest of the slice ships.
@@ -379,7 +382,7 @@ Run from the slice branch's checkout; `.venv/bin/sq` is the checkout's build. No
    ```bash
    .venv/bin/sq run P6 <slice> --max-cost 10 -v
    ```
-   After a revise round, open the round's review file under `project-documents/user/reviews/` and confirm the same sections. In the run log, the reviewer's prompt for that round names a diff range between two shas, not the slice's merge-base range.
+   After a revise round, open the round's review file under `project-documents/user/reviews/` and confirm the same sections. The round's recorded inputs hold a diff range between two shas, not the slice's merge-base range. The reviewer's prompt for that round holds the round instructions and no `git diff` command (D5).
 4. Read D9's dated section in `user/reference/review-recall-results/20261122-martian/RESULTS.md`.
 
 ### Test Cases
@@ -425,6 +428,8 @@ Run from the slice branch's checkout; `.venv/bin/sq` is the checkout's build. No
 - Judge says `moved` to a successor that was moved outside as `earlier-code`: open.
 - Judge raises a provider error: every residue finding open, WARNING logged, review completes.
 - Open check with `sq run -m` set to another model: the judge is called with the `judge.findings-addressed` template's model, and its usage is recorded under the review action.
+- Later round with a reviewer call and a judge call: the step's one usage record is the sum of both, and the run's spend counts both.
+- Later round's `git diff --name-only` fails: the step fails, WARNING logged, no reviewer call.
 - Every earlier finding closed and no new finding: verdict PASS.
 - Finding carried through two rounds: `carried-from` stays 0.
 - Earlier-findings title containing `|` and `### [FAIL] `: one table row, no finding parsed from the saved file.
