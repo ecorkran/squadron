@@ -49,9 +49,6 @@ from squadron.review.persistence import REVIEWS_DIR
 
 _logger = logging.getLogger(__name__)
 
-#: The dispatch param that makes it answer a review.
-FEEDBACK_PARAM = "feedback"
-
 #: The review result's metadata key naming its outcome record.
 OUTCOME_RECORD_KEY = "outcome_record"
 
@@ -234,7 +231,13 @@ async def _save_or_delete(
     recipe: RecipeRef | None,
     findings: list[OutcomeFinding],
 ) -> None:
-    project_id = await asyncio.to_thread(derive_project_id, context.cwd)
+    try:
+        project_id = await asyncio.to_thread(derive_project_id, context.cwd)
+    except MetrologyIdentityError:
+        if findings:
+            raise
+        # Without an identity no earlier attempt wrote a record, so nothing to delete.
+        return
     files = [review_file_key(path, context.cwd) for path in review_files(result)]
     record_id = _record_id(context, result, project_id, files)
     if not findings:

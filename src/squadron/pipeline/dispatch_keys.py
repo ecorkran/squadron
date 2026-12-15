@@ -1,4 +1,5 @@
-"""Config keys of the dispatch step's file-in, file-out contract (slice 949 D1).
+"""Config keys of the dispatch step: the file-in, file-out contract (slice 949 D1)
+and ``feedback``.
 
 A leaf module on purpose: ``steps/dispatch.py`` validates and forwards these keys and
 ``actions/dispatch_io.py`` acts on them. Each imports this module; neither imports the
@@ -10,6 +11,8 @@ from __future__ import annotations
 from enum import StrEnum
 from pathlib import PurePath
 
+#: Makes the dispatch answer the latest review in scope.
+FEEDBACK_KEY = "feedback"
 #: Files whose content is appended to the prompt, in order.
 PROMPT_FILES_KEY = "prompt_files"
 #: Name of an earlier top-level dispatch step whose reply is appended to the prompt.

@@ -32,7 +32,7 @@ from squadron.metrology.review_outcome_store import metrology_outcome_store
 from squadron.models.aliases import model_effort
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.protocol import RunPreflight
-from squadron.pipeline.actions.review_outcomes import FEEDBACK_PARAM, record_answers
+from squadron.pipeline.actions.review_outcomes import record_answers
 from squadron.pipeline.actions.review_outputs import (
     latest_review,
     review_file,
@@ -68,6 +68,7 @@ from squadron.pipeline.convergence import (
     document_line_count,
     read_document_max_lines,
 )
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
     AGENT_REPLY_KEY,
@@ -1303,7 +1304,7 @@ async def _execute_step_once(
         # above, which can still pause or fail the step after the reply.
         if (
             action_type == ActionType.DISPATCH
-            and ctx.params.get(FEEDBACK_PARAM) is not None
+            and ctx.params.get(FEEDBACK_KEY) is not None
             and result.success
         ):
             await record_answers(ctx, result)

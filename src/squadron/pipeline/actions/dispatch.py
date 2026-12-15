@@ -52,7 +52,7 @@ from squadron.pipeline.actions.prompt_identity import (
     PromptSource,
     ResolvedPrompt,
 )
-from squadron.pipeline.actions.review_outcomes import FEEDBACK_PARAM, start_answer
+from squadron.pipeline.actions.review_outcomes import start_answer
 from squadron.pipeline.actions.review_outputs import (
     finding_input_file,
     latest_review,
@@ -73,6 +73,7 @@ from squadron.pipeline.context_rotation import (
     rotation_instructions,
 )
 from squadron.pipeline.control_params import OVERRIDE_INSTRUCTIONS, RESUMED_FROM_HANDOFF
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
     AGENT_REPLY_KEY,
@@ -648,7 +649,7 @@ class DispatchAction:
         # cf and git run as subprocesses; keep them off the event loop.
         if (kept := await asyncio.to_thread(_kept_outputs, context)) is not None:
             return ActionResult(success=True, action_type=self.action_type, outputs=kept)
-        if context.params.get(FEEDBACK_PARAM) is not None:
+        if context.params.get(FEEDBACK_KEY) is not None:
             review = latest_review(list(context.prior_outputs.values()))
             if review is not None:
                 await start_answer(context, review)
@@ -948,7 +949,7 @@ class DispatchAction:
         source = PromptSource.EXPLICIT
         cf_version: str | None = None
         guide_version: str | None = None
-        if context.params.get(FEEDBACK_PARAM) is not None:
+        if context.params.get(FEEDBACK_KEY) is not None:
             prompt = self._resolve_feedback_prompt(context, explicit, embed_files=embed_files)
             source = PromptSource.FEEDBACK
         elif uses_io_prompt(context.params):
@@ -1073,7 +1074,7 @@ class DispatchAction:
             DispatchFeedbackError: when no review result is in scope, or a document to
                 embed cannot be read.
         """
-        DispatchFeedback(str(context.params[FEEDBACK_PARAM]))
+        DispatchFeedback(str(context.params[FEEDBACK_KEY]))
         review = latest_review(list(context.prior_outputs.values()))
         if review is None:
             raise DispatchFeedbackError("feedback: review but no prior review in scope")

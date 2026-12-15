@@ -10,6 +10,7 @@ from enum import StrEnum
 from typing import cast
 
 from squadron.pipeline.actions.gate import GatePolicy, policy_contract
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
 from squadron.pipeline.loop_config import (
     NOT_CONVERGING_KEY,
     PARENT_CONFLICT_KEY,
@@ -41,7 +42,7 @@ _KNOWN_KEYS = frozenset(
     }
 )
 # Resolve-step keys the loop sets itself (#287).
-_RESOLVE_OWNED_KEYS = ("prompt", "feedback")
+_RESOLVE_OWNED_KEYS = ("prompt", FEEDBACK_KEY)
 
 
 def _is_placeholder(value: object) -> bool:

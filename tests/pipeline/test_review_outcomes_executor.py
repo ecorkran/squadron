@@ -16,7 +16,8 @@ import squadron.pipeline.steps.dispatch  # noqa: F401  # pyright: ignore[reportU
 import squadron.pipeline.steps.loop  # noqa: F401  # pyright: ignore[reportUnusedImport] — registers the step type
 from squadron.events.contexts import PostActionContext
 from squadron.metrology.review_outcome_models import OutcomeFinding
-from squadron.pipeline.actions.review_outcomes import FEEDBACK_PARAM, open_outcomes
+from squadron.pipeline.actions.review_outcomes import open_outcomes
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
 from squadron.pipeline.models import ActionContext, ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.steps import register_step_type
@@ -61,7 +62,7 @@ def _register(name: str, action_type: str, params: dict[str, object]) -> str:
 
 def _revise_pipeline() -> PipelineDefinition:
     review = _register("_ro_review", "review", {"template": "code"})
-    revise = _register("_ro_revise", "dispatch", {FEEDBACK_PARAM: "review"})
+    revise = _register("_ro_revise", "dispatch", {FEEDBACK_KEY: "review"})
     steps = [
         StepConfig(step_type=review, name="review", config={}),
         StepConfig(step_type=revise, name="revise", config={}),

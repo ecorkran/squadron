@@ -14,112 +14,119 @@ recipeComplete: true
 status: complete
 dateCreated: 20261214
 dateUpdated: 20261214
-reviewedSha: 7405da15b79c11c8491b7557fbe68890c4ab17fa
+reviewedSha: 893aa1daef86210581102cc5c1796a44a2702eb5
 reviewedBlob: 7e3b36c6385063f868832bd2ecac40239536f354
 reviewedBlobCurrent: true
 parentBlob: 61118b2e28e8778c66be6c715c8aa295c100afd9
 parentBlobCurrent: true
+revision_number: 1
 injected: []
 filesRead:
   - "src/squadron/pipeline/actions/review_outcomes.py"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/pipeline/actions/review_outputs.py"
-  - "src/squadron/pipeline/executor.py"
-  - "src/squadron/pipeline/guarded_commit.py"
-  - "src/squadron/pipeline/head_stamp.py"
-  - "src/squadron/metrology/store.py"
+  - "src/squadron/cli/commands/review_outcome.py"
+  - "src/squadron/review/outcomes/answers.py"
+  - "src/squadron/metrology/review_outcome_store.py"
+  - "src/squadron/metrology/review_outcome_models.py"
   - "src/squadron/review/models.py"
-  - "src/squadron/pipeline/actions/review_fold.py"
-  - "src/squadron/review/coverage.py"
-  - "src/squadron/review/section_coverage.py"
-  - "src/squadron/review/review_client.py"
-  - "src/squadron/review/addressed/screens.py"
-  - "src/squadron/recipes/recipe_merge.py"
-  - "src/squadron/metrology/identity.py"
+  - "src/squadron/pipeline/executor.py"
   - "src/squadron/pipeline/actions/dispatch.py"
-  - "commands/sq/monitor.md"
-  - "src/squadron/pipeline/steps/dispatch.py"
+  - "src/squadron/recipes/recipe_merge.py"
+  - "src/squadron/cli/commands/stats.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/pipeline/actions/review_fold.py"
+  - "src/squadron/metrology/store.py"
+  - "tests/review/outcomes/fixtures/revise_reply.txt"
+  - "src/squadron/review/addressed/models.py"
+  - "src/squadron/review/addressed/verification.py"
 searches:
-  - "grep . in /Users/manta/source/repos/manta/squadron/src/squadron/review/outcomes"
-  - "grep def (changed_paths|read_head|compute_diff_since|location_path|derive_project_id|resolve_store_dir)\\b|class (SchemaVersionError|RoundDiff|RunKey)\\b|RunKey\\s*=|def run_key|def iter_records|def load_record|def write_record|def delete_record in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ActionContext\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep merged_findings\\(|_diff_touches|finding_reviewers|outcome_store=|recipe_label\\(|\\[:8\\]|\\[:\\s*8\\] in /Users/manta/source/repos/manta"
-  - "grep structured_findings|class StructuredFinding|class ReviewResult|class ReviewFinding|finding_reviewers|class RecipeReviewInfo in /Users/manta/source/repos/manta/squadron/src/squadron/review/models.py"
-  - "grep merged_findings\\(|_diff_touches|finding_reviewers|outcome_store=|recipe_label\\(|\\[:8\\]|\\[:\\s*8\\] in /Users/manta/source/repos/manta/squadron/src"
-  - "grep [:\\s]*(IGNORE|select|line-length|extend-select|\\[lint\\]|\\[tool\\.ruff) in /Users/manta/source/repos/manta/squadron"
-  - "grep replace\\(|recipe=|\\.findings\\s*=|findings= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep (apply_coverage|apply_section_coverage|check_coverage|coverage\\w*)\\(|from squadron\\.review\\.(coverage|section_coverage) import in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep merge_recipe\\(|def run_recipe|impose_|recipe_review_result|ReviewResult\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep SCORED_SEVERITIES|^class Severity|^class Verdict|_SCHEMA_VERSION\\s*=|SUPPORTED_SCHEMA|CURRENT_SCHEMA|model_validator|^from datetime|^from pathlib|^import|^from squadron\\.metrology in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep \"response\"|\"template\":|\"template\"\\s*: in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep class Severity|SCORED_SEVERITIES|class ReviewFinding|structured_findings|class StructuredFinding in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep def (delete_record|load_record|iter_records|write_record|__init__)|class SchemaVersionError|class MetrologyStore|def resolve_store_dir in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
+  - "grep line-length|\\[tool\\.ruff in /Users/manta/source/repos/manta/squadron"
+  - "grep \"response\"|RESPONSE|def _kept_outputs|outputs=\\{|outputs = \\{ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
+  - "grep ReviewOutputKey\\b|RESPONSE\\s*=|INPUT_FILES\\s*=|REVIEW_FILE\\s*=|def latest_review|def review_input_files|def review_files in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_outputs.py"
+  - "grep _diff_touches|merged_findings\\(|RunServices\\(|_findings_block\\( in /Users/manta/source/repos/manta/squadron"
+  - "grep from squadron\\.(metrology|pipeline|cli|stats)|import squadron\\.(metrology|pipeline) in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep [\"']feedback[\"'] in /Users/manta/source/repos/manta/squadron/src"
+  - "grep RunServices|outcome_store|recipe_sink= in /Users/manta/source/repos/manta/squadron"
+  - "grep def (run_key|ok_dedupe_groups|representative|merge_group)|^RunKey|^RunSources|class RunKey|RunKey = in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
+  - "grep def changed_paths|def compute_diff_since|def read_head|class RoundDiff|failed_command|def _run_diff|def _diff_paths in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep resolve_step\\(|_execute_step_once\\(|def _run_loop_rounds|async def _resolve|execute_stamped\\(get_action_fn\\(ActionType\\.DISPATCH|_run_resolve in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep store_dir|metrology|XDG_CONFIG|HOME|monkeypatch\\.setenv\\(\"HOME\"|autouse in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep def _default_store_dir|def metrology_recipe_sink|outcome_store|recipe_sink= in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep ^def run_git|timeout|^REVIEWS_DIR|^TASKS_DIR in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep replace\\(.*findings|findings=|RecipeReviewInfo\\(|\\.recipe = |recipe= in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep ReviewOutputKey\\.REVIEW_FILE|REVIEW_FILE:|\"review_file\"|saved_path|def _save_review|persist_review|unsaved in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep def _iter_records in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/store.py"
   - "list_files tests/review/outcomes/**/* in /Users/manta/source/repos/manta/squadron"
-  - "grep iter_records\\(|_iter_records\\(|schema_version= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep awaits_human|AGENT_QUESTION_KEY|pause in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
-  - "grep \"feedback\"|cast\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
-  - "grep awaits_human\\s*=\\s*True|awaits_human=True|awaits_human:\\s*bool\\s*=\\s*True in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep feedback|FEEDBACK|ActionType\\.|DispatchAction|execute\\( in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/fix_prompt_run.py"
-  - "grep sq review outcome (show|set)|^## Step [45]\\b in /Users/manta/source/repos/manta/squadron"
+  - "list_files tests/pipeline/actions/review_outcome*.py in /Users/manta/source/repos/manta/squadron"
+  - "grep sq review outcome (show|set)|## Step 4|## Step 5|reviser in /Users/manta/source/repos/manta/squadron"
   - "grep def get_commands_source in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep ^from squadron\\.(pipeline|metrology|stats|recipes|cli)|^import squadron\\.(pipeline|metrology) in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep class DispatchFeedback|DispatchFeedback\\b.*=|FEEDBACK_KINDS|\"review\" in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep _diff_touches|diff_touches|__all__ in /Users/manta/source/repos/manta/squadron"
-  - "grep \"feedback\"|'feedback' in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep except \\(MetrologyIdentityError|except _RECORDING_ERRORS|^_RECORDING_ERRORS|def test_only_notes_opens|git\", \"remote\", \"add\"|def _store_errors|def stats_outcomes|FEEDBACK_PARAM =  in /Users/manta/source/repos/manta/squadron"
-turns: 55
-promptTokens: 4184173
-cachedTokens: 3880985
-cacheWriteTokens: 303136
-completionTokens: 115148
-durationSeconds: 498.3
-costUsd: 0.589801
+  - "grep RecipeReviewInfo\\(|finding_reviewers in /Users/manta/source/repos/manta/squadron/src"
+  - "grep _resolve_final_notes\\(|_run_loop_rounds\\(|_loop_closing_commit\\(|commit_each_iteration in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep \"template\":|\\\"template\\\"\\]|metadata\\[\\\"template\\\"\\]|TEMPLATE_METADATA|template=template_name in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep ActionContext\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep feedback|_resolve_prompt|_findings_block|DispatchAction in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/fix_prompt_run.py"
+  - "grep kept no reply|changed_paths|git status|fail_status|clean=False|FileNotFoundError|porcelain in /Users/manta/source/repos/manta/squadron/tests/pipeline"
+turns: 54
+promptTokens: 5420795
+cachedTokens: 5122274
+cacheWriteTokens: 298457
+completionTokens: 122031
+durationSeconds: 535.7
+costUsd: 0.683271
 runId: run-20261215-p6-2c6b13ce
 squadronVersion: 0.25.13
 findings:
   - id: F001
     severity: concern
     category: error-handling-observability
-    summary: "Reviews with nothing to record still warn when the repo has no project identity"
-    location: "src/squadron/pipeline/actions/review_outcomes.py:237"
+    summary: "A failing `git status` silently turns every `fixed` answer into `not_checked`"
+    location: "src/squadron/pipeline/actions/review_outcomes.py:205-211"
   - id: F002
     severity: concern
-    category: consistency-rot
-    summary: "The `\"feedback\"` param literal is still scattered; the new constant does not centralize it"
-    location: "src/squadron/pipeline/actions/dispatch_rules.py:108"
+    category: correctness
+    summary: "Unsaved diff reviews in one batch can share a record id and overwrite or delete each other"
+    location: "src/squadron/pipeline/actions/review_outcomes.py:267-273"
   - id: F003
-    severity: note
-    category: architectural-decay
-    summary: "The three error tuples and the CLI error handling are repeated"
-    location: "src/squadron/cli/commands/stats.py:281"
+    severity: concern
+    category: correctness
+    summary: "The answer parser misses the bracketed severity tag that the prompt's own labels use"
+    location: "src/squadron/review/outcomes/answers.py:28-30"
   - id: F004
-    severity: note
-    category: error-handling-observability
-    summary: "The swallowing handlers lack the inline justification the rules ask for"
-    location: "src/squadron/pipeline/actions/review_outcomes.py:81"
+    severity: concern
+    category: correctness
+    summary: "Private function renamed to public with only one call site visible"
+    location: "src/squadron/review/addressed/verification.py:24"
   - id: F005
     severity: note
-    category: correctness
-    summary: "A batch diff review with no saved file can overwrite another item's record"
-    location: "src/squadron/pipeline/actions/review_outcomes.py:269"
+    category: error-handling-observability
+    summary: "A kept revise step logs a misleading WARNING, and no test covers that branch"
+    location: "src/squadron/pipeline/executor.py:1305-1310"
   - id: F006
     severity: note
-    category: consistency-rot
-    summary: "The \"Recipe\" table holds single-model aliases"
-    location: "src/squadron/stats/outcome_report.py#_recipe_key"
+    category: architectural-decay
+    summary: "The store-error mapping is repeated in three places"
+    location: "src/squadron/cli/commands/stats.py:280-283"
   - id: F007
     severity: note
-    category: other
-    summary: "`stats.py` new command uses `datetime` and `Path` without visible imports"
-    location: "src/squadron/cli/commands/stats.py#stats_outcomes"
+    category: type-contract-debt
+    summary: "`finding_reviewers` defaults to empty, so a missing tuple would fail the review rather than drop attribution"
+    location: "src/squadron/review/models.py:208"
   - id: F008
     severity: note
-    category: consistency-rot
-    summary: "Renamed `_diff_touches` to `diff_touches` may leave stale references"
-    location: "src/squadron/review/addressed/verification.py:24"
+    category: correctness
+    summary: "`dispatch.py` drops the `cast` import; other uses are not visible"
+    location: "src/squadron/pipeline/actions/dispatch.py:13"
   - id: F009
     severity: note
-    category: type-contract-debt
-    summary: "`RunServices` gains a required `outcome_store` field"
-    location: "src/squadron/pipeline/run_services.py#RunServices"
+    category: correctness
+    summary: "`stats_outcomes` uses `datetime` and `Path` without visible imports"
+    location: "src/squadron/cli/commands/stats.py:262"
+  - id: F010
+    severity: note
+    category: other
+    summary: "Several new imports and call sites depend on code outside the diff"
+    location: "unverified"
 ---
 
 # Review: code — slice 955
@@ -133,69 +140,91 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 6 findings | $0.5594 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 3 findings | $0.0304 |
-| dedupe haiku | dedupe | haiku | — | ok | no call | — |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 6 findings | $0.6524 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 5 findings | $0.0304 |
+| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 4 → 4 findings | $0.0005 |
+
+### Not gating
+
+| Reviewer | Category | Severity | Location | Title |
+|---|---|---|---|---|
+| haiku | test-debt | CONCERN | src/squadron/metrology/review_outcome_store.py\#MetrologyOutcomeStore.delete | Production store's `delete` idempotence is asserted by the protocol but not tested against the real store |
 
 ## Findings
 
-### [CONCERN] Reviews with nothing to record still warn when the repo has no project identity
+### [CONCERN] A failing `git status` silently turns every `fixed` answer into `not_checked`
 
-`_save_or_delete` derives the project identity on line 237, before it checks `if not findings:` on line 240. In a repo with no git remote and no `metrology.project_id`, `derive_project_id` raises `MetrologyIdentityError`. `open_outcomes` catches it at line 81 and logs "not recorded". So a clean PASS, or a review with only NOTE findings, logs a WARNING in such a repo even though there was nothing to record. The identity is only needed to build the id for a delete, and no record can exist for a project without one, so the empty case can return before deriving it. The note-only test, `test_only_notes_opens_nothing_and_logs_nothing` (tests/pipeline/actions/test_review_outcomes_open.py:85), uses `project_repo`, which adds a remote. That leaves this path untested. Add a no-remote case that asserts no warning.
+`_fix_base` computes `clean` from `changed_paths(cwd)`. When git exits non-zero, `changed_paths` returns an error string (`guarded_commit.py:31-32`). That sets `clean=False` with no log. `_apply_answers` then passes `base_clean=False` to `check_fixed`, which returns `NOT_CHECKED` (`review/outcomes/fix_check.py:36`). The author sees "not checked" with no reason. Timeouts are already logged by `run_git`, so the silent case is specifically a non-zero exit, such as an `index.lock` collision.
 
-Reviewer: haiku-xhigh
-
-### [CONCERN] The `"feedback"` param literal is still scattered; the new constant does not centralize it
-
-The change adds `FEEDBACK_PARAM = "feedback"` (review_outcomes.py:53) and switches dispatch.py and executor.py to it. The literal remains at `dispatch_rules.py:108` (`params.get("feedback") is not None`, the same check the new code makes), `steps/dispatch.py:33, 90, 162, 165`, `steps/loop.py:44`, and `loop_resolve.py:74`. The project rule is to define a value used in comparisons once and reference it everywhere. Today a rename of the param would miss these sites silently. Move the constant to the dispatch param vocabulary and import it at each site.
+The project's failure-mode rule requires each failure path to be observable. The fix-commit path handles the same error explicitly and refuses, naming the git error (`tests/pipeline/test_fix_commit.py:263`). No outcome test makes `git status` fail. Log a WARNING with the git message when `changed` is a string, and add a test that forces that case.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] The three error tuples and the CLI error handling are repeated
+### [CONCERN] Unsaved diff reviews in one batch can share a record id and overwrite or delete each other
 
-`(MetrologyIdentityError, MetrologyStoreError, OSError)` appears as `_RECORDING_ERRORS` (review_outcomes.py:59), in `_store_errors` (cli/commands/review_outcome.py:52), and inline in `stats_outcomes` (stats.py:281), which also repeats the echo-and-exit block. Export one tuple from `review_outcome_store.py` and use it in all three places.
+`_record_id` uses `review_input_files(result) or files`. A diff review has no input file. If its save fails, `review.py` logs ERROR and returns no review file (around lines 836-848), so `files` is also empty. The id then depends only on project, run, step, and iteration, so every item in a batch gets the same id.
 
-Reviewer: haiku-xhigh
+Two effects follow, and neither logs anything:
+- The second item's `store.save` overwrites the first item's record.
+- If the second item has no answerable finding, `_save_or_delete` calls `store.delete(record_id)` (lines 243-245), which removes the first item's record.
 
-### [NOTE] The swallowing handlers lack the inline justification the rules ask for
-
-The three `except _RECORDING_ERRORS` handlers (lines 81, 99, 125) log at WARNING and do not re-raise. The rules ask for an inline comment at a handler that swallows an exception, explaining why. The only rationale is at the constant (line 58) and in the module docstring. Put a one-line comment at each handler, or on `_not_recorded`.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] A batch diff review with no saved file can overwrite another item's record
-
-`_record_id` keys on the input files, falling back to the saved review files. A diff review has no input file. If its review was not saved, `targets` is empty, so every item of a batch in the same run, step and iteration gets the same record id. `store.save` then overwrites the earlier item without a warning. The comment at lines 267–268 assumes the saved file is always present, and nothing in the code checks that. Either fall back to a per-item key, or warn and skip when neither key exists.
+The existing test covers only saved review files (`test_another_iteration_and_another_diff_review_keep_their_own_records`). Include something item-specific in the id, or refuse to record with a WARNING when there is no input file and no saved file. Add a test with two unsaved diff reviews.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] The "Recipe" table holds single-model aliases
+### [CONCERN] The answer parser misses the bracketed severity tag that the prompt's own labels use
 
-For a single-model review, the fallback return in `_recipe_key` uses the alias. Rows under the "Recipe" heading therefore show names such as `sonnet`, and the same rows repeat in the "Reviewer" table. The `stats outcomes` help says the report is "per recipe, reviewer and category". Keep single-model rows out of the recipe table, or rename the column to cover both kinds.
+The revise prompt labels each finding as `Finding 1 [concern] <summary>` (`dispatch.py`, `_findings_block`). `_ANSWER_RE` requires the number to be followed directly by `:`, `-`, or a dash. A reply such as `Finding 1 [concern]: fixed - x` or `Finding 1 (concern): fixed` therefore matches no answer line. The finding is recorded as `unanswered`.
+
+The failure is logged, since `_apply_answers` warns with the count (lines 145-150), so it is not silent. The project's parsing rules ask for lenient handling of format variations, though, and the parser already tolerates bullets, bold, backticks, and `#`. The tests cover separators and markdown but not a bracketed or parenthesized tag. Allow an optional bracketed or parenthesized tag before the separator, and add parametrized cases for it.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] `stats.py` new command uses `datetime` and `Path` without visible imports
+### [CONCERN] Private function renamed to public with only one call site visible
 
-`stats_outcomes` calls `datetime.strptime` and `Path.cwd()`. The import hunks add only metrology, identity, outcome-store and report imports. `datetime` and `Path` would only be available if the file already imports them outside the shown hunks. Confirm both names are imported in the file.
+`_diff_touches` is renamed to `diff_touches`, and only its definition and one call in `verify_outcomes` change in the diff. Any other reference to the old name, in this module or in tests, would now raise `NameError` or `ImportError`. The diff does not show whether such references exist, so I could not confirm the rename is complete. Grep the repository for `_diff_touches` before merging.
 
 Reviewer: haiku
 
-### [NOTE] Renamed `_diff_touches` to `diff_touches` may leave stale references
+### [NOTE] A kept revise step logs a misleading WARNING, and no test covers that branch
 
-The function is renamed to a public name, and `fix_check.py` imports the new name. Any other module or test that still imports or patches `_diff_touches` would break. The diff does not show the rest of the repository, so search for the old name.
+`_kept_outputs` (`dispatch.py:467-484`) returns a successful result with `paths` and no `response`. `execute` returns that result before `start_answer` runs (`dispatch.py:650-651`). The executor then calls `record_answers` for any successful feedback dispatch, and `record_answers` logs "the dispatch kept no reply; not recorded" (`review_outcomes.py:113-119`). A deliberate skip is reported as a problem. No test reaches this branch. Either skip the call for kept results or log at INFO. This only happens when a revise step is configured `existing: keep`, so it is uncommon.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] The store-error mapping is repeated in three places
+
+The tuple `(MetrologyIdentityError, MetrologyStoreError, OSError)` and the `Error: …` echo appear in `stats.py:280-283`, `cli/commands/review_outcome.py:47-53` (`_store_errors`), and `review_outcomes.py:56` (`_RECORDING_ERRORS`). `stats.py` cannot reuse `_store_errors` because it is private to `review_outcome.py`. Move the mapping into one shared helper that both CLI commands call.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `finding_reviewers` defaults to empty, so a missing tuple would fail the review rather than drop attribution
+
+`RecipeReviewInfo.finding_reviewers` defaults to `()`. `_finding_dicts` zips it against `structured_findings` with `strict=True` (`review.py:923-938`). `merge_recipe` is the only constructor today, so the lengths match. A future constructor that omits the field would raise `ValueError` inside the review action, which fails the review even though the module contract says a measurement never should. Making the field required moves that mistake to construction time.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `dispatch.py` drops the `cast` import; other uses are not visible
+
+The import changes from `TYPE_CHECKING, cast` to `TYPE_CHECKING`, and the only `cast` use removed is in `_findings_block`. If any other `cast(` call remains in the file, it raises `NameError` at runtime. The diff does not show the rest of the file.
 
 Reviewer: haiku
 
-### [NOTE] `RunServices` gains a required `outcome_store` field
+### [NOTE] `stats_outcomes` uses `datetime` and `Path` without visible imports
 
-Every existing `RunServices(...)` construction must now pass `outcome_store`. Constructors outside this diff would fail at runtime. Confirm there are none, or give the field a default.
+`datetime.strptime` and `Path.cwd()` appear in the new command, but the diff does not add imports for them. They may already be imported above the shown hunk. I could not confirm that.
+
+Reviewer: haiku
+
+### [NOTE] Several new imports and call sites depend on code outside the diff
+
+The following are used but their definitions are not in the diff, so I could not check them: `changed_paths` return type (the `isinstance(changed, str)` check in `_fix_base` assumes an error is returned as a string), `compute_diff_since(..., cwd=)`, `read_head`, `REVIEWS_DIR` being a `Path`, `cast` in `review_outputs.py` and `test_review_recipe.py`, and `RunServices` constructors that do not yet pass `outcome_store`, which would now fail because the field has no default.
 
 Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 4992 chars
+- Response length: 7112 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -205,10 +234,10 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 55
-- Tokens — prompt / cached / cache write / completion / reasoning: 4184173 / 3880985 / 303136 / 115148 / not computed
-- Duration: 498.3 s
-- Cost: $0.59
+- Turns: 54
+- Tokens — prompt / cached / cache write / completion / reasoning: 5420795 / 5122274 / 298457 / 122031 / not computed
+- Duration: 535.7 s
+- Cost: $0.68
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed

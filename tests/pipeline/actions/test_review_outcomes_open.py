@@ -22,6 +22,7 @@ from tests.pipeline.actions.review_outcome_support import (
     REVIEW_FILE,
     action_context,
     finding,
+    git,
     project_repo,
     review_of,
 )
@@ -189,3 +190,14 @@ async def test_no_store_records_nothing(repo: Path, caplog: pytest.LogCaptureFix
     review = review_of(finding())
     await _open(repo, None, review)
     assert OUTCOME_RECORD_KEY not in review.metadata and _warnings(caplog) == []
+
+
+@pytest.mark.asyncio
+async def test_nothing_to_record_without_a_project_identity_logs_nothing(
+    repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    git(repo, "remote", "remove", "origin")
+    store = FakeOutcomeStore()
+    await _open(repo, store, review_of(finding("note")))
+    assert store.records == {}
+    assert _warnings(caplog) == []
