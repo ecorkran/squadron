@@ -233,9 +233,9 @@ revision_number: 2
 **Commit**: `feat: report carried review findings in their own outcomes table`
 
 ### Task 22: Docs and CHANGELOG — Effort 1
-- [ ] `docs/PIPELINES.md` § `review`: `round_scope` (values, where the shipped pipelines set it, the two refusals, what a later round is sent and how its verdict is decided), the "Outside the change" and "Earlier findings" sections, and the `carried-from:` line; the "Not gating" text there names the new line ending
-- [ ] CHANGELOG `[Unreleased]`: one entry for changes 1–3 from the user's point of view
-- [ ] Success: every path, key and section name in the docs matches the code
+- [x] `docs/PIPELINES.md` § `review`: `round_scope` (values, where the shipped pipelines set it, the two refusals, what a later round is sent and how its verdict is decided), the "Outside the change" and "Earlier findings" sections, and the `carried-from:` line; the "Not gating" text there names the new line ending
+- [x] CHANGELOG `[Unreleased]`: one entry for changes 1–3 from the user's point of view
+- [x] Success: every path, key and section name in the docs matches the code
 
 **Commit**: `docs: describe round_scope and the outside-the-change and earlier-findings sections`
 

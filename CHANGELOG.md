@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `P6`, `P56` and `P456` code reviews now look only at what changed. A finding outside the changed lines no longer gates: it goes to an "Outside the change" table in the review file (`sq review code` does the same for a slice or `--diff`). After the first round, the reviewer is sent only what the last revise changed, is told the earlier findings and must not raise them again, and the review lists the ones still open as carried (`carried-from:`) beside an "Earlier findings" table. A round whose revise changed no reviewable file calls no reviewer. The pipelines turn this on with `round_scope: changes`; `round_scope: whole` (the default) keeps the old behavior.
+- `sq stats outcomes` counts carried findings in their own "Carried findings" table.
+
 ## [0.25.14] - 20261214
 
 ### Added
