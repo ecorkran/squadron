@@ -141,6 +141,18 @@ async def test_the_reviewer_gets_the_round_range_and_the_earlier_findings(repo: 
 
 
 @pytest.mark.asyncio
+async def test_a_note_finding_is_not_offered_to_the_open_check(repo: Path) -> None:
+    earlier = _earlier_review(repo, [earlier_finding("F001", "src/app.py:2")])
+    note = _new_finding("only a note")
+    note.severity = Severity.NOTE
+    concern = _new_finding("a concern")
+    _, _, judge = await _run(repo, _context(repo, earlier), [note, concern])
+
+    offered = [record.summary for record in judge.call_args.kwargs["fresh_findings"]]
+    assert offered == ["a concern"]
+
+
+@pytest.mark.asyncio
 async def test_reviewer_and_judge_spend_is_one_summed_record(repo: Path) -> None:
     earlier = _earlier_review(repo, [earlier_finding("F001", "src/app.py:2")])
     result, _, judge = await _run(repo, _context(repo, earlier), [_new_finding()])

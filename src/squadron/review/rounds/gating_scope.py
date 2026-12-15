@@ -1,9 +1,9 @@
 """Which findings gate: a finding outside the change is listed, not gating (954 D1, D2).
 
-``outside_reason`` is the pure rule. ``apply_gating_scope`` is the one entry point every
-review path calls: it moves findings out of ``ReviewResult.findings``, so the verdict, the
-reviser's feedback, the outcome record and the convergence count, which all read
-``findings``, never see them.
+``outside_reason`` is the pure rule. ``apply_gating_scope`` is the one function that applies
+it, called by the CLI code review, the pipeline review and the later round. It moves
+findings out of ``ReviewResult.findings``, so the verdict, the reviser's feedback, the
+outcome record and the convergence count, which all read ``findings``, never see them.
 """
 
 from __future__ import annotations

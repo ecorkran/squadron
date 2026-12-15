@@ -44,6 +44,8 @@ system_prompt: |
 
   <finding-id>: moved successor=<fresh-finding-id>
 
+  Fresh finding ids begin with `new-`; write the successor with that prefix.
+
   Emit one line for every prior finding you were given, using that finding's
   id exactly as it was given to you. Emit no line for any other id.
 

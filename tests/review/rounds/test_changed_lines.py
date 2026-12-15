@@ -100,6 +100,14 @@ def test_header_without_counts_or_trailing_text() -> None:
     assert parse_hunk_headers(text) == {"x.py": [(9, 9)]}
 
 
+def test_added_line_starting_with_two_pluses_is_not_a_file_header() -> None:
+    # An added line "++ b/other.py" and a deleted line "-- a" print as "+++ b/other.py" and "--- a".
+    text = (
+        "--- a/x.py\n+++ b/x.py\n@@ -3,2 +3,2 @@\n--- a\n-b\n+++ b/other.py\n+c\n@@ -9 +9 @@\n-d\n+e\n"
+    )
+    assert parse_hunk_headers(text) == {"x.py": [(3, 4), (9, 9)]}
+
+
 def test_deleted_file_has_no_new_side_ranges() -> None:
     text = "--- a/gone.py\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-a\n"
     assert parse_hunk_headers(text) == {}

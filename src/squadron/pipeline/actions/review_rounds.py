@@ -1,7 +1,8 @@
 """What ``ReviewAction`` does for a review with ``round_scope: changes`` (954).
 
-Filled out across the slice: the gating rule (D2, D3) here first; the later-round path
-(D4 to D7) joins it in Part C.
+The gating rule (D2, D3), the round plan that picks the diff range and the earlier review
+(D4, D5), and the stamping of ``review_range_end``. ``review_round_finish`` and
+``review_open_check`` finish a later round (D6, D7).
 """
 
 from __future__ import annotations

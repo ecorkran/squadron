@@ -30,7 +30,9 @@ _FORMAT_FLAGS = (
 #: Paths are printed as they are, not octal-escaped.
 _PLAIN_PATHS = ("-c", "core.quotepath=false")
 _NEW_FILE_LINE = re.compile(r"^\+\+\+ (?:b/)?(?P<path>.*?)\s*$")
-_HUNK_HEADER = re.compile(r"^@@\s+-\d+(?:,\d+)?\s+\+(?P<start>\d+)(?:,(?P<count>\d+))?\s+@@")
+_HUNK_HEADER = re.compile(
+    r"^@@\s+-\d+(?:,(?P<old_count>\d+))?\s+\+(?P<start>\d+)(?:,(?P<count>\d+))?\s+@@"
+)
 _NO_FILE = "/dev/null"
 
 type LineRange = tuple[int, int]
@@ -57,7 +59,14 @@ def parse_hunk_headers(diff_text: str) -> dict[str, list[LineRange]]:
     """
     ranges: dict[str, list[LineRange]] = {}
     current: str | None = None
+    body_left = 0  # hunk body lines still to read: they may start with "+++ " or "--- "
     for line in diff_text.splitlines():
+        if body_left > 0 and line[:1] in ("+", "-", " "):
+            body_left -= 1
+            continue
+        if line.startswith("\\"):  # "\ No newline at end of file" belongs to the body
+            continue
+        body_left = 0
         if line.startswith("+++ "):
             match = _NEW_FILE_LINE.match(line)
             path = match.group("path") if match else ""
@@ -70,6 +79,8 @@ def parse_hunk_headers(diff_text: str) -> dict[str, list[LineRange]]:
             continue
         start = int(hunk.group("start"))
         count = 1 if hunk.group("count") is None else int(hunk.group("count"))
+        old_count = 1 if hunk.group("old_count") is None else int(hunk.group("old_count"))
+        body_left = count + old_count
         span = (start, start + 1) if count == 0 else (start, start + count - 1)
         ranges.setdefault(current, []).append(span)
     return ranges

@@ -19,7 +19,7 @@ from squadron.pipeline.actions.review_rounds import RoundPlan
 from squadron.pipeline.models import ActionContext
 from squadron.pipeline.usage_capture import combine_usage, stamp
 from squadron.providers.base import USAGE_KEY
-from squadron.review.addressed.models import records_from_dicts
+from squadron.review.addressed.models import concern_plus, records_from_dicts
 from squadron.review.models import (
     RecipeReviewInfo,
     ReviewFinding,
@@ -133,7 +133,8 @@ async def finish_later_round(
     for finding in result.findings:
         finding.carried_from = None
     await asyncio.to_thread(apply_gating_scope, result, plan.whole_range, context.cwd, plan.round_range)
-    new_records = records_from_dicts([sf.__dict__ for sf in result.structured_findings])
+    # Only CONCERN and FAIL findings gate, so only they can repeat or answer an earlier one.
+    new_records = concern_plus(records_from_dicts([sf.__dict__ for sf in result.structured_findings]))
     checked = await open_check(context, plan, new_records, judge_model=judge_model)
     _without_repeats(result, checked.repeats)
     _apply_composition(result, plan, checked, context.iteration - 1)

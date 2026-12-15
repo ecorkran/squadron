@@ -415,6 +415,27 @@ def test_derivation_table(statuses: list[FindingStatus], judge_failed: bool, exp
 
 
 @pytest.mark.asyncio
+async def test_fresh_ids_get_a_prefix_so_a_moved_successor_is_unambiguous() -> None:
+    """Prior and fresh findings are both numbered from F001; the judge sees them apart."""
+    transport = AsyncMock(return_value=_review_result("F001: moved successor=new-F001"))
+    with patch(_JUDGE_TRANSPORT, transport):
+        result = await judge_residue_core(
+            residue=[_finding("F001")],
+            fresh_findings=[_finding("F001", location="src/z.py:3")],
+            diff=_diff("src/x.py"),
+            model_id="claude-sonnet-5",
+            profile="sdk",
+            cwd="/repo",
+            effort=None,
+        )
+
+    inputs = transport.call_args.args[1]
+    assert inputs["prior_findings"].startswith("- F001:")
+    assert inputs["fresh_findings"].startswith("- new-F001:")
+    assert [outcome.successor_id for outcome in result.outcomes] == ["F001"]
+
+
+@pytest.mark.asyncio
 async def test_multi_line_finding_text_stays_on_one_prompt_line() -> None:
     """A newline in a finding field must not present as a second finding.
 

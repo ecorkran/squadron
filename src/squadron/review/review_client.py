@@ -377,6 +377,10 @@ async def run_review_with_profile(
             cwd=cwd_for_checks,
             score_decides_verdict=template.is_judge,
         )
+        # A reviewer's text never marks a finding carried; only a later round's pipeline
+        # code does (954 D7), so a ``carried-from:`` line in the reply is dropped.
+        for finding in result.findings:
+            finding.carried_from = None
         if template.normalize_categories:
             normalize_result_categories(result)
         return result
