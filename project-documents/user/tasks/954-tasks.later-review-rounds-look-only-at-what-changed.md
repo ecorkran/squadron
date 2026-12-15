@@ -224,9 +224,11 @@ revision_number: 2
 ## Part D — Outcomes, docs
 
 ### Task 21: Carried findings in the outcome record and report (D8) — Effort 2
-- [ ] `metrology/review_outcome_models.py`: `OutcomeFinding.carried: bool = False`. `pipeline/actions/review_outcomes.py::_outcome_finding` sets it from the dict's `carried_from`
-- [ ] `stats/outcome_report.py`: the heading line's finding and answered-after-the-run counts and the three existing tables leave carried findings out; one more table, "Carried findings", by recipe, with the same columns, counting the carried records
-- [ ] Tests: a record without the field reads as not carried; a run with one finding raised in round 0, carried, and answered `fixed` in round 1 → the heading counts one finding, one count in the existing tables with round 0's answer, and one `fixed` in "Carried findings"
+- [x] `metrology/review_outcome_models.py`: `OutcomeFinding.carried: bool = False`. `pipeline/actions/review_outcomes.py::_outcome_finding` sets it from the dict's `carried_from`
+- [x] `stats/outcome_report.py`: the heading line's finding and answered-after-the-run counts and the three existing tables leave carried findings out; one more table, "Carried findings", by recipe, with the same columns, counting the carried records
+- [x] Tests: a record without the field reads as not carried; a run with one finding raised in round 0, carried, and answered `fixed` in round 1 → the heading counts one finding, one count in the existing tables with round 0's answer, and one `fixed` in "Carried findings"
+
+- Decided: the "Carried findings" table is printed only when a carried finding exists, so a report with none is unchanged. A carried finding's own record counts only there; the round that raised it keeps its answer in the three tables.
 
 **Commit**: `feat: report carried review findings in their own outcomes table`
 

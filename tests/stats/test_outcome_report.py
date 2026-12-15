@@ -22,7 +22,7 @@ def _by_reviewer(records: list[ReviewOutcomes]) -> list[OutcomeRow]:
     return outcome_rows(records, lambda _, finding: " + ".join(finding.reviewers))
 
 
-def _record(record_id: str, *findings: OutcomeFinding, **fields: str) -> ReviewOutcomes:
+def _record(record_id: str, *findings: OutcomeFinding, **fields: str | int) -> ReviewOutcomes:
     return outcome_record(record_id, *findings, project_id=_PROJECT, **fields)
 
 
@@ -95,3 +95,35 @@ def test_heading_states_the_counts_and_the_limits() -> None:
 
 def test_no_records_is_one_line() -> None:
     assert render_outcomes([]) == NO_RECORDS
+
+
+# --- 954 D8: carried findings --------------------------------------------------------
+
+
+def test_a_record_without_the_field_reads_as_not_carried() -> None:
+    raw = outcome_finding().model_dump(mode="json")
+    del raw["carried"]
+
+    assert OutcomeFinding.model_validate(raw).carried is False
+
+
+def test_a_carried_finding_is_counted_only_in_the_carried_table() -> None:
+    raised = outcome_finding(1, outcome=AuthorOutcome.WRONG)
+    carried = outcome_finding(1, outcome=AuthorOutcome.FIXED, carried=True)
+    records = [_record("round-0", raised, day=1), _record("round-1", carried, day=2)]
+
+    report = render_outcomes(records)
+
+    heading = report.split("\n\n")[0]
+    assert "2 records (one per review), 1 findings, 0 answered after the run" in heading
+    by_reviewer = _by_reviewer(records)
+    assert [(row.findings, row.counts[OutcomeColumn.WRONG]) for row in by_reviewer] == [(1, 1)]
+    assert by_reviewer[0].counts[OutcomeColumn.FIXED] == 0
+    existing, carried_table = report.split("Carried findings")
+    assert "| code | sonnet | 1 | 1 | 1 | 0 |" in carried_table
+    # The three existing tables hold the round-0 answer alone.
+    assert existing.count("| 1 | 1 | 0 | 0 | 1 |") == 3
+
+
+def test_no_carried_findings_leaves_the_report_without_the_table() -> None:
+    assert "Carried findings" not in render_outcomes([_record("a", outcome_finding())])
