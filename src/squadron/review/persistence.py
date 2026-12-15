@@ -29,7 +29,12 @@ from squadron.review.models import ReviewResult, Verdict, VerdictSource
 from squadron.review.parsers import CARRIED_FROM_TAG
 from squadron.review.parts import part_stem
 from squadron.review.read_record import read_record_lines
-from squadron.review.rounds.sections import outside_change_section
+from squadron.review.rounds.sections import (
+    EARLIER_FINDINGS_SUMMARY,
+    NO_REVIEWER_CALLED_LINE,
+    earlier_findings_section,
+    outside_change_section,
+)
 from squadron.review.run_cost import NOT_COMPUTED, RunCost
 from squadron.review.section_coverage import section_coverage_lines
 from squadron.review.turn_capture import describe_budget, describe_effort, ended_mid_task
@@ -253,6 +258,23 @@ def not_gating_count(result: ReviewResult) -> int:
     recipe_count = result.recipe.not_gating if result.recipe is not None else 0
     outside_count = len(result.outside_change.findings) if result.outside_change else 0
     return recipe_count + outside_count
+
+
+def _later_round_summary_lines(result: ReviewResult) -> list[str]:
+    """A later round's counts under the verdict, and the no-reviewer line when it applies (D7)."""
+    if result.earlier_findings is None:
+        return []
+    carried = sum(1 for finding in result.findings if finding.carried_from is not None)
+    lines = [
+        EARLIER_FINDINGS_SUMMARY.format(
+            carried=carried,
+            new=len(result.findings) - carried,
+            closed=sum(1 for entry in result.earlier_findings if not entry.open),
+        )
+    ]
+    if result.raw_output == NO_REVIEWER_CALLED_LINE:
+        lines.extend(["", NO_REVIEWER_CALLED_LINE])
+    return lines
 
 
 def _not_gating_findings_section(count: int) -> list[str]:
@@ -794,11 +816,15 @@ def format_review_markdown(
             "**Recovery turn:** used — the first reply ended without a review, "
             "and this review came from one follow-up prompt"
         )
+    lines.extend(_later_round_summary_lines(result))
     lines.append("")
 
     if recipe is not None:
         lines.append(recipe.stage_section)
         lines.append("")
+
+    if result.earlier_findings is not None:
+        lines.extend(earlier_findings_section(result.input_files.get("diff"), result.earlier_findings))
 
     if result.outside_change is not None and result.outside_change.findings:
         lines.extend(outside_change_section(result.outside_change))

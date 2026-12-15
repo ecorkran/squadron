@@ -18,6 +18,7 @@ from squadron.review.read_record import read_record_dict
 from squadron.review.run_cost import RunCost
 
 if TYPE_CHECKING:
+    from squadron.review.rounds.earlier import EarlierFinding
     from squadron.review.rounds.gating_scope import OutsideChange
 
 
@@ -380,6 +381,9 @@ class ReviewResult:
     # Findings moved out of ``findings`` because they are outside the change (954 D2).
     # None when nothing moved; the only writer is review.rounds.gating_scope.
     outside_change: OutsideChange | None = None
+    # What a later review round (954 D5-D7) decided about each earlier finding it checked.
+    # None on a first review; the only writer is the pipeline's ``finish_later_round``.
+    earlier_findings: list[EarlierFinding] | None = None
 
     @property
     def run_cost(self) -> RunCost:
