@@ -248,10 +248,11 @@ revision_number: 1
 **Commit**: `feat: label findings in the revise prompt and record the reviser's outcome for each`
 
 ## Task 17: Parser fixture from a real revise reply — Effort 2
-- [ ] In a scratch git repository with a planted bug and a committed `issue.md`, run design § Verification Walkthrough step 1 with this branch's `.venv/bin/sq`, setting `metrology.project_id` to `scratch-955-fixture` so its records stay apart from the walkthrough's (live spend under `--max-cost 5` is authorized). If the fix step's review has no CONCERN or FAIL finding, plant a second defect the issue does not mention and run again
-- [ ] Take the `revise` dispatch's `outputs.response` from the run's state file (`~/.config/squadron/runs/<run-id>.json`) and save it as `tests/review/outcomes/fixtures/revise_reply.txt`, with the review's answerable numbers noted in the test
-- [ ] Add a test in `tests/review/outcomes/test_answers.py` that parses the fixture and asserts each finding's outcome as the reply gives it. If the reply has no answer line, the prompt is wrong: fix the instruction in `answers.py`, rerun, and note what changed under this task
-- [ ] Success: the fixture test passes
+- [x] In a scratch git repository with a planted bug and a committed `issue.md`, run design § Verification Walkthrough step 1 with this branch's `.venv/bin/sq`, setting `metrology.project_id` to `scratch-955-fixture` so its records stay apart from the walkthrough's (live spend under `--max-cost 5` is authorized). If the fix step's review has no CONCERN or FAIL finding, plant a second defect the issue does not mention and run again
+- [x] Take the `revise` dispatch's `outputs.response` from the run's state file (`~/.config/squadron/runs/<run-id>.json`) and save it as `tests/review/outcomes/fixtures/revise_reply.txt`, with the review's answerable numbers noted in the test
+- [x] Add a test in `tests/review/outcomes/test_answers.py` that parses the fixture and asserts each finding's outcome as the reply gives it. If the reply has no answer line, the prompt is wrong: fix the instruction in `answers.py`, rerun, and note what changed under this task
+- [x] Success: the fixture test passes
+- Run `run-20261215-fix-reviewed-bb6fad02`; the fixture is the first revise reply, answering the fix step review (answerable numbers 1 and 2). Both findings read `fixed` / `touched` in the store.
 
 **Commit**: `test: parse a reply captured from a real revise dispatch`
 

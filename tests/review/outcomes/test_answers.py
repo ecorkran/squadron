@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +17,10 @@ from squadron.review.outcomes.answers import (
 )
 from squadron.review.outcomes.vocabulary import ANSWERABLE_OUTCOMES, AuthorOutcome
 from squadron.review.task_gate import INPUT_KEY, MergeStepLine, merge_gate_results
+
+#: The reply a sonnet reviser gave in a real ``fix-reviewed`` run (slice 955 D3). The
+#: review it answered had CONCERNs numbered 1 and 2.
+_REAL_REPLY = Path(__file__).parent / "fixtures" / "revise_reply.txt"
 
 
 def _one(reply: str, number: int = 2, numbers: Collection[int] = (2,)) -> ParsedAnswer:
@@ -120,3 +125,19 @@ def test_instruction_names_exactly_the_answerable_outcomes() -> None:
     for outcome in AuthorOutcome:
         assert (f"- {outcome.value}:" in text) is (outcome in ANSWERABLE_OUTCOMES)
     assert finding_label(3) == "Finding 3"
+
+
+def test_reply_captured_from_a_real_revise_dispatch() -> None:
+    # The reply also discusses each finding in a bulleted list whose lines open with
+    # "Finding 1:" and no outcome; the answer lines at the end win.
+    answers = parse_answers(_REAL_REPLY.read_text(encoding="utf-8"), (1, 2))
+
+    assert answers == {
+        1: ParsedAnswer(
+            AuthorOutcome.FIXED, reason="out-of-range fractions now raise ValueError, with a test."
+        ),
+        2: ParsedAnswer(
+            AuthorOutcome.FIXED,
+            reason="percentile sorts a copy instead of the caller's list, with a test.",
+        ),
+    }
