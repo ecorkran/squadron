@@ -161,6 +161,45 @@ sq review list
 
 No options. Outputs template names and descriptions.
 
+### review outcome show
+
+Show what the author did with each finding of a pipeline review.
+
+A pipeline writes an outcome record for a review with a CONCERN or FAIL finding; a standalone `sq review` writes none. A `feedback: review` dispatch records the reviser's answer for each finding, and a finding nobody answered is `unanswered`. Records live in the metrology store, under the project of the current directory.
+
+```
+sq review outcome show <REVIEW_FILE> [--json]
+```
+
+| Argument/Option | Type | Required | Default | Description |
+|----------------|------|----------|---------|-------------|
+| `REVIEW_FILE` | path | yes | — | The saved review file |
+| `--json` | flag | no | off | Print the records as a JSON list |
+
+Lists every record for the file, oldest first: run id, step and loop iteration, then each finding with its number, severity, title, location, outcome, who recorded it (`reviser` or `after_run`) and the reason. Exits 1 when the file has no record.
+
+### review outcome set
+
+Record a finding's outcome after the run, for example for the findings of a loop's last review.
+
+```
+sq review outcome set <REVIEW_FILE> <NUMBER> <OUTCOME> --reason <TEXT>
+```
+
+| Argument/Option | Type | Required | Default | Description |
+|----------------|------|----------|---------|-------------|
+| `REVIEW_FILE` | path | yes | — | The saved review file |
+| `NUMBER` | integer | yes | — | The finding's number, as `show` lists it |
+| `OUTCOME` | string | yes | — | `fixed`, `wrong`, `intended` or `not-worth-fixing` |
+| `--reason` | string | yes | — | Why, in one line |
+
+It writes to the file's newest record. A reviser's answer is not replaced; an `unanswered` or `unknown` finding, or an earlier `set`, is. Exits 1 when the file has no record, the number is not in it or the finding has the reviser's answer, and 2 when `OUTCOME` is not one of the four.
+
+```bash
+sq review outcome show project-documents/user/reviews/105-review.slice.example.md
+sq review outcome set project-documents/user/reviews/105-review.slice.example.md 2 wrong --reason "the case cannot occur"
+```
+
 ## pr
 
 ### pr show
@@ -716,6 +755,24 @@ Exits 0 on success, 1 when a named run is live or missing or a file could not be
 | `pipeline.context_ceiling_tokens` | 500000 | Context size at which the session is replaced at its next tool call, commit or not |
 | `pipeline.context_warn_share` | 0.8 | Share of the model's window past which one warning is logged per connection |
 | `pipeline.document_max_lines` | none | Document size, in body lines, above which a [`not_converging` pause](PIPELINES.md#pausing-a-loop-that-is-not-converging) recommends splitting the slice instead of resuming. Unset means no limit |
+
+## stats
+
+`sq stats` reports tokens, turns, time, cost, effort and review results; `sq stats --help` lists the reports.
+
+### stats outcomes
+
+What authors did with review findings, from the records behind [`sq review outcome`](#review-outcome-show), for the project of the current directory.
+
+```
+sq stats outcomes [--since YYYYMMDD]
+```
+
+| Option | Type | Required | Default | Description |
+|--------|------|----------|---------|-------------|
+| `--since` | date | no | — | Only records created on or after this date (`YYYYMMDD`) |
+
+Prints three tables, by recipe, by reviewer and by category, each split by review template. The columns are the number of reviews and findings, one column per outcome (`Fixed (cited file untouched)` is a `fixed` answer whose cited file did not change), and `Wrong of answered`. A single-model review appears under its model alias in the recipe table. An outcome is the answer of whoever recorded it: nothing checks `wrong`, `intended` or `not-worth-fixing`. Findings a recipe did not gate are not counted. With no matching record it prints one line saying so. Exits 1 on a bad `--since` date or an unusable store.
 
 ## onboard
 

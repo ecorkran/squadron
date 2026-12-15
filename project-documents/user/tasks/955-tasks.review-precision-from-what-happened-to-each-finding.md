@@ -309,10 +309,10 @@ revision_number: 1
 ## Part H — Docs and verification
 
 ## Task 23: Docs and CHANGELOG — Effort 1
-- [ ] `docs/PIPELINES.md` `feedback` row: the numbered findings, the outcome instruction when the review has a CONCERN or FAIL finding, and that the reply's outcomes are recorded
-- [ ] `docs/COMMANDS.md`: sections for `review outcome show|set` (under `## review`) and `stats outcomes`
-- [ ] `CHANGELOG.md` `## [Unreleased]`: `### Added` bullets for the recorded outcomes, `sq review outcome` and `sq stats outcomes`
-- [ ] Success: every command and option in the docs exists in `--help`
+- [x] `docs/PIPELINES.md` `feedback` row: the numbered findings, the outcome instruction when the review has a CONCERN or FAIL finding, and that the reply's outcomes are recorded
+- [x] `docs/COMMANDS.md`: sections for `review outcome show|set` (under `## review`) and `stats outcomes`
+- [x] `CHANGELOG.md` `## [Unreleased]`: `### Added` bullets for the recorded outcomes, `sq review outcome` and `sq stats outcomes`
+- [x] Success: every command and option in the docs exists in `--help`
 
 **Commit**: `docs: document review outcomes and sq stats outcomes`
 
