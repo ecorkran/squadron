@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261215
 
+### Release 0.25.15
+
+- **Contents:** slice 954 (later review rounds look only at what changed), including its post-review fixes to `round_scope` and the judge model check.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
