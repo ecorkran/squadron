@@ -8,6 +8,7 @@ else in the policy.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -150,17 +151,14 @@ def _record_from_mapping(raw: dict[object, object], index: int) -> FindingRecord
     )
 
 
-def read_findings(result: ActionResult | None) -> list[FindingRecord]:
-    """Read every finding out of *result* as a FindingRecord.
+def records_from_dicts(dicts: Iterable[object]) -> list[FindingRecord]:
+    """Read finding dicts as FindingRecords.
 
     Findings arrive as plain dicts (``[sf.__dict__ for sf in ...]`` in the
     review action), so every field is read defensively.
     """
-    if result is None:
-        return []
-
     records: list[FindingRecord] = []
-    for index, raw in enumerate(result.findings):
+    for index, raw in enumerate(dicts):
         if not isinstance(raw, dict):
             _logger.warning(
                 "findings-addressed: finding %d is %s, not a mapping; treating as residue",
@@ -171,6 +169,13 @@ def read_findings(result: ActionResult | None) -> list[FindingRecord]:
             continue
         records.append(_record_from_mapping(raw, index))  # pyright: ignore[reportUnknownArgumentType]
     return records
+
+
+def read_findings(result: ActionResult | None) -> list[FindingRecord]:
+    """Read every finding out of *result* as a FindingRecord."""
+    if result is None:
+        return []
+    return records_from_dicts(result.findings)
 
 
 def concern_plus(records: list[FindingRecord]) -> list[FindingRecord]:

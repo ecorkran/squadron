@@ -13,6 +13,7 @@ passes them in; the gate loop
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from dataclasses import dataclass, field
 
@@ -52,7 +53,7 @@ class JudgeLegResult:
     usage: UsageRecord | None = None
 
 
-def _one_line(value: str) -> str:
+def one_line(value: str) -> str:
     """Collapse *value* to a single line.
 
     Finding text is model-authored and reaches here through YAML, where a block
@@ -64,16 +65,30 @@ def _one_line(value: str) -> str:
     return " ".join(value.split())
 
 
-def _render_findings(records: list[FindingRecord]) -> str:
+#: Put before a fresh finding's id in the judge's prompt. Each review numbers its findings
+#: from F001, so without it a prior finding and a fresh one share an id and a ``moved``
+#: successor cannot say which it means.
+FRESH_ID_PREFIX = "new-"
+
+
+def _render_findings(records: list[FindingRecord], id_prefix: str = "") -> str:
     """One finding per line, ids exactly as the judge must echo them back."""
     if not records:
         return "(none)"
     return "\n".join(
-        f"- {record.finding_id}: [{_one_line(record.severity)}] "
-        f"{_one_line(record.category)} at {_one_line(record.location)} "
-        f"— {_one_line(record.summary)}"
+        f"- {id_prefix}{record.finding_id}: [{one_line(record.severity)}] "
+        f"{one_line(record.category)} at {one_line(record.location)} "
+        f"— {one_line(record.summary)}"
         for record in records
     )
+
+
+def _with_plain_successor(outcome: FindingOutcome) -> FindingOutcome:
+    """Strip ``FRESH_ID_PREFIX`` from the successor the judge named, to the fresh finding's own id."""
+    successor = outcome.successor_id
+    if successor is None or not successor.startswith(FRESH_ID_PREFIX):
+        return outcome
+    return dataclasses.replace(outcome, successor_id=successor.removeprefix(FRESH_ID_PREFIX))
 
 
 async def judge_residue_core(
@@ -111,7 +126,7 @@ async def judge_residue_core(
         "cwd": cwd,
         "prior_findings": _render_findings(residue),
         "round_diff": "\n".join(sorted(diff.changed_paths)) or "(no changed paths reported)",
-        "fresh_findings": _render_findings(fresh_findings),
+        "fresh_findings": _render_findings(fresh_findings, FRESH_ID_PREFIX),
     }
 
     try:
@@ -144,7 +159,9 @@ async def judge_residue_core(
         )
 
     return JudgeLegResult(
-        outcomes=statuses_to_outcomes(residue, statuses),
+        outcomes=[
+            _with_plain_successor(outcome) for outcome in statuses_to_outcomes(residue, statuses)
+        ],
         model=model_id,
         template=JUDGE_TEMPLATE_NAME,
         review_result=result,

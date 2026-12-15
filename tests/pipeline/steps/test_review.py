@@ -103,3 +103,30 @@ def test_expand_judge_absent_when_not_in_config() -> None:
     actions = ReviewStepType().expand(_make_config({"template": "code"}))
     review = actions[0]
     assert "judge" not in review[1]
+
+
+# --- round_scope (954 D4) ---
+
+
+def test_expand_round_scope_forwarded_when_present() -> None:
+    actions = ReviewStepType().expand(_make_config({"template": "code", "round_scope": "changes"}))
+    assert actions[0][1]["round_scope"] == "changes"
+
+
+def test_expand_without_round_scope_is_unchanged() -> None:
+    actions = ReviewStepType().expand(_make_config({"template": "code"}))
+    assert "round_scope" not in actions[0][1]
+
+
+def test_validate_round_scope_values() -> None:
+    step = ReviewStepType()
+    assert step.validate(_make_config({"template": "code", "round_scope": "whole"})) == []
+    assert step.validate(_make_config({"template": "code", "round_scope": "changes"})) == []
+
+
+def test_validate_refuses_an_unknown_round_scope_naming_step_and_key() -> None:
+    errors = ReviewStepType().validate(_make_config({"template": "code", "round_scope": "diffs"}))
+    assert len(errors) == 1
+    assert errors[0].field == "round_scope"
+    assert "test-step" in errors[0].message
+    assert "round_scope" in errors[0].message

@@ -1,0 +1,290 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Null-check is applied to `grantType` twice and `rawTokenId` is never checked",
+      "description": "The constructor reads `Objects.requireNonNull(grantType, \"Null rawTokenId not allowed\");`. The second call should check `rawTokenId`, so the message and the variable disagree. As written, a null `rawTokenId` is accepted silently and `grantType` is checked twice.\n\nReviewer: haiku\n\nAlso raised by haiku-xhigh: \"Null check on `rawTokenId` is a copy-paste of the `grantType` check\" (services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java:73)\n\n`Objects.requireNonNull(grantType, \"Null rawTokenId not allowed\");` repeats the `grantType` check. `rawTokenId` is never checked, so a null value is accepted and `encodeTokenId` produces `\u2026:null`. Current callers always pass a generated or parsed ID, so this isn't reachable yet. Fix: `Objects.requireNonNull(rawTokenId, ...)`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java:73",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`initToken` now dereferences the context client on every token, and takes the lightweight decision from it",
+      "description": "`initToken` now calls the encoder for every access token. The encoder calls `AbstractOIDCProtocolMapper.getShouldUseLightweightToken` (`AbstractOIDCProtocolMapper.java:84-87`), which dereferences `session.getContext().getClient()` with no null check. Before this change, that helper ran only from mappers (`AbstractOIDCProtocolMapper.java:91`, `AllowedWebOriginsProtocolMapper.java:86`, `AudienceResolveProtocolMapper.java:91`), and only when one was attached. Now it runs before any mapper. `PolicyEvaluationService.java:289` and `KeycloakIdentity.java:148` call `createClientAccessToken` without setting the context client, so they can hit the NPE. The lightweight decision also reads the context client, not the explicit `client` argument that `initToken` already has (see `DefaultTokenContextEncoderProvider.java:54`). I did not execute these paths. Fix: pass `client` through to the encoder and stop reading the session context there.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java:1052",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Inverted condition makes the token-ID matcher reject correct grant shortcuts",
+      "description": "The line `if (items[0].substring(3, 5).equals(expectedGrantShortcut)) return false;` returns false exactly when the grant shortcut matches. It needs `!`. Every `expectCodeToToken`, `expectRefresh`, `expectAuthReqIdToToken`, and device-code expectation that uses `isAccessTokenId(...)` will fail when the token has the expected grant.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java#isAccessTokenId",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Substring offset points at the token-type characters instead of the grant shortcut",
+      "description": "The encoding in `DefaultTokenContextEncoderProvider` puts the session type in chars 0\u20131, the token type in chars 2\u20133, and the grant shortcut in chars 4\u20135. The matcher reads `substring(3, 5)`, which returns the second character of the token-type shortcut plus the first character of the grant shortcut. It should be `substring(4, 6)`. The inline comment about the \"4th char\" does not match the code's intent either.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java#isAccessTokenId",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Shortcut declarations are inconsistent",
+      "description": "Four factories expose a public `GRANT_SHORTCUT` constant: authorization code `ac`, refresh `rt`, CIBA `ci`, device `dg`. `AssertEvents` uses those four. The other five return inline literals: client credentials `cc`, permission `pg`, pre-authorized code `pc`, password `ro`, token exchange `te`. Make all nine consistent. The shortcut `rt` also means REGULAR in `AccessTokenContext.TokenType`. Positional encoding keeps them distinct, but the overlap is confusing.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantTypeFactory.java#getShortcut",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused import in StandardTokenExchangeProvider",
+      "description": "`import org.keycloak.protocol.oidc.grants.TokenExchangeGrantTypeFactory;` was added, but the file uses `OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE`. Remove the import.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/StandardTokenExchangeProvider.java:50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The decode path has no production caller and no negative caching",
+      "description": "`getTokenContextFromTokenId` is called only from the unit test. That's fine if it is the next step. If it is later applied to unverified input, an unknown grant shortcut triggers a full scan of provider factories on every call, with nothing cached.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProvider.java#getTokenContextFromTokenId",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Access-token `jti` format changes for every token",
+      "description": "`token.id(...)` now yields `<six-character context>:<uuid>` instead of a bare UUID, and `Details.TOKEN_ID` changes with it. The JWT spec doesn't constrain `jti`. I found no in-repo code that parses it as a UUID, but external consumers that do will break. This is worth a release note.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java:1054",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`GRANT_TYPE` compiles, and all in-repo grant factories implement the new method",
+      "description": "`Constants.java` already imports `org.keycloak.OAuth2Constants`, so `GRANT_TYPE = OAuth2Constants.GRANT_TYPE` resolves. All nine `OAuth2GrantTypeFactory` implementations under `services/` implement `getShortcut()`, which I confirmed by grep. I did not compile to confirm.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/models/Constants.java:20",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused import left in `StandardTokenExchangeProvider`",
+      "description": "The added import `org.keycloak.protocol.oidc.grants.TokenExchangeGrantTypeFactory` is not used in the hunk. The new line uses `OAuth2Constants.TOKEN_EXCHANGE_GRANT_TYPE` instead. The import should be removed unless a use exists outside the shown hunk.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/StandardTokenExchangeProvider.java",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "FAIL",
+      "title": "Grant type is not recorded for several grants, so their token IDs encode \"na\"",
+      "description": "`ClientCredentialsGrantType` builds its token with `tokenManager.responseBuilder(...)` and never calls `createTokenResponse`, so `Constants.GRANT_TYPE` is never set. The UMA path has the same gap: `PermissionGrantType.java:187` delegates to `AuthorizationTokenService.authorize`, and `AuthorizationTokenService.java:357` builds the token without setting the attribute. The V1, subject-impersonation, and federated token-exchange providers extend `AbstractTokenExchangeProvider` and never set it either. Only `StandardTokenExchangeProvider.java:237` does. `DefaultTokenContextEncoderProvider.java:57-60` falls back to `UNKNOWN` silently, so these tokens get `\u2026na:` IDs. The `cc` and `pg` shortcuts are registered but never emitted. `DefaultTokenContextEncoderProviderTest` passes only because it hand-builds `trltcc`, and no integration assertion covers client credentials. Fix: set the grant type on every token-issuing path, ideally in one shared place, and add an end-to-end assertion for a client-credentials token ID.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantType.java:140",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Null-check is applied to `grantType` twice and `rawTokenId` is never checked",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java:73",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`initToken` now dereferences the context client on every token, and takes the lightweight decision from it",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java:1052",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Inverted condition makes the token-ID matcher reject correct grant shortcuts",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java#isAccessTokenId",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Substring offset points at the token-type characters instead of the grant shortcut",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java#isAccessTokenId",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Shortcut declarations are inconsistent",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantTypeFactory.java#getShortcut",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused import in StandardTokenExchangeProvider",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/StandardTokenExchangeProvider.java:50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The decode path has no production caller and no negative caching",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProvider.java#getTokenContextFromTokenId",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Access-token `jti` format changes for every token",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java:1054",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`GRANT_TYPE` compiles, and all in-repo grant factories implement the new method",
+      "location": "server-spi-private/src/main/java/org/keycloak/models/Constants.java:20",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused import left in `StandardTokenExchangeProvider`",
+      "location": "services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/StandardTokenExchangeProvider.java",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "fbd9543bab513d8f2124cf583d1b9388ec492635...HEAD"
+  },
+  "timestamp": "2026-12-15T09:13:40.995052",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 22,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java",
+    "server-spi-private/src/main/java/org/keycloak/models/Constants.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/TokenManager.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/mappers/AbstractOIDCProtocolMapper.java",
+    "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeFactory.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantType.java",
+    "services/src/main/java/org/keycloak/authorization/authorization/AuthorizationTokenService.java",
+    "services/src/test/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProviderTest.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProviderFactory.java",
+    "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantType.java",
+    "services/src/main/java/org/keycloak/authorization/admin/PolicyEvaluationService.java"
+  ],
+  "searches": [
+    "grep implements .*OAuth2GrantTypeFactory|extends OAuth2GrantTypeFactory in .",
+    "grep getShouldUseLightweightToken|getShortcut\\(\\) in .",
+    "grep initToken\\(|createClientAccessToken\\(|\\.responseBuilder\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634",
+    "grep new OAuth2GrantType\\.Context\\(|new Context\\(\\w+\\)|extends OAuth2GrantType\\.Context in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634",
+    "grep TOKEN_ID, isUUID\\(\\)|Details\\.TOKEN_ID in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634/testsuite",
+    "grep TokenExchangeGrantTypeFactory in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634/services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/StandardTokenExchangeProvider.java",
+    "grep Constants\\.GRANT_TYPE|createTokenResponse\\(|extends AbstractTokenExchangeProvider|GRANT_SHORTCUT in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634/services/src/main/java",
+    "grep getContext\\(\\)\\.setClient|AuthorizationTokenService|UUID\\.fromString|setFormParams\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634",
+    "grep getTokenContextFromTokenId|getTokenContextFromClientSessionContext in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37634"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 25,
+  "prompt_tokens": 578985,
+  "cached_tokens": 461964,
+  "cache_write_tokens": 117001,
+  "completion_tokens": 56326,
+  "reasoning_tokens": null,
+  "duration_seconds": 243.4116158329416,
+  "cost_usd": 0.061343840000000004,
+  "cost_basis": null
+}

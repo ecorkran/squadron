@@ -548,7 +548,7 @@ def commit_diff_spec(commit: str, cwd: str) -> str:
     return f"{parent.stdout.strip()}{TWO_DOT}{sha}"
 
 
-def _changed_paths(diff: str, cwd: str, exclude_patterns: list[str] | None) -> list[str] | None:
+def changed_paths(diff: str, cwd: str, exclude_patterns: list[str] | None) -> list[str] | None:
     """Return changed paths for *diff*, or None if git could not answer.
 
     ``None`` is distinct from ``[]``: the former means the range could not be
@@ -583,7 +583,7 @@ def assert_reviewable_scope(
 
     Raises ``EmptyScopeError`` carrying an ``EmptyScopeCase``.
     """
-    unfiltered = _changed_paths(diff, cwd, None)
+    unfiltered = changed_paths(diff, cwd, None)
     if unfiltered is None:
         _logger.warning("Refusing review of %r in %r: git could not compute the range.", diff, cwd)
         raise EmptyScopeError(
@@ -602,7 +602,7 @@ def assert_reviewable_scope(
 
     # With no exclusion patterns the filtered form is the same git command with
     # the same arguments, so reuse the answer rather than spawning it twice.
-    filtered = _changed_paths(diff, cwd, exclude_patterns) if exclude_patterns else unfiltered
+    filtered = changed_paths(diff, cwd, exclude_patterns) if exclude_patterns else unfiltered
     if filtered is None:
         # The unfiltered form worked, so the pathspec is what git refused.
         _logger.warning(

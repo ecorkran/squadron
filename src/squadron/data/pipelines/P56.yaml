@@ -54,7 +54,7 @@ steps:
   - implement:
       phase: 6
       model: "{model}"
-      review: { template: code, model: "{code-review-model}" }
+      review: { template: code, model: "{code-review-model}", round_scope: changes }
       checkpoint: never
       existing: keep
   - dispatch:
@@ -71,6 +71,6 @@ steps:
       on_exhaust: checkpoint
       steps:
         - dispatch: { name: revise, model: "{model}", feedback: review }
-        - review: { template: code, model: "{code-review-model}", slice: "{slice}" }
+        - review: { template: code, model: "{code-review-model}", slice: "{slice}", round_scope: changes }
   - devlog: auto
   - branch: { op: merge, when: "{merge}" }

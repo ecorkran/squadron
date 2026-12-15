@@ -31,6 +31,17 @@ _logger = logging.getLogger(__name__)
 JUDGE_BLOCK_PARAM = "judge"
 
 
+def _resolve_given_model(context: ActionContext, model: str) -> tuple[ResolvedModel, str]:
+    """Resolve *model* alone, ahead of the cascade, with its alias's own profile.
+
+    The review path (954) uses this: the review step's model is a recipe name and its
+    ``profile`` param belongs to the reviewer, neither of which may reach the judge, and
+    ``sq run -m`` must not pick it.
+    """
+    resolved = context.resolver.resolve_full(model)
+    return resolved, resolved.profile or ProfileName.SDK
+
+
 def _resolve_model(context: ActionContext, template_model: str | None) -> tuple[ResolvedModel, str]:
     """Resolve the judge's model (with its alias's effort) and profile.
 
@@ -67,8 +78,14 @@ async def judge_residue(
     residue: list[FindingRecord],
     fresh_findings: list[FindingRecord],
     diff: RoundDiff,
+    model: str | None = None,
+    action_type: str = ActionType.GATE,
 ) -> JudgeLegResult:
     """Resolve model and profile from *context*, then run the shared transport.
+
+    *model* (954) names the judge's alias outright, ahead of the cascade; *action_type*
+    is the action the judge's spend is captured under (the review action's on the review
+    path, the gate's by default).
 
     A model that cannot be resolved is a judge failure, which the derivation
     maps to UNKNOWN: fail-closed, never fail-open. The template lookup here is
@@ -82,9 +99,12 @@ async def judge_residue(
     template = get_template(JUDGE_TEMPLATE_NAME)
 
     try:
-        resolved, profile_name = _resolve_model(
-            context, template.model if template is not None else None
-        )
+        if model is not None:
+            resolved, profile_name = _resolve_given_model(context, model)
+        else:
+            resolved, profile_name = _resolve_model(
+                context, template.model if template is not None else None
+            )
     except ModelResolutionError:
         _logger.exception("findings-addressed: could not resolve a judge model; leg fails closed")
         return JudgeLegResult(failed=True, template=JUDGE_TEMPLATE_NAME)
@@ -101,6 +121,6 @@ async def judge_residue(
     if leg.review_result is None:
         return leg
     # The judge's spend counts toward the run's totals and cost cap (#294).
-    capture = require_capture(context.usage_capture, ActionType.GATE)
+    capture = require_capture(context.usage_capture, action_type)
     record = capture.record_from_review(leg.review_result, resolved, leg.review_result.effort)
     return replace(leg, usage=record)

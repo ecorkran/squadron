@@ -214,3 +214,12 @@ async def test_nothing_to_record_without_a_project_identity_logs_nothing(
     await _open(repo, store, review_of(finding("note")))
     assert store.records == {}
     assert _warnings(caplog) == []
+
+
+@pytest.mark.asyncio
+async def test_a_carried_finding_opens_marked_carried(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    review = review_of(finding("concern", 1, carried_from=0), finding("concern", 2, carried_from=None))
+    await _open(repo, store, review, iteration=1)
+
+    assert [f.carried for f in _only(store).findings] == [True, False]

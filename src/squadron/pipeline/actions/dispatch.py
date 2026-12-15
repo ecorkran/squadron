@@ -488,6 +488,9 @@ class DispatchFeedbackError(ValueError):
     """A ``feedback:`` dispatch has nothing in scope to revise against."""
 
 
+# Marks a finding a later review round carried forward from an earlier one (slice 954 D7).
+CARRIED_FINDING_LABEL = "(carried: still open after the last round)"
+
 # Appended to every findings list so revise rounds can cut, not only add (slice 943).
 REVISE_GUIDANCE = (
     "Resolve each finding in one of three ways, with the smallest change that "
@@ -1037,6 +1040,8 @@ class DispatchAction:
             label = f"{finding_label(number)} " if labelled else ""
             severity = finding.get("severity", "NOTE")
             summary = finding.get("summary", "")
+            if finding.get("carried_from") is not None:
+                summary = f"{CARRIED_FINDING_LABEL} {summary}"
             location = finding.get("location")
             loc_suffix = f" ({location})" if location else ""
             # A split review tags each finding with the part file it came from.

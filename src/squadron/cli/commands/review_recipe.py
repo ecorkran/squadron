@@ -32,6 +32,7 @@ from squadron.recipes.recipe_review import (
     run_recipe_review,
 )
 from squadron.review.models import ReviewResult, Verdict
+from squadron.review.rounds.gating_scope import apply_code_diff_scope
 from squadron.review.templates import ReviewTemplate
 
 _logger = logging.getLogger(__name__)
@@ -94,6 +95,7 @@ def run_recipe_cli(ref: RecipeRef, review: CliRecipeReview, *, json_stdout: bool
 
     async def save(result: ReviewResult) -> Path | None:
         result.project_rules = list(review.language_rules)
+        await asyncio.to_thread(apply_code_diff_scope, review.template.name, review.inputs, result)
         review.persist.run(result)
         return review.persist.paths[0] if review.persist.paths else None
 

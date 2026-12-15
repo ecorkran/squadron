@@ -11,7 +11,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261214
 dateUpdated: 20261215
-status: not_started
+status: complete
 turns: 45
 promptTokens: 3952612
 cachedTokens: 3650469
@@ -346,44 +346,52 @@ carried-from: 0
 
 ### Functional Requirements
 
-- [ ] Every line of Test Cases below passes as an automated test.
-- [ ] `P6`, `P56` and `P456` set `round_scope: changes` on the implement step's code review and the code loop's review step; no other pipeline file changes.
-- [ ] RESULTS.md has D9's dated section and `ANSWERS.yaml` its numbers; the template paragraph is in `code.yaml` only if D9's rule passed.
+- [x] Every line of Test Cases below passes as an automated test.
+- [x] `P6`, `P56` and `P456` set `round_scope: changes` on the implement step's code review and the code loop's review step; no other pipeline file changes.
+- [x] RESULTS.md has D9's dated section and `ANSWERS.yaml` its numbers; the template paragraph is in `code.yaml` only if D9's rule passed.
 
 ### Technical Requirements
 
-- [ ] `ruff format`, `ruff check` and `pyright` pass with zero errors.
-- [ ] `outside_reason`, the hunk-header parser, the status mapping and the later-round finding list are tested as pure functions. The hunk parser's fixture is real `git diff -U0` output, including a pure deletion, a new file, a rename and a binary file.
-- [ ] The later-round path is tested with an injected reviewer and judge, for a single-model review and a recipe review.
-- [ ] A git failure in `compute_changed_lines` and a judge failure in the open check each have a test asserting the WARNING and that findings keep gating.
-- [ ] `recipes/recipe_merge.py` renders the same tables as before the cell helpers moved, and the existing `judge_residue` tests pass unchanged.
-- [ ] `docs/PIPELINES.md` describes `round_scope`; the review documentation describes "Outside the change"; the CHANGELOG has an entry.
+- [x] `ruff format`, `ruff check` and `pyright` pass with zero errors.
+- [x] `outside_reason`, the hunk-header parser, the status mapping and the later-round finding list are tested as pure functions. The hunk parser's fixture is real `git diff -U0` output, including a pure deletion, a new file, a rename and a binary file.
+- [x] The later-round path is tested with an injected reviewer and judge, for a single-model review and a recipe review.
+- [x] A git failure in `compute_changed_lines` and a judge failure in the open check each have a test asserting the WARNING and that findings keep gating.
+- [x] `recipes/recipe_merge.py` renders the same tables as before the cell helpers moved, and the existing `judge_residue` tests pass unchanged.
+- [x] `docs/PIPELINES.md` describes `round_scope`; the review documentation describes "Outside the change"; the CHANGELOG has an entry.
 
 ### Integration Requirements
 
-- [ ] A `P6` run whose first code review is CONCERNS completes a revise round whose review file has `revision_number: 1`, an "Earlier findings" table and a round diff range in its recorded inputs.
-- [ ] A run paused in the loop and resumed runs its next review as a later review, reading `review_range_end` from run state.
+- [x] A `P6` run whose first code review is CONCERNS completes a revise round whose review file has `revision_number: 1`, an "Earlier findings" table and a round diff range in its recorded inputs.
+- [x] A run paused in the loop and resumed runs its next review as a later review, reading `review_range_end` from run state.
 
 ### Verification Walkthrough
 
-Run from the slice branch's checkout; `.venv/bin/sq` is the checkout's build. None of these commands' outputs exist until the slice is implemented.
+Run from the slice branch's checkout; `.venv/bin/sq` is the checkout's build. Steps 2 and 3 need a registered cf project, a clean tree and a branch named like the slice. Run them in a scratch clone, as below. Findings come from a live model, so counts vary from run to run; the shapes and sections below do not.
 
-1. Pre-existing findings on a real change:
+1. Pre-existing findings on a real change (run 2026-12-15):
    ```bash
-   .venv/bin/sq review code --commit <sha> -v
+   .venv/bin/sq review code --commit 85834d57 --json --no-save
    ```
-   Pick a commit that changes a few lines of a large file. The output prints the verdict and, when the reviewer raised a finding away from the changed lines, an "Outside the change" table with reason `pre-existing`. Add `--json` and check the `outside_change` key. Compare each row's location with `git diff -U0 <sha>^ <sha>`: no row's lines fall within 3 lines of a hunk.
-2. A later round, without a pipeline run:
+   The `outside_change` key held 2 rows, both with reason `pre-existing`, at `parsers.py:1123` and `parsers.py:1131`. `git diff -U0 85834d57^ 85834d57` has hunks at lines 22, 155-156, 1082-1098 and 1151, so both rows are more than 3 lines from every hunk. Without `--json`, `-v` prints the verdict and the "Outside the change" table.
+2. A later round, without a pipeline run, in a scratch clone of `main`:
    ```bash
-   .venv/bin/sq review code <slice> --max 2 -v
+   cf init --lite --name <scratch>
+   cf set plan 900-slices.maintenance-and-refactoring
+   git checkout -b 954-slice.later-review-rounds-look-only-at-what-changed   # any slice branch name; commit the planted defect first
+   .venv/bin/sq review code 954 --max 2 -v
    ```
-   on a slice branch with a planted defect that is committed before the run (`--max` refuses a dirty tree). The first review file is unchanged in shape. The second, `revision_number: 1`, has the "Earlier findings" table, `carried-from: 0` on any finding still open, and a summary line with the carried, new and closed counts.
-3. In `P6`:
+   Result: the first review was FAIL, and round 1 was PASS. Round 1's review file had `revision_number: 1`, the summary line `carried 0, new 2, closed 2`, an "Earlier findings" table and a `Round diff:` line holding two shas. A `carried-from:` tag appears under a finding only when an earlier finding stays open; here both earlier findings closed, so none appeared (the tag is covered by `tests/review/rounds/test_review_round_finish.py` and `test_later_round_executor.py`).
+3. In `P6`, in the same scratch clone:
    ```bash
-   .venv/bin/sq run P6 <slice> --max-cost 10 -v
+   .venv/bin/sq run P6 954 --max-cost 10 -p merge=false -v
    ```
-   After a revise round, open the round's review file under `project-documents/user/reviews/` and confirm the same sections. The round's recorded inputs hold a diff range between two shas, not the slice's merge-base range. The reviewer's prompt for that round holds the round instructions and no `git diff` command (D5).
-4. Read D9's dated section in `user/reference/review-recall-results/20261122-martian/RESULTS.md`.
+   After a revise round the run state held two different `review_range_end` values (`521e286f`, then `21f4f8a3`), and neither is the slice's merge-base range. The round's review file under `project-documents/user/reviews/` had `Round diff: 521e286f..21f4f8a3`. The later review's prompt holds the round instructions and no `git diff` command (D5; pinned by the prompt tests).
+4. Read the section "Added 2026-12-15: the `code` template paragraph (slice 954, D9)" in `user/reference/review-recall-results/20261122-martian/RESULTS.md`: mean recall 63.7% (old) against 64.7% (new), ten-case hits 16 against 20. The paragraph ships.
+
+Caveats found in implementation:
+- `--max` refuses a dirty tree and needs the project registered in cf.
+- The D9 harness judge ran on Claude Sonnet 5.5 through `judge_sdk_proxy.py` (OpenRouter credits ran out part-way), so the recall figures are comparable only to each other.
+- The `judge.findings-addressed` template now sets `output: decisions`; before, every judge call triggered an extra "ask for the review" turn.
 
 ### Test Cases
 

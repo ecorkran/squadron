@@ -84,6 +84,8 @@ sq review code [OPTIONS] [SLICE_NUMBER]
 | `--json` | flag | no | off | Output and save as JSON instead of markdown |
 | `--no-save` | flag | no | off | Do not write a review file |
 
+A review of a diff (a slice number or `--diff`) moves each CONCERN or FAIL finding outside the changed lines to an `## Outside the change` table, where it does not set the verdict; see [Round scope](PIPELINES.md#round-scope).
+
 With no `--model` and no `default_model_code` or `default_model` in config, a review of a diff runs the `haiku-line-pass` recipe, the same code review `P6` gates with. A review with no diff (`--files` alone), with `--no-tools` or with `--profile` runs `haiku-xhigh`, because a recipe is refused there.
 
 ```bash
@@ -772,7 +774,7 @@ sq stats outcomes [--since YYYYMMDD]
 |--------|------|----------|---------|-------------|
 | `--since` | date | no | — | Only records created on or after this date (`YYYYMMDD`) |
 
-Prints three tables, by recipe, by reviewer and by category, each split by review template. The columns are the number of reviews and findings, one column per outcome (`Fixed (cited file untouched)` is a `fixed` answer whose cited file did not change), and `Wrong of answered`. A single-model review appears under its model alias in the recipe table. An outcome is the answer of whoever recorded it: nothing checks `wrong`, `intended` or `not-worth-fixing`. Findings a recipe did not gate are not counted. With no matching record it prints one line saying so. Exits 1 on a bad `--since` date or an unusable store.
+Prints three tables, by recipe, by reviewer and by category, each split by review template. The columns are the number of reviews and findings, one column per outcome (`Fixed (cited file untouched)` is a `fixed` answer whose cited file did not change), and `Wrong of answered`. A single-model review appears under its model alias in the recipe table. An outcome is the answer of whoever recorded it: nothing checks `wrong`, `intended` or `not-worth-fixing`. Findings a recipe did not gate are not counted. A finding carried into a later round by `round_scope: changes` is left out of those tables and counted in a fourth, "Carried findings" (by recipe), printed only when there is one; a carried finding the reviser fixed later shows there as `fixed`. Findings moved to "Outside the change" are not recorded. With no matching record it prints one line saying so. Exits 1 on a bad `--since` date or an unusable store.
 
 ## onboard
 

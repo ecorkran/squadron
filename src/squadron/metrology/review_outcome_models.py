@@ -56,6 +56,9 @@ class OutcomeFinding(BaseModel):
     source: OutcomeSource | None = None
     #: Set for a ``fixed`` answer only.
     fix_check: FixCheck | None = None
+    #: The finding was carried from an earlier round of the same run (954 D8); its record
+    #: is a copy of the round that raised it, so reports count it apart.
+    carried: bool = False
 
 
 class ReviewOutcomes(BaseModel):

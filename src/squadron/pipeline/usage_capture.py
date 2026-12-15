@@ -17,7 +17,13 @@ import time
 from collections.abc import Mapping
 
 from squadron.core.models import Effort
-from squadron.core.usage import RunTelemetry, TokenUsage, UsageRecord
+from squadron.core.usage import (
+    RunTelemetry,
+    TokenUsage,
+    UsageRecord,
+    add_optional,
+    add_optional_float,
+)
 from squadron.models.aliases import resolve_cost
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.providers.base import ANSWERING_MODELS_KEY, COST_USD_KEY, TURNS_KEY, USAGE_KEY
@@ -305,3 +311,31 @@ def stamp(metadata: dict[str, object], record: UsageRecord | None) -> None:
     """Write ``record`` under ``USAGE_KEY``; nothing when there is no record."""
     if record is not None:
         metadata[USAGE_KEY] = record.to_dict()
+
+
+def combine_usage(first: UsageRecord, second: UsageRecord) -> UsageRecord:
+    """Two usage records of one step as one: ``first`` plus ``second`` (954 D6).
+
+    Tokens, turns and duration are summed. When one side is unpriced the cost is the
+    priced side's, with a WARNING, as ``recipe_usage_record`` treats an unpriced stage.
+    Model, alias, profile and effort are ``first``'s; the record is ``partial`` when either is.
+    """
+    if (first.cost_usd is None) != (second.cost_usd is None):
+        unpriced = second if first.cost_usd is not None else first
+        _logger.warning(
+            "usage: %s record is unpriced; the combined cost counts only the priced record",
+            unpriced.alias or unpriced.model or "an",
+        )
+    priced_bases = {r.cost_basis for r in (first, second) if r.cost_usd is not None}
+    return UsageRecord(
+        model=first.model,
+        alias=first.alias,
+        profile=first.profile,
+        effort=first.effort,
+        turns=add_optional(first.turns, second.turns),
+        duration_seconds=add_optional_float(first.duration_seconds, second.duration_seconds),
+        usage=first.usage.plus(second.usage),
+        cost_usd=add_optional_float(first.cost_usd, second.cost_usd),
+        cost_basis=priced_bases.pop() if len(priced_bases) == 1 else None,
+        partial=first.partial or second.partial,
+    )

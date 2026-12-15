@@ -1,0 +1,209 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Call to nonexistent no-arg `isConditionalPasskeysEnabled()` breaks compilation",
+      "description": "`UsernameForm.authenticate` calls `isConditionalPasskeysEnabled()` with no arguments. The only definition in the repo is `isConditionalPasskeysEnabled(UserModel user)` at `UsernamePasswordForm.java:160-162`. A grep of the whole repo finds no other overload. The `services` module will not compile. The fix in the next finding also resolves this call.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`UsernameForm.authenticate` calls `isConditionalPasskeysEnabled()` with no argument, but the only definition takes a `UserModel`\" (services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47)\n\nThe changed condition `if (context.getUser() != null && !isConditionalPasskeysEnabled())` passes zero arguments. The helper added in `UsernamePasswordForm` is `protected boolean isConditionalPasskeysEnabled(UserModel user)`, and `UsernameForm` extends that class. Unless a zero-arg overload exists outside this diff, this does not compile. The intended argument is probably `context.getUser()`. Verify the overload before merging.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`user != null` guard inverts the original gating and removes passkey data from the initial login page",
+      "description": "The base code filled the WebAuthn conditional-UI data only when there was no user. That happened in the `else` branch of `authenticate()` and in the `challenge(context, error, field)` override, which checked `context.getUser() == null`. The diff changes both call sites to `isConditionalPasskeysEnabled(context.getUser())` (lines 115 and 137), and the helper returns `user != null` (line 161). The initial page and any error on it now never call `WebAuthnConditionalUIAuthenticator.fillContextForm`, so `enableWebAuthnConditionalUI` is never set. The templates at `login-username.ftl:22` and `login.ftl:16` then render `autocomplete=\"username\"` instead of `\"username webauthn\"`, and the passkey form is missing.\n\nThe unchanged test assertions expect the opposite. `PasskeysUsernamePasswordFormTest.java:145-146` and `PasskeysUsernameFormTest.java:183-185` expect `username webauthn` and the `webauth` form on the initial login page. The new tests expect the same at `PasskeysUsernamePasswordFormTest.java:195-196` and `:237-238`. I could not run the suite, but from the code paths those assertions cannot hold.\n\nRe-authentication needs the form too. The tests check it at `PasskeysUsernamePasswordFormTest.java:258`, `:374`, and `:381`. Both states need passkey data, so the helper should not depend on `user`. Use `protected boolean isConditionalPasskeysEnabled() { return webauthnAuth != null && webauthnAuth.isPasskeysEnabled(); }` and call it unconditionally in `authenticate()` and in `challenge(error, field)`. The `UsernameForm` call then works as written.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Null-user guard in `challenge(...)` is inverted by the new helper\" (services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:137)\n\nThe original guard was `context.getUser() == null && webauthnAuth != null && webauthnAuth.isPasskeysEnabled()`. It filled the WebAuthn data only when no user was selected. The new check, `isConditionalPasskeysEnabled(context.getUser())`, delegates to the helper at `UsernamePasswordForm#isConditionalPasskeysEnabled`, which returns `... && user != null`. So the condition now fires only when a user is already set, the opposite of the original. Either the helper's `user != null` clause or this call site is wrong. The commit's own test comments (\"Passkeys should be shown during re-authentication\") may suggest the behavior change is deliberate, but the code as written does not match the original intent recorded in the comment `// setup webauthn data when the user is not already selected`, which was removed. Confirm the intended behavior and align the helper, the call site, and the comment.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Second copy of the \"user already set\" note check",
+      "description": "`setupReauthenticationInUsernamePasswordFormError` reads `USER_SET_BEFORE_USERNAME_PASSWORD_AUTH` and calls `Boolean.parseBoolean`. `AbstractUsernameFormAuthenticator.isUserAlreadySetBeforeUsernamePasswordAuth` (`AbstractUsernameFormAuthenticator.java:257-260`) already does the same. Reuse one of them, or pass the boolean in, so the parsing lives in one place.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/util/AuthenticatorUtils.java:125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Parallel hook names and a bypassed hook in the WebAuthn authenticator",
+      "description": "The new `shouldShowWebAuthnAuthenticators` (line 128) and the existing `shouldDisplayAuthenticators` (line 147, overridden to `false` in `WebAuthnPasswordlessAuthenticator.java:63`) gate related attributes under near-identical names. `createErrorResponse` (line 365) still tests `context.getUser() != null` directly, so it bypasses the new hook. The current subclasses happen to agree, but an override of `shouldShowWebAuthnAuthenticators` would not reach the error page. Use the hook in `createErrorResponse` too, and consider a clearer name.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnAuthenticator.java:128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Duplicated test bodies across three classes",
+      "description": "`webauthnLoginWithDiscoverableKey_reauthentication` is nearly identical in `PasskeysUsernameFormTest.java:261` and `PasskeysOrganizationAuthenticationTest.java:270`. The passwordless-policy block is also repeated inline in those two classes, while `PasskeysUsernamePasswordFormTest` has its own `setPasswordlessPolicyForExternalKey()` helper at line 424. Move the shared setup into `AbstractWebAuthnVirtualTest` so the three classes use one copy.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernameFormTest.java:261",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Typos in test comments",
+      "description": "\"Succesful\" should be \"Successful\" at line 413. \"Test users is able\" should be \"Test user is able\" at `PasskeysUsernamePasswordFormTest.java:213` and `PasskeysOrganizationAuthenticationTest.java:268`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java:413",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`AbstractUsernameFormAuthenticator` calls `AuthenticatorUtils` without an import visible in the diff",
+      "description": "The call `AuthenticatorUtils.setupReauthenticationInUsernamePasswordFormError(context)` is added, but the hunks show no `import org.keycloak.authentication.authenticators.util.AuthenticatorUtils;`. The file may already import it, or the import may be outside the shown hunks. I could not verify this without reading the file. Check the import section.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/AbstractUsernameFormAuthenticator.java:222",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Call to nonexistent no-arg `isConditionalPasskeysEnabled()` breaks compilation",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`user != null` guard inverts the original gating and removes passkey data from the initial login page",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Second copy of the \"user already set\" note check",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/util/AuthenticatorUtils.java:125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Parallel hook names and a bypassed hook in the WebAuthn authenticator",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnAuthenticator.java:128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Duplicated test bodies across three classes",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernameFormTest.java:261",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Typos in test comments",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java:413",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`AbstractUsernameFormAuthenticator` calls `AuthenticatorUtils` without an import visible in the diff",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/AbstractUsernameFormAuthenticator.java:222",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "c851f7883d229dd2a940a77cd49220ecb126ec84...HEAD"
+  },
+  "timestamp": "2026-12-15T09:14:58.468695",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/util/AuthenticatorUtils.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/AbstractUsernameFormAuthenticator.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnPasswordlessAuthenticator.java"
+  ],
+  "searches": [
+    "grep isConditionalPasskeysEnabled|ENABLE_WEBAUTHN_CONDITIONAL_UI|shouldShowWebAuthnAuthenticators|shouldDisplayAuthenticators|setupReauthenticationInUsernamePasswordFormError|WebAuthnConditionalUIAuthenticator in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1",
+    "grep configureTestRealm|PasswordCredentialModel|NoSuchElementException|import static|Assert\\.|fail\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1/testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless",
+    "grep enableWebAuthnConditionalUI|username webauthn|webauthn\\s*\"|configureTestRealm\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1",
+    "grep Succesful|Test users is able|webauthnLoginWithDiscoverableKey_reauthentication|setPasswordlessPolicyForExternalKey\\(\\) \\{ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1/testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 15,
+  "prompt_tokens": 344905,
+  "cached_tokens": 233556,
+  "cache_write_tokens": 111335,
+  "completion_tokens": 49657,
+  "reasoning_tokens": null,
+  "duration_seconds": 197.4939456267748,
+  "cost_usd": 0.053255460000000004,
+  "cost_basis": null
+}

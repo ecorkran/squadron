@@ -117,6 +117,11 @@ _FINDING_RE = re.compile(
 _CATEGORY_RE = re.compile(r"^category:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
 _LOCATION_RE = re.compile(r"^location:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
 _CONFLICTS_WITH_RE = re.compile(r"^conflicts-with:[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE)
+# The line a later review's file writes under a carried finding's heading (954 D7).
+CARRIED_FROM_TAG = "carried-from:"
+_CARRIED_FROM_RE = re.compile(
+    rf"^{re.escape(CARRIED_FROM_TAG)}[ \t]*(.*)$", re.IGNORECASE | re.MULTILINE
+)
 # conflicts-with: values that name no file (slice 438 D1), compared lowercased.
 _NO_CONFLICT_VALUES = frozenset({"", "-", "none"})
 # Existing file_ref pattern: -> path/to/file.py:123
@@ -165,6 +170,14 @@ def verdict_from_findings(findings: list[ReviewFinding]) -> Verdict:
     if Severity.CONCERN in severities:
         return Verdict.CONCERNS
     return Verdict.PASS
+
+
+def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
+    """The existing findings rule; an incomplete recipe gives UNKNOWN or FAIL, never PASS."""
+    verdict = verdict_from_findings(findings)
+    if complete:
+        return verdict
+    return Verdict.UNKNOWN if verdict is Verdict.PASS else Verdict.FAIL
 
 
 def _parse_finite_float(raw: str) -> float | None:
@@ -557,10 +570,12 @@ _SECTION_HEADING_FUSION_RE = re.compile(r"#{1,6}[ \t]+(Summary|Findings)(?=\S)",
 # misdirecting a match into a later finding's severity word.
 _VERDICT_FUSION_RE = re.compile(r"\b(PASS|CONCERNS|FAIL)(?=[A-Za-z])", re.IGNORECASE)
 
-# A category:/location:/conflicts-with: tag fused to the preceding prose (no line
+# A category:/location:/conflicts-with:/carried-from: tag fused to the preceding prose (no line
 # break separating a finding's title from its tags). The tag regexes are '^...$'
 # MULTILINE and need this break to find the tag at all.
-_TAG_FUSION_RE = re.compile(r"(?<=\S)(category:|location:|conflicts-with:)", re.IGNORECASE)
+_TAG_FUSION_RE = re.compile(
+    rf"(?<=\S)(category:|location:|conflicts-with:|{re.escape(CARRIED_FROM_TAG)})", re.IGNORECASE
+)
 
 # Trap 3's companion: once an anchor '#' is correctly left alone (not treated
 # as a heading), the anchor's kebab-case slug still runs directly into the
@@ -803,6 +818,19 @@ def _conflict_path(raw: str, *, finding_title: str) -> str | None:
     return path
 
 
+def _carried_round(raw: str, *, finding_title: str) -> int | None:
+    """The round a ``carried-from:`` value names; ``None`` (with a WARNING) when it is no integer."""
+    value = raw.strip()
+    if value.isascii() and value.isdigit():
+        return int(value)
+    logger.warning(
+        "Finding %r has a carried-from value %r that is not a round number; ignoring the tag.",
+        finding_title,
+        raw,
+    )
+    return None
+
+
 def _extract_findings(
     text: str,
     *,
@@ -878,6 +906,13 @@ def _extract_findings(
             conflicts_with = _conflict_path(conflict_match.group(1), finding_title=title)
             body = _CONFLICTS_WITH_RE.sub("", body).strip()
 
+        # Extract carried-from tag and strip from description (954 D7)
+        carried_from: int | None = None
+        carried_match = _CARRIED_FROM_RE.search(body)
+        if carried_match:
+            carried_from = _carried_round(carried_match.group(1), finding_title=title)
+            body = _CARRIED_FROM_RE.sub("", body).strip()
+
         # Extract file_ref from -> pattern
         file_ref: str | None = None
         ref_match = _FILE_REF_RE.search(body)
@@ -908,6 +943,7 @@ def _extract_findings(
                 category=category,
                 location=location,
                 conflicts_with=conflicts_with,
+                carried_from=carried_from,
             )
         )
     counts = FindingScanCounts(

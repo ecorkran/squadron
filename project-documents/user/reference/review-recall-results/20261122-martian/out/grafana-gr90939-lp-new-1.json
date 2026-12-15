@@ -1,0 +1,167 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "NOTE",
+      "title": "The lock protects the cache pointer, not the DTO it points to",
+      "description": "`GetWebAssets` returns the shared pointer, and callers use it after the lock is released. This is safe today. The DTO is complete before publication (`SetContentDeliveryURL` runs at line 64, before the store at line 69). The three call sites I read only read it: `frontendsettings.go:62-71` hashes it, `index.go:137` places it in the view data, and `recovery.go:141-153` passes it to a template. Any future caller that mutates the returned struct would race with other requests. Consider returning a copy, or documenting the result as read-only.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:69-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Cache global is now read and written under synchronization",
+      "description": "The old code read `entryPointAssetsCache` without synchronization and wrote it from concurrent handlers, which is a data race. The read now happens under `RLock`, and the write happens under `Lock` (line 48). This fixes the race.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:41-43",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Lock release is panic-safe and does not self-deadlock",
+      "description": "`defer entryPointAssetsCacheMu.Unlock()` releases the write lock even if the load panics. This matters because `middleware/recovery.go:141` calls `GetWebAssets` from the panic-recovery path. Deferred calls run during unwinding, so the lock is released before the recovery handler runs. I found no path under the lock that re-enters `GetWebAssets`. The functions I checked are `readWebAssetsFromFile`, `readWebAssetsFromCDN`, `GetContentDeliveryURL`, and the OSS `ContentDeliveryPrefix`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Cache check and lock logic in GetWebAssets match the original behavior",
+      "description": "The early-return condition `cfg.Env != setting.Dev && ret != nil` is equivalent to the original `cfg.Env != setting.Dev && entryPointAssetsCache != nil`, with `ret` holding the snapshot read under `RLock`. The write lock is acquired after the read lock is released, and `defer Unlock` is paired correctly. The `var` block's type and comment alignment is gofmt-consistent. I did not inspect the rest of the function, so I cannot confirm that the assignment to `entryPointAssetsCache` happens under the write lock or that no inner variable shadows `ret`.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:45-54",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Write-lock path does not re-check the cache after acquiring the lock",
+      "description": "Callers that miss the cache at the same time all take the write lock in turn and each recompute the assets. The first caller's result is not reused by the rest. This is a design issue rather than a slip in the changed lines, and it only affects startup or dev-mode concurrency. A re-check of `entryPointAssetsCache` after `Lock()` would avoid it. Not a blocker.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:50-51",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The lock protects the cache pointer, not the DTO it points to",
+      "location": "pkg/api/webassets/webassets.go:69-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache global is now read and written under synchronization",
+      "location": "pkg/api/webassets/webassets.go:41-43",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Lock release is panic-safe and does not self-deadlock",
+      "location": "pkg/api/webassets/webassets.go:49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache check and lock logic in GetWebAssets match the original behavior",
+      "location": "pkg/api/webassets/webassets.go:45-54",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Write-lock path does not re-check the cache after acquiring the lock",
+      "location": "pkg/api/webassets/webassets.go:50-51",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "bdd7e6ed4882870360dbca20ece7a8d430ecc35d...HEAD"
+  },
+  "timestamp": "2026-12-15T09:21:01.338617",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 12,
+  "injected": [],
+  "files_read": [
+    "pkg/api/webassets/webassets.go",
+    "pkg/api/frontendsettings.go",
+    "pkg/api/index.go",
+    "pkg/middleware/recovery.go",
+    "pkg/api/webassets/webassets_test.go"
+  ],
+  "searches": [
+    "grep GetWebAssets|entryPointAssetsCache in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "list_files pkg/api/webassets/**/* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "grep func \\(.*\\) (SetContentDeliveryURL|GetContentDeliveryURL)|type EntryPointAssets|func \\(.*\\) ContentDeliveryPrefix in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg",
+    "grep assets\\.|assets\\s*=|Assets\\. in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg/api/index.go",
+    "grep [Aa]ssets in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg/api/index.go"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 14,
+  "prompt_tokens": 107268,
+  "cached_tokens": 76713,
+  "cache_write_tokens": 30543,
+  "completion_tokens": 20691,
+  "reasoning_tokens": null,
+  "duration_seconds": 89.56472958321683,
+  "cost_usd": 0.017685729999999997,
+  "cost_basis": null
+}

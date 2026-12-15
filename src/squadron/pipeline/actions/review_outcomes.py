@@ -306,4 +306,5 @@ def _outcome_finding(
         location=None if location is None else str(location),
         title=str(finding["summary"]),
         reviewers=list(reviewers),
+        carried=finding.get("carried_from") is not None,
     )

@@ -97,6 +97,40 @@ def _make_mock_provider(
     return provider
 
 
+_CARRIED_REPLY = """\
+**Verdict:** CONCERNS
+
+## Findings
+
+### [CONCERN] Reviewer wrote a tag
+carried-from: 0
+location: src/a.py:3
+
+The reviewer copied the tag into its own reply.
+"""
+
+
+@pytest.mark.asyncio
+async def test_a_reviewers_carried_from_line_does_not_mark_a_finding_carried() -> None:
+    provider = _make_mock_provider(agent=_make_mock_agent(_CARRIED_REPLY))
+    with (
+        patch(f"{_P}.get_profile") as mock_get_profile,
+        patch(f"{_P}.get_provider", return_value=provider),
+        patch(f"{_P}.ensure_provider_loaded"),
+    ):
+        from squadron.providers.profiles import ProviderProfile
+
+        mock_get_profile.return_value = ProviderProfile(
+            name="openai", provider="openai", api_key_env="OPENAI_API_KEY"
+        )
+        result = await run_review_with_profile(
+            _make_template(), {"input": "file.md"}, profile="openai", model="gpt-4o"
+        )
+
+    assert [finding.title for finding in result.findings] == ["Reviewer wrote a tag"]
+    assert result.findings[0].carried_from is None
+
+
 class TestUnifiedPath:
     """All profiles route through the same provider registry path."""
 

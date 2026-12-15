@@ -23,6 +23,7 @@ from squadron.pipeline.loop_resolve import RESOLVE_KEY, RESOLVE_STEP_NAME
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.steps import StepTypeName, get_step_type, register_step_type
 from squadron.pipeline.steps.utils import any_step_needs_context_forge, unpack_inner_steps
+from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
 
 _VERDICT_BEARING_ACTION_TYPES = frozenset({"review", "gate"})
 _COMMIT_ACTION_TYPE = "commit"
@@ -82,6 +83,14 @@ def _validate_choice(
             action_type=step_type,
         )
     ]
+
+
+def _sets_changes_round_scope(step: StepConfig) -> bool:
+    """Whether a review step, or a phase step's embedded ``review:``, sets ``round_scope: changes``."""
+    review: object = step.config if step.step_type == StepTypeName.REVIEW else step.config.get("review")
+    if not isinstance(review, dict):
+        return False
+    return cast(dict[str, object], review).get(ROUND_SCOPE_KEY) == RoundScope.CHANGES
 
 
 class LoopStepType:
@@ -213,6 +222,7 @@ class LoopStepType:
             errors.extend(
                 self._validate_findings_addressed_gates(cast(list[object], steps_val), cfg, step_type)
             )
+            errors.extend(self._validate_round_scope_vs_gate(config, cast(list[object], steps_val)))
             if until_val is not None:
                 errors.extend(self._validate_verdict_count(cast(list[object], steps_val), step_type))
             if commit_each_iteration_val is True:
@@ -400,6 +410,36 @@ class LoopStepType:
                         )
                     )
         return errors
+
+    def _validate_round_scope_vs_gate(
+        self, config: StepConfig, steps: list[object]
+    ) -> list[ValidationError]:
+        """Refuse ``round_scope: changes`` beside a ``findings-addressed`` gate (954 D4).
+
+        The gate asks the same question of the same two reviews; with both, the judge runs
+        twice and the gate's exact-match screen reads every carried finding as re-found.
+        """
+        inner_configs = self._inner_step_configs(steps)
+        has_gate = any(
+            inner.step_type == StepTypeName.GATE
+            and inner.config.get("policy") == GatePolicy.FINDINGS_ADDRESSED
+            for inner in inner_configs
+        )
+        if not has_gate:
+            return []
+        return [
+            ValidationError(
+                field=ROUND_SCOPE_KEY,
+                message=(
+                    f"loop step '{config.name}': step '{inner.name}' sets "
+                    f"'{ROUND_SCOPE_KEY}: {RoundScope.CHANGES}' in a loop body with a "
+                    f"'{GatePolicy.FINDINGS_ADDRESSED}' gate; use one or the other"
+                ),
+                action_type=self.step_type,
+            )
+            for inner in inner_configs
+            if _sets_changes_round_scope(inner)
+        ]
 
     def _validate_findings_addressed_gates(
         self,

@@ -562,3 +562,49 @@ def test_on_not_converging_on_a_sub_field_loop_rejects_naming_the_step() -> None
 def test_parsing_a_loop_with_action_success_as_accept_if_names_the_key() -> None:
     with pytest.raises(ValueError, match=NOT_CONVERGING_KEY):
         parse_loop_config(_checked_loop(accept_if="action.success"))
+
+
+def _round_scope_errors(steps: list[dict[str, object]]) -> list[str]:
+    cfg = _target_shape(steps=steps)
+    errors = validate_pipeline(_pipeline_with_loop(cfg), cwd=".")
+    return [e.message for e in errors if e.field == "round_scope"]
+
+
+_GATE_STEP: dict[str, object] = {
+    "gate": {"name": "settled", "review_from": "fresh-review", "policy": "findings-addressed"}
+}
+_REVISE_STEP: dict[str, object] = {"dispatch": {"name": "revise", "prompt": "fix the findings"}}
+
+
+def test_round_scope_changes_beside_a_findings_addressed_gate_rejects() -> None:
+    """954 D4: a review step with round_scope: changes and the gate cannot share a loop."""
+    review: dict[str, object] = {
+        "review": {"name": "fresh-review", "template": "code", "round_scope": "changes"}
+    }
+    messages = _round_scope_errors([_REVISE_STEP, review, _GATE_STEP])
+    assert len(messages) == 1
+    assert "fresh-review" in messages[0]
+    assert "findings-addressed" in messages[0]
+
+
+def test_round_scope_changes_in_a_phase_steps_review_beside_the_gate_rejects() -> None:
+    phase: dict[str, object] = {
+        "implement": {
+            "name": "build",
+            "phase": 6,
+            "review": {"template": "code", "round_scope": "changes"},
+        }
+    }
+    review: dict[str, object] = {"review": {"name": "fresh-review", "template": "code"}}
+    messages = _round_scope_errors([phase, review, _GATE_STEP])
+    assert len(messages) == 1
+    assert "build" in messages[0]
+
+
+def test_round_scope_changes_without_a_gate_validates() -> None:
+    review: dict[str, object] = {
+        "review": {"name": "fresh-review", "template": "code", "round_scope": "changes"}
+    }
+    cfg: dict[str, object] = {"max": 3, "until": "review.pass", "steps": [_REVISE_STEP, review]}
+    errors = validate_pipeline(_pipeline_with_loop(cfg), cwd=".")
+    assert [e for e in errors if e.field == "round_scope"] == []

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from squadron import __version__
 from squadron.core.models import Effort, SystemPromptMode
@@ -15,6 +16,10 @@ from squadron.project_rules.conventions import ConventionsSource
 from squadron.review.injected_file import InjectedFile
 from squadron.review.read_record import read_record_dict
 from squadron.review.run_cost import RunCost
+
+if TYPE_CHECKING:
+    from squadron.review.rounds.earlier import EarlierFinding
+    from squadron.review.rounds.gating_scope import OutsideChange
 
 
 class Verdict(StrEnum):
@@ -82,6 +87,10 @@ class StructuredFinding:
     raw_category: str | None = None
     # The project file this finding says the document contradicts (slice 438 D1).
     conflicts_with: str | None = None
+    # The finding's body, so a later review can carry it from the result alone (954 D7).
+    description: str = ""
+    # The round that first raised a carried finding; None on a finding that is not carried.
+    carried_from: int | None = None
 
 
 @dataclass
@@ -104,14 +113,18 @@ class ReviewFinding:
     # Tri-state deliberately: a plain bool would collapse "checked and bad"
     # with "never checked", and the second is by far the more common. A gate
     # reading False as "hallucinated" would reject most legitimate findings on
-    # non-code templates. Written, never read — nothing in this slice consumes
-    # it, and it is absent from StructuredFinding, to_dict, and frontmatter.
+    # non-code templates. Read by the gating rule (954 D1): a line citation whose
+    # value is not True keeps gating. It is on StructuredFinding and in to_dict,
+    # and absent from frontmatter.
     location_verified: bool | None = None
     # The category string the model emitted, kept when write-time normalization
     # changed it (slice 402, D4). None when the emitted string was already canonical.
     raw_category: str | None = None
     # Path from the ``conflicts-with:`` tag (slice 438 D1). None when untagged.
     conflicts_with: str | None = None
+    # The round that first raised this finding, set only on a finding a later review
+    # carries from an earlier one (954 D7). Never read from a reviewer's own text.
+    carried_from: int | None = None
 
 
 @dataclass(frozen=True)
@@ -365,6 +378,12 @@ class ReviewResult:
     profile: str | None = None
     # Set only on a recipe review's merged result (slice 434, D7); not in to_dict().
     recipe: RecipeReviewInfo | None = None
+    # Findings moved out of ``findings`` because they are outside the change (954 D2).
+    # None when nothing moved; the only writer is review.rounds.gating_scope.
+    outside_change: OutsideChange | None = None
+    # What a later review round (954 D5-D7) decided about each earlier finding it checked.
+    # None on a first review; the only writer is the pipeline's ``finish_later_round``.
+    earlier_findings: list[EarlierFinding] | None = None
 
     @property
     def run_cost(self) -> RunCost:
@@ -423,6 +442,21 @@ class ReviewResult:
                     "conflicts_with": f.conflicts_with,
                 }
                 for f in self.findings
+            ],
+            # 954 D2: the findings moved out as not gating; [] when nothing moved.
+            "outside_change": [
+                {
+                    "severity": o.finding.severity.value,
+                    "title": o.finding.title,
+                    "description": o.finding.description,
+                    "file_ref": o.finding.file_ref,
+                    "category": o.finding.category,
+                    "raw_category": o.finding.raw_category,
+                    "location": o.finding.location,
+                    "conflicts_with": o.finding.conflicts_with,
+                    "reason": o.reason.value,
+                }
+                for o in (self.outside_change.findings if self.outside_change else [])
             ],
             "structured_findings": [
                 {
@@ -538,6 +572,8 @@ class ReviewResult:
                     location_verified=f.location_verified,
                     raw_category=f.raw_category,
                     conflicts_with=f.conflicts_with,
+                    description=f.description,
+                    carried_from=f.carried_from,
                 )
             )
         return result

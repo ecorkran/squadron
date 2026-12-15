@@ -1,0 +1,288 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "The limit check is not atomic with the insert, and it fails open",
+      "description": "The count (database.go:110) and the insert (database.go:120-153) are separate statements. Concurrent first requests from different devices can all read `count < limit` and all insert, so the cap can be exceeded by the number of concurrent requests. The limit is therefore advisory. Also, if the count query fails (database.go:111-112), the error is not `ErrDeviceLimitReached`, so `Authenticate` logs a warning and admits the user without tagging.\n\nIf the limit must be hard, do the check and insert in one statement or transaction. Otherwise, document it as best-effort and state the fail-open behavior.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:108-118",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`anonymousDeviceLimit` is declared as type `undefined` in the GrafanaBootConfig class",
+      "description": "The interface in `packages/grafana-data/src/types/config.ts` declares `anonymousDeviceLimit: number | undefined`, but the class field `anonymousDeviceLimit = undefined;` has no type annotation, so TypeScript infers its type as `undefined` alone. Any code that assigns a number to `GrafanaBootConfig.anonymousDeviceLimit`, or reads it as a number, will fail type checking or be narrowed incorrectly. The class should be declared as `anonymousDeviceLimit: number | undefined = undefined;`, which matches the interface and the other typed fields in the class. The backend always sends an int64 (default 0), so the field should probably be typed `number` in both places.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/grafana-runtime/src/config.ts:97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Query arguments are prepended inside the `WithDbSession` closure, mutating the captured `args`",
+      "description": "In `updateDevice`, `args = append([]interface{}{query}, args...)` runs inside the closure passed to `WithDbSession` and reassigns the outer `args` variable. If `WithDbSession` ever invokes the callback more than once (for example, on a retry), the query string is prepended again on each call, producing a malformed argument list. The fix is to build a local `execArgs := append([]interface{}{query}, args...)` inside the closure, or to prepend once outside it.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go#updateDevice",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The 30-day retention window is defined in four places",
+      "description": "The same value is defined as `anonymousDeviceExpiration` in api/api.go:18 and anonstore/database.go:16, as `thirtyDays` in anonimpl/impl.go:25, and as a local `thirtyDays` in pkg/api/admin.go:67. The diff renames one copy and adds another, but leaves the other two. The enforced limit window must match the stats window, so these should share one exported constant.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/api/api.go:18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The Wire provider for `AnonDBStore` is now unused, and its signature cannot be satisfied",
+      "description": "`ProvideAnonymousDeviceService` now builds the store itself, so nothing in the graph consumes `anonstore.AnonStore`. The provider (which now needs an `int64` that Wire cannot supply) and its `wire.Bind` remain. If anything later requests `AnonStore` through Wire, generation fails. Remove the registration or restore the injection. `pkg/server/wire_gen.go` is not in this checkout, so I could not confirm the generated wiring.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/server/wire.go:374-375",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `updateDevice` doc comment and error mapping do not match the code",
+      "description": "The comment says the function updates \"if it exists and has been updated between the given times\", but it takes no times. The window is derived from `device.UpdatedAt`. Also, `rowsAffected == 0` maps to `ErrDeviceLimitReached` (database.go:95-96) whether the device is unknown or stale, and the name hides that. Fix the comment and consider a distinct internal error.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:72-73",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "A rejected device is logged only as a generic authn warning",
+      "description": "`ErrDeviceLimitReached` is not an `errutil.Error`, so the authn service logs each rejection at Warn with the message \"Failed to authenticate request\" (pkg/services/authn/authnimpl/service.go:230, 356-365). Under pressure this floods the log. Nothing records the limit event itself. Consider a counter or a rate-limited log line.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/client.go:45-47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The sentinel error uses `fmt.Errorf` without format arguments",
+      "description": "`errors.New` is the idiomatic choice for a sentinel with no formatting.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Setting, DTO, and frontend plumbing are consistent",
+      "description": "The key is read from `[auth.anonymous]` and assigned to `cfg.AnonymousDeviceLimit`. `FrontendSettingsDTO.AnonymousDeviceLimit` carries the matching JSON tag, and `frontendsettings.go` fills it from `hs.Cfg`. On the frontend, `GrafanaBootConfig` declares the field at packages/grafana-runtime/src/config.ts:97, and the constructor's `merge(this, defaults, options)` (config.ts:191) populates it the same way as `anonymousEnabled`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/setting/setting.go:1649-1654",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`CountDevices` and `fmt` usage cannot be confirmed from the diff",
+      "description": "`CreateOrUpdateDevice` calls `s.CountDevices(ctx, from, to)` and compares its result with `s.deviceLimit` (int64). Neither `CountDevices` nor its return type is shown in the diff, and `database.go` gained `fmt.Errorf` without a visible `fmt` import change. Confirm that `CountDevices` exists on `AnonDBStore`, returns an int64-compatible type, and that `fmt` is already imported in `database.go`.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "FAIL",
+      "title": "A rejected device is admitted on its next request, so the limit does not hold",
+      "description": "`tagDeviceUI` marks the device in the local cache before the database write: `a.localCache.SetDefault(key, struct{}{})` (impl.go:87) runs before `CreateOrUpdateDevice` (impl.go:93). The trace when the limit is full:\n\n1. First request from device D. `CreateOrUpdateDevice` returns `ErrDeviceLimitReached` (database.go:115-116). That propagates through `TagDevice` (impl.go:144-148) to `Authenticate` (client.go:44-47), so the request is rejected. The cache entry stays.\n2. Second request from D within the 29-minute TTL (impl.go:42). `tagDeviceUI` hits the cache at impl.go:83-84 and returns nil. `TagDevice` returns nil (impl.go:150), and `Authenticate` returns an identity.\n\nD is never written to `anon_device`. The device ID comes from the client-supplied `X-Grafana-Device-Id` header, so any client that retries once gets in. The limit only rejects the first attempt per device ID per 29 minutes. `TestIntegrationAnonDeviceService_localCacheSafety` (impl_test.go:148-179) covers the cache short-circuit, but no test covers a rejected-then-retried device.\n\nFix: set the cache entry only after a successful write, or delete it when the write fails. This also fixes a pre-existing issue: a transient DB error currently suppresses tagging for 29 minutes.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/anonymous/anonimpl/impl.go:87",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The limit check is not atomic with the insert, and it fails open",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:108-118",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`anonymousDeviceLimit` is declared as type `undefined` in the GrafanaBootConfig class",
+      "location": "packages/grafana-runtime/src/config.ts:97",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Query arguments are prepended inside the `WithDbSession` closure, mutating the captured `args`",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go#updateDevice",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "The 30-day retention window is defined in four places",
+      "location": "pkg/services/anonymous/anonimpl/api/api.go:18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The Wire provider for `AnonDBStore` is now unused, and its signature cannot be satisfied",
+      "location": "pkg/server/wire.go:374-375",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The `updateDevice` doc comment and error mapping do not match the code",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:72-73",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "A rejected device is logged only as a generic authn warning",
+      "location": "pkg/services/anonymous/anonimpl/client.go:45-47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "The sentinel error uses `fmt.Errorf` without format arguments",
+      "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Setting, DTO, and frontend plumbing are consistent",
+      "location": "pkg/setting/setting.go:1649-1654",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`CountDevices` and `fmt` usage cannot be confirmed from the diff",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "6eaae19a37e6ac5d60f9e1a278019416fd5c60b1...HEAD"
+  },
+  "timestamp": "2026-12-15T09:48:06.390352",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 20,
+  "injected": [],
+  "files_read": [
+    "pkg/services/anonymous/anonimpl/anonstore/database.go",
+    "pkg/services/anonymous/anonimpl/client.go",
+    "pkg/services/anonymous/anonimpl/impl.go",
+    "pkg/services/anonymous/anonimpl/anonstore/database_test.go",
+    "pkg/services/anonymous/anonimpl/impl_test.go",
+    "packages/grafana-runtime/src/config.ts",
+    "pkg/server/wire.go",
+    "conf/defaults.ini",
+    "pkg/setting/setting.go"
+  ],
+  "searches": [
+    "grep ProvideAnonDBStore|ProvideAnonymousDeviceService|anonstore\\.AnonStore|\\.TagDevice\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg",
+    "grep anon_device|anonymousDeviceExpiration|thirtyDays|clientFoundRows in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg",
+    "grep hide_version in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/conf",
+    "list_files pkg/server/wire*.go in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265",
+    "grep Object\\.assign\\(this|constructor\\(|strictNullChecks|\\\"strict\\\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/packages/grafana-runtime/src/config.ts",
+    "grep func \\(s \\*Service\\) (Authenticate|authenticate)\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/authn",
+    "grep TagDevice in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/anonymous",
+    "grep anonymousEnabled|anonymousDeviceLimit|bootData\\b.*=|Object\\.assign|options\\. in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/packages/grafana-runtime/src/config.ts",
+    "grep errorLogFunc in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/pkg/services/authn/authnimpl/service.go",
+    "grep \"strict\"|strictNullChecks|\"extends\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr79265/packages/grafana-runtime/tsconfig.json"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 23,
+  "prompt_tokens": 332709,
+  "cached_tokens": 278975,
+  "cache_write_tokens": 53716,
+  "completion_tokens": 41292,
+  "reasoning_tokens": null,
+  "duration_seconds": 177.94115349976346,
+  "cost_usd": 0.03603014999999999,
+  "cost_basis": null
+}

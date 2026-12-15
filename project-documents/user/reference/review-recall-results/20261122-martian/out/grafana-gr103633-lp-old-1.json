@@ -1,0 +1,233 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denial-cache key is ambiguous and can deny the wrong resource",
+      "description": "`userPermDenialCacheKey` joins `name` and `parent` with `_`, but UIDs can contain `_` (`pkg/util/shortid_generator.go:33`, `validUIDCharPattern = a-zA-Z0-9\\-\\_`). So `(name=\"a_b\", parent=\"c\")` and `(name=\"a\", parent=\"b_c\")` both produce `ns.perm_<uid>_dashboards:read_a_b_c`. A real denial for one blocks the other for up to 30s via the check at `service.go:116-121`. This fails closed, so it is not an allow bypass, but it is a false denial. The key also reuses the `.perm_` prefix of `userPermCacheKey`, and it uses the raw `checkReq.UserUID` (`service.go:116`) rather than the canonical `userIdentifiers.UID` that `permCache` uses. Use an unambiguous encoding such as a length-prefixed tuple or a hash, and give denial keys their own prefix.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Denial and permission cache keys share one keyspace and can collide\" (pkg/services/authz/rbac/cache.go:30-32)\n\n`userPermDenialCacheKey` builds `namespace + \".perm_\" + userUID + \"_\" + action + \"_\" + name + \"_\" + parent`. It uses the same `.perm_` prefix as `userPermCacheKey`. `permDenialCache` and `permCache` are both `cacheWrap` instances over the same underlying `cache`, so the two key formats share one keyspace. Because `_` and `:` are not escaped, a denial key can equal a permission key or another denial key for different inputs (for example, a name or parent containing `_`). A collision would return a value of the wrong type or the wrong allow/deny decision. I could not read `cacheWrap` from this session, so I cannot confirm how a type mismatch on `Get` is handled. Use a distinct prefix for denial keys, or escape the components.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Denial entries override fresh grants for up to the TTL",
+      "description": "The denial lookup runs before the permission cache, and nothing invalidates denial entries when permissions are written. A user granted access shortly after a denial keeps getting denied until the entry expires, which is 30s (`shortCacheTTL`). This is bounded and similar to the existing `permCache` staleness, but it is now a second source of staleness and should be noted in the code or PR description.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:116-121",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Identifier-lookup error is discarded and then repeated",
+      "description": "In `Check`, the error from `getCachedIdentityPermissions` is dropped without a log or trace. For a user whose identifier lookup fails, `GetUserIdentifiers` runs in the cached path and then again inside `getIdentityPermissions`, so each failing check does two identifier lookups. The `List` path at `service.go:180-186` has the same pattern. Log at debug level, or skip the duplicate lookup.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:123-124",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead `cacheHit` branches left in `TestService_getUserPermissions`",
+      "description": "After the only `cacheHit: true` case was removed, the `cacheHit` field (line 337) and both `if tc.cacheHit` branches (lines 367-369 and 388-392) can never run. Remove them. The anonymous cache-hit branch of `getCachedIdentityPermissions` (`service.go:347-352`) has no test: the only references to `anonymousPermCacheKey` in the test file are `Get` calls (lines 841 and 1240), and nothing pre-populates that key.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:333-395",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`NoopCache` is exported, has no doc comment, and uses a misleading receiver name",
+      "description": "The type is exported from package `authz` but is only used inside `ProvideAuthZClient`, so it can be unexported (`noopCache`). The receiver is named `lc`, which looks copied from a `LocalCache` implementation. The type has no doc comment. If the authlib version pinned in `go.mod` already provides a no-op cache, prefer it; I could not check because the module source is not on disk.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`permissionCacheUsage` no longer means \"served from cache\"",
+      "description": "The metric is recorded as `\"false\"` for every cached result that was a negative, even though the cache was hit. Renderer requests also always count as misses now (`service.go:353-354`), which they did not before. Dashboards that read this metric as a hit ratio will be skewed. Either rename the label or record the outcome separately.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test closures shadow the imported `store` package",
+      "description": "In the \"Fallback to the database on cache miss\" and \"Fallback to the database on outdated cache\" subtests, `store := &fakeStore{...}` shadows the `store` package import for the rest of each closure. The code compiles because the package is not referenced after the shadowing, but the shadowing is fragile and hides the package name. Renaming the local variable (for example, `fs`) would avoid it.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go#TestService_CacheCheck",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "NoopCache receiver is named `lc`, which does not match the type",
+      "description": "The `NoopCache` methods use the receiver name `lc`, which suggests a copy from a local-cache type. The receiver is unused. Naming it `c` or `_` would match the type.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go#NoopCache",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial-cache key is ambiguous and can deny the wrong resource",
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial entries override fresh grants for up to the TTL",
+      "location": "pkg/services/authz/rbac/service.go:116-121",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Identifier-lookup error is discarded and then repeated",
+      "location": "pkg/services/authz/rbac/service.go:123-124",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Dead `cacheHit` branches left in `TestService_getUserPermissions`",
+      "location": "pkg/services/authz/rbac/service_test.go:333-395",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`NoopCache` is exported, has no doc comment, and uses a misleading receiver name",
+      "location": "pkg/services/authz/rbac.go:239-251",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`permissionCacheUsage` no longer means \"served from cache\"",
+      "location": "pkg/services/authz/rbac/service.go:137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Test closures shadow the imported `store` package",
+      "location": "pkg/services/authz/rbac/service_test.go#TestService_CacheCheck",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "NoopCache receiver is named `lc`, which does not match the type",
+      "location": "pkg/services/authz/rbac.go#NoopCache",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "e1285b747878f75e0e1248bec2e80263ab046fbe...HEAD"
+  },
+  "timestamp": "2026-12-15T09:20:48.799375",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 19,
+  "injected": [],
+  "files_read": [
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac/service_test.go",
+    "pkg/services/authz/rbac/mapper.go",
+    "pkg/util/shortid_generator.go"
+  ],
+  "searches": [
+    "grep newRBACClient|NoopCache|rbac\\.Service\\{|&Service\\{|Service\\{$ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep cacheHit|func setupService|type fakeStore|func \\(f \\*fakeStore\\)|permDenialCache|func \\(f \\*fakeIdentityStore\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac",
+    "grep newRBACClient|NoopCache|NewLocalCache|WithCacheClientOption in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep github.com/grafana/authlib  in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/go.mod",
+    "list_files **/authlib*/cache/*.go in /Users/manta/go/pkg/mod/github.com/grafana",
+    "grep TypeAnonymous|anonymous|TypeRenderService|renderer in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac/service_test.go",
+    "list_files go/pkg/mod/github.com/grafana/authlib@*/cache/*.go in /Users/manta",
+    "grep type Cache interface|func NewLocalCache|ErrNotFound\\s*= in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633",
+    "grep func newMapper|func \\(t translation\\) scope|func \\(t translation\\) action|folderSupport:|\"dashboards:read\"|\"folders:read\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac",
+    "grep func ValidUID|func IsValidShortUID|isValidUID|validUIDRegex|[a-zA-Z0-9\\\\-_]\\+\\$ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/util"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 22,
+  "prompt_tokens": 580775,
+  "cached_tokens": 484872,
+  "cache_write_tokens": 95881,
+  "completion_tokens": 49501,
+  "reasoning_tokens": null,
+  "duration_seconds": 239.2013280831743,
+  "cost_usd": 0.05074392,
+  "cost_basis": null
+}

@@ -44,12 +44,17 @@ system_prompt: |
 
   <finding-id>: moved successor=<fresh-finding-id>
 
+  Fresh finding ids begin with `new-`; write the successor with that prefix.
+
   Emit one line for every prior finding you were given, using that finding's
   id exactly as it was given to you. Emit no line for any other id.
 
 allowed_tools: [read_file, list_files, grep]
 permission_mode: bypassPermissions
 model: sonnet
+# Status lines, not a review: without this the review client asks for a review again
+# after every judge call (an extra model call and a WARNING).
+output: decisions
 setting_sources: []
 
 inputs:

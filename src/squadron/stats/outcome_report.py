@@ -103,11 +103,19 @@ def _column(finding: OutcomeFinding) -> OutcomeColumn:
     return _COLUMNS[finding.outcome]
 
 
-def outcome_rows(records: Sequence[ReviewOutcomes], key_of: _KeyOf) -> list[OutcomeRow]:
-    """One row per template and key, sorted by both."""
+def outcome_rows(
+    records: Sequence[ReviewOutcomes], key_of: _KeyOf, *, carried: bool = False
+) -> list[OutcomeRow]:
+    """One row per template and key, sorted by both.
+
+    Counts the findings a review raised, or with ``carried`` only those it carried from an
+    earlier round: a carried finding is a second record of one finding, never a new one (954 D8).
+    """
     grouped: dict[tuple[str, str], list[tuple[str, OutcomeFinding]]] = {}
     for record in records:
         for finding in record.findings:
+            if finding.carried is not carried:
+                continue
             row_key = (record.template, key_of(record, finding))
             grouped.setdefault(row_key, []).append((record.record_id, finding))
     return [
@@ -134,11 +142,15 @@ def _table(header: str, rows: Sequence[OutcomeRow]) -> list[str]:
     return lines
 
 
+CARRIED_HEADING = "Carried findings"
+
+
 def render_outcomes(records: Sequence[ReviewOutcomes]) -> str:
-    """The heading and the three tables, or the no-records line."""
+    """The heading and the three tables, then the carried findings' table when there are any,
+    or the no-records line."""
     if not records:
         return NO_RECORDS
-    findings = [finding for record in records for finding in record.findings]
+    findings = [finding for record in records for finding in record.findings if not finding.carried]
     after_run = sum(finding.source is OutcomeSource.AFTER_RUN for finding in findings)
     lines = [
         f"Review outcomes: {len(records)} records (one per review), {len(findings)} findings, "
@@ -147,4 +159,8 @@ def render_outcomes(records: Sequence[ReviewOutcomes]) -> str:
     ]
     for header, key_of in _GROUPINGS:
         lines += ["", *_table(header, outcome_rows(records, key_of))]
+    carried = outcome_rows(records, _recipe_key, carried=True)
+    if carried:
+        lines += ["", f"{CARRIED_HEADING}: findings an earlier round raised, still open.", ""]
+        lines += _table(_GROUPINGS[0][0], carried)
     return "\n".join(lines)

@@ -42,6 +42,7 @@ class TestCodeTemplate:
         assert "cwd" in names
         assert "files" in names
         assert "diff" in names
+        assert "earlier_findings" in names
 
 
 class TestCodeReviewPrompt:
@@ -61,6 +62,30 @@ class TestCodeReviewPrompt:
     def test_requires_reads_before_pass(self, inputs: dict[str, str]) -> None:
         prompt = code_review_prompt({**inputs, "cwd": "."})
         assert "Before you report PASS, use your tools to read the files" in prompt
+
+    @pytest.mark.parametrize("exclude", [None, "*.md,*.yaml"])
+    def test_earlier_findings_put_the_round_instructions_in_place_of_git_diff(
+        self, exclude: str | None
+    ) -> None:
+        inputs = {"diff": "abc..def", "cwd": ".", "earlier_findings": "- [CONCERN] a.py:3 — bad"}
+        if exclude is not None:
+            inputs["diff_exclude_patterns"] = exclude
+        prompt = code_review_prompt(inputs)
+        assert "what the last revision changed" in prompt
+        assert "Do not report any of them again" in prompt
+        assert "Earlier findings:\n```\n- [CONCERN] a.py:3 — bad\n```" in prompt
+        assert "git diff" not in prompt
+        assert "Treat the diff as partial evidence" in prompt
+
+    def test_earlier_findings_with_backticks_stay_inside_their_fence(self) -> None:
+        findings = "- [CONCERN] a.py:3 — uses ```fence``` text"
+        prompt = code_review_prompt({"diff": "a..b", "earlier_findings": findings})
+        assert f"````\n{findings}\n````" in prompt
+
+    def test_a_first_review_prompt_is_unchanged(self) -> None:
+        prompt = code_review_prompt({"diff": "main", "cwd": "."})
+        assert "Run `git diff main` to identify changed files" in prompt
+        assert "last revision" not in prompt
 
     def test_files_only(self) -> None:
         prompt = code_review_prompt({"files": "src/**/*.py", "cwd": "/proj"})

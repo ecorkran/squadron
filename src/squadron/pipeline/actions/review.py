@@ -28,6 +28,21 @@ from squadron.pipeline.actions.review_recipe import (
     recipe_isolation_failure,
     run_recipe_part,
 )
+from squadron.pipeline.actions.review_round_finish import (
+    add_judge_usage,
+    finish_later_round,
+    no_reviewer_result,
+)
+from squadron.pipeline.actions.review_rounds import (
+    RoundPlan,
+    RoundScopeError,
+    apply_scope_to_result,
+    later_round_inputs,
+    require_diff,
+    resolve_round,
+    round_scope_of,
+    stamp_range_end_off_thread,
+)
 from squadron.pipeline.actions.tool_support import (
     DispatchRoute,
     resolve_allowed_tools,
@@ -57,6 +72,7 @@ from squadron.recipes.model_ref import (
 )
 from squadron.recipes.recipe_outcome import RecipeStageResult
 from squadron.recipes.recipe_search import production_recipe_dirs
+from squadron.review.addressed.judge import JUDGE_TEMPLATE_NAME
 from squadron.review.git_utils import (
     DiffRangeUnresolvedError,
     DiffSpecError,
@@ -79,6 +95,7 @@ from squadron.review.persistence import (
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
 from squadron.review.review_client import run_review_with_profile
+from squadron.review.rounds.scope import RoundScope
 from squadron.review.rules import (
     ReviewRules,
     RulesSource,
@@ -194,6 +211,12 @@ class _PartSettings:
     recipe_spent: list[RecipeStageResult] = field(default_factory=list[RecipeStageResult])
     # The ruling on a parent conflict, for a review made during that revision (438 D7).
     ruling: str | None = None
+    # ``changes`` turns on the round rules of slice 954 for this review.
+    round_scope: RoundScope = RoundScope.WHOLE
+    # Set for ``changes``: first or later round, and the range a later one reviews (954 D4).
+    round_plan: RoundPlan | None = None
+    # The model the open check's judge runs on: the judge template's, not the step's (954 D6).
+    judge_model: str | None = None
 
 
 class ReviewAction:
@@ -234,6 +257,7 @@ class ReviewAction:
             EmptyScopeError,
             TaskFileReadError,
             ReviewModelError,
+            RoundScopeError,
         ) as exc:
             _logger.warning(
                 "review: step %s failed before/during template resolution: %s",
@@ -318,6 +342,14 @@ class ReviewAction:
         count = len(part_inputs)
         for number, part in enumerate(part_inputs, 1):
             self._validate_inputs(template, template_name, part, _part_label(number, count, part))
+        round_scope = round_scope_of(context.params)
+        require_diff(round_scope, part_inputs, context.step_name)
+        round_plan: RoundPlan | None = None
+        if round_scope is RoundScope.CHANGES:
+            # Off the loop: git calls. Every part shares one diff, so the first decides.
+            round_plan = await asyncio.to_thread(resolve_round, context, template, part_inputs[0])
+            if round_plan.is_later:
+                part_inputs = [later_round_inputs(part, round_plan) for part in part_inputs]
         # Rules depend on the diff, file glob and rules params, never on the
         # part's input file, so every part shares one resolution.
         # A step-level allowed_tools overrides the template's default; None leaves the
@@ -335,7 +367,29 @@ class ReviewAction:
             allowed_tools == [],
         )
         model = recipe if recipe is not None else self._alias_model(context, template)
-        rules, rules_source, changed_files = self._resolve_rules(context, template_name, part_inputs[0])
+        # One part keeps its unsuffixed name; two or more are always keyed by
+        # "input" (the fan-out key), and review_parts names them part-1..N.
+        suffixes = (
+            [None]
+            if count == 1
+            else [part.name_suffix for part in review_parts([p["input"] for p in part_inputs])]
+        )
+        if round_plan is not None and round_plan.is_later and not round_plan.reviewable_files:
+            # Nothing reviewable changed: no reviewer runs, so no tool-isolation refusal or rules
+            # apply either (954 D5 step 6).
+            return await self._unreviewed_round(
+                context,
+                template,
+                template_name,
+                model,
+                round_plan,
+                part_inputs,
+                suffixes,
+                (slice_info, arch_index),
+            )
+        rules, rules_source, changed_files = self._resolve_rules(
+            context, template_name, part_inputs[0], round_plan
+        )
         # `allowed_tools: []` asks for a tool-less review; refuse it before any model call
         # when the provider would still bring tools of its own (#306).
         if (
@@ -373,13 +427,9 @@ class ReviewAction:
             arch_index=arch_index,
             changed_files=changed_files,
             ruling=parent_conflict_ruling(context.params),
-        )
-        # One part keeps its unsuffixed name; two or more are always keyed by
-        # "input" (the fan-out key), and review_parts names them part-1..N.
-        suffixes = (
-            [None]
-            if count == 1
-            else [part.name_suffix for part in review_parts([p["input"] for p in part_inputs])]
+            round_scope=round_scope,
+            round_plan=round_plan,
+            judge_model=self._judge_model() if round_plan is not None and round_plan.is_later else None,
         )
         # Any merge step in any part stops the whole review before a model call
         # (slice 933): offending parts save the gate's FAIL, clean parts nothing.
@@ -539,8 +589,18 @@ class ReviewAction:
                 f"the expected file."
             )
 
+    @staticmethod
+    def _judge_model() -> str | None:
+        """The open check's judge model: the judge template's own (954 D6), never the step's."""
+        template = get_template(JUDGE_TEMPLATE_NAME)
+        return template.model if template is not None else None
+
     def _resolve_rules(
-        self, context: ActionContext, template_name: str, inputs: dict[str, str]
+        self,
+        context: ActionContext,
+        template_name: str,
+        inputs: dict[str, str],
+        round_plan: RoundPlan | None = None,
     ) -> tuple[ReviewRules, RulesSource, list[str]]:
         # Rules content — mirror CLI: template rules + language auto-detection,
         # layered on any explicit rules_content passed in via params.
@@ -559,14 +619,20 @@ class ReviewAction:
         # review of nothing passing here is the harm this guard exists to stop
         # (issue #62). Outside the rules-dir branch by design — a review with no
         # rules directory needs the guard just as much.
+        # A later round's files are the round range's, already listed and checked (954 D5).
         changed_files: list[str] = []
-        if diff_ref:
+        later = round_plan is not None and round_plan.is_later
+        if later and round_plan is not None:
+            changed_files = list(round_plan.reviewable_files)
+        elif diff_ref:
             changed_files = assert_reviewable_scope(diff_ref, cwd, exclude_patterns)
 
         rules_dir, rules_source = resolve_rules_dir(cwd, None, None)
         file_paths: list[str] = []
         if rules_dir is not None:
-            if diff_ref:
+            if later:
+                file_paths = list(changed_files)
+            elif diff_ref:
                 file_paths = extract_diff_paths(diff_ref, cwd, exclude_patterns)
             if not file_paths and inputs.get("files"):
                 import glob as _glob
@@ -667,13 +733,16 @@ class ReviewAction:
         result.profile = model.profile_name
         # Slice 935 D7: the language rules this review was given, recorded as projectRules.
         result.project_rules = list(settings.rules.language_rules)
+        judge_usage = await self._finish_scoped(settings, context, result)
         verdict, provenance, verdict_override = self._enforce_verdict(settings, context, result)
         review_file_path = await self._save_part(
             settings, context, result, inputs, verdict_override, name_suffix, position
         )
         part = self._part_result(settings, result, inputs, review_file_path, verdict, provenance)
         stamp(part.metadata, capture.record_from_review(result, model.resolved, result.effort))
+        add_judge_usage(part.metadata, judge_usage)
         stamp_effort_sent(part.metadata, result.effort)
+        await self._stamp_range_end(settings, context, part.metadata)
         return part
 
     async def _run_recipe_part(
@@ -688,8 +757,11 @@ class ReviewAction:
         """Run the recipe for one part (slice 434): same rules, inputs, save and mapping."""
         capture = require_capture(context.usage_capture, self.action_type)
 
+        judge_usages: list[UsageRecord | None] = []
+
         async def save(result: ReviewResult) -> str | None:
             result.project_rules = list(settings.rules.language_rules)
+            judge_usages.append(await self._finish_scoped(settings, context, result))
             return await self._save_part(settings, context, result, inputs, None, name_suffix, position)
 
         def to_action_result(result: ReviewResult, review_file: str | None) -> ActionResult:
@@ -707,13 +779,88 @@ class ReviewAction:
             spent=settings.recipe_spent,
             ruling=settings.ruling,
         )
-        return await run_recipe_part(
+        action_result = await run_recipe_part(
             part,
             context,
             save=save,
             to_action_result=to_action_result,
             pricing_warned=capture.warned,
         )
+        for judge_usage in judge_usages:
+            add_judge_usage(action_result.metadata, judge_usage)
+        await self._stamp_range_end(settings, context, action_result.metadata)
+        return action_result
+
+    async def _unreviewed_round(
+        self,
+        context: ActionContext,
+        template: ReviewTemplate,
+        template_name: str,
+        model: _AliasModel | RecipeRef,
+        plan: RoundPlan,
+        part_inputs: list[dict[str, str]],
+        suffixes: Sequence[str | None],
+        subject: tuple[SliceInfo | None, int | None],
+    ) -> ActionResult:
+        """A later round that changed no reviewable file (954 D5 step 6).
+
+        No reviewer or recipe runs. The earlier findings are checked against what did change
+        and the open ones carry forward; the file is saved, and the range end stamped, so the
+        next round starts after this one. Only the judge's spend, if it was asked, is recorded.
+        """
+        settings = _PartSettings(
+            template=template,
+            template_name=template_name,
+            model=model,
+            rules=ReviewRules(content=None),
+            rules_source=RulesSource.NONE,
+            allowed_tools=None,
+            slice_info=subject[0],
+            arch_index=subject[1],
+            changed_files=[],
+            round_scope=RoundScope.CHANGES,
+            round_plan=plan,
+            judge_model=self._judge_model(),
+        )
+        recipe_name = model.recipe.name if isinstance(model, RecipeRef) else None
+        count = len(part_inputs)
+        results: list[ActionResult] = []
+        for number, (part, suffix) in enumerate(zip(part_inputs, suffixes, strict=True), 1):
+            result = no_reviewer_result(template_name, part, recipe_name)
+            result.run_id = context.run_id
+            judge_usage = await finish_later_round(
+                context, plan, result, judge_model=settings.judge_model
+            )
+            path = await self._save_part(settings, context, result, part, None, suffix, (number, count))
+            part_result = self._part_result(
+                settings, result, part, path, result.verdict.value, Provenance.REVIEW
+            )
+            stamp(part_result.metadata, judge_usage)
+            await self._stamp_range_end(settings, context, part_result.metadata)
+            results.append(part_result)
+        return await self._folded(context, results, model)
+
+    @staticmethod
+    async def _finish_scoped(
+        settings: _PartSettings, context: ActionContext, result: ReviewResult
+    ) -> UsageRecord | None:
+        """The round rules on a reviewer's result: a later round's composition (954 D5), else
+        the move of findings outside the change (D2). The judge's usage record, if it ran."""
+        plan = settings.round_plan
+        if plan is None:
+            return None
+        if plan.is_later:
+            return await finish_later_round(context, plan, result, judge_model=settings.judge_model)
+        await apply_scope_to_result(result, plan.whole_range, context.cwd)
+        return None
+
+    @staticmethod
+    async def _stamp_range_end(
+        settings: _PartSettings, context: ActionContext, metadata: dict[str, object]
+    ) -> None:
+        """Record where the review's whole range ends, for the next round to start from (D5)."""
+        if settings.round_plan is not None:
+            await stamp_range_end_off_thread(metadata, settings.round_plan.whole_range, context.cwd)
 
     async def _gated_parts(
         self,
@@ -800,6 +947,7 @@ class ReviewAction:
                         result,
                         settings.template_name,
                         settings.slice_info,
+                        reviews_dir=Path(cwd) / REVIEWS_DIR,
                         input_file=inputs.get("input"),
                         name_suffix=name_suffix,
                         verdict_override=verdict_override,

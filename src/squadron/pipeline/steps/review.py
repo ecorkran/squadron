@@ -5,9 +5,12 @@ from __future__ import annotations
 from squadron.pipeline.actions.checkpoint import CheckpointTrigger
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.steps import StepTypeName, register_step_type
-from squadron.pipeline.steps.utils import validate_allowed_tools
+from squadron.pipeline.steps.utils import validate_allowed_tools, validate_round_scope
+from squadron.review.rounds.scope import ROUND_SCOPE_KEY
 
-_KNOWN_KEYS = frozenset({"template", "model", "slice", "judge", "allowed_tools", "checkpoint"})
+_KNOWN_KEYS = frozenset(
+    {"template", "model", "slice", "judge", "allowed_tools", "checkpoint", ROUND_SCOPE_KEY}
+)
 
 
 class ReviewStepType:
@@ -60,6 +63,11 @@ class ReviewStepType:
             )
 
         errors.extend(validate_allowed_tools(config, self.step_type))
+        errors.extend(
+            validate_round_scope(
+                cfg, step_name=config.name, field=ROUND_SCOPE_KEY, action_type=self.step_type
+            )
+        )
 
         return errors
 
@@ -87,6 +95,8 @@ class ReviewStepType:
             review_dict["judge"] = cfg["judge"]
         if "allowed_tools" in cfg:
             review_dict["allowed_tools"] = cfg["allowed_tools"]
+        if ROUND_SCOPE_KEY in cfg:
+            review_dict[ROUND_SCOPE_KEY] = cfg[ROUND_SCOPE_KEY]
 
         actions: list[tuple[str, dict[str, object]]] = [
             ("review", review_dict),
