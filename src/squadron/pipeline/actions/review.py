@@ -16,6 +16,7 @@ from squadron.models.aliases import UnknownModelAliasError
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.actions.judge import Provenance, judge_verdict
 from squadron.pipeline.actions.review_fold import fold_review_parts
+from squadron.pipeline.actions.review_outcomes import open_outcomes
 from squadron.pipeline.actions.review_outputs import (
     FINDING_REVIEWERS,
     ReviewOutputKey,
@@ -385,7 +386,7 @@ class ReviewAction:
         if template_name == BuiltinReviewTemplate.TASKS and (
             gated := await self._gated_parts(settings, context, part_inputs, suffixes)
         ):
-            return fold_review_parts(gated)
+            return await self._folded(context, gated, model)
         results: list[ActionResult] = []
         for number, (part, suffix) in enumerate(zip(part_inputs, suffixes, strict=True), 1):
             if count > 1:
@@ -397,7 +398,20 @@ class ReviewAction:
                     part["input"],
                 )
             results.append(await self._run_part(settings, context, part, suffix, (number, count)))
-        return fold_review_parts(results)
+        return await self._folded(context, results, model)
+
+    @staticmethod
+    async def _folded(
+        context: ActionContext, parts: list[ActionResult], model: _AliasModel | RecipeRef
+    ) -> ActionResult:
+        """The step's one result, with its findings' outcome record opened (955 D1)."""
+        result = fold_review_parts(parts)
+        if isinstance(model, RecipeRef):
+            await open_outcomes(context, result, model, None)
+        else:
+            alias = model.resolved.alias or model.resolved.model_id
+            await open_outcomes(context, result, None, alias)
+        return result
 
     def _load_template(self, template_name: str) -> ReviewTemplate:
         load_all_templates()

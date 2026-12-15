@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from squadron.metrology.review_outcome_models import OutcomeStore
     from squadron.pipeline.resolver import ModelResolver
     from squadron.pipeline.sdk_session import SDKExecutionSession
     from squadron.pipeline.usage_capture import UsageCapture
@@ -138,6 +139,9 @@ class ActionContext:
     # Where a recipe review writes its record (slice 434 D8), set by the executor. None
     # means a context with no review (standalone branch_run / commit_run).
     recipe_sink: RecipeRecordSink | None = None
+    # Where review outcomes are recorded (slice 955 D1), set by the executor. None records
+    # nothing.
+    outcome_store: OutcomeStore | None = None
 
 
 @dataclass

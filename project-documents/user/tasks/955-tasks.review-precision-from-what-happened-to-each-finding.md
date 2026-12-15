@@ -152,35 +152,37 @@ revision_number: 1
 ## Part D — Opening the record
 
 ## Task 9: `outcome_store` on the run's services and the action context — Effort 2
-- [ ] `pipeline/run_services.py`: field `outcome_store: OutcomeStore` on `RunServices`, and `outcome_store_of(services)` beside `sink_of`
-- [ ] `pipeline/models.py`: `ActionContext.outcome_store: OutcomeStore | None = None` (under `TYPE_CHECKING` if the import would cycle)
-- [ ] `pipeline/executor.py`: `run_pipeline` gains `outcome_store: OutcomeStore | None = None`, built where `recipe_sink` is (`metrology_outcome_store(effective_cwd)` when `None`); the three `ActionContext(...)` constructions that pass `recipe_sink=sink_of(services)` also pass `outcome_store=outcome_store_of(services)`
-- [ ] The CLI contexts built outside the executor (`commit_run.py`, `fix_prompt_run.py`, `branch_run.py`) keep `None`: they run no review
-- [ ] Success: `pyright` clean; existing executor tests pass
+- [x] `pipeline/run_services.py`: field `outcome_store: OutcomeStore` on `RunServices`, and `outcome_store_of(services)` beside `sink_of`
+- [x] `pipeline/models.py`: `ActionContext.outcome_store: OutcomeStore | None = None` (under `TYPE_CHECKING` if the import would cycle)
+- [x] `pipeline/executor.py`: `run_pipeline` gains `outcome_store: OutcomeStore | None = None`, built where `recipe_sink` is (`metrology_outcome_store(effective_cwd)` when `None`); the three `ActionContext(...)` constructions that pass `recipe_sink=sink_of(services)` also pass `outcome_store=outcome_store_of(services)`
+- [x] The CLI contexts built outside the executor (`commit_run.py`, `fix_prompt_run.py`, `branch_run.py`) keep `None`: they run no review
+- [x] Success: `pyright` clean; existing executor tests pass
+- Decided: the executor's entry point is `execute_pipeline`; `outcome_store` is its parameter.
 
 ## Task 10: `open_outcomes` in the review action (D1, D3) — Effort 3
-- [ ] New `pipeline/actions/review_outcomes.py`: `OUTCOME_RECORD_KEY` (metadata key) and `async open_outcomes(context, result, recipe, alias)`, where `recipe` is the `RecipeRef` or `None` and `alias` the single-model review's alias:
-  - [ ] does nothing when `context.outcome_store` is `None` or `result.success` is false. When `answerable(numbered(result.findings))` is empty, deletes the record under this review's id, if one exists (a rerun after a kill whose review now has no gating finding), and opens none
-  - [ ] builds one `OutcomeFinding` per answerable finding with the number it already has, its `id`, `input_file`, severity, category, location, summary as title, and reviewers: `finding_reviewers(...)` for a recipe review (a recipe finding without the key raises `TypeError`: a writer bug), else a one-alias tuple of `alias` (`ResolvedModel.alias`, else the model id)
-  - [ ] record fields: run id, `pipeline_name`, step name, iteration, the result's `metadata["template"]` and verdict, `recipe.recipe.name` and `recipe_hash(recipe.recipe)` for a recipe review, `review_files(result)` each made relative to `context.cwd` (a slice-less review saves an absolute path), `fix_base` `None`, project id from `derive_project_id(context.cwd)`, `created` = `updated` = UTC now
-  - [ ] the id is `outcome_record_id(...)` over `review_input_files(result)`
-  - [ ] saves it and sets `result.metadata[OUTCOME_RECORD_KEY]` to the record id
-  - [ ] catches `MetrologyIdentityError`, `MetrologyStoreError` and `OSError` only: one WARNING naming the step, result unchanged
-- [ ] `pipeline/actions/review.py` `_review`: both `fold_review_parts(...)` returns go through `open_outcomes`. The task gate's return (slice 933) opens no record, because its findings are not answerable (Task 1), and a record an earlier attempt of the step left is deleted like any other
-- [ ] Success: a review with only NOTE findings opens no record and, in a project with an identity, logs nothing
+- [x] New `pipeline/actions/review_outcomes.py`: `OUTCOME_RECORD_KEY` (metadata key) and `async open_outcomes(context, result, recipe, alias)`, where `recipe` is the `RecipeRef` or `None` and `alias` the single-model review's alias:
+  - [x] does nothing when `context.outcome_store` is `None` or `result.success` is false. When `answerable(numbered(result.findings))` is empty, deletes the record under this review's id, if one exists (a rerun after a kill whose review now has no gating finding), and opens none
+  - [x] builds one `OutcomeFinding` per answerable finding with the number it already has, its `id`, `input_file`, severity, category, location, summary as title, and reviewers: `finding_reviewers(...)` for a recipe review (a recipe finding without the key raises `TypeError`: a writer bug), else a one-alias tuple of `alias` (`ResolvedModel.alias`, else the model id)
+  - [x] record fields: run id, `pipeline_name`, step name, iteration, the result's `metadata["template"]` and verdict, `recipe.recipe.name` and `recipe_hash(recipe.recipe)` for a recipe review, `review_files(result)` each made relative to `context.cwd` (a slice-less review saves an absolute path), `fix_base` `None`, project id from `derive_project_id(context.cwd)`, `created` = `updated` = UTC now
+  - [x] the id is `outcome_record_id(...)` over `review_input_files(result)`
+  - [x] saves it and sets `result.metadata[OUTCOME_RECORD_KEY]` to the record id
+  - [x] catches `MetrologyIdentityError`, `MetrologyStoreError` and `OSError` only: one WARNING naming the step, result unchanged
+- [x] `pipeline/actions/review.py` `_review`: both `fold_review_parts(...)` returns go through `open_outcomes`. The task gate's return (slice 933) opens no record, because its findings are not answerable (Task 1), and a record an earlier attempt of the step left is deleted like any other
+- [x] Success: a review with only NOTE findings opens no record and, in a project with an identity, logs nothing
+- Decided: a diff review has no input file, and `each` runs one code-review step name for every slice, so its record id is over the saved review files instead (design D1 updated); otherwise a batch's next item would replace or delete the previous item's record.
 
 ## Task 11: Tests for opening the record — Effort 2
-- [ ] New `tests/pipeline/actions/test_review_outcomes_open.py`, with the fake store on the context:
-  - [ ] CONCERN and FAIL findings give one record, each `unanswered`, numbers matching `numbered`; the id is in the result's metadata
-  - [ ] a review file saved under an absolute path is stored relative to `context.cwd`
-  - [ ] only NOTE findings: no record, no metadata key
-  - [ ] the same step, run and iteration reviewed again: one record, replaced; reviewed again with only NOTE findings: the earlier record is deleted
-  - [ ] a recipe finding without `FINDING_REVIEWERS`: `TypeError`; the task gate's FAIL return opens no record
-  - [ ] split review with two parts each holding `F001`: two findings with different numbers
-  - [ ] recipe review: recipe name and hash set, reviewers from `FINDING_REVIEWERS`; single-model review: the step's alias
-  - [ ] `MetrologyStoreError`, `MetrologyIdentityError` and `OSError` on save: one WARNING, the review result unchanged; a `ValueError` propagates
-  - [ ] no store on the context: no record, no WARNING
-- [ ] Success: tests pass
+- [x] New `tests/pipeline/actions/test_review_outcomes_open.py`, with the fake store on the context:
+  - [x] CONCERN and FAIL findings give one record, each `unanswered`, numbers matching `numbered`; the id is in the result's metadata
+  - [x] a review file saved under an absolute path is stored relative to `context.cwd`
+  - [x] only NOTE findings: no record, no metadata key
+  - [x] the same step, run and iteration reviewed again: one record, replaced; reviewed again with only NOTE findings: the earlier record is deleted
+  - [x] a recipe finding without `FINDING_REVIEWERS`: `TypeError`; the task gate's FAIL return opens no record
+  - [x] split review with two parts each holding `F001`: two findings with different numbers
+  - [x] recipe review: recipe name and hash set, reviewers from `FINDING_REVIEWERS`; single-model review: the step's alias
+  - [x] `MetrologyStoreError`, `MetrologyIdentityError` and `OSError` on save: one WARNING, the review result unchanged; a `ValueError` propagates
+  - [x] no store on the context: no record, no WARNING
+- [x] Success: tests pass
 
 **Commit**: `feat: open a review_outcomes record for each pipeline review with gating findings`
 
