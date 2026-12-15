@@ -59,8 +59,8 @@ revision_number: 2
 **Commit**: `refactor: move review table cell helpers to review/table_cells`
 
 ### Task 2: Test fixture — a real git repository with every hunk shape — Effort 2
-- [ ] New `tests/review/rounds/__init__.py` and `tests/review/rounds/git_repo.py`: a helper that builds a repository in `tmp_path` and returns it with the two shas of a range. The second commit holds: lines added in the middle of a file (hunk at 40–44 of `src/a.py`), a pure deletion leaving new-side position 50, a new file, a rename with an edit, a binary file, an edited `.yaml` file, and an untouched `src/untouched.py` that exists in both commits
-- [ ] A smoke test asserting the helper's repository has those paths and that `git diff -U0` over its range is non-empty
+- [x] New `tests/review/rounds/__init__.py` and `tests/review/rounds/git_repo.py`: a helper that builds a repository in `tmp_path` and returns it with the two shas of a range. The second commit holds: lines added in the middle of a file (hunk at 40–44 of `src/a.py`), a pure deletion leaving new-side position 50, a new file, a rename with an edit, a binary file, an edited `.yaml` file, and an untouched `src/untouched.py` that exists in both commits
+- [x] A smoke test asserting the helper's repository has those paths and that `git diff -U0` over its range is non-empty
 
 **Commit**: `test: add a git fixture with every hunk shape for changed-line tests`
 
