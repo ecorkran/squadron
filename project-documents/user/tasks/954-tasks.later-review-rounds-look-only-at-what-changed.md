@@ -52,9 +52,9 @@ revision_number: 2
 ## Part A — Change 1: findings outside the change do not gate
 
 ### Task 1: Move the table-cell helpers (component table) — Effort 1
-- [ ] New `review/table_cells.py` holding what `recipes/recipe_merge.py` uses to render escaped tables: `_cell`, `_table`, `_ESCAPED_CELL_CHARS` and `_NO_VALUE`, made public (`cell`, `table`, `ESCAPED_CELL_CHARS`, `NO_VALUE`) with their docstrings
-- [ ] `recipe_merge.py` imports them; its other uses of `_NO_VALUE` (model, cost and reason cells) use `NO_VALUE`
-- [ ] Success: `tests/recipes/test_recipe_merge.py` and `tests/pipeline/actions/test_review_recipe.py` pass unchanged (the rendered tables are byte-identical)
+- [x] New `review/table_cells.py` holding what `recipes/recipe_merge.py` uses to render escaped tables: `_cell`, `_table`, `_ESCAPED_CELL_CHARS` and `_NO_VALUE`, made public (`cell`, `table`, `ESCAPED_CELL_CHARS`, `NO_VALUE`) with their docstrings
+- [x] `recipe_merge.py` imports them; its other uses of `_NO_VALUE` (model, cost and reason cells) use `NO_VALUE`
+- [x] Success: `tests/recipes/test_recipe_merge.py` and `tests/pipeline/actions/test_review_recipe.py` pass unchanged (the rendered tables are byte-identical)
 
 **Commit**: `refactor: move review table cell helpers to review/table_cells`
 

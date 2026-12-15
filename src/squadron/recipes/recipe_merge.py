@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 
 from squadron.core.tool_calls import ToolCallRecord
 from squadron.metrology.recall_run_models import CombVerdict, RecallFinding, StageKind, StageOutcome
@@ -41,6 +41,7 @@ from squadron.review.models import (
     VerdictSource,
 )
 from squadron.review.parsers import verdict_from_findings
+from squadron.review.table_cells import NO_VALUE, table
 
 #: The heading of the stage section in the review file.
 RECIPE_SECTION_HEADING = "## Recipe"
@@ -61,10 +62,6 @@ VERIFY_DISPUTED_WORD = "disputed"
 NOT_GATING_HEADING = "### Not gating"
 _NOT_GATING_COLUMNS = ("Reviewer", "Category", "Severity", "Location", "Title")
 _DISPUTED_COLUMNS = (*_NOT_GATING_COLUMNS, "Disputed by")
-_NO_VALUE = "—"
-#: Characters a table cell escapes so the review parser, which scans the whole file when
-#: the Findings section holds no finding, never reads a cell as a finding (437 D6).
-_ESCAPED_CELL_CHARS = ("\\", "|", "[", "#")
 
 
 def _marked(finding: ReviewFinding, reviewer: str, failed_comb: str | None) -> ReviewFinding:
@@ -170,25 +167,17 @@ def _counts(stage: RecipeStageResult) -> str:
 def _answering_model(stage: RecipeStageResult) -> str:
     result = stage.result
     if result is None:
-        return _NO_VALUE
+        return NO_VALUE
     if result.answering_models:
         return result.answering_models[-1]
-    return result.model or _NO_VALUE
+    return result.model or NO_VALUE
 
 
 def _cost(stage: RecipeStageResult) -> str:
     if not stage.made_call:
-        return _NO_VALUE
+        return NO_VALUE
     cost = stage.usage.cost_usd
     return f"${cost:.4f}" if cost is not None else "unpriced"
-
-
-def _cell(value: str | None) -> str:
-    """A table cell: a backslash before every ``\\``, ``|``, ``[`` and ``#``; one line."""
-    if not value:
-        return _NO_VALUE
-    text = " ".join(value.split())
-    return "".join(f"\\{char}" if char in _ESCAPED_CELL_CHARS else char for char in text)
 
 
 def not_gating_count(outcome: RecipeOutcome) -> int:
@@ -208,16 +197,7 @@ def _finding_cells(reviewer: ReviewerOutcome, finding: RecallFinding) -> tuple[s
 
 
 def _disputed_by(disputed: DisputedFinding) -> str:
-    return "; ".join(f"{alias}: {reason or _NO_VALUE}" for alias, reason in disputed.reasons)
-
-
-def _table(columns: Sequence[str], rows: Sequence[Sequence[str | None]]) -> list[str]:
-    """A table led by a blank line, every cell escaped; nothing when there are no rows."""
-    if not rows:
-        return []
-    lines = ["", "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
-    lines.extend("| " + " | ".join(_cell(value) for value in row) + " |" for row in rows)
-    return lines
+    return "; ".join(f"{alias}: {reason or NO_VALUE}" for alias, reason in disputed.reasons)
 
 
 def _not_gating_tables(outcome: RecipeOutcome) -> list[str]:
@@ -225,7 +205,7 @@ def _not_gating_tables(outcome: RecipeOutcome) -> list[str]:
     disputed = [
         (*_finding_cells(r, d.finding), _disputed_by(d)) for r in outcome.reviewers for d in r.disputed
     ]
-    tables = _table(_NOT_GATING_COLUMNS, filtered) + _table(_DISPUTED_COLUMNS, disputed)
+    tables = table(_NOT_GATING_COLUMNS, filtered) + table(_DISPUTED_COLUMNS, disputed)
     return ["", NOT_GATING_HEADING, *tables] if tables else []
 
 
