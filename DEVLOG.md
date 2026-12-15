@@ -13,6 +13,15 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261215
 
+### Slice 954: Later Review Rounds Look Only at What Changed — Implementation Complete
+
+- All 27 tasks done on branch `954-slice.later-review-rounds-look-only-at-what-changed` (commits `b52a5e88` to `c8018f67` plus the closing commit). Not merged or pushed; target is `main`.
+- Built: changed-line ranges and the "Outside the change" table (findings away from the change no longer gate), `round_scope: changes` on the code loops of `P6`/`P56`/`P456`, `review_range_end` stamping, later rounds that send only the last revise's diff with the earlier findings (slice 305's screens and judge decide which stay open; carried ones tagged `carried-from:`), and a "Carried findings" table in `sq stats outcomes`.
+- The walkthrough found a bug: the `judge.findings-addressed` template had the default `output: review`, so every judge call made an extra turn and logged a WARNING. It now sets `output: decisions`.
+- D9 (the `code` template paragraph): public-set mean recall 63.7% old, 64.7% new; ten-case hits 16 old, 20 new. The paragraph ships. The harness judge was Claude Sonnet 5.5 through `judge_sdk_proxy.py` because OpenRouter credits ran out; ten-case labels were made by blinded Sonnet agents, not a person. Record: `review-recall-results/20261122-martian/RESULTS.md` and `ANSWERS.yaml` (`code_template_paragraph`).
+- Verified: full suite, `ruff` and `pyright` clean. The walkthrough ran for real (steps 1-3 in a scratch clone, since removed); `carried-from:` showed in no live run because every earlier finding closed, and is covered by tests.
+- Next: Phase 6 code review of the slice, then Phase 7 merge. Slice 956 (one whole-slice review after the loop) depends on 954 and 955.
+
 ### Slice 954: Later Review Rounds Look Only at What Changed — Tasks Complete
 
 - Task breakdown written: `project-documents/user/tasks/954-tasks.later-review-rounds-look-only-at-what-changed.md`, 27 tasks in five parts, 14 commit markers (revised after the tasks review). Not committed by this step.
