@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261214
+dateUpdated: 20261215
 status: draft
 ---
 
@@ -454,3 +454,41 @@ The verified run's reviewers scored 61.2% with the verifier off, against 69.1% a
 - The verified run's baseline was the lowest of the five, not an outlier of the recipe. The verifier's own effect is measured inside one run (61.2% to 59.0% recall, 32.7% to 37.3% precision) and does not depend on which run it was.
 - Quote the default as about 65% / 34%, not as its best run.
 - The judge run ended with OpenRouter refusing a leftover `sq-opus-t` item for lack of credits (402). This entry was judged whole: 50 PRs, no errors.
+
+## Added 2026-12-15: the `code` template paragraph (slice 954, D9)
+
+Slice 954 adds one paragraph to the `code` template's system prompt (commit `9599474c`): report a defect once as a class and name every other place it occurs as `path:line` in the body, and put `location:` at the changed line that causes the defect, describing a break elsewhere in the body. The rule set before the run: it ships only if the new template's mean public-set recall is not below the old one's and its ten-case hits, summed over three runs, are not fewer.
+
+**Setup.** Recipe `haiku-line-pass`, squadron 0.25.14 in both builds. Old template: a worktree at `a1f40df0`, the commit before the paragraph; new: the slice branch at `9599474c` and after. Both builds apply the "Outside the change" rule, so they differ by the paragraph alone. Labels `lp-old` and `lp-new` in `out/` (the JSON and, for the ten cases, the Recipe section). Public set: two runs of each template on the 50 PRs, entries `sq-lpold1-t`, `sq-lpold2-t`, `sq-lpnew1-t`, `sq-lpnew2-t` converted with `convert.py --outside` (every CONCERN and FAIL finding raised, the moved ones included; titles only) and scored by `e13.py`. Ten original cases: three runs of each template, every finding labelled by `ten_case_hits.py`'s rule. All 260 reviews were complete.
+
+**The judge changed.** The earlier entries were judged by Claude Sonnet 4.5 on OpenRouter. Its balance ran out after run 1 of both templates and run 2 of the old one, with 49 PRs of `sq-lpnew2-t` still to judge (about $3 against $0.36). All four entries were therefore judged again, from extraction on, by Claude Sonnet 5.5 on the Claude subscription through `judge_sdk_proxy.py` (a local OpenAI-style endpoint for the harness; one tool-less turn per request). These numbers are not comparable with the Sonnet 4.5 entries above; they compare the two templates with each other. Under Sonnet 4.5, the three entries judged without errors give: old run 1 59.7% recall / 32.9% precision (83 of 139), new run 1 61.9% / 32.0% (86 of 139), old run 2 61.9% / 34.0% (86 of 139); new run 2 was not judged by it.
+
+### Public set (`e13.py`, judge Sonnet 5.5, strict profile)
+
+| Run | Old: recall | precision | hits | false flags | critical+high | New: recall | precision | hits | false flags | critical+high |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 65.5% | 36.3% | 91 | 160 | 48/66 | 63.3% | 33.0% | 88 | 179 | 50/66 |
+| 2 | 61.9% | 33.7% | 86 | 169 | 48/66 | 66.2% | 33.9% | 92 | 179 | 49/66 |
+| mean | 63.7% | 35.0% | 88.5 | | | 64.7% | 33.5% | 90 | | |
+
+- Run-to-run spread of recall (highest minus lowest of two runs): old 3.6 points, new 2.9. The difference of means, new minus old, is +1.1 points, smaller than either spread, so the two templates are not separated on the public set; the rule needs only that the new one is not below.
+- The 139 bug-type golden comments and 66 critical or high are the strict profile of `e11.py`.
+- Under the earlier judge, run 1 went the same way as the mean (new 61.9% against old 59.7%); run 2 was not completed.
+
+### Ten original cases (`ten_case_hits.py`)
+
+**The labels are an agent's and were not checked by a person.** Ten Sonnet agents, one per case, labelled every CONCERN and FAIL finding of both templates' six runs at once, in shuffled order and without being told which template or run raised a finding (`ten-cases-labels-lp-old.json`, `ten-cases-labels-lp-new.json`; `not-a-hit` is a finding that is neither a hit nor adjacent, and precision was not scored). The 14 known bugs:
+
+| | Hits by run (of 14) | Summed | Bugs ever hit | Adjacent | Findings | Moved outside |
+|---|---|---|---|---|---|---|
+| old | 6, 5, 5 | 16 | 7/14 | 22 | 189 | 24 |
+| new | 6, 6, 8 | 20 | 9/14 | 24 | 187 | 13 |
+
+### The rule
+
+New mean public recall 64.7% is not below the old 63.7%, and the new ten-case hits (20) are not fewer than the old (16). The paragraph ships; Task 23's commit stays.
+
+### What the rule moved outside the change (new template, public set)
+
+Run 1: 12 findings moved outside, 2 of them matched a golden comment: grafana#106778 (High bug, "List-view menu actions gated on `rulerRule` are unreachable") and grafana#79265 (High bug, "Rejected devices are admitted on their next request for the cache lifetime"), both `pre-existing`. Run 2: 12 moved, none matched. Over the two runs, 2 of 24 moved findings matched a golden comment, both critical or high; each is a defect in code the diff did not touch, which the rule moves out of the gate by design, and each stays in the review file. On the ten cases one moved finding was labelled a hit: the new template's trading-data-307 run 3 B1 ("The estimate parser reads purchase keys from the wrong level of the pass JSON"), the only B1 hit of that run. The hit counts above include it, as the basis "every finding raised" requires; counting gating findings only, the new template has 19 hits (6, 6, 7) against the old 16, so the rule's result is the same. The old template's moved findings include one `adjacent` and no hit. The rule therefore did move one real known bug out of the gate on the ten cases, besides the two golden comments on the public set.
+

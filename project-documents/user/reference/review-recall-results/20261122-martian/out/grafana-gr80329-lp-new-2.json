@@ -1,0 +1,226 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Debug logging left in at Error level on every batch",
+      "description": "Six `r.log.Error` calls run on every batch, including successful ones: lines 534, 537, 554, 557, 576, and 579. The \"to clean\" lines dump the full ID slice (up to `cleanupjob_batchsize`, default 100) plus the SQL condition. Because the fetch runs even when nothing matches, any installation with retention configured emits at least one Error line per annotation type on every cycle, with `count 0`.\n\nThe `\"err\", err` field at 534, 554, and 576 is always nil at that point, since the error branch has already returned, so it misleads. At 537, 557, and 579 the error is logged and then returned. `cleanUpOldAnnotations` logs it a second time at `pkg/services/cleanup/cleanup.go:127`.\n\nThese look like debugging statements. Remove them, or lower them to Debug without the ID list.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Routine progress and per-batch counts are logged at Error level\" (pkg/services/annotations/annotationsimpl/xorm_store.go#CleanAnnotations)\n\nThe new cleanup code calls `r.log.Error` for normal, successful operations. Examples in `CleanAnnotations`:\n- \"Annotations to clean by time\" and \"cleaned annotations by time\" in the time-based branch.\n- \"Annotations to clean by count\" and \"cleaned annotations by count\" in the count-based branch.\n\n`CleanOrphanedAnnotationTags` has the same pattern with \"Tags to clean\" and \"cleaned tags\". Each batch emits two error-level lines, so a large cleanup floods the error log and makes real errors harder to find. Several of these calls also pass `\"err\", err` when `err` is nil at that point. Routine progress should use `Debug` or `Info`, and only real failures should be logged at error level.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Batch size is unbounded, and the non-SQLite delete binds one parameter per ID",
+      "description": "On MySQL and Postgres, `deleteByIDs` builds `IN (?,?,...)` with one placeholder per fetched ID. Both protocols cap bind parameters at 65,535. `cleanupjob_batchsize` is read with no bounds check (`pkg/setting/setting.go:710`) and documented without one (`docs/sources/setup-grafana/configure-grafana/_index.md:1725`). Once a batch holds more than 65,535 matches, the delete fails.\n\nThe error aborts `CleanupServiceImpl.Run` (`annotationsimpl/cleanup.go:37-41`), so the API and dashboard cleanup behind it never run. The previous single-statement DELETE had no parameters and no such limit. The SQLite inline path at lines 608-613 covers SQLite only. The test uses 32,767, which stays under the limit, so nothing exercises this.\n\nFix by chunking the ID list inside `deleteByIDs`, or by capping the batch size in `setting.go` and the docs.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:615",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Three near-identical closures repeat the same fetch, delete, and log pattern",
+      "description": "The MaxAge block (528-539), the MaxCount block (548-559), and `CleanOrphanedAnnotationTags` (570-581) each build a condition, call `fetchIDs`, log, call `deleteByIDs`, and log again. The duplicated logging is how the problem in the first finding got in. One helper that takes the table and condition, with a single log site, would remove both the duplication and the noise.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:528",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`fetchIDs` accepts raw SQL predicate text",
+      "description": "`fetchIDs` and `deleteByIDs` concatenate a table name and a raw WHERE fragment into SQL. Every caller passes a constant or an integer (`annotationsimpl/cleanup.go:23-25` plus the `Limit`/`LimitOffset` strings), so there is no injection path today. The signature still makes it easy for a future caller to pass user input. Consider a typed API for annotation kinds, or a comment stating that the condition must be trusted.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale comment about SQLite's parameter limit",
+      "description": "\"SQLite has a parameter limit of 999\" describes SQLite builds before 3.32.0. The new test at `cleanup_test.go:98` cites SQLITE_MAX_VARIABLE_NUMBER for 3.32.0 and later, where the default is 32,766. The 999 threshold is conservative and still correct, but the comment should state the threshold and what it protects against.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:605",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`untilDoneOrCancelled` error and cancellation branches are untested",
+      "description": "The integration tests cover the happy path only, at batch sizes 1 and 32,767 on SQLite. Nothing checks that a batch error mid-loop returns the partial total with the error, or that a cancelled context returns `ctx.Err()`. The function takes a callback, so a unit test with a fake callback would cover both without a database.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:643",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cleanup is registered after the rows it should remove",
+      "description": "`createTestAnnotations` runs before `t.Cleanup` is registered at lines 120-127. If an insert fails partway, `require` stops the subtest, the cleanup never registers, and leftover rows make the count assertion at line 117 fail in every later subtest. Register the cleanup before creating the rows.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Inline IDs and annotation-type strings are not an injection path",
+      "description": "The inlined values are `int64` IDs read from the database and formatted with `%d`. `annotationType` values are package constants (`annotationsimpl/cleanup.go:23-25`), and the only caller of `CleanAnnotations` passes them. No user-controlled text reaches the SQL string.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:609",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Debug logging left in at Error level on every batch",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Batch size is unbounded, and the non-SQLite delete binds one parameter per ID",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:615",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Three near-identical closures repeat the same fetch, delete, and log pattern",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:528",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`fetchIDs` accepts raw SQL predicate text",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:584",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Stale comment about SQLite's parameter limit",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:605",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`untilDoneOrCancelled` error and cancellation branches are untested",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:643",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Cleanup is registered after the rows it should remove",
+      "location": "pkg/services/annotations/annotationsimpl/cleanup_test.go:116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Inline IDs and annotation-type strings are not an injection path",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:609",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "2eb6310b796e3ca92bf2ad7de13cdecacb7c3469...HEAD"
+  },
+  "timestamp": "2026-12-15T09:48:10.857275",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "pkg/services/annotations/annotationsimpl/xorm_store.go",
+    "pkg/services/annotations/annotationsimpl/cleanup_test.go",
+    "pkg/services/cleanup/cleanup.go",
+    "pkg/services/annotations/annotationsimpl/cleanup.go",
+    "pkg/services/annotations/models.go",
+    "docs/sources/setup-grafana/configure-grafana/_index.md"
+  ],
+  "searches": [
+    "grep CleanAnnotations\\(|CleanOrphanedAnnotationTags\\(|alertAnnotationType|dashboardAnnotationType|apiAnnotationType|AnnotationCleanupJobBatchSize|GetDBType\\(\\)|SQLite\\s+(=|DBType)|func \\(s \\*sqlstoreFake|ProvideCleanupService in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg",
+    "grep ^go \\d|^go [0-9]|func \\(i \\*?Item\\) TableName|func \\(\\*?Item\\) TableName|cleanupjob_batchsize|AnnotationCleanupJobBatchSize in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329",
+    "grep (?i)(placeholder|65535|bind param|max.*variable|SQLITE_MAX) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329/pkg/services/annotations"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 13,
+  "prompt_tokens": 248551,
+  "cached_tokens": 197120,
+  "cache_write_tokens": 51417,
+  "completion_tokens": 46848,
+  "reasoning_tokens": null,
+  "duration_seconds": 199.1582766249776,
+  "cost_usd": 0.0375554,
+  "cost_basis": null
+}

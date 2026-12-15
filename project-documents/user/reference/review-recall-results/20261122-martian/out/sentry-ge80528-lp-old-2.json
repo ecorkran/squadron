@@ -1,0 +1,212 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Schedule-type display is computed and then discarded in incident context",
+      "description": "`get_monitor_environment_context` copies the monitor config (line 160) and rewrites `schedule_type` to its display name on that copy (lines 161-162). The returned dict then uses `monitor_environment.monitor.config` (line 168), so the transformed copy is never used. `serializers.py:240-242` does the same transformation and returns the transformed copy, so occurrences and the monitor API disagree. The test at `tests/sentry/monitors/logic/test_mark_failed.py:119` asserts the raw `\"schedule_type\": 2`. The intended value is `\"interval\"` (`ScheduleType.get_name(2)`, `src/sentry/monitors/models.py:218`).\n\nThe bug predates this change, since the same lines are removed verbatim from `mark_failed.py`. The diff relocates it to a new module without fixing it, and the test pins the wrong value. The fix is to return `config` at line 168 and update the expectation at test_mark_failed.py:119 to `\"interval\"`. I have not run the test, so the expectation change is based on reading the code.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`config` is modified and then discarded, so the returned monitor config never gets the display-name substitution\" (src/sentry/monitors/logic/incident_occurrence.py:160-168)\n\nIn `get_monitor_environment_context`, the function copies `monitor.config` into a local `config`, and if `\"schedule_type\"` is present it overwrites `config[\"schedule_type\"]` with `get_schedule_type_display()`. The result is never used. The returned dict at line 168 uses `monitor_environment.monitor.config` directly, so the event context carries the raw stored schedule type while the code appears to intend the human-readable one. The fix is either to return `config` or to drop the dead copy-and-mutate block. The same logic was moved verbatim from `mark_failed.py`, so this is a carried-over defect, not a new regression.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:160-168",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused module-level logger in new modules",
+      "description": "`incidents.py` defines `logger` and imports `logging` for it, but never calls it. `incident_occurrence.py:25` has the same unused logger. `mark_failed.py:11` also had one before this change. Either log on the skip paths, such as muted monitors or missing environments, or remove the unused logger.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Typo in docstring carried into new module",
+      "description": "The `get_failure_reason` docstring says \"humam readible\". Fix it while the function is being moved.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Helper functions lack return annotations",
+      "description": "`get_failure_reason` (line 130) and `get_monitor_environment_context` (line 159) have no return annotations, while the rest of the module is annotated. `get_failure_reason` returns either a lazy string or a formatted string, and `get_monitor_environment_context` returns a dict with a fixed key set. Annotating both would make the contract for `event_data[\"contexts\"]` explicit.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No tests added for the new modules",
+      "description": "The diff adds no tests. Existing coverage in `tests/sentry/monitors/logic/test_mark_failed.py` exercises `try_incident_threshold` and `create_incident_occurrence` through `mark_failed`. The occurrence payload is checked around lines 26-145, and the issue-threshold path around line 223. I did not measure branch coverage, so I cannot say whether the `ERROR`-status branch is exercised.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py#try_incident_threshold",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Move and rename are complete and resolve cleanly",
+      "description": "`mark_failed` now calls `try_incident_threshold` (line 79). Searches across `src/` and `tests/` find no remaining references to `mark_failed_threshold`, to `SimpleCheckIn` imported from `mark_failed`, or to the monitors-side `create_issue_platform_occurrence`. The only remaining `create_issue_platform_occurrence` is the separate uptime helper in `src/sentry/uptime/issue_platform.py`. The imports left in `mark_failed.py` (`Q`, `CheckInStatus`, `MonitorCheckIn`, `MonitorEnvironment`, `datetime`) are all still used. `types.py` already imports `datetime` and `TypedDict`, so the new `SimpleCheckIn` resolves. `sentry.monitors.types` imports nothing from `sentry.monitors.logic`, so the change adds no import cycle.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`SimpleCheckIn` depends on `TypedDict` and `datetime` being imported in `types.py`, which the diff does not show",
+      "description": "The new `SimpleCheckIn(TypedDict)` class in `types.py` uses `TypedDict` and `datetime` in its annotations. The diff contains no import hunk for `types.py`, so I could not confirm those names are imported. I have no tools to read the file here, so this is unverified. It should be checked before merge.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/types.py#SimpleCheckIn",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Schedule-type display is computed and then discarded in incident context",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:160-168",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused module-level logger in new modules",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Typo in docstring carried into new module",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Helper functions lack return annotations",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests added for the new modules",
+      "location": "src/sentry/monitors/logic/incidents.py#try_incident_threshold",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Move and rename are complete and resolve cleanly",
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`SimpleCheckIn` depends on `TypedDict` and `datetime` being imported in `types.py`, which the diff does not show",
+      "location": "src/sentry/monitors/types.py#SimpleCheckIn",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD"
+  },
+  "timestamp": "2026-12-15T09:41:27.241395",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/logic/incidents.py",
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/serializers.py",
+    "pyproject.toml",
+    "tests/sentry/monitors/logic/test_mark_failed.py",
+    "src/sentry/monitors/models.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|SimpleCheckIn|try_incident_threshold|create_incident_occurrence|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE_STATUS_MAP|SINGULAR_HUMAN_FAILURE_MAP in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep logic\\.mark_failed|logic\\.incidents|logic\\.incident_occurrence|schedule_type in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors",
+    "list_files tests/sentry/monitors/**/*mark_failed*.py in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep def get_schedule_type_display|get_schedule_type_display in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors",
+    "grep monitors in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/pyproject.toml",
+    "grep produce_occurrence_to_kafka|occurrence|IncidentType|monitor\\.incident|contexts in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/tests/sentry/monitors",
+    "grep class ScheduleType|INTERVAL = |CRONTAB = |def get_name in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 20,
+  "prompt_tokens": 352171,
+  "cached_tokens": 315085,
+  "cache_write_tokens": 37064,
+  "completion_tokens": 23942,
+  "reasoning_tokens": null,
+  "duration_seconds": 105.60584162408486,
+  "cost_usd": 0.02456165,
+  "cost_basis": null
+}

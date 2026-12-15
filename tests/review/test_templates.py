@@ -486,6 +486,18 @@ class TestBuiltinJudgeTemplates:
         assert template_name in names
 
 
+def test_findings_addressed_judge_answers_in_status_lines_not_a_review() -> None:
+    """Its reply is status lines. As a review-output template, every judge call would
+    be followed by a second turn asking for a review (found in the 954 walkthrough)."""
+    from squadron.review.addressed.judge import JUDGE_TEMPLATE_NAME
+    from squadron.review.templates import load_all_templates
+
+    load_all_templates()
+    template = get_template(JUDGE_TEMPLATE_NAME)
+    assert template is not None
+    assert template.output is TemplateOutput.DECISIONS
+
+
 def test_judge_template_default_thresholds_differ_by_ground_truth_strength() -> None:
     """Ground-truth-strength differentiation: judge.slice-vs-arch's pass_floor
     must be stricter than judge.tasks-vs-slice's — regression guard for the

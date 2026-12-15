@@ -1,0 +1,146 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "NOTE",
+      "title": "Dev mode now serializes every call through the write lock",
+      "description": "When `cfg.Env == setting.Dev`, the fast path is never taken, so every call takes the write lock and re-reads the manifest from disk, one request at a time. Before this change those reads ran concurrently, without synchronization. This is probably acceptable for development, but it is a behavior change.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:45-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "CDN fetch error is silently overwritten (pre-existing)",
+      "description": "This is not introduced by the diff. `result, err = readWebAssetsFromCDN(ctx, cdn)` is followed by `if result == nil { result, err = readWebAssetsFromFile(...) }`. If the CDN fails and the file fallback succeeds, the CDN error is discarded and never logged. The impact is latent because `cdn := \"\"` disables this branch today. Consider logging the CDN error before falling back.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:55-59",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Global cache access is now fully guarded",
+      "description": "The only reads and writes of `entryPointAssetsCache` are the read at line 42 (under `RLock`) and the write and read at lines 69-70 (under `Lock`). `RUnlock` happens before `Lock` is taken, so there is no self-deadlock, and the deferred `Unlock` also runs on panic. `SetContentDeliveryURL` mutates the result only before it is published (lines 64 and 99). The callers I checked (`frontendsettings.go:62-71`, `recovery.go:141-153`) only read the returned value. The data race this diff targets is fixed.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:41-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Changed lines in GetWebAssets show no slips in variable use, condition logic, or lock calls",
+      "description": "The diff reads the global cache into `ret` under `RLock`/`RUnlock`, then returns `ret` when `cfg.Env != setting.Dev && ret != nil`. The condition matches the original `entryPointAssetsCache != nil` check, with the variable correctly swapped for the local copy. The `Lock`/`defer Unlock` pair is correctly placed, and the `sync` import is used. The var block's comments accurately describe the guarded variable.\n\nI could not read the rest of the function, since this session has no file access. The shown hunk does not include the assignment to `entryPointAssetsCache`, so I cannot confirm that the write happens under the lock. This review covers the diff hunk only.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go#GetWebAssets",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Dev mode now serializes every call through the write lock",
+      "location": "pkg/api/webassets/webassets.go:45-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "CDN fetch error is silently overwritten (pre-existing)",
+      "location": "pkg/api/webassets/webassets.go:55-59",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Global cache access is now fully guarded",
+      "location": "pkg/api/webassets/webassets.go:41-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Changed lines in GetWebAssets show no slips in variable use, condition logic, or lock calls",
+      "location": "pkg/api/webassets/webassets.go#GetWebAssets",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "bdd7e6ed4882870360dbca20ece7a8d430ecc35d...HEAD"
+  },
+  "timestamp": "2026-12-15T09:20:27.347699",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "pkg/api/webassets/webassets.go",
+    "pkg/middleware/recovery.go",
+    "pkg/api/webassets/webassets_test.go",
+    "pkg/api/index.go",
+    "pkg/api/frontendsettings.go"
+  ],
+  "searches": [
+    "grep GetWebAssets|entryPointAssetsCache in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "grep webassets in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg",
+    "list_files pkg/api/webassets/**/* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "grep SetContentDeliveryURL|\\.JSFiles|\\.Assets\\b|assets\\.(Dark|Light|JSFiles|CDN) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 12,
+  "prompt_tokens": 99526,
+  "cached_tokens": 77538,
+  "cache_write_tokens": 21974,
+  "completion_tokens": 14941,
+  "reasoning_tokens": null,
+  "duration_seconds": 67.10183408414014,
+  "cost_usd": 0.01310638,
+  "cost_basis": null
+}

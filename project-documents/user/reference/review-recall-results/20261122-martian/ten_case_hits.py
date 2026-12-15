@@ -3,13 +3,13 @@
 Reads ten-cases.json, out/<case>-<LABEL>-<run>.json and LABELS_JSON, which has the shape of ten-cases-labels.json: one
 entry (case, run, title, disputed, label, reason) for every CONCERN and FAIL finding the reviewer raised, where "raised"
 is the review's JSON `findings` plus its `outside_change` (slice 954 D9, the same basis as convert.py --outside). The
-label is a bug id of the case or adjacent, real, style or wrong, by the runbook's "Scoring" rules. RUNS is a comma list
+label is a bug id of the case or adjacent, real, style, wrong or not-a-hit (not a hit, not graded further), by the runbook's "Scoring" rules. RUNS is a comma list
 (default 1,2,3). Entries with `disputed: true` are ignored, so on a verified recipe this is e12.py's "without disputed"
 view. `--list` prints each finding to label, as JSON, and exits. Written for slice 954 (D9).
 """
 import collections, json, pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
-OTHER_LABELS = ("adjacent", "real", "style", "wrong")
+OTHER_LABELS = ("adjacent", "real", "style", "wrong", "not-a-hit")  # not-a-hit: not a hit, not graded further (the D9 rule scores hits only)
 GATING = ("CONCERN", "FAIL")
 
 def squash(title):

@@ -1,0 +1,313 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Split working hours on one weekday reject every slot on that weekday",
+      "description": "`workingHours.find(...)` returns when any same-weekday range excludes the slot start, which is the same \"any\" versus \"all\" inversion. `getWorkingHours` keeps each range as a separate entry and does not merge them (packages/lib/availability.ts:76-100). A user with Monday 09:00\u201312:00 and 13:00\u201317:00 therefore has every Monday slot rejected, including 10:00, which is inside the first range. Before this change there was no such check, and `getTimeSlots` already generated slots for each range (packages/lib/slots.ts:85-100, 179-204), so this is a regression. Line 142 also computes `end` from `slotStartTime` instead of `slotEndTime`, so the end bound is never checked. None of the fixtures I read has a split day, so the suite would not catch this.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"`find` over working-hour ranges rejects slots that fit another range\" (packages/trpc/server/routers/viewer/slots.ts#checkIfIsAvailable)\n\nThe working-hours check uses `workingHours.find(...)` and returns `false` as soon as any entry on a matching day reports the slot as outside its range. When a day has several working-hour blocks, a slot that sits inside one block is still rejected because another block does not contain it. The intent is \"outside all ranges\", which would need `every` over the ranges, or a check that the slot falls within at least one range.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:138-151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Zero-length override check compares objects by reference",
+      "description": "`dayjs(...) === dayjs(...)` compares two object references, so it is always false and the zero-length branch never runs. A zero-length override at 10:00 then falls through to the early `return true` at lines 133-135, which makes the 10:00\u201311:00 slot bookable. If zero-length overrides are meant to block, use `.isSame(...)`, and decide explicitly what a zero-length override means.\n\nReviewer: haiku-xhigh\n\nAlso raised by haiku: \"Date-override overlap check compares dayjs object identity with `===`\" (packages/trpc/server/routers/viewer/slots.ts#checkIfIsAvailable)\n\nThe first branch in the date-override `find` callback is `dayjs(date.start).add(...) === dayjs(date.end).add(...)`. Two dayjs instances are never `===` each other, so this condition is always false and the zero-length override branch never runs. It should use `.isSame(...)` if the intent is a time-equality check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:114",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Busy times are skipped for any slot inside a date override",
+      "description": "When a same-day override contains the slot, `dateOverrideExist` is set and the function returns `true` at lines 133-135. That return happens before the `busy.every(...)` check at lines 153-180. Bookings and calendar events are in `busy` (packages/core/getUserAvailability.ts:143-161, returned at line 227), so they are never consulted for slots in an override window. With the existing `IstWorkHoursWithDateOverride` fixture (14:00\u201318:00 IST override), a 15:00 IST booking would still be offered. The early return should fall through to the busy check.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:133-135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Two or more date overrides on one day make the whole day unbookable",
+      "description": "`dateOverrides.find(...)` returns the first same-day override that does not contain the slot, and `return false` at line 130 then rejects the slot. The check should reject a slot only when it is outside every same-day override. Each override row is a separate entry (packages/core/getUserAvailability.ts:215-224), so two rows on one date are representable. Example: overrides 08:00\u201310:00 and 14:00\u201316:00 on the same date. A 09:00 slot is inside the first, but the second rejects it because the slot ends before its start. A 15:00 slot is rejected by the first. No slot on that date is offered. The `find` is also used for a side effect (`dateOverrideExist = true` at line 113), which makes this harder to see.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:105-131",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Same-day comparison mixes server-local and UTC dates",
+      "description": "`dayjs(date.start).add(...).format(\"YYYY MM DD\")` has no `.utc()`, so it formats in the process time zone. `slotStartTime` (line 100) is UTC-mode, so its `format` returns UTC. The override-day match therefore depends on the server's time zone, and on a non-UTC host an override can match the wrong day near midnight. Use `dayjs.utc(...)` on both sides, or compare with `isSame(..., \"day\")` in one mode.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:107-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cross-midnight overrides land on the wrong invitee day",
+      "description": "The filter at lines 206-208 selects overrides by their organizer wall-clock date. The new offset code at lines 211-225 keeps only the time of day (`.hour() * 60 + .minute()`), so the date is dropped after shifting. Traced by hand, not run: organizer in America/New_York, override Dec 17 22:00\u201323:00 local (stored as 22:00Z wall-clock), invitee in UTC. The real slot is Dec 18 03:00\u201304:00 UTC. The filter includes it on Dec 17, and the shift gives 180\u2013240, so it is shown at 03:00\u201304:00 on Dec 17 and never appears on Dec 18. The pre-diff code was also wrong here, so this is not a regression, but the rewrite does not fix it and no test covers it.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/slots.ts:206-225",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Optional override `timeZone` silently falls back to the process zone",
+      "description": "`TimeRange.timeZone` is optional (packages/types/schedule.d.ts:5). `.tz(override.timeZone)` with `undefined` uses dayjs's default zone, and `packages/dayjs/index.ts` sets none, so the server's local zone is used silently. Today only `getSchedule` passes overrides, and it sets `timeZone` (packages/trpc/server/routers/viewer/slots.ts:410-416). The client callers (packages/features/ee/teams/components/TeamAvailabilityTimes.tsx:35) pass no overrides, so this is latent. Make `timeZone` required on the override type that `GetSlots` takes, or throw when it is missing.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/slots.ts:212",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Working-hours end time is computed from `slotStartTime` instead of `slotEndTime`",
+      "description": "In the new working-hours check inside `checkIfIsAvailable`, the `end` value is built from `slotStartTime` (`const end = slotStartTime.hour() * 60 + slotStartTime.minute();`), so it is identical to `start`. The comparison `end > workingHour.endTime` therefore tests the slot start again rather than the slot end. A slot that starts inside working hours but runs past the end of the day's window is not rejected. The line should use `slotEndTime`.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts#checkIfIsAvailable",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`WorkingHours` import may not resolve from `@calcom/types/schedule`",
+      "description": "The new import `import type { WorkingHours } from \"@calcom/types/schedule\";` is not shown as an export in the diff. The only visible change to `packages/types/schedule.d.ts` adds `timeZone?` to `TimeRange`. I could not confirm from the diff alone that `WorkingHours` is exported there. I could not open the file to check, so this is unverified.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:22",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Dead argument and per-slot lookup in the loose-host path",
+      "description": "The new `organizerTimeZone: userSchedule?.timeZone` is passed to `checkIfIsAvailable`, but this call passes no `dateOverrides` or `workingHours`, so the defaults (`[]`) apply and the value is never read. The `userAvailability.find` also runs once per slot per user. Drop the argument, or pass the overrides if the check is meant to apply on this path.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:579-586",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Duplicated shifted-time computation in the override mapper",
+      "description": "`dayjs(override.start).utc().add(offset, \"minute\")` is computed twice for the start and twice for the end. `dayjs(override.start.toString())` round-trips a Date through `Date.toString()`, which drops milliseconds. Compute each shifted instant once and use `dayjs(override.start)` directly.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/lib/slots.ts:216-224",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Optional `timeZone` on TimeRange is additive",
+      "description": "Adding `timeZone?: string` as an optional field leaves existing producers and consumers of `TimeRange` type-compatible. The problems are in how the new field is consumed, as described in the findings above.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/types/schedule.d.ts:5",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Split working hours on one weekday reject every slot on that weekday",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:138-151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Zero-length override check compares objects by reference",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:114",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Busy times are skipped for any slot inside a date override",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:133-135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Two or more date overrides on one day make the whole day unbookable",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:105-131",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Same-day comparison mixes server-local and UTC dates",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:107-112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cross-midnight overrides land on the wrong invitee day",
+      "location": "packages/lib/slots.ts:206-225",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Optional override `timeZone` silently falls back to the process zone",
+      "location": "packages/lib/slots.ts:212",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Working-hours end time is computed from `slotStartTime` instead of `slotEndTime`",
+      "location": "packages/trpc/server/routers/viewer/slots.ts#checkIfIsAvailable",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`WorkingHours` import may not resolve from `@calcom/types/schedule`",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:22",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead argument and per-slot lookup in the loose-host path",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:579-586",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Duplicated shifted-time computation in the override mapper",
+      "location": "packages/lib/slots.ts:216-224",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "pass",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Optional `timeZone` on TimeRange is additive",
+      "location": "packages/types/schedule.d.ts:5",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "4b23bcf8914b88da2d69aa44331baa835529f278...HEAD"
+  },
+  "timestamp": "2026-12-15T09:30:29.510988",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "packages/trpc/server/routers/viewer/slots.ts",
+    "packages/lib/slots.ts",
+    "packages/types/schedule.d.ts",
+    "apps/web/test/lib/getSchedule.test.ts",
+    "packages/core/getUserAvailability.ts",
+    "packages/dayjs/index.ts",
+    "packages/features/ee/teams/components/TeamAvailabilityTimes.tsx",
+    "apps/web/test/lib/slots.test.ts",
+    "packages/lib/availability.ts"
+  ],
+  "searches": [
+    "grep dayjs\\.extend|export default dayjs|extend\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/packages/dayjs",
+    "grep getUserAvailability|timeZone|dateOverrides in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/packages/core/getUserAvailability.ts",
+    "grep export function getWorkingHours|export const getWorkingHours in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/packages/lib",
+    "grep getAggregateWorkingHours in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/packages/core",
+    "grep from \"@calcom/lib/slots\"|from \"@calcom/lib/slots\\.ts\"|from \"\\.\\./slots\"|from \"\\./slots\"|getTimeSlots|getSlots\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330",
+    "grep IstWorkHoursWithDateOverride in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/apps/web/test",
+    "grep startTime: .*|endTime: .*|days: \\[ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/apps/web/test/lib/getSchedule.test.ts"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 21,
+  "prompt_tokens": 414088,
+  "cached_tokens": 328040,
+  "cache_write_tokens": 86026,
+  "completion_tokens": 57688,
+  "reasoning_tokens": null,
+  "duration_seconds": 250.01474633300677,
+  "cost_usd": 0.0510464,
+  "cost_basis": null
+}

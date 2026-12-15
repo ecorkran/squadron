@@ -1,0 +1,230 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Light-theme lightness inverted on two selectors",
+      "description": "In `.topic-meta-data h5 a`, the original light-theme value was `scale-color($primary, $lightness: 30%)`, which is dark text. The edit changed it to 70%, so the default light theme now shows light gray text on a light background. In `app/assets/stylesheets/mobile/modal.scss:102` (`.custom-message-length`), the original was 70% and the edit changed it to 30%. The desktop copy of the same selector at `app/assets/stylesheets/desktop/modal.scss:94` still uses 70%/30%, so the two platforms now disagree. The dark-theme halves of both lines are correct; only the light-theme primary was altered. Restore 30%/70% at `desktop/topic-post.scss:291` and 70%/30% at `mobile/modal.scss:102`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Light-theme lightness changed on three selectors",
+      "description": "The dark branch was added correctly, but the light-theme primary value was also changed on three selectors. `mobile/topic-post.scss:182` (`h3`) went from 20% to 50%. That makes it identical to `h4` at line 190, and it no longer matches the desktop `h3` at `desktop/topic-post.scss:321`, which keeps 20%/80%. In `app/assets/stylesheets/desktop/user.scss:522` and `app/assets/stylesheets/mobile/user.scss:497` (`.group-member-info .name`), the value went from 30% to 50%. The name now matches `.title` at `desktop/user.scss:527` and `mobile/user.scss:503`, and it diverges from the shared `.username` and `.name` rules at `common/base/user.scss:119-124`, which use 30%/70%. Restore 20%/80% at `mobile/topic-post.scss:182` and 30%/70% at `desktop/user.scss:522` and `mobile/user.scss:497`.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Mobile modal custom-message-length light lightness changed from 70% to 30%",
+      "description": "The light branch changed from `scale-color($primary, $lightness: 70%)` to `scale-color($primary, $lightness: 30%)`, a much darker colour. The dark branch is unchanged. The desktop equivalent in `desktop/modal.scss` keeps 70% as the light value and 30% as the dark value, so the mobile and desktop message-length hints now disagree.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Desktop user `.name` light lightness changed from 30% to 50%",
+      "description": "The `.name` rule's light branch changed from `scale-color($primary, $lightness: 30%)` to 50%, so it now matches `.title` on the line below it (`desktop/user.scss:527`). The name is no longer visually distinguished from the title, and the dark branch changed to match. The same defect appears in the mobile counterpart at `app/assets/stylesheets/mobile/user.scss:497`, where `.name` was also changed from 30% to 50%.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/user.scss:522",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Desktop topic-post `.username a` light lightness changed from 30% to 70%",
+      "description": "The light branch changed from `scale-color($primary, $lightness: 30%)` to `scale-color($primary, $lightness: 70%)`. A 70% lightness is a pale colour, so the username link loses contrast on light backgrounds. The dark branch uses 30%, so the two branches are now inverted relative to the original intent.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Mobile topic-post `h3` light lightness changed from 20% to 50%",
+      "description": "The `h3` light branch changed from `scale-color($primary, $lightness: 20%)` to `scale-color($primary, $lightness: 50%)`, and the dark branch changed from 20% to 50% as well. The desktop `h3` in `desktop/topic-post.scss` keeps 20%/80%, so the mobile heading is now noticeably lighter than its desktop counterpart on both themes.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Existing specs cannot catch wrong color values",
+      "description": "The specs compile the desktop and mobile bundles (lines 6-17) and check a fallback for bad CSS (lines 21-27). None of them checks color values, so the wrong values in the two FAIL findings would pass CI. A light/dark render of the affected pages, or a check that the light branch matches the base value, would catch this class of error.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/components/discourse_stylesheets_spec.rb:6",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stray space before closing brace in single-line rules",
+      "description": "The rewritten one-line rules add a space before `}`, for example `span {color: ...; }`, where the originals had none. The same pattern appears at `desktop/topic-post.scss:113`, `:294`, and `:941`, and at `desktop/topic-list.scss:54`. This is cosmetic, but a formatter or find-and-replace would make the style consistent.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/queued-posts.scss:14",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Light-theme lightness inverted on two selectors",
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Light-theme lightness changed on three selectors",
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile modal custom-message-length light lightness changed from 70% to 30%",
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Desktop user `.name` light lightness changed from 30% to 50%",
+      "location": "app/assets/stylesheets/desktop/user.scss:522",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Desktop topic-post `.username a` light lightness changed from 30% to 70%",
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile topic-post `h3` light lightness changed from 20% to 50%",
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Existing specs cannot catch wrong color values",
+      "location": "spec/components/discourse_stylesheets_spec.rb:6",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Stray space before closing brace in single-line rules",
+      "location": "app/assets/stylesheets/desktop/queued-posts.scss:14",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "1e6fee6c7bc61eedeba48dccd25886ba7e31cfe3...HEAD"
+  },
+  "timestamp": "2026-12-15T09:50:11.194128",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 13,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/mobile/modal.scss"
+  ],
+  "searches": [
+    "grep @function dark-light-choose|@mixin dark-light-choose|@function dark-light-diff in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep dark-light-choose\\(scale-color\\(\\$primary, \\$lightness: (\\d+)%\\), scale-color\\(\\$secondary, \\$lightness: (\\d+)%\\)\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep dark-light-(diff|choose)\\(|foundation/variables|@import \"common/foundation in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep foundation/variables in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app",
+    "grep @import \"(common|mobile|desktop)|common/foundation|dark-light-diff\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets/mobile",
+    "list_files app/assets/stylesheets/*.scss in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep dark-light|\\.scss|stylesheet in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/spec",
+    "grep describe|it \"|it '|compile|lightness|dark in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/spec/components/discourse_stylesheets_spec.rb"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 16,
+  "prompt_tokens": 382688,
+  "cached_tokens": 346183,
+  "cache_write_tokens": 36485,
+  "completion_tokens": 31530,
+  "reasoning_tokens": null,
+  "duration_seconds": 136.15680695790797,
+  "cost_usd": 0.03133933,
+  "cost_basis": null
+}

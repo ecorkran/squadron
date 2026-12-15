@@ -1,0 +1,201 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denial cache key is ambiguous, so different resources can share one denial entry",
+      "description": "`userPermDenialCacheKey` joins the user UID, action, resource name, and folder with `_` and no escaping. Grafana UIDs allow underscores (`pkg/util/shortid_generator.go:33`, pattern `a-zA-Z0-9\\-\\_`), so the key is ambiguous. A dashboard `a_b` in folder `c` and a dashboard `a` in folder `b_c` both produce `<ns>.perm_<uid>_dashboards:read_a_b_c`. A denial recorded for one then makes `Check` (`service.go:116-121`) deny the other for up to 30 seconds, even if the user has access. The failure is fail-closed and silent. The key also shares the `.perm_` prefix with `userPermCacheKey` (`cache.go:26-28`). It is built from the raw subject UID (`service.go:116`), while `permCache` uses the resolved UID (`service.go:360`). Fix by using a distinct prefix and an unambiguous encoding, such as a length-prefixed or hashed key.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "In-process authz client has no client-side cache, unlike the remote client, with no rationale",
+      "description": "The default in-process branch (`rbac.go:70`) now passes `&NoopCache{}`. The removed `newRBACClient` helper used a 30-second `LocalCache`, and `newRemoteRBACClient` still does (`rbac.go:160-167`). The two places that build the same client now configure it differently, and the helper that shared the construction is gone. The in-process branch is the default mode, so most deployments now send every authz check over the in-process gRPC channel. This may be intended, since the server has its own caches now, but nothing in the code or tests records it. Add a comment with the reason, or use the same cache option in both paths.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:101-105",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cache-hit denials are also counted as cache misses in `Check`",
+      "description": "When the cached permissions are found and `allowed` is false, the `if err == nil` block falls through without returning. The unconditional `s.metrics.permissionCacheUsage.WithLabelValues(\"false\", checkReq.Action).Inc()` after that block then runs, so one request increments both the `\"true\"` and `\"false\"` series. Any hit-rate computed from this metric is inflated. The same metric is recorded correctly in `List`, which uses an explicit `if/else`. The fix is to move the `\"false\"` increment into the `else`/miss path, or to return early after recording the hit.\n\nReviewer: haiku",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go#Service.Check",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`NoopCache` is exported without a doc comment and has a misleading receiver name",
+      "description": "`NoopCache` is exported from package `authz` but only used in `rbac.go:103`. It has no doc comment explaining what it is or why it exists. Its methods use the receiver name `lc`, which was copied from a local-cache type and does not match `NoopCache`. Unexport it as `noopCache` unless external use is intended, and document it either way.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:239",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`cacheHit` test branches are dead after the only `cacheHit: true` case was removed",
+      "description": "`TestService_getUserPermissions` no longer has a case with `cacheHit: true`. The field (line 337), the seeding branch (lines 367-369), and the `if tc.cacheHit` assertion (lines 388-392) are now dead. Remove them, or add a case that checks the new behavior: `getUserPermissions` no longer reads the cache.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go:337",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Requests for an unknown user query the user record twice",
+      "description": "`getCachedIdentityPermissions` calls `GetUserIdentifiers` (line 356). On error, `Check` and `List` discard the error and fall through to `getIdentityPermissions`, which calls `GetUserIdentifiers` again through `getUserPermissions` (line 374). Errors are not cached, so each such request runs two store queries, and the first error is never logged. Successful lookups are cached in `idCache`, so only the error path is affected.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go:356",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "Error from `newRemoteRBACClient` is dropped when the Zanzana flag is on",
+      "description": "This is pre-existing and outside the diff hunks, but it is in the same function. `rbacClient, err := newRemoteRBACClient(...)` (line 65) is followed by a Zanzana check that returns `zanzana.WithShadowClient(rbacClient, ...)` without looking at `err` (line 66-67). On failure `rbacClient` is nil, so a nil client is wrapped and the error is lost. Return `err` before the flag check.\n\nReviewer: haiku-xhigh",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go:65-69",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial cache key is ambiguous, so different resources can share one denial entry",
+      "location": "pkg/services/authz/rbac/cache.go:30-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "In-process authz client has no client-side cache, unlike the remote client, with no rationale",
+      "location": "pkg/services/authz/rbac.go:101-105",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache-hit denials are also counted as cache misses in `Check`",
+      "location": "pkg/services/authz/rbac/service.go#Service.Check",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`NoopCache` is exported without a doc comment and has a misleading receiver name",
+      "location": "pkg/services/authz/rbac.go:239",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`cacheHit` test branches are dead after the only `cacheHit: true` case was removed",
+      "location": "pkg/services/authz/rbac/service_test.go:337",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Requests for an unknown user query the user record twice",
+      "location": "pkg/services/authz/rbac/service.go:356",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "diff": "e1285b747878f75e0e1248bec2e80263ab046fbe...HEAD"
+  },
+  "timestamp": "2026-12-15T09:21:35.580175",
+  "model": "haiku-line-pass",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": null,
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "pkg/services/authz/rbac/service.go",
+    "pkg/services/authz/rbac.go",
+    "pkg/services/authz/rbac/cache.go",
+    "pkg/services/authz/rbac/service_test.go"
+  ],
+  "searches": [
+    "grep newRBACClient|NoopCache|permDenialCache|userPermDenialCacheKey|rbac\\.Service\\{|&Service\\{ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "grep func setupService|type fakeStore|func \\(f \\*fakeStore\\)|type fakeIdentityStore|func \\(f \\*fakeIdentityStore\\)|func \\(s \\*fakeStore\\)|func \\(s \\*fakeIdentityStore\\)|func \\(.*fakeStore\\)|func \\(.*fakeIdentityStore\\) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac",
+    "grep TypeAnonymous|TypeRenderService|anonymous:|renderer:|service-account|sa: in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/services/authz/rbac",
+    "grep func IsValidShortUID|ValidShortUID\\s*=|shortUIDRegex|validUIDRegex in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg",
+    "list_files **/authlib*/cache/*.go in /Users/manta/go/pkg/mod/github.com/grafana",
+    "grep func validUIDPattern|validUIDPattern\\s*=|func validUIDPattern in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/util/shortid_generator.go",
+    "grep type Cache interface|ErrNotFound\\s*=|func NewLocalCache in /Users/manta/go",
+    "grep validUIDCharPattern\\s*= in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633/pkg/util/shortid_generator.go"
+  ],
+  "categories_normalized": false,
+  "stop_reason": null,
+  "reasoning_chars": null,
+  "failed_tool_calls": null,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": null,
+  "setting_sources": null,
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": null,
+  "answering_models": null,
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.14",
+  "finding_scan": null,
+  "effort": null,
+  "profile": null,
+  "turns": 20,
+  "prompt_tokens": 487808,
+  "cached_tokens": 400875,
+  "cache_write_tokens": 86913,
+  "completion_tokens": 54703,
+  "reasoning_tokens": null,
+  "duration_seconds": 245.4659923329018,
+  "cost_usd": 0.05071065,
+  "cost_basis": null
+}
