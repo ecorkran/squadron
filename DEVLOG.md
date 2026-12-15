@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261214
+dateUpdated: 20261215
 ---
 
 # Development Log
@@ -10,6 +10,14 @@ dateUpdated: 20261214
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261215
+
+### Slice 954: Later Review Rounds Look Only at What Changed — Tasks Complete
+
+- Task breakdown written: `project-documents/user/tasks/954-tasks.later-review-rounds-look-only-at-what-changed.md`, 27 tasks in five parts, 14 commit markers (revised after the tasks review). Not committed by this step.
+- Order: the cell-helper move, changed-line ranges, change 1 with `round_scope` and the three pipeline files (committed on its own), `review_range_end`, the pieces of the later round, the later round wired into both review paths, the carried outcomes table, docs, then the template paragraph, the walkthrough and the D9 recall measurement that decides whether the paragraph stays.
+- Decisions made while checking the plan against the code: the writer emits no `location:` line, so `carried-from:` is the first line of the finding body; a reviewer's own `carried-from:` text is cleared before composing; a carried finding's round is `context.iteration - 1`, so no new metadata key is needed; section rendering goes in `review/rounds/sections.py` because `persistence.py` is over 1200 lines; `git_utils._changed_paths`, `_one_line` and `_match_key` become public for reuse.
 
 ## 20261214
 
