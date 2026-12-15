@@ -3,27 +3,30 @@ docType: review
 layer: project
 reviewType: slice
 slice: later-review-rounds-look-only-at-what-changed
+conventionsSource: none
 projectRules: [general.md]
 project: squadron
 verdict: FAIL
-verdictSource: derived
+verdictSource: stated
 sourceDocument: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md
-aiModel: haiku-xhigh-x2
-aiRecipe: true
-recipeComplete: true
+aiModel: claude-haiku-5-5
+aiProfile: sdk
 status: complete
 dateCreated: 20261214
 dateUpdated: 20261214
-reviewedSha: 255f059073cdf93f44dd49f7df673b8c20044404
-reviewedBlob: be03fcf09c3424b4a617f5895382c540dc617d3f
+reviewedSha: c865b05d3e16953b0f79e15cd65dda1ef85119b9
+reviewedBlob: db78ab45fe2f4a7e31fabff01f007b34d3e949ce
 reviewedBlobCurrent: false
 parentBlob: 61118b2e28e8778c66be6c715c8aa295c100afd9
 parentBlobCurrent: true
+revision_number: 1
+toolsGiven: [read_file, list_files, grep]
+toolCallsMade: 88
 injected:
   - key: input
     path: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md"
-    chars: 35364
-    sha256: 321bc9b4dc883203353c0d027429decfa59ebf097eb4397529828f875e2a8b57
+    chars: 38925
+    sha256: ab4c25eac22966dd6c91c934150750fd6ae0ccec202dfb8241c6ac696dc3f247
     whole: true
   - key: against
     path: "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md"
@@ -31,754 +34,328 @@ injected:
     sha256: c5b8ecf451d99b9ec36789cc49909c7e9bfc246f12e1d7b97ba9a3d605d2609c
     whole: true
 filesRead:
+  - "project-documents/ai-project-guide/project-guides/rules/sql.md"
   - "src/squadron/data/pipelines/P6.yaml"
+  - "src/squadron/data/pipelines/P56.yaml"
   - "src/squadron/data/pipelines/P456.yaml"
-  - "src/squadron/data/pipelines/findings-addressed-cycle.yaml"
+  - "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
   - "src/squadron/review/models.py"
+  - "src/squadron/review/git_utils.py"
+  - "src/squadron/review/parsers.py"
+  - "src/squadron/review/addressed/screens.py"
+  - "src/squadron/review/addressed/verification.py"
+  - "src/squadron/review/addressed/models.py"
   - "src/squadron/pipeline/actions/findings_addressed/judge.py"
   - "src/squadron/pipeline/actions/findings_addressed/screens.py"
-  - "src/squadron/review/addressed/verification.py"
-  - "src/squadron/review/addressed/screens.py"
-  - "src/squadron/review/addressed/judge.py"
+  - "src/squadron/pipeline/actions/review_outputs.py"
   - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/review/git_utils.py"
+  - "src/squadron/pipeline/models.py"
   - "src/squadron/data/templates/code.yaml"
-  - "src/squadron/data/templates/judge-findings-addressed.yaml"
-  - "src/squadron/stats/review_rounds.py"
-  - "src/squadron/metrology/review_outcome_models.py"
-  - "src/squadron/pipeline/actions/review_outcomes.py"
+  - "src/squadron/review/builders/code.py"
+  - "src/squadron/review/review_client.py"
   - "src/squadron/review/persistence.py"
-  - "tests/review/test_parsers.py"
-  - "src/squadron/review/parsers.py"
+  - "src/squadron/cli/commands/review.py"
+  - "src/squadron/cli/commands/review_revise.py"
+  - "src/squadron/pipeline/review_revise.py"
   - "src/squadron/pipeline/steps/review.py"
   - "src/squadron/pipeline/steps/loop.py"
-  - "src/squadron/cli/commands/review_revise.py"
-  - "src/squadron/cli/commands/review.py"
-  - "src/squadron/pipeline/review_revise.py"
-  - "src/squadron/pipeline/actions/review_outputs.py"
-  - "tests/pipeline/test_review_revise.py"
-  - "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "src/squadron/metrology/review_outcome_models.py"
   - "src/squadron/pipeline/actions/dispatch.py"
-  - "src/squadron/review/builders/code.py"
-  - "src/squadron/recipes/recipe_merge.py"
-  - "src/squadron/review/review_client.py"
-  - "src/squadron/review/addressed/models.py"
   - "src/squadron/pipeline/steps/phase.py"
-  - "src/squadron/pipeline/resolver.py"
+  - "tests/metrology/test_review_category_sync.py"
+  - "tests/review/test_builtin_code.py"
+  - "src/squadron/events/builtin/revision_stamp.py"
+  - "src/squadron/recipes/recipe_merge.py"
 searches:
-  - "list_files **/{review,pipeline,recipes,metrology,config,cli}/**/*.py in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files project-documents/user/slices/*maintenance* in /Users/manta/source/repos/manta/squadron"
-  - "grep round_scope|on_not_converging|findings-addressed in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files **/*maintenance* in /Users/manta/source/repos/manta/squadron/project-documents"
-  - "grep ^(def |class |[A-Z_]+ = |    [A-Z_]+ = )|^\\s*def (compute_diff_since|screen_byte_identical|screen_exact_match|judge_residue|judge_residue_core|verify_outcomes|latest_review|location_path|location_span|location_verified|resolve_slice_diff_range|run_git|diff_touches)\\b in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep judge_residue|location_verified|judge_residue_core|ActionType\\.GATE in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep \"step_model\"|step_model= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def resolve_full|def cascade_candidates in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/resolver.py"
-  - "grep pipeline_model in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/resolver.py"
-  - "grep round_scope|changed_lines|outside_change|carried|earlier_findings|review_range_end|OutsideReason|gating_scope|table_cells|review_rounds in /Users/manta/source/repos/manta/squadron"
-  - "grep pipeline_model=|ModelResolver\\(|Resolver\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep round_scope|changed_lines|outside_change|earlier_findings|review_range_end|OutsideReason|gating_scope|table_cells|review_rounds|carried_from|changed_lines_margin in /Users/manta/source/repos/manta/squadron"
-  - "grep judge_residue\\(|from squadron\\.pipeline\\.actions\\.findings_addressed\\.judge|recipe_merge import|_cell\\b|_table\\b|from squadron\\.recipes\\.recipe_merge in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep judge_residue|_cell|_table|recipe_merge in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep No gating findings|_pr_block|def write_|def save_review_result|def format_review_markdown|Not gating|Disputed|## Findings in /Users/manta/source/repos/manta/squadron/src"
-  - "grep stated_verdict|statedVerdict in /Users/manta/source/repos/manta/squadron"
-  - "grep template: code|round|loop:|max-revisions|review-model|code-review in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines/P56.yaml"
-  - "grep --max|def review_code|def code|ReviewAction|run_review_with_profile|review_recipe|def _run|--commit|--files|--diff|slice_diff|max_revisions|revise in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
-  - "grep build_review_revise_definition|round_scope|REVIEW_STEP_NAME in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep prior_outputs in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "grep later-review|later review|round|954|47\\b|953|952|955|carried|earlier in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep ^4[6-8]\\. \\[|^4[6-8]\\.  in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep ^\\d+\\. \\[.\\] \\*\\*\\(9\\d\\d|^\\d+\\. \\[.\\] \\*\\*\\( in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep ^(3[9]|4[0-9]|5[0-9])\\.  in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/* in /Users/manta/source/repos/manta/squadron"
-  - "grep spread|single-run|single run in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results"
-  - "grep ^(## |### ) in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/RESULTS.md"
-  - "grep \\.findings\\b|review_file|frontmatter|structured_findings|def  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/convergence.py"
-  - "grep feedback|def build_|def _feedback|\\.findings|numbered in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/revise_context.py"
-  - "grep def [a-z_]*feedback[a-z_]*\\(|def _review_feedback|numbered\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep \"unset\"|\"set\"|\"--max-cost\"|\"--validate\"|\"--since\"|\"outcomes\"|\"--json\"|\"--prompt-only\"|\"--dry-run\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep review.(pass|concerns_or_better|max_file_size_bytes)|\\\"review\\.[a-z_.]+\\\"|changed_lines in /Users/manta/source/repos/manta/squadron/src/squadron/config/keys.py"
-  - "grep outcomes|def stats_outcomes|command\\(\\\"outcomes|@.*outcomes in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/stats.py"
-  - "grep since in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/stats.py"
-  - "grep diff_exclude_patterns in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep from squadron\\.pipeline|import squadron\\.pipeline in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep \"(RoundDiff|compute_diff_since|screen_byte_identical|judge_residue_core|verify_outcomes|FindingStatus)\" in /Users/manta/source/repos/manta/squadron/src/squadron/review/addressed/__init__.py"
-  - "grep to_dict\\(\\)\\.keys\\(\\)|set\\(.*to_dict\\(\\)\\)|== set\\(payload|EXPECTED_KEYS|_JSON_KEYS|model_fields|model_dump\\(\\)\\s*== in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep frontmatter\\[?.*\\]? ==|expected_frontmatter|== \\{\\s*$ in /Users/manta/source/repos/manta/squadron/tests/review/test_persistence.py"
-  - "list_files * in /Users/manta/.config/squadron/martian-20261122"
-  - "list_files project-documents/user/reference/review-recall-results/ANSWERS.yaml in /Users/manta/source/repos/manta/squadron"
-  - "grep ActionType\\.REVIEW|review_action|\"review\"\\)|config\\.get\\(\"review\"|\\[\"review\"\\] in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps"
-  - "grep \\.validate\\(|validate_definition|def validate_pipeline|def load_pipeline|validate_steps in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep validate_pipeline\\( in /Users/manta/source/repos/manta/squadron/src"
-  - "grep template_name=\"code\"|template=\"code\"|\"code\"\\)|BuiltinReviewTemplate\\.CODE in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep EmptyDiffError|EmptyScopeError|ALL_EXCLUDED|NO_CHANGES|reviewing the unfiltered|matched the exclusion in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def resolve_slice_diff_range|def run_git|def compute_diff_since|class RoundDiff|def screen_byte_identical|def judge_residue|def verify_outcomes|class FindingStatus|def location_path|def location_span|UNVERIFIED_LOCATION\\s*=|def location_verified|def latest_review|def screen_exact_match|def diff_touc\u2026 in /Users/manta/source/repos/manta/squadron"
-  - "list_files project-documents/user/architecture/900-slices* in ."
-  - "list_files project-documents/user/slices/*.md in ."
-  - "grep def resolve_slice_diff_range|def run_git|def compute_diff_since|class RoundDiff|def screen_byte_identical|def judge_residue|def verify_outcomes|class FindingStatus|def location_path|def location_span|UNVERIFIED_LOCATION\\s*=|def location_verified|def latest_review|def screen_exact_match|def diff_touc\u2026 in /Users/manta/source/repos/manta/squadron/src"
-  - "list_files src/squadron/review/**/*.py in ."
-  - "list_files src/squadron/pipeline/actions/**/*.py in ."
-  - "grep findings-addressed|on_not_converging|round_scope|step_model in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep review|loop|gate|on_not_converging|findings-addressed|review-model in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
-  - "grep findings-addressed|on_not_converging|def _validate|raise .*Error|ConcernsOrLoop|policy in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "list_files src/squadron/pipeline/steps/*.py in ."
-  - "grep iteration|metadata|resolve_slice_diff_range|diff|def |findings|ActionResult\\(|run_git|to_thread|recipe in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep def |AuthorOutcome\\.|\\.findings|outcome|fixed|counted|for_project in /Users/manta/source/repos/manta/squadron/src/squadron/stats/outcome_report.py"
-  - "grep VerdictSource\\.DERIVED|stated_verdict|def derive_verdict|def _derive|def raise_verdict|def apply_worst in /Users/manta/source/repos/manta/squadron/src"
-  - "grep _check_diff_membership|location_verified\\s*=|def location_verified|location_verified|def _verify_location|UNVERIFIED_LOCATION in /Users/manta/source/repos/manta/squadron/src/squadron/review/parsers.py"
-  - "grep No gating findings|## Findings|Not gating|conflicts-with|conflicts_with|_cell\\(|_table\\(|def _findings_section|def _write_findings|def render_findings|def _finding_lines|def _findings_block in /Users/manta/source/repos/manta/squadron/src"
-  - "grep diff_exclude_patterns|name: diff|required_inputs|optional_inputs|^\\s+- name: |def _pr_block|def build_code|def _diff in /Users/manta/source/repos/manta/squadron/src/squadron/data/templates/code.yaml"
-  - "grep def _pr_block|def build_code|_pr_block\\(|def build_|earlier|fenced|``` in /Users/manta/source/repos/manta/squadron/src/squadron/review/builders/code.py"
-  - "grep review\\.(changed_lines|gating|margin|outcome)|review\\.[a-z_]+'?\\s*[,:=]|\"review\\. in /Users/manta/source/repos/manta/squadron/src/squadron/config/keys.py"
-  - "grep \"--commit\"|\"--max\"|\"--validate\"|\"--max-cost\"|\"--since\"|def review_code|def code\\(|def _code|unset|\"--json\"|\"-v\"|\"--files\"|\"--diff\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
-  - "grep P6|loop|_max_rounds|def _review_loop|def _code_loop|revise_review|resolve_slice_diff_range|--commit|commit\\}|\\^\\.\\.|\\.\\.\\{|sha\\^|\\^\\} in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
-  - "grep def run_review_revise|P6|loop|execute|Pipeline|ActionResult|prior_outputs|round_scope|_LOOP|steps in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review_revise.py"
-  - "grep P6|def |\"review\"|StepTypeName\\.REVIEW|template|round_scope|max-revisions|load_pipeline|builtin in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/review_revise.py"
-  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/**/* in ."
-  - "grep spread|known bugs|14 |ten original|ten cases|hit rule|hits?\\b.*rule|single-run|points in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian"
-  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/{convert.py,ANSWERS.yaml,RESULTS.md,README.md,run_review.sh} in ."
-  - "list_files **/*.md in /Users/manta/.config/squadron/martian-20261122"
-  - "grep 14 known|known bugs|hit rule|runbook|hit\\b.*(adjacent|real)|\\b10\\b.*cases|ten original in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results"
-  - "list_files project-documents/user/reference/**/ANSWERS.yaml in ."
-  - "grep ANSWERS in /Users/manta/source/repos/manta/squadron/project-documents/user"
-  - "grep #395|snapshot|write-tree|def resolve_slice_diff_range|def commit_diff_spec|def normalize_diff_spec|def assert_reviewable_scope|def extract_diff_paths|def changed_files|--no-ext-diff|def working_tree|GIT_INDEX_FILE in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
-  - "grep findings|structured_findings|\\.metadata|def  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/convergence.py"
-  - "grep findings|structured_findings|finding_reviewers|not_gating|def run_recipe_part|def to_action_result|ActionResult\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_recipe.py"
-  - "grep step_model in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def resolve_full|def resolve\\b|explicit|step_model in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/resolver.py"
-  - "grep pipeline_model=|pipeline_model =  in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep 954|later review|round|baseline|\\(a\\)|\\(b\\)|\\(c\\)|\\(d\\)|changed lines|pre-existing|nightly in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep ^(4[5-9])\\. |954-slice|later-review|later review rounds|look only at what changed in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep .{0,60}(954|\\b47\\b).{0,160} in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep finding_reviewers|not_gating=|not_gating: in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep from squadron\\.pipeline|import squadron\\.pipeline in /Users/manta/source/repos/manta/squadron/src/squadron/review/addressed"
-  - "grep ^model:|^name:|^diff|^inputs|optional|required|  - name: in /Users/manta/source/repos/manta/squadron/src/squadron/data/templates/judge-findings-addressed.yaml"
-  - "grep NO_GATING_FINDINGS_LINE|No gating findings|No specific findings|from squadron\\.recipes\\.recipe_merge import .*(_cell|_table)|recipe_merge\\._table|recipe_merge\\._cell|judge_residue|ActionType\\.GATE.*judge|finding_reviewers=|_finding_dicts|NOT_GATING_HEADING|stated_verdict in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep \\bround_scope\\b|known_keys|_KNOWN_KEYS|expand\\(.*review|\"review\": \\{|\\bon_not_converging\\b.*P6|P6\\.yaml|P56\\.yaml|P456\\.yaml in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep build_review_revise_definition|review_revise in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep review|REVIEW in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_known_keys.py"
-  - "grep config ==|== body|body_review|review_config|\\.config ==|assert .*steps\\[0\\] in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_review_revise.py"
-  - "grep keys\\(\\) ==|set\\(.*to_dict|sorted\\(.*to_dict|== \\{\"verdict\"|payload\\.keys\\(\\)|assert set\\( in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep BuiltinReviewTemplate\\.CODE|\"code\"|P6|round_scope|\\.config\\[ in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_review_revise_integration.py"
-  - "grep judge_residue\\(|ActionType\\.GATE|require_capture|usage_capture= in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_findings_addressed_judge.py"
-  - "grep OutcomeFinding\\(|model_dump\\(\\) ==|model_dump\\(\\)\\[|\\.findings\\[0\\]\\.model_dump|\"findings\": \\[\\{ in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep metadata in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep action_results|ActionResult|\\\"outputs\\\"|outputs=|prior_outputs|def _action_result|def .*action_result in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
-turns: 183
-promptTokens: 19683127
-cachedTokens: 19088061
-cacheWriteTokens: 594856
-completionTokens: 321570
-durationSeconds: 1499.7
-costUsd: 2.051984
+  - "grep def (resolve_slice_diff_range|run_git|location_path|location_span|compute_diff_since|screen_byte_identical|verify_outcomes|screen_exact_match|judge_residue|latest_review|_findings_block|_validate_findings_addressed_gates|_enforce_verdict|_cell|_table|diff_touches|compute_changed_lines|expand|apply_g\u2026 in ."
+  - "list_files project-documents/user/**/*900-slices* in ."
+  - "grep 47|round|baseline|outcome in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "list_files src/squadron/data/pipelines/{P6,P56,P456}.yaml in ."
+  - "grep 954|later-review|look only at what changed|changed since in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+  - "grep class ActionResult|class ActionContext|class JudgeLegResult|async def judge_residue_core|timeout|except |metadata:|prior|template|GATE =|REVIEW =|REVIEW_CHECK|round_scope|review_range_end|outside_change|carried in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def |_enforce_verdict\\(|_resolve_rules\\(|apply_gating|open_outcomes\\(|latest_review\\(|findings=|verdict_source|stated_verdict|_ensure_recipe|NO_GATING|not_gating|finding_reviewers in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep review (those|the changed) files|Run `git diff|git diff|diff_exclude|optional|\\{diff\\}|changed files|def |import in /Users/manta/source/repos/manta/squadron/src/squadron/review/builders/code.py"
+  - "grep diff_injection|inject.*diff|diff.*inject|\"diff\" in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep diff_injection|inject_diff|def _inject|diff_files|DiffInjection\\(|git_diff|diff_text in /Users/manta/source/repos/manta/squadron/src/squadron/review/review_client.py"
+  - "grep def assert_reviewable_scope|def normalize_diff_spec|def extract_diff_paths|EmptyScopeError\\( in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
+  - "grep 904|diff_files|location_verified\\s*=|location_verified= in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep NO_GATING_FINDINGS_LINE|No specific findings|No gating findings|## Findings|## Recipe|^from |^import |_cell\\(|_table\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep from squadron\\.recipes|import squadron\\.recipes in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep see the Recipe section|NO_GATING_FINDINGS_LINE|No gating findings|No specific findings in /Users/manta/source/repos/manta"
+  - "grep see the Recipe section|No gating findings|No specific findings in /Users/manta/source/repos/manta/squadron"
+  - "grep def |--max|--commit|--files|--json|--diff|round_scope|review_recipe|apply_gating|\\.save_|_save in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
+  - "grep P6|def _run_revise|def build_revise|revise_loop|loop_body|\"review\"|review_step in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep max-cost|max_cost|\\\"-v\\\"|\\\"--verbose\\\"|\\\"-v\\\", \\\"--verbose\\\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
+  - "grep review|_KNOWN_KEYS|known_keys in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/phase.py"
+  - "grep def verdict_from_findings|stated_verdict\\s*=|def impose_diff_coverage|def impose_output_coverage|verdict_source\\s*=|verdict_from_findings\\(|def _worst|worst in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep recipe_merge import|from squadron\\.recipes\\.recipe_merge import|known_keys|_KNOWN_KEYS|\\.keys\\(\\) ==|set\\(payload|structured_findings\\\"\\]|Choosing the `location|Category vocabulary|code\\.yaml|P6\\.yaml|\"review_range|metadata == in /Users/manta/source/repos/manta/squadron/tests"
+  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/* in ."
+  - "list_files /Users/manta/.config/squadron/martian-20261122/* in ."
+  - "grep optional|inputs\\.|cwd.*files.*diff|earlier in /Users/manta/source/repos/manta/squadron/tests/review/test_builtin_code.py"
+  - "list_files {project-documents/user/reference/review-recall-results/ANSWERS.yaml,docs/PIPELINES.md,CHANGELOG.md,src/squadron/data/templates/code.yaml,project-documents/user/reference/review-recall-results/20261122-martian/RESULTS.md} in ."
+  - "grep BACKTICKED\\s*= in /Users/manta/source/repos/manta/squadron/tests/metrology/sync_helpers.py"
+  - "grep metadata in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
+  - "grep findings-addressed-cycle|\"outcomes\"|add_parser|def outcomes|@.*command\\(.*outcomes|\"outcomes\" in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep \"metadata\"|\\.metadata\\b|ActionResult\\(\\s*$|ActionResult\\(success|def .*action_result|def _result_from|def _result_to in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep \"action_results\"|\"outputs\"|\\\"findings\\\"|asdict\\(|from_dict|to_dict\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep max.cost|\\\"--verbose\\\"|\\\"-v\\\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
+  - "grep \"add\", \"-A\"|\\[\"add\", \"-A\"|git add|\"-A\"|stage_all|add_all|\"add\", in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep reviews|project-documents in /Users/manta/source/repos/manta/squadron/.gitignore"
+  - "grep prior_iteration_step_outputs|prior_outputs=|prior_outputs\\s*=|step_outputs\\s*=|iteration= in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep JUDGE_TEMPLATE_NAME\\s*=|conflicts-with in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep revision_number|revisionNumber|revision number in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "list_files project-documents/user/architecture/900-arch.maintenance-and-refactoring.md in ."
+  - "grep class ArtifactKind|expected_artifact_kind\\s*=|expected_artifact_kind=|CODE\\s*=|\"artifact\" in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep expected_kind in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep def step_artifact_kind|ARTIFACT_KEY|def artifact_kind in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+sectionsInDocument: 39
+sectionsCovered: 36
+sectionsNotCovered:
+  - "Technical Decisions"
+  - "Implementation Details"
+  - "Integration Points"
+effort: xhigh
+turns: 89
+promptTokens: 8450430
+cachedTokens: 8135194
+cacheWriteTokens: 315142
+completionTokens: 183766
+durationSeconds: 853.7
+costUsd: 1.029225
+costBasis: provider
 runId: run-20261215-p4-99ed27f3
 squadronVersion: 0.25.14
 findings:
   - id: F001
     severity: fail
-    category: integration
-    summary: "Moving a finding out of a recipe review breaks the step"
-    location: "src/squadron/pipeline/actions/review.py:931"
+    category: correctness
+    summary: "The open check runs before the earlier-code move it depends on, and the call sites cannot run it"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:157"
   - id: F002
     severity: fail
     category: correctness
-    summary: "A round with nothing reviewable is refused by existing guards, not sent to the judge"
-    location: "src/squadron/pipeline/actions/review.py:564"
+    summary: "Carried findings pass through D1 and D5 again, so an open finding can stop gating"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:203"
   - id: F003
     severity: fail
-    category: alignment
-    summary: "D9 accepts a first-round recall drop that plan entry 47 forbids"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:268"
-    conflictsWith: "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+    category: correctness
+    summary: "Each round's range contains the previous round's own review file, so no-change rounds reach the reviewer and the judge"
+    location: "src/squadron/review/git_utils.py:662-683"
   - id: F004
     severity: concern
     category: correctness
-    summary: "The judge's model is not the template's model on the review path"
-    location: "src/squadron/pipeline/actions/findings_addressed/judge.py:48-54"
+    summary: "The `carried-from` round number comes from a stamp that never applies to code reviews"
+    location: "src/squadron/events/builtin/revision_stamp.py:100-107"
   - id: F005
     severity: concern
     category: correctness
-    summary: "A single-model review whose findings all move is reported as \"No specific findings.\""
-    location: "src/squadron/review/persistence.py:798"
+    summary: "Carried findings in a recipe review leave `finding_reviewers` short and break the result mapping"
+    location: "src/squadron/pipeline/actions/review.py:924-934"
   - id: F006
     severity: concern
-    category: integration
-    summary: "`round_scope` must be forwarded by `expand()`, not just recognized"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:108"
+    category: correctness
+    summary: "The terminal prints \"No specific findings.\" when every finding moved out"
+    location: "src/squadron/cli/commands/review.py:228-255"
   - id: F007
     severity: concern
     category: correctness
-    summary: "Later answers to carried findings are never counted"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:249"
+    summary: "`stated_verdict` records nothing when the rule lowers the verdict"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:161"
   - id: F008
     severity: concern
-    category: proportionality
-    summary: "The design is heavier than a maintenance slice should be, and it does not revert per change"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:331-364"
-    conflictsWith: "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md"
+    category: correctness
+    summary: "A finding whose line count could not be taken is not kept gating, against plan baseline (a)"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:139-142"
+    conflictsWith: "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
   - id: F009
     severity: concern
     category: correctness
-    summary: "The reviewer prompt for changes 2 and 3 is not designed"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:41"
+    summary: "The round instruction tells the reviewer to run `git diff`, which its tools do not allow"
+    location: "src/squadron/data/templates/code.yaml:77"
   - id: F010
     severity: concern
-    category: correctness
-    summary: "`stated_verdict` already has a different contract"
-    location: "src/squadron/review/models.py:244"
+    category: error-handling-observability
+    summary: "A round with no reviewer call leaves no artifact, and `--max` exits 1 without one"
+    location: "src/squadron/cli/commands/review_revise.py:159-160"
   - id: F011
     severity: concern
-    category: correctness
-    summary: "D1's rule and its test disagree for a line past the end of an untouched file"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:157"
+    category: error-handling-observability
+    summary: "No timeout or hang handling for the judge call or the later-round reviewer call"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:237"
   - id: F012
     severity: concern
-    category: testing
-    summary: "D1's margin test has an arithmetic error"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:407"
+    category: correctness
+    summary: "The design does not say which map holds the earlier review"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:181"
   - id: F013
     severity: concern
-    category: integration
-    summary: "Several \"Interfaces Required\" and component claims about existing code are wrong"
-    location: "src/squadron/review/models.py:109"
+    category: correctness
+    summary: "Walkthrough 2 plants a defect in a way `--max` refuses"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:383"
   - id: F014
     severity: concern
-    category: testing
-    summary: "Changing `judge_residue`'s signature breaks nine existing test calls"
-    location: "tests/pipeline/test_findings_addressed_judge.py:185"
+    category: other
+    summary: "The design is far heavier than a maintenance slice needs; cut candidates named"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md"
+    conflictsWith: "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md"
   - id: F015
-    severity: concern
-    category: integration
-    summary: "The reviser's feedback owner is missing from the component table"
-    location: "src/squadron/pipeline/actions/dispatch.py:1026"
-  - id: F016
-    severity: concern
-    category: integration
-    summary: "`move_outside` has four call paths and the design names no common entry point"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:181"
-  - id: F017
-    severity: fail
+    severity: note
     category: correctness
-    summary: "`sq review code --max N` refuses to load once P6 carries `round_scope`"
-    location: "src/squadron/pipeline/review_revise.py:61-65"
+    summary: "A changed file with no hunk has no entry in the changed-line ranges and is read as untouched"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:142"
+  - id: F016
+    severity: note
+    category: correctness
+    summary: "`carried-from:` needs the tag-fusion regex and the strip step, not only a reader"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:104"
+  - id: F017
+    severity: note
+    category: architectural-decay
+    summary: "The verdict rule restates `verdict_from_findings`"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:161"
   - id: F018
-    severity: concern
-    category: scope
-    summary: "Change 1 reaches loops the plan does not name, and the design contradicts itself on recipes"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:66"
-    conflictsWith: "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
+    severity: note
+    category: correctness
+    summary: "The exact-match screen does not say which new finding to drop"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:220"
   - id: F019
-    severity: concern
-    category: scope
-    summary: "The design says both that no code loop gains `on_not_converging` and that a round_scope loop may set it"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:198"
+    severity: note
+    category: other
+    summary: "D9's recall counts moved findings as raised, so the gating effect of change 1 is recorded but not decided"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:275-277"
   - id: F020
     severity: note
-    category: documentation
-    summary: "Frontmatter dependencies omit 953 and 941"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:6-10"
+    category: architectural-decay
+    summary: "Files the design adds to are already past the size guideline"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:103"
   - id: F021
     severity: note
-    category: integration
-    summary: "The composed `--max` review step copies `round_scope` into a step outside any loop"
-    location: "src/squadron/pipeline/review_revise.py:62-65"
-  - id: F022
-    severity: note
-    category: documentation
-    summary: "`review_rounds` shares a name with an existing stats module"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:105"
-  - id: F023
-    severity: note
-    category: correctness
-    summary: "`earlier_findings` has no size bound, unlike the PR block it is said to mirror"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:103"
-  - id: F024
-    severity: note
-    category: testing
-    summary: "Count-0 hunks need an explicit rule"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:150"
-  - id: F025
-    severity: note
-    category: documentation
-    summary: "The ANSWERS.yaml path is ambiguous"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:271"
-  - id: F026
-    severity: note
-    category: testing
-    summary: "D9 needs inputs that exist only on this machine"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:80"
-  - id: F027
-    severity: note
-    category: scope
-    summary: "D3 widens change 1 beyond the pipelines plan entry 47 names"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:181"
-  - id: F028
-    severity: note
-    category: correctness
-    summary: "The open check's inputs are not defined for the new findings"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:226"
-  - id: F029
-    severity: note
-    category: under-specification
-    summary: "The verdict rule must not overwrite the existing `stated_verdict`, and must run before the recipe save"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:172"
-  - id: F030
-    severity: note
-    category: under-specification
-    summary: "D1's \"not in the diff\" set must be the unfiltered one"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:155"
-  - id: F031
-    severity: note
-    category: under-specification
-    summary: "`compute_diff_since` measures to the working tree, not to this review's range end"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:216"
-  - id: F032
-    severity: note
-    category: accuracy
-    summary: "Interface list names a field and a private helper"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:84"
-  - id: F033
-    severity: note
-    category: under-specification
-    summary: "`review_range_end` needs a rule for reading the range end"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:205"
-  - id: F034
-    severity: note
-    category: under-specification
-    summary: "The `carried-from:` tag needs the same fusion handling as `conflicts-with:`"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:102"
-  - id: F035
-    severity: note
-    category: under-specification
-    summary: "Finding ids collide between earlier and new findings"
-    location: "src/squadron/review/models.py:527-543"
-  - id: F036
-    severity: note
-    category: integration
-    summary: "Installations with a `code.yaml` override do not get the template change"
-    location: "src/squadron/data/templates/code.yaml:101"
-  - id: F037
-    severity: note
-    category: integration
-    summary: "Changing `judge_residue`'s signature breaks 12 existing call sites"
-    location: "tests/pipeline/test_findings_addressed_judge.py:185"
-  - id: F038
-    severity: note
-    category: verification
-    summary: "Walkthrough step 5 refuses the copy for the wrong reason"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:394"
-  - id: F039
-    severity: note
-    category: accuracy
-    summary: "The ANSWERS.yaml path is not given"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:271"
-  - id: F040
-    severity: note
-    category: accuracy
-    summary: "`dateUpdated` is after today's date"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:13"
-  - id: F041
-    severity: note
-    category: structure
-    summary: "New code is added to files already past the size guideline"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:106"
-  - id: F042
-    severity: note
-    category: test-coverage
-    summary: "Test Cases are missing lines for behavior the design decides"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:404"
-  - id: F043
-    severity: note
-    category: failure-modes
-    summary: "Failure handling for the round range and `review_range_end` is not stated"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:205"
-  - id: F044
-    severity: pass
-    category: accuracy
-    summary: "The `round_scope` targets match the loops"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:112"
-  - id: F045
-    severity: pass
-    category: accuracy
-    summary: "Run state keeps `ActionResult.metadata` across a resume"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:140"
-  - id: F046
-    severity: pass
-    category: accuracy
-    summary: "The open-check mapping matches the screens, verification and judge code"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:223"
+    category: other
+    summary: "The old-build question on the outcome record is answerable from the code"
+    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:320"
 ---
 
 # Review: slice — slice 954
 
 **Verdict:** FAIL
-**Model:** haiku-xhigh-x2
-
-## Recipe
-
-Recipe `haiku-xhigh-x2`; complete: yes.
-
-| Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
-|---|---|---|---|---|---|---|
-| review haiku-xhigh, 1 of 2 | review | haiku-xhigh | claude-haiku-5-5 | ok | 25 findings | $1.0581 |
-| review haiku-xhigh, 2 of 2 | review | haiku-xhigh | claude-haiku-5-5 | ok | 29 findings | $0.9904 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 27 → 19 findings | $0.0035 |
+**Model:** claude-haiku-5-5
 
 ## Findings
 
-### [FAIL] Moving a finding out of a recipe review breaks the step
+### [FAIL] The open check runs before the earlier-code move it depends on, and the call sites cannot run it
 
-D2 (design:168) says every consumer of `findings` is correct with no change. That is false for recipe reviews. `_finding_dicts` zips `structured_findings` with `result.recipe.finding_reviewers` using `strict=True` (review.py:931-932), and `finding_reviewers` is documented as one entry per `ReviewResult.findings` (review/models.py:205-208). `move_outside` as written removes a finding from `findings` only, so the zip raises `ValueError` and the step fails. P6, P56 and P456 all review code with the recipe `haiku-line-pass` (P6.yaml:14), so this reaches the shipped loops.
+Line 157 says `apply_gating_scope` is called once, "on the final `ReviewResult`." Line 203 puts the `earlier-code` move (D5) in that call. D6 needs that move first. A `moved` finding closes only when its successor is "among the new gating findings" (lines 233–234), and line 425 requires a successor moved as `earlier-code` to leave the earlier finding open. If the open check runs first, a finding closes while its successor is outside the gate, so a real defect stops gating. Line 239 says undecided findings must stay open.
+The call sites also conflict. Lines 107 and 199 put `review_rounds` before `_resolve_rules` (`src/squadron/pipeline/actions/review.py:338`). The open check needs the reviewer's new findings, and the reviewer call is at `review.py:603`. Line 107 gives `review_rounds` both range resolution and the open check, which one call site cannot do. State the order: resolve the range; run the reviewer; apply D5 to new findings; run the open check; compose carried findings; apply D1 and the verdict rule to the composed result; save.
 
-The same move leaves `RecipeReviewInfo.not_gating` (frozen, models.py:191-205) and the pre-rendered `stage_section` counting the moved finding. That count drives the "No gating findings" branch (persistence.py:798-799). `to_action_result` reads `result.verdict` (review.py:697). The design must place `move_outside` inside `_run_recipe_part` before `save` and `to_action_result`, and must update `finding_reviewers`, `not_gating` and the stage section (or re-run the merge).
+### [FAIL] Carried findings pass through D1 and D5 again, so an open finding can stop gating
 
-Reviewer: haiku-xhigh, run 1
+`apply_gating_scope` runs on the final result, which includes carried findings (line 244). D5 is worded for "a new finding" (line 203), and the design gives carried findings no exemption. A carried finding is open because the last revise did not fix it, and its code is often outside the last round's lines, so D5 would mark it `earlier-code` and stop it gating. D1 has the same effect: a carried finding keeps the line first cited (line 244), so after an edit shifts lines it can fall outside the changed lines and be marked `pre-existing`. The verdict then passes with the finding still open, which line 239 forbids. State that D1 and D5 do not re-classify carried findings, whose status comes from the open check, and say what a carried location means after the lines move.
 
-Also raised in run 2: "Recipe reviews crash when a finding moves outside the change" (src/squadron/pipeline/actions/review.py:924-934)
+### [FAIL] Each round's range contains the previous round's own review file, so no-change rounds reach the reviewer and the judge
 
-Design line 168 says every consumer of `findings` is correct with no change. It is not. `RecipeReviewInfo.finding_reviewers` is a tuple aligned one-to-one with `ReviewResult.findings` (src/squadron/review/models.py:208), built in src/squadron/recipes/recipe_merge.py:282 and 307. `_finding_dicts` zips `structured_findings` with it under `strict=True`. Moving a finding out of `findings` (lines 171, 173) without removing its reviewer entry raises ValueError. `execute` turns that into a failed review (review.py:254-256). The recipe path runs through `to_action_result` → `_part_result` (review.py:695-698), and P6 uses the `haiku-line-pass` recipe (P6.yaml:14). Fix: `move_outside` must drop the matching `finding_reviewers` entries, and the recipe's `not_gating` count must include moved findings (line 173). Add a Test Cases line for a recipe review with one moved finding.
+`resolve_slice_diff_range` takes the range end when a review starts (`git_utils.py:697-753`, snapshot at 750–752). The review file is written after the reviewer call (`review.py:671`). The next range end comes from `_snapshot_working_tree`, which runs `git add -A` with no pathspec and honours `.gitignore`. `.gitignore` does not exclude `project-documents/`. So the round range (lines 196–198) always lists the previous round's `project-documents/user/reviews/*.md`, even when the revise changed no code. Three things follow that the design does not handle:
+- (a) The no-changed-file path (line 200; test line 420) is unreachable in P6.
+- (b) `compute_diff_since` (line 218) sees the file, so the judge runs every round. The "one judge call" cost in line 51 does not hold.
+- (c) The reviewer's `*.md` exclusion (`code.yaml:102-103`) leaves no files, so the #265 fallback (`review_client.py:219-232`) sends the unfiltered round diff, which is the previous review. Its findings fall in lines the round adds (line 203), so they gate and can keep the loop going.
+Exclude the reviews directory from round and open-check measurement, and add a test with a no-code-change round in a loop.
 
-### [FAIL] A round with nothing reviewable is refused by existing guards, not sent to the judge
+### [CONCERN] The `carried-from` round number comes from a stamp that never applies to code reviews
 
-D5 (design:209) and Test Cases (design:426-427) require that a round range with no changed file makes no reviewer call, and that the open check still runs. The code does neither:
-- `_resolve_rules` calls `assert_reviewable_scope` before any model call (review.py:563-564). With no changed file it raises `EmptyScopeError(NO_CHANGES)` (review/git_utils.py:595-601), and `execute` turns that into a failed step (review.py:226-243). A reviser that changed nothing is a normal case, since D6 plans for it, so the loop fails instead of recording every earlier finding open.
-- For a range that changes only excluded files, the guard passes. In the pipeline path, `diff_exclude_patterns` reaches `_resolve_rules` only from params (review.py:497-499, 552), and P6 sets none. `run_review_with_profile` then applies the template's patterns, finds nothing, and reviews the unfiltered diff (review/review_client.py:216-232, the #265 path). The reviewer is called on a docs-only round. If no file is left, it raises `EmptyDiffError` (review_client.py:233-237).
-- Tests pin these guards (tests/cli/test_review_empty_scope.py:158-164; tests/review/test_git_utils.py:762-782). The bypass must apply only to round ranges, and first reviews must keep refusing.
-- Not designed: an earlier end that no longer resolves (a snapshot tree pruned by gc, or a rebased base). `assert_reviewable_scope` raises `UNCOMPUTABLE` and the step fails. D3 covers only changed-line failures.
+D7 defines `carried-from` as the `revision_number` of the review that first raised the finding (line 244). Walkthrough 2 (line 383) and the integration criterion (line 367) expect `revision_number: 1` in a code review file. `RevisionStampAction` stamps only a dispatch with an expected artifact kind, from iteration 1 (lines 100–107). The kinds are `DESIGN` and `TASKS` only (`src/squadron/pipeline/steps/phase.py:16-20`). `step_artifact_kind` returns None for a dispatch without `artifact:` (`steps/dispatch.py:185-195`), and P6's revise dispatch has none (`P6.yaml:41`). No review writer sets `revision_number`, so for code reviews the value does not exist. Use `context.iteration` (`pipeline/models.py:126`) and state where the review file records it.
 
-D5 should name the short-circuit that runs before `_resolve_rules` and `run_review_with_profile` for round ranges, and say what happens when the earlier end cannot be resolved.
+### [CONCERN] Carried findings in a recipe review leave `finding_reviewers` short and break the result mapping
 
-Reviewer: haiku-xhigh, run 1
+`RecipeReviewInfo.finding_reviewers` has one entry per finding (line 158). `_finding_dicts` zips findings with it using `zip(..., strict=True)`. D7 adds carried findings to `ReviewResult.findings` (line 244), but nothing says they bring their reviewers. Their reviewers are in the earlier result's finding dicts (`FINDING_REVIEWERS`, same function). P6's code review is the `haiku-line-pass` recipe (`P6.yaml:14`), so the first later round would raise `ValueError` in `_part_result`. Line 158 covers removal only. Say carried findings carry their reviewers into `finding_reviewers`, and add a test for a recipe later round with a carried finding.
 
-Also raised in run 2: "An empty round range fails the review step instead of skipping the reviewer" (src/squadron/pipeline/actions/review.py:338)
+### [CONCERN] The terminal prints "No specific findings." when every finding moved out
 
-Design line 209 says a round range with no reviewable file makes no reviewer call. But `_review` calls `_resolve_rules` at line 338, before `_run_part`. For any diff, `_resolve_rules` calls `assert_reviewable_scope` (review.py:563-564; src/squadron/review/git_utils.py:567-572), which raises EmptyScopeError. `execute` converts EmptyScopeError into a failed result (review.py:227-243, 258-289). `review_rounds` must return before line 338, and the design should say so. Test case line 426 would fail as written.
+`_display_terminal` prints "No specific findings." when `result.findings` is empty and the review is neither degraded nor UNKNOWN (line 254). The design's CLI wiring says only "print the table" (line 113). The all-moved test (line 412) covers the saved file only. A single-model review whose findings all move would print the false clean line that D2 fixes in the file. Name the terminal branch in D2 and add a test for it.
 
-### [FAIL] D9 accepts a first-round recall drop that plan entry 47 forbids
+### [CONCERN] `stated_verdict` records nothing when the rule lowers the verdict
 
-Plan entry 47, criterion (e), requires that the template change "is scored on the recall sets before it ships, and first-round recall does not drop" (900-slices line 522). D9 ships the paragraph when mean public recall is "no more than 2.5 points below" the old template's. The 2.5 is half the single-run spread that RESULTS.md records (20261122-martian/RESULTS.md:71-79, 511), so the number is grounded. It is still a tolerance, and the plan says a design may add to its criteria but not weaken them. Either D9's rule becomes no-drop, or entry 47 is amended first.
+Line 161 says the rule does not write `stated_verdict` and that it "keeps its #408 meaning, the reviewer's verdict when squadron raised it." #408 only raises a verdict (`src/squadron/review/parsers.py:1082-1097`), and the field is documented as "kept only when squadron raised it to the worst finding's level" (`src/squadron/review/models.py:244-246`). The rule lowers the verdict. After a FAIL is moved and the verdict drops to PASS, the artifact reads PASS, `verdictSource` DERIVED and `statedVerdict` null. The reviewer's FAIL then appears nowhere, since raw output is saved only for degraded reviews (`persistence.py:833`). Test line 408 pins the null. Either record the reviewer's verdict on lowering and change the field's contract, or name the loss and document it.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] A finding whose line count could not be taken is not kept gating, against plan baseline (a)
 
-Also raised in run 2: "D9's tolerance weakens plan baseline (e)" (project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:268)
+D1 keeps a finding gating when `location_verified` is false (line 139). The parser sets the field to None, not false, for a line citation whose line count could not be taken (`src/squadron/review/parsers.py:479-490`, "Location left unverified"). Such a finding passes the checks and can be moved when its span is outside the changed lines (line 141). Plan entry 47 baseline (a) says "a finding with no verifiable location keeps gating." Gate on `location_verified is not True`. The `ReviewFinding.location_verified` docstring (`src/squadron/review/models.py:104-108`) says the field is "Written, never read," which D1 makes untrue. Update it in the same change.
 
-Plan entry 47 says the template change "is scored on the recall sets before it ships, and first-round recall does not drop," and that a design "may add to [the baseline criteria], not weaken them." Line 268 ships the paragraph with a public-set recall drop of up to 2.5 points. The 2.5 points is half of RESULTS.md's single-run spread (RESULTS.md line 79), so it is a noise allowance and not the baseline. Either require no drop in mean recall, with the noise caveat stated, or take the tolerance to the Project Manager as a change to baseline (e).
+### [CONCERN] The round instruction tells the reviewer to run `git diff`, which its tools do not allow
 
-### [CONCERN] The judge's model is not the template's model on the review path
+Line 207 says "Run `git diff {diff}` to see what the last revision changed." The code template grants only `read_file`, `list_files` and `grep` (`code.yaml:77`). The diff reaches the model by injection (`src/squadron/review/review_client.py:727-733`). The no-tools member of the `haiku-line-pass` recipe has no shell (`P6.yaml:8-9`), so for that member the command cannot run. Say the diff is in the prompt under the diff block, and drop the command. The builder sentence D5 replaces (`src/squadron/review/builders/code.py:91-97`) has the same defect.
 
-D6 (design:219) says the judge's model is `judge.findings-addressed`'s own. `_resolve_model` does not do that. It tries a `judge:` block model, then `step_model`, then `resolve_full(block_model, step_model)`, and uses the template's model only on `ModelResolutionError`. A review step has no `judge:` block, so the resolver cascade runs first and reaches the CLI override (`sq run -m`), the pipeline model and config defaults (resolver.py:145-150) before the template's `sonnet` (judge-findings-addressed.yaml:52). The review path must pass the template model first, or the judge runs on whatever `-m` or config resolves to.
+### [CONCERN] A round with no reviewer call leaves no artifact, and `--max` exits 1 without one
 
-Reviewer: haiku-xhigh, run 1
+Lines 199–200 and test line 420 say a round with no changed file makes no reviewer call and the step "succeeds," with the verdict from the earlier findings. Nothing says what file is written. A round with no code change is common in normal use. `outcome_of` returns exit 1 with "the final review was not saved" when the final review has no review-file output (`review_revise.py:159-160`). So a `sq review code --max` loop that ends on such a round exits 1. State that this round still saves a review file with the carried findings, the Earlier findings table and the verdict, and what its raw output and usage record say.
 
-Also raised in run 2: "The judge does not use the template's model" (src/squadron/pipeline/actions/findings_addressed/judge.py:41-54)
+### [CONCERN] No timeout or hang handling for the judge call or the later-round reviewer call
 
-Design line 219 says the judge uses the `judge.findings-addressed` template's own model (`sonnet`, judge-findings-addressed.yaml:52). `_resolve_model` tries the `judge:` block, then `step_model`, then `resolver.resolve_full(None, None)`. That cascade is CLI override, pipeline model, then config default (src/squadron/pipeline/resolver.py:124-150). The template model is used only if the cascade raises ModelResolutionError. A review action has no `judge:` block (steps/review.py:81-90), so the judge runs on the run's `-m` override or the config default. Design line 107 changes only the ActionType. State that the review path passes the template model explicitly, and add a test that checks the model.
+The design lists failures for git (line 218), the judge's failure and missing status line (line 237), and a provider error (test line 426). It names no time bound for the new judge call, which now sits on the code revise loop's path, and no outcome for a call that never returns. `judge_residue_core` catches `Exception` (`src/squadron/review/addressed/judge.py:125`), which covers raised errors, not hangs. The `git rev-parse` that stamps `review_range_end` (line 197) has no stated failure either. State whether the transport's timeout applies, what the review does when it fires (judge failed; residue open; WARNING), and what a failed stamp does.
 
-### [CONCERN] A single-model review whose findings all move is reported as "No specific findings."
+### [CONCERN] The design does not say which map holds the earlier review
 
-D2 (design:173) says the Findings section holds the "No gating findings" line when every finding moves. The writer reaches that line only for a recipe with `not_gating > 0` (persistence.py:798-799). A single-model review with empty `findings` and `fallback_used` False falls through to "No specific findings." (persistence.py:823-824). That contradicts the Outside table, and it is the false cleanliness claim issue #72 removed. The line's text (persistence.py:239) also ends "(see the Recipe section)", which does not exist for single-model reviews. Both the branch and the text need changing.
+Line 181 finds the earlier review with `latest_review` "over the prior outputs." `latest_review` takes a sequence and returns the last REVIEW in it (`src/squadron/pipeline/actions/review_outputs.py:64-69`). The design does not say which list: `prior_outputs`, or `prior_iteration_step_outputs`. The second is the empty sentinel at iteration 1 (`src/squadron/pipeline/models.py:126-134`), so iteration 1 must read the implement step's review from `prior_outputs`, and later iterations need the previous iteration's map. The existing gate reads its earlier review by step name from `prior_iteration_step_outputs` (`src/squadron/pipeline/actions/findings_addressed/policy.py:130`). "Used the same template" needs `metadata["template"]`, which `_part_result` writes (`review.py:907`). Name the source at each iteration and the key.
 
-Reviewer: haiku-xhigh, run 1
+### [CONCERN] Walkthrough 2 plants a defect in a way `--max` refuses
 
-Also raised in run 2: "A single-model review whose findings all moved shows "No specific findings."" (src/squadron/review/persistence.py:798-824)
+Walkthrough 2 starts "on a slice branch with a planted defect." `--max` refuses to start on a dirty tree before any review (`src/squadron/cli/commands/review_revise.py:330-331`, "working tree is not clean"). An operator who plants the defect by editing a file gets exit 1. Say the defect is committed on the slice branch before the run.
 
-Design line 173 asks for the "No gating findings" line when every finding moved. Persistence writes that line only when `recipe is not None and recipe.not_gating > 0` (persistence.py:798-799). A single-model review with every finding outside the change reaches `else: "No specific findings."` (persistence.py:823-824), which claims a clean review. The constant also says "(see the Recipe section)" (persistence.py:239), which is wrong for a single-model review. Change the condition and the text.
+### [CONCERN] The design is far heavier than a maintenance slice needs; cut candidates named
 
-### [CONCERN] `round_scope` must be forwarded by `expand()`, not just recognized
+The architecture asks for a "lighter-weight" design given the maintenance nature (Guidelines). This design has ten decisions, five new modules, two moved helpers, changes to about eighteen existing files (component table, lines 96–115), a 36-line test list, a success-criteria list (lines 335–368) that restates it, a four-step walkthrough, and effort 4/5 (line 51). Cut or defer, in order of weight:
+1. The "Carried findings" table in `sq stats outcomes` (line 256). Excluding carried records from the existing tables prevents double counting. The separate table is not needed to measure the slice.
+2. The "Earlier findings" table with result, decided-by and note columns (line 245). The `carried-from:` tag (line 244) and the summary line meet plan baseline (d). The decisions can go to the WARNING log.
+3. The success-criteria list, which repeats decisions and test lines. Keep one list.
+4. D9's decision history paragraph (line 263). It belongs in RESULTS.md or the CHANGELOG.
+5. Ownership of the fenced earlier-findings block: `review/rounds/earlier.py` (line 100) and `review/builders/code.py` (line 105) both name it. Keep one.
+D3's CLI wiring (line 172) is a candidate, but plan entry 47 leaves it to the design. The D9 measurement stays, since plan entry 47 and the ruling require it.
 
-The design adds `round_scope` as a known key in `pipeline/steps/review.py`. `ReviewStepType.expand()` builds the action's params from a fixed set of keys (steps/review.py:81-89), and `known_keys` admits the key only during validation. Unless `expand()` copies `round_scope` into the review dict, the key passes validation and is then dropped. P6 would silently run whole-diff rounds, and the integration requirement at design:363 would catch that only in a live run. The design must name the forwarding.
+### [NOTE] A changed file with no hunk has no entry in the changed-line ranges and is read as untouched
 
-Reviewer: haiku-xhigh, run 1
+Pure renames, mode-only changes and binary changes appear in `git diff -U0` with no hunk header. Rule 2 (line 142) moves a finding whose file "has no entry in the changed-line ranges," so a finding on a file whose mode or binary content changed is read as pre-existing. Decide that a diff path with no hunk keeps gating, or record it as an explicit empty entry, and add a pure-rename line to the test list.
 
-Also raised in run 2: "`round_scope` is silently dropped before it reaches the review action" (src/squadron/pipeline/steps/review.py:81-90)
+### [NOTE] `carried-from:` needs the tag-fusion regex and the strip step, not only a reader
 
-`ReviewStepType.expand` copies only template, model, slice, judge and allowed_tools into the action's config. A `round_scope` key on the step is therefore ignored without error, so changes 2 and 3 never run. Design line 108 lists "known key and validation" only. Refusals (1) (template takes no `diff`) and (2) (outside a loop body) need information `ReviewStepType.validate` does not have (steps/review.py:24-64). Say where each refusal lives: (1) and (2) in loop or pipeline validation, next to `_validate_findings_addressed_gates` (src/squadron/pipeline/steps/loop.py:404-472). Refusal (3) belongs there too.
+Line 104 says the parser reads `carried-from:` "as it reads `conflicts-with:`." The parser also lists `conflicts-with:` in its tag-fusion regex (`src/squadron/review/parsers.py:563`, which splits tags fused to prose) and strips the tag from the description (`parsers.py:874`). Add `carried-from:` to both, or the line leaks into the description and fused tags are missed. The parse-back test at line 431 would catch the leak.
 
-### [CONCERN] Later answers to carried findings are never counted
+### [NOTE] The verdict rule restates `verdict_from_findings`
 
-D8 counts a carried finding "at the review that raised it, with the outcome the reviser gave it there". But D7 (line 242) makes the reviser answer carried findings "like any other", so a later answer is never counted. The Value section (line 48) and walkthrough step 6 (lines 397-401) measure the slice with `sq stats outcomes`. A finding fixed in round 2, after a round-1 "fixed" that the judge contradicted, would still show round 1's answer. Count the last answer per carried finding, or report carried answers separately. "Not reported in this slice" (line 249) does not cover this.
+The rule at line 161 ("the level of the worst remaining CONCERN or FAIL finding, or PASS") is `verdict_from_findings` (`src/squadron/review/parsers.py:150-167`). The recipe merge already calls it (`src/squadron/recipes/recipe_merge.py:136`). Name the function and reuse it.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] The exact-match screen does not say which new finding to drop
 
-Also raised in run 2: "Carried findings are counted at the round that first raised them" (project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:249)
+`screen_exact_match` (`src/squadron/pipeline/actions/findings_addressed/screens.py:133-161`) returns outcomes and residue only. Line 220 says the matching new finding is "dropped as a repeat," but nothing returned names it. Either add the mapping to the design or name a separate key for the drop.
 
-D8 counts a finding once, "at the review that raised it, with the outcome the reviser gave it there." But the reviser's answer is recorded only on the latest review (`record_answers`, src/squadron/pipeline/actions/review_outcomes.py:105-120), and the report counts each record's findings (src/squadron/stats/outcome_report.py:106-110). A finding raised in round 0, carried, then fixed in round 1 is counted with round 0's answer, usually "not fixed." Round 1's "fixed" is never counted. The slice measures itself with this report (Value, line 48; walkthrough step 6, line 401), so the count is biased against the change. Count the last review that carries the finding, or report both answers.
+### [NOTE] D9's recall counts moved findings as raised, so the gating effect of change 1 is recorded but not decided
 
-### [CONCERN] The design is heavier than a maintenance slice should be, and it does not revert per change
+Public-set recall includes `outside_change` (line 275), so a real defect that change 1 moves out of the gate still counts as recalled. The rule therefore measures whether the reviewer raises more, not whether the loop gates on more. The record of moved findings (line 278) covers the gating loss but is not part of the rule. The ruling fixes the rule, so this is a note. RESULTS should say which count each figure reports.
 
-The architecture asks for a "lighter-weight" design given the maintenance nature (900-arch lines 38-41). This design runs 473 lines, has ten decisions, a 17-row component table and a roughly 260-review measurement campaign. Cuts that keep the required behavior:
-- **Value (lines 48-50)** restates plan entry 47's figures. Keep one sentence.
-- **Success Criteria (331-364), Verification Walkthrough (366-402) and Test Cases (404-439)** state the same behaviors three times. Keep Test Cases for edge cases and one line per requirement.
-- **D9's "Also recorded" (line 269), walkthrough step 7 (line 402) and success line 350** all describe the same RESULTS.md section. Keep one.
-- **Special Considerations on `asyncio.to_thread` (line 472)** restates the project's async rule.
-- **Interfaces Required (84-88)** lists sixteen names. Keep only the new imports.
+### [NOTE] Files the design adds to are already past the size guideline
 
-On grouping: changes 2 and 3 import change 1's changed-line ranges and `move_outside` (design:129). So change 1 cannot be reverted without touching them. Change 4 reverts alone (D9). The architecture's validity condition for grouped slices is "can be reverted without touching the others" (900-arch line 39). Either state that the slice is one unit, or split it at change 1's commit.
+`review/persistence.py` is over 830 lines and `pipeline/actions/review.py` is over 980, against a guideline of about 300. The design adds the outside table, the earlier table, the carried line and a new branch to persistence (line 103), and new calls in the review action (line 108). Put the table writers in `review/table_cells.py` or the new `review/rounds/` package.
 
-Reviewer: haiku-xhigh, run 1
+### [NOTE] The old-build question on the outcome record is answerable from the code
 
-Also raised in run 2: "The design is sized as a feature, not a lighter-weight maintenance slice" (project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md)
-
-Architecture 900 asks for maintenance slices to be "lighter-weight given the maintenance nature" (line 41) and sized "by process cost" (line 38). This design has ten decisions, about 25 module and table touches (lines 94-112), a measurement of about 260 recipe reviews plus judge calls (line 471), and effort 4/5. Cuts that still meet the plan:
-- D10 (lines 273-276) restates Excluded (line 65) and D4's refusal (lines 194, 437). Keep one line.
-- Walkthrough steps 5 and 6 (lines 392-401) repeat Test Cases 436-439 and criterion 347. Keep steps 1, 3, 4 and 7.
-- Component Structure, Data Flow and State Management (lines 94-143) restate D1–D8.
-- "Provides to Other Slices" (line 321), "usable by any later rule," is speculative.
-- `review.changed_lines_margin` (lines 111, 311): one constant, defined once, meets the need. A config key is a user-visible surface nothing requires.
-- Interfaces Required (lines 84-88) repeats code signatures.
-
-Larger option: line 462 says change 1 "is complete and usable alone," and architecture line 39 allows items that revert separately. Ship change 1 first and split changes 2–4, with D9, into a second slice.
-
-### [CONCERN] The reviewer prompt for changes 2 and 3 is not designed
-
-The design says a later review is "told not to raise them again" (line 41) and that "the reviewer was told to report only on the round's changes" (line 208). Neither instruction has text, a placement or a test. The only prompt text designed is D9's paragraph (lines 256-259). The current builder says to run `git diff {diff}` and "review those files for quality and correctness" (review/builders/code.py:86-98), which is a whole-file instruction. Without the new instruction, changes 2 and 3 do not change what the reviewer does. The design should give the round-mode text, where it lives (builder or template), and a prompt-builder test.
-
-Reviewer: haiku-xhigh, run 1
-
-### [CONCERN] `stated_verdict` already has a different contract
-
-D2 (design:172) says `stated_verdict` "keeps the reviewer's" when the verdict is lowered. The field is documented the other way: it is set only when squadron raised a milder verdict (models.py:244-246; #408, CHANGELOG.md:163, "never milder than its worst finding"). A harsher stated verdict is kept with `stated_verdict` None (tests/review/test_parsers.py:1869-1877). The value is also written to frontmatter (persistence.py:497-498) and JSON (models.py:484). Under D2, a PASS would carry `statedVerdict: FAIL`, which reads as "the verdict was raised", the opposite of what happened. The design needs a new field, or an explicit change to the #408 contract and its tests.
-
-Reviewer: haiku-xhigh, run 1
-
-### [CONCERN] D1's rule and its test disagree for a line past the end of an untouched file
-
-D1 moves any finding that names an existing file outside the diff (line 155). It also keeps gating any finding with `location_verified` false (line 157). `location_verified` is False when the cited line is past the end of an existing file (review/parsers.py:494-504), and that is a file outside the diff. The two rules conflict for that case. Test line 410 expects outside, and test line 415 expects gating, with no stated precedence. The design should say that `location_verified` False gates first, which also matches the parser's own description of it as a hallucination signature (parsers.py:444-447).
-
-Reviewer: haiku-xhigh, run 1
-
-### [CONCERN] D1's margin test has an arithmetic error
-
-With margin 3, the cited span for line 48 widens to [45, 51]. That does not overlap the hunk [40, 44], so a finding at 48 is outside, not gating. The last line that still gates with margin 3 is 47. As written, the test fails against D1's own rule.
-
-Reviewer: haiku-xhigh, run 1
-
-### [CONCERN] Several "Interfaces Required" and component claims about existing code are wrong
-
-- design:85 lists `location_verified` as a function exported by `review.parsers`. It is a field on `ReviewFinding` (models.py:109), and parsers.py only assigns it.
-- design:84 lists "the working-tree snapshot" as a `review.git_utils` interface. The only one is the private `_snapshot_working_tree` (review/git_utils.py:662), which D5 needs public.
-- design:114 says `review/rounds/` has no pipeline import "as `review/addressed/` has none". `review/addressed/models.py:17-21` imports `ActionResult` under `TYPE_CHECKING`, which is allowed, so the statement is inexact.
-- design:88 gives `latest_review(prior_outputs)`. The function takes a list of results (review_outputs.py:64), and callers pass `list(context.prior_outputs.values())`.
-
-Reviewer: haiku-xhigh, run 1
-
-### [CONCERN] Changing `judge_residue`'s signature breaks nine existing test calls
-
-design:107 says `judge_residue` will take the action type for usage capture instead of naming `ActionType.GATE`. The current call is at judge.py:104. Every existing call in tests/pipeline/test_findings_addressed_judge.py (lines 185, 206, 218, 234, 264, 281, 299, 466, 485) passes no action type. A new required parameter fails all nine. Make it keyword-only with the gate's type as the default, or list the test updates.
-
-Reviewer: haiku-xhigh, run 1
-
-### [CONCERN] The reviser's feedback owner is missing from the component table
-
-D7 (design:242) says the feedback block labels carried findings. That block is built in `dispatch.py::_findings_block` from `numbered(review.findings)` (dispatch.py:1017-1051). The component table (design:94-112) names no dispatch module, so the label has no owner. The same function also builds the outcome answer block (`labelled=answered`), so the carried label and the outcome numbering must agree.
-
-Reviewer: haiku-xhigh, run 1
-
-### [CONCERN] `move_outside` has four call paths and the design names no common entry point
-
-D3 says `sq review code` and every pipeline review apply D1 and D2, and that a person's verdict equals the pipeline's. There are four paths: ReviewAction single-model, ReviewAction recipe, the CLI single-model call (cli/commands/review.py:980 calls `run_review_with_profile` directly and does not go through ReviewAction), and the CLI recipe path. The component table lists `move_outside` for the CLI and pipeline separately and names no shared entry point. Without one, the rule, the table, the git-failure WARNING and the verdict re-derivation will be written four times. Name one function that takes a `ReviewResult` and a range and returns the moved result, and call it from each path.
-
-Reviewer: haiku-xhigh, run 1
-
-### [FAIL] `sq review code --max N` refuses to load once P6 carries `round_scope`
-
-Design line 188 says `--max N` "copies P6's loop body … so it gets the same." The copy is wider than that. `build_review_revise_definition` uses the loop body's review config for the standalone review step that runs before the loop (`copy.deepcopy(review_config)`, line 64), as well as for the loop body. Once P6's loop review carries `round_scope: changes` (P6.yaml:42), the standalone review does too. D4 refuses that outside a loop body (design line 195), so walkthrough step 3 (lines 384-386) fails at load. The builder must strip `round_scope` from the standalone step. The existing test at tests/pipeline/test_review_revise.py:61-68 covers only the slice kind, so no test catches this for the code kind.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] Change 1 reaches loops the plan does not name, and the design contradicts itself on recipes
-
-Plan entry 47 says the slice "brings the four to the shipped code review loops (P6, P56, P456)." The Overview (line 37) says the same. D3 (line 181) and Excluded (line 66) apply change 1 to every code review with a diff, including the implement, implement-plan and fix-reviewed loops ("Change 1 applies to them"). The plan leaves `sq review code` outside a loop to the design, but names none of those loops. Also, Excluded line 67 says "No recipe file … changes," yet line 99 moves `_cell` and `_table` out of `recipes/recipe_merge.py`, and the F1 fix touches that file too. Narrow D3 or widen the Overview, and correct line 67.
-
-Reviewer: haiku-xhigh, run 2
-
-### [CONCERN] The design says both that no code loop gains `on_not_converging` and that a round_scope loop may set it
-
-Excluded line 69 says no code loop gains `on_not_converging` here. D4 line 198 says a loop with `round_scope` "has no gate in its body, so slice 952 D4 lets it set `on_not_converging`." A reader cannot tell whether P6, P56 or P456 gets the key. Decide and say so. The existing validation allows it, refusing only a gate in the body (src/squadron/pipeline/steps/loop.py:225-247).
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Frontmatter dependencies omit 953 and 941
-
-The body relies on 953's verify stage (lines 176, 329), on 953 D8's scripts (line 263), and on 941's `--max` loop copy (line 188). The frontmatter lists 305, 437, 952 and 955, and plan entry 47 lists 305, 437 and 952. All are complete, so nothing blocks. The list should match what the design uses.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] The composed `--max` review step copies `round_scope` into a step outside any loop
-
-`build_review_revise_definition` copies the loop body's review config into the top-level review step. Once P6's loop review carries `round_scope: changes`, the copy does too, and D4 (design:194-196) refuses that outside a loop. `sq review --max` does not call `validate_pipeline`, and the leading review is iteration 0, so the key is inert at run time. The design should say the copy drops the key, so the two rules agree.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] `review_rounds` shares a name with an existing stats module
-
-`src/squadron/stats/review_rounds.py:47` defines `review_rounds()` for committed round history. The new `pipeline/actions/review_rounds.py` would sit beside it. The packages differ, so nothing clashes, but readers will confuse them. Consider a name such as `later_round.py`.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] `earlier_findings` has no size bound, unlike the PR block it is said to mirror
-
-`_pr_block` requires a caller-resolved byte cap and refuses to invent one (review/builders/code.py:130-141). The design says the earlier-findings block is rendered "as `_pr_block` does" but gives no cap. Carried findings accumulate across rounds, and their text is model-written. Name the cap (for example `review.max_file_size_bytes`) or state that none applies.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] Count-0 hunks need an explicit rule
-
-In `git diff -U0`, a pure deletion `+N,0` means "after line N", so the new-side start is the line before the deletion. D1 says the hunk counts "as the two lines around the deletion point", and test line 418 expects 50 and 51 for `+50,0`. That mapping is right for git, but the design does not state it, and an implementer could read the start as the first line. State it, and keep the real-git fixture the design already requires (line 355).
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] The ANSWERS.yaml path is ambiguous
-
-Line 271 puts the RESULTS.md section under `20261122-martian/` and then says "ANSWERS.yaml gains an answer". The file is `project-documents/user/reference/review-recall-results/ANSWERS.yaml`, one level up, and there is none in the martian folder.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] D9 needs inputs that exist only on this machine
-
-The 50 sandboxes and the harness checkout exist under `~/.config/squadron/martian-20261122/` on this machine, and the design says so (line 80). Walkthrough step 7 and success criterion 350 cannot be met elsewhere. Say who runs D9 and where its output is recorded if the implementer is not on this machine.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] D3 widens change 1 beyond the pipelines plan entry 47 names
-
-Plan entry 47 says the slice "brings the four to the shipped code review loops (`P6`, `P56`, `P456`)" (900-slices line 522). It also asks the design to decide what `sq review code` outside a loop does with pre-existing findings. D3 answers that: every code review with a diff gets change 1, including `implement`, `implement-plan` and `fix-reviewed` (line 66). That answers the plan's question, but it widens a gating change to commands the plan did not name, and the Technical Scope "Included" list (lines 54-61) does not mention it. List it there or narrow it.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] The open check's inputs are not defined for the new findings
-
-`verify_outcomes` and `judge_residue_core` take `FindingRecord` lists. `read_findings` takes an `ActionResult` (review/addressed/models.py:153), but the new review's findings are `StructuredFinding` dicts. The design does not say how new findings become records, or whether `fresh_findings` holds only gating findings after the exact-match repeats are dropped (line 218). The moved-to-successor row (line 226) depends on that choice.
-
-Reviewer: haiku-xhigh, run 1
-
-### [NOTE] The verdict rule must not overwrite the existing `stated_verdict`, and must run before the recipe save
-
-The existing rule raises a verdict to the worst finding and records `stated_verdict` (src/squadron/review/parsers.py:1082-1097). Recipe merge sets `DERIVED` (src/squadron/recipes/recipe_merge.py:294). Line 172 says `stated_verdict` "keeps the reviewer's" but not how it treats a value already set. `move_outside` must run before `_enforce_verdict` (review.py:670) and before the recipe's `save` (review.py:691-693), or the saved file shows the old verdict.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] D1's "not in the diff" set must be the unfiltered one
-
-Line 150 says changed ranges come from `git diff -U0` with no exclude patterns, so a changed `.yaml` is not pre-existing. The second bullet ("not in the diff") needs the same unfiltered set. The existing `_changed_paths` applies exclude patterns (src/squadron/review/git_utils.py:551-564), and `_check_diff_membership` uses the review's own diff files (src/squadron/review/parsers.py:320-346). Name the set.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] `compute_diff_since` measures to the working tree, not to this review's range end
-
-`compute_diff_since(base)` unions `git diff <base>` and `git status` against the working tree (src/squadron/review/addressed/screens.py:86-123). It cannot take this review's end. In the pipeline the end is the working tree (the snapshot), so the two agree. State that, or pass the end explicitly.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Interface list names a field and a private helper
-
-`location_verified` is an attribute of `ReviewFinding` (src/squadron/review/models.py:109), not a `review.parsers` symbol (line 85). "The working-tree snapshot" is `_snapshot_working_tree`, a private helper (src/squadron/review/git_utils.py:662). `review/addressed/models.py:21` imports the pipeline under TYPE_CHECKING, so "has none" (line 114) holds only at runtime.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] `review_range_end` needs a rule for reading the range end
-
-`resolve_slice_diff_range` returns `merge_base..<tree>` for uncommitted work and `merge_base...<branch>` otherwise (src/squadron/review/git_utils.py:750-753). Both forms are valid for `git diff`, so the tree-or-commit distinction is unnecessary. Record the range's right-hand end, resolved with `rev-parse`, and say how a `...` branch name is resolved.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] The `carried-from:` tag needs the same fusion handling as `conflicts-with:`
-
-Tags fused to prose are split by `_TAG_FUSION_RE` (src/squadron/review/parsers.py:563), and the `conflicts-with` value is stripped from the description (parsers.py:874-878). `carried-from:` needs both. Add a Test Cases line for a fused tag.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Finding ids collide between earlier and new findings
-
-`structured_findings` numbers findings by position (`F001`…). The earlier residue and the new findings come from different reviews and share the same numbers. `screen_exact_match`, `verify_outcomes` and the judge prompt all key on id (src/squadron/review/addressed/verification.py:61-63; src/squadron/pipeline/actions/findings_addressed/screens.py:133-161; src/squadron/review/addressed/judge.py:67-76). The gate has the same shape, but D6's successor rule relies on distinct ids. Namespace the earlier ids in the judge input.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Installations with a `code.yaml` override do not get the template change
-
-The shipped template can be overridden in `~/.config/squadron/templates/code.yaml` (comment at line 101). D9's paragraph and the `earlier_findings` input will not reach that user, and the design does not say so. `_validate_inputs` does not reject undeclared inputs (src/squadron/pipeline/actions/review.py:511-540), but the design does not say whether the builder renders the block for an override.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Changing `judge_residue`'s signature breaks 12 existing call sites
-
-The tests call `judge_residue(_context(), residue=…, fresh_findings=…, diff=…)` (lines 185-485). Adding `action_type` without a default changes that signature. Give it a default, or update the tests, and name the file in the design.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Walkthrough step 5 refuses the copy for the wrong reason
-
-`findings-addressed-cycle`'s loop review uses template `slice` (src/squadron/data/pipelines/findings-addressed-cycle.yaml:30-34). The copy is refused by D4's template rule (line 194), not the gate rule (line 196). Use a copy whose loop review is `code` and has a findings-addressed gate.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] The ANSWERS.yaml path is not given
-
-`ANSWERS.yaml` is at `project-documents/user/reference/review-recall-results/ANSWERS.yaml`, one level above `20261122-martian/`. Give the path in D9 and in criterion 350.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] `dateUpdated` is after today's date
-
-`dateUpdated: 20261215`; today is 2026-12-14.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] New code is added to files already past the size guideline
-
-`pipeline/actions/review.py` is over 1,000 lines and `review/persistence.py` is over 800. The general rules ask for about 300 lines per source file. Put the new logic in the new modules, and name only the call sites in the existing files.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Test Cases are missing lines for behavior the design decides
-
-Add one line each for: a recipe review with a moved finding (F1); `round_scope` surviving `expand` (C2); a single-model review with all findings moved rendering "No gating findings" (C3); an empty round range making no reviewer call through `ReviewAction` (C4); the judge using the template's model (C1); and a failed `git diff` of the round range.
-
-Reviewer: haiku-xhigh, run 2
-
-### [NOTE] Failure handling for the round range and `review_range_end` is not stated
-
-The design says what happens when `compute_changed_lines` (line 182) or the open check's git calls (line 216) fail. It does not say what happens when the round range cannot be diffed (an earlier end that is gone, or a git error), or when `review_range_end` cannot be resolved when stamped.
-
-Reviewer: haiku-xhigh, run 2
-
-### [PASS] The `round_scope` targets match the loops
-
-P6.yaml:42, P56.yaml:74 and P456.yaml:95 are the only code-loop review steps. None of the three has a `findings-addressed` gate, and only P456's design loop sets `on_not_converging` (P456.yaml:41). The claim "no shipped pipeline has both" (line 198) holds.
-
-Reviewer: haiku-xhigh, run 2
-
-### [PASS] Run state keeps `ActionResult.metadata` across a resume
-
-`pipeline/state.py:672` stores `dataclasses.asdict(ar)`, and `restored_action_results` rebuilds every field (state.py:154-159). `review_range_end` survives a pause.
-
-Reviewer: haiku-xhigh, run 2
-
-### [PASS] The open-check mapping matches the screens, verification and judge code
-
-`FindingStatus` has the four values in the table. `verify_outcomes` downgrades an unsupported `moved` and an `addressed` over an untouched file (src/squadron/review/addressed/verification.py:66-107). `judge_residue_core` catches transport errors and returns `failed` (src/squadron/review/addressed/judge.py:117-132). These match D6 lines 223-232.
-
-Reviewer: haiku-xhigh, run 2
+`OutcomeFinding` is a pydantic `BaseModel` (`src/squadron/metrology/review_outcome_models.py:39`), and pydantic v2 ignores unknown fields by default, so an older build reads the record and drops `carried`. It does not skip the record. Check the store envelope (`review_outcome_store.py`) for `extra="forbid"`, then state the result here rather than defer it to the task.
 
 ### Run Digest
 
-- Response length: 34025 chars
+- Response length: 32840 chars
 - Response is newline-free: no
-- Tool calls made: not offered
-- Tool calls failed: not computed
-- Stop reason: not computed
+- Tool calls made: 88
+- Tool calls failed: 0
+- Stop reason: end_turn
 - Output budget: backend default
-- System prompt: not computed
-- Settings sources: not computed
-- Reasoning characters: not computed
-- Effort: backend default
-- Turns: 183
-- Tokens — prompt / cached / cache write / completion / reasoning: 19683127 / 19088061 / 594856 / 321570 / not computed
-- Duration: 1499.7 s
-- Cost: $2.05
-- `## Summary` located: not computed
-- `## Findings` located: not computed
-- Finding-shaped matches — whole response: not computed
-- Finding-shaped matches — inside fences: not computed
-- Finding-shaped matches — in findings section: not computed
-- Finding-shaped matches — surviving validation: not computed
+- System prompt: preset+append
+- Settings sources: none
+- Reasoning characters: 0
+- Effort: xhigh
+- Turns: 89
+- Tokens — prompt / cached / cache write / completion / reasoning: 8450430 / 8135194 / 315142 / 183766 / not computed
+- Duration: 853.7 s
+- Cost: $1.03 (provider)
+- `## Summary` located: yes
+- `## Findings` located: yes
+- Finding-shaped matches — whole response: 21
+- Finding-shaped matches — inside fences: 0
+- Finding-shaped matches — in findings section: 21
+- Finding-shaped matches — surviving validation: 21
