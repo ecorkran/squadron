@@ -9,10 +9,14 @@ import pytest
 
 from squadron.benchmark.recall.recall_store import RecallRecordStore, parse_set_ref
 from squadron.metrology.errors import MetrologyStoreError
+from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.recall_case_models import RealBugCase
 from squadron.metrology.recall_label_models import HitVerdict, LabelerKind, RecallLabels
 from squadron.metrology.recall_run_models import RecallRun
+from squadron.metrology.review_outcome_models import ReviewOutcomes
+from squadron.metrology.review_outcome_store import MetrologyOutcomeStore
 from squadron.metrology.store import MetrologyStore
+from squadron.review.models import Verdict
 from tests.benchmark.recall.support import case_fields
 
 NOW = datetime(2026, 11, 18, tzinfo=UTC)
@@ -99,3 +103,25 @@ def test_foreign_record_type_raises(store: RecallRecordStore) -> None:
     run_id = RecallRun(case_id="rbcase-x", run_index=1).record_id
     with pytest.raises(MetrologyStoreError, match="not a recall_case"):
         store.get_case(run_id)
+
+
+def test_review_outcome_records_are_not_recipe_reviews(
+    store: RecallRecordStore, tmp_path: Path
+) -> None:
+    project = ProjectId(value="example.com/a/b", source=ProjectIdSource.REMOTE)
+    MetrologyOutcomeStore(lambda: MetrologyStore(tmp_path / "store")).save(
+        ReviewOutcomes(
+            record_id="rout-a",
+            project_id=project,
+            created=NOW,
+            updated=NOW,
+            run_id="run-1",
+            pipeline="p6",
+            step_name="review",
+            iteration=1,
+            template="code",
+            verdict=Verdict.CONCERNS,
+            findings=[],
+        )
+    )
+    assert store.list_recipe_reviews() == []

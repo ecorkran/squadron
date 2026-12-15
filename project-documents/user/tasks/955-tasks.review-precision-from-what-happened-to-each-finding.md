@@ -105,25 +105,26 @@ revision_number: 1
 ## Part B — The record
 
 ## Task 5: `review_outcomes` record, store and lookups (D1) — Effort 3
-- [ ] `metrology/models.py`: `RECORD_TYPE_REVIEW_OUTCOMES = "review_outcomes"`; optional envelope field `review_outcomes`; add it to `MetrologyRecord`'s docstring list. `schema_version` does not change
-- [ ] New `metrology/review_outcome_models.py` (imports the vocabulary from `review/outcomes/vocabulary.py`):
-  - [ ] `FixBase` (`sha: str | None`, `clean: bool`), `OutcomeFinding` and `ReviewOutcomes` with the fields of design § Database / Storage Schema; `OutcomeFinding.outcome` defaults to `unanswered`, `source` and `fix_check` to `None`
-  - [ ] `outcome_record_id(project_id, run_id, step_name, iteration, input_files)`: `rout-` plus a sha256 prefix of those fields; the prefix length is a named constant
-  - [ ] `OutcomeStore` protocol: `save(record)`, `load(record_id) -> ReviewOutcomes | None`, `for_review_file(project_id, path) -> list[ReviewOutcomes]` (oldest `created` first), `for_project(project_id) -> list[ReviewOutcomes]`, `delete(record_id)` (no error when absent)
-  - [ ] `MetrologyOutcomeStore(open_store)`: opens the store on each call, as `MetrologyStoreRecipeSink` does (`recipes/recipe_record.py`); writes with `write_record` and deletes with `delete_record`; `load` returns `None` for `FileNotFoundError`; lookups use `iter_records` filtered by `record_type` and `project_id`
-  - [ ] `metrology_outcome_store(cwd)`: the production store, `resolve_store_dir(cwd)`
-- [ ] New `tests/metrology/outcome_store_fake.py`: an in-memory `OutcomeStore`, optionally raising a given exception on `save` or `load`, for Tasks 11, 13, 16 and 19
-- [ ] Success: `pyright` clean
+- [x] `metrology/models.py`: `RECORD_TYPE_REVIEW_OUTCOMES = "review_outcomes"`; optional envelope field `review_outcomes`; add it to `MetrologyRecord`'s docstring list. `schema_version` does not change
+- [x] New `metrology/review_outcome_models.py` (imports the vocabulary from `review/outcomes/vocabulary.py`):
+  - [x] `FixBase` (`sha: str | None`, `clean: bool`), `OutcomeFinding` and `ReviewOutcomes` with the fields of design § Database / Storage Schema; `OutcomeFinding.outcome` defaults to `unanswered`, `source` and `fix_check` to `None`
+  - [x] `outcome_record_id(project_id, run_id, step_name, iteration, input_files)`: `rout-` plus a sha256 prefix of those fields; the prefix length is a named constant
+  - [x] `OutcomeStore` protocol: `save(record)`, `load(record_id) -> ReviewOutcomes | None`, `for_review_file(project_id, path) -> list[ReviewOutcomes]` (oldest `created` first), `for_project(project_id) -> list[ReviewOutcomes]`, `delete(record_id)` (no error when absent)
+  - [x] `MetrologyOutcomeStore(open_store)`: opens the store on each call, as `MetrologyStoreRecipeSink` does (`recipes/recipe_record.py`); writes with `write_record` and deletes with `delete_record`; `load` returns `None` for `FileNotFoundError`; lookups use `iter_records` filtered by `record_type` and `project_id`
+  - [x] `metrology_outcome_store(cwd)`: the production store, `resolve_store_dir(cwd)`
+- [x] New `tests/metrology/outcome_store_fake.py`: an in-memory `OutcomeStore`, optionally raising a given exception on `save` or `load`, for Tasks 11, 13, 16 and 19
+- [x] Success: `pyright` clean
+- Decided: `MetrologyOutcomeStore` and `metrology_outcome_store` are in `metrology/review_outcome_store.py`, because `metrology/models.py` imports the record models and the store imports `models.py` (one module would be an import cycle). Design table updated.
 
 ## Task 6: Tests for the record and store — Effort 2
-- [ ] New `tests/metrology/test_review_outcome_models.py` with a `MetrologyStore` on `tmp_path`:
-  - [ ] round trip of a record holding every outcome, source and fix check
-  - [ ] `outcome_record_id` is stable for the same inputs and differs when any one differs
-  - [ ] saving twice with one id leaves one record, the second; `delete` removes it, and deleting a missing id is no error
-  - [ ] `for_review_file`: two records naming one file come back oldest first; a record of another project is not returned
-  - [ ] `for_project` returns only that project's `review_outcomes` records
-- [ ] `tests/benchmark/recall/test_recall_store.py`: a `review_outcomes` record in the store is not returned by `list_recipe_reviews`
-- [ ] Success: tests pass
+- [x] New `tests/metrology/test_review_outcome_models.py` with a `MetrologyStore` on `tmp_path`:
+  - [x] round trip of a record holding every outcome, source and fix check
+  - [x] `outcome_record_id` is stable for the same inputs and differs when any one differs
+  - [x] saving twice with one id leaves one record, the second; `delete` removes it, and deleting a missing id is no error
+  - [x] `for_review_file`: two records naming one file come back oldest first; a record of another project is not returned
+  - [x] `for_project` returns only that project's `review_outcomes` records
+- [x] `tests/benchmark/recall/test_recall_store.py`: a `review_outcomes` record in the store is not returned by `list_recipe_reviews`
+- [x] Success: tests pass
 
 **Commit**: `feat: add the review_outcomes metrology record and its store`
 
