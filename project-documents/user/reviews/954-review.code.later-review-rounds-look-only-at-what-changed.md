@@ -14,125 +14,143 @@ recipeComplete: true
 status: complete
 dateCreated: 20261215
 dateUpdated: 20261215
-reviewedSha: 36c16d65e1ea3e7236b5907179cdb763f917b227
+reviewedSha: f72563ad28718bb9c0fdb28dd294dba5d74785d8
 reviewedBlob: d5c72e7aea85408353d409034582f91498dced0b
 reviewedBlobCurrent: true
 parentBlob: 9934c6eae8a8d54ee456846fb3acd8280c8bffd5
 parentBlobCurrent: true
-revision_number: 1
+revision_number: 2
 injected: []
 filesRead:
-  - "src/squadron/review/addressed/models.py"
-  - "src/squadron/pipeline/actions/findings_addressed/judge.py"
-  - "src/squadron/data/templates/judge-findings-addressed.yaml"
+  - "src/squadron/review/builders/code.py"
   - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/review/git_utils.py"
+  - "src/squadron/review/models.py"
+  - "src/squadron/review/addressed/verification.py"
+  - "src/squadron/pipeline/usage_capture.py"
+  - "src/squadron/review/review_client.py"
+  - "src/squadron/pipeline/actions/review_outputs.py"
+  - "src/squadron/review/addressed/models.py"
   - "src/squadron/review/addressed/screens.py"
+  - "src/squadron/review/git_utils.py"
+  - "src/squadron/pipeline/actions/review_rounds.py"
   - "project-documents/user/reference/review-recall-results/20261122-martian/judge_sdk_proxy.py"
-  - "src/squadron/review/rounds/changed_lines.py"
+  - "src/squadron/pipeline/actions/findings_addressed/judge.py"
+  - "src/squadron/review/parsers.py"
 searches:
-  - "grep _match_key|_one_line|_changed_paths|recipe_merge import .*(_cell|_table|_NO_VALUE|merged_verdict)|_ESCAPED_CELL_CHARS in /Users/manta/source/repos/manta/squadron"
-  - "grep round_scope in /Users/manta/source/repos/manta/squadron"
-  - "grep earlier_findings in /Users/manta/source/repos/manta/squadron"
-  - "grep def structured_findings|def not_gating|def _not_gating_findings_section|def concern_plus|def _record_from_mapping|def _render_summary|NO_GATING in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep UNVERIFIED_LOCATION|CONCERN_PLUS_SEVERITIES\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep ^def get_template|^def load_all_templates|_LOADED|def _ensure_loaded in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep findings-addressed in /Users/manta/source/repos/manta/squadron/src/squadron/data/templates"
-  - "grep load_all_templates|get_template\\(|^model:|^  model: in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep ^def compute_diff_since|^def changed_paths|^def require_capture|^def run_git|^def _resolve_slice_inputs|^    def _resolve_slice_inputs in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep Sequence|_recipe_key|def _finding_dicts|def _folded|def latest_review in /Users/manta/source/repos/manta/squadron/src"
-  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep merged_verdict|CONCERN_PLUS_SEVERITIES|_GATING_SEVERITIES|GATING\\s*= in /Users/manta/source/repos/manta/squadron"
-  - "grep \"cwd\"\\s*[:=]|inputs\\[\\\"cwd\\\"\\]|\\\"cwd\\\": str in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
-  - "grep write-tree|#395|snapshot in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ^\\s*(from|import) squadron\\.(pipeline|cli|recipes|metrology) in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep ^def add_optional|^def add_optional_float|def plus\\(|class TokenUsage|class CostBasis in /Users/manta/source/repos/manta/squadron/src/squadron/core/usage.py"
-  - "grep def record_from_review|def record_from_|self\\._records|self\\.records|def total|def _accumulate|def run_total in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/usage_capture.py"
-  - "grep def _inner_step_configs|_validate_round_scope_vs_gate|def _validate_findings_addressed_gates in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/loop.py"
-  - "grep ^    (async )?def |^    @staticmethod|^class |^def  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep _snapshot_working_tree\\(|def resolve_slice_diff_range|def normalize_diff_spec|resolve_slice_diff_range\\(|normalize_diff_spec\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ^def compute_changed_lines|^def _outside|^_GATING_SEVERITIES|^def outside_reason|^_TAG_FUSION_RE|^def _without_repeats|^def open_check|if diff\\.is_empty:|^def _apply_composition|context\\.iteration - 1|assert \"could not list\" in caplog|def test_a_round_range_git_cannot_list|def _judge_model|def _revi\u2026 in /Users/manta/source/repos/manta/squadron/src"
-  - "grep could not list|def test_a_round_range_git_cannot_list|def test_git_failure_is_logged_at_debug_only|def test_a_hostile_carried_title in /Users/manta/source/repos/manta/squadron/tests"
-  - "list_files tests/load/**/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep round_scope|later.round|run_review_with_profile|ReviewAction in /Users/manta/source/repos/manta/squadron/tests/load"
-  - "grep judge_residue|findings_addressed|findings-addressed|open_check|compute_diff_since|gating in /Users/manta/source/repos/manta/squadron/tests/load"
-  - "grep reviews_dir in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ReviewOutputKey\\.REVIEW_FILE\\b|outputs\\[\\\"review_file\\\"\\]|get\\(\\\"review_file\\\"\\)|\\\"review_file\\\"\\) in /Users/manta/source/repos/manta/squadron/src/squadron"
-turns: 40
-promptTokens: 6881662
-cachedTokens: 6478332
-cacheWriteTokens: 403266
-completionTokens: 135911
-durationSeconds: 558.3
-costUsd: 1.185677
+  - "grep diff_injection|inject_diff|def _inject|diff_text|\"diff\"\\] in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def _folded|def _finding_dicts|def _part_result|def _save_part|def latest_review|def compute_diff_since|def screen_byte_identical|def _inner_step_configs|def changed_paths|def run_git in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep prior_outputs\\[|prior_outputs=|def _output_key|f\"\\{.*iteration.*\\}-|outputs\\[key\\]|outputs\\[.*\\] =  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep def prior_output_key in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
+  - "grep def recipe_usage_record|partial=|unpriced in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep _one_line|_render_findings\\(|_match_key|_changed_paths|_NO_VALUE|_ESCAPED_CELL_CHARS|recipe_merge import.*merged_verdict|from squadron.recipes.recipe_merge import|_table\\(|_cell\\(|see the Recipe section in /Users/manta/source/repos/manta/squadron"
+  - "grep def fold_review_parts in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep findings-addressed|JUDGE_TEMPLATE_NAME = in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep ^model:|^name:|^output:|^template: in /Users/manta/source/repos/manta/squadron/src/squadron/data/templates/judge-findings-addressed.yaml"
+  - "grep \"cwd\":|inputs\\[\\\"cwd\\\"\\]|inputs = \\{|review\\.inputs|inputs: dict in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
+  - "grep parse_review_output\\(|_extract_findings\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep from squadron\\.pipeline|import squadron\\.pipeline in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep ^def (_git|git|run_test_git)\\(|^    def _git\\( in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep _recipe_key|_GROUPINGS = |def _recipe_key in /Users/manta/source/repos/manta/squadron/src/squadron/stats/outcome_report.py"
+  - "grep _resolve_rules\\(|apply_code_diff_scope|apply_gating_scope\\(|run_review_with_profile\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep round_scope|template: |- review:|review:$|type: review|^\\s*- (review|implement|gate|loop|dispatch|commit): in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
+  - "grep def _base_inputs|\"diff\"|diff_exclude|def _validate_inputs in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep ROUND_SCOPE_KEY|RoundScope\\.|template.*code|BuiltinReviewTemplate.CODE in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def _not_gating_findings_section|EMPTY_ROUND_NOTE|NO_GATING_FINDINGS_LINE in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def validate_round_scope|def _judge_model|def _without_repeats|def _earlier_end|latest_review\\(list|could not list\" in caplog|def test_a_round_range_git_cannot_list|def _drop_reviewers|reviews_dir=Path\\(cwd\\)|NO_GATING_FINDINGS_LINE = |def require_diff|if round_scope is RoundScope.CHANGES|judge_mode\u2026 in /Users/manta/source/repos/manta/squadron"
+  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
+  - "grep ^ in /Users/manta/source/repos/manta/squadron/src/squadron/review/persistence.py"
+  - "grep location_verified\\s*=|def _verify_location|def verify_location|location_verified = in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/*.py in /Users/manta/source/repos/manta/squadron"
+turns: 47
+promptTokens: 6417835
+cachedTokens: 5993713
+cacheWriteTokens: 424066
+completionTokens: 139224
+durationSeconds: 574.8
+costUsd: 1.190745
 runId: run-20261215-p6-5a12a81a
 squadronVersion: 0.25.14
 findings:
   - id: F001
     severity: concern
     category: correctness
-    summary: "CLI gating classes an uncommitted new file as pre-existing code"
-    location: "src/squadron/review/rounds/changed_lines.py:105"
+    summary: "`round_scope: changes` is accepted on document templates, so the code-diff gate can move a document review's findings out"
+    location: "src/squadron/pipeline/steps/utils.py:112"
   - id: F002
     severity: concern
-    category: security-hygiene
-    summary: "Reference judge proxy is an unauthenticated local endpoint that spends the subscription"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/judge_sdk_proxy.py:26"
+    category: correctness
+    summary: "`_judge_model()` falls back silently to the review step's model"
+    location: "src/squadron/pipeline/actions/review.py:593"
   - id: F003
     severity: concern
     category: correctness
-    summary: "Removed or renamed module-level names may still be referenced elsewhere"
-    location: "unverified"
+    summary: "A later round looks for the most recent review of any template, but its docstring says \"this template\""
+    location: "src/squadron/pipeline/actions/review_rounds.py:172"
   - id: F004
-    severity: note
+    severity: concern
     category: correctness
-    summary: "The empty-round branch of `open_check` skips repeat detection"
-    location: "src/squadron/pipeline/actions/review_open_check.py:116"
+    summary: "ten_case_hits.py drops disputed labels but still counts their findings, so the consistency check fails whenever any entry is disputed"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/ten_case_hits.py"
   - id: F005
-    severity: note
-    category: correctness
-    summary: "The judge's model fallback reads the reviewer's parameters"
-    location: "src/squadron/pipeline/actions/review.py:593"
+    severity: concern
+    category: error-handling-observability
+    summary: "judge_sdk_proxy request handler lets malformed requests escape as unhandled exceptions"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/judge_sdk_proxy.py#Chat.do_POST"
   - id: F006
     severity: note
-    category: architectural-decay
-    summary: "Two helpers filter the same recipe reviewer list"
-    location: "src/squadron/pipeline/actions/review_round_finish.py:90"
+    category: consistency-rot
+    summary: "Two different constants share the name `EMPTY_ROUND_NOTE`"
+    location: "src/squadron/pipeline/actions/review_open_check.py:41"
   - id: F007
     severity: note
-    category: test-debt
-    summary: "One round-scope test accepts either of two outcomes"
-    location: "tests/pipeline/actions/test_review_round_later.py:201"
+    category: consistency-rot
+    summary: "Test git helpers are duplicated again"
+    location: "tests/pipeline/actions/round_check_support.py:19"
   - id: F008
     severity: note
-    category: documentation-drift
-    summary: "Pipeline review paths changed from relative to absolute, behind a test named \"unchanged\""
-    location: "src/squadron/pipeline/actions/review.py:950"
+    category: test-debt
+    summary: "The \"git could not list\" test passes on either of two messages"
+    location: "tests/pipeline/actions/test_review_round_later.py:201"
   - id: F009
     severity: note
-    category: documentation-drift
-    summary: "Comment on the fused-tag regex is out of date"
-    location: "src/squadron/review/parsers.py:573"
-  - id: F010
-    severity: pass
     category: architectural-decay
-    summary: "`review/rounds/` has no runtime imports from `pipeline/`"
-    location: "src/squadron/review/rounds/earlier.py:1"
+    summary: "`_without_repeats` duplicates `_drop_reviewers`"
+    location: "src/squadron/pipeline/actions/review_round_finish.py:90"
+  - id: F010
+    severity: note
+    category: architectural-decay
+    summary: "`pipeline/actions/review.py` is 1138 lines"
+    location: "src/squadron/pipeline/actions/review.py"
   - id: F011
-    severity: pass
-    category: performance-resource
-    summary: "Git and judge work for later rounds stays off the event loop"
-    location: "src/squadron/pipeline/actions/review.py:350"
+    severity: note
+    category: error-handling-observability
+    summary: "The judge proxy's request handling can drop connections with no response, and has no timeout"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/judge_sdk_proxy.py:29"
   - id: F012
     severity: note
-    category: other
-    summary: "Review is limited to the diff text; no file or test was read"
-    location: "unverified"
+    category: consistency-rot
+    summary: "Reference scripts do not meet the Python rules"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/ten_case_hits.py"
   - id: F013
     severity: note
+    category: other
+    summary: "Review is diff-only; surrounding files and callers were not read"
+    location: "unverified"
+  - id: F014
+    severity: note
+    category: consistency-rot
+    summary: "Module renames may leave stale imports and references in files outside the diff"
+    location: "unverified"
+  - id: F015
+    severity: note
     category: test-debt
-    summary: "Test named for \"changed only the earlier review file\" describes a round where nothing changed"
-    location: "tests/pipeline/test_later_round_executor.py#test_a_round_that_changed_only_the_earlier_review_file_exits_by_the_verdict"
+    summary: "A weak OR assertion lets the round-range failure test pass on either of two different outcomes"
+    location: "tests/pipeline/actions/test_review_round_later.py#test_a_round_range_git_cannot_list_fails_the_step_with_no_reviewer_call"
+  - id: F016
+    severity: note
+    category: correctness
+    summary: "e13.py divides by zero when a template has no hits and no false flags"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/e13.py"
 ---
 
 # Review: code — slice 954
@@ -146,128 +164,141 @@ Recipe `haiku-line-pass-verified`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 13 findings | $0.9422 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 7 findings | $0.2430 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 3 → 3 findings | $0.0004 |
-| verify haiku-xhigh > sol-r | verify | sol-r | — | harness_failure | 2 not verified | unpriced |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 10 findings | $0.9565 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 7 findings | $0.2337 |
+| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 5 → 5 findings | $0.0006 |
+| verify haiku-xhigh > sol-r | verify | sol-r | — | harness_failure | 3 not verified | unpriced |
 | verify haiku-xhigh > sol-r > opus-high | verify | opus-high | — | ok | confirmed 0 / disputed 0 / undecided 0 | — |
-| verify haiku > sol-r | verify | sol-r | — | harness_failure | 1 not verified | unpriced |
+| verify haiku > sol-r | verify | sol-r | — | harness_failure | 2 not verified | unpriced |
 | verify haiku > sol-r > opus-high | verify | opus-high | — | ok | confirmed 0 / disputed 0 / undecided 0 | — |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku-xhigh | architectural-decay | CONCERN | src/squadron/pipeline/actions/review.py:315 | `ReviewAction._review` and `_run_part` are well past the function-size guideline |
-| haiku-xhigh | architectural-decay | CONCERN | src/squadron/review/rounds/gating_scope.py:38 | The gating-severity set is defined twice |
-| haiku-xhigh | test-debt | CONCERN | src/squadron/pipeline/actions/review_open_check.py\#open_check | No load test covers the new later-round path |
-| haiku | test-debt | CONCERN | tests/review/rounds/test_gating_scope.py\#test_a_line_past_the_end_of_an_untouched_file_gates | Test named for a line past the end of an untouched file does not test that |
-| haiku | test-debt | CONCERN | tests/pipeline/test_findings_addressed_judge.py\#test_usage_is_captured_under_the_given_action_type | Test named for captured usage asserts a missing-capture error |
-| haiku | test-debt | CONCERN | tests/pipeline/actions/test_review_recipe.py\#test_a_later_recipe_round_with_no_reviewable_file_runs_no_stage_and_carries_reviewers | Recipe round test's comment and assertions disagree about whether the judge runs |
-| haiku | test-debt | CONCERN | tests/pipeline/actions/test_review_round_later.py\#test_a_round_range_git_cannot_list_fails_the_step_with_no_reviewer_call | Weak `or` assertion lets the uncomputable-range test pass on either message |
+| haiku | test-debt | CONCERN | tests/pipeline/test_builtin_pipelines.py\#test_the_document_reviews_stay_without_round_scope | The "document reviews stay without round_scope" test checks only top-level steps, so loop-body reviews are never checked |
 
 - Failed stage verify haiku-xhigh > sol-r: Error code: 402 - {'error': {'message': 'This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 36433. To increase, visit https://openrouter.ai/settings/credits and add more credits', 'code': 402, 'metadata': {'limit_source': 'openrouter_credits', 'remedy_hint': 'Add credits at https://openrouter.ai/settings/credits, or lower max_tokens / prompt size to fit your remaining balance.', 'provider_name': None, 'previous_errors': [{'code': 402, 'message': 'This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 36433. To increase, visit https://openrouter.ai/settings/credits and add more credits'}, {'code': 402, 'message': 'This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 36433. To increase, visit https://openrouter.ai/settings/credits and add more credits'}]}}, 'user_id': '[redacted]'}
 - Failed stage verify haiku > sol-r: Error code: 402 - {'error': {'message': 'This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 36433. To increase, visit https://openrouter.ai/settings/credits and add more credits', 'code': 402, 'metadata': {'limit_source': 'openrouter_credits', 'remedy_hint': 'Add credits at https://openrouter.ai/settings/credits, or lower max_tokens / prompt size to fit your remaining balance.', 'provider_name': None, 'previous_errors': [{'code': 402, 'message': 'This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 36433. To increase, visit https://openrouter.ai/settings/credits and add more credits'}, {'code': 402, 'message': 'This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 36433. To increase, visit https://openrouter.ai/settings/credits and add more credits'}]}}, 'user_id': '[redacted]'}
 
 ## Findings
 
-### [CONCERN] CLI gating classes an uncommitted new file as pre-existing code
+### [CONCERN] `round_scope: changes` is accepted on document templates, so the code-diff gate can move a document review's findings out
 
-`compute_changed_lines` builds both its hunks and its path list from `git diff` output (lines 105–115). `git diff` never lists untracked files. `gating_scope._outside` (gating_scope.py:73–84) treats an existing file that the diff does not list as outside the change. So a finding in a brand-new, uncommitted file is classed `pre-existing`, moved out of `findings`, and the verdict is lowered.
+`validate_round_scope` checks only that the value is a `RoundScope` member. It never checks the template. `require_diff` (`src/squadron/pipeline/actions/review_rounds.py:50-56`) checks only that each part has a `diff`. `_base_inputs` (`src/squadron/pipeline/actions/review.py:544-549`) passes `diff` through for every template, and `_validate_inputs` (`review.py:571`) checks only required inputs. So `review: {template: slice, round_scope: changes}` in a run that carries a `diff` param gets the round rules.
 
-The CLI `--diff` path does not snapshot the working tree. `normalize_diff_spec` (git_utils.py:478, called from cli/commands/review.py:1490) does not call `_snapshot_working_tree`. Only `resolve_slice_diff_range` does (git_utils.py:752). The pipeline path is safe, because the slice snapshot runs `git add -A` on a scratch index (git_utils.py:682). The judge's round diff does include untracked files, since `compute_diff_since` reads `git status --porcelain` (screens.py:106–118). So the two measurements disagree about the same tree.
+Nothing downstream stops it. `apply_gating_scope` (`src/squadron/review/rounds/gating_scope.py:149`) has no template check. `location_verified` is set for any template that has a cwd (`src/squadron/review/parsers.py:483-519`). A line-cited finding on the design document, which the diff does not touch, therefore moves to "Outside the change" as pre-existing. The verdict is then re-derived, possibly to PASS. Only the CLI path checks the template (`gating_scope.py:195-202`). No builtin pipeline sets `round_scope` on a document review, so this needs explicit user config.
 
-The existing CLI test uses an untracked `src/other.py` as its "pre-existing" file (`add_untouched_file`), which encodes exactly the case that conflates with a new file. No test covers a new untracked file that holds a finding.
-
-Fix: list untracked, non-excluded files as wholly changed in `ChangedLines.paths` (for example via `git ls-files --others --exclude-standard`), and add a test with a new untracked file holding a finding. I rated this CONCERN rather than FAIL because the reviewer has to raise a finding on an untracked file for it to matter. When it does, the result is a misreported finding that lowers the verdict.
+Fix: reject `round_scope` in validation unless the template is `code`, and check the same thing in `require_diff`.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] Reference judge proxy is an unauthenticated local endpoint that spends the subscription
+### [CONCERN] `_judge_model()` falls back silently to the review step's model
 
-The server binds `127.0.0.1` (line 42). `do_POST` (line 26) parses any body with no token, no `Origin` or `Host` check, and no `Content-Type` check. A simple cross-origin `text/plain` POST from any page open in the same browser is accepted and runs a model turn on the user's Claude subscription. The browser cannot read the response cross-origin, but the spend still happens. DNS rebinding would allow reads as well.
+`_judge_model()` returns `None` when the judge template is not registered. `judge_residue` treats `None` as "no model given" and takes the resolver cascade (`src/squadron/pipeline/actions/findings_addressed/judge.py:101-107`, then `_resolve_model` at lines 45-72). That cascade reads the review step's `step_model` and `profile` params. D6 forbids both from reaching the judge, and the `_resolve_given_model` docstring in the same file says so.
 
-Line 27 has a second problem: a missing `Content-Length` header raises `KeyError` with no HTTP response.
+This is unreachable today. `src/squadron/data/templates/judge-findings-addressed.yaml:54` sets `model: sonnet`. When the fallback does happen, it is silent.
 
-Fix: require a per-run random secret in a custom header, which forces a preflight the server then refuses. Reject any request carrying `Origin`, check that `Host` is `127.0.0.1:<port>`, and return 400 when `Content-Length` is missing. I rated this CONCERN because it is a dev-run script that binds loopback only.
+Fix: raise when the judge template is missing or has no model, instead of returning `None`.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] Removed or renamed module-level names may still be referenced elsewhere
+### [CONCERN] A later round looks for the most recent review of any template, but its docstring says "this template"
 
-The diff removes or renames several names: `recipe_merge.merged_verdict` (moved to `parsers`), `recipe_merge._cell`, `_table` and `_NO_VALUE`, `git_utils._changed_paths` (now `changed_paths`), `addressed.judge._one_line` (now `one_line`), and `findings_addressed.screens._match_key` (now `match_key`). The visible call sites were updated. Any unshown importer or in-file use of the old names would fail at import or at runtime. This needs a repository-wide search, which I could not run.
+`resolve_round` takes `latest_review(...)`, which is the last REVIEW of any template. `_earlier_end` (lines 143-148) then requires that review's `template` to match. The docstrings for D4 say "an earlier review of this template". If a review of another template sits between two code reviews, the later code review logs a WARNING and runs as a first round. Its message, "no earlier 'code' review in this run", is wrong, because an earlier code review exists.
+
+The builtins (P6, P56, P456) do not interleave reviews, so this is latent.
+
+Fix: scan the prior outputs for the last REVIEW whose `metadata["template"]` matches.
+
+Reviewer: haiku-xhigh
+
+### [CONCERN] ten_case_hits.py drops disputed labels but still counts their findings, so the consistency check fails whenever any entry is disputed
+
+`found` is built from every CONCERN/FAIL finding in `out/*.json`, with no disputed filter. `labelled` is built from `labels`, which excludes entries with `disputed: true`. Any disputed finding therefore lands in `found - labelled` and triggers `sys.exit("unlabelled: ...")`. The docstring says disputed entries are "ignored", which implies they should be dropped from both sides of the check. As written, the "without disputed" view cannot run on any labels file that contains a disputed entry.
 
 Reviewer: haiku
 
-### [NOTE] The empty-round branch of `open_check` skips repeat detection
+### [CONCERN] judge_sdk_proxy request handler lets malformed requests escape as unhandled exceptions
 
-When `diff.is_empty`, `open_check` returns at line 116 before `repeat_ids` runs. A new finding that re-raises an earlier one is then not dropped, so it appears twice in the later round. D6 and D7 rule that out. Reachability is narrow: the reviewer must have run on reviewable files while the working tree since the earlier range end is empty, for example after the user reverted the revise.
+Three inputs are not handled inside `do_POST`:
+- `int(self.headers["Content-Length"])` raises `KeyError` or `TypeError` when the header is absent.
+- `json.loads(...)` raises on a malformed body.
+- `hmac.compare_digest` raises `TypeError` when the presented `Authorization` value contains non-ASCII characters, so an unauthenticated request gets a dropped connection instead of a 401.
 
-Even if the branch is reached, `repeat_ids` only matches EXACT_MATCH-settled outcomes, and this branch produces only BYTE_IDENTICAL ones. A fix would need `screen_exact_match` in this branch too. No test covers the case.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The judge's model fallback reads the reviewer's parameters
-
-`_judge_model()` calls `get_template` without `load_all_templates()`. A `None` return sends `judge_residue` through `_resolve_model`. That reads `profile`, `judge` and `step_model` from the review step (findings_addressed/judge.py:52–71), which `_resolve_given_model` exists to keep out of the judge.
-
-This is unreachable today. `_review` loads templates through `_load_template` (review.py:317, 467) before the judge lookup, and the judge template declares `model: sonnet` (judge-findings-addressed.yaml:54). Load the templates inside `_judge_model`, or raise when the judge template is missing, rather than returning `None`.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Two helpers filter the same recipe reviewer list
-
-`_without_repeats` (lines 90–98) and `gating_scope._drop_reviewers` (gating_scope.py:140–146) each reindex `recipe.finding_reviewers` by the positions of the findings kept, then call `dataclasses.replace`. Move one function into a shared module and call it from both.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] One round-scope test accepts either of two outcomes
-
-`assert "could not list" in caplog.text or "could not compute" in (result.error or "")` passes whichever message appears. A regression that drops one of them still passes. Assert on the message `resolve_round` guarantees, the `EmptyScopeError` text.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Pipeline review paths changed from relative to absolute, behind a test named "unchanged"
-
-`_save_part` now passes `reviews_dir=Path(cwd) / REVIEWS_DIR` (lines 950 and 970). Pipeline reviews are therefore written under the step's `cwd`, and `outputs["review_file"]` is absolute, where it used to be relative to the process cwd. The change looks intended, since `round_exclusions` is relative to the cwd git runs in (rounds/changed_lines.py). The consumers I checked (`run_outcome`, `summary_artifacts`, `review_revise`) take the path as given.
-
-But `tests/pipeline/actions/test_review_action_single_file.py` still calls its case `test_single_task_file_review_is_unchanged` while its expected output changed. Rename the test, and note the path change in the DEVLOG.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Comment on the fused-tag regex is out of date
-
-The comment above `_TAG_FUSION_RE` (lines 573–575) lists `category:`, `location:` and `conflicts-with:`. The regex at line 576 now also matches `carried-from:`. Update the comment.
-
-Reviewer: haiku-xhigh
-
-### [PASS] `review/rounds/` has no runtime imports from `pipeline/`
-
-I searched `src/squadron/review` for `pipeline`, `cli`, `recipes` and `metrology` imports. The only hit is a `TYPE_CHECKING` import of `ActionResult` in `review/addressed/models.py:22`. The layering claim in the module docstrings holds.
-
-Reviewer: haiku-xhigh
-
-### [PASS] Git and judge work for later rounds stays off the event loop
-
-`resolve_round` (line 350), `apply_scope_to_result`, `stamp_range_end_off_thread`, the `apply_gating_scope` call in `finish_later_round`, `_round_diff` in `open_check`, and the review_recipe save all run under `asyncio.to_thread`. The new synchronous work on the loop is dict and list handling. The later-round path also skips the pre-existing `assert_reviewable_scope` call, which still runs on the loop for first rounds.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] Review is limited to the diff text; no file or test was read
-
-No tools were available, so no file was opened and no test was run. Claims about code outside the hunks, and any PASS, would need a read of the underlying files to be verified.
+The `try` only covers the SDK call. Malformed or unauthenticated requests should get a 400 or 401, not an uncaught handler exception.
 
 Reviewer: haiku
 
-### [NOTE] Test named for "changed only the earlier review file" describes a round where nothing changed
+### [NOTE] Two different constants share the name `EMPTY_ROUND_NOTE`
 
-The docstring says the revise changed nothing, and the fake revise step never commits. The name says the round changed only the earlier review file. The behavior tested is "no change at all", so the name should match it.
+`review_open_check.py:41` defines `EMPTY_ROUND_NOTE = "the round changed no reviewable file"`. `src/squadron/review/addressed/screens.py:154` defines the same name as "round produced no changes", and `review/addressed/__init__.py` re-exports it. Rename one of them.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Test git helpers are duplicated again
+
+This diff adds `git` in `round_check_support.py:19` and `tests/review/rounds/git_repo.py:38`, and `_git` in `test_review_round_scope.py:115`, `test_review_round_resolve.py:23` and `tests/pipeline/test_later_round_executor.py:46`. `tests/conftest.py:177` already provides `run_test_git`. Use the shared helper.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] The "git could not list" test passes on either of two messages
+
+The test asserts `not result.success` and that no reviewer or judge ran, and those hold. The message check, `"could not list" in caplog.text or "could not compute" in (result.error or "")`, passes whichever failure path ran. Assert on the `EmptyScopeError` text that `resolve_round` raises. An earlier review already flagged this, and it is still in the code.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `_without_repeats` duplicates `_drop_reviewers`
+
+`_without_repeats` (lines 90-97) rebuilds `finding_reviewers` by kept index. `_drop_reviewers` in `src/squadron/review/rounds/gating_scope.py:140-146` does the same thing. Make the gating helper public and call it from both places.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `pipeline/actions/review.py` is 1138 lines
+
+The project guideline is about 300 lines per file, and this file was already over it before this diff. The diff adds `_unreviewed_round`, `_finish_scoped`, `_stamp_range_end` and `_judge_model`. The split into `review_rounds.py` and `review_round_finish.py` is the right direction. `_unreviewed_round` and `_finish_scoped` could move there too.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] The judge proxy's request handling can drop connections with no response, and has no timeout
+
+`do_POST` parses the body (lines 33-35) outside the `try` at line 36. A missing `Content-Length`, bad JSON, or a missing `messages` key drops the connection with no response, and only a traceback reaches stderr. `ask()` (lines 16-26) has no timeout, so a hung SDK session holds the HTTP request open. There is no body size cap. The 401 check runs first, so these paths are reachable only with the token. This is reference tooling, so fix it only if the harness depends on it.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Reference scripts do not meet the Python rules
+
+The Python rules govern every `**/*.py` file. `judge_sdk_proxy.py` has no type hints on `ask` or `do_POST`, lines over 88 characters (3, 12, 14, 38, 41, 44), and semicolon-joined statements (31, 44). `ten_case_hits.py` assigns a lambda (`key = lambda`), and `e13.py` assigns one too (`squash = lambda`). Both `e13.py` and `ten_case_hits.py` call `open()` without `with`, for example `json.load(open(...))`.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Review is diff-only; surrounding files and callers were not read
+
+No file reads or searches were possible here. Claims about behavior outside the shown hunks, such as whether every caller of a renamed symbol was updated, remain unverified and need a tool-enabled review.
+
+Reviewer: haiku
+
+### [NOTE] Module renames may leave stale imports and references in files outside the diff
+
+The diff renames or moves `_one_line` to `one_line` (addressed/judge.py), `_match_key` to `match_key` (addressed/screens.py), `_changed_paths` to `changed_paths` (git_utils.py), `merged_verdict` from recipes/recipe_merge.py to review/parsers.py, and drops `Sequence` from recipe_merge.py's imports. Any remaining caller of the old names, or any remaining use of `Sequence` in recipe_merge.py, would fail at import or lint time. Whether such references exist cannot be checked from the diff.
+
+Reviewer: haiku
+
+### [NOTE] A weak OR assertion lets the round-range failure test pass on either of two different outcomes
+
+The assertion `"could not list" in caplog.text or "could not compute" in (result.error or "")` accepts either the log or the error text, so it does not pin the behavior the test name describes. Asserting on one specific signal would make the test diagnostic.
+
+Reviewer: haiku
+
+### [NOTE] e13.py divides by zero when a template has no hits and no false flags
+
+`score()` computes `precision = len(hits) / (len(hits) + false)`. A run with no hits and no false positives raises `ZeroDivisionError` instead of reporting an empty result. The recall division has the same shape, guarded only by the (also possibly zero) count of golden findings.
 
 Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 12246 chars
+- Response length: 12204 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -277,9 +308,9 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 40
-- Tokens — prompt / cached / cache write / completion / reasoning: 6881662 / 6478332 / 403266 / 135911 / not computed
-- Duration: 558.3 s
+- Turns: 47
+- Tokens — prompt / cached / cache write / completion / reasoning: 6417835 / 5993713 / 424066 / 139224 / not computed
+- Duration: 574.8 s
 - Cost: $1.19
 - `## Summary` located: not computed
 - `## Findings` located: not computed
