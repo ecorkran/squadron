@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from squadron.config.keys import COST_CAP_KEY
 from squadron.config.manager import set_config
-from squadron.core.usage import CostBasis
+from squadron.core.usage import CostBasis, TokenUsage, UsageRecord
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
 from squadron.metrology.recall_run_models import StageOutcome
 from squadron.metrology.recipe_review_models import RecipeReview
 from squadron.models import aliases
+from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review import ReviewAction
 from squadron.pipeline.actions.review_outputs import FINDING_REVIEWERS
 from squadron.pipeline.actions.review_recipe import (
@@ -25,6 +27,7 @@ from squadron.pipeline.actions.review_recipe import (
     recipe_usage_record,
     run_recipe_part,
 )
+from squadron.pipeline.actions.review_rounds import RANGE_END_KEY
 from squadron.pipeline.control_params import PARENT_CONFLICT_RULING
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, execute_pipeline
 from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
@@ -40,6 +43,7 @@ from squadron.recipes.recipe_merge import NOT_GATING_HEADING
 from squadron.recipes.recipe_outcome import RecipeStageResult
 from squadron.recipes.recipe_search import PROJECT_RECIPES_DIR, shipped_recipes_dir
 from squadron.recipes.stage_config import builtin_template
+from squadron.review.addressed.judge import JudgeLegResult
 from squadron.review.models import ReviewResult, Severity, Verdict
 from squadron.review.persistence import NO_GATING_FINDINGS_LINE, REVIEWS_DIR
 from tests.pipeline.actions.line_pass_support import (
@@ -52,6 +56,12 @@ from tests.pipeline.actions.line_pass_support import (
     prepare_repo,
     run_line_pass_review,
     verified_script,
+)
+from tests.pipeline.actions.round_check_support import (
+    WHOLE_RANGE,
+    earlier_finding,
+    git,
+    later_round_repo,
 )
 from tests.pipeline.actions.round_scope_support import (
     add_untouched_file,
@@ -76,6 +86,19 @@ from tests.recipes.support import (
     run_scripted,
 )
 
+# Far larger than any scripted stage's cost, so a record that holds it holds the judge's.
+_JUDGE_COST = 1000.0
+_JUDGE_USAGE = UsageRecord(
+    model="sonnet",
+    alias=None,
+    profile=None,
+    effort=None,
+    turns=1,
+    duration_seconds=None,
+    usage=TokenUsage(),
+    cost_usd=_JUDGE_COST,
+    cost_basis=CostBasis.PROVIDER,
+)
 PROJECT = ProjectId(value="github.com/x/fixture", source=ProjectIdSource.REMOTE)
 A1 = review_finding("a1")
 B1 = review_finding("b1")
@@ -97,15 +120,26 @@ def _script(**overrides: list[Scripted]) -> dict[str, list[Scripted]]:
     return script
 
 
-@pytest.fixture
-def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, patch_config_paths: dict[str, Path]) -> Path:
+def _install_recipe(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(aliases, "load_user_aliases", lambda: dict(RECIPE_ALIASES))
-    root = defect_repo(tmp_path / "repo")
     recipes = root / PROJECT_RECIPES_DIR
     recipes.mkdir(parents=True)
     (recipes / f"{RECIPE_NAME}.yaml").write_text(RECIPE_TEXT, encoding="utf-8")
     monkeypatch.setattr(recipe_review, "derive_project_id", lambda cwd: PROJECT)
     return root
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, patch_config_paths: dict[str, Path]) -> Path:
+    return _install_recipe(defect_repo(tmp_path / "repo"), monkeypatch)
+
+
+@pytest.fixture
+def later_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, patch_config_paths: dict[str, Path]
+) -> Path:
+    """The recipe repo with an earlier range end and a revise commit after it (954)."""
+    return _install_recipe(later_round_repo(tmp_path / "repo"), monkeypatch)
 
 
 def _scripted(monkeypatch: pytest.MonkeyPatch, **overrides: list[Scripted]) -> ScriptedReviewCall:
@@ -729,3 +763,77 @@ async def test_round_scope_moves_a_recipe_review_s_outside_finding_before_the_sa
     assert result.verdict == Verdict.CONCERNS.value
     assert "## Outside the change" in text
     assert "**Verdict:** CONCERNS" in text
+
+
+# --- 954 D5, D6: a later round on a recipe review -----------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_later_recipe_round_carries_the_open_finding_and_keeps_both_reviewers(
+    later_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    carried = {**earlier_finding("F001", "src/app.py:2"), FINDING_REVIEWERS: ["earlier-rev"]}
+    earlier = ActionResult(
+        success=True,
+        action_type=ActionType.REVIEW,
+        outputs={},
+        findings=[carried],
+        metadata={"template": "code", RANGE_END_KEY: git(later_repo, "rev-parse", "HEAD~1")},
+    )
+    scripted = _scripted(
+        monkeypatch,
+        **{
+            # A different category from the carried finding's, so it is not read as a repeat.
+            "rev-a": [review_result([replace(inside_finding("a1"), category="security-hygiene")])],
+            "rev-b": [review_result([], Verdict.PASS)],
+        },
+    )
+    sink = FakeRecipeSink()
+    context = _context(later_repo, sink, model=RECIPE_NAME, round_scope="changes", diff=WHOLE_RANGE)
+    context = replace(context, iteration=1, prior_outputs={"review": earlier})
+    judge = AsyncMock(return_value=JudgeLegResult(usage=_JUDGE_USAGE))
+    with patch("squadron.pipeline.actions.review_open_check.judge_residue", judge):
+        result = await _execute(context)
+
+    assert result.success, result.error
+    assert scripted.calls
+    findings = [cast(dict[str, object], f) for f in result.findings]
+    assert [f["summary"] for f in findings] == ["summary of F001", "a1"]
+    assert [f[FINDING_REVIEWERS] for f in findings] == [("earlier-rev",), ("rev-a",)]
+    text = _read_review(result, later_repo)
+    assert "## Earlier findings" in text
+    # The judge's spend joins the recipe's in the step's one record.
+    record = UsageRecord.from_dict(cast(dict[str, object], result.metadata[USAGE_KEY]))
+    assert record.cost_usd is not None
+    assert _JUDGE_COST <= record.cost_usd < _JUDGE_COST + 1
+    assert result.metadata[RANGE_END_KEY] == git(later_repo, "rev-parse", "HEAD")
+
+
+@pytest.mark.asyncio
+async def test_a_later_recipe_round_with_no_reviewable_file_runs_no_stage_and_carries_reviewers(
+    later_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    carried = {**earlier_finding("F001", "src/app.py:2"), FINDING_REVIEWERS: ["earlier-rev"]}
+    earlier = ActionResult(
+        success=True,
+        action_type=ActionType.REVIEW,
+        outputs={},
+        findings=[carried],
+        metadata={"template": "code", RANGE_END_KEY: git(later_repo, "rev-parse", "HEAD")},
+    )
+    scripted = _scripted(monkeypatch)
+    context = _context(
+        later_repo, FakeRecipeSink(), model=RECIPE_NAME, round_scope="changes", diff=WHOLE_RANGE
+    )
+    context = replace(context, iteration=1, prior_outputs={"review": earlier})
+    judge = AsyncMock(return_value=JudgeLegResult(usage=_JUDGE_USAGE))
+    with patch("squadron.pipeline.actions.review_open_check.judge_residue", judge):
+        result = await _execute(context)
+
+    assert result.success, result.error
+    # The recipe file the fixture adds is an uncommitted change, so the judge is asked.
+    assert scripted.calls == []
+    findings = [cast(dict[str, object], f) for f in result.findings]
+    assert [f[FINDING_REVIEWERS] for f in findings] == [("earlier-rev",)]
+    assert result.verdict == Verdict.CONCERNS.value
+    assert "## Earlier findings" in _read_review(result, later_repo)

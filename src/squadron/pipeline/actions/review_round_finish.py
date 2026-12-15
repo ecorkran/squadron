@@ -17,6 +17,8 @@ from squadron.pipeline.actions.review_open_check import OpenCheck, open_check
 from squadron.pipeline.actions.review_outputs import FINDING_REVIEWERS
 from squadron.pipeline.actions.review_rounds import RoundPlan
 from squadron.pipeline.models import ActionContext
+from squadron.pipeline.usage_capture import combine_usage, stamp
+from squadron.providers.base import USAGE_KEY
 from squadron.review.addressed.models import records_from_dicts
 from squadron.review.models import (
     RecipeReviewInfo,
@@ -144,3 +146,15 @@ async def finish_later_round(
         len(result.findings) - sum(1 for entry in checked.earlier if entry.open),
     )
     return checked.usage
+
+
+def add_judge_usage(metadata: dict[str, object], judge: UsageRecord | None) -> None:
+    """The step's usage record as the reviewer's plus the judge's (D6); the judge's alone when
+    the reviewer reported none. Nothing changes when the round made no judge call."""
+    if judge is None:
+        return
+    reviewer = metadata.get(USAGE_KEY)
+    if reviewer is None:
+        stamp(metadata, judge)
+        return
+    stamp(metadata, combine_usage(UsageRecord.from_dict(cast("Mapping[str, object]", reviewer)), judge))

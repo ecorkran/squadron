@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 import pytest
 
 from squadron.core.models import AgentConfig, Message
-from squadron.pipeline.actions.dispatch import REVISE_GUIDANCE, DispatchAction
+from squadron.pipeline.actions.dispatch import CARRIED_FINDING_LABEL, REVISE_GUIDANCE, DispatchAction
 from squadron.pipeline.actions.protocol import Action
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel
@@ -784,6 +784,23 @@ class TestFeedbackReview:
             < prompt.index(outcome_instruction())
             < prompt.index(f"Revise `{_DESIGN}` in place")
         )
+
+    def test_a_carried_finding_is_labelled_and_numbering_is_unchanged(
+        self, action: DispatchAction
+    ) -> None:
+        review = _findings_review(
+            {"severity": "concern", "summary": "Still open", "carried_from": 0},
+            {"severity": "concern", "summary": "Raised now", "carried_from": None},
+        )
+        ctx = _make_context(params={"feedback": "review"}, prior_outputs={"0-review-0": review})
+
+        prompt = below_step_notice(action._resolve_prompt(ctx).text)
+
+        assert f"- Finding 1 [concern] {CARRIED_FINDING_LABEL} Still open" in prompt
+        assert "- Finding 2 [concern] Raised now" in prompt
+        assert prompt.count(CARRIED_FINDING_LABEL) == 1
+        # The outcome answers use the numbers the findings were given.
+        assert outcome_instruction() in prompt
 
     @pytest.mark.parametrize(
         "found",

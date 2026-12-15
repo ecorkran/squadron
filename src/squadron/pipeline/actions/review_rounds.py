@@ -13,9 +13,11 @@ from dataclasses import dataclass
 
 from squadron.pipeline.actions.review_outputs import latest_review
 from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.review.addressed.models import concern_plus, read_findings
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError, changed_paths, run_git
 from squadron.review.models import ReviewResult
 from squadron.review.rounds.changed_lines import range_end, round_exclusions
+from squadron.review.rounds.earlier import render_earlier_findings
 from squadron.review.rounds.gating_scope import apply_gating_scope
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
 from squadron.review.templates import ReviewTemplate
@@ -53,9 +55,9 @@ def require_diff(scope: RoundScope, parts: Sequence[Mapping[str, str]], step_nam
         )
 
 
-async def apply_scope_to_result(result: ReviewResult, inputs: Mapping[str, str], cwd: str) -> None:
+async def apply_scope_to_result(result: ReviewResult, diff_range: str, cwd: str) -> None:
     """Move the findings outside the change out of ``result`` (D2), off the event loop."""
-    await asyncio.to_thread(apply_gating_scope, result, inputs["diff"], cwd)
+    await asyncio.to_thread(apply_gating_scope, result, diff_range, cwd)
 
 
 def _rev_parse(spec: str, cwd: str) -> str | None:
@@ -89,11 +91,9 @@ def stamp_range_end(metadata: dict[str, object], diff_range: str, cwd: str) -> N
     metadata[RANGE_END_KEY] = sha
 
 
-async def stamp_range_end_off_thread(
-    metadata: dict[str, object], inputs: Mapping[str, str], cwd: str
-) -> None:
-    """``stamp_range_end`` for a part's ``diff`` input, off the event loop."""
-    await asyncio.to_thread(stamp_range_end, metadata, inputs["diff"], cwd)
+async def stamp_range_end_off_thread(metadata: dict[str, object], diff_range: str, cwd: str) -> None:
+    """``stamp_range_end`` off the event loop."""
+    await asyncio.to_thread(stamp_range_end, metadata, diff_range, cwd)
 
 
 @dataclass(frozen=True)
@@ -114,6 +114,18 @@ class RoundPlan:
     @property
     def is_later(self) -> bool:
         return self.earlier is not None
+
+
+def later_round_inputs(inputs: Mapping[str, str], plan: RoundPlan) -> dict[str, str]:
+    """A part's inputs for a later round: the round range as ``diff`` and the earlier findings (D5).
+
+    The earlier findings are those at concern or above that the earlier review reported, carried
+    ones included; the template tells the reviewer to leave them out of what it raises.
+    """
+    if plan.round_range is None:
+        raise RoundScopeError("a later round has no round range")
+    earlier = concern_plus(read_findings(plan.earlier))
+    return {**inputs, "diff": plan.round_range, "earlier_findings": render_earlier_findings(earlier)}
 
 
 def _first_round(whole_range: str, context: ActionContext, why: str) -> RoundPlan:
