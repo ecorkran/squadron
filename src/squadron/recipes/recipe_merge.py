@@ -40,7 +40,7 @@ from squadron.review.models import (
     Verdict,
     VerdictSource,
 )
-from squadron.review.parsers import verdict_from_findings
+from squadron.review.parsers import merged_verdict
 from squadron.review.table_cells import NO_VALUE, table
 
 #: The heading of the stage section in the review file.
@@ -126,14 +126,6 @@ def merged_findings(
     """
     merged = _kept(outcome) + [f for r in outcome.reviewers for f in _from(r, r.uncombed)]
     return [finding for finding, _ in merged], tuple(raisers for _, raisers in merged)
-
-
-def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
-    """The existing findings rule; an incomplete recipe gives UNKNOWN or FAIL, never PASS."""
-    verdict = verdict_from_findings(findings)
-    if complete:
-        return verdict
-    return Verdict.UNKNOWN if verdict is Verdict.PASS else Verdict.FAIL
 
 
 def _counts(stage: RecipeStageResult) -> str:

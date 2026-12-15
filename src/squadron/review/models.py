@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from squadron import __version__
 from squadron.core.models import Effort, SystemPromptMode
@@ -15,6 +16,9 @@ from squadron.project_rules.conventions import ConventionsSource
 from squadron.review.injected_file import InjectedFile
 from squadron.review.read_record import read_record_dict
 from squadron.review.run_cost import RunCost
+
+if TYPE_CHECKING:
+    from squadron.review.rounds.gating_scope import OutsideChange
 
 
 class Verdict(StrEnum):
@@ -104,8 +108,9 @@ class ReviewFinding:
     # Tri-state deliberately: a plain bool would collapse "checked and bad"
     # with "never checked", and the second is by far the more common. A gate
     # reading False as "hallucinated" would reject most legitimate findings on
-    # non-code templates. Written, never read — nothing in this slice consumes
-    # it, and it is absent from StructuredFinding, to_dict, and frontmatter.
+    # non-code templates. Read by the gating rule (954 D1): a line citation whose
+    # value is not True keeps gating. It is on StructuredFinding and in to_dict,
+    # and absent from frontmatter.
     location_verified: bool | None = None
     # The category string the model emitted, kept when write-time normalization
     # changed it (slice 402, D4). None when the emitted string was already canonical.
@@ -365,6 +370,9 @@ class ReviewResult:
     profile: str | None = None
     # Set only on a recipe review's merged result (slice 434, D7); not in to_dict().
     recipe: RecipeReviewInfo | None = None
+    # Findings moved out of ``findings`` because they are outside the change (954 D2).
+    # None when nothing moved; the only writer is review.rounds.gating_scope.
+    outside_change: OutsideChange | None = None
 
     @property
     def run_cost(self) -> RunCost:
@@ -423,6 +431,21 @@ class ReviewResult:
                     "conflicts_with": f.conflicts_with,
                 }
                 for f in self.findings
+            ],
+            # 954 D2: the findings moved out as not gating; [] when nothing moved.
+            "outside_change": [
+                {
+                    "severity": o.finding.severity.value,
+                    "title": o.finding.title,
+                    "description": o.finding.description,
+                    "file_ref": o.finding.file_ref,
+                    "category": o.finding.category,
+                    "raw_category": o.finding.raw_category,
+                    "location": o.finding.location,
+                    "conflicts_with": o.finding.conflicts_with,
+                    "reason": o.reason.value,
+                }
+                for o in (self.outside_change.findings if self.outside_change else [])
             ],
             "structured_findings": [
                 {

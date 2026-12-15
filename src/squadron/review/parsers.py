@@ -167,6 +167,14 @@ def verdict_from_findings(findings: list[ReviewFinding]) -> Verdict:
     return Verdict.PASS
 
 
+def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
+    """The existing findings rule; an incomplete recipe gives UNKNOWN or FAIL, never PASS."""
+    verdict = verdict_from_findings(findings)
+    if complete:
+        return verdict
+    return Verdict.UNKNOWN if verdict is Verdict.PASS else Verdict.FAIL
+
+
 def _parse_finite_float(raw: str) -> float | None:
     """Parse a string to a finite float, or None.
 

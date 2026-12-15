@@ -28,6 +28,7 @@ from squadron.review.git_utils import run_git
 from squadron.review.models import ReviewResult, Verdict, VerdictSource
 from squadron.review.parts import part_stem
 from squadron.review.read_record import read_record_lines
+from squadron.review.rounds.sections import outside_change_section
 from squadron.review.run_cost import NOT_COMPUTED, RunCost
 from squadron.review.section_coverage import section_coverage_lines
 from squadron.review.turn_capture import describe_budget, describe_effort, ended_mid_task
@@ -234,9 +235,23 @@ def resolve_reviewed_sha(cwd: str) -> str | None:
     return sha
 
 
-#: The Findings line of a recipe review with no gating finding; ``{count}`` is how many
-#: findings are not gating: filtered by category (437 D6) or disputed (953 D7).
-NO_GATING_FINDINGS_LINE = "No gating findings; {count} not gating (see the Recipe section)."
+#: The Findings line of a review with no gating finding; ``{count}`` is how many findings
+#: are not gating: filtered by category (437 D6), disputed (953 D7) or outside the change
+#: (954 D2). Each is listed above the Findings section.
+NO_GATING_FINDINGS_LINE = "No gating findings; {count} not gating (listed above)."
+
+
+def not_gating_count(result: ReviewResult) -> int:
+    """How many findings are listed but do not gate, when no finding gates; else 0.
+
+    The one predicate for the "No gating findings" line, so the saved file and the
+    terminal print it in the same case (954 D2).
+    """
+    if result.findings:
+        return 0
+    recipe_count = result.recipe.not_gating if result.recipe is not None else 0
+    outside_count = len(result.outside_change.findings) if result.outside_change else 0
+    return recipe_count + outside_count
 
 
 def _not_gating_findings_section(count: int) -> list[str]:
@@ -784,6 +799,9 @@ def format_review_markdown(
         lines.append(recipe.stage_section)
         lines.append("")
 
+    if result.outside_change is not None and result.outside_change.findings:
+        lines.extend(outside_change_section(result.outside_change))
+
     if result.findings:
         lines.append("## Findings")
         lines.append("")
@@ -795,8 +813,8 @@ def format_review_markdown(
             if finding.file_ref:
                 lines.append(f"\n-> {finding.file_ref}")
             lines.append("")
-    elif recipe is not None and recipe.not_gating > 0:
-        lines.extend(_not_gating_findings_section(recipe.not_gating))
+    elif (not_gating := not_gating_count(result)) > 0:
+        lines.extend(_not_gating_findings_section(not_gating))
     elif result.fallback_used:
         # A degraded parse must never render as a clean review. The findings exist in
         # the model's output; squadron could not parse them into the required

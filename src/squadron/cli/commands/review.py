@@ -16,6 +16,7 @@ from rich import print as rprint
 from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 from squadron.cli.commands.cwd_resolution import resolve_repo_cwd
@@ -67,9 +68,11 @@ from squadron.review.git_utils import (
 from squadron.review.models import ReviewResult, Severity, Verdict
 from squadron.review.parts import review_parts, worst_verdict
 from squadron.review.persistence import (
+    NO_GATING_FINDINGS_LINE,
     TASKS_DIR,
     SaveTargetProtocol,
     SliceInfo,
+    not_gating_count,
     resolve_arch_file,
     resolve_reviewed_sha,
     resolve_slice_info,
@@ -78,6 +81,13 @@ from squadron.review.persistence import (
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
 from squadron.review.review_client import run_review_with_profile
+from squadron.review.rounds.gating_scope import OutsideChange
+from squadron.review.rounds.sections import (
+    OUTSIDE_CHANGE_COLUMNS,
+    OUTSIDE_CHANGE_HEADING,
+    VERDICT_BEFORE_LINE,
+    outside_change_cells,
+)
 from squadron.review.rules import (
     ReviewRules,
     RulesSource,
@@ -88,6 +98,7 @@ from squadron.review.rules import (
 )
 from squadron.review.run_cost import RunCost
 from squadron.review.save_target import ArchTarget, SliceTarget
+from squadron.review.table_cells import NO_VALUE
 from squadron.review.task_gate_files import TaskFileReadError, gate_task_files
 from squadron.review.template_inputs import missing_input_files
 from squadron.review.templates import (
@@ -196,6 +207,22 @@ def _display_tool_telemetry(console: Console, result: ReviewResult) -> None:
         console.print(f"  Tools: {escape(str(names))} — {calls} calls", style="dim")
 
 
+def _print_outside_change(console: Console, outside: OutsideChange) -> None:
+    """The "Outside the change" table; every cell is model text, so none is parsed as markup."""
+    console.print()
+    console.print(Text(OUTSIDE_CHANGE_HEADING.removeprefix("## "), style="bold"))
+    if outside.verdict_before is not None:
+        console.print(
+            VERDICT_BEFORE_LINE.format(verdict=outside.verdict_before.value), style="dim", markup=False
+        )
+    grid = Table(show_header=True, header_style="bold", box=None, pad_edge=False)
+    for column in OUTSIDE_CHANGE_COLUMNS:
+        grid.add_column(column)
+    for row in outside_change_cells(outside):
+        grid.add_row(*(Text(value or NO_VALUE) for value in row))
+    console.print(grid)
+
+
 def _display_terminal(result: ReviewResult, verbosity: int = 0) -> None:
     """Rich-formatted terminal output with verbosity levels.
 
@@ -225,6 +252,9 @@ def _display_terminal(result: ReviewResult, verbosity: int = 0) -> None:
     # Always printed, saved or not: with --no-save this is the only place the spend shows.
     console.print(f"  {result.run_cost.summary_line()}", style="dim", markup=False)
 
+    if result.outside_change is not None and result.outside_change.findings:
+        _print_outside_change(console, result.outside_change)
+
     if not result.findings:
         # Two distinct degraded parses, both of which used to print as clean. A verdict
         # that parsed with no findings (#72), and a parse that recovered neither (#61) —
@@ -232,7 +262,9 @@ def _display_terminal(result: ReviewResult, verbosity: int = 0) -> None:
         # result.verdict rather than a resolved one because the judge path renders
         # through _display_resolution and never reaches here, so no score-derived
         # UNKNOWN can arrive.
-        if result.fallback_used:
+        if not_gating := not_gating_count(result):
+            console.print(f"  {NO_GATING_FINDINGS_LINE.format(count=not_gating)}", style="dim")
+        elif result.fallback_used:
             console.print(
                 "  Review degraded: verdict parsed, findings did not.",
                 style="bold yellow",

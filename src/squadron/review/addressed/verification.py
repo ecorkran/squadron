@@ -21,6 +21,11 @@ from squadron.review.parsers import UNVERIFIED_LOCATION, location_path
 _logger = logging.getLogger(__name__)
 
 
+def paths_match(first: str, second: str) -> bool:
+    """Whether two repo paths name the same file, compared leniently by suffix."""
+    return first == second or first.endswith(f"/{second}") or second.endswith(f"/{first}")
+
+
 def diff_touches(location: str, changed_paths: frozenset[str]) -> bool:
     """Whether the round's diff touched the file a finding cites.
 
@@ -35,10 +40,7 @@ def diff_touches(location: str, changed_paths: frozenset[str]) -> bool:
     path = location_path(location)
     if not path:
         return False
-    return any(
-        changed == path or changed.endswith(f"/{path}") or path.endswith(f"/{changed}")
-        for changed in changed_paths
-    )
+    return any(paths_match(changed, path) for changed in changed_paths)
 
 
 def verify_outcomes(
