@@ -130,34 +130,35 @@ revision_number: 2
 **Commit**: `feat: record where each scoped code review's diff range ends`
 
 ### Task 10: Carried-finding fields, the tag line and its parse (D7) — Effort 2
-- [ ] `review/models.py`: `ReviewFinding.carried_from: int | None = None`; `StructuredFinding` gains `description` and `carried_from`, filled by `structured_findings`. `to_dict()` and the frontmatter `findings:` block do not gain them
-- [ ] Carried findings stay in the frontmatter `findings:` block, because the verdict there rests on them. `metrology/review_ingest.py` records each review file's block, so there a carried finding counts once per round file, as a finding a fresh reviewer raises again counts today; D8's count-once rule is for `sq stats outcomes`. No ingest change
-- [ ] Every finding dict now has both keys. Update the exact-dict assertion in `tests/pipeline/actions/test_review_action_single_file.py` and any other exact finding-dict pin (mechanical)
-- [ ] `review/persistence.py`: a finding with `carried_from` gets the line `carried-from: <round>` directly under its heading. The writer emits no `category:` or `location:` line today, so the design's "after `location:`" becomes "first line of the body"; note this under the task
-- [ ] `review/parsers.py`: reads `carried-from:` as it reads `conflicts-with:` and strips it from the body; a non-integer value is ignored with a WARNING
-- [ ] Tests: a saved file with a carried finding parses back with `carried_from`; a finding without the tag reads `None`; a malformed value
+- [x] `review/models.py`: `ReviewFinding.carried_from: int | None = None`; `StructuredFinding` gains `description` and `carried_from`, filled by `structured_findings`. `to_dict()` and the frontmatter `findings:` block do not gain them
+- [x] Carried findings stay in the frontmatter `findings:` block, because the verdict there rests on them. `metrology/review_ingest.py` records each review file's block, so there a carried finding counts once per round file, as a finding a fresh reviewer raises again counts today; D8's count-once rule is for `sq stats outcomes`. No ingest change
+- [x] Every finding dict now has both keys. Update the exact-dict assertion in `tests/pipeline/actions/test_review_action_single_file.py` and any other exact finding-dict pin (mechanical)
+- [x] `review/persistence.py`: a finding with `carried_from` gets the line `carried-from: <round>` directly under its heading. The writer emits no `category:` or `location:` line today, so the design's "after `location:`" becomes "first line of the body"; note this under the task
+- [x] `review/parsers.py`: reads `carried-from:` as it reads `conflicts-with:` and strips it from the body; a non-integer value is ignored with a WARNING
+- [x] Tests: a saved file with a carried finding parses back with `carried_from`; a finding without the tag reads `None`; a malformed value
 
 ### Task 11: Pure later-round rules (D6, D7) — Effort 3
-- [ ] Make `review/addressed/judge.py::_one_line` public (`one_line`). Move `_match_key` from `pipeline/actions/findings_addressed/screens.py` to `review/addressed/screens.py` as `match_key` (it reads only `FindingRecord` and `UNVERIFIED_LOCATION`); `screen_exact_match` imports it from there. Update callers and tests (mechanical). `review/rounds/` still imports nothing from `pipeline/`
-- [ ] `review/addressed/models.py`: `records_from_dicts(dicts) -> list[FindingRecord]`, the loop `read_findings` runs over `ActionResult.findings`, extracted so `read_findings` calls it. A `ReviewResult`'s findings become records through it, from `[sf.__dict__ for sf in result.structured_findings]`, the dicts `_finding_dicts` builds; a record's `finding_id` `F00n` is position n of `result.findings`
-- [ ] New `review/rounds/earlier.py`, pure:
-  - [ ] `EarlierFinding` (frozen): id in the earlier review, severity, location, title, `open: bool`, the deciding `SettlingScreen` or `None`, note
-  - [ ] `is_open(outcome, record, new_gating_ids) -> bool`: D6's status table; a finding with no outcome is open, and `addressed` on a record whose location is `unverified` stays open, since `verify_outcomes` cannot check it (D6: only a verified `addressed` closes; note this under the task)
-  - [ ] `repeat_ids(new_records, earlier_records, exact_match_outcomes) -> set[str]`: the ids of the new records whose `match_key` equals that of an earlier record the exact-match screen settled
-  - [ ] `carried_finding(finding_dict, earlier_round) -> ReviewFinding`: severity enum from the lowercase dict value, title from `summary`, description, category, location; `carried_from` is the dict's own value when set, else `earlier_round`
-  - [ ] `compose(carried, carried_reviewers, new) -> (findings, reviewers)`: carried first in the earlier order, then new; reviewers in the same order
-  - [ ] `render_earlier_findings(records) -> str`: one line each (severity, location, title) collapsed with `one_line`
-- [ ] Tests (pure): `records_from_dicts` on a `ReviewResult`'s structured findings; each status-table row; a missing status; a repeat found by `match_key`; a finding carried twice keeps `carried_from` 0; carried reviewers in order; a title with newlines renders on one line
+- [x] Make `review/addressed/judge.py::_one_line` public (`one_line`). Move `_match_key` from `pipeline/actions/findings_addressed/screens.py` to `review/addressed/screens.py` as `match_key` (it reads only `FindingRecord` and `UNVERIFIED_LOCATION`); `screen_exact_match` imports it from there. Update callers and tests (mechanical). `review/rounds/` still imports nothing from `pipeline/`
+- [x] `review/addressed/models.py`: `records_from_dicts(dicts) -> list[FindingRecord]`, the loop `read_findings` runs over `ActionResult.findings`, extracted so `read_findings` calls it. A `ReviewResult`'s findings become records through it, from `[sf.__dict__ for sf in result.structured_findings]`, the dicts `_finding_dicts` builds; a record's `finding_id` `F00n` is position n of `result.findings`
+- [x] New `review/rounds/earlier.py`, pure:
+  - [x] `EarlierFinding` (frozen): id in the earlier review, severity, location, title, `open: bool`, the deciding `SettlingScreen` or `None`, note
+  - [x] `is_open(outcome, record, new_gating_ids) -> bool`: D6's status table; a finding with no outcome is open, and `addressed` on a record whose location is `unverified` stays open, since `verify_outcomes` cannot check it (D6: only a verified `addressed` closes; note this under the task)
+  - [x] `repeat_ids(new_records, earlier_records, exact_match_outcomes) -> set[str]`: the ids of the new records whose `match_key` equals that of an earlier record the exact-match screen settled
+  - [x] `carried_finding(finding_dict, earlier_round) -> ReviewFinding`: severity enum from the lowercase dict value, title from `summary`, description, category, location; `carried_from` is the dict's own value when set, else `earlier_round`
+  - [x] `compose(carried, carried_reviewers, new) -> (findings, reviewers)`: carried first in the earlier order, then new; reviewers in the same order
+  - [x] `render_earlier_findings(records) -> str`: one line each (severity, location, title) collapsed with `one_line`
+- [x] Tests (pure): `records_from_dicts` on a `ReviewResult`'s structured findings; each status-table row; a missing status; a repeat found by `match_key`; a finding carried twice keeps `carried_from` 0; carried reviewers in order; a title with newlines renders on one line
+- Decided: only a verified `addressed` closes a finding; `addressed` on an `unverified` location or a malformed record stays open (`verify_outcomes` cannot check it). `compose` takes optional `new_reviewers` so the reviewer list stays aligned with the findings.
 
 ### Task 12: The round instructions in the prompt (D5) — Effort 1
-- [ ] `data/templates/code.yaml`: optional input `earlier_findings`
-- [ ] `review/builders/code.py`: when `earlier_findings` is present, D5's two round-instruction paragraphs replace the "Run `git diff` ..." sentence in both of its branches (with and without `diff_exclude_patterns`), followed by the earlier findings in a labelled fence sized by `_fence_for`. Without it the prompt is unchanged
-- [ ] Tests: with the input, with and without `diff_exclude_patterns` → both paragraphs, the fenced findings, no `git diff`; without it → equal to today's prompt. `tests/review/test_builtin_code.py` holds the builder tests; its `test_optional_inputs` pin gains the input (mechanical)
+- [x] `data/templates/code.yaml`: optional input `earlier_findings`
+- [x] `review/builders/code.py`: when `earlier_findings` is present, D5's two round-instruction paragraphs replace the "Run `git diff` ..." sentence in both of its branches (with and without `diff_exclude_patterns`), followed by the earlier findings in a labelled fence sized by `_fence_for`. Without it the prompt is unchanged
+- [x] Tests: with the input, with and without `diff_exclude_patterns` → both paragraphs, the fenced findings, no `git diff`; without it → equal to today's prompt. `tests/review/test_builtin_code.py` holds the builder tests; its `test_optional_inputs` pin gains the input (mechanical)
 
 ### Task 13: `judge_residue` parameters and the usage sum (D6) — Effort 2
-- [ ] `pipeline/actions/findings_addressed/judge.py::judge_residue` gains keyword-only `model: str | None = None` and `action_type: str = ActionType.GATE`. With `model`, `_resolve_model` resolves that alias alone (`resolve_full(model)`), ahead of the cascade, so `sq run -m` cannot pick the judge; the profile is the resolved alias's own, else SDK, and `context.params["profile"]` (the review step's) is not read. The usage record is captured under `action_type`
-- [ ] `pipeline/usage_capture.py`: `combine_usage(first, second) -> UsageRecord`, pure: tokens, turns and duration summed; cost summed, and when one side is unpriced the priced side's cost with a WARNING, as `recipe_usage_record` treats an unpriced stage; model, alias, profile and effort from `first`; `partial` when either is
-- [ ] Tests: the existing `judge_residue` tests pass unchanged; `model` given with `-m` set → the judge resolves the given alias; `model` given with a `profile` param set → the alias's profile; usage captured under the review action type; `combine_usage` sums, an unpriced side, `partial`
+- [x] `pipeline/actions/findings_addressed/judge.py::judge_residue` gains keyword-only `model: str | None = None` and `action_type: str = ActionType.GATE`. With `model`, `_resolve_model` resolves that alias alone (`resolve_full(model)`), ahead of the cascade, so `sq run -m` cannot pick the judge; the profile is the resolved alias's own, else SDK, and `context.params["profile"]` (the review step's) is not read. The usage record is captured under `action_type`
+- [x] `pipeline/usage_capture.py`: `combine_usage(first, second) -> UsageRecord`, pure: tokens, turns and duration summed; cost summed, and when one side is unpriced the priced side's cost with a WARNING, as `recipe_usage_record` treats an unpriced stage; model, alias, profile and effort from `first`; `partial` when either is
+- [x] Tests: the existing `judge_residue` tests pass unchanged; `model` given with `-m` set → the judge resolves the given alias; `model` given with a `profile` param set → the alias's profile; usage captured under the review action type; `combine_usage` sums, an unpriced side, `partial`
 
 **Commit**: `feat: add the pieces later code review rounds are built from`
 

@@ -29,6 +29,7 @@ from squadron.review.addressed.models import (
 )
 from squadron.review.git_utils import run_git
 from squadron.review.models import Verdict
+from squadron.review.parsers import UNVERIFIED_LOCATION
 
 _logger = logging.getLogger(__name__)
 
@@ -191,3 +192,20 @@ def screen_git_failure(diff: RoundDiff) -> ScreenResult:
         diff.failed_command,
     )
     return ScreenResult(outcomes=[], residue=[], leg_verdict=Verdict.UNKNOWN)
+
+
+def match_key(record: FindingRecord) -> tuple[str, str] | None:
+    """The (location, category) key a finding matches on, or None if unmatchable.
+
+    A finding located ``unverified`` has no key. 904 normalizes every unknown
+    location to that one token, so two unrelated findings sharing a category
+    would exact-match on it — a false ``unaddressed`` that traps the loop until
+    exhaustion. Those findings route to the judge instead.
+    """
+    if record.malformed:
+        return None
+    if not record.location or record.location == UNVERIFIED_LOCATION:
+        return None
+    if not record.category:
+        return None
+    return (record.location, record.category)

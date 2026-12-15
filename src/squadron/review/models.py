@@ -86,6 +86,10 @@ class StructuredFinding:
     raw_category: str | None = None
     # The project file this finding says the document contradicts (slice 438 D1).
     conflicts_with: str | None = None
+    # The finding's body, so a later review can carry it from the result alone (954 D7).
+    description: str = ""
+    # The round that first raised a carried finding; None on a finding that is not carried.
+    carried_from: int | None = None
 
 
 @dataclass
@@ -117,6 +121,9 @@ class ReviewFinding:
     raw_category: str | None = None
     # Path from the ``conflicts-with:`` tag (slice 438 D1). None when untagged.
     conflicts_with: str | None = None
+    # The round that first raised this finding, set only on a finding a later review
+    # carries from an earlier one (954 D7). Never read from a reviewer's own text.
+    carried_from: int | None = None
 
 
 @dataclass(frozen=True)
@@ -561,6 +568,8 @@ class ReviewResult:
                     location_verified=f.location_verified,
                     raw_category=f.raw_category,
                     conflicts_with=f.conflicts_with,
+                    description=f.description,
+                    carried_from=f.carried_from,
                 )
             )
         return result

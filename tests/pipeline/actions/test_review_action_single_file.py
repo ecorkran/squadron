@@ -132,6 +132,9 @@ async def test_single_task_file_review_is_unchanged(
             "raw_category": None,
             # Slice 438: null unless the finding carries a conflicts-with: tag.
             "conflicts_with": None,
+            # Slice 954: a later review carries a finding from this dict alone.
+            "description": "No test covers the loop exit.",
+            "carried_from": None,
         }
     ]
     assert result.metadata == {

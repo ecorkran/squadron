@@ -15,10 +15,11 @@ import pytest
 
 from squadron.core.models import Effort
 from squadron.core.usage import CostBasis
+from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.findings_addressed import judge_residue
 from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel
-from squadron.pipeline.usage_capture import UsageCapture
+from squadron.pipeline.usage_capture import UsageCapture, UsageCaptureMissingError
 from squadron.review.addressed import (
     derive_addressed_verdict,
     is_parse_failure,
@@ -491,3 +492,78 @@ async def test_a_judge_call_that_failed_records_no_usage() -> None:
 
     assert leg.failed is True
     assert leg.usage is None
+
+
+@pytest.mark.asyncio
+async def test_a_given_model_is_resolved_alone_whatever_the_cascade_and_step_say() -> None:
+    """954: the review path names the judge's alias; ``-m`` and the step model cannot pick it."""
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+    context = _context(step_model="recipe-name", judge={"model": "haiku"})
+    context.resolver.resolve_full.return_value = ResolvedModel(  # pyright: ignore[reportAttributeAccessIssue]
+        "judge-model", "openrouter"
+    )
+
+    with patch(_JUDGE_TRANSPORT, transport):
+        await judge_residue(
+            context,
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+            model="judge-alias",
+        )
+
+    context.resolver.resolve_full.assert_called_once_with("judge-alias")  # pyright: ignore[reportFunctionMemberAccess]
+    assert transport.call_args.kwargs["model"] == "judge-model"
+
+
+@pytest.mark.asyncio
+async def test_a_given_model_uses_its_own_profile_not_the_review_steps() -> None:
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+    context = _context(profile="openai")
+    context.resolver.resolve_full.return_value = ResolvedModel(  # pyright: ignore[reportAttributeAccessIssue]
+        "judge-model", "openrouter"
+    )
+
+    with patch(_JUDGE_TRANSPORT, transport):
+        await judge_residue(
+            context,
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+            model="judge-alias",
+        )
+
+    assert transport.call_args.kwargs["profile"] == "openrouter"
+
+
+@pytest.mark.asyncio
+async def test_a_given_model_without_a_profile_uses_the_sdk() -> None:
+    transport = AsyncMock(return_value=_review_result("F001: addressed"))
+    context = _context(profile="openai")
+    context.resolver.resolve_full.return_value = ResolvedModel("judge-model", None)  # pyright: ignore[reportAttributeAccessIssue]
+
+    with patch(_JUDGE_TRANSPORT, transport):
+        await judge_residue(
+            context,
+            residue=[_finding("F001")],
+            fresh_findings=[],
+            diff=_diff("src/x.py"),
+            model="judge-alias",
+        )
+
+    assert transport.call_args.kwargs["profile"] == "sdk"
+
+
+@pytest.mark.asyncio
+async def test_usage_is_captured_under_the_given_action_type() -> None:
+    context = _context()
+    context.usage_capture = None
+    with patch(_JUDGE_TRANSPORT, AsyncMock(return_value=_review_result("F001: addressed"))):
+        with pytest.raises(UsageCaptureMissingError, match=ActionType.REVIEW.value):
+            await judge_residue(
+                context,
+                residue=[_finding("F001")],
+                fresh_findings=[],
+                diff=_diff("src/x.py"),
+                action_type=ActionType.REVIEW,
+            )

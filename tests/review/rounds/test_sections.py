@@ -149,3 +149,42 @@ def test_terminal_prints_the_table_and_the_no_gating_line(
 def test_terminal_shows_markup_in_a_title_literally(capsys: pytest.CaptureFixture[str]) -> None:
     _display_terminal(_result([_finding()], [_moved()]))
     assert "[red]markup[/red]" in capsys.readouterr().out
+
+
+# --- the carried-from tag (954 D7) -----------------------------------------------------
+
+
+def _carried(title: str = "carried", round_number: int | None = 0) -> ReviewFinding:
+    finding = _finding(title)
+    finding.carried_from = round_number
+    return finding
+
+
+def test_a_carried_finding_is_written_with_its_tag_and_parses_back() -> None:
+    result = _result([_carried(), _finding("fresh")], [])
+    result.outside_change = None
+    text = _markdown(result)
+
+    parsed = parse_review_output(text, "code", {})
+
+    by_title = {f.title: f for f in parsed.findings}
+    assert by_title["carried"].carried_from == 0
+    assert by_title["fresh"].carried_from is None
+    assert "carried-from" not in by_title["carried"].description
+    assert "carried-from: 0" in text.split("### [CONCERN] carried", 1)[1].splitlines()[1]
+
+
+def test_a_malformed_carried_from_is_ignored_with_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    text = "## Findings\n\n### [CONCERN] odd\ncarried-from: later\n\nbody\n"
+    with caplog.at_level("WARNING"):
+        parsed = parse_review_output(text, "code", {})
+    assert parsed.findings[0].carried_from is None
+    assert any("carried-from" in r.getMessage() for r in caplog.records)
+
+
+def test_structured_findings_carry_the_description_and_round() -> None:
+    structured = _result([_carried("c", 2)], []).structured_findings[0]
+    assert structured.description == "body"
+    assert structured.carried_from == 2

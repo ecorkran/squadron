@@ -52,7 +52,7 @@ class JudgeLegResult:
     usage: UsageRecord | None = None
 
 
-def _one_line(value: str) -> str:
+def one_line(value: str) -> str:
     """Collapse *value* to a single line.
 
     Finding text is model-authored and reaches here through YAML, where a block
@@ -69,9 +69,9 @@ def _render_findings(records: list[FindingRecord]) -> str:
     if not records:
         return "(none)"
     return "\n".join(
-        f"- {record.finding_id}: [{_one_line(record.severity)}] "
-        f"{_one_line(record.category)} at {_one_line(record.location)} "
-        f"— {_one_line(record.summary)}"
+        f"- {record.finding_id}: [{one_line(record.severity)}] "
+        f"{one_line(record.category)} at {one_line(record.location)} "
+        f"— {one_line(record.summary)}"
         for record in records
     )
 

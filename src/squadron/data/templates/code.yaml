@@ -93,6 +93,8 @@ inputs:
       description: "Glob pattern to scope the review"
     - name: diff
       description: "Git ref to diff against (reviews changed files)"
+    - name: earlier_findings
+      description: "Findings of the earlier review, one per line; set on a later review round, which reviews only what the last revise changed"
     - name: pr
       description: "Pull request metadata (title, body, linked issues, discussions) rendered as a fenced block"
 

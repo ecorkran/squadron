@@ -26,6 +26,7 @@ from squadron.review.document_stamp import (
 )
 from squadron.review.git_utils import run_git
 from squadron.review.models import ReviewResult, Verdict, VerdictSource
+from squadron.review.parsers import CARRIED_FROM_TAG
 from squadron.review.parts import part_stem
 from squadron.review.read_record import read_record_lines
 from squadron.review.rounds.sections import outside_change_section
@@ -807,6 +808,8 @@ def format_review_markdown(
         lines.append("")
         for finding in result.findings:
             lines.append(f"### [{finding.severity.value}] {finding.title}")
+            if finding.carried_from is not None:
+                lines.append(f"{CARRIED_FROM_TAG} {finding.carried_from}")
             if finding.description:
                 lines.append("")
                 lines.append(finding.description)

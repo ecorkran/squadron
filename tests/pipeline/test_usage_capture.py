@@ -15,6 +15,7 @@ from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.usage_capture import (
     UsageCapture,
     UsageCaptureMissingError,
+    combine_usage,
     require_capture,
     stamp,
 )
@@ -336,3 +337,85 @@ async def test_executor_gives_every_step_one_capture(caplog: pytest.LogCaptureFi
 
     assert len(seen) == 2 and seen[0] is not None and seen[0] is seen[1]
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+
+
+# --- combine_usage (954 D6) ---------------------------------------------------------
+
+
+def _record(
+    *,
+    cost: float | None,
+    turns: int | None = 2,
+    prompt: int = 100,
+    partial: bool = False,
+    alias: str = "reviewer",
+    basis: CostBasis | None = CostBasis.PROVIDER,
+) -> UsageRecord:
+    return UsageRecord(
+        model=f"{alias}-id",
+        alias=alias,
+        profile="sdk",
+        effort="high",
+        turns=turns,
+        duration_seconds=1.5,
+        usage=TokenUsage(prompt=prompt, completion=10),
+        cost_usd=cost,
+        cost_basis=basis if cost is not None else None,
+        partial=partial,
+    )
+
+
+def test_combine_usage_sums_and_keeps_the_firsts_identity() -> None:
+    combined = combine_usage(_record(cost=0.25), _record(cost=0.5, alias="judge", prompt=40))
+    assert combined.turns == 4
+    assert combined.duration_seconds == 3.0
+    assert combined.usage == TokenUsage(prompt=140, completion=20)
+    assert combined.cost_usd == 0.75
+    assert combined.cost_basis is CostBasis.PROVIDER
+    assert (combined.model, combined.alias, combined.profile, combined.effort) == (
+        "reviewer-id",
+        "reviewer",
+        "sdk",
+        "high",
+    )
+    assert combined.partial is False
+
+
+@pytest.mark.parametrize("unpriced_first", [True, False])
+def test_combine_usage_with_an_unpriced_side_keeps_the_priced_cost_and_warns(
+    unpriced_first: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    priced, unpriced = _record(cost=0.25), _record(cost=None, alias="judge")
+    first, second = (unpriced, priced) if unpriced_first else (priced, unpriced)
+    with caplog.at_level(logging.WARNING):
+        combined = combine_usage(first, second)
+    assert combined.cost_usd == 0.25
+    assert combined.cost_basis is CostBasis.PROVIDER
+    assert any("unpriced" in r.getMessage() for r in caplog.records)
+
+
+def test_combine_usage_of_two_unpriced_sides_is_unpriced_without_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        combined = combine_usage(_record(cost=None), _record(cost=None))
+    assert combined.cost_usd is None
+    assert combined.cost_basis is None
+    assert not caplog.records
+
+
+def test_combine_usage_is_partial_when_either_side_is() -> None:
+    assert combine_usage(_record(cost=0.1), _record(cost=0.1, partial=True)).partial is True
+    assert combine_usage(_record(cost=0.1, partial=True), _record(cost=0.1)).partial is True
+
+
+def test_combine_usage_keeps_none_turns_unless_one_side_reports() -> None:
+    assert combine_usage(_record(cost=0.1, turns=None), _record(cost=0.1, turns=None)).turns is None
+    assert combine_usage(_record(cost=0.1, turns=None), _record(cost=0.1, turns=3)).turns == 3
+
+
+def test_combine_usage_of_differing_cost_bases_has_none() -> None:
+    combined = combine_usage(
+        _record(cost=0.1, basis=CostBasis.PROVIDER), _record(cost=0.1, basis=CostBasis.ALIAS_PRICING)
+    )
+    assert combined.cost_basis is None
