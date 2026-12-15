@@ -61,7 +61,7 @@ revision_number: 1
   - [ ] `FixCheck` (StrEnum): `touched`, `untouched`, `not_checked`
 - [ ] New `review/outcomes/answers.py`, pure, the one place the answer format is defined:
   - [ ] `numbered(findings)`: each `dict` entry of a review result's `findings` paired with its 1-based position among the dict entries; non-dict entries are skipped and take no number
-  - [ ] `answerable(numbered)`: the pairs whose severity, read as `Severity(str(value).upper())` (as `pipeline/parent_conflict.py` does), is CONCERN or FAIL
+  - [ ] `answerable(numbered)`: the pairs whose severity, read as `Severity(str(value).upper())` (as `pipeline/parent_conflict.py` does), is CONCERN or FAIL, and whose category is not `TASK_GATE_CATEGORY` (`review/task_gate.py`). The task gate's findings (slice 933) come from a mechanical check, not a reviewer, so they are never labelled, answered or recorded; deciding it here keeps the prompt, the record and both WARNING rules in agreement
   - [ ] `finding_label(number)`: `Finding <number>`
   - [ ] `outcome_instruction()`: the text of design § API Contracts. It names each of `ANSWERABLE_OUTCOMES` with its meaning and says to answer `fixed` only for a change that was made
   - [ ] `parse_answers(reply, numbers)`: per number in `numbers`, the outcome, the reason and, for `unknown`, the line's text, by the rules of D3 (list markers, emphasis and backticks removed; `finding`, optional `#`, a number in `numbers`, then optional whitespace and `:`, `-`, `–` or `—`; case-insensitive whole-word outcome with space, hyphen and underscore read alike; last line with one of the four wins, else the last answer line gives `unknown`, else `unanswered`)
@@ -79,6 +79,7 @@ revision_number: 1
   - [ ] a line for a NOTE finding's number or a number not in the review: ignored
   - [ ] `1. Updated the parser`: not an answer line
   - [ ] NOTE, CONCERN, NOTE, FAIL: `answerable(numbered(...))` gives numbers 2 and 4; a non-dict entry between them shifts no number
+  - [ ] a FAIL finding with the task gate's category (built by `merge_gate_results`, the real gate) is not answerable
   - [ ] the instruction names exactly `ANSWERABLE_OUTCOMES`
 - [ ] Success: tests pass
 
@@ -164,7 +165,7 @@ revision_number: 1
   - [ ] the id is `outcome_record_id(...)` over `review_input_files(result)`
   - [ ] saves it and sets `result.metadata[OUTCOME_RECORD_KEY]` to the record id
   - [ ] catches `MetrologyIdentityError`, `MetrologyStoreError` and `OSError` only: one WARNING naming the step, result unchanged
-- [ ] `pipeline/actions/review.py` `_review`: the normal path's `fold_review_parts(...)` return goes through `open_outcomes`. The task gate's return (slice 933) does not: its FAIL findings come from a mechanical check, not a reviewer, so no record is opened for them
+- [ ] `pipeline/actions/review.py` `_review`: both `fold_review_parts(...)` returns go through `open_outcomes`. The task gate's return (slice 933) opens no record, because its findings are not answerable (Task 1), and a record an earlier attempt of the step left is deleted like any other
 - [ ] Success: a review with only NOTE findings opens no record and, in a project with an identity, logs nothing
 
 ## Task 11: Tests for opening the record — Effort 2
@@ -208,7 +209,7 @@ revision_number: 1
 - [ ] `pipeline/actions/dispatch.py` `_findings_block(review, *, labelled=False)`: with `labelled`, each line starts `- <finding_label(n)> [<severity>] ...` using `numbered`, with the location, part-file and conflict suffixes it has today, and `outcome_instruction()` follows `REVISE_GUIDANCE`. Without it the block is byte-identical to today
 - [ ] `_resolve_feedback_prompt` passes `labelled=True` only when `answerable(numbered(review.findings))` is not empty. `_resolve_prompt_from_prior_review` is unchanged. The "Revise ... in place" line and any embedded documents still follow the block, so the existing `endswith` pins in `tests/pipeline/actions/test_dispatch_revise_embed.py` hold
 - [ ] Update the two tests the design names in `tests/pipeline/actions/test_dispatch.py` (D3 reverses what they pin): `test_single_file_prompt_is_unchanged` (now the labelled text and instruction) and `test_multi_file_prompt_lists_every_file_and_tags_findings` (labelled lines). Note both under this task
-- [ ] New tests in `tests/pipeline/actions/test_dispatch.py`: NOTE, CONCERN, NOTE, FAIL gives labels 1–4 and the instruction; a NOTE-only review's feedback prompt equals the unlabelled one; the instruction comes after `REVISE_GUIDANCE` and before the "Revise ... in place" line
+- [ ] New tests in `tests/pipeline/actions/test_dispatch.py`: NOTE, CONCERN, NOTE, FAIL gives labels 1–4 and the instruction; a NOTE-only review's feedback prompt equals the unlabelled one, and so does a task-gate FAIL review's; the instruction comes after `REVISE_GUIDANCE` and before the "Revise ... in place" line
 - [ ] Success: `test_fallback_path_appends_revise_guidance`, the direct `_findings_block` calls and the embed tests pass unchanged
 
 ## Task 15: `record_answers` after the post-action checks (D3, D4) — Effort 3
@@ -224,7 +225,7 @@ revision_number: 1
 - [ ] In `tests/pipeline/actions/test_review_outcomes_answer.py`, one test per Test Cases line the dispatch covers:
   - [ ] reply with answers: outcomes, reasons and source `reviser` recorded; `unknown` keeps its text
   - [ ] reply with no answer line: all `unanswered`, one WARNING with the count
-  - [ ] NOTE-only review: no record, prompt unchanged, no WARNING from the dispatch
+  - [ ] NOTE-only review, and a task-gate FAIL review: no record, prompt unchanged, no WARNING from the dispatch
   - [ ] split review with two parts each holding `F001`: `Finding 1` lands on the first part's finding and `Finding 3` on the second's
   - [ ] `fixed` with the cited file committed by the dispatch: `touched`; base not clean: `not_checked`; `fix_base.sha` `None` or the diff fails: `not_checked` and a WARNING
   - [ ] dispatch commits, pauses with a question, and is resumed: `fix_base` is the first attempt's, the committed file reads `touched`, the resumed reply's answers are recorded; the paused attempt recorded nothing
