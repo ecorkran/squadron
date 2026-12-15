@@ -4,7 +4,8 @@ layer: project
 reviewType: slice
 slice: later-review-rounds-look-only-at-what-changed
 conventionsSource: none
-projectRules: [general.md]
+projectRules:
+- general.md
 project: squadron
 verdict: FAIL
 verdictSource: stated
@@ -20,102 +21,133 @@ reviewedBlobCurrent: false
 parentBlob: 61118b2e28e8778c66be6c715c8aa295c100afd9
 parentBlobCurrent: true
 revision_number: 2
-toolsGiven: [read_file, list_files, grep]
+toolsGiven:
+- read_file
+- list_files
+- grep
 toolCallsMade: 94
 injected:
-  - key: input
-    path: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md"
-    chars: 40199
-    sha256: 360705f256aa2fcb6752d98daf58bfbc29ee94ca389145dabfd4047b5356dcb2
-    whole: true
-  - key: against
-    path: "project-documents/user/architecture/900-arch.maintenance-and-refactoring.md"
-    chars: 2090
-    sha256: c5b8ecf451d99b9ec36789cc49909c7e9bfc246f12e1d7b97ba9a3d605d2609c
-    whole: true
+- key: input
+  path: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md
+  chars: 40199
+  sha256: 360705f256aa2fcb6752d98daf58bfbc29ee94ca389145dabfd4047b5356dcb2
+  whole: true
+- key: against
+  path: project-documents/user/architecture/900-arch.maintenance-and-refactoring.md
+  chars: 2090
+  sha256: c5b8ecf451d99b9ec36789cc49909c7e9bfc246f12e1d7b97ba9a3d605d2609c
+  whole: true
 filesRead:
-  - "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "src/squadron/data/pipelines/P6.yaml"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/pipeline/actions/review_recipe.py"
-  - "src/squadron/pipeline/actions/review_outputs.py"
-  - "src/squadron/pipeline/models.py"
-  - "src/squadron/pipeline/executor.py"
-  - "src/squadron/pipeline/actions/dispatch.py"
-  - "src/squadron/pipeline/actions/review_outcomes.py"
-  - "src/squadron/metrology/review_outcome_models.py"
-  - "src/squadron/review/models.py"
-  - "src/squadron/review/parsers.py"
-  - "src/squadron/review/addressed/screens.py"
-  - "src/squadron/pipeline/actions/findings_addressed/judge.py"
-  - "src/squadron/review/addressed/judge.py"
-  - "src/squadron/review/addressed/models.py"
-  - "src/squadron/pipeline/actions/findings_addressed/screens.py"
-  - "src/squadron/review/addressed/verification.py"
-  - "src/squadron/review/git_utils.py"
-  - "src/squadron/data/templates/code.yaml"
-  - "src/squadron/review/builders/code.py"
-  - "src/squadron/review/persistence.py"
-  - "src/squadron/pipeline/state.py"
-  - "src/squadron/cli/commands/review.py"
-  - "src/squadron/pipeline/steps/review.py"
-  - "src/squadron/pipeline/steps/phase.py"
-  - "tests/pipeline/actions/test_review_action_single_file.py"
-  - "tests/pipeline/test_review_revise.py"
-  - "src/squadron/data/pipelines/P456.yaml"
-  - "src/squadron/data/pipelines/P56.yaml"
-  - "src/squadron/recipes/recipe_merge.py"
-  - "project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh"
+- project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
+- src/squadron/data/pipelines/P6.yaml
+- src/squadron/pipeline/actions/review.py
+- src/squadron/pipeline/actions/review_recipe.py
+- src/squadron/pipeline/actions/review_outputs.py
+- src/squadron/pipeline/models.py
+- src/squadron/pipeline/executor.py
+- src/squadron/pipeline/actions/dispatch.py
+- src/squadron/pipeline/actions/review_outcomes.py
+- src/squadron/metrology/review_outcome_models.py
+- src/squadron/review/models.py
+- src/squadron/review/parsers.py
+- src/squadron/review/addressed/screens.py
+- src/squadron/pipeline/actions/findings_addressed/judge.py
+- src/squadron/review/addressed/judge.py
+- src/squadron/review/addressed/models.py
+- src/squadron/pipeline/actions/findings_addressed/screens.py
+- src/squadron/review/addressed/verification.py
+- src/squadron/review/git_utils.py
+- src/squadron/data/templates/code.yaml
+- src/squadron/review/builders/code.py
+- src/squadron/review/persistence.py
+- src/squadron/pipeline/state.py
+- src/squadron/cli/commands/review.py
+- src/squadron/pipeline/steps/review.py
+- src/squadron/pipeline/steps/phase.py
+- tests/pipeline/actions/test_review_action_single_file.py
+- tests/pipeline/test_review_revise.py
+- src/squadron/data/pipelines/P456.yaml
+- src/squadron/data/pipelines/P56.yaml
+- src/squadron/recipes/recipe_merge.py
+- project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh
 searches:
-  - "grep (?m)^.*\\b47\\b.*$ in project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep round_scope|review_range_end|carried_from|outside_change|OutsideReason|earlier_findings|apply_gating_scope|resolve_round|compute_changed_lines|table_cells|review/rounds in ."
-  - "grep def (resolve_slice_diff_range|run_git|location_path|location_span|compute_diff_since|screen_byte_identical|verify_outcomes|screen_exact_match|judge_residue|latest_review|_cell|_table|verdict_from_findings|run_review_with_profile|_findings_block|expand|_validate_findings_addressed_gates|diff_touches|\u2026 in ."
-  - "grep round_scope|review_range_end|carried_from|outside_change|OutsideReason|apply_gating_scope|resolve_round|table_cells in /Users/manta/source/repos/manta/squadron"
-  - "grep ^4[5-9]\\. \\[.\\] \\*\\*\\( in project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep round_scope|review_range_end|carried|outside_change|OutsideReason|table_cells|earlier_findings in /Users/manta/source/repos/manta/squadron/tests/metrology/test_audit_delta.py"
-  - "grep ^\\s*def (resolve_slice_diff_range|run_git|location_path|location_span|compute_diff_since|screen_byte_identical|verify_outcomes|screen_exact_match|judge_residue|latest_review|_cell|_table|verdict_from_findings|run_review_with_profile|_findings_block|expand|_validate_findings_addressed_gates|diff_touc\u2026 in /Users/manta/source/repos/manta/squadron/src"
-  - "grep findings-addressed|round_scope|on_not_converging|type: review|review: in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
-  - "grep (async )?def (judge_residue|run_review_with_profile|_review|record_answers|open_outcomes|_save_part|verify_outcomes|compute_diff_since|screen_byte_identical|_run_judge|_run_verifier)\\b|^class ReviewStepType|GATE\\s*=|^\\s+(GATE|REVIEW)\\b|call_timeout_s in /Users/manta/source/repos/manta/squadron/src"
-  - "grep async def run_recipe_part|save\\(|to_action_result\\(|verdict in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_recipe.py"
-  - "grep def fold_review_parts|metadata|findings in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_parts.py"
-  - "grep prior_outputs|latest_review|metadata\\[\\\"template\\\"\\]|\\\"template\\\":|TEMPLATE_KEY|metadata\\[TEMPLATE in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def numbered|def finding_label|def outcome_instruction in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def _outcome_finding|def _answerable_of|def _save_or_delete|def _record_id|record_id|def _recipe_part|reviewers in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_outcomes.py"
-  - "grep F\\{|f\"F|F%0|\\\"id\\\"|'id'|finding_id|def _finding_id|\\.id\\b in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep location_verified in /Users/manta/source/repos/manta/squadron/src"
-  - "grep structured_findings in /Users/manta/source/repos/manta/squadron/src"
-  - "grep _check_locations|check_finding_locations|def parse_review_output|def _verify_location|cwd=|cwd:|verify_locations|_check_cited in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep parse_review_output\\(|cwd_for_checks|cwd=cwd_for_checks|if cwd is not None|_check_cited_paths\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep call_timeout|REVIEW_CALL_TIMEOUT_KEY|ProviderTimeoutError|async def run_review_with_profile|wait_for in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep def _diff_block|def _inject_diff|diff_block|DIFF_BLOCK|\"diff\"\\)|inputs\\.get\\(\"diff\"\\)|inputs\\[\"diff\"\\]|build_diff|_git_diff|def _diff in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep NO_GATING_FINDINGS_LINE|No gating findings|No specific findings|see the Recipe section|not_gating in /Users/manta/source/repos/manta/squadron"
-  - "grep conflicts-with|conflicts_with in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep findings|metadata|def load_prior_outputs|def _action_result|ActionResult\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py"
-  - "grep @review_app\\.command|@app\\.command|def review_code|def code\\(|def _code|--max|--commit|--json|max_revisions|dirty|uncommitted|working tree|def _display_terminal|def _save_part|def _review_once|def _run_loop|def review_slice_loop in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
-  - "grep def run_review_revise|P6|round_scope|def build_review_revise|def _loop_definition|loop body|\"review\": \\{|template: kind|def review_revise_definition in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep template_hash|def .*hash\\(|template_sha|content_hash|sha256 in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep from squadron\\.recipes\\.recipe_merge import|recipe_merge\\._(cell|table)|_cell\\b|_table\\b in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def template_behavior_hash|def builtin_template_hash in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep builtin_template_hash|template_behavior_hash|template_content_hash in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep \"conflicts_with\": |\"raw_category\": |\"location_verified\": |\"verdict_source\"|keys\\(\\)\\)\\s*==|set\\(payload\\)|to_dict\\(\\)\\.keys|== \\{\"verdict\" in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep review-model\\}|known_keys|\"pr\", \"files\"|optional\\]|\\[\"cwd\", \"files\"|template: code, model in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep assert .*(==|config)|def test_ in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_review_revise.py"
-  - "grep VerdictSource\\.(DERIVED|STATED|IMPOSED)|verdict_source|verdictSource in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def validate_max_options|dirty|uncommitted|porcelain in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review_revise.py"
-  - "grep def validate_max_options in /Users/manta/source/repos/manta/squadron/src"
-  - "grep def fold_review_parts in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def require_capture|class UsageCapture|def record_from_review|def stamp\\(|def totals|def run_total|cost_cap|max_cost|def record\\(|def records|_records\\[|\\.append\\( in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep def require_capture|def record_from_review|def stamp in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep USAGE_KEY\\b in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "list_files project-documents/user/reference/review-recall-results/{20261122-martian/*,ANSWERS.yaml} in ."
-  - "grep \\bSQ\\b|--max-cost|def main|outcomes in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian"
-  - "grep argparse|add_argument|def main|findings|outside|json\\.load|\\\"findings\\\"|'findings' in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/convert.py"
-  - "list_files project-documents/user/reference/review-recall-results/20261122-martian/out/*-haiku-line-pass-[0-9].json in ."
-  - "grep haiku-line-pass|REVIEW_LABEL|run_review.sh|outside|precision|recall in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/README.md"
-  - "list_files src/squadron/cli/commands/{review_recipe.py,review_revise.py,stats*.py} in ."
-  - "grep def _display_terminal|def _run_review_command|apply_|No specific findings in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands"
-  - "grep max.cost in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py"
-  - "grep await save\\(|async def run_recipe_review|save: SaveReview|save\\(merged|\\bsave\\(result\\) in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
+- grep (?m)^.*\b47\b.*$ in project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
+- grep round_scope|review_range_end|carried_from|outside_change|OutsideReason|earlier_findings|apply_gating_scope|resolve_round|compute_changed_lines|table_cells|review/rounds
+  in .
+- grep def (resolve_slice_diff_range|run_git|location_path|location_span|compute_diff_since|screen_byte_identical|verify_outcomes|screen_exact_match|judge_residue|latest_review|_cell|_table|verdict_from_findings|run_review_with_profile|_findings_block|expand|_validate_findings_addressed_gates|diff_touches|…
+  in .
+- grep round_scope|review_range_end|carried_from|outside_change|OutsideReason|apply_gating_scope|resolve_round|table_cells
+  in /Users/manta/source/repos/manta/squadron
+- grep ^4[5-9]\. \[.\] \*\*\( in project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
+- grep round_scope|review_range_end|carried|outside_change|OutsideReason|table_cells|earlier_findings
+  in /Users/manta/source/repos/manta/squadron/tests/metrology/test_audit_delta.py
+- grep ^\s*def (resolve_slice_diff_range|run_git|location_path|location_span|compute_diff_since|screen_byte_identical|verify_outcomes|screen_exact_match|judge_residue|latest_review|_cell|_table|verdict_from_findings|run_review_with_profile|_findings_block|expand|_validate_findings_addressed_gates|diff_touc…
+  in /Users/manta/source/repos/manta/squadron/src
+- 'grep findings-addressed|round_scope|on_not_converging|type: review|review: in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines'
+- grep (async )?def (judge_residue|run_review_with_profile|_review|record_answers|open_outcomes|_save_part|verify_outcomes|compute_diff_since|screen_byte_identical|_run_judge|_run_verifier)\b|^class
+  ReviewStepType|GATE\s*=|^\s+(GATE|REVIEW)\b|call_timeout_s in /Users/manta/source/repos/manta/squadron/src
+- grep async def run_recipe_part|save\(|to_action_result\(|verdict in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_recipe.py
+- grep def fold_review_parts|metadata|findings in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_parts.py
+- grep prior_outputs|latest_review|metadata\[\"template\"\]|\"template\":|TEMPLATE_KEY|metadata\[TEMPLATE
+  in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep def numbered|def finding_label|def outcome_instruction in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep def _outcome_finding|def _answerable_of|def _save_or_delete|def _record_id|record_id|def
+  _recipe_part|reviewers in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_outcomes.py
+- grep F\{|f"F|F%0|\"id\"|'id'|finding_id|def _finding_id|\.id\b in /Users/manta/source/repos/manta/squadron/src/squadron/review
+- grep location_verified in /Users/manta/source/repos/manta/squadron/src
+- grep structured_findings in /Users/manta/source/repos/manta/squadron/src
+- grep _check_locations|check_finding_locations|def parse_review_output|def _verify_location|cwd=|cwd:|verify_locations|_check_cited
+  in /Users/manta/source/repos/manta/squadron/src/squadron/review
+- grep parse_review_output\(|cwd_for_checks|cwd=cwd_for_checks|if cwd is not None|_check_cited_paths\(
+  in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep call_timeout|REVIEW_CALL_TIMEOUT_KEY|ProviderTimeoutError|async def run_review_with_profile|wait_for
+  in /Users/manta/source/repos/manta/squadron/src/squadron/review
+- grep def _diff_block|def _inject_diff|diff_block|DIFF_BLOCK|"diff"\)|inputs\.get\("diff"\)|inputs\["diff"\]|build_diff|_git_diff|def
+  _diff in /Users/manta/source/repos/manta/squadron/src/squadron/review
+- grep NO_GATING_FINDINGS_LINE|No gating findings|No specific findings|see the Recipe
+  section|not_gating in /Users/manta/source/repos/manta/squadron
+- grep conflicts-with|conflicts_with in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep findings|metadata|def load_prior_outputs|def _action_result|ActionResult\(
+  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/state.py
+- grep @review_app\.command|@app\.command|def review_code|def code\(|def _code|--max|--commit|--json|max_revisions|dirty|uncommitted|working
+  tree|def _display_terminal|def _save_part|def _review_once|def _run_loop|def review_slice_loop
+  in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py
+- 'grep def run_review_revise|P6|round_scope|def build_review_revise|def _loop_definition|loop
+  body|"review": \{|template: kind|def review_revise_definition in /Users/manta/source/repos/manta/squadron/src/squadron'
+- grep template_hash|def .*hash\(|template_sha|content_hash|sha256 in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep from squadron\.recipes\.recipe_merge import|recipe_merge\._(cell|table)|_cell\b|_table\b
+  in /Users/manta/source/repos/manta/squadron/tests
+- grep def template_behavior_hash|def builtin_template_hash in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep builtin_template_hash|template_behavior_hash|template_content_hash in /Users/manta/source/repos/manta/squadron/tests
+- 'grep "conflicts_with": |"raw_category": |"location_verified": |"verdict_source"|keys\(\)\)\s*==|set\(payload\)|to_dict\(\)\.keys|==
+  \{"verdict" in /Users/manta/source/repos/manta/squadron/tests'
+- 'grep review-model\}|known_keys|"pr", "files"|optional\]|\["cwd", "files"|template:
+  code, model in /Users/manta/source/repos/manta/squadron/tests'
+- grep assert .*(==|config)|def test_ in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_review_revise.py
+- grep VerdictSource\.(DERIVED|STATED|IMPOSED)|verdict_source|verdictSource in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep def validate_max_options|dirty|uncommitted|porcelain in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review_revise.py
+- grep def validate_max_options in /Users/manta/source/repos/manta/squadron/src
+- grep def fold_review_parts in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep def require_capture|class UsageCapture|def record_from_review|def stamp\(|def
+  totals|def run_total|cost_cap|max_cost|def record\(|def records|_records\[|\.append\(
+  in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline
+- grep def require_capture|def record_from_review|def stamp in /Users/manta/source/repos/manta/squadron/src/squadron
+- grep USAGE_KEY\b in /Users/manta/source/repos/manta/squadron/src/squadron
+- list_files project-documents/user/reference/review-recall-results/{20261122-martian/*,ANSWERS.yaml}
+  in .
+- grep \bSQ\b|--max-cost|def main|outcomes in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian
+- grep argparse|add_argument|def main|findings|outside|json\.load|\"findings\"|'findings'
+  in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/convert.py
+- list_files project-documents/user/reference/review-recall-results/20261122-martian/out/*-haiku-line-pass-[0-9].json
+  in .
+- grep haiku-line-pass|REVIEW_LABEL|run_review.sh|outside|precision|recall in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/README.md
+- list_files src/squadron/cli/commands/{review_recipe.py,review_revise.py,stats*.py}
+  in .
+- grep def _display_terminal|def _run_review_command|apply_|No specific findings in
+  /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands
+- grep max.cost in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/run.py
+- 'grep await save\(|async def run_recipe_review|save: SaveReview|save\(merged|\bsave\(result\)
+  in /Users/manta/source/repos/manta/squadron/src/squadron/recipes'
 sectionsInDocument: 39
 sectionsCovered: 39
 effort: xhigh
@@ -130,112 +162,123 @@ costBasis: provider
 runId: run-20261215-p4-99ed27f3
 squadronVersion: 0.25.14
 findings:
-  - id: F001
-    severity: fail
-    category: correctness
-    summary: "A round with no reviewer call has no metadata the outcome record needs"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:208"
-  - id: F002
-    severity: fail
-    category: integration
-    summary: "Recipe later rounds: the open check and composition must run inside the recipe's save"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:157"
-  - id: F003
-    severity: fail
-    category: verification
-    summary: "The D9 measurement can silently reuse the old template's outputs"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh:16-17"
-  - id: F004
-    severity: concern
-    category: correctness
-    summary: "A later round that cannot resolve its earlier range end falls back to a whole-diff review and drops open findings"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:181"
-  - id: F005
-    severity: concern
-    category: integration
-    summary: "Carried findings have no source for the description D7 requires"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:251"
-  - id: F006
-    severity: concern
-    category: cost-control
-    summary: "The judge's spend has no slot on the review's result, so the cost cap may not count it"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:230"
-  - id: F007
-    severity: concern
-    category: error-handling
-    summary: "The judge's failure path logs at ERROR under a catch-all, not the WARNING the design tests"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:244"
-  - id: F008
-    severity: concern
-    category: test-impact
-    summary: "`carried_from` on `StructuredFinding` changes every finding dict and breaks an exact-equality test"
-    location: "tests/pipeline/actions/test_review_action_single_file.py:122-136"
-  - id: F009
-    severity: concern
-    category: correctness
-    summary: "`compute_diff_since` takes include pathspecs; D6 asks for paths that exclude the reviews directory"
-    location: "src/squadron/review/addressed/screens.py:99"
-  - id: F010
-    severity: concern
-    category: error-handling
-    summary: "The round's `git diff --name-only` has no failure handling"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:203"
-  - id: F011
-    severity: concern
-    category: verification
-    summary: "Walkthrough step 3 expects the round's range in the reviewer's prompt, which D5 removes"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:382"
-  - id: F012
-    severity: concern
-    category: scope
-    summary: "D3 says plan baseline (b) holds, but D1 and D2 change the first review's gating"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:173-174"
-    conflictsWith: "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - id: F013
-    severity: concern
-    category: integration
-    summary: "`carried-from` is read from the model's text, and no consumer of the parsed-back file is named"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:104"
-  - id: F014
-    severity: concern
-    category: proportionality
-    summary: "Proportionality: the design is heavy for a maintenance slice"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:63"
-  - id: F015
-    severity: note
-    category: data-integrity
-    summary: "D9's paragraph re-identifies every stored `code` stage and judge record"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:272"
-  - id: F016
-    severity: note
-    category: dependency
-    summary: "Moving `_cell` and `_table` also needs their constants"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:101"
-  - id: F017
-    severity: note
-    category: dependency
-    summary: "Plan entry 47's dependency list omits 955"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:10"
-  - id: F018
-    severity: note
-    category: scope
-    summary: "\"Review models and recipes\" is narrowed to two specific exclusions"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:68-69"
-  - id: F019
-    severity: note
-    category: structure
-    summary: "Files the design touches already exceed the ~300-line guideline"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:103"
-  - id: F020
-    severity: note
-    category: verification
-    summary: "D9 depends on sandboxes that exist only on this machine, with no stated outcome if they are absent"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:82"
-  - id: F021
-    severity: note
-    category: clarity
-    summary: "Field naming is inconsistent between D5 and D7"
-    location: "project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:130"
+- id: F001
+  severity: fail
+  category: correctness
+  summary: A round with no reviewer call has no metadata the outcome record needs
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:208
+- id: F002
+  severity: fail
+  category: integration
+  summary: 'Recipe later rounds: the open check and composition must run inside the
+    recipe''s save'
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:157
+- id: F003
+  severity: fail
+  category: verification
+  summary: The D9 measurement can silently reuse the old template's outputs
+  location: project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh:16-17
+- id: F004
+  severity: concern
+  category: correctness
+  summary: A later round that cannot resolve its earlier range end falls back to a
+    whole-diff review and drops open findings
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:181
+- id: F005
+  severity: concern
+  category: integration
+  summary: Carried findings have no source for the description D7 requires
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:251
+- id: F006
+  severity: concern
+  category: cost-control
+  summary: The judge's spend has no slot on the review's result, so the cost cap may
+    not count it
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:230
+- id: F007
+  severity: concern
+  category: error-handling
+  summary: The judge's failure path logs at ERROR under a catch-all, not the WARNING
+    the design tests
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:244
+- id: F008
+  severity: concern
+  category: test-impact
+  summary: '`carried_from` on `StructuredFinding` changes every finding dict and breaks
+    an exact-equality test'
+  location: tests/pipeline/actions/test_review_action_single_file.py:122-136
+- id: F009
+  severity: concern
+  category: correctness
+  summary: '`compute_diff_since` takes include pathspecs; D6 asks for paths that exclude
+    the reviews directory'
+  location: src/squadron/review/addressed/screens.py:99
+- id: F010
+  severity: concern
+  category: error-handling
+  summary: The round's `git diff --name-only` has no failure handling
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:203
+- id: F011
+  severity: concern
+  category: verification
+  summary: Walkthrough step 3 expects the round's range in the reviewer's prompt,
+    which D5 removes
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:382
+- id: F012
+  severity: concern
+  category: scope
+  summary: D3 says plan baseline (b) holds, but D1 and D2 change the first review's
+    gating
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:173-174
+  conflictsWith: project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
+- id: F013
+  severity: concern
+  category: integration
+  summary: '`carried-from` is read from the model''s text, and no consumer of the
+    parsed-back file is named'
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:104
+- id: F014
+  severity: concern
+  category: proportionality
+  summary: 'Proportionality: the design is heavy for a maintenance slice'
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:63
+- id: F015
+  severity: note
+  category: data-integrity
+  summary: D9's paragraph re-identifies every stored `code` stage and judge record
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:272
+- id: F016
+  severity: note
+  category: dependency
+  summary: Moving `_cell` and `_table` also needs their constants
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:101
+- id: F017
+  severity: note
+  category: dependency
+  summary: Plan entry 47's dependency list omits 955
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:10
+- id: F018
+  severity: note
+  category: scope
+  summary: '"Review models and recipes" is narrowed to two specific exclusions'
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:68-69
+- id: F019
+  severity: note
+  category: structure
+  summary: Files the design touches already exceed the ~300-line guideline
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:103
+- id: F020
+  severity: note
+  category: verification
+  summary: D9 depends on sandboxes that exist only on this machine, with no stated
+    outcome if they are absent
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:82
+- id: F021
+  severity: note
+  category: clarity
+  summary: Field naming is inconsistent between D5 and D7
+  location: project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md:130
+pmAccepted: 20261214
 ---
 
 # Review: slice — slice 954
