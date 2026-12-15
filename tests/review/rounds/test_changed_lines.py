@@ -108,6 +108,18 @@ def test_added_line_starting_with_two_pluses_is_not_a_file_header() -> None:
     assert parse_hunk_headers(text) == {"x.py": [(3, 4), (9, 9)]}
 
 
+def test_an_untracked_file_is_in_the_working_tree_snapshot_range(fixture: GitFixture) -> None:
+    # A slice review with uncommitted work ends its range at a snapshot of the working tree
+    # (#395), which includes untracked files; they count as changed, not pre-existing.
+    from squadron.review.git_utils import _snapshot_working_tree  # pyright: ignore[reportPrivateUsage]
+
+    (fixture.repo / "uncommitted_new.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
+    snapshot = _snapshot_working_tree(str(fixture.repo))
+    changed = compute_changed_lines(f"HEAD..{snapshot}", str(fixture.repo))
+    assert changed is not None
+    assert changed.ranges["uncommitted_new.py"] == [(1, 2)]
+
+
 def test_deleted_file_has_no_new_side_ranges() -> None:
     text = "--- a/gone.py\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-a\n"
     assert parse_hunk_headers(text) == {}

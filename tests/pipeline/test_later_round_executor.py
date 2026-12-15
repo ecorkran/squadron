@@ -192,7 +192,7 @@ async def test_the_max_definition_runs_a_first_review_then_a_later_round(
 
 
 @pytest.mark.asyncio
-async def test_a_round_that_changed_only_the_earlier_review_file_exits_by_the_verdict(
+async def test_a_round_with_no_reviewable_change_exits_by_the_verdict(
     slice_repo: Path, tmp_path: Path, patch_config_paths: dict[str, Path]
 ) -> None:
     reviewer = _Reviewer([inside_finding("a defect")])

@@ -570,7 +570,7 @@ _SECTION_HEADING_FUSION_RE = re.compile(r"#{1,6}[ \t]+(Summary|Findings)(?=\S)",
 # misdirecting a match into a later finding's severity word.
 _VERDICT_FUSION_RE = re.compile(r"\b(PASS|CONCERNS|FAIL)(?=[A-Za-z])", re.IGNORECASE)
 
-# A category:/location:/conflicts-with: tag fused to the preceding prose (no line
+# A category:/location:/conflicts-with:/carried-from: tag fused to the preceding prose (no line
 # break separating a finding's title from its tags). The tag regexes are '^...$'
 # MULTILINE and need this break to find the tag at all.
 _TAG_FUSION_RE = re.compile(
