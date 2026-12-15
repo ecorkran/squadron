@@ -13,6 +13,14 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+### Slice 955: Review Precision from What Happened to Each Finding — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/955-tasks.review-precision-from-what-happened-to-each-finding.md`, 25 tasks in eight parts after two task reviews (FAIL then CONCERNS, resolved: stored review paths made relative, answers recorded by the executor after POST_ACTION checks, `fix_base` cleared after recording, saved review files ignored by the clean check, monitor skips reviser answers; a stale-record case deferred to #417). Not committed in this step; no implementation started.
+- **Order:** vocabulary, parser and `fixed` check; the `review_outcomes` record and store; reviewer attribution; opening the record in the review action; the labelled prompt and recording in one commit, so no commit asks for answers and ignores them; a real-reply fixture; `sq review outcome` and the monitor; `sq stats outcomes`; docs and walkthrough.
+- **Decided against the code:** the outcome instruction goes right after `REVISE_GUIDANCE` inside the findings block, so the "Revise ... in place" line still ends the prompt and the embed tests' `endswith` pins hold; only the two tests the design names change. `_findings_block` gains a `labelled` keyword so the fallback path is unchanged.
+- **Design claim corrected:** the real-work table has no label function (the label is inline in `real_work._row_cells`); Task 21 extracts `recipe_label` to `recipes/recipe_record.py`.
+- **Reuse:** the scratch run that captures the parser fixture (Task 17) also serves the walkthrough (Task 25).
+
 ### Slice 955: Review Precision from What Happened to Each Finding — Design Complete
 
 - **Document:** `project-documents/user/slices/955-slice.review-precision-from-what-happened-to-each-finding.md`; `cf validate design` passes. Not committed in this step; no pending-pm decisions.
