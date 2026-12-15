@@ -28,6 +28,12 @@ from squadron.pipeline.actions.review_recipe import (
     recipe_isolation_failure,
     run_recipe_part,
 )
+from squadron.pipeline.actions.review_rounds import (
+    RoundScopeError,
+    apply_scope_to_result,
+    require_diff,
+    round_scope_of,
+)
 from squadron.pipeline.actions.tool_support import (
     DispatchRoute,
     resolve_allowed_tools,
@@ -79,6 +85,7 @@ from squadron.review.persistence import (
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
 from squadron.review.review_client import run_review_with_profile
+from squadron.review.rounds.scope import RoundScope
 from squadron.review.rules import (
     ReviewRules,
     RulesSource,
@@ -194,6 +201,8 @@ class _PartSettings:
     recipe_spent: list[RecipeStageResult] = field(default_factory=list[RecipeStageResult])
     # The ruling on a parent conflict, for a review made during that revision (438 D7).
     ruling: str | None = None
+    # ``changes`` turns on the round rules of slice 954 for this review.
+    round_scope: RoundScope = RoundScope.WHOLE
 
 
 class ReviewAction:
@@ -234,6 +243,7 @@ class ReviewAction:
             EmptyScopeError,
             TaskFileReadError,
             ReviewModelError,
+            RoundScopeError,
         ) as exc:
             _logger.warning(
                 "review: step %s failed before/during template resolution: %s",
@@ -318,6 +328,8 @@ class ReviewAction:
         count = len(part_inputs)
         for number, part in enumerate(part_inputs, 1):
             self._validate_inputs(template, template_name, part, _part_label(number, count, part))
+        round_scope = round_scope_of(context.params)
+        require_diff(round_scope, part_inputs, context.step_name)
         # Rules depend on the diff, file glob and rules params, never on the
         # part's input file, so every part shares one resolution.
         # A step-level allowed_tools overrides the template's default; None leaves the
@@ -373,6 +385,7 @@ class ReviewAction:
             arch_index=arch_index,
             changed_files=changed_files,
             ruling=parent_conflict_ruling(context.params),
+            round_scope=round_scope,
         )
         # One part keeps its unsuffixed name; two or more are always keyed by
         # "input" (the fan-out key), and review_parts names them part-1..N.
@@ -667,6 +680,8 @@ class ReviewAction:
         result.profile = model.profile_name
         # Slice 935 D7: the language rules this review was given, recorded as projectRules.
         result.project_rules = list(settings.rules.language_rules)
+        if settings.round_scope is RoundScope.CHANGES:
+            await apply_scope_to_result(result, inputs, context.cwd)
         verdict, provenance, verdict_override = self._enforce_verdict(settings, context, result)
         review_file_path = await self._save_part(
             settings, context, result, inputs, verdict_override, name_suffix, position
@@ -690,6 +705,8 @@ class ReviewAction:
 
         async def save(result: ReviewResult) -> str | None:
             result.project_rules = list(settings.rules.language_rules)
+            if settings.round_scope is RoundScope.CHANGES:
+                await apply_scope_to_result(result, inputs, context.cwd)
             return await self._save_part(settings, context, result, inputs, None, name_suffix, position)
 
         def to_action_result(result: ReviewResult, review_file: str | None) -> ActionResult:

@@ -27,7 +27,7 @@ from squadron.pipeline.loop_config import (
 )
 from squadron.pipeline.models import PipelineDefinition, StepConfig, ValidationError
 from squadron.pipeline.resolver import ModelResolver
-from squadron.pipeline.steps import bootstrap_step_types, get_step_type
+from squadron.pipeline.steps import bootstrap_step_types, get_step_type, unpack_inner_steps
 from squadron.providers.profiles import is_sdk_profile
 
 _BUILTIN_PIPELINES = sorted(p.stem for p in (data_dir() / "pipelines").glob("*.yaml"))
@@ -179,8 +179,9 @@ def test_other_pipelines_declare_no_first_review_model(name: str) -> None:
 
 _SINGLE_SLICE_CODE_PIPELINES = ("P6", "implement", "P56", "P456")
 # Keys that legitimately differ: the batch names its plan and item, a single-slice
-# run uses the run's {slice}; and the batch flags on exhaust where a single run pauses.
-_NORMALIZED_KEYS = frozenset({"slice", "plan", "on_exhaust"})
+# run uses the run's {slice}; the batch flags on exhaust where a single run pauses; and
+# P6, P56 and P456 set round_scope on their code reviews where implement-plan does not (954 D3).
+_NORMALIZED_KEYS = frozenset({"slice", "plan", "on_exhaust", "round_scope"})
 
 
 def _raw_steps(name: str) -> list[dict[str, object]]:
@@ -369,3 +370,40 @@ def test_plan_pipeline_producer_check_reaches_nested_steps(name: str) -> None:
     fields = {error.field for error in _errors_with_producer(name, "no-such-alias")}
     assert "steps[revise].model" in fields
     assert len(fields) == 3  # the item reset, the phase step and the revise dispatch
+
+
+def _expanded_code_review_params(name: str) -> list[dict[str, object]]:
+    """The review action params of every code review in a pipeline, as ``expand()`` makes them."""
+    bootstrap_step_types()
+    found: list[dict[str, object]] = []
+
+    def reviews_of(step: StepConfig) -> None:
+        if step.step_type == "loop":
+            body = cast(list[dict[str, object]], step.config["steps"])
+            for inner in unpack_inner_steps(body):
+                reviews_of(inner)
+            return
+        for action_type, params in get_step_type(step.step_type).expand(step):
+            if action_type == "review" and params["template"] == "code":
+                found.append(params)
+
+    for top in load_pipeline(name).steps:
+        reviews_of(top)
+    return found
+
+
+@pytest.mark.parametrize("name", ["P6", "P56", "P456"])
+def test_the_code_reviews_carry_round_scope_changes(name: str) -> None:
+    """954 D3, D4: the implement step's review and the code loop's review."""
+    reviews = _expanded_code_review_params(name)
+    assert len(reviews) == 2
+    assert {r["round_scope"] for r in reviews} == {"changes"}
+
+
+@pytest.mark.parametrize("name", ["P56", "P456"])
+def test_the_document_reviews_stay_without_round_scope(name: str) -> None:
+    bootstrap_step_types()
+    for step in load_pipeline(name).steps:
+        for _action, params in get_step_type(step.step_type).expand(step):
+            if params.get("template") in ("slice", "tasks"):
+                assert "round_scope" not in params

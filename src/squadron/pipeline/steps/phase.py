@@ -10,7 +10,8 @@ from squadron.pipeline.commit_plan import REVIEW_TEMPLATE_PARAM, SUBJECT_PARAM, 
 from squadron.pipeline.models import StepConfig, ValidationError
 from squadron.pipeline.producer_only import config_without_keys
 from squadron.pipeline.steps import StepTypeName, register_step_type
-from squadron.pipeline.steps.utils import validate_allowed_tools
+from squadron.pipeline.steps.utils import validate_allowed_tools, validate_round_scope
+from squadron.review.rounds.scope import ROUND_SCOPE_KEY
 
 
 class ArtifactKind(StrEnum):
@@ -136,7 +137,8 @@ class PhaseStepType:
         review = cfg.get("review")
         if review is not None:
             if isinstance(review, dict):
-                if "template" not in cast(dict[str, object], review):
+                review_cfg = cast(dict[str, object], review)
+                if "template" not in review_cfg:
                     errors.append(
                         ValidationError(
                             field="review",
@@ -144,6 +146,14 @@ class PhaseStepType:
                             action_type=self._phase_name,
                         )
                     )
+                errors.extend(
+                    validate_round_scope(
+                        review_cfg,
+                        step_name=config.name,
+                        field="review",
+                        action_type=self._phase_name,
+                    )
+                )
             elif not isinstance(review, str):
                 errors.append(
                     ValidationError(
@@ -289,16 +299,14 @@ class PhaseStepType:
                 actions.append(("review", {"template": review, "model": None, **target}))
             elif isinstance(review, dict):
                 review_dict = cast(dict[str, object], review)
-                actions.append(
-                    (
-                        "review",
-                        {
-                            "template": review_dict["template"],
-                            "model": review_dict.get("model"),
-                            **target,
-                        },
-                    )
-                )
+                review_params: dict[str, object] = {
+                    "template": review_dict["template"],
+                    "model": review_dict.get("model"),
+                    **target,
+                }
+                if ROUND_SCOPE_KEY in review_dict:
+                    review_params[ROUND_SCOPE_KEY] = review_dict[ROUND_SCOPE_KEY]
+                actions.append(("review", review_params))
 
             checkpoint = cfg.get("checkpoint", CheckpointTrigger.NEVER)
             actions.append(("checkpoint", {"trigger": checkpoint}))

@@ -5,8 +5,14 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from squadron.pipeline.models import StepConfig, ValidationError
+from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
 
-__all__ = ["any_step_needs_context_forge", "unpack_inner_steps", "validate_allowed_tools"]
+__all__ = [
+    "any_step_needs_context_forge",
+    "unpack_inner_steps",
+    "validate_allowed_tools",
+    "validate_round_scope",
+]
 
 
 def any_step_needs_context_forge(steps: Sequence[StepConfig]) -> bool:
@@ -101,3 +107,25 @@ def validate_allowed_tools(config: StepConfig, action_type: str) -> list[Validat
                 )
             )
     return errors
+
+
+def validate_round_scope(
+    review: dict[str, object], *, step_name: str, field: str, action_type: str
+) -> list[ValidationError]:
+    """Refuse a ``round_scope`` value outside ``RoundScope`` (954 D4), naming step and key.
+
+    Serves a review step's config and a phase step's embedded ``review:`` dict alike.
+    """
+    if ROUND_SCOPE_KEY not in review:
+        return []
+    value = review[ROUND_SCOPE_KEY]
+    valid = [scope.value for scope in RoundScope]
+    if isinstance(value, str) and value in valid:
+        return []
+    return [
+        ValidationError(
+            field=field,
+            message=(f"step '{step_name}': '{ROUND_SCOPE_KEY}' must be one of {valid}, got {value!r}"),
+            action_type=action_type,
+        )
+    ]

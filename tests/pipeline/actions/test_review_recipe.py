@@ -53,6 +53,11 @@ from tests.pipeline.actions.line_pass_support import (
     run_line_pass_review,
     verified_script,
 )
+from tests.pipeline.actions.round_scope_support import (
+    add_untouched_file,
+    inside_finding,
+    outside_finding,
+)
 from tests.recipes.conftest import RECIPE_ALIASES
 from tests.recipes.support import (
     COMBS,
@@ -686,3 +691,41 @@ async def test_x2_recipe_writes_the_shared_review_structure(
     text = _read_review(result, repo)
     assert x2_support.recipe_rows(text) == x2_support.RECIPE_ROWS
     assert x2_support.finding_titles(text) == x2_support.FINDING_TITLES
+
+
+# --- 954 D2, D3: round_scope: changes on a recipe review ----------------------------
+
+
+@pytest.mark.parametrize("scope", ["changes", None])
+@pytest.mark.asyncio
+async def test_round_scope_moves_a_recipe_review_s_outside_finding_before_the_save(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, scope: str | None
+) -> None:
+    add_untouched_file(repo)
+    both = comb(("F1", "KEEP"), ("F2", "KEEP"))
+    scripted = _scripted(
+        monkeypatch,
+        **{
+            "rev-a": [review_result([inside_finding("a1"), inside_finding("a2")])],
+            "rev-b": [review_result([outside_finding()], Verdict.FAIL)],
+            "comb-1": [both],
+            "comb-2": [both],
+        },
+    )
+    sink = FakeRecipeSink()
+    params = {"model": RECIPE_NAME, **({"round_scope": scope} if scope else {})}
+    result = await _execute(_context(repo, sink, **params))
+
+    assert result.success and scripted.calls
+    text = _read_review(result, repo)
+    findings = [cast(dict[str, object], f) for f in result.findings]
+    if scope is None:
+        assert len(findings) == 3
+        assert result.verdict == Verdict.FAIL.value
+        assert "## Outside the change" not in text
+        return
+    assert [f["summary"] for f in findings] == ["a1", "a2"]
+    assert [f[FINDING_REVIEWERS] for f in findings] == [("rev-a",), ("rev-a",)]
+    assert result.verdict == Verdict.CONCERNS.value
+    assert "## Outside the change" in text
+    assert "**Verdict:** CONCERNS" in text

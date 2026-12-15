@@ -98,22 +98,23 @@ revision_number: 2
 **Commit**: `feat: list code findings outside the change apart from the gating findings`
 
 ### Task 6: The `round_scope` key and its refusals (D4) — Effort 2
-- [ ] New `review/rounds/scope.py` (leaf module): `RoundScope` (StrEnum) `whole`, `changes`; `ROUND_SCOPE_KEY = "round_scope"`
-- [ ] `pipeline/steps/review.py`: `round_scope` in `_KNOWN_KEYS`; `validate` refuses a value outside `RoundScope`, naming the step and the key; `expand()` copies it into the review action's params
-- [ ] `pipeline/steps/phase.py`: the embedded `review:` dict's `round_scope` is validated the same way and copied into the review action's params. One validation helper serves both step types
-- [ ] `pipeline/steps/loop.py`: beside `_validate_findings_addressed_gates`, a load-time refusal when the loop body has a `findings-addressed` gate and any body review step, or any body phase step's `review:`, sets `round_scope: changes`
-- [ ] Tests: the key in the expanded params for a review step and for a phase step's `review:`; an invalid value refused; the loop refusal (`tests/pipeline/test_loop_validation.py` is the pattern); a review without the key expands exactly as before
+- [x] New `review/rounds/scope.py` (leaf module): `RoundScope` (StrEnum) `whole`, `changes`; `ROUND_SCOPE_KEY = "round_scope"`
+- [x] `pipeline/steps/review.py`: `round_scope` in `_KNOWN_KEYS`; `validate` refuses a value outside `RoundScope`, naming the step and the key; `expand()` copies it into the review action's params
+- [x] `pipeline/steps/phase.py`: the embedded `review:` dict's `round_scope` is validated the same way and copied into the review action's params. One validation helper serves both step types
+- [x] `pipeline/steps/loop.py`: beside `_validate_findings_addressed_gates`, a load-time refusal when the loop body has a `findings-addressed` gate and any body review step, or any body phase step's `review:`, sets `round_scope: changes`
+- [x] Tests: the key in the expanded params for a review step and for a phase step's `review:`; an invalid value refused; the loop refusal (`tests/pipeline/test_loop_validation.py` is the pattern); a review without the key expands exactly as before
 
 ### Task 7: Wire change 1 into the review paths (D2, D3) — Effort 3
-- [ ] New `pipeline/actions/review_rounds.py` (filled out in Part C): `round_scope_of(params) -> RoundScope` (default `whole`) and `RoundScopeError`. `ReviewAction.execute` adds `RoundScopeError` to the exceptions it reports with a WARNING
-- [ ] `ReviewAction._review`: with `round_scope: changes` and no `diff` in the part inputs, raise `RoundScopeError` naming the step and the key, before any model call
-- [ ] `ReviewAction._run_part`: with `round_scope: changes`, `apply_gating_scope(result, inputs["diff"], cwd)` runs off-thread after the call and before `_enforce_verdict`. `_run_recipe_part`'s `save` callback runs it first, before `_save_part`, so the saved file, the recipe record and `to_action_result` see the moved result. Nothing changes without the key
-- [ ] `cli/commands/review.py` and `review_recipe.py`: a code review with a `diff` input always applies the rule (D3). One predicate (template is `BuiltinReviewTemplate.CODE` and the inputs have `diff`) decides. In `_run_review_command`, the single-model branch calls `apply_gating_scope` before `display_result`; on the recipe branch, `run_recipe_cli`'s `save` calls it before `persist.run`, with `review.template` and `review.inputs["diff"]`
-- [ ] Tests: pipeline single-model and recipe reviews with the key → the finding moved, verdict lowered, the recipe step succeeds with two `finding_reviewers` and the saved file shows the lowered verdict; without the key → nothing moved and no `review_range_end`; `round_scope: changes` with no `diff` → step fails, no reviewer call; `sq review code --diff` (single-model and recipe, injected) → moved finding and the table; `--files` → nothing moved, no table
+- [x] New `pipeline/actions/review_rounds.py` (filled out in Part C): `round_scope_of(params) -> RoundScope` (default `whole`) and `RoundScopeError`. `ReviewAction.execute` adds `RoundScopeError` to the exceptions it reports with a WARNING
+- [x] `ReviewAction._review`: with `round_scope: changes` and no `diff` in the part inputs, raise `RoundScopeError` naming the step and the key, before any model call
+- [x] `ReviewAction._run_part`: with `round_scope: changes`, `apply_gating_scope(result, inputs["diff"], cwd)` runs off-thread after the call and before `_enforce_verdict`. `_run_recipe_part`'s `save` callback runs it first, before `_save_part`, so the saved file, the recipe record and `to_action_result` see the moved result. Nothing changes without the key
+- [x] `cli/commands/review.py` and `review_recipe.py`: a code review with a `diff` input always applies the rule (D3). One predicate (template is `BuiltinReviewTemplate.CODE` and the inputs have `diff`) decides. In `_run_review_command`, the single-model branch calls `apply_gating_scope` before `display_result`; on the recipe branch, `run_recipe_cli`'s `save` calls it before `persist.run`, with `review.template` and `review.inputs["diff"]`
+- [x] Tests: pipeline single-model and recipe reviews with the key → the finding moved, verdict lowered, the recipe step succeeds with two `finding_reviewers` and the saved file shows the lowered verdict; without the key → nothing moved and no `review_range_end`; `round_scope: changes` with no `diff` → step fails, no reviewer call; `sq review code --diff` (single-model and recipe, injected) → moved finding and the table; `--files` → nothing moved, no table
 
 ### Task 8: Turn it on in `P6`, `P56` and `P456` (D3, D4) — Effort 1
-- [ ] Add `round_scope: changes` to the implement step's `review:` and to the code loop's review step in `data/pipelines/P6.yaml`, `P56.yaml` and `P456.yaml`. No other pipeline file changes; the document reviews of `P56` and `P456` stay without it
-- [ ] Tests: the three pipelines load and their two code reviews carry the key in the expanded params (`tests/pipeline/test_builtin_pipelines.py`); `build_review_revise_definition(CODE)` loads and its standalone review and loop review both carry it (`tests/pipeline/test_review_revise.py`)
+- [x] Add `round_scope: changes` to the implement step's `review:` and to the code loop's review step in `data/pipelines/P6.yaml`, `P56.yaml` and `P456.yaml`. No other pipeline file changes; the document reviews of `P56` and `P456` stay without it
+- [x] Tests: the three pipelines load and their two code reviews carry the key in the expanded params (`tests/pipeline/test_builtin_pipelines.py`); `build_review_revise_definition(CODE)` loads and its standalone review and loop review both carry it (`tests/pipeline/test_review_revise.py`)
+- Decided: `test_single_slice_code_pipelines_match_the_batch_body` pins that P6, P56 and P456 equal implement-plan's body; it now ignores `round_scope` (design D3 makes them differ there by design).
 
 **Commit**: `feat: findings outside the change do not gate the P6, P56 and P456 code reviews`
 

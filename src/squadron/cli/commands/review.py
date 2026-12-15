@@ -81,7 +81,7 @@ from squadron.review.persistence import (
 )
 from squadron.review.profile_resolution import resolve_review_profile, review_profile_source
 from squadron.review.review_client import run_review_with_profile
-from squadron.review.rounds.gating_scope import OutsideChange
+from squadron.review.rounds.gating_scope import OutsideChange, apply_code_diff_scope
 from squadron.review.rounds.sections import (
     OUTSIDE_CHANGE_COLUMNS,
     OUTSIDE_CHANGE_HEADING,
@@ -983,6 +983,7 @@ def _run_review_command(
         raise typer.Exit(code=1) from exc
 
     result.project_rules = selected_rules
+    apply_code_diff_scope(template_name, inputs, result)
     if template.is_judge:
         # The parse leaves a judge's verdict UNKNOWN; the score decides it. Set it here
         # so terminal, JSON and the saved artifact all carry the threshold verdict (#140).

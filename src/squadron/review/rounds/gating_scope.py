@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -30,6 +30,7 @@ from squadron.review.rounds.changed_lines import (
     compute_changed_lines,
     round_exclusions,
 )
+from squadron.review.templates import BuiltinReviewTemplate
 
 _logger = logging.getLogger(__name__)
 
@@ -189,3 +190,13 @@ def apply_gating_scope(
     result.findings = [result.findings[index] for index in kept]
     before = _rederive_verdict(result)
     result.outside_change = OutsideChange(outside, verdict_before=before)
+
+
+def apply_code_diff_scope(template_name: str, inputs: Mapping[str, str], result: ReviewResult) -> None:
+    """Apply the rule to a code review that has a diff, as ``sq review code`` does (D3).
+
+    A review with ``--files`` or no scope has no diff, and nothing is moved.
+    """
+    diff = inputs.get("diff")
+    if template_name == BuiltinReviewTemplate.CODE and diff:
+        apply_gating_scope(result, diff, inputs.get("cwd") or ".")
