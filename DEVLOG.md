@@ -13,6 +13,15 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+### Slice 954: Later Review Rounds Look Only at What Changed — Design Complete
+
+- Design written: `project-documents/user/slices/954-slice.later-review-rounds-look-only-at-what-changed.md`; `cf validate design` passes. Not committed by this step.
+- Ten decisions, none pending. A finding outside the change's lines (from `git diff -U0` ranges, margin `review.changed_lines_margin`, default 3) moves to an "Outside the change" table and out of `findings`, for every code review with a diff, including `sq review code`.
+- Later rounds are opt-in per review step with `round_scope: changes`, set on the code loops of P6, P56 and P456 only. The round's diff runs between two reviews' `review_range_end`. Earlier findings stay open unless slice 305's screens and judge close them; carried findings get a `carried-from:` line.
+- `round_scope: changes` is refused beside a `findings-addressed` gate, outside a loop, and on templates with no diff. Document loops get none of this.
+- The template paragraph (name every place; locate at the changed line) ships only if recall holds: public-set mean within 2.5 points over two runs each, ten-case hits not fewer over three runs each. Otherwise it is reverted and the rest ships.
+- Slice 955's outcome record gains `carried`, and `sq stats outcomes` counts a carried finding once.
+
 ### Release 0.25.14
 
 - **Contents:** slice 955 (Review Precision from What Happened to Each Finding), merged to main in `b9af25e6`: outcome records for pipeline review findings, `sq review outcome show|set`, `sq stats outcomes`.
