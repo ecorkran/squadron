@@ -33,6 +33,7 @@ from squadron.pipeline.actions.review_rounds import (
     apply_scope_to_result,
     require_diff,
     round_scope_of,
+    stamp_range_end_off_thread,
 )
 from squadron.pipeline.actions.tool_support import (
     DispatchRoute,
@@ -689,6 +690,8 @@ class ReviewAction:
         part = self._part_result(settings, result, inputs, review_file_path, verdict, provenance)
         stamp(part.metadata, capture.record_from_review(result, model.resolved, result.effort))
         stamp_effort_sent(part.metadata, result.effort)
+        if settings.round_scope is RoundScope.CHANGES:
+            await stamp_range_end_off_thread(part.metadata, inputs, context.cwd)
         return part
 
     async def _run_recipe_part(
@@ -724,13 +727,16 @@ class ReviewAction:
             spent=settings.recipe_spent,
             ruling=settings.ruling,
         )
-        return await run_recipe_part(
+        action_result = await run_recipe_part(
             part,
             context,
             save=save,
             to_action_result=to_action_result,
             pricing_warned=capture.warned,
         )
+        if settings.round_scope is RoundScope.CHANGES:
+            await stamp_range_end_off_thread(action_result.metadata, inputs, context.cwd)
+        return action_result
 
     async def _gated_parts(
         self,

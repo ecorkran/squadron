@@ -123,9 +123,9 @@ revision_number: 2
 ## Part B — Pieces of the later round
 
 ### Task 9: Stamp `review_range_end` (D5) — Effort 2
-- [ ] `review_rounds.py`: `stamp_range_end(metadata, diff_range, cwd) -> None`: `range_end`, then `git rev-parse` of it; writes `metadata["review_range_end"]` (key defined once as a constant). When there is no end or `rev-parse` fails: nothing stamped, one WARNING
-- [ ] `ReviewAction` stamps it, off-thread, on the part result of every review with `round_scope: changes` (single-model and recipe)
-- [ ] Tests: a commit range stamps a commit sha; a range ending at a working-tree snapshot (#395, `resolve_slice_diff_range` on a dirty branch) stamps a tree sha; `rev-parse` failure → WARNING, review succeeds, nothing stamped
+- [x] `review_rounds.py`: `stamp_range_end(metadata, diff_range, cwd) -> None`: `range_end`, then `git rev-parse` of it; writes `metadata["review_range_end"]` (key defined once as a constant). When there is no end or `rev-parse` fails: nothing stamped, one WARNING
+- [x] `ReviewAction` stamps it, off-thread, on the part result of every review with `round_scope: changes` (single-model and recipe)
+- [x] Tests: a commit range stamps a commit sha; a range ending at a working-tree snapshot (#395, `resolve_slice_diff_range` on a dirty branch) stamps a tree sha; `rev-parse` failure → WARNING, review succeeds, nothing stamped
 
 **Commit**: `feat: record where each scoped code review's diff range ends`
 
