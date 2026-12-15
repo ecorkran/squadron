@@ -26,7 +26,11 @@ _LABEL_WORD = "Finding"
 _LIST_MARKER_RE = re.compile(r"^(?:\s*(?:[-*+>]|\d+[.)])(?=\s))+")
 _EMPHASIS_RE = re.compile(r"\*|`|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
 _ANSWER_RE = re.compile(
-    rf"^\s*{_LABEL_WORD}\s*#?\s*(?P<number>\d+)\s*[:\-–—]\s*(?P<rest>.*?)\s*$", re.IGNORECASE
+    rf"^\s*{_LABEL_WORD}\s*#?\s*(?P<number>\d+)"
+    # A reply may copy the label's severity tag, as "[concern]" or "(concern)".
+    r"\s*(?:\[[^\]]*\]|\([^)]*\))?"
+    r"\s*[:\-–—]\s*(?P<rest>.*?)\s*$",
+    re.IGNORECASE,
 )
 #: Separators between the outcome and its reason.
 _REASON_LEAD = " \t:-–—,;."

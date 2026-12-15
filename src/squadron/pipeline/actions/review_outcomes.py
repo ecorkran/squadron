@@ -91,7 +91,7 @@ async def start_answer(context: ActionContext, review: ActionResult) -> None:
             return
         store, record = found
         if record.fix_base is None:
-            record.fix_base = await asyncio.to_thread(_fix_base, context.cwd)
+            record.fix_base = await asyncio.to_thread(_fix_base, context.cwd, context.step_name)
             await asyncio.to_thread(store.save, record)
     except _RECORDING_ERRORS as exc:
         _not_recorded(context, exc)
@@ -202,13 +202,19 @@ async def _answered_record(
     return store, record
 
 
-def _fix_base(cwd: str) -> FixBase:
+def _fix_base(cwd: str, step_name: str) -> FixBase:
     """HEAD and whether the tree is clean. Saved review files do not make it dirty:
     a review step leaves its file uncommitted. A git error reads as not clean."""
     changed = changed_paths(cwd)
+    if isinstance(changed, str):
+        _logger.warning(
+            "review outcomes: step %s: git status failed, so 'fixed' is not checked: %s",
+            step_name,
+            changed.strip(),
+        )
+        return FixBase(sha=read_head(cwd), clean=False)
     reviews = f"{REVIEWS_DIR.as_posix()}/"
-    clean = not isinstance(changed, str) and all(path.startswith(reviews) for path in changed)
-    return FixBase(sha=read_head(cwd), clean=clean)
+    return FixBase(sha=read_head(cwd), clean=all(path.startswith(reviews) for path in changed))
 
 
 def _answerable_of(result: ActionResult) -> list[NumberedFinding]:
@@ -239,6 +245,14 @@ async def _save_or_delete(
         # Without an identity no earlier attempt wrote a record, so nothing to delete.
         return
     files = [review_file_key(path, context.cwd) for path in review_files(result)]
+    if not (review_input_files(result) or files):
+        # Nothing tells a batch's items apart, so a write or delete could hit another's record.
+        if findings:
+            _logger.warning(
+                "review outcomes: step %s: no input file and no saved review; not recorded",
+                context.step_name,
+            )
+        return
     record_id = _record_id(context, result, project_id, files)
     if not findings:
         await asyncio.to_thread(store.delete, record_id)

@@ -118,6 +118,19 @@ async def test_another_iteration_and_another_diff_review_keep_their_own_records(
 
 
 @pytest.mark.asyncio
+async def test_unsaved_diff_reviews_are_not_recorded_and_warn(
+    repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Two batch items with no input file and no saved file share every part of the id.
+    store = FakeOutcomeStore()
+    first = review_of(finding(), review_file=None)
+    await _open(repo, store, first)
+    await _open(repo, store, review_of(finding(), review_file=None))
+    assert store.records == {} and OUTCOME_RECORD_KEY not in first.metadata
+    assert len(_warnings(caplog)) == 2
+
+
+@pytest.mark.asyncio
 async def test_split_review_numbers_are_distinct(repo: Path) -> None:
     store = FakeOutcomeStore()
     review = review_of(

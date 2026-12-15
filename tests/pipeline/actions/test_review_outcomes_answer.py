@@ -68,6 +68,19 @@ async def test_clean_tree_records_head(repo: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_failing_git_status_is_not_clean_and_warns(
+    repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    (repo / ".git" / "index").write_text("corrupt", encoding="utf-8")
+    await _start(repo, store, review)
+    assert _only(store).fix_base == FixBase(sha=read_head(str(repo)), clean=False)
+    (warning,) = _warnings(caplog)
+    assert "git status failed" in warning and "index" in warning
+
+
+@pytest.mark.asyncio
 async def test_dirty_tree_is_not_clean(repo: Path) -> None:
     store = FakeOutcomeStore()
     review = await _opened(repo, store)

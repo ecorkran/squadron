@@ -119,7 +119,7 @@ The record type is `review_outcomes`, in the store that holds `recipe_review` re
 
 The record stands alone. It copies each finding's number, id, severity, category, location, title and reviewers, because a single-model review (every design and task review today) has no `recipe_review` record. For a recipe review it also holds the recipe name and `recipe_hash(recipe)`, both from the review step's `RecipeRef`. It holds no `recipe_review` record id: the run id, step name and iteration are on both records.
 
-A record is opened only for a review that a pipeline's review action ran and that has at least one CONCERN or FAIL finding. Its id is `rout-` plus a hash of the project id, run id, step name, iteration and the review's input files (a diff review has none, and then its saved review files, since a batch runs one code-review step for every slice), so a review step that runs again after a kill replaces its record and leaves no orphan. When the review that runs again has no such finding, the record under its id is deleted. The task gate's findings (slice 933) are not counted as CONCERN or FAIL findings here: a mechanical check raised them, not a reviewer, so they are never labelled, answered or recorded.
+A record is opened only for a review that a pipeline's review action ran and that has at least one CONCERN or FAIL finding. Its id is `rout-` plus a hash of the project id, run id, step name, iteration and the review's input files (a diff review has none, and then its saved review files, since a batch runs one code-review step for every slice), so a review step that runs again after a kill replaces its record and leaves no orphan. A review with no input file and no saved file has nothing to tell a batch's items apart, so it is neither recorded nor deleted, and one with CONCERN or FAIL findings logs a WARNING. When the review that runs again has no such finding, the record under its id is deleted. The task gate's findings (slice 933) are not counted as CONCERN or FAIL findings here: a mechanical check raised them, not a reviewer, so they are never labelled, answered or recorded.
 
 `open_outcomes`, `start_answer` and `record_answers` catch `MetrologyIdentityError` (no stable project identity), `MetrologyStoreError` and `OSError` (the store cannot be read or written). Each logs one WARNING naming the step and returns; the step's result is unchanged, because a lost measurement must not fail a review or a revision. Any other exception propagates. The store, `read_head` and `compute_diff_since` calls run through `asyncio.to_thread`.
 
@@ -153,7 +153,7 @@ When the review has no CONCERN or FAIL finding, the prompt is the one sent today
 
 `parse_answers` reads the whole reply:
 
-- A line is an answer line when, after list markers, emphasis and backticks are removed, it starts with `finding`, an optional `#`, a number that is one of the review's CONCERN or FAIL findings, and then `:` or a dash. Case does not matter.
+- A line is an answer line when, after list markers, emphasis and backticks are removed, it starts with `finding`, an optional `#`, a number that is one of the review's CONCERN or FAIL findings, an optional bracketed or parenthesized tag, and then `:` or a dash. Case does not matter.
 - Its outcome is one of the four names when the text after the separator starts with that name as a whole word: the next character is not a letter, or the line ends. Case does not matter, and space, hyphen and underscore read alike. What follows is the reason. Any other text makes the line's outcome `unknown`.
 - For each finding, the last answer line with one of the four outcomes wins. With none, the last answer line makes it `unknown` and its text is kept. With no answer line it stays `unanswered`.
 
@@ -356,6 +356,9 @@ Caveats found:
 - Two answer lines for one finding, the first `wrong`, the last `fixed`: `fixed`.
 - A prose line "Finding 3 was about the parser" with no other line for it: `unanswered`.
 - Answer line for a NOTE finding or for a number not in the review: ignored.
+- `Finding 2 [concern]: fixed` and `Finding 2 (concern): fixed`: `fixed`.
+- Two diff reviews with no saved file in one batch: no record, one WARNING each.
+- `git status` fails when the dispatch starts: `not_checked`, WARNING with the git message.
 - Review with CONCERN findings, reply with no answer line: all `unanswered`, one WARNING with the count.
 - Review with only NOTE findings: no record, prompt unchanged, no WARNING from the dispatch.
 - Numbered list in the reply (`1. Updated the parser`): not an answer line.

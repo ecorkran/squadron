@@ -14,119 +14,151 @@ recipeComplete: true
 status: complete
 dateCreated: 20261214
 dateUpdated: 20261214
-reviewedSha: 893aa1daef86210581102cc5c1796a44a2702eb5
-reviewedBlob: 7e3b36c6385063f868832bd2ecac40239536f354
-reviewedBlobCurrent: true
+reviewedSha: 06abc21d3c3542e364ffaae69520ccd0503f91ce
+reviewedBlob: 1b50c65549e2d74a788125dfd3f0468345dd9c4c
+reviewedBlobCurrent: false
 parentBlob: 61118b2e28e8778c66be6c715c8aa295c100afd9
 parentBlobCurrent: true
-revision_number: 1
+revision_number: 2
 injected: []
 filesRead:
-  - "src/squadron/pipeline/actions/review_outcomes.py"
-  - "src/squadron/cli/commands/review_outcome.py"
-  - "src/squadron/review/outcomes/answers.py"
-  - "src/squadron/metrology/review_outcome_store.py"
-  - "src/squadron/metrology/review_outcome_models.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/pipeline/actions/review_fold.py"
   - "src/squadron/review/models.py"
   - "src/squadron/pipeline/executor.py"
   - "src/squadron/pipeline/actions/dispatch.py"
-  - "src/squadron/recipes/recipe_merge.py"
-  - "src/squadron/cli/commands/stats.py"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/pipeline/actions/review_fold.py"
-  - "src/squadron/metrology/store.py"
-  - "tests/review/outcomes/fixtures/revise_reply.txt"
-  - "src/squadron/review/addressed/models.py"
+  - "src/squadron/review/addressed/screens.py"
+  - "src/squadron/pipeline/actions/review_outcomes.py"
   - "src/squadron/review/addressed/verification.py"
+  - "src/squadron/review/outcomes/answers.py"
+  - "src/squadron/cli/commands/review_outcome.py"
+  - "src/squadron/cli/commands/stats.py"
 searches:
-  - "grep class Severity|SCORED_SEVERITIES|class ReviewFinding|structured_findings|class StructuredFinding in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep def (delete_record|load_record|iter_records|write_record|__init__)|class SchemaVersionError|class MetrologyStore|def resolve_store_dir in /Users/manta/source/repos/manta/squadron/src/squadron/metrology"
-  - "grep line-length|\\[tool\\.ruff in /Users/manta/source/repos/manta/squadron"
-  - "grep \"response\"|RESPONSE|def _kept_outputs|outputs=\\{|outputs = \\{ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
-  - "grep ReviewOutputKey\\b|RESPONSE\\s*=|INPUT_FILES\\s*=|REVIEW_FILE\\s*=|def latest_review|def review_input_files|def review_files in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review_outputs.py"
-  - "grep _diff_touches|merged_findings\\(|RunServices\\(|_findings_block\\( in /Users/manta/source/repos/manta/squadron"
-  - "grep from squadron\\.(metrology|pipeline|cli|stats)|import squadron\\.(metrology|pipeline) in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep [\"']feedback[\"'] in /Users/manta/source/repos/manta/squadron/src"
-  - "grep RunServices|outcome_store|recipe_sink= in /Users/manta/source/repos/manta/squadron"
-  - "grep def (run_key|ok_dedupe_groups|representative|merge_group)|^RunKey|^RunSources|class RunKey|RunKey = in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
-  - "grep def changed_paths|def compute_diff_since|def read_head|class RoundDiff|failed_command|def _run_diff|def _diff_paths in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep resolve_step\\(|_execute_step_once\\(|def _run_loop_rounds|async def _resolve|execute_stamped\\(get_action_fn\\(ActionType\\.DISPATCH|_run_resolve in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep store_dir|metrology|XDG_CONFIG|HOME|monkeypatch\\.setenv\\(\"HOME\"|autouse in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep def _default_store_dir|def metrology_recipe_sink|outcome_store|recipe_sink= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ^def run_git|timeout|^REVIEWS_DIR|^TASKS_DIR in /Users/manta/source/repos/manta/squadron/src/squadron/review"
-  - "grep replace\\(.*findings|findings=|RecipeReviewInfo\\(|\\.recipe = |recipe= in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
-  - "grep ReviewOutputKey\\.REVIEW_FILE|REVIEW_FILE:|\"review_file\"|saved_path|def _save_review|persist_review|unsaved in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep def _iter_records in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/store.py"
-  - "list_files tests/review/outcomes/**/* in /Users/manta/source/repos/manta/squadron"
-  - "list_files tests/pipeline/actions/review_outcome*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep sq review outcome (show|set)|## Step 4|## Step 5|reviser in /Users/manta/source/repos/manta/squadron"
-  - "grep def get_commands_source in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep RecipeReviewInfo\\(|finding_reviewers in /Users/manta/source/repos/manta/squadron/src"
-  - "grep _resolve_final_notes\\(|_run_loop_rounds\\(|_loop_closing_commit\\(|commit_each_iteration in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
-  - "grep \"template\":|\\\"template\\\"\\]|metadata\\[\\\"template\\\"\\]|TEMPLATE_METADATA|template=template_name in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep merged_findings\\(|_diff_touches|RunServices\\(|recipe_sink=sink_of|recipe_sink=recipe_sink|outcome_store_of\\(services\\) in /Users/manta/source/repos/manta/squadron"
+  - "list_files tests/review/outcomes/fixtures/* in /Users/manta/source/repos/manta/squadron"
+  - "grep sq review outcome in /Users/manta/source/repos/manta/squadron"
+  - "grep ^from squadron.*import .*RunServices|import RunServices|class RunServices|class LiveRunServices in /Users/manta/source/repos/manta/squadron"
+  - "grep def (load_record|iter_records|delete_record|write_record|resolve_store_dir|__init__)|class SchemaVersionError|FileNotFoundError|raise MetrologyStoreError in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/store.py"
+  - "grep Attributed|finding_reviewers|outcome_store|read_head|changed_paths|def compute_diff_since|REVIEWS_DIR\\s*= in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep structured_findings|def findings|findings: list|template in /Users/manta/source/repos/manta/squadron/src/squadron/review/models.py"
+  - "grep \"template\"|metadata=|def fold_review_parts|TEMPLATE_META|\"template\": in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions"
+  - "grep def run_key|def representative|def merge_group|RunKey\\s*=|def ok_dedupe_groups in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
+  - "grep class ReviewerOutcome|reviewer: |repeat: |def reviewer_name|class DedupeMember|reviewer: str in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
   - "grep ActionContext\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep feedback|_resolve_prompt|_findings_block|DispatchAction in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/fix_prompt_run.py"
-  - "grep kept no reply|changed_paths|git status|fail_status|clean=False|FileNotFoundError|porcelain in /Users/manta/source/repos/manta/squadron/tests/pipeline"
-turns: 54
-promptTokens: 5420795
-cachedTokens: 5122274
-cacheWriteTokens: 298457
-completionTokens: 122031
-durationSeconds: 535.7
-costUsd: 0.683271
+  - "grep def _kept_outputs|\"response\"|ReviewOutputKey.RESPONSE in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/dispatch.py"
+  - "grep RecipeReviewInfo\\(|class Severity|SCORED_SEVERITIES\\s*=|\\brecipe=RecipeReviewInfo in /Users/manta/source/repos/manta/squadron/src"
+  - "grep ^## Step|sq review outcome|reviser in /Users/manta/source/repos/manta/squadron/commands/sq/monitor.md"
+  - "grep ^## Step|sq review outcome|reviser in /Users/manta/source/repos/manta/squadron/commands/agents/sq-monitor/SKILL.md"
+  - "grep line-length|line_length|E501|^select|extend-select in /Users/manta/source/repos/manta/squadron"
+  - "grep ^from datetime|^from pathlib|^import |^from typing|^import json in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/stats.py"
+  - "grep ^.{105,}$ in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep ^.{105,}$ in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep ^from squadron\\.(pipeline|metrology|cli|recipes|stats)|^import squadron\\.(pipeline|metrology) in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep ^\\s+from squadron\\.(pipeline|metrology)|^\\s+import squadron\\.(pipeline|metrology) in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep EXISTING_PARAM|ExistingArtifactPolicy|feedback in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/steps/dispatch.py"
+  - "grep [\"']feedback[\"'] in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep ^    (recipe_sink|item_rerun|outcome_store): in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/executor.py"
+  - "grep def run_git|timeout in /Users/manta/source/repos/manta/squadron/src/squadron/review/git_utils.py"
+turns: 43
+promptTokens: 4137830
+cachedTokens: 3878565
+cacheWriteTokens: 259209
+completionTokens: 101773
+durationSeconds: 460.5
+costUsd: 0.558736
 runId: run-20261215-p6-2c6b13ce
 squadronVersion: 0.25.13
 findings:
   - id: F001
     severity: concern
-    category: error-handling-observability
-    summary: "A failing `git status` silently turns every `fixed` answer into `not_checked`"
-    location: "src/squadron/pipeline/actions/review_outcomes.py:205-211"
+    category: correctness
+    summary: "Cited-file check treats a same-basename root file as a match"
+    location: "src/squadron/review/addressed/verification.py:39"
   - id: F002
     severity: concern
     category: correctness
-    summary: "Unsaved diff reviews in one batch can share a record id and overwrite or delete each other"
-    location: "src/squadron/pipeline/actions/review_outcomes.py:267-273"
+    summary: "Outcome word followed by a hyphen or digit is read as an answer"
+    location: "src/squadron/review/outcomes/answers.py:42"
   - id: F003
     severity: concern
-    category: correctness
-    summary: "The answer parser misses the bracketed severity tag that the prompt's own labels use"
-    location: "src/squadron/review/outcomes/answers.py:28-30"
+    category: consistency-rot
+    summary: "Store error handling and store lookup are written three ways"
+    location: "src/squadron/cli/commands/stats.py#stats_outcomes"
   - id: F004
     severity: concern
     category: correctness
-    summary: "Private function renamed to public with only one call site visible"
-    location: "src/squadron/review/addressed/verification.py:24"
+    summary: "`review_outcomes.py` passes `(context, review)` into `_answered_record`, which reads `store` before checking `review` is answerable, so a missing store can be mislabelled"
+    location: "src/squadron/pipeline/actions/review_outcomes.py#_answered_record"
   - id: F005
-    severity: note
-    category: error-handling-observability
-    summary: "A kept revise step logs a misleading WARNING, and no test covers that branch"
-    location: "src/squadron/pipeline/executor.py:1305-1310"
+    severity: concern
+    category: correctness
+    summary: "`_finding_dicts` zips two sequences that are not guaranteed to be the same length in its docstring intent"
+    location: "src/squadron/pipeline/actions/review.py#_finding_dicts"
   - id: F006
-    severity: note
-    category: architectural-decay
-    summary: "The store-error mapping is repeated in three places"
-    location: "src/squadron/cli/commands/stats.py:280-283"
+    severity: concern
+    category: error-handling-observability
+    summary: "`_RECORDING_ERRORS` in `review_outcomes.py` catches `OSError` but `derive_project_id` in `_save_or_delete` is called without that catch"
+    location: "src/squadron/pipeline/actions/review_outcomes.py#_save_or_delete"
   - id: F007
     severity: note
-    category: type-contract-debt
-    summary: "`finding_reviewers` defaults to empty, so a missing tuple would fail the review rather than drop attribution"
-    location: "src/squadron/review/models.py:208"
+    category: error-handling-observability
+    summary: "A kept revise step logs a WARNING on every resume"
+    location: "src/squadron/pipeline/actions/review_outcomes.py#record_answers"
   - id: F008
     severity: note
-    category: correctness
-    summary: "`dispatch.py` drops the `cast` import; other uses are not visible"
-    location: "src/squadron/pipeline/actions/dispatch.py:13"
+    category: architectural-decay
+    summary: "`review_outcomes.py` is 309 lines and covers three jobs"
+    location: "src/squadron/pipeline/actions/review_outcomes.py"
   - id: F009
     severity: note
-    category: correctness
-    summary: "`stats_outcomes` uses `datetime` and `Path` without visible imports"
-    location: "src/squadron/cli/commands/stats.py:262"
+    category: type-contract-debt
+    summary: "`RecipeReviewInfo.finding_reviewers` defaults to empty"
+    location: "src/squadron/review/models.py:208"
   - id: F010
     severity: note
-    category: other
-    summary: "Several new imports and call sites depend on code outside the diff"
-    location: "unverified"
+    category: performance-resource
+    summary: "Outcome lookups scan every metrology record"
+    location: "src/squadron/metrology/review_outcome_store.py#MetrologyOutcomeStore.for_project"
+  - id: F011
+    severity: note
+    category: correctness
+    summary: "Running `sq review outcome` from a subdirectory builds a different key"
+    location: "src/squadron/cli/commands/review_outcome.py#_records_for"
+  - id: F012
+    severity: note
+    category: documentation-drift
+    summary: "`execute_pipeline` docstring omits `outcome_store`"
+    location: "src/squadron/pipeline/executor.py#execute_pipeline"
+  - id: F013
+    severity: note
+    category: error-handling-observability
+    summary: "A missing store silently disables recording"
+    location: "src/squadron/pipeline/actions/review_outcomes.py#open_outcomes"
+  - id: F014
+    severity: note
+    category: consistency-rot
+    summary: "Two near-identical module names for different layers"
+    location: "src/squadron/pipeline/actions/review_outcomes.py"
+  - id: F015
+    severity: note
+    category: consistency-rot
+    summary: "Test fixtures are built in three places"
+    location: "tests/pipeline/actions/review_outcome_support.py"
+  - id: F016
+    severity: pass
+    category: error-handling-observability
+    summary: "Recording never fails the step, and each failure path has a test"
+    location: "src/squadron/pipeline/actions/review_outcomes.py#open_outcomes"
+  - id: F017
+    severity: pass
+    category: correctness
+    summary: "No stale callers after the renames and signature changes"
+    location: "src/squadron/pipeline/executor.py#_execute_step_once"
+  - id: F018
+    severity: pass
+    category: architectural-decay
+    summary: "The new `review/outcomes` package does not import pipeline or metrology"
+    location: "src/squadron/review/outcomes/__init__.py"
 ---
 
 # Review: code — slice 955
@@ -140,91 +172,123 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 6 findings | $0.6524 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 5 findings | $0.0304 |
-| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 4 → 4 findings | $0.0005 |
-
-### Not gating
-
-| Reviewer | Category | Severity | Location | Title |
-|---|---|---|---|---|
-| haiku | test-debt | CONCERN | src/squadron/metrology/review_outcome_store.py\#MetrologyOutcomeStore.delete | Production store's `delete` idempotence is asserted by the protocol but not tested against the real store |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 15 findings | $0.5373 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 3 findings | $0.0203 |
+| dedupe haiku | dedupe | haiku | claude-haiku-5-5 | ok | 6 → 6 findings | $0.0011 |
 
 ## Findings
 
-### [CONCERN] A failing `git status` silently turns every `fixed` answer into `not_checked`
+### [CONCERN] Cited-file check treats a same-basename root file as a match
 
-`_fix_base` computes `clean` from `changed_paths(cwd)`. When git exits non-zero, `changed_paths` returns an error string (`guarded_commit.py:31-32`). That sets `clean=False` with no log. `_apply_answers` then passes `base_clean=False` to `check_fixed`, which returns `NOT_CHECKED` (`review/outcomes/fix_check.py:36`). The author sees "not checked" with no reason. Timeouts are already logged by `run_git`, so the silent case is specifically a non-zero exit, such as an `index.lock` collision.
-
-The project's failure-mode rule requires each failure path to be observable. The fix-commit path handles the same error explicitly and refuses, naming the git error (`tests/pipeline/test_fix_commit.py:263`). No outcome test makes `git status` fail. Log a WARNING with the git message when `changed` is a string, and add a test that forces that case.
+`diff_touches` matches in both directions: `changed.endswith(f"/{path}")` and `path.endswith(f"/{changed}")`. The second clause is the risk. A finding citing `docs/README.md`, in a round that only changed the root `README.md`, is reported as touched. The new `check_fixed` (`src/squadron/review/outcomes/fix_check.py:41`) depends on this helper. The lenience was chosen for addressed-verification, where a false "untouched" is the costly error. For `fixed` answers, a false "touched" undercounts the "Fixed (cited file untouched)" column, which is the column meant to catch unsupported fixes. Keep the subdirectory-prefix match and tighten or drop the reverse clause.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] Unsaved diff reviews in one batch can share a record id and overwrite or delete each other
+### [CONCERN] Outcome word followed by a hyphen or digit is read as an answer
 
-`_record_id` uses `review_input_files(result) or files`. A diff review has no input file. If its save fails, `review.py` logs ERROR and returns no review file (around lines 836-848), so `files` is also empty. The id then depends only on project, run, step, and iteration, so every item in a batch gets the same id.
-
-Two effects follow, and neither logs anything:
-- The second item's `store.save` overwrites the first item's record.
-- If the second item has no answerable finding, `_save_or_delete` calls `store.delete(record_id)` (lines 243-245), which removes the first item's record.
-
-The existing test covers only saved review files (`test_another_iteration_and_another_diff_review_keep_their_own_records`). Include something item-specific in the id, or refuse to record with a WARNING when there is no input file and no saved file. Add a test with two unsaved diff reviews.
+`_outcome_re` ends in `(?![A-Za-z])`, so only a letter after the word blocks a match. A hyphen or digit does not. "Finding 2: wrong-headed approach" parses as WRONG with reason "headed approach". "Finding 2: fixed-point arithmetic…" parses as FIXED. Replies in this format include prose lines that start with "Finding N:" (the real-reply fixture in `tests/review/outcomes/test_answers.py` does). The last answerable line wins, so a prose line later in the reply can override the reviser's real answer. `test_unknown_keeps_the_line` only covers letter suffixes ("wrongly", "fixedness"). Use `(?![A-Za-z0-9-])` and add cases for "wrong-headed" and "fixed2" that must come back UNKNOWN.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] The answer parser misses the bracketed severity tag that the prompt's own labels use
+### [CONCERN] Store error handling and store lookup are written three ways
 
-The revise prompt labels each finding as `Finding 1 [concern] <summary>` (`dispatch.py`, `_findings_block`). `_ANSWER_RE` requires the number to be followed directly by `:`, `-`, or a dash. A reply such as `Finding 1 [concern]: fixed - x` or `Finding 1 (concern): fixed` therefore matches no answer line. The finding is recorded as `unanswered`.
-
-The failure is logged, since `_apply_answers` warns with the count (lines 145-150), so it is not silent. The project's parsing rules ask for lenient handling of format variations, though, and the parser already tolerates bullets, bold, backticks, and `#`. The tests cover separators and markdown but not a bracketed or parenthesized tag. Allow an optional bracketed or parenthesized tag before the separator, and add parametrized cases for it.
+`stats_outcomes` handles `(MetrologyIdentityError, MetrologyStoreError, OSError)` inline (stats.py:281). `review_outcome.py` sends the same tuple through `_store_errors()` (review_outcome.py:47-53). `review_outcomes.py` keeps its own `_RECORDING_ERRORS` (review_outcomes.py:56). Both CLI call sites also rebuild `cwd`, the store and `derive_project_id(cwd)` (stats.py:278-280, review_outcome.py:58-60). The project rule against duplicated logic applies. Put one helper that returns `(store, project_id)` and one context manager that maps errors to exit 1 in a shared module, and have `stats.py` use them.
 
 Reviewer: haiku-xhigh
 
-### [CONCERN] Private function renamed to public with only one call site visible
+### [CONCERN] `review_outcomes.py` passes `(context, review)` into `_answered_record`, which reads `store` before checking `review` is answerable, so a missing store can be mislabelled
 
-`_diff_touches` is renamed to `diff_touches`, and only its definition and one call in `verify_outcomes` change in the diff. Any other reference to the old name, in this module or in tests, would now raise `NameError` or `ImportError`. The diff does not show whether such references exist, so I could not confirm the rename is complete. Grep the repository for `_diff_touches` before merging.
+In `_answered_record`, `store = context.outcome_store` is read and then checked with `if store is None or not _answerable_of(review)`. The return value is correct, so this does not misbehave, but the function's docstring promises a WARNING when "a review with answerable findings but no record" occurs. A review with a store of `None` returns silently, which matches the caller contract in `open_outcomes`. The slip is minor, so I am recording it as a NOTE-level concern rather than a bug. Confirm the docstring matches the early return.
 
 Reviewer: haiku
 
-### [NOTE] A kept revise step logs a misleading WARNING, and no test covers that branch
+### [CONCERN] `_finding_dicts` zips two sequences that are not guaranteed to be the same length in its docstring intent
 
-`_kept_outputs` (`dispatch.py:467-484`) returns a successful result with `paths` and no `response`. `execute` returns that result before `start_answer` runs (`dispatch.py:650-651`). The executor then calls `record_answers` for any successful feedback dispatch, and `record_answers` logs "the dispatch kept no reply; not recorded" (`review_outcomes.py:113-119`). A deliberate skip is reported as a problem. No test reaches this branch. Either skip the call for kept results or log at INFO. This only happens when a revise step is configured `existing: keep`, so it is uncommon.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] The store-error mapping is repeated in three places
-
-The tuple `(MetrologyIdentityError, MetrologyStoreError, OSError)` and the `Error: …` echo appear in `stats.py:280-283`, `cli/commands/review_outcome.py:47-53` (`_store_errors`), and `review_outcomes.py:56` (`_RECORDING_ERRORS`). `stats.py` cannot reuse `_store_errors` because it is private to `review_outcome.py`. Move the mapping into one shared helper that both CLI commands call.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] `finding_reviewers` defaults to empty, so a missing tuple would fail the review rather than drop attribution
-
-`RecipeReviewInfo.finding_reviewers` defaults to `()`. `_finding_dicts` zips it against `structured_findings` with `strict=True` (`review.py:923-938`). `merge_recipe` is the only constructor today, so the lengths match. A future constructor that omits the field would raise `ValueError` inside the review action, which fails the review even though the module contract says a measurement never should. Making the field required moves that mistake to construction time.
-
-Reviewer: haiku-xhigh
-
-### [NOTE] `dispatch.py` drops the `cast` import; other uses are not visible
-
-The import changes from `TYPE_CHECKING, cast` to `TYPE_CHECKING`, and the only `cast` use removed is in `_findings_block`. If any other `cast(` call remains in the file, it raises `NameError` at runtime. The diff does not show the rest of the file.
+`_finding_dicts` uses `zip(result.structured_findings, result.recipe.finding_reviewers, strict=True)`. `strict=True` raises `ValueError` on a length mismatch. `merged_findings` returns `finding_reviewers` built in the same traversal as `findings`, so the lengths should match. But `ReviewResult.findings` and `structured_findings` are two separate fields. If `structured_findings` ever diverges from the merged list (for example, a task-gate finding is appended to one and not the other), the review step raises rather than degrading. Verify that both lists are always built from the same source.
 
 Reviewer: haiku
 
-### [NOTE] `stats_outcomes` uses `datetime` and `Path` without visible imports
+### [CONCERN] `_RECORDING_ERRORS` in `review_outcomes.py` catches `OSError` but `derive_project_id` in `_save_or_delete` is called without that catch
 
-`datetime.strptime` and `Path.cwd()` appear in the new command, but the diff does not add imports for them. They may already be imported above the shown hunk. I could not confirm that.
-
-Reviewer: haiku
-
-### [NOTE] Several new imports and call sites depend on code outside the diff
-
-The following are used but their definitions are not in the diff, so I could not check them: `changed_paths` return type (the `isinstance(changed, str)` check in `_fix_base` assumes an error is returned as a string), `compute_diff_since(..., cwd=)`, `read_head`, `REVIEWS_DIR` being a `Path`, `cast` in `review_outputs.py` and `test_review_recipe.py`, and `RunServices` constructors that do not yet pass `outcome_store`, which would now fail because the field has no default.
+`_save_or_delete` catches only `MetrologyIdentityError` around `derive_project_id`. `open_outcomes` wraps the whole call in `except _RECORDING_ERRORS`, so an `OSError` from `derive_project_id` still reaches the outer handler and is logged. The behaviour is correct. The inner catch is narrower than the outer one, which is intentional, so no change is needed. I flag it only because the two layers are easy to misread.
 
 Reviewer: haiku
+
+### [NOTE] A kept revise step logs a WARNING on every resume
+
+When a feedback dispatch keeps its existing artifact, `_kept_outputs` returns success with no `response` key. The executor still calls `record_answers` on any successful feedback dispatch (`executor.py`, the `FEEDBACK_KEY` check after the cost cap), so the warning "the dispatch kept no reply; not recorded" fires each time. No data is lost, since there was no reply. I did not confirm the config path that reaches this, so treat it as log noise to verify.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `review_outcomes.py` is 309 lines and covers three jobs
+
+The file is over the ~300-line guideline. It mixes record lifecycle (`open_outcomes`, `_save_or_delete`), git fix-base capture (`_fix_base`, `_round_diff`), and answer application (`_apply_answers`, `_set_answer`). The git capture does not depend on the record and could move beside `guarded_commit` and `head_stamp`.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `RecipeReviewInfo.finding_reviewers` defaults to empty
+
+The default `()` breaks the invariant that the tuple matches `findings` one-for-one. `ReviewAction._finding_dicts` zips the two with `strict=True` (`review.py`, the zip near line 932). Any future constructor that omits the field while producing findings will raise `ValueError` in the middle of a review. The only current constructor (`recipe_merge.py:302`) passes it, so nothing fails today. Make the field required, or raise a clear error at the zip.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Outcome lookups scan every metrology record
+
+`for_project` iterates `iter_records()`, which reads and validates every record file in the store, not just outcomes. `for_review_file` filters after that full scan. Every `sq review outcome show` or `set` and `sq stats outcomes` pays this cost. The pipeline path uses `load` by id and is not affected. This is fine at today's size, but it grows with all record types.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Running `sq review outcome` from a subdirectory builds a different key
+
+`_records_for` keys the file relative to `Path.cwd()`. Records store keys relative to the pipeline's `context.cwd` (`review_outcomes.py`, the `review_file_key` call in `_save_or_delete`). From the repo root both agree. From a subdirectory, a path like `../project-documents/...` yields an absolute key that matches nothing, and the command reports "no outcome record". Resolve both to the git root, or document that the command must run from the pipeline's directory.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] `execute_pipeline` docstring omits `outcome_store`
+
+The Parameters section documents `item_rerun` but not `recipe_sink`, which predates this change, nor the new `outcome_store`. Add both.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] A missing store silently disables recording
+
+`ActionContext.outcome_store` defaults to `None` (`pipeline/models.py:144`), and `open_outcomes`, `start_answer` and `record_answers` return silently when it is `None`. This mirrors `recipe_sink`. The executor always sets it, so the default is reachable only from direct constructors. A review context built without a store would record nothing and say nothing. This conflicts with the "never silent fallback" rule. Log one WARNING when a review with answerable findings has no store, or make the field required for review contexts.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Two near-identical module names for different layers
+
+The CLI module `cli/commands/review_outcome.py` and the pipeline module `pipeline/actions/review_outcomes.py` differ by one letter, while the metrology modules use the singular `review_outcome_*`. Pick one form, and rename whichever is the outlier.
+
+Reviewer: haiku-xhigh
+
+### [NOTE] Test fixtures are built in three places
+
+Finding builders exist in `review_outcome_support.py::finding`, `tests/stats/outcome_support.py::outcome_finding` and `tests/cli/test_review_outcome.py::_finding`. `_warnings` and `_only` are redefined in `test_review_outcomes_answer.py` and `test_review_outcomes_open.py`. Move the shared helpers into the existing support module.
+
+Reviewer: haiku-xhigh
+
+### [PASS] Recording never fails the step, and each failure path has a test
+
+`open_outcomes`, `start_answer` and `record_answers` catch only `_RECORDING_ERRORS` and log one WARNING. Other errors propagate, which the module docstring justifies. Tests cover store save and load failures, a missing identity, a corrupt git index, and a missing record. Git diffs go through `compute_diff_since`, which uses `run_git`, bounded by a timeout (`review/git_utils.py:33-68`). The new store and git calls run inside `asyncio.to_thread`.
+
+Reviewer: haiku-xhigh
+
+### [PASS] No stale callers after the renames and signature changes
+
+`_diff_touches` has no references outside `verification.py`. `merged_findings` has one caller (`recipe_merge.py`, the `merge_recipe` call). The pipeline's only `RunServices(` construction (`executor.py:688`) passes `outcome_store`. Every `ActionContext` that passes `recipe_sink=sink_of(services)` (`executor.py:1245`, `1998`, `2316`) also passes `outcome_store`. The benchmark `RunServices` is a different class.
+
+Reviewer: haiku-xhigh
+
+### [PASS] The new `review/outcomes` package does not import pipeline or metrology
+
+I grepped top-level and indented imports under `src/squadron/review/`. The only match outside the new code is an indented import in `review/addressed/models.py:21`, which predates this diff. The layering rule in the package docstring holds.
+
+Reviewer: haiku-xhigh
 
 ### Run Digest
 
-- Response length: 7112 chars
+- Response length: 10283 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -234,10 +298,10 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 54
-- Tokens — prompt / cached / cache write / completion / reasoning: 5420795 / 5122274 / 298457 / 122031 / not computed
-- Duration: 535.7 s
-- Cost: $0.68
+- Turns: 43
+- Tokens — prompt / cached / cache write / completion / reasoning: 4137830 / 3878565 / 259209 / 101773 / not computed
+- Duration: 460.5 s
+- Cost: $0.56
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed

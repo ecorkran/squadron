@@ -79,6 +79,9 @@ def test_last_answerable_line_wins() -> None:
         "- **Finding 2**: fixed",
         "3. Finding #2: fixed",
         "finding 2 - fixed",
+        "Finding 2 [concern]: fixed - x",
+        "Finding 2 (concern): fixed",
+        "**Finding 2** [FAIL] - wrong",
     ],
 )
 def test_answer_line_forms(line: str) -> None:
