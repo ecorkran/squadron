@@ -52,6 +52,7 @@ from squadron.pipeline.actions.prompt_identity import (
     PromptSource,
     ResolvedPrompt,
 )
+from squadron.pipeline.actions.review_outcomes import start_answer
 from squadron.pipeline.actions.review_outputs import (
     finding_input_file,
     latest_review,
@@ -641,6 +642,10 @@ class DispatchAction:
         # cf and git run as subprocesses; keep them off the event loop.
         if (kept := await asyncio.to_thread(_kept_outputs, context)) is not None:
             return ActionResult(success=True, action_type=self.action_type, outputs=kept)
+        if context.params.get("feedback") is not None:
+            review = latest_review(list(context.prior_outputs.values()))
+            if review is not None:
+                await start_answer(context, review)
         model_id, alias_profile = self._resolve_model(context)
         session = context.sdk_session
         # A no-tools step never uses the persistent session (#299): the session carries the

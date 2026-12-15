@@ -15,6 +15,7 @@ from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreErro
 from squadron.metrology.identity import derive_project_id
 from squadron.metrology.project_id import ProjectId
 from squadron.metrology.review_outcome_models import (
+    FixBase,
     OutcomeFinding,
     OutcomeStore,
     ReviewOutcomes,
@@ -27,11 +28,14 @@ from squadron.pipeline.actions.review_outputs import (
     review_files,
     review_input_files,
 )
+from squadron.pipeline.guarded_commit import changed_paths
+from squadron.pipeline.head_stamp import read_head
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.recipes.model_ref import RecipeRef
 from squadron.recipes.recipe_record import recipe_hash
 from squadron.review.models import Severity, Verdict
 from squadron.review.outcomes.answers import NumberedFinding, answerable, numbered
+from squadron.review.persistence import REVIEWS_DIR
 
 _logger = logging.getLogger(__name__)
 
@@ -63,6 +67,57 @@ async def open_outcomes(
         await _save_or_delete(context, store, result, recipe, findings)
     except _RECORDING_ERRORS as exc:
         _not_recorded(context, exc)
+
+
+async def start_answer(context: ActionContext, review: ActionResult) -> None:
+    """Record where the revise dispatch answering *review* starts, once (D4).
+
+    A record that already has a ``fix_base`` keeps it, so a dispatch resumed after a
+    pause still measures the first attempt's commits.
+    """
+    try:
+        found = await _answered_record(context, review)
+        if found is None:
+            return
+        store, record = found
+        if record.fix_base is None:
+            record.fix_base = await asyncio.to_thread(_fix_base, context.cwd)
+            await asyncio.to_thread(store.save, record)
+    except _RECORDING_ERRORS as exc:
+        _not_recorded(context, exc)
+
+
+async def _answered_record(
+    context: ActionContext, review: ActionResult
+) -> tuple[OutcomeStore, ReviewOutcomes] | None:
+    """The store and *review*'s record, or ``None`` when there is nothing to record.
+
+    A review with answerable findings but no record (its open failed, or the record is
+    gone) logs one WARNING.
+    """
+    store = context.outcome_store
+    if store is None or not _answerable_of(review):
+        return None
+    record_id = review.metadata.get(OUTCOME_RECORD_KEY)
+    record = None
+    if record_id is not None:
+        record = await asyncio.to_thread(store.load, str(record_id))
+    if record is None:
+        _logger.warning(
+            "review outcomes: step %s: the review has no outcome record; not recorded",
+            context.step_name,
+        )
+        return None
+    return store, record
+
+
+def _fix_base(cwd: str) -> FixBase:
+    """HEAD and whether the tree is clean. Saved review files do not make it dirty:
+    a review step leaves its file uncommitted. A git error reads as not clean."""
+    changed = changed_paths(cwd)
+    reviews = f"{REVIEWS_DIR.as_posix()}/"
+    clean = not isinstance(changed, str) and all(path.startswith(reviews) for path in changed)
+    return FixBase(sha=read_head(cwd), clean=clean)
 
 
 def _answerable_of(result: ActionResult) -> list[NumberedFinding]:

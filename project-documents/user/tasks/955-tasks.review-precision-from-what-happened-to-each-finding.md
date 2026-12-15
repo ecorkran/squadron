@@ -191,20 +191,20 @@ revision_number: 1
 ## Part E — The reviser answers
 
 ## Task 12: `start_answer` before the reviser runs (D4) — Effort 2
-- [ ] New `async start_answer(context, review)` in `pipeline/actions/review_outcomes.py`, reading the record id from the review's metadata:
-  - [ ] when the record has no `fix_base`, writes `FixBase(sha=read_head(cwd), clean=...)`. `clean` is true only when `changed_paths(cwd)` (`pipeline/guarded_commit.py`) lists no path outside `REVIEWS_DIR` (`review/persistence.py`): a review step saves its file there without committing it. An error string reads as not clean. A set `fix_base` is kept
-  - [ ] no store on the context, or no answerable finding: nothing, silently. Answerable findings but no record id: one WARNING. An id whose record `load` returns `None`: one WARNING, nothing written
-  - [ ] the same three exceptions as `open_outcomes` are caught with one WARNING; anything else propagates
-- [ ] `dispatch.py` `_dispatch`, when `feedback` is set: `start_answer` with `latest_review(...)` after the kept-artifact check and before routing
-- [ ] Success: nothing reads `fix_base` yet
+- [x] New `async start_answer(context, review)` in `pipeline/actions/review_outcomes.py`, reading the record id from the review's metadata:
+  - [x] when the record has no `fix_base`, writes `FixBase(sha=read_head(cwd), clean=...)`. `clean` is true only when `changed_paths(cwd)` (`pipeline/guarded_commit.py`) lists no path outside `REVIEWS_DIR` (`review/persistence.py`): a review step saves its file there without committing it. An error string reads as not clean. A set `fix_base` is kept
+  - [x] no store on the context, or no answerable finding: nothing, silently. Answerable findings but no record id: one WARNING. An id whose record `load` returns `None`: one WARNING, nothing written
+  - [x] the same three exceptions as `open_outcomes` are caught with one WARNING; anything else propagates
+- [x] `dispatch.py` `_dispatch`, when `feedback` is set: `start_answer` with `latest_review(...)` after the kept-artifact check and before routing
+- [x] Success: nothing reads `fix_base` yet
 
 ## Task 13: Tests for `start_answer` — Effort 2
-- [ ] New `tests/pipeline/actions/test_review_outcomes_answer.py`, real git in `tmp_path` and the fake store:
-  - [ ] clean tree: `fix_base` holds HEAD and `clean` true; dirty tree: `clean` false; only an untracked saved review file under `REVIEWS_DIR`: `clean` true; HEAD unreadable: `sha` `None`
-  - [ ] `fix_base` already set: kept
-  - [ ] no record id: one WARNING; an id with no record: one WARNING, nothing written
-  - [ ] `MetrologyStoreError`, `MetrologyIdentityError` and `OSError`: one WARNING each, the dispatch result unchanged
-- [ ] Success: tests pass
+- [x] New `tests/pipeline/actions/test_review_outcomes_answer.py`, real git in `tmp_path` and the fake store:
+  - [x] clean tree: `fix_base` holds HEAD and `clean` true; dirty tree: `clean` false; only an untracked saved review file under `REVIEWS_DIR`: `clean` true; HEAD unreadable: `sha` `None`
+  - [x] `fix_base` already set: kept
+  - [x] no record id: one WARNING; an id with no record: one WARNING, nothing written
+  - [x] `MetrologyStoreError`, `MetrologyIdentityError` and `OSError`: one WARNING each, the dispatch result unchanged
+- [x] Success: tests pass
 
 **Commit**: `feat: record where a revise dispatch starts`
 
