@@ -7,8 +7,10 @@ import pytest
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_outputs import (
     FINDING_INPUT_FILE,
+    FINDING_REVIEWERS,
     ReviewOutputKey,
     finding_input_file,
+    finding_reviewers,
     latest_review,
     review_file,
     review_input_files,
@@ -86,6 +88,20 @@ class TestFindingInputFile:
     def test_wrong_shape_raises(self) -> None:
         with pytest.raises(TypeError):
             finding_input_file({FINDING_INPUT_FILE: 7})
+
+
+class TestFindingReviewers:
+    def test_absent(self) -> None:
+        assert finding_reviewers({"summary": "x"}) is None
+
+    @pytest.mark.parametrize("value", [("a", "b"), ["a", "b"]])
+    def test_reads_the_written_tuple_and_the_stored_list(self, value: object) -> None:
+        assert finding_reviewers({FINDING_REVIEWERS: value}) == ("a", "b")
+
+    @pytest.mark.parametrize("value", ["a", [1], 7])
+    def test_wrong_shape_raises(self, value: object) -> None:
+        with pytest.raises(TypeError):
+            finding_reviewers({FINDING_REVIEWERS: value})
 
 
 class TestLatestReview:

@@ -36,6 +36,8 @@ class ReviewOutputKey(StrEnum):
 
 #: Per-finding key naming the part file a multi-part finding came from.
 FINDING_INPUT_FILE = "input_file"
+#: Per-finding key naming the aliases that raised a recipe review's finding (955 D6).
+FINDING_REVIEWERS = "reviewers"
 
 
 def _str_list(value: object, key: str) -> list[str]:
@@ -127,3 +129,14 @@ def review_context_files(result: ActionResult) -> list[str] | None:
 def finding_input_file(finding: dict[str, object]) -> str | None:
     """The part file a finding came from, or ``None`` for a single-part finding."""
     return _optional_str(finding, FINDING_INPUT_FILE)
+
+
+def finding_reviewers(finding: dict[str, object]) -> tuple[str, ...] | None:
+    """The aliases that raised a recipe finding, or ``None`` for a single-model review's."""
+    value = finding.get(FINDING_REVIEWERS)
+    if value is None:
+        return None
+    # A tuple as the action writes it; a list once run state has stored it as JSON.
+    if isinstance(value, tuple):
+        value = list(cast(tuple[object, ...], value))
+    return tuple(_str_list(value, FINDING_REVIEWERS))

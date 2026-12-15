@@ -133,17 +133,17 @@ revision_number: 1
 ## Part C — Reviewer attribution
 
 ## Task 7: Reviewers on recipe findings (D6) — Effort 2
-- [ ] `review/models.py`: `RecipeReviewInfo.finding_reviewers: tuple[tuple[str, ...], ...] = ()`, one tuple per entry of `ReviewResult.findings`, in that order. `ReviewResult.to_dict()` is unchanged
-- [ ] `recipes/recipe_merge.py`: `merge_recipe` sets it. A dedupe group's tuple holds the `ReviewerOutcome.reviewer` of every member run; a finding raised once and an uncombed NOTE/PASS hold their own reviewer. Each tuple is sorted with no alias twice (a repeated reviewer's runs give one alias). `_kept` returns `(finding, reviewers)` pairs and `merged_findings` returns both lists, so the findings and their reviewers come from one traversal of the dedupe groups; `merge_recipe` reads both
-- [ ] `pipeline/actions/review_outputs.py`: `FINDING_REVIEWERS = "reviewers"` beside `FINDING_INPUT_FILE`, and `finding_reviewers(finding) -> tuple[str, ...] | None` that accepts a list or tuple of str (run state stores JSON lists) and raises `TypeError` on any other present type, as the module's other readers do
-- [ ] `pipeline/actions/review.py` `_part_result`: when `result.recipe` is set, copy each tuple onto the matching finding dict under `FINDING_REVIEWERS`. A single-model review's dicts are unchanged
-- [ ] Success: `fold_review_parts` keeps the key on a split review's findings (it copies each dict)
+- [x] `review/models.py`: `RecipeReviewInfo.finding_reviewers: tuple[tuple[str, ...], ...] = ()`, one tuple per entry of `ReviewResult.findings`, in that order. `ReviewResult.to_dict()` is unchanged
+- [x] `recipes/recipe_merge.py`: `merge_recipe` sets it. A dedupe group's tuple holds the `ReviewerOutcome.reviewer` of every member run; a finding raised once and an uncombed NOTE/PASS hold their own reviewer. Each tuple is sorted with no alias twice (a repeated reviewer's runs give one alias). `_kept` returns `(finding, reviewers)` pairs and `merged_findings` returns both lists, so the findings and their reviewers come from one traversal of the dedupe groups; `merge_recipe` reads both
+- [x] `pipeline/actions/review_outputs.py`: `FINDING_REVIEWERS = "reviewers"` beside `FINDING_INPUT_FILE`, and `finding_reviewers(finding) -> tuple[str, ...] | None` that accepts a list or tuple of str (run state stores JSON lists) and raises `TypeError` on any other present type, as the module's other readers do
+- [x] `pipeline/actions/review.py` `_part_result`: when `result.recipe` is set, copy each tuple onto the matching finding dict under `FINDING_REVIEWERS`. A single-model review's dicts are unchanged
+- [x] Success: `fold_review_parts` keeps the key on a split review's findings (it copies each dict)
 
 ## Task 8: Tests for reviewer attribution — Effort 2
-- [ ] `tests/recipes/test_recipe_merge.py` (use `tests/recipes/support.py`): a finding both reviewers raised in an OK dedupe group carries both aliases sorted; a finding raised once carries one; `haiku-xhigh-x2` raising a finding in run 2 carries `haiku-xhigh`; the tuple count equals the findings count
-- [ ] `tests/pipeline/actions/test_review_recipe.py`: a recipe review's finding dicts carry `FINDING_REVIEWERS`; `tests/pipeline/actions/test_review_action_single_file.py` passes unchanged
-- [ ] `finding_reviewers` reads a JSON list and raises on a wrong type
-- [ ] Success: tests pass; the recipe identity pins in `tests/recipes/test_identity_pins.py` are unchanged
+- [x] `tests/recipes/test_recipe_merge.py` (use `tests/recipes/support.py`): a finding both reviewers raised in an OK dedupe group carries both aliases sorted; a finding raised once carries one; `haiku-xhigh-x2` raising a finding in run 2 carries `haiku-xhigh`; the tuple count equals the findings count
+- [x] `tests/pipeline/actions/test_review_recipe.py`: a recipe review's finding dicts carry `FINDING_REVIEWERS`; `tests/pipeline/actions/test_review_action_single_file.py` passes unchanged
+- [x] `finding_reviewers` reads a JSON list and raises on a wrong type
+- [x] Success: tests pass; the recipe identity pins in `tests/recipes/test_identity_pins.py` are unchanged
 
 **Commit**: `feat: record which reviewers raised each recipe finding`
 

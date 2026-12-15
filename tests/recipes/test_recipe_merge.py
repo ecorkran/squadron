@@ -309,6 +309,16 @@ def test_two_reviewers_findings_merge_and_the_agreed_one_is_first(
         'deep detail\n\nReviewer: rev-a\n\nAlso raised by rev-b: "quick" (src/app.py:3)\n\nquick detail'
     )
     assert "4 → 3 findings" in result.raw_output
+    assert result.recipe is not None
+    assert result.recipe.finding_reviewers == (("rev-a", "rev-b"), ("rev-a",), ("rev-b",))
+
+
+def test_a_repeated_reviewers_runs_give_one_alias(deduped: Recipe, tmp_path: Path) -> None:
+    result = _deduped(deduped, tmp_path, _groups('{"groups": [["A1", "B1"]]}'))
+
+    assert result.recipe is not None
+    # The merged pair, run 1's own, run 2's own, the note: one alias each, never twice.
+    assert result.recipe.finding_reviewers == (("rev-a",),) * len(result.findings)
 
 
 def test_the_merged_verdict_equals_the_unmerged_verdict(deduped: Recipe, tmp_path: Path) -> None:
@@ -551,3 +561,10 @@ def test_to_dict_keys_of_a_verified_result_match_a_single_model_result() -> None
     )
 
     assert set(result.to_dict()) == set(review_result([A1]).to_dict())
+
+
+def test_a_finding_raised_once_carries_its_reviewer(recipe: Recipe, tmp_path: Path) -> None:
+    result = _merge(recipe, tmp_path)
+    assert result.recipe is not None
+    assert result.recipe.finding_reviewers == (("rev-a",), ("rev-b",), ("rev-a",))
+    assert len(result.recipe.finding_reviewers) == len(result.findings)

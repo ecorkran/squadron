@@ -24,7 +24,7 @@ from collections.abc import Iterable, Sequence
 
 from squadron.core.tool_calls import ToolCallRecord
 from squadron.metrology.recall_run_models import CombVerdict, RecallFinding, StageKind, StageOutcome
-from squadron.recipes.dedupe import RunSources, merge_group, representative, run_key
+from squadron.recipes.dedupe import RunKey, RunSources, merge_group, representative, run_key
 from squadron.recipes.recipe_outcome import (
     DisputedFinding,
     RecipeOutcome,
@@ -85,11 +85,16 @@ def _mark(reviewer: ReviewerOutcome, finding_id: str, finding: ReviewFinding) ->
     return _marked(finding, reviewer_name(reviewer), reviewer.not_combed.get(finding_id))
 
 
-def _from(reviewer: ReviewerOutcome, findings: Iterable[RecallFinding]) -> list[ReviewFinding]:
-    return [_mark(reviewer, f.finding_id, reviewer.source[f.finding_id]) for f in findings]
+#: A merged finding and the aliases that raised it, sorted, none twice (955 D6).
+Attributed = tuple[ReviewFinding, tuple[str, ...]]
 
 
-def _kept(outcome: RecipeOutcome) -> list[ReviewFinding]:
+def _from(reviewer: ReviewerOutcome, findings: Iterable[RecallFinding]) -> list[Attributed]:
+    alone = (reviewer.reviewer,)
+    return [(_mark(reviewer, f.finding_id, reviewer.source[f.finding_id]), alone) for f in findings]
+
+
+def _kept(outcome: RecipeOutcome) -> list[Attributed]:
     """Each dedupe group once, then the findings raised once; both in recipe order."""
     sources: RunSources = {(r.reviewer, r.repeat): r.source for r in outcome.reviewers}
     group_of = {
@@ -97,25 +102,33 @@ def _kept(outcome: RecipeOutcome) -> list[ReviewFinding]:
         for group in ok_dedupe_groups(outcome.stages)
         for member in group
     }
-    agreed: list[ReviewFinding] = []
-    raised_once: list[ReviewFinding] = []
+    aliases: dict[RunKey, str] = {(r.reviewer, r.repeat): r.reviewer for r in outcome.reviewers}
+    agreed: list[Attributed] = []
+    raised_once: list[Attributed] = []
     for reviewer in outcome.reviewers:
         run = (reviewer.reviewer, reviewer.repeat)
         for finding in reviewer.kept:
             marked = _mark(reviewer, finding.finding_id, reviewer.source[finding.finding_id])
             group = group_of.get((run, finding.finding_id))
             if group is None:
-                raised_once.append(marked)
+                raised_once.append((marked, (reviewer.reviewer,)))
                 continue
             shown = representative(group, sources)
             if (run_key(shown), shown.finding_id) == (run, finding.finding_id):
-                agreed.append(merge_group(group, sources, marked))
+                raisers = tuple(sorted({aliases[run_key(member)] for member in group}))
+                agreed.append((merge_group(group, sources, marked), raisers))
     return agreed + raised_once
 
 
-def merged_findings(outcome: RecipeOutcome) -> list[ReviewFinding]:
-    """Kept findings (duplicates merged and first), then NOTE/PASS, each in recipe order."""
-    return _kept(outcome) + [f for r in outcome.reviewers for f in _from(r, r.uncombed)]
+def merged_findings(
+    outcome: RecipeOutcome,
+) -> tuple[list[ReviewFinding], tuple[tuple[str, ...], ...]]:
+    """Kept findings (duplicates merged and first), then NOTE/PASS, each in recipe order.
+
+    The second list holds each finding's reviewers, from the same traversal.
+    """
+    merged = _kept(outcome) + [f for r in outcome.reviewers for f in _from(r, r.uncombed)]
+    return [finding for finding, _ in merged], tuple(raisers for _, raisers in merged)
 
 
 def merged_verdict(findings: list[ReviewFinding], complete: bool) -> Verdict:
@@ -266,7 +279,7 @@ def merge_recipe(
     outcome: RecipeOutcome, recipe_name: str, template_name: str, input_files: dict[str, str]
 ) -> ReviewResult:
     """One ``ReviewResult`` for the whole recipe: kept findings, verdict, summed usage."""
-    findings = merged_findings(outcome)
+    findings, finding_reviewers = merged_findings(outcome)
     verdict = merged_verdict(findings, outcome.complete)
     section = render_stage_section(outcome, recipe_name, verdict)
     totals = stage_totals(outcome.stages)
@@ -291,5 +304,6 @@ def merge_recipe(
             complete=outcome.complete,
             stage_section=section,
             not_gating=not_gating_count(outcome),
+            finding_reviewers=finding_reviewers,
         ),
     )
