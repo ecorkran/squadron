@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ from squadron.review.addressed.judge import JUDGE_TEMPLATE_NAME, JudgeLegResult
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict, VerdictSource
 from squadron.review.persistence import REVIEWS_DIR
 from squadron.review.rounds.sections import NO_REVIEWER_CALLED_LINE
-from squadron.review.templates import get_template, load_all_templates
+from squadron.review.templates import ReviewTemplate, get_template, load_all_templates
 from tests.pipeline.actions.round_check_support import (
     WHOLE_RANGE,
     earlier_finding,
@@ -173,6 +174,29 @@ async def test_the_judge_runs_on_its_templates_model_not_the_steps(repo: Path) -
     _, _, judge = await _run(repo, _context(repo, earlier, model="opus"), [])
 
     assert judge.call_args.kwargs["model"] == template.model
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("template_registered", [False, True])
+async def test_a_judge_template_with_no_model_fails_the_round_before_any_call(
+    repo: Path, template_registered: bool
+) -> None:
+    """No silent fallback to the step's model (954 D6): the round fails and names the template."""
+    load_all_templates()
+    real = get_template(JUDGE_TEMPLATE_NAME)
+    assert real is not None
+    judge_template = dataclasses.replace(real, model=None) if template_registered else None
+
+    def lookup(name: str) -> ReviewTemplate | None:
+        return judge_template if name == JUDGE_TEMPLATE_NAME else get_template(name)
+
+    earlier = _earlier_review(repo, [earlier_finding("F001", "src/app.py:2")])
+    with patch(f"{_P}.get_template", side_effect=lookup):
+        result, reviewer, judge = await _run(repo, _context(repo, earlier, model="opus"), [])
+
+    assert not result.success
+    assert JUDGE_TEMPLATE_NAME in (result.error or "")
+    assert reviewer.call_count == 0 and judge.call_count == 0
 
 
 @pytest.mark.asyncio

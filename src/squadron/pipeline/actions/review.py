@@ -343,7 +343,7 @@ class ReviewAction:
         for number, part in enumerate(part_inputs, 1):
             self._validate_inputs(template, template_name, part, _part_label(number, count, part))
         round_scope = round_scope_of(context.params)
-        require_diff(round_scope, part_inputs, context.step_name)
+        require_diff(round_scope, template, part_inputs, context.step_name)
         round_plan: RoundPlan | None = None
         if round_scope is RoundScope.CHANGES:
             # Off the loop: git calls. Every part shares one diff, so the first decides.
@@ -590,10 +590,19 @@ class ReviewAction:
             )
 
     @staticmethod
-    def _judge_model() -> str | None:
-        """The open check's judge model: the judge template's own (954 D6), never the step's."""
+    def _judge_model() -> str:
+        """The open check's judge model: the judge template's own (954 D6), never the step's.
+
+        Raises ``RoundScopeError`` when the template is missing or names no model. A ``None``
+        here would send the judge down the resolver cascade to the review step's own model.
+        """
         template = get_template(JUDGE_TEMPLATE_NAME)
-        return template.model if template is not None else None
+        if template is None or not template.model:
+            raise RoundScopeError(
+                f"the '{JUDGE_TEMPLATE_NAME}' template is missing or names no model; a later "
+                f"round needs its model to check which earlier findings are still open"
+            )
+        return template.model
 
     def _resolve_rules(
         self,

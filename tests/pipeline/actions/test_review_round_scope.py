@@ -10,12 +10,19 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from squadron.pipeline.actions.review import ReviewAction
-from squadron.pipeline.actions.review_rounds import RANGE_END_KEY, stamp_range_end
+from squadron.pipeline.actions.review_rounds import (
+    RANGE_END_KEY,
+    RoundScopeError,
+    require_diff,
+    stamp_range_end,
+)
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.pipeline.resolver import ResolvedModel
 from squadron.pipeline.usage_capture import UsageCapture
 from squadron.review.models import ReviewFinding, ReviewResult, Verdict, VerdictSource
 from squadron.review.persistence import REVIEWS_DIR
+from squadron.review.rounds.scope import RoundScope
+from squadron.review.templates import BuiltinReviewTemplate, get_template, load_all_templates
 from tests.pipeline.actions.round_scope_support import (
     add_untouched_file,
     inside_finding,
@@ -107,6 +114,28 @@ async def test_round_scope_changes_without_a_diff_fails_before_any_reviewer_call
     assert result.error is not None
     assert "round_scope" in result.error
     assert reviewer.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "document_template",
+    [BuiltinReviewTemplate.SLICE, BuiltinReviewTemplate.TASKS, BuiltinReviewTemplate.ARCH],
+)
+def test_round_scope_changes_is_refused_on_a_template_that_takes_no_diff(
+    document_template: BuiltinReviewTemplate,
+) -> None:
+    """A ``diff`` param the run carries does not make a document review measurable (D10)."""
+    load_all_templates()
+    template = get_template(document_template)
+    assert template is not None
+    with pytest.raises(RoundScopeError, match=f"template '{document_template}'"):
+        require_diff(RoundScope.CHANGES, template, [{"diff": "HEAD~1..HEAD"}], "review")
+
+
+def test_round_scope_changes_is_accepted_on_the_code_template_with_a_diff() -> None:
+    load_all_templates()
+    template = get_template(BuiltinReviewTemplate.CODE)
+    assert template is not None
+    require_diff(RoundScope.CHANGES, template, [{"diff": "HEAD~1..HEAD"}], "review")
 
 
 # --- review_range_end (954 D5) ------------------------------------------------------

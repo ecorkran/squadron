@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from squadron.pipeline.actions.review_outputs import latest_review
 from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.recipes.model_ref import template_takes_diff
 from squadron.review.addressed.models import concern_plus, read_findings
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError, changed_paths, run_git
 from squadron.review.models import ReviewResult
@@ -47,12 +48,29 @@ def round_scope_of(params: Mapping[str, object]) -> RoundScope:
         ) from exc
 
 
-def require_diff(scope: RoundScope, parts: Sequence[Mapping[str, str]], step_name: str) -> None:
-    """Refuse ``round_scope: changes`` on a review with no ``diff`` input (D4, D10)."""
-    if scope is RoundScope.CHANGES and not all(part.get("diff") for part in parts):
+def require_diff(
+    scope: RoundScope,
+    template: ReviewTemplate,
+    parts: Sequence[Mapping[str, str]],
+    step_name: str,
+) -> None:
+    """Refuse ``round_scope: changes`` on a review that is not of a diff (D4, D10).
+
+    The template must declare a ``diff`` input, and every part must have one. A document
+    template declares none: a ``diff`` param its run happens to carry does not make its
+    findings measurable against changed lines, and would move them out of the gate.
+    """
+    if scope is not RoundScope.CHANGES:
+        return
+    if not template_takes_diff(template):
+        raise RoundScopeError(
+            f"step '{step_name}': '{ROUND_SCOPE_KEY}: {RoundScope.CHANGES}' is for a review of a "
+            f"diff; template '{template.name}' takes none (a document review cannot use it)"
+        )
+    if not all(part.get("diff") for part in parts):
         raise RoundScopeError(
             f"step '{step_name}': '{ROUND_SCOPE_KEY}: {RoundScope.CHANGES}' needs a diff to "
-            f"measure changed lines against; this review has none (a document review takes none)"
+            f"measure changed lines against; this review has none"
         )
 
 
