@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.14] - 20261214
+
 ### Added
 - Pipeline reviews now record what happened to each CONCERN and FAIL finding. A revise step numbers the findings and asks the writer to answer each one: `fixed`, `wrong`, `intended` or `not-worth-fixing`, with a reason. `/sq:monitor` records the outcomes of the findings it handles.
 - `sq review outcome show` lists those records for a review file, and `sq review outcome set` records an outcome after a run, for example for the findings of a loop's last review.

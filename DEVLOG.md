@@ -13,6 +13,9 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+### Release 0.25.14
+
+- **Contents:** slice 955 (Review Precision from What Happened to Each Finding), merged to main in `b9af25e6`: outcome records for pipeline review findings, `sq review outcome show|set`, `sq stats outcomes`.
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
