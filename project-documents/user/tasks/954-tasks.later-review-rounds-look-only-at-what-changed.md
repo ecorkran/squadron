@@ -244,8 +244,10 @@ revision_number: 2
 ## Part E — Change 4, verification, and the measurement (D9)
 
 ### Task 23: The template paragraph — Effort 1
-- [ ] `data/templates/code.yaml` system prompt gains D9's paragraph (both points). Nothing else in this commit
-- [ ] Update any test that pins the `code` system prompt text (mechanical)
+- [x] `data/templates/code.yaml` system prompt gains D9's paragraph (both points). Nothing else in this commit
+- [x] Update any test that pins the `code` system prompt text (mechanical)
+
+- Decision: no test pinned the `code` prompt text (tests/review, benchmark, metrology, tools, recipes and the review action tests pass unchanged). The paragraph sits after the multi-file `location:` paragraph. This commit is the one Task 27 reverts if recall drops.
 
 **Commit**: `feat: ask code reviewers to name every place a defect occurs`
 

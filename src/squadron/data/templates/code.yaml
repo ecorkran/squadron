@@ -41,6 +41,12 @@ system_prompt: |
   describe the others in the prose body. The `location:` field is the
   primary anchor for deduplication, not a complete listing.
 
+  Report each defect once, as a class, not once per place. When you find a defect,
+  look for every other place the same defect occurs in the changed code and name each
+  one in the finding's body as `path:line`. The `location:` is the changed line that
+  causes the defect. When a change breaks code elsewhere, cite the changed line in
+  `location:` and describe the affected place in the body.
+
   Choose each finding's `category:` from this closed vocabulary. If a finding fits
   none of them, use `other`; do not invent a value. Pick the value for what is wrong
   with the code, not for where it sits.
