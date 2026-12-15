@@ -17,6 +17,7 @@ from squadron.metrology.recall_run_models import StageOutcome
 from squadron.metrology.recipe_review_models import RecipeReview
 from squadron.models import aliases
 from squadron.pipeline.actions.review import ReviewAction
+from squadron.pipeline.actions.review_outputs import FINDING_REVIEWERS
 from squadron.pipeline.actions.review_recipe import (
     RECIPE_METADATA_KEY,
     RecipePart,
@@ -242,6 +243,8 @@ async def test_recipe_name_runs_the_recipe(
     assert f"aiModel: {RECIPE_NAME}" in text and "aiRecipe: true" in text and "## Recipe" in text
     comb_calls = [c for c in scripted.calls if c.alias.startswith("comb")]
     assert all(c.inputs["changed_files"] == "src/app.py" for c in comb_calls)
+    findings = [cast(dict[str, object], f) for f in result.findings]
+    assert [f[FINDING_REVIEWERS] for f in findings] == [("rev-a",), ("rev-b",)]
 
 
 @pytest.mark.parametrize("ruling", ["The parent wins.", None])

@@ -36,6 +36,7 @@ from squadron.metrology.recall_run_models import RecallRun
 from squadron.metrology.recipe_review_models import RecipeReview
 from squadron.metrology.replay_models import PairwiseJudgment, ProducerReplay
 from squadron.metrology.review_models import CodeReviewRecord
+from squadron.metrology.review_outcome_models import ReviewOutcomes
 from squadron.metrology.slice_case_models import DiffJudgment, JudgeCheck, OverSizePair
 from squadron.metrology.slice_range_models import SliceRanges
 from squadron.metrology.snapshot_models import CodeSnapshot
@@ -89,6 +90,8 @@ RECORD_TYPE_RECALL_RUN = "recall_run"
 RECORD_TYPE_RECALL_LABELS = "recall_labels"
 #: Written by 434's recipe reviews: one record per recipe review executed.
 RECORD_TYPE_RECIPE_REVIEW = "recipe_review"
+#: Written by 955: one record per pipeline review with a CONCERN or FAIL finding.
+RECORD_TYPE_REVIEW_OUTCOMES = "review_outcomes"
 
 
 class JudgeResultRef(BaseModel):
@@ -282,7 +285,8 @@ class MetrologyRecord(BaseModel):
     ``"judge_check"`` (428); 429 writes
     ``"public_qualification"`` and ``"public_grade"``; 430 writes
     ``"recall_case"``, ``"recall_case_set"``, ``"recall_run"`` and ``"recall_labels"``; 434 writes
-    ``"recipe_review"``; review ingest (#374) writes ``"document_review"``. Each addition
+    ``"recipe_review"``; 955 writes ``"review_outcomes"``; review ingest (#374) writes
+    ``"document_review"``. Each addition
     is an optional sibling field, so the envelope shape stays backward compatible and
     ``schema_version`` does not move — no store migration is needed.
     """
@@ -315,3 +319,4 @@ class MetrologyRecord(BaseModel):
     recall_run: RecallRun | None = None
     recall_labels: RecallLabels | None = None
     recipe_review: RecipeReview | None = None
+    review_outcomes: ReviewOutcomes | None = None

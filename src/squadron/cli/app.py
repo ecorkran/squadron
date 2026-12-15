@@ -27,6 +27,7 @@ from squadron.cli.commands.pools import pools_app
 from squadron.cli.commands.pr import pr_app
 from squadron.cli.commands.replay import replay_app
 from squadron.cli.commands.review import review_app
+from squadron.cli.commands.review_outcome import outcome_app
 
 # Imported for its side effect only: registers "pr" on review_app via
 # @review_app.command("pr"). Must run before review_app is added to `app` below.
@@ -48,6 +49,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
+review_app.add_typer(outcome_app, name="outcome")
 app.add_typer(review_app, name="review")
 app.add_typer(models_app, name="models")
 app.add_typer(pools_app, name="pools")

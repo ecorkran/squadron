@@ -9,7 +9,7 @@ interfaces:
 - 954-later-review-rounds-look-only-at-what-changed
 dateCreated: 20261214
 dateUpdated: 20261214
-status: not_started
+status: complete
 turns: 32
 promptTokens: 2429264
 cachedTokens: 2272884
@@ -79,7 +79,8 @@ All complete: 434 (recipe reviews), 435 (repeated reviewers and dedupe groups), 
 | `review/outcomes/answers.py` (new) | Pure. The one place the answer format is defined: `numbered(findings)`, `finding_label(number)`, the outcome instruction text and `parse_answers(reply, numbers)` (D3). |
 | `review/outcomes/fix_check.py` (new) | Pure: `check_fixed(finding, input_files, diff)`, built on `location_path` and `diff_touches` (D4). |
 | `review/addressed/verification.py` | `_diff_touches` becomes public `diff_touches`. |
-| `metrology/review_outcome_models.py` (new) | `OutcomeFinding`, `FixBase`, `ReviewOutcomes`, the record id, the `OutcomeStore` protocol, its `MetrologyStore` implementation and the two lookups (by review file, by project). |
+| `metrology/review_outcome_models.py` (new) | `OutcomeFinding`, `FixBase`, `ReviewOutcomes`, the record id and the `OutcomeStore` protocol. |
+| `metrology/review_outcome_store.py` (new) | The protocol's `MetrologyStore` implementation and the two lookups (by review file, by project). Apart from the models because `metrology/models.py` imports them. |
 | `metrology/models.py` | `RECORD_TYPE_REVIEW_OUTCOMES`; the optional envelope field `review_outcomes`. |
 | `pipeline/actions/review_outcomes.py` (new) | `open_outcomes`, `start_answer` and `record_answers` (below), and the metadata key `OUTCOME_RECORD_KEY`. |
 | `pipeline/actions/review.py` | Calls `open_outcomes` on the result it returns; puts `FINDING_REVIEWERS` on a recipe review's finding dicts. |
@@ -118,7 +119,7 @@ The record type is `review_outcomes`, in the store that holds `recipe_review` re
 
 The record stands alone. It copies each finding's number, id, severity, category, location, title and reviewers, because a single-model review (every design and task review today) has no `recipe_review` record. For a recipe review it also holds the recipe name and `recipe_hash(recipe)`, both from the review step's `RecipeRef`. It holds no `recipe_review` record id: the run id, step name and iteration are on both records.
 
-A record is opened only for a review that a pipeline's review action ran and that has at least one CONCERN or FAIL finding. Its id is `rout-` plus a hash of the project id, run id, step name, iteration and the review's input files, so a review step that runs again after a kill replaces its record and leaves no orphan. When the review that runs again has no such finding, the record under its id is deleted. The task gate's findings (slice 933) are not counted as CONCERN or FAIL findings here: a mechanical check raised them, not a reviewer, so they are never labelled, answered or recorded.
+A record is opened only for a review that a pipeline's review action ran and that has at least one CONCERN or FAIL finding. Its id is `rout-` plus a hash of the project id, run id, step name, iteration and the review's input files (a diff review has none, and then its saved review files, since a batch runs one code-review step for every slice), so a review step that runs again after a kill replaces its record and leaves no orphan. A review with no input file and no saved file has nothing to tell a batch's items apart, so it is neither recorded nor deleted, and one with CONCERN or FAIL findings logs a WARNING. When the review that runs again has no such finding, the record under its id is deleted. The task gate's findings (slice 933) are not counted as CONCERN or FAIL findings here: a mechanical check raised them, not a reviewer, so they are never labelled, answered or recorded.
 
 `open_outcomes`, `start_answer` and `record_answers` catch `MetrologyIdentityError` (no stable project identity), `MetrologyStoreError` and `OSError` (the store cannot be read or written). Each logs one WARNING naming the step and returns; the step's result is unchanged, because a lost measurement must not fail a review or a revision. Any other exception propagates. The store, `read_head` and `compute_diff_since` calls run through `asyncio.to_thread`.
 
@@ -152,11 +153,11 @@ When the review has no CONCERN or FAIL finding, the prompt is the one sent today
 
 `parse_answers` reads the whole reply:
 
-- A line is an answer line when, after list markers, emphasis and backticks are removed, it starts with `finding`, an optional `#`, a number that is one of the review's CONCERN or FAIL findings, and then `:` or a dash. Case does not matter.
+- A line is an answer line when, after list markers, emphasis and backticks are removed, it starts with `finding`, an optional `#`, a number that is one of the review's CONCERN or FAIL findings, an optional bracketed or parenthesized tag, and then `:` or a dash. Case does not matter.
 - Its outcome is one of the four names when the text after the separator starts with that name as a whole word: the next character is not a letter, or the line ends. Case does not matter, and space, hyphen and underscore read alike. What follows is the reason. Any other text makes the line's outcome `unknown`.
 - For each finding, the last answer line with one of the four outcomes wins. With none, the last answer line makes it `unknown` and its text is kept. With no answer line it stays `unanswered`.
 
-`record_answers` writes an outcome only onto a finding that is `unanswered`, `unknown` or already answered by a reviser. An `after_run` answer is never replaced by a reviser's (D5). A dispatch that fails or pauses records no outcome; the dispatch that runs on resume does.
+`record_answers` writes an outcome only onto a finding that is `unanswered`, `unknown` or already answered by a reviser. An `after_run` answer is never replaced by a reviser's (D5). A dispatch that fails or pauses records no outcome; the dispatch that runs on resume does. `source` is `reviser` on every finding an answer line gave an outcome or `unknown`; a finding left `unanswered` has none.
 
 Rejected: a file the reviser writes (a one-shot agent has no file tools, and the file would land in the round's commit); a second model call that classifies the reply (a guess, at a cost); structured output (the providers differ).
 
@@ -262,58 +263,89 @@ Finding <number>: <outcome> - <reason in one line>
 
 ### Functional Requirements
 
-- [ ] A pipeline review with a CONCERN or FAIL finding writes one `review_outcomes` record listing each such finding as `unanswered`; a review with none writes no record.
-- [ ] A `feedback: review` prompt for such a review labels every finding with its number and ends with the outcome instruction, whose outcome names come from `ANSWERABLE_OUTCOMES`; for a review with no CONCERN or FAIL finding the prompt is unchanged.
-- [ ] After a revise dispatch succeeds, each CONCERN and FAIL finding in the record holds the outcome its answer line gave, the reason, and source `reviser`.
-- [ ] An answer line whose outcome is not one of the four is recorded `unknown` with its text; a finding with no answer line stays `unanswered`. Neither is guessed.
-- [ ] Each `fixed` answer has a `FixCheck` computed from the diff since the record's `fix_base`.
-- [ ] A planning loop's resolve dispatch records outcomes for its final review the same way.
-- [ ] A recipe review's findings carry the reviewer aliases that raised them; a finding from a dedupe group carries both.
-- [ ] `sq review outcome set` records an `after_run` outcome and refuses to replace a reviser's answer; a reviser's answer does not replace an `after_run` one; `show` lists every record for the file.
-- [ ] `sq stats outcomes` prints the recipe, reviewer and category tables; every row states its reviews and findings, and its outcome columns sum to its findings.
-- [ ] The report's heading states that outcomes are the author's claim and what "cited file untouched" covers.
-- [ ] A `MetrologyIdentityError`, `MetrologyStoreError` or `OSError` while recording logs a WARNING and changes no step's result.
-- [ ] No existing `## Resolution` section is read by any code this slice adds.
+- [x] A pipeline review with a CONCERN or FAIL finding writes one `review_outcomes` record listing each such finding as `unanswered`; a review with none writes no record.
+- [x] A `feedback: review` prompt for such a review labels every finding with its number and ends with the outcome instruction, whose outcome names come from `ANSWERABLE_OUTCOMES`; for a review with no CONCERN or FAIL finding the prompt is unchanged.
+- [x] After a revise dispatch succeeds, each CONCERN and FAIL finding in the record holds the outcome its answer line gave, the reason, and source `reviser`.
+- [x] An answer line whose outcome is not one of the four is recorded `unknown` with its text; a finding with no answer line stays `unanswered`. Neither is guessed.
+- [x] Each `fixed` answer has a `FixCheck` computed from the diff since the record's `fix_base`.
+- [x] A planning loop's resolve dispatch records outcomes for its final review the same way.
+- [x] A recipe review's findings carry the reviewer aliases that raised them; a finding from a dedupe group carries both.
+- [x] `sq review outcome set` records an `after_run` outcome and refuses to replace a reviser's answer; a reviser's answer does not replace an `after_run` one; `show` lists every record for the file.
+- [x] `sq stats outcomes` prints the recipe, reviewer and category tables; every row states its reviews and findings, and its outcome columns sum to its findings.
+- [x] The report's heading states that outcomes are the author's claim and what "cited file untouched" covers.
+- [x] A `MetrologyIdentityError`, `MetrologyStoreError` or `OSError` while recording logs a WARNING and changes no step's result.
+- [x] No existing `## Resolution` section is read by any code this slice adds.
 
 ### Technical Requirements
 
-- [ ] `parse_answers` and `check_fixed` are tested as pure functions; the parser's fixture includes a reply captured from a real revise dispatch on this prompt.
-- [ ] The review action, dispatch and CLI paths are tested with an injected `OutcomeStore`.
-- [ ] Existing tests that pin the feedback prompt are updated: in `tests/pipeline/actions/test_dispatch.py`, `test_single_file_prompt_is_unchanged` and `test_multi_file_prompt_lists_every_file_and_tags_findings`. `test_fallback_path_appends_revise_guidance`, the direct `_findings_block` calls and `tests/pipeline/actions/test_review_action_single_file.py` pass unchanged.
-- [ ] `docs/PIPELINES.md` (`feedback`), `docs/COMMANDS.md` (`review outcome`, `stats outcomes`) and the CHANGELOG are updated.
+- [x] `parse_answers` and `check_fixed` are tested as pure functions; the parser's fixture includes a reply captured from a real revise dispatch on this prompt.
+- [x] The review action, dispatch and CLI paths are tested with an injected `OutcomeStore`.
+- [x] Existing tests that pin the feedback prompt are updated: in `tests/pipeline/actions/test_dispatch.py`, `test_single_file_prompt_is_unchanged` and `test_multi_file_prompt_lists_every_file_and_tags_findings`. `test_fallback_path_appends_revise_guidance`, the direct `_findings_block` calls and `tests/pipeline/actions/test_review_action_single_file.py` pass unchanged.
+- [x] `docs/PIPELINES.md` (`feedback`), `docs/COMMANDS.md` (`review outcome`, `stats outcomes`) and the CHANGELOG are updated.
 
 ### Integration Requirements
 
-- [ ] A `fix-reviewed` or P6 run whose first review has a CONCERN finding ends with a record whose findings have reviser outcomes, and `sq stats outcomes` counts them.
+- [x] A `fix-reviewed` or P6 run whose first review has a CONCERN finding ends with a record whose findings have reviser outcomes, and `sq stats outcomes` counts them.
 
 ### Verification Walkthrough
 
-`<checkout>/.venv/bin/sq` is the slice branch's build. None of these commands exist before the slice. Steps 1 to 4 run in the scratch repository: the store's records are per project.
+Run on 20261214. `<checkout>/.venv/bin/sq` is the slice branch's build. Records are per project, so steps 1 to 4 run in a scratch repository with its own project id. Steps 1 and 5 make live model calls.
 
-1. In a scratch git repository with a planted bug and a committed issue file, run a reviewed fix:
+1. Make a scratch git repository holding `stats.py` (a `moving_average` whose loop is `range(len(values) - window)`, and a `percentile` that indexes `values[int(len(values) * fraction)]`), an `issue.md` naming both bugs and a `.gitignore` with `__pycache__/`. Set the project id, commit everything, then run a reviewed fix:
    ```bash
    cd <scratch> && set -a && . <checkout>/.env && set +a
    <checkout>/.venv/bin/sq config set --project metrology.project_id scratch-955
-   <checkout>/.venv/bin/sq run fix-reviewed 1 --param issue-file=issue.md --param commit-to=current --max-cost 5
+   git add -A && git commit -m init
+   <checkout>/.venv/bin/sq run fix-reviewed 1 --param issue-file=issue.md --param commit-to=current --max-cost 5 -v
    ```
-   The `config set` line is needed only when the repository has no git remote. If the fix step's review has no CONCERN or FAIL finding, there is nothing to record: plant a second defect the issue does not mention and run again.
-2. Show the fix step's review, which the loop's first revise answered. Its path is in the run's output:
+   The run ends `completed`. Do not redirect its output into the scratch repository: the run refuses a tree with uncommitted files. Inside Claude Code, `unset CLAUDECODE` first. If the fix step's review has no CONCERN or FAIL finding there is nothing to record: plant a second defect the issue does not mention and run again.
+2. Show the fix step's review, which the loop's first revise answered:
    ```bash
-   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/<fix-step-review-file>
+   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/0-review.code.fix-0.md
    ```
-   One record. Each CONCERN and FAIL finding has its number, an outcome and a reason.
-3. Try to replace one of those answers:
+   One record, for example:
+   ```
+   run-20261215-fix-reviewed-1b06f558  fix-0  iteration 0
+     1. CONCERN `percentile` does not validate `fraction` and returns wrong values for negative input (stats.py:16)
+        fixed [reviser] - percentile raises ValueError for fraction outside [0.0, 1.0], with a test added.
+   ```
+3. Try to replace that answer:
    ```bash
-   <checkout>/.venv/bin/sq review outcome set project-documents/user/reviews/<fix-step-review-file> <number> wrong --reason "x"
+   <checkout>/.venv/bin/sq review outcome set project-documents/user/reviews/0-review.code.fix-0.md 1 wrong --reason "x"
    ```
-   It exits 1 and names the reviser's answer.
+   Exits 1: `Error: finding 1 has the reviser's answer (fixed: …); it is not replaced`.
 4. Show the loop's own review file, then report:
    ```bash
-   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/<loop-review-file>
+   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/1-review.code.review-2.md
    <checkout>/.venv/bin/sq stats outcomes
    ```
-   `show` prints one record per round that had a CONCERN or FAIL finding, oldest first; the last round's findings, if any, are `unanswered`. If there is one, record it with `set ... <number> wrong --reason "the case cannot occur"` and confirm `show` now gives it that outcome. In the report, the `code` / `haiku-line-pass [<hash>]` row's Findings is the total over every record shown in steps 2 and 4, and its outcome columns sum to that number.
-5. In the squadron checkout, run `sq run P4` on a small slice and confirm with `show` that the design review's record has outcomes from the revise or resolve step, and that `sq stats outcomes` has a `slice` template row.
+   `show` prints one record per round that had a CONCERN or FAIL finding, oldest first, including rounds whose review file a later round overwrote. The report's `code` / `haiku-line-pass [<hash>]` row counts the findings of every record shown in steps 2 and 4, and its outcome columns sum to that number.
+
+   When the last round has CONCERN or FAIL findings they are `unanswered`; record one and confirm `show` gives it that outcome, marked `[after_run]`:
+   ```bash
+   <checkout>/.venv/bin/sq review outcome set <review-file> 1 wrong --reason "the case cannot occur"
+   ```
+   It prints `finding 1: wrong`. A loop that ends at PASS has nothing unanswered.
+5. Run `P4` on a small slice. It commits design documents on the integration target and takes the project's run lock, so run it in a throwaway clone with its own `cf` store; the slice branch and the real `cf` data are not touched:
+   ```bash
+   W=$(mktemp -d) && git clone <checkout> $W/squadron && cd $W/squadron
+   git checkout -B main origin/955-slice.review-precision-from-what-happened-to-each-finding
+   export CONTEXT_FORGE_DATA_DIR=$W/cf-data
+   cf init --lite --name sq955-walk && cf set arch 900-arch.maintenance-and-refactoring
+   <checkout>/.venv/bin/sq config set --project metrology.project_id scratch-955-p4
+   set -a && . <checkout>/.env && set +a
+   <checkout>/.venv/bin/sq run P4 954 --max-cost 10 -v
+   ```
+   After a slice is merged, clone `main` as it is. The run takes longer than ten minutes. On 20261214 it paused with `parent_conflict` before the first revise, and was resumed with `sq run --resume <run-id> --instructions "The document changes to agree with the parent slice plan entry."`. Then:
+   ```bash
+   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/954-review.slice.later-review-rounds-look-only-at-what-changed.md
+   <checkout>/.venv/bin/sq stats outcomes
+   ```
+   The design review's record (`design-0`) has an outcome and a reason on every finding, and the report has `slice` rows. The observed row was `slice | haiku-xhigh-x2 [d18de4e2]`: 24 findings, 17 Fixed, 7 Fixed (cited file untouched), 0 unanswered. The next review's record was all `unanswered` because the loop paused again before answering it.
+
+Caveats found:
+- For a document review, a finding whose location is source code and whose fix is an edit to the document reads "Fixed (cited file untouched)" (D4: the cited file is the location's path). All 7 untouched answers in step 5 were of this kind, so that column is not evidence of false `fixed` answers in `slice` and `tasks` rows.
+- With `CONTEXT_FORGE_DATA_DIR` set, `cf` copies a legacy `projects.json` into the new directory and says it migrated it. The original files are left in place.
 
 ### Test Cases
 
@@ -324,6 +356,9 @@ Finding <number>: <outcome> - <reason in one line>
 - Two answer lines for one finding, the first `wrong`, the last `fixed`: `fixed`.
 - A prose line "Finding 3 was about the parser" with no other line for it: `unanswered`.
 - Answer line for a NOTE finding or for a number not in the review: ignored.
+- `Finding 2 [concern]: fixed` and `Finding 2 (concern): fixed`: `fixed`.
+- Two diff reviews with no saved file in one batch: no record, one WARNING each.
+- `git status` fails when the dispatch starts: `not_checked`, WARNING with the git message.
 - Review with CONCERN findings, reply with no answer line: all `unanswered`, one WARNING with the count.
 - Review with only NOTE findings: no record, prompt unchanged, no WARNING from the dispatch.
 - Numbered list in the reply (`1. Updated the parser`): not an answer line.

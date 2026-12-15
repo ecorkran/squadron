@@ -75,6 +75,13 @@ For each finding, decide:
 
 A finding that is not both valid and important is dropped. Give each dropped finding one line saying why.
 
+A pipeline keeps an outcome record for a review with CONCERN or FAIL findings. For each review file, run:
+```bash
+sq review outcome show <review-file> --json
+```
+
+Match the newest record's findings to the review's by title and location. NOTE and PASS findings are not in the record and get no outcome. The command exits 1 when the file has no record; go on without one.
+
 ## Step 5: Respond to valid and important findings
 
 Read the target first: `cf config get git.integration_branch`, or `main` when it is empty. Never infer it from the current branch.
@@ -84,6 +91,19 @@ The review's `template` decides what kind of work the response is:
 - **Document reviews (design, tasks, architecture, slice plan):** edit the document, then commit to the target as `docs: {summary}`.
 
 If a finding is too large to fix now, or it matches an open issue, file a GitHub issue or comment on the existing one, and say which. Never push.
+
+Then record what you did, for each finding in the record whose `outcome` is `unanswered` or `unknown`, or whose `source` is `after_run`. A reviser's answer is left as it is.
+```bash
+sq review outcome set <review-file> <number> <outcome> --reason "<one line>"
+```
+
+| Your decision | Outcome |
+|---|---|
+| Fixed it here | `fixed` |
+| Dropped: not valid | `wrong` |
+| Dropped: valid, but what the design or requirement calls for | `intended` |
+| Dropped: valid but not important | `not-worth-fixing` |
+| Filed or commented on an issue, no change made | `not-worth-fixing`, with the issue number in the reason |
 
 ## Step 6: Save a summary
 

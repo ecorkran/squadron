@@ -1206,3 +1206,14 @@ def test_monitor_holds_a_not_converging_pause(relative: str) -> None:
     assert "Do not resume" in branch, relative
     assert "split_advised" in branch, relative
     assert branch.rstrip().endswith("Go to Step 7."), relative
+
+
+@pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
+def test_monitor_records_finding_outcomes(relative: str) -> None:
+    """Slice 955 D5: the findings no reviser answered get their outcome from the monitor."""
+    content = (get_commands_source() / relative).read_text()
+    step4 = content.split("## Step 4", 1)[1].split("## Step 5", 1)[0]
+    step5 = content.split("## Step 5", 1)[1].split("## Step 6", 1)[0]
+    assert "sq review outcome show" in step4, relative
+    assert "sq review outcome set" in step5, relative
+    assert "reviser" in step5, f"{relative}: Step 5 does not say a reviser's answer is kept"

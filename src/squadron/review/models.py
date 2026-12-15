@@ -203,6 +203,9 @@ class RecipeReviewInfo:
     #: did not keep (437 D6) and those every verifier disputed (953 D7). They are listed
     #: only in the tables under ``stage_section``'s "Not gating" heading.
     not_gating: int = 0
+    #: The aliases that raised each entry of ``ReviewResult.findings``, in that order,
+    #: sorted, none twice (955 D6).
+    finding_reviewers: tuple[tuple[str, ...], ...] = ()
 
 
 @dataclass(frozen=True)

@@ -16,6 +16,8 @@ from squadron.pipeline.resolver import ModelResolutionError, ResolvedModel
 from squadron.providers.base import ProfileName
 from squadron.providers.errors import ProviderError
 from squadron.providers.profiles import ProviderProfile
+from squadron.review.outcomes.answers import outcome_instruction
+from squadron.review.task_gate import TASK_GATE_CATEGORY
 from tests.pipeline.actions.dispatch_helpers import DISPATCH_MODULE as _P
 from tests.pipeline.actions.dispatch_helpers import make_agent_mock as _make_agent_mock
 from tests.pipeline.actions.dispatch_helpers import make_context as _make_context
@@ -638,6 +640,16 @@ def _review_result(input_file: str | None) -> ActionResult:
     )
 
 
+def _findings_review(*findings: dict[str, object]) -> ActionResult:
+    return ActionResult(
+        success=True,
+        action_type="review",
+        outputs={"input_file": _DESIGN},
+        verdict="CONCERNS",
+        findings=list(findings),
+    )
+
+
 def _build_context_result(stdout: str) -> ActionResult:
     return ActionResult(
         success=True,
@@ -690,7 +702,7 @@ class TestFeedbackReview:
         assert "Create a slice design" not in prompt
         assert "Plan argument is ignored" in prompt
 
-    def test_single_file_prompt_is_unchanged(self, action: DispatchAction) -> None:
+    def test_single_file_prompt_is_labelled(self, action: DispatchAction) -> None:
         ctx = _make_context(
             params={"feedback": "review"},
             prior_outputs={"0-review-0": _review_result(_DESIGN)},
@@ -699,9 +711,11 @@ class TestFeedbackReview:
         assert below_step_notice(action._resolve_prompt(ctx).text) == (
             "Address the following findings from the prior review (verdict: CONCERNS):\n"
             "\n"
-            "- [concern] Plan argument is ignored (sources.py:12)\n"
+            "- Finding 1 [concern] Plan argument is ignored (sources.py:12)\n"
             "\n"
             f"{REVISE_GUIDANCE}\n"
+            "\n"
+            f"{outcome_instruction()}\n"
             "\n"
             f"Revise `{_DESIGN}` in place; do not create a new file."
         )
@@ -746,13 +760,53 @@ class TestFeedbackReview:
 
         prompt = below_step_notice(action._resolve_prompt(ctx).text)
 
-        assert "- [concern] Missing test — " + _PARTS[0] in prompt
-        assert "- [fail] Wrong order — " + _PARTS[1] in prompt
+        assert "- Finding 1 [concern] Missing test — " + _PARTS[0] in prompt
+        assert "- Finding 2 [fail] Wrong order — " + _PARTS[1] in prompt
         assert prompt.endswith(
             "Revise each of these files in place; do not create new files:\n"
             f"- `{_PARTS[0]}`\n- `{_PARTS[1]}`"
         )
         assert "do not create a new file." not in prompt
+
+    def test_every_finding_is_labelled_and_one_answer_line_asked_for(
+        self, action: DispatchAction
+    ) -> None:
+        severities = ("note", "concern", "note", "fail")
+        review = _findings_review(*({"severity": s, "summary": s} for s in severities))
+        ctx = _make_context(params={"feedback": "review"}, prior_outputs={"0-review-0": review})
+
+        prompt = below_step_notice(action._resolve_prompt(ctx).text)
+
+        for number, severity in enumerate(severities, start=1):
+            assert f"- Finding {number} [{severity}] {severity}" in prompt
+        assert (
+            prompt.index(REVISE_GUIDANCE)
+            < prompt.index(outcome_instruction())
+            < prompt.index(f"Revise `{_DESIGN}` in place")
+        )
+
+    @pytest.mark.parametrize(
+        "found",
+        [
+            {"severity": "note", "summary": "Naming"},
+            {"severity": "fail", "summary": "Unchecked task", "category": TASK_GATE_CATEGORY},
+        ],
+        ids=["note-only", "task-gate"],
+    )
+    def test_nothing_answerable_leaves_the_prompt_unlabelled(
+        self, action: DispatchAction, found: dict[str, object]
+    ) -> None:
+        review = _findings_review(found)
+        ctx = _make_context(params={"feedback": "review"}, prior_outputs={"0-review-0": review})
+
+        prompt = below_step_notice(action._resolve_prompt(ctx).text)
+
+        assert prompt == (
+            f"{DispatchAction._findings_block(review)}\n\n"
+            f"Revise `{_DESIGN}` in place; do not create a new file."
+        )
+        assert "Finding 1" not in prompt
+        assert outcome_instruction() not in prompt
 
     def test_wrong_typed_input_files_raises(self, action: DispatchAction) -> None:
         review = ActionResult(

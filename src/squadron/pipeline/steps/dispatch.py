@@ -8,6 +8,7 @@ from squadron.pipeline.actions.dispatch import DispatchFeedback
 from squadron.pipeline.dispatch_keys import (
     DELIVERED_PROMPT_FILE_KEY,
     DISPATCH_IO_KEYS,
+    FEEDBACK_KEY,
     PROMPT_FILES_KEY,
     REPLY_FILE_KEY,
     REPLY_FORMAT_KEY,
@@ -30,7 +31,7 @@ DISPATCH_FORWARDED_KEYS: tuple[str, ...] = (
     "model",
     "pre_emption_fragment",
     "allowed_tools",
-    "feedback",
+    FEEDBACK_KEY,
     *DISPATCH_IO_KEYS,
 )
 
@@ -87,13 +88,13 @@ class DispatchStepType:
                 )
             )
 
-        feedback = cfg.get("feedback")
+        feedback = cfg.get(FEEDBACK_KEY)
         if feedback is not None and feedback not in DispatchFeedback.__members__.values():
             valid = [f.value for f in DispatchFeedback]
             errors.append(
                 ValidationError(
-                    field="feedback",
-                    message=f"'feedback' must be one of {valid}, got: {feedback!r}",
+                    field=FEEDBACK_KEY,
+                    message=f"'{FEEDBACK_KEY}' must be one of {valid}, got: {feedback!r}",
                     action_type=self.step_type,
                 )
             )
@@ -159,10 +160,10 @@ class DispatchStepType:
             fail(REPLY_FILE_KEY, f"'{REPLY_FILE_KEY}' and '{DELIVERED_PROMPT_FILE_KEY}' must differ")
 
         # The feedback prompt is built from review findings; a second prompt source would conflict.
-        if "feedback" in cfg:
+        if FEEDBACK_KEY in cfg:
             for key in (PROMPT_FILES_KEY, REPLY_FROM_KEY):
                 if key in cfg:
-                    fail("feedback", f"'feedback' cannot be combined with '{key}'")
+                    fail(FEEDBACK_KEY, f"'{FEEDBACK_KEY}' cannot be combined with '{key}'")
 
         return errors
 

@@ -27,9 +27,12 @@ from squadron.events import EventType
 from squadron.events.contexts import PostActionContext
 from squadron.events.dispatcher import OutcomeErrorKind, run_event
 from squadron.integrations.context_forge import ContextForgeError, ContextForgeNotAvailable
+from squadron.metrology.review_outcome_models import OutcomeStore
+from squadron.metrology.review_outcome_store import metrology_outcome_store
 from squadron.models.aliases import model_effort
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.protocol import RunPreflight
+from squadron.pipeline.actions.review_outcomes import record_answers
 from squadron.pipeline.actions.review_outputs import (
     latest_review,
     review_file,
@@ -65,6 +68,7 @@ from squadron.pipeline.convergence import (
     document_line_count,
     read_document_max_lines,
 )
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
 from squadron.pipeline.failure_kind import (
     AGENT_QUESTION_KEY,
     AGENT_REPLY_KEY,
@@ -98,7 +102,12 @@ from squadron.pipeline.models import (
 )
 from squadron.pipeline.parent_conflict import ParentConflictPause, check_parent_conflict
 from squadron.pipeline.resolver import POOL_PREFIX
-from squadron.pipeline.run_services import RunServices, capture_of, sink_of
+from squadron.pipeline.run_services import (
+    RunServices,
+    capture_of,
+    outcome_store_of,
+    sink_of,
+)
 from squadron.pipeline.run_spend import RunSpend, read_cost_cap, remaining_budget
 from squadron.pipeline.sources import (
     FLAG_KIND_KEY,
@@ -504,6 +513,7 @@ async def execute_pipeline(
     runs_dir: Path | None = None,
     item_rerun: ItemRerun | None = None,
     recipe_sink: RecipeRecordSink | None = None,
+    outcome_store: OutcomeStore | None = None,
     _action_registry: dict[str, object] | None = None,
 ) -> PipelineResult:
     """Execute *definition* with the given *params*.
@@ -682,6 +692,9 @@ async def execute_pipeline(
         spend=RunSpend(cost_cap),
         # Where recipe reviews write their records (434 D8); the store opens on first write.
         recipe_sink=recipe_sink if recipe_sink is not None else metrology_recipe_sink(effective_cwd),
+        outcome_store=(
+            outcome_store if outcome_store is not None else metrology_outcome_store(effective_cwd)
+        ),
     )
 
     # Resume: seed the session with the most recent applicable compact summary.
@@ -1230,6 +1243,7 @@ async def _execute_step_once(
             sdk_session=sdk_session,
             usage_capture=capture_of(services),
             recipe_sink=sink_of(services),
+            outcome_store=outcome_store_of(services),
             step_outputs=step_outputs if step_outputs is not None else {},
             iteration=iteration,
             prior_iteration_step_outputs=(
@@ -1285,6 +1299,15 @@ async def _execute_step_once(
                 result.success = False
                 result.error = cap_error
                 result.metadata[FAILURE_KIND_KEY] = FailureKind.COST_CAP.value
+
+        # Slice 955 D3: a revise reply is recorded only once it has passed the checks
+        # above, which can still pause or fail the step after the reply.
+        if (
+            action_type == ActionType.DISPATCH
+            and ctx.params.get(FEEDBACK_KEY) is not None
+            and result.success
+        ):
+            await record_answers(ctx, result)
 
         # Update step_prior for next action in same step
         step_prior[local_output_key(action_type, action_index)] = result
@@ -1973,6 +1996,7 @@ async def _loop_closing_commit(
         sdk_session=sdk_session,
         usage_capture=capture_of(services),
         recipe_sink=sink_of(services),
+        outcome_store=outcome_store_of(services),
     )
     return await execute_stamped(get_action_fn("commit"), commit_ctx, ActionType.COMMIT)
 
@@ -2290,6 +2314,7 @@ async def _run_loop_rounds(
                     sdk_session=sdk_session,
                     usage_capture=capture_of(services),
                     recipe_sink=sink_of(services),
+                    outcome_store=outcome_store_of(services),
                     step_outputs=visible_step_outputs,
                     iteration=iteration,
                 )

@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 
 from squadron.pipeline.actions.dispatch import DispatchFeedback
 from squadron.pipeline.actions.review_outputs import latest_review, review_file
+from squadron.pipeline.dispatch_keys import FEEDBACK_KEY
 from squadron.pipeline.models import ActionResult, StepConfig
 from squadron.pipeline.steps import StepTypeName
 
@@ -71,5 +72,5 @@ def resolve_step(resolve_config: Mapping[str, object], review: ActionResult) -> 
         )
     config: dict[str, object] = dict(resolve_config)
     config["prompt"] = RESOLVE_PROMPT.format(heading=RESOLUTION_HEADING, review_file=path)
-    config["feedback"] = DispatchFeedback.REVIEW.value
+    config[FEEDBACK_KEY] = DispatchFeedback.REVIEW.value
     return StepConfig(step_type=StepTypeName.DISPATCH, name=RESOLVE_STEP_NAME, config=config)

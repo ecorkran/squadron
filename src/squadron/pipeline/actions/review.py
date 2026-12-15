@@ -16,7 +16,12 @@ from squadron.models.aliases import UnknownModelAliasError
 from squadron.pipeline.actions import ActionType, register_action
 from squadron.pipeline.actions.judge import Provenance, judge_verdict
 from squadron.pipeline.actions.review_fold import fold_review_parts
-from squadron.pipeline.actions.review_outputs import ReviewOutputKey, build_context_files
+from squadron.pipeline.actions.review_outcomes import open_outcomes
+from squadron.pipeline.actions.review_outputs import (
+    FINDING_REVIEWERS,
+    ReviewOutputKey,
+    build_context_files,
+)
 from squadron.pipeline.actions.review_recipe import (
     RecipePart,
     RecipePartAborted,
@@ -381,7 +386,7 @@ class ReviewAction:
         if template_name == BuiltinReviewTemplate.TASKS and (
             gated := await self._gated_parts(settings, context, part_inputs, suffixes)
         ):
-            return fold_review_parts(gated)
+            return await self._folded(context, gated, model)
         results: list[ActionResult] = []
         for number, (part, suffix) in enumerate(zip(part_inputs, suffixes, strict=True), 1):
             if count > 1:
@@ -393,7 +398,20 @@ class ReviewAction:
                     part["input"],
                 )
             results.append(await self._run_part(settings, context, part, suffix, (number, count)))
-        return fold_review_parts(results)
+        return await self._folded(context, results, model)
+
+    @staticmethod
+    async def _folded(
+        context: ActionContext, parts: list[ActionResult], model: _AliasModel | RecipeRef
+    ) -> ActionResult:
+        """The step's one result, with its findings' outcome record opened (955 D1)."""
+        result = fold_review_parts(parts)
+        if isinstance(model, RecipeRef):
+            await open_outcomes(context, result, model, None)
+        else:
+            alias = model.resolved.alias or model.resolved.model_id
+            await open_outcomes(context, result, None, alias)
+        return result
 
     def _load_template(self, template_name: str) -> ReviewTemplate:
         load_all_templates()
@@ -876,7 +894,7 @@ class ReviewAction:
             action_type=self.action_type,
             outputs=outputs,
             verdict=verdict,
-            findings=[sf.__dict__ for sf in result.structured_findings],
+            findings=self._finding_dicts(result),
             # Numeric scoring foundation (slice 300): pass through score/criteria.
             score=result.score,
             criteria=result.criteria,
@@ -901,6 +919,19 @@ class ReviewAction:
                 **(read_summary(result.tool_calls) if result.tool_calls is not None else {}),
             },
         )
+
+    @staticmethod
+    def _finding_dicts(result: ReviewResult) -> list[object]:
+        """The findings as dicts; a recipe review's also name their reviewers (955 D6)."""
+        dicts: list[object] = [sf.__dict__ for sf in result.structured_findings]
+        if result.recipe is None:
+            return dicts
+        return [
+            {**sf.__dict__, FINDING_REVIEWERS: reviewers}
+            for sf, reviewers in zip(
+                result.structured_findings, result.recipe.finding_reviewers, strict=True
+            )
+        ]
 
     @staticmethod
     def _model_metadata(model: _AliasModel | RecipeRef) -> dict[str, object]:

@@ -1,0 +1,8 @@
+I changed `percentile` in `stats.py` to resolve both concerns. The 4 tests pass, and ruff format and lint pass. I did not commit.
+
+- **Finding 1:** `percentile` now raises `ValueError` when `fraction` is outside 0.0–1.0, which matches its docstring. I added a test for -0.1 and 1.1.
+- **Finding 2:** `percentile` now sorts a copy with `sorted()`, so the caller's list is left alone. I added a test for it.
+- **Finding 3** is a note, so I made no change. The empty-input and window edge cases are unchanged by this step.
+
+Finding 1: fixed - out-of-range fractions now raise ValueError, with a test.
+Finding 2: fixed - `percentile` sorts a copy instead of the caller's list, with a test.

@@ -21,7 +21,7 @@ from squadron.review.parsers import UNVERIFIED_LOCATION, location_path
 _logger = logging.getLogger(__name__)
 
 
-def _diff_touches(location: str, changed_paths: frozenset[str]) -> bool:
+def diff_touches(location: str, changed_paths: frozenset[str]) -> bool:
     """Whether the round's diff touched the file a finding cites.
 
     Compared leniently by suffix: git reports repo-relative paths while a
@@ -88,7 +88,7 @@ def verify_outcomes(
             outcome.status == FindingStatus.ADDRESSED
             and location
             and location != UNVERIFIED_LOCATION
-            and not _diff_touches(location, diff.changed_paths)
+            and not diff_touches(location, diff.changed_paths)
         ):
             _logger.warning(
                 "findings-addressed: %r claimed addressed but the round did not touch %r; "

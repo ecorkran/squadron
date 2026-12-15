@@ -13,6 +13,33 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261214
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
+### Slice 955: Review Precision from What Happened to Each Finding — Complete
+
+- **Delivered:** pipeline reviews record an outcome for each CONCERN and FAIL finding (`fixed`, `wrong`, `intended`, `not-worth-fixing`, else `unknown` or `unanswered`), from the reviser's reply lines or `sq review outcome set`; `sq review outcome show|set`, `sq stats outcomes`, `/sq:monitor` instructions and docs. On branch `955-slice.review-precision-from-what-happened-to-each-finding`, not merged.
+- **Commits:** `2c741b2f` vocabulary and parser, `380c2cd4` fixed check, `08657363` record and store, `36f4f8ac` recipe reviewers, `7860b55a` open records, `ffe10ae3` revise start point, `1d3e3dff` labelled findings and recording, `7462303b` real reply fixture, `852d0adf` CLI and monitor, `2e5b0f62` stats, `15d95817` docs, plus the close-out commit.
+- **Checks:** ruff and pyright clean; 12566 tests passed, 8 skipped. Walkthrough run live: `fix-reviewed` (`run-20261215-fix-reviewed-1b06f558`) and `P4 954` in a throwaway clone (`run-20261215-p4-a8cfcbc5`, $9.85); nothing from the 954 run is in this repository.
+- **Worth knowing when reading the report:** in document reviews, a finding located in source code and fixed by editing the document counts as "Fixed (cited file untouched)" (D4 as designed). The live design review had 7 of 24 `fixed` answers there, all of this kind.
+- **Walkthrough step 5 changed:** `P4` cannot run inside the pipeline that holds this checkout's run lock, nor commit from a slice branch; the design now describes the clone procedure.
+
 ### Slice 955: Review Precision from What Happened to Each Finding — Task Breakdown Complete
 
 - **Document:** `project-documents/user/tasks/955-tasks.review-precision-from-what-happened-to-each-finding.md`, 25 tasks in eight parts after two task reviews (FAIL then CONCERNS, resolved: stored review paths made relative, answers recorded by the executor after POST_ACTION checks, `fix_base` cleared after recording, saved review files ignored by the clean check, monitor skips reviser answers; a stale-record case deferred to #417). Not committed in this step; no implementation started.
