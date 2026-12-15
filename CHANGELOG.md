@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A failed OpenRouter or OpenAI-compatible call no longer puts the provider's raw response, which can include your account id, into review files and error messages. They now give the status code and the provider's message; the full response goes to the log.
+
 ## [0.25.15] - 20261215
 
 ### Changed
