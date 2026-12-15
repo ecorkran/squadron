@@ -32,6 +32,7 @@ from squadron.metrology.review_outcome_store import metrology_outcome_store
 from squadron.models.aliases import model_effort
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.protocol import RunPreflight
+from squadron.pipeline.actions.review_outcomes import FEEDBACK_PARAM, record_answers
 from squadron.pipeline.actions.review_outputs import (
     latest_review,
     review_file,
@@ -1297,6 +1298,15 @@ async def _execute_step_once(
                 result.success = False
                 result.error = cap_error
                 result.metadata[FAILURE_KIND_KEY] = FailureKind.COST_CAP.value
+
+        # Slice 955 D3: a revise reply is recorded only once it has passed the checks
+        # above, which can still pause or fail the step after the reply.
+        if (
+            action_type == ActionType.DISPATCH
+            and ctx.params.get(FEEDBACK_PARAM) is not None
+            and result.success
+        ):
+            await record_answers(ctx, result)
 
         # Update step_prior for next action in same step
         step_prior[local_output_key(action_type, action_index)] = result

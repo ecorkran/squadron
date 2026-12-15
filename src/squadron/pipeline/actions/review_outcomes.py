@@ -25,6 +25,7 @@ from squadron.metrology.review_outcome_models import (
 from squadron.pipeline.actions.review_outputs import (
     finding_input_file,
     finding_reviewers,
+    latest_review,
     review_files,
     review_input_files,
 )
@@ -33,11 +34,23 @@ from squadron.pipeline.head_stamp import read_head
 from squadron.pipeline.models import ActionContext, ActionResult
 from squadron.recipes.model_ref import RecipeRef
 from squadron.recipes.recipe_record import recipe_hash
+from squadron.review.addressed.screens import RoundDiff, compute_diff_since
 from squadron.review.models import Severity, Verdict
-from squadron.review.outcomes.answers import NumberedFinding, answerable, numbered
+from squadron.review.outcomes.answers import (
+    NumberedFinding,
+    ParsedAnswer,
+    answerable,
+    numbered,
+    parse_answers,
+)
+from squadron.review.outcomes.fix_check import check_fixed
+from squadron.review.outcomes.vocabulary import AuthorOutcome, OutcomeSource
 from squadron.review.persistence import REVIEWS_DIR
 
 _logger = logging.getLogger(__name__)
+
+#: The dispatch param that makes it answer a review.
+FEEDBACK_PARAM = "feedback"
 
 #: The review result's metadata key naming its outcome record.
 OUTCOME_RECORD_KEY = "outcome_record"
@@ -85,6 +98,87 @@ async def start_answer(context: ActionContext, review: ActionResult) -> None:
             await asyncio.to_thread(store.save, record)
     except _RECORDING_ERRORS as exc:
         _not_recorded(context, exc)
+
+
+async def record_answers(context: ActionContext, dispatch_result: ActionResult) -> None:
+    """Write the reply's outcome for each finding of the review *dispatch_result* answered.
+
+    Called only for a dispatch that succeeded. An answer recorded after the run is kept.
+    """
+    review = latest_review(list(context.prior_outputs.values()))
+    if review is None:
+        return
+    try:
+        found = await _answered_record(context, review)
+        if found is None:
+            return
+        store, record = found
+        reply = dispatch_result.outputs.get("response")
+        if not isinstance(reply, str):
+            _logger.warning(
+                "review outcomes: step %s: the dispatch kept no reply; not recorded",
+                context.step_name,
+            )
+            return
+        await _apply_answers(context, record, review_input_files(review), reply)
+        await asyncio.to_thread(store.save, record)
+    except _RECORDING_ERRORS as exc:
+        _not_recorded(context, exc)
+
+
+async def _apply_answers(
+    context: ActionContext, record: ReviewOutcomes, input_files: list[str], reply: str
+) -> None:
+    """Put *reply*'s answers on *record* and clear its ``fix_base``, so a later dispatch
+    answering the same review measures from its own start."""
+    answers = parse_answers(reply, [finding.number for finding in record.findings])
+    diff = None
+    if any(answer.outcome is AuthorOutcome.FIXED for answer in answers.values()):
+        diff = await _round_diff(context, record.fix_base)
+    base_clean = record.fix_base is not None and record.fix_base.clean
+    for finding in record.findings:
+        if finding.source is OutcomeSource.AFTER_RUN:
+            continue
+        _set_answer(finding, answers[finding.number])
+        finding.fix_check = None
+        if finding.outcome is AuthorOutcome.FIXED:
+            finding.fix_check = check_fixed(
+                finding.location, finding.input_file, input_files, diff, base_clean
+            )
+    if unanswered := sum(f.outcome is AuthorOutcome.UNANSWERED for f in record.findings):
+        _logger.warning(
+            "review outcomes: step %s: %d finding(s) got no answer line",
+            context.step_name,
+            unanswered,
+        )
+    record.updated = datetime.now(UTC)
+    record.fix_base = None
+
+
+def _set_answer(finding: OutcomeFinding, answer: ParsedAnswer) -> None:
+    finding.outcome = answer.outcome
+    finding.reason = answer.reason
+    finding.answer_text = answer.answer_text
+    answered = answer.outcome is not AuthorOutcome.UNANSWERED
+    finding.source = OutcomeSource.REVISER if answered else None
+
+
+async def _round_diff(context: ActionContext, fix_base: FixBase | None) -> RoundDiff | None:
+    """What changed since the dispatch started; ``None`` when HEAD was not read then."""
+    if fix_base is None or fix_base.sha is None:
+        _logger.warning(
+            "review outcomes: step %s: HEAD was not read at the start; 'fixed' is not checked",
+            context.step_name,
+        )
+        return None
+    diff = await asyncio.to_thread(compute_diff_since, fix_base.sha, cwd=context.cwd)
+    if diff.failed_command is not None:
+        _logger.warning(
+            "review outcomes: step %s: %s failed; 'fixed' is not checked",
+            context.step_name,
+            diff.failed_command,
+        )
+    return diff
 
 
 async def _answered_record(

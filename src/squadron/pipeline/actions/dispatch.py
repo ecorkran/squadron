@@ -10,7 +10,7 @@ import time
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from squadron.config.manager import get_typed_config
 from squadron.core.agent_registry import get_registry
@@ -52,7 +52,7 @@ from squadron.pipeline.actions.prompt_identity import (
     PromptSource,
     ResolvedPrompt,
 )
-from squadron.pipeline.actions.review_outcomes import start_answer
+from squadron.pipeline.actions.review_outcomes import FEEDBACK_PARAM, start_answer
 from squadron.pipeline.actions.review_outputs import (
     finding_input_file,
     latest_review,
@@ -121,6 +121,12 @@ from squadron.providers.loader import ensure_provider_loaded
 from squadron.providers.profiles import get_profile, is_sdk_profile, profile_credentials
 from squadron.providers.registry import get_provider
 from squadron.providers.sdk.settings import pipeline_setting_sources
+from squadron.review.outcomes.answers import (
+    answerable,
+    finding_label,
+    numbered,
+    outcome_instruction,
+)
 from squadron.tools import resolve_effective_tools
 from squadron.tools.builtin import DEFAULT_WRITE_STEP_TOOLS
 
@@ -642,7 +648,7 @@ class DispatchAction:
         # cf and git run as subprocesses; keep them off the event loop.
         if (kept := await asyncio.to_thread(_kept_outputs, context)) is not None:
             return ActionResult(success=True, action_type=self.action_type, outputs=kept)
-        if context.params.get("feedback") is not None:
+        if context.params.get(FEEDBACK_PARAM) is not None:
             review = latest_review(list(context.prior_outputs.values()))
             if review is not None:
                 await start_answer(context, review)
@@ -942,7 +948,7 @@ class DispatchAction:
         source = PromptSource.EXPLICIT
         cf_version: str | None = None
         guide_version: str | None = None
-        if context.params.get("feedback") is not None:
+        if context.params.get(FEEDBACK_PARAM) is not None:
             prompt = self._resolve_feedback_prompt(context, explicit, embed_files=embed_files)
             source = PromptSource.FEEDBACK
         elif uses_io_prompt(context.params):
@@ -1007,15 +1013,16 @@ class DispatchAction:
         return f"{prompt}\n\n{BLOCKED_RULES}"
 
     @staticmethod
-    def _findings_block(review: ActionResult) -> str:
+    def _findings_block(review: ActionResult, *, labelled: bool = False) -> str:
         """A fix prompt listing *review*'s findings.
 
         A review with no findings (e.g. a clean PASS with nothing to act on)
         yields an initial-improvement instruction rather than an empty list.
+
+        With ``labelled``, each finding opens with its number and the block ends
+        asking for one outcome line per finding (slice 955 D3).
         """
-        findings: list[dict[str, object]] = [
-            cast(dict[str, object], f) for f in review.findings if isinstance(f, dict)
-        ]
+        findings = numbered(review.findings)
         if not findings:
             return (
                 "The prior review found no actionable findings. Perform "
@@ -1025,7 +1032,8 @@ class DispatchAction:
             f"Address the following findings from the prior review (verdict: {review.verdict}):",
             "",
         ]
-        for finding in findings:
+        for number, finding in findings:
+            label = f"{finding_label(number)} " if labelled else ""
             severity = finding.get("severity", "NOTE")
             summary = finding.get("summary", "")
             location = finding.get("location")
@@ -1035,8 +1043,10 @@ class DispatchAction:
             file_suffix = f" — {part_file}" if part_file else ""
             conflict = finding.get("conflicts_with")
             conflict_suffix = f" — conflicts with {conflict}" if conflict else ""
-            lines.append(f"- [{severity}] {summary}{loc_suffix}{file_suffix}{conflict_suffix}")
+            lines.append(f"- {label}[{severity}] {summary}{loc_suffix}{file_suffix}{conflict_suffix}")
         lines.extend(["", REVISE_GUIDANCE])
+        if labelled:
+            lines.extend(["", outcome_instruction()])
         return "\n".join(lines)
 
     @classmethod
@@ -1063,12 +1073,13 @@ class DispatchAction:
             DispatchFeedbackError: when no review result is in scope, or a document to
                 embed cannot be read.
         """
-        DispatchFeedback(str(context.params["feedback"]))
+        DispatchFeedback(str(context.params[FEEDBACK_PARAM]))
         review = latest_review(list(context.prior_outputs.values()))
         if review is None:
             raise DispatchFeedbackError("feedback: review but no prior review in scope")
         parts = [str(explicit)] if explicit is not None else []
-        parts.append(cls._findings_block(review))
+        answered = bool(answerable(numbered(review.findings)))
+        parts.append(cls._findings_block(review, labelled=answered))
         input_files = review_input_files(review)
         if len(input_files) == 1:
             parts.append(f"Revise `{input_files[0]}` in place; do not create a new file.")

@@ -157,7 +157,7 @@ When the review has no CONCERN or FAIL finding, the prompt is the one sent today
 - Its outcome is one of the four names when the text after the separator starts with that name as a whole word: the next character is not a letter, or the line ends. Case does not matter, and space, hyphen and underscore read alike. What follows is the reason. Any other text makes the line's outcome `unknown`.
 - For each finding, the last answer line with one of the four outcomes wins. With none, the last answer line makes it `unknown` and its text is kept. With no answer line it stays `unanswered`.
 
-`record_answers` writes an outcome only onto a finding that is `unanswered`, `unknown` or already answered by a reviser. An `after_run` answer is never replaced by a reviser's (D5). A dispatch that fails or pauses records no outcome; the dispatch that runs on resume does.
+`record_answers` writes an outcome only onto a finding that is `unanswered`, `unknown` or already answered by a reviser. An `after_run` answer is never replaced by a reviser's (D5). A dispatch that fails or pauses records no outcome; the dispatch that runs on resume does. `source` is `reviser` on every finding an answer line gave an outcome or `unknown`; a finding left `unanswered` has none.
 
 Rejected: a file the reviser writes (a one-shot agent has no file tools, and the file would land in the round's commit); a second model call that classifies the reply (a guess, at a cost); structured output (the providers differ).
 

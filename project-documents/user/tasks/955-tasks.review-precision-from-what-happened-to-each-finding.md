@@ -209,37 +209,41 @@ revision_number: 1
 **Commit**: `feat: record where a revise dispatch starts`
 
 ## Task 14: The labelled feedback prompt (D3) — Effort 2
-- [ ] `pipeline/actions/dispatch.py` `_findings_block(review, *, labelled=False)`: with `labelled`, each line starts `- <finding_label(n)> [<severity>] ...` using `numbered`, with the location, part-file and conflict suffixes it has today, and `outcome_instruction()` follows `REVISE_GUIDANCE`. Without it the block is byte-identical to today
-- [ ] `_resolve_feedback_prompt` passes `labelled=True` only when `answerable(numbered(review.findings))` is not empty. `_resolve_prompt_from_prior_review` is unchanged. The "Revise ... in place" line and any embedded documents still follow the block, so the existing `endswith` pins in `tests/pipeline/actions/test_dispatch_revise_embed.py` hold
-- [ ] Update the two tests the design names in `tests/pipeline/actions/test_dispatch.py` (D3 reverses what they pin): `test_single_file_prompt_is_unchanged` (now the labelled text and instruction) and `test_multi_file_prompt_lists_every_file_and_tags_findings` (labelled lines). Note both under this task
-- [ ] New tests in `tests/pipeline/actions/test_dispatch.py`: NOTE, CONCERN, NOTE, FAIL gives labels 1–4 and the instruction; a NOTE-only review's feedback prompt equals the unlabelled one, and so does a task-gate FAIL review's; the instruction comes after `REVISE_GUIDANCE` and before the "Revise ... in place" line
-- [ ] Success: `test_fallback_path_appends_revise_guidance`, the direct `_findings_block` calls and the embed tests pass unchanged
+- [x] `pipeline/actions/dispatch.py` `_findings_block(review, *, labelled=False)`: with `labelled`, each line starts `- <finding_label(n)> [<severity>] ...` using `numbered`, with the location, part-file and conflict suffixes it has today, and `outcome_instruction()` follows `REVISE_GUIDANCE`. Without it the block is byte-identical to today
+- [x] `_resolve_feedback_prompt` passes `labelled=True` only when `answerable(numbered(review.findings))` is not empty. `_resolve_prompt_from_prior_review` is unchanged. The "Revise ... in place" line and any embedded documents still follow the block, so the existing `endswith` pins in `tests/pipeline/actions/test_dispatch_revise_embed.py` hold
+- [x] Update the two tests the design names in `tests/pipeline/actions/test_dispatch.py` (D3 reverses what they pin): `test_single_file_prompt_is_unchanged` (now the labelled text and instruction) and `test_multi_file_prompt_lists_every_file_and_tags_findings` (labelled lines). Note both under this task
+- [x] New tests in `tests/pipeline/actions/test_dispatch.py`: NOTE, CONCERN, NOTE, FAIL gives labels 1–4 and the instruction; a NOTE-only review's feedback prompt equals the unlabelled one, and so does a task-gate FAIL review's; the instruction comes after `REVISE_GUIDANCE` and before the "Revise ... in place" line
+- [x] Success: `test_fallback_path_appends_revise_guidance`, the direct `_findings_block` calls and the embed tests pass unchanged
+
+- Changed (D3 reverses what they pin): `test_single_file_prompt_is_unchanged`, renamed `test_single_file_prompt_is_labelled`, and `test_multi_file_prompt_lists_every_file_and_tags_findings` now expect labelled lines.
 
 ## Task 15: `record_answers` after the post-action checks (D3, D4) — Effort 3
-- [ ] New `async record_answers(context, dispatch_result)` in `pipeline/actions/review_outcomes.py`, finding the record as `start_answer` does (same WARNING rules for no id and an id with no record):
-  - [ ] `parse_answers` over the record's numbers on `outputs["response"]` (absent or not a str: one WARNING, nothing recorded)
-  - [ ] `compute_diff_since(fix_base.sha, cwd=...)` once, only when some answer is `fixed` and `fix_base.sha` is set. One WARNING when `fix_base.sha` is `None` or the diff has a `failed_command`; the `fixed` answers are then `not_checked`
-  - [ ] `check_fixed` per `fixed` answer; writes outcome, reason, `answer_text`, source `reviser` and `fix_check` onto every finding that is not `after_run`; sets `updated`; clears `fix_base`, so a later dispatch answering the same record measures from its own start; saves
-  - [ ] one WARNING with the count when answerable findings stay `unanswered`
-  - [ ] no store on the context, or no answerable finding: nothing, silently; the three exceptions are caught with one WARNING
-- [ ] `pipeline/executor.py`: after the POST_ACTION events and the cost-cap check, when the action is a dispatch whose params have `feedback` and the result still succeeds, `record_answers(ctx, result)`. A post-action check (e.g. `squadron.dispatch-artifact`) can still pause the step after the reply, so the dispatch itself does not record. A failed or paused dispatch records nothing
+- [x] New `async record_answers(context, dispatch_result)` in `pipeline/actions/review_outcomes.py`, finding the record as `start_answer` does (same WARNING rules for no id and an id with no record):
+  - [x] `parse_answers` over the record's numbers on `outputs["response"]` (absent or not a str: one WARNING, nothing recorded)
+  - [x] `compute_diff_since(fix_base.sha, cwd=...)` once, only when some answer is `fixed` and `fix_base.sha` is set. One WARNING when `fix_base.sha` is `None` or the diff has a `failed_command`; the `fixed` answers are then `not_checked`
+  - [x] `check_fixed` per `fixed` answer; writes outcome, reason, `answer_text`, source `reviser` and `fix_check` onto every finding that is not `after_run`; sets `updated`; clears `fix_base`, so a later dispatch answering the same record measures from its own start; saves
+  - [x] one WARNING with the count when answerable findings stay `unanswered`
+  - [x] no store on the context, or no answerable finding: nothing, silently; the three exceptions are caught with one WARNING
+- [x] `pipeline/executor.py`: after the POST_ACTION events and the cost-cap check, when the action is a dispatch whose params have `feedback` and the result still succeeds, `record_answers(ctx, result)`. A post-action check (e.g. `squadron.dispatch-artifact`) can still pause the step after the reply, so the dispatch itself does not record. A failed or paused dispatch records nothing
+
+- Decided: a finding the reply leaves `unanswered` gets no `source`, since nobody gave it an outcome (design D3 updated).
 
 ## Task 16: Tests for recording answers — Effort 3
-- [ ] In `tests/pipeline/actions/test_review_outcomes_answer.py`, one test per Test Cases line the dispatch covers:
-  - [ ] reply with answers: outcomes, reasons and source `reviser` recorded; `unknown` keeps its text
-  - [ ] reply with no answer line: all `unanswered`, one WARNING with the count
-  - [ ] NOTE-only review, and a task-gate FAIL review: no record, prompt unchanged, no WARNING from the dispatch
-  - [ ] split review with two parts each holding `F001`: `Finding 1` lands on the first part's finding and `Finding 3` on the second's
-  - [ ] `fixed` with the cited file committed by the dispatch: `touched`; base not clean: `not_checked`; `fix_base.sha` `None` or the diff fails: `not_checked` and a WARNING
-  - [ ] dispatch commits, pauses with a question, and is resumed: `fix_base` is the first attempt's, the committed file reads `touched`, the resumed reply's answers are recorded; the paused attempt recorded nothing
-  - [ ] a review answered twice by a reviser: the second answers replace the first, and the second round's `fix_check` is measured from the second dispatch's start; an `after_run` answer stays
-  - [ ] answerable findings but no record id, or an id with no record: one WARNING, the dispatch completes
-  - [ ] `MetrologyStoreError`, `MetrologyIdentityError` and `OSError` in `record_answers`: one WARNING each, the dispatch result unchanged
-- [ ] Executor tests (as `tests/pipeline/test_loop_collapse_executor.py` drives steps, with a stubbed agent):
-  - [ ] a `feedback: review` dispatch through the executor records the reply's answers
-  - [ ] a dispatch whose POST_ACTION check fails after its reply records nothing
-  - [ ] a planning loop's resolve dispatch records outcomes for the loop's final review
-- [ ] Success: tests pass; the whole `tests/pipeline` suite passes
+- [x] In `tests/pipeline/actions/test_review_outcomes_answer.py`, one test per Test Cases line the dispatch covers:
+  - [x] reply with answers: outcomes, reasons and source `reviser` recorded; `unknown` keeps its text
+  - [x] reply with no answer line: all `unanswered`, one WARNING with the count
+  - [x] NOTE-only review, and a task-gate FAIL review: no record, prompt unchanged, no WARNING from the dispatch
+  - [x] split review with two parts each holding `F001`: `Finding 1` lands on the first part's finding and `Finding 3` on the second's
+  - [x] `fixed` with the cited file committed by the dispatch: `touched`; base not clean: `not_checked`; `fix_base.sha` `None` or the diff fails: `not_checked` and a WARNING
+  - [x] dispatch commits, pauses with a question, and is resumed: `fix_base` is the first attempt's, the committed file reads `touched`, the resumed reply's answers are recorded; the paused attempt recorded nothing
+  - [x] a review answered twice by a reviser: the second answers replace the first, and the second round's `fix_check` is measured from the second dispatch's start; an `after_run` answer stays
+  - [x] answerable findings but no record id, or an id with no record: one WARNING, the dispatch completes
+  - [x] `MetrologyStoreError`, `MetrologyIdentityError` and `OSError` in `record_answers`: one WARNING each, the dispatch result unchanged
+- [x] Executor tests (as `tests/pipeline/test_loop_collapse_executor.py` drives steps, with a stubbed agent):
+  - [x] a `feedback: review` dispatch through the executor records the reply's answers
+  - [x] a dispatch whose POST_ACTION check fails after its reply records nothing
+  - [x] a planning loop's resolve dispatch records outcomes for the loop's final review
+- [x] Success: tests pass; the whole `tests/pipeline` suite passes
 
 **Commit**: `feat: label findings in the revise prompt and record the reviser's outcome for each`
 

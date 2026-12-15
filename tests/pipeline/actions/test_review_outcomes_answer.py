@@ -12,15 +12,19 @@ from squadron.metrology.review_outcome_models import FixBase, ReviewOutcomes
 from squadron.pipeline.actions.review_outcomes import (
     OUTCOME_RECORD_KEY,
     open_outcomes,
+    record_answers,
     start_answer,
 )
 from squadron.pipeline.head_stamp import read_head
 from squadron.pipeline.models import ActionResult
+from squadron.review.outcomes.vocabulary import AuthorOutcome, FixCheck, OutcomeSource
+from squadron.review.task_gate import TASK_GATE_CATEGORY
 from tests.metrology.outcome_store_fake import FakeOutcomeStore
 from tests.pipeline.actions.review_outcome_support import (
     REVIEW_FILE,
     action_context,
     finding,
+    git,
     project_repo,
     review_of,
 )
@@ -148,3 +152,200 @@ async def test_store_failure_warns_once(
         await _start(repo, store, review)
     assert len(_warnings(caplog)) == 1
     assert _only(store).fix_base is None
+
+
+# --- record_answers ---
+
+
+def _reply(text: str) -> ActionResult:
+    return ActionResult(success=True, action_type="dispatch", outputs={"response": text})
+
+
+async def _record(repo: Path, store: FakeOutcomeStore, review: ActionResult, text: str) -> None:
+    context = action_context(repo, store)
+    context.prior_outputs = {"0-review-0": review}
+    await record_answers(context, _reply(text))
+
+
+async def _opened_of(repo: Path, store: FakeOutcomeStore, *findings: dict[str, object]) -> ActionResult:
+    review = review_of(*findings, input_files=["app.py"])
+    await open_outcomes(action_context(repo, store), review, None, "sonnet")
+    return review
+
+
+def _commit_change(repo: Path, text: str = "x = 2\n") -> None:
+    (repo / "app.py").write_text(text, encoding="utf-8")
+    git(repo, "commit", "-am", "revise")
+
+
+@pytest.mark.asyncio
+async def test_answers_are_recorded_with_reason_and_source(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened_of(repo, store, finding(number=1), finding("fail", 2))
+    await _start(repo, store, review)
+    await _record(
+        repo, store, review, "Done.\n\nFinding 1: wrong - cannot occur\nFinding 2: resolved - ok"
+    )
+
+    first, second = _only(store).findings
+    assert (first.outcome, first.reason) == (AuthorOutcome.WRONG, "cannot occur")
+    assert (first.source, first.fix_check) == (OutcomeSource.REVISER, None)
+    assert second.outcome is AuthorOutcome.UNKNOWN
+    assert second.answer_text == "Finding 2: resolved - ok"
+    assert second.source is OutcomeSource.REVISER
+    assert _only(store).fix_base is None
+
+
+@pytest.mark.asyncio
+async def test_reply_without_answer_lines_warns_with_the_count(
+    repo: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened_of(repo, store, finding(number=1), finding("fail", 2))
+    await _start(repo, store, review)
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        await _record(repo, store, review, "1. Updated the parser")
+
+    assert {f.outcome for f in _only(store).findings} == {AuthorOutcome.UNANSWERED}
+    assert {f.source for f in _only(store).findings} == {None}
+    (warning,) = _warnings(caplog)
+    assert "2 finding(s)" in warning
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "found",
+    [finding("note"), finding("fail", category=TASK_GATE_CATEGORY)],
+    ids=["note-only", "task-gate"],
+)
+async def test_nothing_answerable_records_and_warns_nothing(
+    repo: Path, caplog: pytest.LogCaptureFixture, found: dict[str, object]
+) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened_of(repo, store, found)
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        await _start(repo, store, review)
+        await _record(repo, store, review, "Finding 1: wrong - x")
+    assert not store.records
+    assert not _warnings(caplog)
+
+
+@pytest.mark.asyncio
+async def test_split_review_answers_land_by_number(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened_of(
+        repo,
+        store,
+        finding(number=1, input_file="a.md"),
+        finding("note", 2, input_file="a.md"),
+        finding(number=1, input_file="b.md"),
+    )
+    await _start(repo, store, review)
+    await _record(repo, store, review, "Finding 1: wrong - a\nFinding 3: intended - b")
+
+    first, second = _only(store).findings
+    assert (first.input_file, first.outcome) == ("a.md", AuthorOutcome.WRONG)
+    assert (second.input_file, second.outcome) == ("b.md", AuthorOutcome.INTENDED)
+
+
+@pytest.mark.asyncio
+async def test_fixed_with_the_cited_file_committed_is_touched(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    await _start(repo, store, review)
+    _commit_change(repo)
+    await _record(repo, store, review, "Finding 1: fixed - changed x")
+    assert _only(store).findings[0].fix_check is FixCheck.TOUCHED
+
+
+@pytest.mark.asyncio
+async def test_fixed_from_a_dirty_tree_is_not_checked(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    (repo / "app.py").write_text("x = 3\n", encoding="utf-8")
+    await _start(repo, store, review)
+    await _record(repo, store, review, "Finding 1: fixed - changed x")
+    assert _only(store).findings[0].fix_check is FixCheck.NOT_CHECKED
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sha", [None, "0" * 40], ids=["no-head", "diff-fails"])
+async def test_fixed_without_a_diff_is_not_checked_and_warns(
+    repo: Path, caplog: pytest.LogCaptureFixture, sha: str | None
+) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    _only(store).fix_base = FixBase(sha=sha, clean=True)
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        await _record(repo, store, review, "Finding 1: fixed - changed x")
+    assert _only(store).findings[0].fix_check is FixCheck.NOT_CHECKED
+    assert len(_warnings(caplog)) == 1
+
+
+@pytest.mark.asyncio
+async def test_resumed_dispatch_measures_from_the_first_attempt(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    await _start(repo, store, review)
+    first_head = read_head(str(repo))
+    _commit_change(repo)  # the attempt that paused: it recorded nothing
+    assert _only(store).findings[0].outcome is AuthorOutcome.UNANSWERED
+
+    await _start(repo, store, review)
+    base = _only(store).fix_base
+    assert base is not None and base.sha == first_head
+    await _record(repo, store, review, "Finding 1: fixed - changed x")
+    assert _only(store).findings[0].fix_check is FixCheck.TOUCHED
+
+
+@pytest.mark.asyncio
+async def test_second_round_replaces_reviser_answers_and_keeps_after_run(repo: Path) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened_of(repo, store, finding(number=1), finding(number=2))
+    after_run = _only(store).findings[1]
+    after_run.outcome, after_run.source = AuthorOutcome.INTENDED, OutcomeSource.AFTER_RUN
+
+    await _start(repo, store, review)
+    _commit_change(repo)
+    await _record(repo, store, review, "Finding 1: fixed - x\nFinding 2: wrong - y")
+    assert _only(store).findings[0].fix_check is FixCheck.TOUCHED
+
+    await _start(repo, store, review)
+    await _record(repo, store, review, "Finding 1: fixed - again\nFinding 2: wrong - y")
+
+    first, second = _only(store).findings
+    assert (first.reason, first.fix_check) == ("again", FixCheck.UNTOUCHED)
+    assert (second.outcome, second.source) == (AuthorOutcome.INTENDED, OutcomeSource.AFTER_RUN)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("record_id", [None, "rout-gone"], ids=["no-id", "no-record"])
+async def test_answering_without_a_record_warns_once(
+    repo: Path, caplog: pytest.LogCaptureFixture, record_id: str | None
+) -> None:
+    store = FakeOutcomeStore()
+    review = review_of(finding())
+    if record_id is not None:
+        review.metadata[OUTCOME_RECORD_KEY] = record_id
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        await _record(repo, store, review, "Finding 1: wrong - x")
+    assert len(_warnings(caplog)) == 1
+    assert not store.records
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", _ERRORS, ids=lambda e: type(e).__name__)
+async def test_failed_update_warns_once(
+    repo: Path, caplog: pytest.LogCaptureFixture, error: Exception
+) -> None:
+    store = FakeOutcomeStore()
+    review = await _opened(repo, store)
+    await _start(repo, store, review)
+    store.fail_save = error
+    result = _reply("Finding 1: wrong - x")
+    context = action_context(repo, store)
+    context.prior_outputs = {"0-review-0": review}
+    with caplog.at_level(logging.WARNING, logger=_LOGGER):
+        await record_answers(context, result)
+    assert len(_warnings(caplog)) == 1
+    assert result.success and result.outputs == {"response": "Finding 1: wrong - x"}
