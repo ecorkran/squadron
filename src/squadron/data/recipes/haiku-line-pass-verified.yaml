@@ -1,7 +1,7 @@
 # haiku-line-pass with two verifiers (slice 953). A finding that would fail the review stops
 # gating only when sol-r and then opus-high both dispute it; it stays in the review file.
-# Both verifiers run through OpenRouter and need OPENROUTER_API_KEY. No pipeline uses this
-# recipe by default.
+# Each verifier runs on its alias's profile in models.toml: as shipped, sol-r on OpenRouter
+# (needs OPENROUTER_API_KEY) and opus-high on the SDK. No pipeline uses this recipe by default.
 name: haiku-line-pass-verified
 reviewers: [haiku-xhigh, haiku]
 reviewer_options:
