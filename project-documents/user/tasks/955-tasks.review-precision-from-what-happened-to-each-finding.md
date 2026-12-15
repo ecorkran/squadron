@@ -261,23 +261,23 @@ revision_number: 1
 ## Part F — After the run
 
 ## Task 18: `sq review outcome show` and `set` (D5) — Effort 3
-- [ ] New `cli/commands/review_outcome.py` with `outcome_app`; register it in `cli/app.py` as `review_app.add_typer(outcome_app, name="outcome")` before `review_app` is added to `app`
-- [ ] Both commands make `<review-file>` relative to the current directory, as `open_outcomes` makes stored paths relative to the run's `cwd`, resolve the project with `derive_project_id(cwd)` and read through `metrology_outcome_store(cwd)` (one module-level factory, so tests can replace it)
-- [ ] `show <review-file> [--json]`: every record for the file, oldest first; each headed by run id and iteration, then per finding: number, severity, location, title, outcome, source, reason. `--json` prints the records as a list
-- [ ] `set <review-file> <number> <outcome> --reason TEXT`: `<outcome>` limited to `ANSWERABLE_OUTCOMES`; writes to the newest record, source `after_run`, `fix_check` `not_checked` for `fixed`, `updated` now. Replaces `unanswered`, `unknown` or `after_run`; refuses a `reviser` answer, naming it
-- [ ] Exit 1 with the reason, writing nothing: no record for the file, a number not in the record, a reviser's answer, no project identity
-- [ ] Success: `sq review outcome --help` lists both commands
+- [x] New `cli/commands/review_outcome.py` with `outcome_app`; register it in `cli/app.py` as `review_app.add_typer(outcome_app, name="outcome")` before `review_app` is added to `app`
+- [x] Both commands make `<review-file>` relative to the current directory, as `open_outcomes` makes stored paths relative to the run's `cwd`, resolve the project with `derive_project_id(cwd)` and read through `metrology_outcome_store(cwd)` (one module-level factory, so tests can replace it)
+- [x] `show <review-file> [--json]`: every record for the file, oldest first; each headed by run id and iteration, then per finding: number, severity, location, title, outcome, source, reason. `--json` prints the records as a list
+- [x] `set <review-file> <number> <outcome> --reason TEXT`: `<outcome>` limited to `ANSWERABLE_OUTCOMES`; writes to the newest record, source `after_run`, `fix_check` `not_checked` for `fixed`, `updated` now. Replaces `unanswered`, `unknown` or `after_run`; refuses a `reviser` answer, naming it
+- [x] Exit 1 with the reason, writing nothing: no record for the file, a number not in the record, a reviser's answer, no project identity
+- [x] Success: `sq review outcome --help` lists both commands
 
 ## Task 19: Tests for the outcome commands — Effort 2
-- [ ] New `tests/cli/test_review_outcome.py` (CliRunner, fake store through the factory): `show` lists two records oldest first and `--json` parses; `set` on `unknown` replaces it with source `after_run` and `fix_check` `not_checked`; `set` on a reviser's answer exits 1 naming it; `set` with an unknown number or a file with no record exits 1 and writes nothing; `set` with an outcome outside the four is refused; two records for one file: `set` writes the newest
-- [ ] Success: tests pass; existing `sq review` CLI tests pass
+- [x] New `tests/cli/test_review_outcome.py` (CliRunner, fake store through the factory): `show` lists two records oldest first and `--json` parses; `set` on `unknown` replaces it with source `after_run` and `fix_check` `not_checked`; `set` on a reviser's answer exits 1 naming it; `set` with an unknown number or a file with no record exits 1 and writes nothing; `set` with an outcome outside the four is refused; two records for one file: `set` writes the newest
+- [x] Success: tests pass; existing `sq review` CLI tests pass
 
 ## Task 20: `/sq:monitor` records outcomes (D5) — Effort 1
-- [ ] `commands/sq/monitor.md` and `commands/agents/sq-monitor/SKILL.md`, the same text in both:
-  - [ ] Step 4: run `sq review outcome show <review-file> --json`, match the newest record's findings to the review's by title and location; NOTE and PASS findings get no outcome
-  - [ ] Step 5: record an outcome with `sq review outcome set` only for a listed finding whose outcome is `unanswered`, `unknown` or source `after_run`; a reviser's answer is left as it is. Use D5's table (fixed, dropped not valid, dropped intended, dropped not important, filed or commented on an issue with no change: `not-worth-fixing` with the issue number in the reason)
-- [ ] `tests/cli/test_install_commands.py`: a test parametrized over both files, as the existing monitor tests are, asserting Step 4 holds `sq review outcome show` and Step 5 holds `sq review outcome set` and `reviser`
-- [ ] Success: tests pass
+- [x] `commands/sq/monitor.md` and `commands/agents/sq-monitor/SKILL.md`, the same text in both:
+  - [x] Step 4: run `sq review outcome show <review-file> --json`, match the newest record's findings to the review's by title and location; NOTE and PASS findings get no outcome
+  - [x] Step 5: record an outcome with `sq review outcome set` only for a listed finding whose outcome is `unanswered`, `unknown` or source `after_run`; a reviser's answer is left as it is. Use D5's table (fixed, dropped not valid, dropped intended, dropped not important, filed or commented on an issue with no change: `not-worth-fixing` with the issue number in the reason)
+- [x] `tests/cli/test_install_commands.py`: a test parametrized over both files, as the existing monitor tests are, asserting Step 4 holds `sq review outcome show` and Step 5 holds `sq review outcome set` and `reviser`
+- [x] Success: tests pass
 
 **Commit**: `feat: add sq review outcome show and set, and record outcomes from /sq:monitor`
 
