@@ -1,9 +1,11 @@
-"""Add one squadron entry to the harness's benchmark_data.json: convert.py DATA_JSON TOOL_NAME REVIEWER[,REVIEWER] [COMB_ALIAS|-] [SEVERITIES] [title|full] [CATEGORIES] [--disputed].
+"""Add one squadron entry to the harness's benchmark_data.json: convert.py DATA_JSON TOOL_NAME REVIEWER[,REVIEWER] [COMB_ALIAS|-] [SEVERITIES] [title|full] [CATEGORIES] [--disputed] [--outside].
 
 The entry's comments are the CONCERN and FAIL findings of the named reviewers (after the comb, when one is given),
 one comment per finding with its path and line. SEVERITIES (default CONCERN,FAIL) widens what is sent;
 "title" sends each finding's title alone, so the harness's issue extractor sees one claim per finding. A PR where any named reviewer has no output is left out and reported.
 --disputed also sends the rows of each review's "Disputed" table (out/<...>.md), as location and title.
+--outside also sends each review's JSON `outside_change` findings, the ones a code review's round rules moved out of the gate
+(slice 954), so the entry holds every finding the reviewer raised. Not with a COMB_ALIAS: a comb decides on `findings` only.
 """
 import json, os, pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
@@ -15,12 +17,15 @@ def comment(location, body):
     return {"path": m.group(1) if m else None, "line": int(m.group(2)) if m else None, "body": body}
 
 with_disputed = "--disputed" in sys.argv
-sys.argv = [a for a in sys.argv if a != "--disputed"]
+with_outside = "--outside" in sys.argv
+sys.argv = [a for a in sys.argv if a not in ("--disputed", "--outside")]
 unknown = [a for a in sys.argv[1:] if a.startswith("--")]
 if unknown:
     sys.exit(f"unknown option: {unknown[0]}")
 data_path, tool, reviewers = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3].split(",")
 comb = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != "-" else None
+if comb and with_outside:
+    sys.exit("--outside does not combine with a COMB_ALIAS")
 ACTED_ON = tuple(sys.argv[5].upper().split(",")) if len(sys.argv) > 5 else ("CONCERN", "FAIL")
 title_only = len(sys.argv) > 6 and sys.argv[6] == "title"
 categories = set(sys.argv[7].split(",")) if len(sys.argv) > 7 else None  # keep only findings the reviewer filed under these categories
@@ -40,7 +45,8 @@ for url, entry in data.items():
         missing.append(url); continue
     review_comments = []
     for n, path in enumerate(outs):
-        findings = json.loads(path.read_text())["findings"]
+        review = json.loads(path.read_text())
+        findings = review["findings"] + (review.get("outside_change", []) if with_outside else [])
         kept = set(json.loads(combs[n].read_text())["kept"]) if comb else None
         for i, f in enumerate(findings):
             if not wanted(f.get("severity", ""), f.get("category")) or (kept is not None and i not in kept):

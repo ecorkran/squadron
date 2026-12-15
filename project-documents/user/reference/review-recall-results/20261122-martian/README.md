@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261214
+dateUpdated: 20261215
 status: draft
 ---
 
@@ -22,6 +22,7 @@ Squadron's code reviewers run on the 50 public PRs of [Code Review Bench](https:
 - `harness-results/`: the harness's result files for the squadron entries, copied from the harness checkout.
 - `e11.py`: recall and precision of `haiku-line-pass-verified` on the public set with and without its disputed findings, and the disputed findings that match a golden comment (2026-12-14). Argument: the harness's result directory for the judge model.
 - `e12.py`, `ten-cases.json`, `ten-cases-labels.json`: the same recipe on the ten original cases of `../../review-recall-cases/`. The first JSON is the cases file for `run_review.sh`, the second one label per finding (an agent's, not checked by a person).
+- `ten_case_hits.py`: hits per run and label on the ten original cases, from a labels file of `ten-cases-labels.json`'s shape, over each review's JSON `findings` plus `outside_change` (the basis `convert.py --outside` gives the public set); `--list` prints the findings to label (slice 954, D9). On the `haiku-line-pass-verified` runs and labels it gives the hit counts of `e12.py`'s "without disputed" view.
 - `recipe_sections.py`: reads the "Disputed" table and the verify rows of a saved Recipe section, for `convert.py`, `e11.py` and `e12.py`.
 
 ## Settings
@@ -29,6 +30,7 @@ Squadron's code reviewers run on the 50 public PRs of [Code Review Bench](https:
 - `run_review.sh` and `batch.py`: `REVIEW_CASES` is the cases file (unset: `cases.json`); `REVIEW_SAVE=1` also writes the review's Recipe section to `out/<case>-<label>-<n>.md`, and a case then needs both files.
 - `run_review.sh`: `SQ` is the `sq` to run, an absolute path (unset: the installed one). A recipe with `verifiers` needs a build that knows the key.
 - `convert.py --disputed`: also sends each review's "Disputed" rows to the entry.
+- `convert.py --outside`: also sends each review's `outside_change` findings, the ones a code review's round rules moved out of the gate, so the entry holds every finding the reviewer raised. Not with a comb.
 - `setup.py` skips a case only when its sandbox holds the case's base commit, so an empty sandbox directory is rebuilt.
 
 ## Notes
