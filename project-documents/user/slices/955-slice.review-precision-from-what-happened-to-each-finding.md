@@ -9,7 +9,7 @@ interfaces:
 - 954-later-review-rounds-look-only-at-what-changed
 dateCreated: 20261214
 dateUpdated: 20261214
-status: not_started
+status: complete
 turns: 32
 promptTokens: 2429264
 cachedTokens: 2272884
@@ -263,58 +263,89 @@ Finding <number>: <outcome> - <reason in one line>
 
 ### Functional Requirements
 
-- [ ] A pipeline review with a CONCERN or FAIL finding writes one `review_outcomes` record listing each such finding as `unanswered`; a review with none writes no record.
-- [ ] A `feedback: review` prompt for such a review labels every finding with its number and ends with the outcome instruction, whose outcome names come from `ANSWERABLE_OUTCOMES`; for a review with no CONCERN or FAIL finding the prompt is unchanged.
-- [ ] After a revise dispatch succeeds, each CONCERN and FAIL finding in the record holds the outcome its answer line gave, the reason, and source `reviser`.
-- [ ] An answer line whose outcome is not one of the four is recorded `unknown` with its text; a finding with no answer line stays `unanswered`. Neither is guessed.
-- [ ] Each `fixed` answer has a `FixCheck` computed from the diff since the record's `fix_base`.
-- [ ] A planning loop's resolve dispatch records outcomes for its final review the same way.
-- [ ] A recipe review's findings carry the reviewer aliases that raised them; a finding from a dedupe group carries both.
-- [ ] `sq review outcome set` records an `after_run` outcome and refuses to replace a reviser's answer; a reviser's answer does not replace an `after_run` one; `show` lists every record for the file.
-- [ ] `sq stats outcomes` prints the recipe, reviewer and category tables; every row states its reviews and findings, and its outcome columns sum to its findings.
-- [ ] The report's heading states that outcomes are the author's claim and what "cited file untouched" covers.
-- [ ] A `MetrologyIdentityError`, `MetrologyStoreError` or `OSError` while recording logs a WARNING and changes no step's result.
-- [ ] No existing `## Resolution` section is read by any code this slice adds.
+- [x] A pipeline review with a CONCERN or FAIL finding writes one `review_outcomes` record listing each such finding as `unanswered`; a review with none writes no record.
+- [x] A `feedback: review` prompt for such a review labels every finding with its number and ends with the outcome instruction, whose outcome names come from `ANSWERABLE_OUTCOMES`; for a review with no CONCERN or FAIL finding the prompt is unchanged.
+- [x] After a revise dispatch succeeds, each CONCERN and FAIL finding in the record holds the outcome its answer line gave, the reason, and source `reviser`.
+- [x] An answer line whose outcome is not one of the four is recorded `unknown` with its text; a finding with no answer line stays `unanswered`. Neither is guessed.
+- [x] Each `fixed` answer has a `FixCheck` computed from the diff since the record's `fix_base`.
+- [x] A planning loop's resolve dispatch records outcomes for its final review the same way.
+- [x] A recipe review's findings carry the reviewer aliases that raised them; a finding from a dedupe group carries both.
+- [x] `sq review outcome set` records an `after_run` outcome and refuses to replace a reviser's answer; a reviser's answer does not replace an `after_run` one; `show` lists every record for the file.
+- [x] `sq stats outcomes` prints the recipe, reviewer and category tables; every row states its reviews and findings, and its outcome columns sum to its findings.
+- [x] The report's heading states that outcomes are the author's claim and what "cited file untouched" covers.
+- [x] A `MetrologyIdentityError`, `MetrologyStoreError` or `OSError` while recording logs a WARNING and changes no step's result.
+- [x] No existing `## Resolution` section is read by any code this slice adds.
 
 ### Technical Requirements
 
-- [ ] `parse_answers` and `check_fixed` are tested as pure functions; the parser's fixture includes a reply captured from a real revise dispatch on this prompt.
-- [ ] The review action, dispatch and CLI paths are tested with an injected `OutcomeStore`.
-- [ ] Existing tests that pin the feedback prompt are updated: in `tests/pipeline/actions/test_dispatch.py`, `test_single_file_prompt_is_unchanged` and `test_multi_file_prompt_lists_every_file_and_tags_findings`. `test_fallback_path_appends_revise_guidance`, the direct `_findings_block` calls and `tests/pipeline/actions/test_review_action_single_file.py` pass unchanged.
-- [ ] `docs/PIPELINES.md` (`feedback`), `docs/COMMANDS.md` (`review outcome`, `stats outcomes`) and the CHANGELOG are updated.
+- [x] `parse_answers` and `check_fixed` are tested as pure functions; the parser's fixture includes a reply captured from a real revise dispatch on this prompt.
+- [x] The review action, dispatch and CLI paths are tested with an injected `OutcomeStore`.
+- [x] Existing tests that pin the feedback prompt are updated: in `tests/pipeline/actions/test_dispatch.py`, `test_single_file_prompt_is_unchanged` and `test_multi_file_prompt_lists_every_file_and_tags_findings`. `test_fallback_path_appends_revise_guidance`, the direct `_findings_block` calls and `tests/pipeline/actions/test_review_action_single_file.py` pass unchanged.
+- [x] `docs/PIPELINES.md` (`feedback`), `docs/COMMANDS.md` (`review outcome`, `stats outcomes`) and the CHANGELOG are updated.
 
 ### Integration Requirements
 
-- [ ] A `fix-reviewed` or P6 run whose first review has a CONCERN finding ends with a record whose findings have reviser outcomes, and `sq stats outcomes` counts them.
+- [x] A `fix-reviewed` or P6 run whose first review has a CONCERN finding ends with a record whose findings have reviser outcomes, and `sq stats outcomes` counts them.
 
 ### Verification Walkthrough
 
-`<checkout>/.venv/bin/sq` is the slice branch's build. None of these commands exist before the slice. Steps 1 to 4 run in the scratch repository: the store's records are per project.
+Run on 20261214. `<checkout>/.venv/bin/sq` is the slice branch's build. Records are per project, so steps 1 to 4 run in a scratch repository with its own project id. Steps 1 and 5 make live model calls.
 
-1. In a scratch git repository with a planted bug and a committed issue file, run a reviewed fix:
+1. Make a scratch git repository holding `stats.py` (a `moving_average` whose loop is `range(len(values) - window)`, and a `percentile` that indexes `values[int(len(values) * fraction)]`), an `issue.md` naming both bugs and a `.gitignore` with `__pycache__/`. Set the project id, commit everything, then run a reviewed fix:
    ```bash
    cd <scratch> && set -a && . <checkout>/.env && set +a
    <checkout>/.venv/bin/sq config set --project metrology.project_id scratch-955
-   <checkout>/.venv/bin/sq run fix-reviewed 1 --param issue-file=issue.md --param commit-to=current --max-cost 5
+   git add -A && git commit -m init
+   <checkout>/.venv/bin/sq run fix-reviewed 1 --param issue-file=issue.md --param commit-to=current --max-cost 5 -v
    ```
-   The `config set` line is needed only when the repository has no git remote. If the fix step's review has no CONCERN or FAIL finding, there is nothing to record: plant a second defect the issue does not mention and run again.
-2. Show the fix step's review, which the loop's first revise answered. Its path is in the run's output:
+   The run ends `completed`. Do not redirect its output into the scratch repository: the run refuses a tree with uncommitted files. Inside Claude Code, `unset CLAUDECODE` first. If the fix step's review has no CONCERN or FAIL finding there is nothing to record: plant a second defect the issue does not mention and run again.
+2. Show the fix step's review, which the loop's first revise answered:
    ```bash
-   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/<fix-step-review-file>
+   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/0-review.code.fix-0.md
    ```
-   One record. Each CONCERN and FAIL finding has its number, an outcome and a reason.
-3. Try to replace one of those answers:
+   One record, for example:
+   ```
+   run-20261215-fix-reviewed-1b06f558  fix-0  iteration 0
+     1. CONCERN `percentile` does not validate `fraction` and returns wrong values for negative input (stats.py:16)
+        fixed [reviser] - percentile raises ValueError for fraction outside [0.0, 1.0], with a test added.
+   ```
+3. Try to replace that answer:
    ```bash
-   <checkout>/.venv/bin/sq review outcome set project-documents/user/reviews/<fix-step-review-file> <number> wrong --reason "x"
+   <checkout>/.venv/bin/sq review outcome set project-documents/user/reviews/0-review.code.fix-0.md 1 wrong --reason "x"
    ```
-   It exits 1 and names the reviser's answer.
+   Exits 1: `Error: finding 1 has the reviser's answer (fixed: …); it is not replaced`.
 4. Show the loop's own review file, then report:
    ```bash
-   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/<loop-review-file>
+   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/1-review.code.review-2.md
    <checkout>/.venv/bin/sq stats outcomes
    ```
-   `show` prints one record per round that had a CONCERN or FAIL finding, oldest first; the last round's findings, if any, are `unanswered`. If there is one, record it with `set ... <number> wrong --reason "the case cannot occur"` and confirm `show` now gives it that outcome. In the report, the `code` / `haiku-line-pass [<hash>]` row's Findings is the total over every record shown in steps 2 and 4, and its outcome columns sum to that number.
-5. In the squadron checkout, run `sq run P4` on a small slice and confirm with `show` that the design review's record has outcomes from the revise or resolve step, and that `sq stats outcomes` has a `slice` template row.
+   `show` prints one record per round that had a CONCERN or FAIL finding, oldest first, including rounds whose review file a later round overwrote. The report's `code` / `haiku-line-pass [<hash>]` row counts the findings of every record shown in steps 2 and 4, and its outcome columns sum to that number.
+
+   When the last round has CONCERN or FAIL findings they are `unanswered`; record one and confirm `show` gives it that outcome, marked `[after_run]`:
+   ```bash
+   <checkout>/.venv/bin/sq review outcome set <review-file> 1 wrong --reason "the case cannot occur"
+   ```
+   It prints `finding 1: wrong`. A loop that ends at PASS has nothing unanswered.
+5. Run `P4` on a small slice. It commits design documents on the integration target and takes the project's run lock, so run it in a throwaway clone with its own `cf` store; the slice branch and the real `cf` data are not touched:
+   ```bash
+   W=$(mktemp -d) && git clone <checkout> $W/squadron && cd $W/squadron
+   git checkout -B main origin/955-slice.review-precision-from-what-happened-to-each-finding
+   export CONTEXT_FORGE_DATA_DIR=$W/cf-data
+   cf init --lite --name sq955-walk && cf set arch 900-arch.maintenance-and-refactoring
+   <checkout>/.venv/bin/sq config set --project metrology.project_id scratch-955-p4
+   set -a && . <checkout>/.env && set +a
+   <checkout>/.venv/bin/sq run P4 954 --max-cost 10 -v
+   ```
+   After a slice is merged, clone `main` as it is. The run takes longer than ten minutes. On 20261214 it paused with `parent_conflict` before the first revise, and was resumed with `sq run --resume <run-id> --instructions "The document changes to agree with the parent slice plan entry."`. Then:
+   ```bash
+   <checkout>/.venv/bin/sq review outcome show project-documents/user/reviews/954-review.slice.later-review-rounds-look-only-at-what-changed.md
+   <checkout>/.venv/bin/sq stats outcomes
+   ```
+   The design review's record (`design-0`) has an outcome and a reason on every finding, and the report has `slice` rows. The observed row was `slice | haiku-xhigh-x2 [d18de4e2]`: 24 findings, 17 Fixed, 7 Fixed (cited file untouched), 0 unanswered. The next review's record was all `unanswered` because the loop paused again before answering it.
+
+Caveats found:
+- For a document review, a finding whose location is source code and whose fix is an edit to the document reads "Fixed (cited file untouched)" (D4: the cited file is the location's path). All 7 untouched answers in step 5 were of this kind, so that column is not evidence of false `fixed` answers in `slice` and `tasks` rows.
+- With `CONTEXT_FORGE_DATA_DIR` set, `cf` copies a legacy `projects.json` into the new directory and says it migrated it. The original files are left in place.
 
 ### Test Cases
 

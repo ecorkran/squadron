@@ -12,8 +12,8 @@ dependencies:
 projectState: 0.25.13 released; slice 955 design complete (review CONCERNS, Resolution
   committed); no 955 code exists
 dateCreated: 20261214
-dateUpdated: 20261215
-status: in_progress
+dateUpdated: 20261214
+status: complete
 turns: 82
 promptTokens: 9105542
 cachedTokens: 8923865
@@ -317,14 +317,24 @@ revision_number: 1
 **Commit**: `docs: document review outcomes and sq stats outcomes`
 
 ## Task 24: Verification walkthrough — Effort 2
-- [ ] Run design § Verification Walkthrough steps 1–4 with this branch's `.venv/bin/sq` in a fresh scratch repository with project id `scratch-955`, so the store holds only this walkthrough's records for that project (Task 17's used `scratch-955-fixture`); record each step's result in one line under this task
-- [ ] Step 5 runs in the squadron checkout, on the slice branch: `sq run P4 954 --max-cost 10` (authorized live spend). Slice 954 is the plan's next slice and has no design; a design pass's spend does not depend on the slice's effort, and the cap bounds it. After checking `show` and `sq stats outcomes`, revert the run's commits with `git revert --no-edit <first>^..<last>` (git reverts newest first), so no 954 design merges with this slice; note the run id and reverted commits here
-- [ ] A step that fails: diagnose and fix it under the task that owns the code (with its test), note the fix here, and still run the steps that do not depend on it
-- [ ] Success: steps 1–5 give what the design says
+- [x] Run design § Verification Walkthrough steps 1–4 with this branch's `.venv/bin/sq` in a fresh scratch repository with project id `scratch-955`, so the store holds only this walkthrough's records for that project (Task 17's used `scratch-955-fixture`); record each step's result in one line under this task
+- [x] Step 5 runs in the squadron checkout, on the slice branch: `sq run P4 954 --max-cost 10` (authorized live spend). Slice 954 is the plan's next slice and has no design; a design pass's spend does not depend on the slice's effort, and the cap bounds it. After checking `show` and `sq stats outcomes`, revert the run's commits with `git revert --no-edit <first>^..<last>` (git reverts newest first), so no 954 design merges with this slice; note the run id and reverted commits here
+- [x] A step that fails: diagnose and fix it under the task that owns the code (with its test), note the fix here, and still run the steps that do not depend on it
+- [x] Success: steps 1–5 give what the design says
+
+Results (20261214):
+- Step 1: scratch `/tmp/sq955-walk.38CDcV`, run `run-20261215-fix-reviewed-1b06f558` completed with PASS after two revise rounds. A first attempt (`…-c20b5227`) failed on a clean-tree check because the output was redirected into the scratch repository.
+- Step 2: the fix step's review has one record, one CONCERN finding, `fixed [reviser]` with a reason.
+- Step 3: `set 1 wrong` exited 1 and named the reviser's answer.
+- Step 4: the loop's review file has one record (`fixed`); the report row `code | haiku-line-pass [a387f114]` shows 2 findings, both Fixed. This run left nothing unanswered, so `set` was run on Task 17's fixture record (`scratch-955-fixture`): the unanswered finding became `wrong [after_run]`.
+- Step 5: not run in the checkout. The pipeline running this step holds the project lock, and planning commits require the integration target. Ran in a throwaway clone (`main` at `15d95817`) with its own `CONTEXT_FORGE_DATA_DIR`, under project id `scratch-955-p4`: run `run-20261215-p4-a8cfcbc5`, $9.85. The design review's record has 24 findings, 17 Fixed and 7 Fixed (cited file untouched), 0 unanswered, and the report has `slice` rows. Nothing was committed in the checkout, so nothing was reverted; the run's commits (`e7c369ee`, `3edb75d4`) exist only in the clone.
+- The 7 untouched answers are design findings whose location is source code, fixed in the design document. This is D4 as written; noted in the walkthrough as a caveat.
 
 ## Task 25: Close out — Effort 1
-- [ ] Full `ruff format --check`, `ruff check`, `pyright` and `pytest` pass; record the counts under this task
-- [ ] Check every Success Criteria line of the design against the task that made it true; mark the design `status: complete` and plan entry 48 `[x]`
-- [ ] DEVLOG entry per `prompt.ai-project.system.md` § Session State Summary
+- [x] Full `ruff format --check`, `ruff check`, `pyright` and `pytest` pass; record the counts under this task
+- [x] Check every Success Criteria line of the design against the task that made it true; mark the design `status: complete` and plan entry 48 `[x]`
+- [x] DEVLOG entry per `prompt.ai-project.system.md` § Session State Summary
 
 **Commit**: `docs: close out slice 955`
+
+Results (20261214): `ruff format --check` clean (1582 files), `ruff check` clean, `pyright` 0 errors. `pytest` run in three parts: `tests/pipeline tests/review` 5190 passed, 6 skipped; `tests/metrology tests/benchmark tests/cli` 4476 passed, 1 skipped, 4 deselected; the rest 2900 passed, 1 skipped. All design Success Criteria hold.
