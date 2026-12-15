@@ -286,19 +286,21 @@ revision_number: 1
 ## Part G — The report
 
 ## Task 21: `sq stats outcomes` (D7) — Effort 3
-- [ ] `recipes/recipe_record.py`: `recipe_label(name, recipe_hash)` returning `<name> [<first 8 of hash>]`, moved from the inline label in `benchmark/recall/real_work.py` `_row_cells`, which now calls it. The design says the real-work table already has such a function; it does not, so this task extracts it. `tests/benchmark/recall/test_real_work.py` passes unchanged
-- [ ] New `stats/outcome_report.py`, rows and rendering in one module:
-  - [ ] rows from a list of `ReviewOutcomes` for three groupings, each also keyed by template: recipe (`recipe_label` for a recipe review, else the alias), reviewer (the finding's reviewers joined with ` + `), category
-  - [ ] columns and counts exactly as D7: Reviews (records with at least one finding in the row), Findings, Fixed (`touched` or `not_checked`), Fixed (cited file untouched), Wrong, Intended, Not worth fixing, Unknown, Unanswered, Wrong of answered (`wrong/answered`, both counts)
-  - [ ] heading lines as D7: records, reviews and findings read, findings answered after the run; that outcomes are the reviser's, a person's or the monitor's own claim and nothing checked `wrong`, `intended` or `not worth fixing`; what "cited file untouched" also covers; that findings a recipe did not gate are not counted
-  - [ ] no records: one "no records" line
-- [ ] `cli/commands/stats.py`: `@stats_app.command("outcomes")` with `--since YYYYMMDD` (records created on or after; a bad date exits 1), reading the project's records through `metrology_outcome_store(cwd)` and `derive_project_id(cwd)`; no project identity exits 1 with the reason
-- [ ] Success: exit 0 with records or with none
+- [x] `recipes/recipe_record.py`: `recipe_label(name, recipe_hash)` returning `<name> [<first 8 of hash>]`, moved from the inline label in `benchmark/recall/real_work.py` `_row_cells`, which now calls it. The design says the real-work table already has such a function; it does not, so this task extracts it. `tests/benchmark/recall/test_real_work.py` passes unchanged
+- [x] New `stats/outcome_report.py`, rows and rendering in one module:
+  - [x] rows from a list of `ReviewOutcomes` for three groupings, each also keyed by template: recipe (`recipe_label` for a recipe review, else the alias), reviewer (the finding's reviewers joined with ` + `), category
+  - [x] columns and counts exactly as D7: Reviews (records with at least one finding in the row), Findings, Fixed (`touched` or `not_checked`), Fixed (cited file untouched), Wrong, Intended, Not worth fixing, Unknown, Unanswered, Wrong of answered (`wrong/answered`, both counts)
+  - [x] heading lines as D7: records, reviews and findings read, findings answered after the run; that outcomes are the reviser's, a person's or the monitor's own claim and nothing checked `wrong`, `intended` or `not worth fixing`; what "cited file untouched" also covers; that findings a recipe did not gate are not counted
+  - [x] no records: one "no records" line
+- [x] `cli/commands/stats.py`: `@stats_app.command("outcomes")` with `--since YYYYMMDD` (records created on or after; a bad date exits 1), reading the project's records through `metrology_outcome_store(cwd)` and `derive_project_id(cwd)`; no project identity exits 1 with the reason
+- [x] Success: exit 0 with records or with none
+
+- Decided: a record is one per review, so the heading gives one count for records and reviews.
 
 ## Task 22: Tests for the report — Effort 2
-- [ ] New `tests/stats/test_outcome_report.py`: each row's seven outcome columns sum to its Findings; `fixed` with `untouched` counts only in the untouched column; a finding raised by both recipe reviewers is one `haiku + haiku-xhigh` row in the reviewer table; a design review and a code review never share a row; Wrong of answered shows both counts; the heading lines are present
-- [ ] `tests/cli/test_stats.py`: `sq stats outcomes` with records prints all three tables; `--since` after every record prints the "no records" line and exits 0
-- [ ] Success: tests pass
+- [x] New `tests/stats/test_outcome_report.py`: each row's seven outcome columns sum to its Findings; `fixed` with `untouched` counts only in the untouched column; a finding raised by both recipe reviewers is one `haiku + haiku-xhigh` row in the reviewer table; a design review and a code review never share a row; Wrong of answered shows both counts; the heading lines are present
+- [x] `tests/cli/test_stats.py`: `sq stats outcomes` with records prints all three tables; `--since` after every record prints the "no records" line and exits 0
+- [x] Success: tests pass
 
 **Commit**: `feat: add sq stats outcomes`
 

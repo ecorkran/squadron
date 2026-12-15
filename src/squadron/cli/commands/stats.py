@@ -24,6 +24,9 @@ from squadron.cli.stats_views import (
     run_report_json,
 )
 from squadron.config.manager import get_typed_config
+from squadron.metrology.errors import MetrologyIdentityError, MetrologyStoreError
+from squadron.metrology.identity import derive_project_id
+from squadron.metrology.review_outcome_store import metrology_outcome_store
 from squadron.pipeline.state import StateManager
 from squadron.pipeline.steps import StepTypeName
 from squadron.review.git_utils import find_git_root, run_git
@@ -34,6 +37,7 @@ from squadron.stats.defect_rules import DEFAULT_WINDOW_DAYS
 from squadron.stats.effort_report import slice_effort_report
 from squadron.stats.effort_rollup import slices_effort_report
 from squadron.stats.git_history import GitHistory, GitHistoryError
+from squadron.stats.outcome_report import render_outcomes
 from squadron.stats.planning_docs import UnknownSliceError
 from squadron.stats.producer_report import producer_report
 from squadron.stats.producer_units import PHASE_TYPES
@@ -252,3 +256,31 @@ def stats_defects(
         typer.echo(json.dumps(report.to_json_dict(), indent=2))
         return
     render_defects_report(report, get_console())
+
+
+_SINCE_FORMAT = "%Y%m%d"
+
+
+@stats_app.command("outcomes")
+def stats_outcomes(
+    since: str | None = typer.Option(
+        None, "--since", help="Only records created on or after this date (YYYYMMDD)."
+    ),
+) -> None:
+    """What authors did with review findings, per recipe, reviewer and category."""
+    first_day = None
+    if since is not None:
+        try:
+            first_day = datetime.strptime(since, _SINCE_FORMAT).date()
+        except ValueError as exc:
+            typer.echo(f"Error: --since '{since}' is not a YYYYMMDD date", err=True)
+            raise typer.Exit(code=1) from exc
+    cwd = str(Path.cwd())
+    try:
+        records = metrology_outcome_store(cwd).for_project(derive_project_id(cwd))
+    except (MetrologyIdentityError, MetrologyStoreError, OSError) as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    if first_day is not None:
+        records = [record for record in records if record.created.date() >= first_day]
+    typer.echo(render_outcomes(records))

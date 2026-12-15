@@ -25,6 +25,7 @@ from squadron.core.models import Effort
 from squadron.metrology.recall_run_models import CombVerdict, StageKind, StageOutcome
 from squadron.metrology.recipe_review_models import RecipeReview, RecipeStage
 from squadron.recipes.kept_findings import split_by_category
+from squadron.recipes.recipe_record import recipe_label
 from squadron.review.models import SCORED_SEVERITIES, Verdict
 
 COLUMNS = (
@@ -187,7 +188,7 @@ def _row_cells(row: RealWorkRow) -> list[str]:
     unpriced = sum(1 for _, flag in costs if flag)
     mean = f"${sum(known) / len(known):.2f}" if known else "unpriced"
     merged, dedupe_failed = _dedupe_cells(row.records)
-    label = f"{row.recipe} [{row.recipe_hash[:8]}]"
+    label = recipe_label(row.recipe, row.recipe_hash)
     if row.flags:
         label += f" ({', '.join(row.flags)})"
     return [

@@ -124,6 +124,15 @@ def recipe_hash(recipe: Recipe) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+#: Hex characters of a recipe's hash its label shows.
+_LABEL_HASH_CHARS = 8
+
+
+def recipe_label(name: str, content_hash: str) -> str:
+    """How a report names a recipe: two recipes of one name differ by their hash."""
+    return f"{name} [{content_hash[:_LABEL_HASH_CHARS]}]"
+
+
 def _options_content(options: ReviewerOptions) -> dict[str, object]:
     block: dict[str, object] = {
         "tools": options.tools,
