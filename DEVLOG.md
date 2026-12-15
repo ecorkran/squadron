@@ -13,6 +13,25 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261215
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: FAIL)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
 ### Slice 954: Later Review Rounds Look Only at What Changed — Implementation Complete
 
 - All 27 tasks done on branch `954-slice.later-review-rounds-look-only-at-what-changed` (commits `b52a5e88` to `c8018f67` plus the closing commit). Not merged or pushed; target is `main`.
