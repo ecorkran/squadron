@@ -22,11 +22,11 @@ from squadron.review.git_utils import (
     NotAGitRepositoryError,
     RefNotFoundError,
     RootCommitError,
-    _changed_paths,
     _find_merge_commit,
     _find_slice_branch,
     _resolve_fork_point,
     assert_reviewable_scope,
+    changed_paths,
     commit_diff_spec,
     normalize_diff_spec,
     parse_fork_point,
@@ -792,12 +792,12 @@ class TestAssertReviewableScope:
         """
         self._branch_with(repo, "app.py", "x = 2\n")
 
-        real = _changed_paths
+        real = changed_paths
 
         def fail_only_filtered(diff, cwd, patterns):
             return None if patterns else real(diff, cwd, patterns)
 
-        with patch("squadron.review.git_utils._changed_paths", side_effect=fail_only_filtered):
+        with patch("squadron.review.git_utils.changed_paths", side_effect=fail_only_filtered):
             with caplog.at_level("WARNING", logger="squadron.review.git_utils"):
                 with pytest.raises(EmptyScopeError) as exc_info:
                     assert_reviewable_scope("main...HEAD", str(repo), ["[bad"])
@@ -827,7 +827,7 @@ class TestAssertReviewableScope:
         """With no exclusions the filtered command is identical — reuse, don't respawn."""
         self._branch_with(repo, "app.py", "x = 2\n")
 
-        with patch("squadron.review.git_utils._changed_paths", return_value=["app.py"]) as mock_changed:
+        with patch("squadron.review.git_utils.changed_paths", return_value=["app.py"]) as mock_changed:
             assert assert_reviewable_scope("main...HEAD", str(repo), None) == ["app.py"]
 
         assert mock_changed.call_count == 1

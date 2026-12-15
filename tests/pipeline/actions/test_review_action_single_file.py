@@ -110,7 +110,7 @@ async def test_single_task_file_review_is_unchanged(
     assert result.error is None
     assert result.outputs == {
         "response": _review_result().raw_output,
-        "review_file": str(REVIEWS_DIR / _SAVED_NAME),
+        "review_file": str(tmp_path / REVIEWS_DIR / _SAVED_NAME),
         "input_file": _TASK_PATH,
         # Slice 268 D6: the reviewed file's parent documents.
         "context_files": [_DESIGN_FILE, _SLICE_INFO["arch_file"]],

@@ -109,8 +109,9 @@ async def run(
     return action_result, run_review
 
 
-def review_path(suffix: str) -> str:
-    return str(REVIEWS_DIR / f"{_STEM}.{suffix}.md")
+def review_path(project: Path, suffix: str) -> str:
+    """The saved review's path: under the step's ``cwd``, as every review file is."""
+    return str(project / REVIEWS_DIR / f"{_STEM}.{suffix}.md")
 
 
 def saved_names(project: Path) -> list[str]:
@@ -192,7 +193,7 @@ class TestPartLoop:
         assert result.outputs[ReviewOutputKey.INPUT_FILE] == _PATHS[1]
         assert ReviewOutputKey.REVIEW_FILE not in result.outputs
         assert result.outputs[ReviewOutputKey.UNSAVED_PARTS] == [_PATHS[1]]
-        assert result.outputs[ReviewOutputKey.REVIEW_FILES] == [review_path("part-1")]
+        assert result.outputs[ReviewOutputKey.REVIEW_FILES] == [review_path(project, "part-1")]
 
     @pytest.mark.asyncio
     async def test_explicit_input_with_slice_is_one_unsuffixed_part(self, project: Path) -> None:
@@ -224,11 +225,11 @@ class TestFold:
 
         assert result.verdict == "CONCERNS"
         assert result.outputs[ReviewOutputKey.INPUT_FILE] == _PATHS[1]
-        assert result.outputs[ReviewOutputKey.REVIEW_FILE] == review_path("part-2")
+        assert result.outputs[ReviewOutputKey.REVIEW_FILE] == review_path(project, "part-2")
         assert result.outputs[ReviewOutputKey.INPUT_FILES] == _PATHS
         assert result.outputs[ReviewOutputKey.REVIEW_FILES] == [
-            review_path("part-1"),
-            review_path("part-2"),
+            review_path(project, "part-1"),
+            review_path(project, "part-2"),
         ]
         assert ReviewOutputKey.UNSAVED_PARTS not in result.outputs
         assert result.findings
@@ -244,7 +245,7 @@ class TestFold:
     async def test_tie_goes_to_first_part(self, project: Path) -> None:
         result, _ = await run(project, review_result(Verdict.CONCERNS), review_result(Verdict.CONCERNS))
         assert result.outputs[ReviewOutputKey.INPUT_FILE] == _PATHS[0]
-        assert result.outputs[ReviewOutputKey.REVIEW_FILE] == review_path("part-1")
+        assert result.outputs[ReviewOutputKey.REVIEW_FILE] == review_path(project, "part-1")
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

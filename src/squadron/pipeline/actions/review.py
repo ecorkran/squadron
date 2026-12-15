@@ -823,6 +823,7 @@ class ReviewAction:
                         result,
                         settings.template_name,
                         settings.slice_info,
+                        reviews_dir=Path(cwd) / REVIEWS_DIR,
                         input_file=inputs.get("input"),
                         name_suffix=name_suffix,
                         verdict_override=verdict_override,

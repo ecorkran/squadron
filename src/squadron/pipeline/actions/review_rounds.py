@@ -9,12 +9,16 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
-from squadron.review.git_utils import run_git
+from squadron.pipeline.actions.review_outputs import latest_review
+from squadron.pipeline.models import ActionContext, ActionResult
+from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError, changed_paths, run_git
 from squadron.review.models import ReviewResult
-from squadron.review.rounds.changed_lines import range_end
+from squadron.review.rounds.changed_lines import range_end, round_exclusions
 from squadron.review.rounds.gating_scope import apply_gating_scope
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
+from squadron.review.templates import ReviewTemplate
 
 _logger = logging.getLogger(__name__)
 
@@ -54,6 +58,13 @@ async def apply_scope_to_result(result: ReviewResult, inputs: Mapping[str, str],
     await asyncio.to_thread(apply_gating_scope, result, inputs["diff"], cwd)
 
 
+def _rev_parse(spec: str, cwd: str) -> str | None:
+    """``git rev-parse --verify <spec>``: the sha, or ``None`` when git cannot give one."""
+    done = run_git(["rev-parse", "--verify", spec], cwd=cwd)
+    sha = done.stdout.strip() if done is not None and done.returncode == 0 else ""
+    return sha or None
+
+
 def stamp_range_end(metadata: dict[str, object], diff_range: str, cwd: str) -> None:
     """Record where ``diff_range`` ends, as a sha, in ``metadata`` (D5).
 
@@ -67,9 +78,8 @@ def stamp_range_end(metadata: dict[str, object], diff_range: str, cwd: str) -> N
             "review: diff range %r has no end to record; the next round is a whole review", diff_range
         )
         return
-    done = run_git(["rev-parse", "--verify", end], cwd=cwd)
-    sha = done.stdout.strip() if done is not None and done.returncode == 0 else ""
-    if not sha:
+    sha = _rev_parse(end, cwd)
+    if sha is None:
         _logger.warning(
             "review: git rev-parse %s failed; %s not recorded, so the next round is a whole review",
             end,
@@ -84,3 +94,94 @@ async def stamp_range_end_off_thread(
 ) -> None:
     """``stamp_range_end`` for a part's ``diff`` input, off the event loop."""
     await asyncio.to_thread(stamp_range_end, metadata, inputs["diff"], cwd)
+
+
+@dataclass(frozen=True)
+class RoundPlan:
+    """Which round a ``round_scope: changes`` review is, and the range it reviews (D4, D5).
+
+    A first round reviews ``whole_range``. A later round has the earlier review it follows,
+    the shas the round range runs between, and the files that range changed.
+    """
+
+    whole_range: str
+    earlier: ActionResult | None = None
+    earlier_end: str | None = None
+    this_end: str | None = None
+    round_range: str | None = None
+    reviewable_files: tuple[str, ...] = ()
+
+    @property
+    def is_later(self) -> bool:
+        return self.earlier is not None
+
+
+def _first_round(whole_range: str, context: ActionContext, why: str) -> RoundPlan:
+    """A first round chosen inside a loop: one WARNING names the condition that failed."""
+    _logger.warning(
+        "review: step %s runs as a first review at loop iteration %d: %s",
+        context.step_name,
+        context.iteration,
+        why,
+    )
+    return RoundPlan(whole_range=whole_range)
+
+
+def _earlier_end(
+    earlier: ActionResult | None, template: ReviewTemplate, cwd: str
+) -> tuple[ActionResult, str] | str:
+    """The earlier review and where its range ended, or why neither is usable."""
+    if earlier is None or earlier.metadata.get("template") != template.name:
+        return f"no earlier '{template.name}' review in this run"
+    end = earlier.metadata.get(RANGE_END_KEY)
+    if not isinstance(end, str) or not end:
+        return f"the earlier review recorded no {RANGE_END_KEY}"
+    # ``^{object}`` makes git check the object exists; a bare 40-hex sha is echoed unchecked.
+    if _rev_parse(f"{end}^{{object}}", cwd) is None:
+        return f"the earlier review's {RANGE_END_KEY} {end} no longer resolves"
+    return earlier, end
+
+
+def resolve_round(
+    context: ActionContext, template: ReviewTemplate, inputs: Mapping[str, str]
+) -> RoundPlan:
+    """Decide first or later round, and for a later one resolve its range (D4, D5 steps 1-2).
+
+    A later round needs, in order: a loop iteration of 1 or more; an earlier review of this
+    template; its ``review_range_end``; that sha still resolving; and this review's own range
+    end resolving. At iteration 1 or more a failed condition makes this a first round with one
+    WARNING. Raises ``EmptyScopeError`` when git cannot list the round range's files: an
+    uncomputable range is never read as a round with nothing to review.
+    """
+    whole_range = inputs["diff"]
+    if context.iteration < 1:
+        return RoundPlan(whole_range=whole_range)
+    earlier = _earlier_end(latest_review(list(context.prior_outputs.values())), template, context.cwd)
+    if isinstance(earlier, str):
+        return _first_round(whole_range, context, earlier)
+    result, earlier_end = earlier
+    this_end = _rev_parse(range_end(whole_range) or "", context.cwd)
+    if this_end is None:
+        return _first_round(whole_range, context, f"the range {whole_range!r} has no end that resolves")
+    round_range = f"{earlier_end}..{this_end}"
+    files = changed_paths(
+        round_range, context.cwd, [*round_exclusions(), *(template.diff_exclude_patterns or [])]
+    )
+    if files is None:
+        _logger.warning(
+            "review: step %s: git could not list the files of round range %s",
+            context.step_name,
+            round_range,
+        )
+        raise EmptyScopeError(
+            f"Cannot review round range {round_range!r}: git could not compute it.",
+            case=EmptyScopeCase.UNCOMPUTABLE,
+        )
+    return RoundPlan(
+        whole_range=whole_range,
+        earlier=result,
+        earlier_end=earlier_end,
+        this_end=this_end,
+        round_range=round_range,
+        reviewable_files=tuple(files),
+    )
