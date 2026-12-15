@@ -13,7 +13,7 @@ projectState: 0.25.13 released; slice 955 design complete (review CONCERNS, Reso
   committed); no 955 code exists
 dateCreated: 20261214
 dateUpdated: 20261215
-status: not_started
+status: in_progress
 turns: 82
 promptTokens: 9105542
 cachedTokens: 8923865
@@ -54,34 +54,34 @@ revision_number: 1
 ## Part A — Pure rules
 
 ## Task 1: Vocabulary, numbering, labels, instruction and parser (D2, D3) — Effort 3
-- [ ] New package `review/outcomes/` (with `__init__.py`). New `review/outcomes/vocabulary.py`:
-  - [ ] `AuthorOutcome` (StrEnum): `fixed`, `wrong`, `intended`, `not-worth-fixing`, `unknown`, `unanswered`; each value with the one-line meaning D2 gives, kept in one mapping the prompt reads
-  - [ ] `ANSWERABLE_OUTCOMES`: the first four, in that order
-  - [ ] `OutcomeSource` (StrEnum): `reviser`, `after_run`
-  - [ ] `FixCheck` (StrEnum): `touched`, `untouched`, `not_checked`
-- [ ] New `review/outcomes/answers.py`, pure, the one place the answer format is defined:
-  - [ ] `numbered(findings)`: each `dict` entry of a review result's `findings` paired with its 1-based position among the dict entries; non-dict entries are skipped and take no number
-  - [ ] `answerable(numbered)`: the pairs whose severity, read as `Severity(str(value).upper())` (as `pipeline/parent_conflict.py` does), is CONCERN or FAIL, and whose category is not `TASK_GATE_CATEGORY` (`review/task_gate.py`). The task gate's findings (slice 933) come from a mechanical check, not a reviewer, so they are never labelled, answered or recorded; deciding it here keeps the prompt, the record and both WARNING rules in agreement
-  - [ ] `finding_label(number)`: `Finding <number>`
-  - [ ] `outcome_instruction()`: the text of design § API Contracts. It names each of `ANSWERABLE_OUTCOMES` with its meaning and says to answer `fixed` only for a change that was made
-  - [ ] `parse_answers(reply, numbers)`: per number in `numbers`, the outcome, the reason and, for `unknown`, the line's text, by the rules of D3 (list markers, emphasis and backticks removed; `finding`, optional `#`, a number in `numbers`, then optional whitespace and `:`, `-`, `–` or `—`; case-insensitive whole-word outcome with space, hyphen and underscore read alike; last line with one of the four wins, else the last answer line gives `unknown`, else `unanswered`)
-- [ ] Nothing under `review/` imports `metrology/`
-- [ ] Success: all functions pure; the outcome names in the instruction and the parser come from `ANSWERABLE_OUTCOMES`, never literals
+- [x] New package `review/outcomes/` (with `__init__.py`). New `review/outcomes/vocabulary.py`:
+  - [x] `AuthorOutcome` (StrEnum): `fixed`, `wrong`, `intended`, `not-worth-fixing`, `unknown`, `unanswered`; each value with the one-line meaning D2 gives, kept in one mapping the prompt reads
+  - [x] `ANSWERABLE_OUTCOMES`: the first four, in that order
+  - [x] `OutcomeSource` (StrEnum): `reviser`, `after_run`
+  - [x] `FixCheck` (StrEnum): `touched`, `untouched`, `not_checked`
+- [x] New `review/outcomes/answers.py`, pure, the one place the answer format is defined:
+  - [x] `numbered(findings)`: each `dict` entry of a review result's `findings` paired with its 1-based position among the dict entries; non-dict entries are skipped and take no number
+  - [x] `answerable(numbered)`: the pairs whose severity, read as `Severity(str(value).upper())` (as `pipeline/parent_conflict.py` does), is CONCERN or FAIL, and whose category is not `TASK_GATE_CATEGORY` (`review/task_gate.py`). The task gate's findings (slice 933) come from a mechanical check, not a reviewer, so they are never labelled, answered or recorded; deciding it here keeps the prompt, the record and both WARNING rules in agreement
+  - [x] `finding_label(number)`: `Finding <number>`
+  - [x] `outcome_instruction()`: the text of design § API Contracts. It names each of `ANSWERABLE_OUTCOMES` with its meaning and says to answer `fixed` only for a change that was made
+  - [x] `parse_answers(reply, numbers)`: per number in `numbers`, the outcome, the reason and, for `unknown`, the line's text, by the rules of D3 (list markers, emphasis and backticks removed; `finding`, optional `#`, a number in `numbers`, then optional whitespace and `:`, `-`, `–` or `—`; case-insensitive whole-word outcome with space, hyphen and underscore read alike; last line with one of the four wins, else the last answer line gives `unknown`, else `unanswered`)
+- [x] Nothing under `review/` imports `metrology/`
+- [x] Success: all functions pure; the outcome names in the instruction and the parser come from `ANSWERABLE_OUTCOMES`, never literals
 
 ## Task 2: Tests for the vocabulary and parser — Effort 2
-- [ ] New `tests/review/outcomes/test_answers.py`, one test per Test Cases line of the design that the parser or numbering covers:
-  - [ ] capitals, bold, `not worth fixing` and `not_worth_fixing` read as the outcome
-  - [ ] `resolved` gives `unknown` with the text kept; `fixedness of the parser` and `wrongly assumed ...` give `unknown`
-  - [ ] `fixed (parser.py:40)` gives `fixed`; `wrong, the case cannot occur` gives `wrong` with the reason
-  - [ ] two lines for one finding, `wrong` then `fixed`: `fixed`
-  - [ ] `Finding 2 — fixed - ...` (em dash), `Finding 2 – wrong ...` (en dash) and `Finding 2 : fixed` read as answer lines
-  - [ ] prose line `Finding 3 was about the parser`: `unanswered`
-  - [ ] a line for a NOTE finding's number or a number not in the review: ignored
-  - [ ] `1. Updated the parser`: not an answer line
-  - [ ] NOTE, CONCERN, NOTE, FAIL: `answerable(numbered(...))` gives numbers 2 and 4; a non-dict entry between them shifts no number
-  - [ ] a FAIL finding with the task gate's category (built by `merge_gate_results`, the real gate) is not answerable
-  - [ ] the instruction names exactly `ANSWERABLE_OUTCOMES`
-- [ ] Success: tests pass
+- [x] New `tests/review/outcomes/test_answers.py`, one test per Test Cases line of the design that the parser or numbering covers:
+  - [x] capitals, bold, `not worth fixing` and `not_worth_fixing` read as the outcome
+  - [x] `resolved` gives `unknown` with the text kept; `fixedness of the parser` and `wrongly assumed ...` give `unknown`
+  - [x] `fixed (parser.py:40)` gives `fixed`; `wrong, the case cannot occur` gives `wrong` with the reason
+  - [x] two lines for one finding, `wrong` then `fixed`: `fixed`
+  - [x] `Finding 2 — fixed - ...` (em dash), `Finding 2 – wrong ...` (en dash) and `Finding 2 : fixed` read as answer lines
+  - [x] prose line `Finding 3 was about the parser`: `unanswered`
+  - [x] a line for a NOTE finding's number or a number not in the review: ignored
+  - [x] `1. Updated the parser`: not an answer line
+  - [x] NOTE, CONCERN, NOTE, FAIL: `answerable(numbered(...))` gives numbers 2 and 4; a non-dict entry between them shifts no number
+  - [x] a FAIL finding with the task gate's category (built by `merge_gate_results`, the real gate) is not answerable
+  - [x] the instruction names exactly `ANSWERABLE_OUTCOMES`
+- [x] Success: tests pass
 
 **Commit**: `feat: add the author-outcome vocabulary and the answer-line parser`
 
