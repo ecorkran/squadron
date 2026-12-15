@@ -86,17 +86,17 @@ revision_number: 1
 **Commit**: `feat: add the author-outcome vocabulary and the answer-line parser`
 
 ## Task 3: `diff_touches` public and the `fixed` check (D4) — Effort 2
-- [ ] `review/addressed/verification.py`: rename `_diff_touches` to public `diff_touches`; update its one caller in `verify_outcomes`. Behavior unchanged
-- [ ] New `review/outcomes/fix_check.py`: `check_fixed(finding_location, part_file, input_files, diff, base_clean)` → `FixCheck`:
-  - [ ] cited file: `location_path(location)`; when `None` (including `unverified`), the part file, else the review's only input file, else none
-  - [ ] `not_checked` when the base was not clean, `diff` is `None` (HEAD unreadable), `diff.failed_command` is set, or no file is cited
-  - [ ] else `touched` when `diff_touches` finds the cited file among `diff.changed_paths`, else `untouched`
-  - [ ] when the cited file came from a fallback, pass it to `diff_touches` as a bare path (it reads the path through `location_path`)
-- [ ] Success: pure; `verify_outcomes`'s existing tests pass unchanged
+- [x] `review/addressed/verification.py`: rename `_diff_touches` to public `diff_touches`; update its one caller in `verify_outcomes`. Behavior unchanged
+- [x] New `review/outcomes/fix_check.py`: `check_fixed(finding_location, part_file, input_files, diff, base_clean)` → `FixCheck`:
+  - [x] cited file: `location_path(location)`; when `None` (including `unverified`), the part file, else the review's only input file, else none
+  - [x] `not_checked` when the base was not clean, `diff` is `None` (HEAD unreadable), `diff.failed_command` is set, or no file is cited
+  - [x] else `touched` when `diff_touches` finds the cited file among `diff.changed_paths`, else `untouched`
+  - [x] when the cited file came from a fallback, pass it to `diff_touches` as a bare path (it reads the path through `location_path`)
+- [x] Success: pure; `verify_outcomes`'s existing tests pass unchanged
 
 ## Task 4: Tests for the `fixed` check — Effort 1
-- [ ] New `tests/review/outcomes/test_fix_check.py`, one test per Test Cases line: `src/x.py:40` changed → `touched`; cited file deleted by the round (in `changed_paths`) → `touched`; another file changed → `untouched`; nothing changed → `untouched`; `unverified`, single input file changed → `touched`; `unverified`, several input files, no part file → `not_checked`; base not clean → `not_checked`; `diff` `None` or `failed_command` set → `not_checked`
-- [ ] Success: tests pass
+- [x] New `tests/review/outcomes/test_fix_check.py`, one test per Test Cases line: `src/x.py:40` changed → `touched`; cited file deleted by the round (in `changed_paths`) → `touched`; another file changed → `untouched`; nothing changed → `untouched`; `unverified`, single input file changed → `touched`; `unverified`, several input files, no part file → `not_checked`; base not clean → `not_checked`; `diff` `None` or `failed_command` set → `not_checked`
+- [x] Success: tests pass
 
 **Commit**: `feat: check a fixed answer against the files the round changed`
 
