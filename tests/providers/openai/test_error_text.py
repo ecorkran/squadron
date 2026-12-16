@@ -57,11 +57,21 @@ async def test_openrouter_402_keeps_the_message_and_drops_the_body(
     assert str(error) == f"Error code: 402 - {_MESSAGE}"
     assert error.status_code == 402
     assert "openrouter_credits" in caplog.text  # the log keeps what the error text leaves out
+    assert _USER_ID not in caplog.text
 
 
 @pytest.mark.asyncio
 async def test_body_without_a_message_is_not_quoted() -> None:
     error = await _failure(httpx.Response(502, text=f"<html>bad gateway {_USER_ID}</html>"))
+
+    assert str(error) == "Error code: 502 - no message in the response; see the log"
+
+
+@pytest.mark.asyncio
+async def test_null_error_field_does_not_let_the_response_through() -> None:
+    """The SDK sets ``body`` to None here, while its text still holds the whole response."""
+    body = {"error": None, "metadata": "private", "user_id": _USER_ID}
+    error = await _failure(httpx.Response(502, json=body))
 
     assert str(error) == "Error code: 502 - no message in the response; see the log"
 

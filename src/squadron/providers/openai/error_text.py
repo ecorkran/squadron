@@ -34,8 +34,11 @@ def describe_error(exc: BaseException) -> str:
 
     An error with no text gives its type name (raw httpx errors often have none).
     """
-    text = str(exc) or f"{type(exc).__name__} (no error text)"
-    if isinstance(exc, openai.APIStatusError) and exc.body is not None:
+    raw = str(exc) or f"{type(exc).__name__} (no error text)"
+    text = _ACCOUNT_ID.sub(r"\1\2[redacted]", raw)
+    # Not conditional on exc.body: the SDK sets it to None for ``"error": null`` and still quotes
+    # the whole response in its text.
+    if isinstance(exc, openai.APIStatusError):
         _log.warning("provider error response (status %d): %s", exc.status_code, text)
         message = _provider_message(exc.body) or "no message in the response; see the log"
         text = f"Error code: {exc.status_code} - {message}"
