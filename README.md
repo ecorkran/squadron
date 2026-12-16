@@ -80,12 +80,12 @@ $ sq models list
 │ opus            │ sdk          │ claude-opus-5-5                    │
 │ sonnet          │ sdk          │ claude-sonnet-5-5                  │
 │ haiku           │ sdk          │ claude-haiku-4-5-20251001          │
-│ sol             │ openai-oauth │ gpt-6.1-sol                        │
+│ sol             │ openai-oauth │ gpt-6.2-sol                        │
 │ luna            │ openai-oauth │ gpt-6-luna                         │
 │ gpt54           │ openai       │ gpt-5.4                            │
 │ gemini-flash    │ gemini       │ gemini-3.8-flash                   │
 │ kimi27          │ openrouter   │ moonshotai/kimi-k2.7-code          │
-│ deepseek4-flash │ openrouter   │ deepseek/deepseek-v4.1-flash       │
+│ deepseek4-flash │ openrouter   │ deepseek/deepseek-v4.1-flash-1214  │
 │ …               │              │                                    │
 └─────────────────┴──────────────┴────────────────────────────────────┘
 ```
@@ -97,14 +97,14 @@ To add your own aliases, put them in `~/.config/squadron/models.toml`. Only `pro
 ```toml
 [aliases.deepseek4-flash]
 profile = "openrouter"
-model = "deepseek/deepseek-v4.1-flash"
-max_output_tokens = 384000
+model = "deepseek/deepseek-v4.1-flash-1214"
+max_output_tokens = 131072
 private = true
 cost_tier = "cheap"
 
 [aliases.deepseek4-flash.pricing]
-input = 0.12
-output = 0.48
+input = 0.035
+output = 0.22
 ```
 
 Custom provider profiles go in `~/.config/squadron/providers.toml`.

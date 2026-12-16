@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- New model aliases through OpenRouter: `muse-ember`, `minimax4`, `glm54` and `gemini4-hydrogen`.
+
+### Changed
+- `sol` and `sol-r` now use GPT-6.2 Sol, `astra` uses GPT-6.3 Astra, and `deepseek4-flash` uses the December 14 build of DeepSeek V4.1 Flash.
+- Squadron now installs Codex 0.178 or later. Older versions refuse GPT-6.2 Sol and GPT-6.3 Astra on a ChatGPT plan.
+- Prices of the built-in OpenRouter aliases are up to date, so reported costs are closer to what you pay. `ling-flash` is no longer free.
+
+### Removed
+- The `grok-code` and `trinity` aliases. OpenRouter no longer lists their models.
+
 ### Fixed
 - A failed OpenRouter or OpenAI-compatible call no longer puts the provider's raw response, which can include your account id, into review files and error messages. They now give the status code and the provider's message; the full response goes to the log.
 

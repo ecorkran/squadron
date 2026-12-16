@@ -60,9 +60,9 @@ def test_resolve_codex() -> None:
 
 
 def test_resolve_sol() -> None:
-    """sol resolves to gpt-6.1-sol on openai-oauth profile."""
+    """sol resolves to gpt-6.2-sol on openai-oauth profile."""
     model, profile = resolve_model_alias("sol")
-    assert model == "gpt-6.1-sol"
+    assert model == "gpt-6.2-sol"
     assert profile == "openai-oauth"
 
 
@@ -95,7 +95,7 @@ def test_resolve_cheap_openrouter_builtins(alias: str, model_id: str) -> None:
 def test_sol_r_ships_as_openrouter_fallback_for_sol() -> None:
     """sol-r reaches the same model as sol through OpenRouter, priced the same."""
     builtins = load_builtin_aliases()
-    assert resolve_model_alias("sol-r") == ("openai/gpt-6.1-sol", "openrouter")
+    assert resolve_model_alias("sol-r") == ("openai/gpt-6.2-sol", "openrouter")
     assert builtins["sol-r"].get("pricing") == builtins["sol"].get("pricing")
 
 
