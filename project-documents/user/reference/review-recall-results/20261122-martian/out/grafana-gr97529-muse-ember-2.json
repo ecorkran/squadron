@@ -1,0 +1,183 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Narrowed Bleve lock allows duplicate concurrent builds and unsynchronized cache iteration",
+      "description": "`BuildIndex` now releases the global lock for the whole build and only locks the final `b.cache[key] = idx` assignment, but there is no per-key singleflight. `getOrCreateIndex` in `pkg/storage/unified/resource/search.go:292` does an unlocked check-then-build, so concurrent `Search`/`handleEvent` calls for the same `NamespacedResource` can both build: in-memory indexes diverge and the cache keeps only the last one, while file indexes both call `bleve.New` on the same directory at `pkg/storage/unified/search/bleve.go:99`. Separately, `TotalDocs` at `pkg/storage/unified/search/bleve.go:144-152` iterates `b.cache` without holding `cacheMu`, racing map writes from parallel builds; it is now also called during init at `pkg/storage/unified/resource/search.go:216` and on every Prometheus collect at `pkg/storage/unified/resource/bleve_index_metrics.go:96`, which can hit Go's fatal concurrent map iteration/write. The existing Bleve test is entirely skipped at `pkg/storage/unified/search/bleve_test.go:24`, so the new locking has no coverage. Fix with per-key build deduplication (singleflight/per-key mutex) and snapshot the cache under `RLock` in `TotalDocs`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/search/bleve.go:137-140",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Search-before-watcher ordering widens the startup event-loss window",
+      "description": "Initialization now builds the search index before starting the server watcher (`pkg/storage/unified/resource/server.go#Init`, search block preceding `initWatcher`). The search support itself snapshots/builds and only then subscribes to `WatchWriteEvents` at `pkg/storage/unified/resource/search.go:202-210`, and the SQL/CDK backends start streaming from the latest resource version at subscription time. Events committed by peer replicas or other writers during the potentially long index build are therefore neither delivered to the search indexer nor cached by the broadcaster \u2014 extending a pre-existing search gap to watch clients, especially those not using `SendInitialEvents` backfill. Start the watcher (and ideally the search subscription) before building, or record the build resource version and replay events after it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go#Init",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failed eager construction leaks the search watch goroutine",
+      "description": "`NewResourceServer` now returns `nil, err` when `Init` fails, discarding the server. But if `search.init` succeeded \u2014 having spawned its event goroutine on `context.Background()` at `pkg/storage/unified/resource/search.go:202-210` \u2014 and the subsequent `initWatcher` fails, nothing can cancel that goroutine: the only cancel path is through the unreachable discarded server. Each failed construction attempt can leak a poller/indexer goroutine. Tie the search watch context to the server context (`s.ctx`) and cancel it on the constructor error path; also remove the now write-only `initErr`/per-RPC guard remnants or restore a cheap stopped-state check, since `Init` already logs the error that the constructor logs again at `pkg/storage/unified/resource/server.go:258-262`.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "PostgreSQL storage-server test is skipped instead of fixed",
+      "description": "The new skip disables this module-server startup test entirely on PostgreSQL with only \"Works locally\" as justification, removing coverage for a supported database on exactly the path this change alters (constructor-time DB init, ping, watcher, and search setup now run inside `InitializeModuleServer`). The PostgreSQL branch in `addStorageServerToConfig` at `pkg/server/module_server_test.go#addStorageServerToConfig` is now unreachable from this test, masking whether the Drone failure is environmental or an eager-init regression. Fix the Drone/PostgreSQL failure or replace the bare TODO with a tracked issue reference and a narrower, explained exclusion.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/server/module_server_test.go:35-38",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Narrowed Bleve lock allows duplicate concurrent builds and unsynchronized cache iteration",
+      "location": "pkg/storage/unified/search/bleve.go:137-140",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Search-before-watcher ordering widens the startup event-loss window",
+      "location": "pkg/storage/unified/resource/server.go#Init",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Failed eager construction leaks the search watch goroutine",
+      "location": "pkg/storage/unified/resource/server.go:258-262",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "PostgreSQL storage-server test is skipped instead of fixed",
+      "location": "pkg/server/module_server_test.go:35-38",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr97529",
+    "diff": "d6b412dc9d6b98231d88be94ff5ae1f1dfa6877c...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T15:09:02.586305",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 25,
+  "injected": [],
+  "files_read": [
+    "pkg/storage/unified/resource/server.go",
+    "pkg/storage/unified/resource/search.go",
+    "pkg/storage/unified/search/bleve.go",
+    "pkg/storage/unified/sql/backend.go",
+    "pkg/server/module_server_test.go",
+    "pkg/storage/unified/sql/server.go",
+    "pkg/storage/unified/client.go",
+    "pkg/registry/apis/dashboard/legacy_storage.go",
+    "pkg/storage/unified/search/bleve_test.go",
+    "pkg/storage/unified/resource/server_test.go",
+    "pkg/storage/unified/apistore/restoptions.go",
+    "pkg/storage/unified/sql/service.go",
+    "pkg/storage/unified/resource/metrics.go",
+    "pkg/registry/apis/dashboard/legacy/storage.go",
+    "pkg/storage/unified/resource/bleve_index_metrics.go",
+    "pkg/storage/unified/apistore/watcher_test.go",
+    "pkg/storage/unified/sql/test/integration_test.go",
+    "pkg/storage/unified/resource/hooks.go",
+    "pkg/storage/unified/resource/broadcaster.go",
+    "pkg/storage/unified/resource/cdk_backend.go"
+  ],
+  "searches": [
+    "grep TotalDocs\\(\\) in .",
+    "grep BuildIndex|GetIndex in pkg/storage/unified",
+    "grep NewResourceServer in .",
+    "grep \\.Stop\\(|\\.Init\\( in pkg/storage/unified",
+    "grep TotalDocs in pkg/storage/unified",
+    "grep IndexMetrics in pkg/storage/unified/resource",
+    "grep SearchBackend in pkg/storage/unified",
+    "grep WatchWriteEvents in pkg/registry/apis/dashboard",
+    "grep func.*Stop\\(ctx in pkg/storage/unified/resource",
+    "grep resource\\.Server|DiagnosticsServer|LifecycleHooks in pkg/storage/unified/resource",
+    "grep func NewBroadcaster|func.*Subscribe in pkg/storage/unified/resource",
+    "grep func \\(.* WatchWriteEvents|func \\(.* GetResourceStats in pkg/storage/unified/resource",
+    "grep NewBleveBackend in pkg"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 4160,
+  "failed_tool_calls": 2,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 9480,
+  "diff_chars_injected": 9480,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 11,
+  "prompt_tokens": 401581,
+  "cached_tokens": 346492,
+  "cache_write_tokens": null,
+  "completion_tokens": 29380,
+  "reasoning_tokens": 25900,
+  "duration_seconds": 125.95421208417974,
+  "cost_usd": 0.014832214,
+  "cost_basis": "alias_pricing"
+}

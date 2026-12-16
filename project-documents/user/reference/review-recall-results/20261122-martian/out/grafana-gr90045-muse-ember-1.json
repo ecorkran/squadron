@@ -1,0 +1,216 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Asynchronous legacy writes inherit the cancellable request context",
+      "description": "The goroutines in `Create` (line 51), `Delete` (line 110), `Update` (line 135), and `DeleteCollection` (line 163) derive a timeout context from the request context. That context can be cancelled when the handler returns or the client disconnects, potentially before the goroutine is scheduled or completes. There is also no shutdown drain in `Destroy`, so process termination can lose writes. Unlike Mode 1, where the asynchronous store is only a best-effort shadow, Mode 3's legacy write is a real replica write. Use a detached context such as `context.WithoutCancel(ctx)` before applying the 10-second timeout, following the existing pattern in `pkg/services/authn/authnimpl/sync/user_sync.go:171`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Mode 3 is unreachable via desired-mode configuration, making the new integration cases vacuous",
+      "description": "The added file-storage and unified-storage Mode 3 cases set `DualWriterDesiredModes` to `Mode3`, which flows through `pkg/tests/testinfra/testinfra.go` and the sole production caller at `pkg/services/apiserver/builder/helper.go:173` into `SetDualWritingMode` (`pkg/apiserver/rest/dualwriter.go#SetDualWritingMode`). That function only transitions between Modes 1 and 2; a desired Mode 3 falls through and returns the current mode (Mode 1 on a fresh install, or Mode 2 if already there), unless the KV store was manually seeded with `\"3\"`. The new integration cases therefore exercise Mode 1 while claiming Mode 3 coverage. Either implement the Mode 2 \u2192 Mode 3 transition (and consider rollback) or remove/relabel those cases.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/tests/apis/playlist/playlist_test.go",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Asynchronous legacy errors are swallowed beyond a duration metric",
+      "description": "The legacy goroutines in `Create` (line 56), `Delete` (line 113), `Update` (line 140), and `DeleteCollection` (line 166) record only a duration histogram and never log the failure, whereas the previous synchronous implementation logged legacy errors. A failed legacy replica write\u2014e.g. from context cancellation above\u2014leaves no actionable log line with kind/method context. `Delete` additionally attaches `d.Log` instead of the valued `log` to the context (unlike the other methods), discarding its `name`/`kind`/`method` values. Log legacy failures with the method-scoped logger before recording the metric.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:56",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Duration metrics are recorded against the wrong store and label",
+      "description": "Four call sites corrupt the histograms defined in `pkg/apiserver/rest/metrics.go#dualWriterMetrics`: `Create` error path records `recordLegacyDuration` for a storage failure (line 45), `Update` does the same (line 129), the `DeleteCollection` legacy goroutine records `recordStorageDuration` (line 166), and `Delete` success passes the object `name` where every other call passes `options.Kind` (line 106), creating unbounded series from object names and splitting success/error series for the same method. These metrics are the evidence used to gate mode transitions, so misattribution can drive wrong migration decisions.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:45",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Goroutines capture live inputs and re-evaluate the update object",
+      "description": "`Create` passes the caller-owned `obj` rather than a snapshot of the completed `created` object, and `Update` passes the raw `objInfo` to be evaluated a second time inside legacy storage (e.g. `legacyStorage.Update` calls `objInfo.UpdatedObject` against the legacy old object, while storage already evaluated it against the storage old object). For patch/apply-style infos the result depends on the old object supplied, so the two stores can diverge, and the shared input can be mutated concurrently by the handler/caller after return. This deviates from the established patterns: Mode 1 deep-copies before spawning (`dualwriter_mode1.go:50`), and Mode 2 materializes the updated object once via `updateWrapper` (`dualwriter_mode2.go:291`). Deep-copy the created object and materialize/wrap the update before spawning.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Create",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mode 3 unit tests cannot prove legacy writes happen",
+      "description": "Every new test shares a single `*mock.Mock` between the legacy and storage mocks, so expectations have no store provenance, and no test calls `AssertCalled`/`AssertExpectations`. In the `TestMode3_Create` error case only a legacy expectation is registered, but storage is called first and matches that same expectation\u2014so the test passes on the storage error even though legacy is never invoked. Success cases for `Delete`/`DeleteCollection` register no legacy expectation at all, and because legacy writes are asynchronous, tests can finish before the goroutine runs (or panic later on an unexpected mock call), making them racy and unable to detect a missing or failed legacy write. Use separate mocks per store, assert legacy calls, and synchronize with the goroutines (e.g. eventual assertions) under the race detector.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Create",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Asynchronous legacy writes inherit the cancellable request context",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:51",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mode 3 is unreachable via desired-mode configuration, making the new integration cases vacuous",
+      "location": "pkg/tests/apis/playlist/playlist_test.go",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Asynchronous legacy errors are swallowed beyond a duration metric",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:56",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Duration metrics are recorded against the wrong store and label",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go:45",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Goroutines capture live inputs and re-evaluate the update object",
+      "location": "pkg/apiserver/rest/dualwriter_mode3.go#DualWriterMode3.Create",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Mode 3 unit tests cannot prove legacy writes happen",
+      "location": "pkg/apiserver/rest/dualwriter_mode3_test.go#TestMode3_Create",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90045",
+    "diff": "77572e87ff64663c748ff103d92d3d53650d37dd...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:07:33.566183",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "pkg/apiserver/rest/dualwriter_mode3.go",
+    "pkg/apiserver/rest/dualwriter_mode1.go",
+    "pkg/apiserver/rest/dualwriter_mode2.go",
+    "pkg/apiserver/rest/dualwriter_mode4.go",
+    "pkg/apiserver/rest/metrics.go",
+    "pkg/apiserver/rest/dualwriter.go",
+    "pkg/apiserver/rest/dualwriter_mode3_test.go",
+    "pkg/apiserver/rest/dualwriter_mode1_test.go",
+    "pkg/apiserver/rest/storage_mocks_test.go",
+    "pkg/apiserver/rest/dualwriter_mode2_test.go",
+    "pkg/services/apiserver/builder/helper.go",
+    "pkg/services/apiserver/config.go",
+    "pkg/apiserver/rest/dualwriter_test.go",
+    "pkg/tests/testinfra/testinfra.go",
+    "pkg/tests/apis/playlist/playlist_test.go",
+    "pkg/registry/apis/playlist/legacy_storage.go"
+  ],
+  "searches": [
+    "list_files * in pkg/apiserver/rest",
+    "grep WithoutCancel|WithTimeoutCause in pkg/apiserver/rest",
+    "grep recordLegacyDuration|recordStorageDuration in pkg/apiserver/rest",
+    "grep DualWriterDesiredModes|SetDualWritingMode in pkg/apiserver",
+    "grep DualWriterDesiredModes in .",
+    "grep WithoutCancel in pkg",
+    "grep UpdatedObject\\(ctx in pkg/apiserver",
+    "grep func.*UpdatedObject in pkg",
+    "grep SetDualWritingMode|dualwriting|unified_storage_mode in pkg",
+    "grep UpdatedObjectInfo in pkg"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 32103,
+  "diff_chars_injected": 32103,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 14,
+  "prompt_tokens": 617576,
+  "cached_tokens": 556504,
+  "cache_write_tokens": null,
+  "completion_tokens": 23209,
+  "reasoning_tokens": 20758,
+  "duration_seconds": 82.89679524977691,
+  "cost_usd": 0.013511198,
+  "cost_basis": "alias_pricing"
+}

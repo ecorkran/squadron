@@ -1,0 +1,343 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Tests assert exact raw SQL text instead of query behavior",
+      "description": "The authorization/filter tests now compare `Prisma.Sql` objects structurally (`expect(conditions).toEqual(Prisma.sql\\`...\\`)`) at lines 273, 296-299, 331-343, 385, 407 and 430. This asserts an implementation detail: the exact string fragments, parenthesization, and placeholder boundaries produced by the template tags. A semantically equivalent refactor \u2014 e.g. switching the hand-rolled `reduce` in `insightsBooking.ts:121` / `:173` / `:206` to `Prisma.join(conditions, \" AND \")`, or adding/removing redundant parentheses \u2014 changes the `strings` array and fails these tests even though the generated SQL means the same thing. Prefer executing the condition (`SELECT count(*) ... WHERE ${conditions}`) and asserting the result set, as the `getBaseConditions` test does at line 480-484.\n\nA related flakiness risk in the same assertions: the expected arrays `[org.id, team.id, team2.id, team3.id]` (line 333) and `[user.id, user2.id, user3.id]` (line 338) encode a specific ordering, but `TeamRepository.findAllByParentId` (`packages/lib/server/repository/team.ts:185`) and `MembershipRepository.findAllByTeamIds` (`packages/lib/server/repository/membership.ts:402`) both run `findMany` with **no `orderBy`**, and `Array.from(new Set(...))` at `insightsBooking.ts:167` preserves whatever order the DB returned. PostgreSQL gives no ordering guarantee without `ORDER BY`, so these assertions can fail intermittently.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:296",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`ANY(...)` branches for org/team scope are never executed against Postgres",
+      "description": "This is the riskiest new code in the change \u2014 an array-valued parameter bound to `= ANY(...)` inside a *nested* `Prisma.Sql` fragment (`insightsBooking.ts:164`, `:168`, `:201`). Yet the team-scope (line 296) and org-scope (line 331) tests only compare the fragment object; they never run it. The only executed query is the `getBaseConditions` test, which uses **user** scope plus an `eventTypeId` filter \u2014 i.e. no `ANY()` at all. A parameter-type mismatch (e.g. an `int[]` bound where Postgres expects a different type, or nesting/parameter-merging differences in the composed `(${authConditions}) AND (${filterConditions})` at `insightsBooking.ts:73`) would only surface in production. Given the sibling code in `PermissionRepository.ts:133` binds `string[]` to a text column, the integer-array case deserves at least one end-to-end execution test.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.integration-test.ts:296",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cache tests deleted while the caching code is retained",
+      "description": "The diff removes the entire `describe(\"Caching\")` block (both the \"should cache authorization conditions\" and \"should cache filter conditions\" tests) with no replacement. The caching logic it covered still exists unchanged \u2014 `cachedAuthConditions` / `cachedFilterConditions` (lines 51-52) and the `=== undefined` guards in `getAuthorizationConditions` / `getFilterConditions` (lines 85-96). Deleting coverage for live code without removing the code is a net loss; either restore equivalent assertions (e.g. that `buildAuthorizationConditions` is invoked once across two `getAuthorizationConditions()` calls) or drop the cache fields.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:85",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Column names are now hand-written string literals with no compile-time checking",
+      "description": "Previously `Prisma.BookingTimeStatusDenormalizedWhereInput` made the compiler validate every column name against the generated Prisma client. Now `\"eventTypeId\"`, `\"eventParentId\"`, `\"userId\"`, `\"teamId\"`, `\"isTeamBooking\"` are typed by hand in string literals at lines 106, 111, 135, 164, 168, 197 and 201. A schema rename or typo produces a runtime Postgres error (\"column ... does not exist\") instead of a build failure, and it fails only on the code path that exercises that branch. Since these fragments are already isolated, there is no shared constant list of column names and no comment tying them to the `BookingTimeStatusDenormalized` view definition (`packages/prisma/schema.prisma:1682`). At minimum, add a doc comment naming the target view and the columns; better, consider whether a typed builder (or `Prisma.sql` with a small typed helper per column) is worth it given this is a security-relevant authorization predicate.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:106",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New public options type is looser than the schema it feeds",
+      "description": "`InsightsBookingServicePublicOptions` allows `teamId?: number` for `scope: \"team\"`, whereas `insightsBookingServiceOptionsSchema` (lines 9-27) requires `teamId` for that variant. So `{ scope: \"team\", userId, orgId }` type-checks at every call site (the constructor param at line 58 now uses the loose type) but always fails `safeParse` and silently degrades to `NOTHING_CONDITION`. The previous `InsightsBookingServiceOptions` (a `z.infer` of the discriminated union) made this a compile error. Consider deriving the public type from the schema (e.g. `z.input<typeof insightsBookingServiceOptionsSchema>`) so the constructor signature and the validation cannot drift.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Invalid options silently produce an empty result set with no log",
+      "description": "When `safeParse` fails in the constructor (`this.options = validation.success ? validation.data : null`, lines 62-63), `buildAuthorizationConditions` returns `NOTHING_CONDITION` (line 125) and every caller gets zero rows. Nothing is logged, so a mistyped/omitted `teamId` or a caller passing the wrong scope surfaces as \"the insights page is empty\" with no trace. This behavior pre-dates the diff, but the diff adds a public type that makes the failure mode easier to hit, and the reviewer path (test at line 204 passes `options: null as any`) enshrines it. A `logger.warn` on validation failure would make this diagnosable.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Duplicated condition-folding logic in three places",
+      "description": "The same `reduce`-based join is written three times with different separators: `AND` in `buildFilterConditions` (lines 118-122), `OR` in `buildOrgAuthorizationCondition` (lines 171-175), and `OR` again in `buildTeamAuthorizationCondition` (lines 204-208). The two `OR` variants are copy-paste identical modulo the condition values, and the `index === 0` sentinel handling is repeated. `Prisma.join(conditions, \" AND \")` / `Prisma.join(conditions, \" OR \")` exists for exactly this and removes the three-way duplication (and the subtly different parenthesization in the tests). Also note the ordering issue in the org variant: `uniqueUserIds` is computed from an unordered query, so the resulting SQL text \u2014 and therefore the test expectation \u2014 depends on DB return order.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:118-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dead branches in `getBaseConditions`",
+      "description": "`getAuthorizationConditions()` is typed `Promise<Prisma.Sql>` and never returns null or an empty value \u2014 every path in `buildAuthorizationConditions` returns a `Prisma.Sql` (lines 125, 127, 135, 137, 139, 141). Therefore `authConditions` in the `if (authConditions && filterConditions)` (line 72) is always truthy, making `else if (filterConditions)` (line 76) and the final `else` (line 78) unreachable. The `NOTHING_CONDITION` fallback in the `else` branch also can never fire, which is misleading to a reader who would reasonably assume auth conditions may be absent. Collapse to `filterConditions ? Prisma.sql\\`(${authConditions}) AND (${filterConditions})\\` : authConditions` (or make the auth builder's return type genuinely nullable).",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68-82",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Service API now diverges from its sibling `InsightsRoutingService`",
+      "description": "`InsightsBookingService.findMany` was removed and replaced by `getBaseConditions()`, while the structurally parallel `InsightsRoutingService` (`packages/lib/server/service/insightsRouting.ts:59`) still exposes `findMany(findManyArgs)` returning Prisma where-inputs for the same `insights*Service` naming/validation/authorization shape. Two siblings with the same constructor contract and the same `getAuthorizationConditions` / `getFilterConditions` / `buildAuthorizationConditions` / `isOrgOwnerOrAdmin` surface now return incompatible types (`Prisma.Sql` vs `WhereInput`) and expose different entry points. That makes the pair harder to reason about and blocks sharing the authorization logic between them. Either give both the same shape or document why the booking one is raw-SQL-based.\n\nRelated, and worth confirming: I could not find any consumer of `InsightsBookingService` in `packages/`, `packages/trpc/`, or `apps/` other than its own test file (searches for `InsightsBookingService` and `insightsBooking` came back clean outside the two files in this diff). If that holds, removing `findMany` leaves the service as a fragment builder with no production caller \u2014 dead code. I cannot prove absence of an out-of-tree caller from the diff, so treat this as unverified rather than certain.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`NOTHING_CONDITION` duplicated between source and test",
+      "description": "The test re-declares `const NOTHING_CONDITION = Prisma.sql\\`1=0\\`` instead of importing it. The source constant (`insightsBooking.ts:43`) is not exported, so the two literals must be kept in sync manually; if the sentinel ever changes (e.g. to `FALSE`), the tests would pass while asserting a stale value. Exporting the constant from the service module and asserting against it (or better, asserting that the condition yields zero rows) would remove the drift.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:10",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Public fragment-returning methods have no documentation",
+      "description": "`getBaseConditions`, `getAuthorizationConditions`, and `getFilterConditions` now return opaque `Prisma.Sql` fragments whose contract is non-obvious: they are intended to be interpolated into a `$queryRaw` `WHERE` clause for the `BookingTimeStatusDenormalized` view, they already include their own parenthesization, and `null` from `getFilterConditions` means \"no filter\" rather than \"match nothing\". None of this is documented on the methods, and the previous self-describing `WhereInput` no longer conveys it structurally. A short JSDoc block per method (target view, intended usage, null semantics) would prevent misuse such as `AND`-ing a null filter or embedding the fragment in a query against a different table.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Runtime import of `Prisma` in a lib module \u2014 verify the dependency declaration",
+      "description": "The change converts `import type { Prisma } from \"@prisma/client\"` into a value import so `Prisma.sql` can be called at module evaluation time (`NOTHING_CONDITION` at line 43 is constructed at import time). This makes the module a hard runtime dependency on the Prisma client runtime and forces evaluation on import. I did not open `packages/lib/package.json`, so whether `@prisma/client` is declared as a dependency of this package (as opposed to being reachable transitively) is unverified; if it is not declared, this can break isolated builds/bundling of `@calcom/lib`.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/service/insightsBooking.ts:1",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests assert exact raw SQL text instead of query behavior",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:296",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`ANY(...)` branches for org/team scope are never executed against Postgres",
+      "location": "packages/lib/server/service/insightsBooking.integration-test.ts:296",
+      "location_verified": false,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Cache tests deleted while the caching code is retained",
+      "location": "packages/lib/server/service/insightsBooking.ts:85",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Column names are now hand-written string literals with no compile-time checking",
+      "location": "packages/lib/server/service/insightsBooking.ts:106",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "New public options type is looser than the schema it feeds",
+      "location": "packages/lib/server/service/insightsBooking.ts:29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Invalid options silently produce an empty result set with no log",
+      "location": "packages/lib/server/service/insightsBooking.ts:125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Duplicated condition-folding logic in three places",
+      "location": "packages/lib/server/service/insightsBooking.ts:118-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead branches in `getBaseConditions`",
+      "location": "packages/lib/server/service/insightsBooking.ts:68-82",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Service API now diverges from its sibling `InsightsRoutingService`",
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`NOTHING_CONDITION` duplicated between source and test",
+      "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:10",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Public fragment-returning methods have no documentation",
+      "location": "packages/lib/server/service/insightsBooking.ts:68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Runtime import of `Prisma` in a lib module \u2014 verify the dependency declaration",
+      "location": "packages/lib/server/service/insightsBooking.ts:1",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22345",
+    "diff": "ef0d5fb0fd4d6be99f3fc203a367d6f9957c1489...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:19:21.210624",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 32,
+  "injected": [],
+  "files_read": [
+    "packages/lib/server/service/insightsBooking.ts",
+    "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts",
+    "packages/prisma/schema.prisma",
+    "packages/lib/server/service/insightsRouting.ts",
+    "packages/features/pbac/infrastructure/repositories/PermissionRepository.ts",
+    "packages/lib/server/repository/team.ts",
+    "packages/lib/server/repository/membership.ts"
+  ],
+  "searches": [
+    "grep InsightsBookingService|insightsBooking in .",
+    "grep getBaseConditions in .",
+    "grep InsightsBookingService in packages",
+    "grep bookingTimeStatusDenormalized in apps",
+    "grep ANY\\(\\$\\{ in packages/lib",
+    "grep Prisma\\.join|Prisma\\.sql in packages/lib",
+    "grep model BookingTimeStatusDenormalized in .",
+    "grep insightsBooking in apps",
+    "grep bookingTimeStatusDenormalized in apps/api",
+    "list_files *.prisma in packages/prisma",
+    "grep BookingTimeStatusDenormalized in packages/prisma/schema.prisma",
+    "grep = ANY\\( in .",
+    "grep Prisma\\.join in .",
+    "grep InsightsBooking in packages/features",
+    "grep InsightsBooking|getAuthorizationConditions|getFilterConditions in packages/trpc",
+    "grep service/insightsBooking in .",
+    "grep iconRepository in .",
+    "list_files * in packages/lib/server/service",
+    "list_files * in packages/lib/server/repository",
+    "list_files * in node_modules/@prisma/client/runtime",
+    "grep InsightsBookingService in packages/trpc",
+    "list_files * in packages/features/insights/server",
+    "grep findAllByTeamIds|findAllByParentId|findByIdAndParentId in packages/lib/server/repository",
+    "grep findAllByTeamIds in packages/lib/server/repository/membership.ts",
+    "list_files library.js in .",
+    "grep function sqltag in packages/prisma"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 135053,
+  "failed_tool_calls": 2,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17894,
+  "diff_chars_injected": 17894,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 12,
+    "in_fences": 0,
+    "in_section": 12,
+    "surviving": 12
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 1164914,
+  "cached_tokens": 991872,
+  "cache_write_tokens": null,
+  "completion_tokens": 38877,
+  "reasoning_tokens": 33815,
+  "duration_seconds": 213.89225587504916,
+  "cost_usd": 0.015601282000000001,
+  "cost_basis": "alias_pricing"
+}

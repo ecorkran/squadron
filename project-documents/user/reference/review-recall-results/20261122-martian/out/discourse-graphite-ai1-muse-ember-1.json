@@ -1,0 +1,183 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Duplicate `OptimizedImage.downsize` definitions break the existing emoji caller",
+      "description": "Ruby keeps only the last definition, so the new 3-argument `downsize(from, to, dimensions, opts={})` at line 149 silently replaces the 5-argument `downsize(from, to, max_width, max_height, opts={})` at line 145, leaving the first as dead code. The new caller in `app/controllers/uploads_controller.rb:67` relies on the string form (`\"80%\"`), but the pre-existing caller `app/jobs/regular/resize_emoji.rb:14` still calls `OptimizedImage.downsize(path, path, 100, 100, opts)` with five arguments and will raise `ArgumentError` (that job is enqueued from `app/models/emoji.rb:73`). Remove one definition and update `ResizeEmoji` to pass `\"100x100\"`, or restore a single method that dispatches on argument shape.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/optimized_image.rb:145-151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Hardcoded 10MB limits override site settings and desynchronise client/server validation",
+      "description": "`validateUploadedFile` replaces `Discourse.SiteSettings['max_' + type + '_size_kb']` with a constant `10 * 1024`, discarding the per-type distinction between image and attachment limits (both are admin-configurable, `client: true`, default 3072 in `config/site_settings.yml`). The server validator (`lib/validators/upload_validator.rb#maximum_file_size`) still enforces those settings, so attachments between the configured limit and 10MB pass the browser check and then fail server-side, and an admin setting of 0 or a lower value is ignored client-side. The same magic number is duplicated at `app/assets/javascripts/discourse/lib/utilities.js:246` (the 413 handler now reports a fictitious 10240KB maximum regardless of the real/proxy limit) and at `app/controllers/uploads_controller.rb:55`, where the API download ceiling is hardcoded to `10.megabytes` instead of `SiteSetting.max_image_size_kb.kilobytes` for every upload type.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Downsize loop ignores failures and mishandles SVG and animated GIF inputs",
+      "description": "The loop discards the return value of `OptimizedImage.downsize`; `convert_with` in `app/models/optimized_image.rb#convert_with` returns `false` and logs on failure, yet the loop retries the same failing in-place conversion up to five times with no progress or failure break, then passes the possibly truncated/oversize tempfile to `Upload.create_for`. The guard uses `FileHelper.is_image?`, which includes SVG (see `lib/file_helper.rb#images`), feeding SVGs to ImageMagick `convert`, even though `OptimizedImage.create_for` deliberately special-cases SVG by copying it verbatim and `Upload.create_for` parses SVG dimensions separately \u2014 converting in place risks rasterising/corrupting the SVG. For animated GIFs, `downsize_instructions_animated` delegates to `resize_instructions_animated`, which emits gifsicle `--resize-fit #{dimensions}` with a `WxH` dimensions string from `resize`; passing `\"80%\"` does not match that contract.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/uploads_controller.rb:67",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No server-side size ceiling before expensive image processing",
+      "description": "The 10MB ceiling exists only in browser JavaScript (bypassable with curl or the API) and in the URL-download branch; the direct-upload branch accepts arbitrarily large files and runs up to five `convert` passes \u2014 each of which also runs `ImageOptim.optimize_image!` via `convert_with` \u2014 before `UploadValidator` ever rejects a still-oversize file. On the synchronous API path (`app/controllers/uploads_controller.rb:15-22`) this blocks the request; on the deferred path it consumes worker CPU/disk on attacker-controlled input, including decompression-bomb style images. Enforce a hard server-side maximum before attempting any downsize work.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "app/controllers/uploads_controller.rb:64-68",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "New behaviour is untested and the existing JavaScript size test now fails",
+      "description": "`test/javascripts/lib/utilities-test.js.es6:55` sets `max_image_size_kb = 5` and expects a 10KB image to be rejected with `max_size_kb: 5`; with the hardcoded limit it is now accepted, so this test fails and was not updated in the diff. There are also no specs covering the controller downsize loop (`spec/controllers/uploads_controller_spec.rb` covers only successful/attachment/error creation), the new string-dimensions `downsize` form, or the `ResizeEmoji` 100x100 call (`spec/models/optimized_image_spec.rb` covers only `.local?` and `.create_for`), which is how the arity breakage above slipped through.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "test/javascripts/lib/utilities-test.js.es6:55",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Duplicate `OptimizedImage.downsize` definitions break the existing emoji caller",
+      "location": "app/models/optimized_image.rb:145-151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Hardcoded 10MB limits override site settings and desynchronise client/server validation",
+      "location": "app/assets/javascripts/discourse/lib/utilities.js:182",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Downsize loop ignores failures and mishandles SVG and animated GIF inputs",
+      "location": "app/controllers/uploads_controller.rb:67",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "No server-side size ceiling before expensive image processing",
+      "location": "app/controllers/uploads_controller.rb:64-68",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai1",
+    "diff": "c3290c1d85eabd86f9f839931bdf2a043474f844...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:11:17.401039",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 21,
+  "injected": [],
+  "files_read": [
+    "app/assets/javascripts/discourse/lib/utilities.js",
+    "app/controllers/uploads_controller.rb",
+    "app/models/optimized_image.rb",
+    "app/jobs/regular/resize_emoji.rb",
+    "lib/file_helper.rb",
+    "app/models/upload.rb",
+    "test/javascripts/lib/utilities-test.js.es6",
+    "lib/validators/upload_validator.rb",
+    "spec/controllers/uploads_controller_spec.rb",
+    "config/site_settings.yml",
+    "app/assets/javascripts/discourse/controllers/upload-selector.js.es6",
+    "spec/models/optimized_image_spec.rb",
+    "spec/models/upload_spec.rb"
+  ],
+  "searches": [
+    "grep OptimizedImage\\.(downsize|resize|optimize) in .",
+    "grep \\.downsize\\(|downsize_instructions|def self\\.downsize in .",
+    "grep max_image_size_kb|max_attachment_size_kb in .",
+    "grep is_image\\? in .",
+    "grep downsize|OptimizedImage in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai1/spec",
+    "grep ResizeEmoji|resize_emoji in .",
+    "grep \\.dimensions\\(|dimensions\\( in .",
+    "grep \\.optimize\\(|optimize_image in ."
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 3917,
+  "diff_chars_injected": 3917,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 8,
+  "prompt_tokens": 154284,
+  "cached_tokens": 119712,
+  "cache_write_tokens": null,
+  "completion_tokens": 17212,
+  "reasoning_tokens": 14567,
+  "duration_seconds": 60.291682792128995,
+  "cost_usd": 0.008683664,
+  "cost_basis": "alias_pricing"
+}

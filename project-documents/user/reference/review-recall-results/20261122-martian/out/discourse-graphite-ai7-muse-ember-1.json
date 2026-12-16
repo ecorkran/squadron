@@ -1,0 +1,156 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Five conversions change the light-theme color instead of preserving it",
+      "description": "Verified against `dark-light-choose` in `app/assets/stylesheets/common/foundation/variables.scss:46-52`: the first argument is returned for light themes, so the established pattern in this diff (first argument = original `$primary` lightness X, second = `100-X` on `$secondary`, e.g. `app/assets/stylesheets/desktop/topic-post.scss:126`, `app/assets/stylesheets/common/base/header.scss:196`) preserves light rendering exactly. Five sites break that pattern and therefore alter light-theme appearance, collapsing intended hierarchy/contrast: `app/assets/stylesheets/desktop/topic-post.scss:291` (was 30%, now light branch 70% \u2014 a much lighter embedded-post link on a light background, vs. the surrounding 60% date at `app/assets/stylesheets/desktop/topic-post.scss:278`); `app/assets/stylesheets/desktop/user.scss:522` (was 30%, now 50%, making `.name` identical to `.title` at line 527); `app/assets/stylesheets/mobile/user.scss:497` (was 30%, now 50%, same name/title collapse); `app/assets/stylesheets/mobile/topic-post.scss:182` (was 20%, now 50%, making topic-map `h3` identical to `h4` at line 190, whereas desktop keeps 20% at `app/assets/stylesheets/desktop/topic-post.scss:321`); and `app/assets/stylesheets/mobile/modal.scss:102` (was 70%, now light branch 30%, diverging from the correct desktop counterpart at `app/assets/stylesheets/desktop/modal.scss:94`). Fix: restore the original lightness as the first argument and its complement as the second (30/70, 30/70, 30/70, 20/80, and 70/30 respectively).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Dominant conversion pattern and helper usage are correct",
+      "description": "Aside from the exceptions above, the changed sites consistently pair the original `$primary` lightness with its complement on `$secondary`, preserving light-theme rendering byte-for-byte while giving a symmetric mid-tone in dark themes. `dark-light-choose` was already defined and in use before this change (e.g. `app/assets/stylesheets/desktop/topic-post.scss:84`), so no new abstraction or import is needed, and no other bare `scale-color($primary, \u2026)` remains in the stylesheets.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46-52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale comment describes the old single-branch default",
+      "description": "The comment at lines 72-74 still states the topic-list table-cell default \"is scale-color($primary, $lightness: 50%)\", but those cells now use the dual-branch `dark-light-choose(...)` form (see `app/assets/stylesheets/common/base/_topic-list.scss:55`). Updating the comment to mention both branches would keep the coldmap explanation accurate for dark themes.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/discourse.scss:73",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "One bare scale-color($primary, \u2026) left unconverted in _topic-list.scss",
+      "description": "A grep of `app/assets/stylesheets` for `scale-color($primary` shows this is the only remaining unconverted usage besides a comment. The `.category .badge-notification` rule at line 115 still uses bare `scale-color($primary, $lightness: 50%)`, while every sibling in the same file (lines 48, 51, 55, 69, 246, 301) and the analogous badge-notification rule in `app/assets/stylesheets/common/base/header.scss:301` were converted to the dual-branch form. In dark themes this selector therefore keeps the light-theme-only formula instead of the symmetric muted tone the rest of the change establishes. Fix: `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/_topic-list.scss:115",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Five conversions change the light-theme color instead of preserving it",
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dominant conversion pattern and helper usage are correct",
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46-52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Stale comment describes the old single-branch default",
+      "location": "app/assets/stylesheets/common/base/discourse.scss:73",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "diff": "1e6fee6c7bc61eedeba48dccd25886ba7e31cfe3...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:08:45.507701",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/common/base/_topic-list.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/desktop/modal.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/common/foundation/variables.scss",
+    "app/assets/stylesheets/common/base/discourse.scss"
+  ],
+  "searches": [
+    "grep dark-light-choose\\(scale-color in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep scale-color\\(\\$primary in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep dark-light-choose in app/assets/stylesheets/common/foundation",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets/common/base/_topic-list.scss"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 41052,
+  "diff_chars_injected": 41052,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 5,
+  "prompt_tokens": 203819,
+  "cached_tokens": 152260,
+  "cache_write_tokens": null,
+  "completion_tokens": 10857,
+  "reasoning_tokens": 9221,
+  "duration_seconds": 29.150891500059515,
+  "cost_usd": 0.0077136,
+  "cost_basis": "alias_pricing"
+}

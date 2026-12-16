@@ -1,0 +1,158 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "First `dark-light-choose` argument silently changed, regressing the default light theme",
+      "description": "`dark-light-choose` returns its first argument for light themes (confirmed in `app/assets/stylesheets/common/foundation/variables.scss:46-52`, since default `$primary` is `#222222` and `$secondary` is `#ffffff`). Several hunks altered the first argument instead of keeping the original `scale-color($primary, \u2026)` value and mirroring it in the second:\n\n- `app/assets/stylesheets/mobile/modal.scss:102` \u2014 `.custom-message-length` was `scale-color($primary, $lightness: 70%)`; the light-theme value is now `lightness: 30%`. The desktop equivalent, `app/assets/stylesheets/desktop/modal.scss:94`, keeps `lightness: 70%`, so the mobile hint text is now noticeably darker than before and than desktop.\n- `app/assets/stylesheets/mobile/topic-post.scss:182` \u2014 `.topic-map h3` was `lightness: 20%`; light-theme value is now `lightness: 50%`. The desktop rule (`app/assets/stylesheets/desktop/topic-post.scss:321`) keeps `lightness: 20%`, so the h3 goes from near-black to mid-grey on mobile only.\n- `app/assets/stylesheets/desktop/topic-post.scss:291` \u2014 `.embedded-posts .topic-meta-data h5 a` was `lightness: 30%`; light-theme value is now `lightness: 70%`, making the embedded-reply author link much lighter. The shared rule at `app/assets/stylesheets/common/base/topic-post.scss:15` uses `lightness: 30%`.\n- `app/assets/stylesheets/desktop/user.scss:522` and `app/assets/stylesheets/mobile/user.scss:497` \u2014 `.group-member-info .name` was `lightness: 30%`; light-theme value is now `lightness: 50%`, no longer matching `.names .username a` / `.name` in `app/assets/stylesheets/common/base/user.scss:119,124` which keep `lightness: 30%`.\n\nEach of these is a light-theme-only visual regression (the most common configuration) and introduces desktop/mobile and shared/specific drift. The intended pattern, used everywhere else in this diff, is `dark-light-choose(scale-color($primary, $lightness: X%), scale-color($secondary, $lightness: (100-X)%))`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No automated check for dark-theme stylesheet output",
+      "description": "There is a stylesheet compilation smoke test (`spec/components/discourse_stylesheets_spec.rb`) and a sass compiler spec (`spec/components/discourse_sass_compiler_spec.rb`), but nothing asserting that the light- and dark-theme variants of these rules evaluate to the intended values \u2014 which is why argument-order/lightness inversions like the ones above can slip through. A small helper spec that compiles a snippet containing `dark-light-choose` with light and dark `$primary`/`$secondary` pairs would catch this class of mistake.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "Theme conversion left incomplete; remaining `$primary`-only color math breaks in dark themes",
+      "description": "The sweep converts most `scale-color($primary, \u2026)` declarations but leaves others untouched, so the codebase now has two ways of deriving muted text/borders and the leftovers still produce unreadable results under a dark color scheme:\n\n- `app/assets/stylesheets/common/base/_topic-list.scss:115` \u2014 `.topic-list.categories .category .badge-notification { color: scale-color($primary, $lightness: 50%); }` sits in the same file as the converted rules at lines 48, 51, 55, 69 and 301.\n- `app/assets/stylesheets/common/base/topic-post.scss:209` (`lighten($primary, 60%)` for `.gap`), `:253` and `:264` (`lighten($primary, 80%)` borders in `table.md-table`).\n- `app/assets/stylesheets/mobile/topic-post.scss:7` (`.time-gap { color: lighten($primary, 50%) }`), `app/assets/stylesheets/mobile/user.scss:437` and `app/assets/stylesheets/desktop/user.scss:462` (`.user-stream .time { color: lighten($primary, 40%) }`).\n- `app/assets/stylesheets/common/admin/admin_base.scss:37,161,166`, `app/assets/stylesheets/common/base/about.scss:23`, `app/assets/stylesheets/common/base/compose.scss:107`, `app/assets/stylesheets/common/base/user-badges.scss:136`.\n\nThese `lighten`/`darken`/bare `scale-color` calls should go through `dark-light-choose` / `dark-light-diff` for the same reason the rest of the diff does.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/_topic-list.scss:115",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "First `dark-light-choose` argument silently changed, regressing the default light theme",
+      "location": "app/assets/stylesheets/mobile/modal.scss:102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No automated check for dark-theme stylesheet output",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "diff": "1e6fee6c7bc61eedeba48dccd25886ba7e31cfe3...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:13:12.870607",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 33,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/common/foundation/variables.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/common/base/_topic-list.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/common/base/topic-post.scss",
+    "app/assets/stylesheets/embed.css.scss",
+    "app/assets/stylesheets/common/foundation/colors.scss",
+    "app/assets/stylesheets/common/base/discourse.scss",
+    "spec/components/discourse_stylesheets_spec.rb",
+    "spec/controllers/stylesheets_controller_spec.rb",
+    "lib/sass/discourse_sass_importer.rb",
+    "spec/models/color_scheme_spec.rb",
+    "spec/components/discourse_sass_compiler_spec.rb",
+    "app/assets/stylesheets/common/components/badges.css.scss",
+    "app/assets/stylesheets/common/foundation/mixins.scss",
+    "app/assets/stylesheets/common/foundation/helpers.scss"
+  ],
+  "searches": [
+    "grep dark-light-choose in app/assets/stylesheets/common/foundation",
+    "list_files * in app/assets/stylesheets/common/foundation",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets",
+    "grep darken\\(\\$primary|lighten\\(\\$primary in app/assets/stylesheets",
+    "list_files *spec* in .",
+    "grep dark-light-choose|scale-color in .",
+    "grep dark-light-choose|DARK_LIGHT|theme.*dark in .",
+    "grep scss|stylelint|sass in .",
+    "grep color_scheme|theme_variables|primary in lib/sass",
+    "list_files * in lib/sass",
+    "grep dark-light in .",
+    "grep custom-message-length|dark-light-choose\\(scale-color\\(\\$primary, \\$lightness: 30% in app/assets/stylesheets/mobile/modal.scss",
+    "grep group-member-info|lightness: 50%\\) in app/assets/stylesheets/desktop/user.scss",
+    "grep lightness: 20%|lightness: 30%\\)|lightness: 70%\\) in app/assets/stylesheets/mobile/topic-post.scss",
+    "grep ^\\s*(color|background-color|border.*): scale-color\\(\\$primary in app/assets/stylesheets",
+    "grep lighten\\(\\$primary|darken\\(\\$primary in app/assets/stylesheets"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 159557,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 41052,
+  "diff_chars_injected": 41052,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 897307,
+  "cached_tokens": 780544,
+  "cache_write_tokens": null,
+  "completion_tokens": 47804,
+  "reasoning_tokens": 44452,
+  "duration_seconds": 202.24623533408158,
+  "cost_usd": 0.015384129,
+  "cost_basis": "alias_pricing"
+}

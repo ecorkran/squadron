@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261215
+dateUpdated: 20261216
 status: draft
 ---
 
@@ -492,3 +492,39 @@ New mean public recall 64.7% is not below the old 63.7%, and the new ten-case hi
 
 Run 1: 12 findings moved outside, 2 of them matched a golden comment: grafana#106778 (High bug, "List-view menu actions gated on `rulerRule` are unreachable") and grafana#79265 (High bug, "Rejected devices are admitted on their next request for the cache lifetime"), both `pre-existing`. Run 2: 12 moved, none matched. Over the two runs, 2 of 24 moved findings matched a golden comment, both critical or high; each is a defect in code the diff did not touch, which the rule moves out of the gate by design, and each stays in the review file. On the ten cases one moved finding was labelled a hit: the new template's trading-data-307 run 3 B1 ("The estimate parser reads purchase keys from the wrong level of the pass JSON"), the only B1 hit of that run. The hit counts above include it, as the basis "every finding raised" requires; counting gating findings only, the new template has 19 hits (6, 6, 7) against the old 16, so the rule's result is the same. The old template's moved findings include one `adjacent` and no hit. The rule therefore did move one real known bug out of the gate on the ten cases, besides the two golden comments on the public set.
 
+## Added 2026-12-16: Muse Ember 1.1 and DeepSeek V4.1 Flash 1214
+
+Two new cheap OpenRouter models as single code reviewers on the 50 public PRs, at their default effort, with squadron 0.25.15: `muse-ember` (`meta/muse-ember-1.1`, two runs) and `deepseek-flash-1214` (`deepseek/deepseek-v4.1-flash-1214`, one run; the alias shipped afterwards is `deepseek4-flash`). All 150 reviews completed. Judge: Claude Sonnet 5.5 through `judge_sdk_proxy.py`, so compare only with the 2026-12-15 section and not with the Sonnet 4.5 entries. Entries are titles only, CONCERN and FAIL, converted with `--outside`, scored by `e14.py`. "Behavior" keeps the behavior-lane categories, as the shipped recipe does.
+
+| Reviewer | $/review | Recall | Precision | Hits | False flags | Critical+high |
+|---|---|---|---|---|---|---|
+| `haiku-line-pass`, new template, runs 1 and 2 (from 2026-12-15) | about $0.13 | 63.3%, 66.2% | 33.0%, 33.9% | 88, 92 | 179, 179 | 50, 49 of 66 |
+| muse-ember, behavior, runs 1 and 2 | $0.026 | 61.2%, 60.4% | 35.0%, 34.7% | 85, 84 | 158, 158 | 47, 49 of 66 |
+| deepseek-flash-1214, behavior | $0.017 | 54.7% | 33.9% | 76 | 148 | 45 of 66 |
+| haiku-xhigh run 1, behavior | $0.12 | 58.3% | 35.1% | 81 | 150 | 50 of 66 |
+| **muse-ember run 1 + deepseek-flash-1214, behavior, judged as one entry** | $0.043 | 75.5% | 31.2% | 105 | 231 | 55 of 66 |
+| muse-ember, all categories, runs 1 and 2 | $0.026 | 67.6%, 66.2% | 28.5%, 28.6% | 94, 92 | 236, 230 | 52, 53 of 66 |
+| deepseek-flash-1214, all categories | $0.017 | 63.3% | 26.6% | 88 | 243 | 49 of 66 |
+| haiku-xhigh run 1, all categories | $0.12 | 62.6% | 24.5% | 87 | 268 | 50 of 66 |
+
+- muse-ember repeats closely: under one point of recall between its two behavior entries. On its own it is a few points below the default's recall at about a fifth of the cost, with similar precision.
+- The pair has the highest recall of any entry under this judge, 9 to 12 points above the default's two runs, for a third of the cost. It also raises 52 more false flags than either.
+- The pair is one run of each model, joined by `convert.py`. It has not been run as a recipe, and duplicates were merged only by the harness.
+- The haiku-xhigh reviews are from 2026-11-22 (squadron 0.24.37) and an older `code` template, so small gaps to that row mean little.
+- The PRs are public, and newer models may have seen them in training. Neither model has been run on the ten original cases.
+- Median review time: muse-ember 2.4 minutes, deepseek-flash-1214 3.4 minutes.
+
+**One trial review each (cal.com-ca10600), for cost and time only, not scored:**
+
+| Model | Cost | Time |
+|---|---|---|
+| deepseek-v4.1-flash (September build) | $0.10 at the old alias prices | 15 min |
+| minimax-m4 | $0.20 | 6 min |
+| gpt-6.2-sol | $0.25 | 1 min |
+| amazon/ergo-1.0 | $0.56 | 28 min; used all 20 iterations |
+| glm-5.4 | $0.82 | 7 min |
+| gemini-4-hydrogen | $0.51 | failed: provider overloaded |
+
+OpenRouter's balance fell by $5.85 over the whole batch, which matches the sum of the recorded costs.
+
+The `sol` and `sol-r` aliases moved from GPT-6.1 Sol to GPT-6.2 Sol the same day. Every sol and sol-r number above, the `haiku-line-pass-verified` verifier's included, was measured on 6.1.

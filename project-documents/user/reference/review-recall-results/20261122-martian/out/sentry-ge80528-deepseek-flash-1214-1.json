@@ -1,0 +1,223 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Dead `config` copy \u2014 schedule_type display substitution is computed and thrown away",
+      "description": "`get_monitor_environment_context` (src/sentry/monitors/logic/incident_occurrence.py:159-171) builds a local `config = monitor_environment.monitor.config.copy()` and conditionally replaces `\"schedule_type\"` with `monitor.get_schedule_type_display()`, but the returned dict then uses `\"config\": monitor_environment.monitor.config` (line 166) \u2014 the mutated copy is never referenced. As a result the three lines at 160-162 are dead code and the occurrence's monitor context emits the raw integer `schedule_type` (e.g. `2`) rather than `\"interval\"`. The existing test `tests/sentry/monitors/logic/test_mark_failed.py:105` asserts `\"schedule_type\": 2`, so the current behavior is apparently what is relied on; either the returned dict should use `config`, or the dead copy should be removed. This was pre-existing logic moved verbatim into the new module, but since the new module is the unit under review, it should be resolved rather than carried forward as-is.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py#get_monitor_environment_context",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "New modules are only covered indirectly through `mark_failed`",
+      "description": "The extraction splits `sentry.monitors.logic.mark_failed` into two new public modules (`sentry.monitors.logic.incidents` with `try_incident_threshold`, and `sentry.monitors.logic.incident_occurrence` with `create_incident_occurrence`, `get_failure_reason`, `get_monitor_environment_context`), but no test file was added for either module \u2014 `tests/sentry/monitors/logic/` contains only `test_mark_failed.py` and `test_mark_ok.py`, and neither imports the new symbols. Coverage today is entirely transitive via `mark_failed`, so the new module boundaries (e.g. the `monitor_env is None` early returns, the muted guard, and the \"Never\" fallback for last successful check-in) have no tests pinning their contract directly at the new location. Follow-up unit tests for the new modules would make future refactors of `mark_failed` safer.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "N+1 database work in the occurrence loop",
+      "description": "Inside the loop over the failed check-ins (src/sentry/monitors/logic/incidents.py:~90-97), each call to `create_incident_occurrence` invokes `monitor_env.get_last_successful_checkin()` (src/sentry/monitors/logic/incident_occurrence.py:45), which issues a query against `MonitorCheckIn`. With a `failure_issue_threshold` of N that is N identical queries per incident transition, even though the last successful check-in cannot change within the loop and `failed_checkins` is the same list for every iteration. Lifting the lookup out of the loop would remove the repeated queries. (The loop and the per-check-in occurrence creation are carried over unchanged from `mark_failed.py`, so this is a pre-existing inefficiency newly isolated in this module.)",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py#try_incident_threshold",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Naming drift: `SimpleCheckIn` vs the module's `Checkin*` convention",
+      "description": "The moved TypedDict is named `SimpleCheckIn` (capital `I`), while every other symbol in the same module uses `Checkin` \u2014 `CheckinTrace` (line 16), `CheckinPayload` (line 23), `CheckinItemData` (line 33), `CheckinItem` (line 47). Since the type was relocated into the shared `types` module in this change, aligning the name (`SimpleCheckin`) while callers are few \u2014 only `sentry.monitors.logic.incidents` and `sentry.monitors.logic.incident_occurrence` import it (verified by grep) \u2014 would have been the cheap moment to fix the drift. Additionally, `get_failure_reason` and `get_monitor_environment_context` (src/sentry/monitors/logic/incident_occurrence.py:130, 159) carry no return type annotations (and `get_failure_reason` returns a lazy `_StrPromise` in the singular branch but a plain `str` in the plural branch), so the type contract at this boundary is loose even though the project pins `disallow_untyped_defs` for \"stronger typing\" modules.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/monitors/types.py:105",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Module loggers declared but unused in both new modules",
+      "description": "Both new modules define `logger = logging.getLogger(__name__)` (src/sentry/monitors/logic/incidents.py:11 and src/sentry/monitors/logic/incident_occurrence.py:26) and never log through it. This mirrors the previous `mark_failed.py`, but it is dead initialization; either use it for meaningful signal (e.g. the incident transition in `try_incident_threshold`, comparable to `logger.info(\"monitors.logic.mark_ok.resolving_incident\", ...)` in src/sentry/monitors/logic/mark_ok.py:76) or drop it. Relatedly, the extraction removed previously importable names (`mark_failed_threshold`, `create_issue_platform_occurrence`, `get_failure_reason`, `get_monitor_environment_context`, and `SimpleCheckIn` from `mark_failed`) without leaving re-exports; no in-repo caller still references the old paths (verified by grep under `src/` and `tests/`), but I could not verify the separate getsentry repository, so downstream breakage there is unverified.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Behaviour-preserving extraction with correct typing of the shared TypedDict",
+      "description": "Comparing the removed code in `mark_failed.py` against the new `incidents.py` / `incident_occurrence.py`, the logic transferred verbatim: the threshold-1 short circuit, the reversed slice of the newest check-ins, the early return on any `CheckInStatus.OK` inside the window, the `MonitorIncident.objects.get_or_create` defaults, the muted guard, the occurrence payload, and the final `monitor_environment_failed.send`. The `SimpleCheckIn` TypedDict definition (`id: int`, `date_added: datetime`, `status: int`) matches the dict literals and the `.values(\"id\", \"date_added\", \"status\")` query used in `incidents.py`, and moving the lazy imports (`sentry.signals`, `sentry.issues.*`) inside functions avoids adding new import-time cycles.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead `config` copy \u2014 schedule_type display substitution is computed and thrown away",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py#get_monitor_environment_context",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New modules are only covered indirectly through `mark_failed`",
+      "location": "src/sentry/monitors/logic/incidents.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "N+1 database work in the occurrence loop",
+      "location": "src/sentry/monitors/logic/incidents.py#try_incident_threshold",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Naming drift: `SimpleCheckIn` vs the module's `Checkin*` convention",
+      "location": "src/sentry/monitors/types.py:105",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Module loggers declared but unused in both new modules",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Behaviour-preserving extraction with correct typing of the shared TypedDict",
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:04:27.386725",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 30,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/logic/incidents.py",
+    "src/sentry/monitors/logic/incident_occurrence.py",
+    "src/sentry/monitors/logic/mark_failed.py",
+    "src/sentry/monitors/types.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py",
+    "src/sentry/monitors/consumers/monitor_consumer.py",
+    "setup.cfg",
+    "src/sentry/uptime/issue_platform.py",
+    "tools/flake8_plugin.py",
+    "src/sentry/monitors/logic/mark_ok.py",
+    "src/sentry/monitors/logic/__init__.py",
+    "src/sentry/monitors/models.py",
+    "pyproject.toml",
+    "src/sentry/monitors/clock_tasks/mark_unknown.py",
+    ".pre-commit-config.yaml"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|get_failure_reason|get_monitor_environment_context|from sentry.monitors.logic.mark_failed import|from sentry.monitors.logic.incidents import|try_incident_threshold in .",
+    "grep mark_failed_threshold|create_issue_platform_occurrence|get_failure_reason|get_monitor_environment_context|create_incident_occurrence|try_incident_threshold|SimpleCheckIn in tests",
+    "list_files * in src/sentry/monitors/logic",
+    "list_files *.py in tests/sentry/monitors",
+    "grep from sentry\\.monitors\\.logic|monitors\\.logic\\.mark_failed|monitors\\.logic\\.incidents|monitors\\.logic\\.incident_occurrence in src/sentry",
+    "grep from sentry\\.monitors\\.logic|mark_failed_threshold|create_issue_platform_occurrence|get_failure_reason|get_monitor_environment_context in tests/sentry/monitors",
+    "grep mark_failed\\( in src/sentry",
+    "grep def get_last_successful_checkin|def active_incident|def get_environment in src/sentry/monitors/models.py",
+    "grep ^select|^extend-select|^\\[tool\\.ruff|logger|LOG in pyproject.toml",
+    "grep ruff|flake8|per-file|select|ignore in pyproject.toml",
+    "list_files * in .",
+    "grep SimpleCheckIn in src/sentry",
+    "grep mark_failed|UNKNOWN in src/sentry/monitors/clock_tasks",
+    "grep disallow_untyped_defs|disallow_incomplete_defs|check_untyped_defs|\\\"sentry.monitors|mypy in pyproject.toml",
+    "grep ^Django|django==|django~=|Django~= in .",
+    "grep CheckInStatus.UNKNOWN|mark_failed in src/sentry/monitors/clock_tasks/mark_unknown.py",
+    "grep mark_failed_threshold in .",
+    "grep sentry\\.monitors in pyproject.toml"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 102121,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21046,
+  "diff_chars_injected": 21046,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 648844,
+  "cached_tokens": 543232,
+  "cache_write_tokens": null,
+  "completion_tokens": 28480,
+  "reasoning_tokens": 24794,
+  "duration_seconds": 140.24660541582853,
+  "cost_usd": 0.010505252,
+  "cost_basis": "alias_pricing"
+}

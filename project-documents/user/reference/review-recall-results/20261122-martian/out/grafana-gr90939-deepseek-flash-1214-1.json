@@ -1,0 +1,139 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Write path re-reads the manifest without re-checking the cache",
+      "description": "The fast path reads the cache under `RLock` (lines 41-43) and falls through to `Lock()` (line 48), but the cache is never re-checked once the exclusive lock is held. Every caller that observed `nil` before the winner published the result will serially re-acquire the write lock and re-run `readWebAssetsFromFile` (line 60), so a burst of concurrent cold-start requests parses the same `assets-manifest.json` once per request rather than once. In dev mode (`cfg.Env == setting.Dev`) this is by design, but for the production path the lock is held across the file read/parse for no benefit. A re-check of `entryPointAssetsCache` (or `cfg.Env != setting.Dev`) immediately after `Lock()` would close the gap; this is the classic incomplete double-checked-locking shape.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:48-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Cached DTO pointer escapes to callers and remains mutable",
+      "description": "The lock protects the pointer assignment, but the returned `*dtos.EntryPointAssets` is the single shared instance, and `dtos.EntryPointAssets.SetContentDeliveryURL` (`pkg/api/dtos/index.go:51-59`) mutates it in place (prefixing `Dark`, `Light` and every `JSFiles[i].FilePath`). Any caller that invoked that method on a cached value would corrupt the cache for all subsequent requests (and double-prefix on the next call). Today the only non-test call sites are `pkg/api/index.go:137` (value is placed into `IndexViewData.Assets` and handed to `hs.HooksService.RunIndexDataHooks` at line 159) and `pkg/api/frontendsettings.go:62` (read-only hashing) and `pkg/middleware/recovery.go:141` (template render). The in-repo hooks (`pkg/services/licensing/oss.go:57`) only touch `NavTree`, so I found no in-repo mutation of the shared assets \u2014 but because `IndexDataHook` receives the whole `*dtos.IndexViewData`, any out-of-tree (e.g. enterprise) hook could mutate `Assets` without the lock held. I could not verify out-of-repo hooks, so I flag this as a latent contract risk rather than a confirmed bug; returning a defensive copy would eliminate it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:46",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "Concurrency fix has no test that exercises it",
+      "description": "`GetWebAssets` \u2014 the only function touched by this change, and the only one that touches the newly guarded global \u2014 has no test at all in `webassets_test.go`; the file only covers `readWebAssetsFromFile` (`TestReadWebassets`, line 11) and a permanently skipped CDN test (`TestReadWebassetsFromCDN`, line 88). Since the change's entire purpose is removing a data race, the verification should be a test that calls `GetWebAssets` concurrently from multiple goroutines (run under `-race`, which the repo supports via `Makefile:16` and `.go-race-enabled-locally`; there is precedent in `pkg/util/shortid_generator_test.go:22`). Such a test is currently awkward to write because the package-level cache has no reset hook (see the next finding), so a `TestMain`/reset helper or moving the cache behind a struct would make it testable and would also honour the existing `// TODO: get rid of global state` on line 37.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets_test.go:11",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Write path re-reads the manifest without re-checking the cache",
+      "location": "pkg/api/webassets/webassets.go:48-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cached DTO pointer escapes to callers and remains mutable",
+      "location": "pkg/api/webassets/webassets.go:46",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "diff": "bdd7e6ed4882870360dbca20ece7a8d430ecc35d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:07:26.057142",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "pkg/api/webassets/webassets.go",
+    "pkg/api/webassets/webassets_test.go",
+    "pkg/api/dtos/index.go",
+    "pkg/api/index.go",
+    "pkg/api/frontendsettings.go",
+    "pkg/middleware/recovery.go",
+    "pkg/services/licensing/oss.go",
+    "pkg/services/hooks/hooks.go"
+  ],
+  "searches": [
+    "list_files * in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg/api/webassets",
+    "list_files * in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg/api/webassets/testdata",
+    "grep GetWebAssets|webassets\\. in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "grep entryPointAssetsCache|EntryPointAssets in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "list_files *.md in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "grep middleware.Recovery\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg",
+    "grep Assets|IndexDataHook|RunIndexDataHooks in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg",
+    "grep SetContentDeliveryURL in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939/pkg",
+    "grep go test.*-race|-race in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 35542,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 1187,
+  "diff_chars_injected": 1187,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 9,
+  "prompt_tokens": 159571,
+  "cached_tokens": 132224,
+  "cache_write_tokens": null,
+  "completion_tokens": 10692,
+  "reasoning_tokens": 8347,
+  "duration_seconds": 65.76730920816772,
+  "cost_usd": 0.0034416090000000004,
+  "cost_basis": "alias_pricing"
+}

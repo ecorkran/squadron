@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261117
-dateUpdated: 20261129
+dateUpdated: 20261216
 status: draft
 ---
 
@@ -51,6 +51,7 @@ Confidence is about the evidence, not the model.
 | Question | Answer | Confidence |
 |---|---|---|
 | Best code review setup (2026-11-22) | haiku-xhigh plus a no-tools line pass, with only the behavior categories counted: 69.1% and 66.9% recall at 33.4% and 34.8% precision on the public benchmark, $0.13 a review. haiku-xhigh alone: 64.7% and 59.7% at 25.7% and 23.8%. fable-high alone: 64.0% at 27.5% for $1.43. Shipped as the `haiku-line-pass` recipe (slice 437), the default code reviewer since 0.24.38. | Medium-high (two runs, one judge model, one benchmark) |
+| Cheap code reviewers (2026-12-16) | Muse Ember 1.1 alone: 61.2% and 60.4% recall at 35% precision for $0.026 a review, against 63.3% and 66.2% at 33-34% for the default under the same judge. Muse Ember plus DeepSeek V4.1 Flash 1214, scored together: 75.5% at 31.2% for $0.043. The default has not changed. | Medium for Muse Ember (two runs, public PRs only); low for the pair (one run, never run as a recipe) |
 | Do the 2026-11-21 review templates matter | Yes, for slice designs and task files. Flaws that need the code found went from 13 to 27 and 24 of 35 (haiku-xhigh), 7 to 26 and 24 (sonnet-high), 9 to 26 (opus-high), 19 to 32 (fable-high). Document-only flaws did not move. Architecture reviews did not move. The document-review numbers below this row that predate 2026-11-22 are from the old templates. | High on the direction; the size rests on one stored run |
 | Worst reviewer | On the old templates, Sonnet at any effort: about 40% recall against 47-57% for the other Claude configs, and last in the code grid. On the current templates sonnet-high is within a few flaws of haiku-xhigh on documents (57 and 54 of 82 against 62 and 57), because it now reads. It still barely reads architecture documents. Not rerun on code. | High for the old templates; medium for the new |
 | Best design reviewer for the money | haiku-xhigh. Current templates: 62 and 57 of 82 flaws for $0.33 a review; fable-high 67 for $3.06, opus-high 64 for $1.25, sonnet-high 57 and 54 for $0.45. Old templates: $0.34 a review and a tie with the dearer configs (43.7 flaws per run, fable-medium 46.3, opus-high 42.7). | High on value; medium on who is top, because the run-to-run spread is 3-6 flaws |

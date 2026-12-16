@@ -1,0 +1,178 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`enableSqlExpressions` always returns false, and its toggle logic is inverted",
+      "description": "`enableSqlExpressions` computes `enabled := !h.features.IsEnabledGlobally(featuremgmt.FlagSqlExpressions)` and then returns `false` on both branches (`pkg/expr/reader.go:196-199`). Two defects in one function:\n1. Both paths return `false`, so the helper is a constant. The caller at `pkg/expr/reader.go:129-132` therefore always rejects `QueryTypeSQL` with `fmt.Errorf(\"sqlExpressions is not implemented\")`, regardless of `sqlExpressions` being enabled in `featuremgmt/registry.go:1083` (and surfaced to the UI in `public/app/features/expressions/types.ts:73`). Users who enable the toggle still get an expression that cannot be parsed.\n2. The negation is backwards: `enabled` is `true` when the flag is *off*. Even if the returns were corrected to `return enabled`, the gate would be inverted.\n\nThe error text is also misleading \u2014 the feature is implemented (and the SQL query type is advertised in the schema via `pkg/expr/query_test.go:84`); the message says \"not implemented\" when the intent is \"feature not enabled\". Also note the early `return` at `pkg/expr/reader.go:131` is inconsistent with the rest of `ReadQuery`, which sets `err` and falls through to the single `return eq, err` at the end.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/expr/reader.go:194-200",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`pkg/expr/sql/db.go` replaces the DuckDB backend with \"not implemented\" stubs, breaking all SQL expressions",
+      "description": "Every method on the new `DB` type returns `errors.New(\"not implemented\")`:\n- `TablesList` (`pkg/expr/sql/db.go:12-14`) \u2014 called by `sql.TablesList` (`pkg/expr/sql/parser.go:23-27`) from `NewSQLCommand` (`pkg/expr/sql_command.go:30`), so constructing *any* SQL expression now fails at parse time with `sql-invalid-sql`, even for a valid `SELECT * FROM A` (see the example in `pkg/expr/query_test.go:81-88`).\n- `RunCommands` (`pkg/expr/sql/db.go:16-18`) \u2014 also required by `sql.TablesList`.\n- `QueryFramesInto` (`pkg/expr/sql/db.go:20-22`) \u2014 called on every execution in `SQLCommand.Execute` (`pkg/expr/sql_command.go:99`), which sets `rsp.Error` and returns immediately, so no query result can ever be produced.\n\nCombined with the removal of `github.com/scottlepp/go-duck` from `go.mod`, this is a functional regression rather than an incremental step: the previously working DuckDB-backed path has been deleted and replaced by placeholders. Keeping the `DB` type, the `NewInMemoryDB` constructor, `SQLCommand`, and the `sqlExpressions` feature flag in the tree while no implementation exists also leaves a large body of unreachable/dead code (`pkg/expr/sql_command.go`, `pkg/expr/sql/parser.go`, `pkg/expr/query.go` `SQLExpression`) that will silently compile and ship. If the intent is to temporarily disable the feature, gate it at one place (e.g. the feature flag check) and keep the real implementation, rather than deleting the implementation while leaving the call sites intact.\n\nMinor within the same file: exported type `DB` and exported constructors/methods carry no doc comments, which the enabled `revive` linter (`exported` rule, `.golangci.toml`) flags; the repeated inline `errors.New` also prevents callers from distinguishing these failures.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/expr/sql/db.go:12-22",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale `go-duck` entry left in `go.work.sum` and docs still describe the feature as functional",
+      "description": "The diff removes `github.com/scottlepp/go-duck` from `go.mod` and `go.sum`, but `go.work.sum:891-892` still lists `github.com/scottlepp/go-duck v0.3.1` (a different version than the `v0.1.0` removed). The leftover entry should be dropped alongside the module removal. Relatedly, `docs/sources/setup-grafana/configure-grafana/feature-toggles/index.md:187` and `CHANGELOG.md:1048` still document `sqlExpressions` as enabling \"SQL and DuckDB functions as Expressions\", which will not match behavior if the stubs are kept.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "go.work.sum:891",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "No test exercises the new feature gate, and all SQL tests remain skipped",
+      "description": "Both the new gate in `pkg/expr/reader.go:129-132`/`194-200` and the new stub in `pkg/expr/sql/db.go` are untested. Every test in `pkg/expr/sql/parser_test.go` (starting at line 9) and `TestNewCommand` in `pkg/expr/sql_command_test.go:10` begins with `t.Skip()`, so the suite passes while SQL expressions are completely non-functional \u2014 precisely the defect described above. `pkg/expr/reader_test.go` covers only the reduce path and never reaches the `QueryTypeSQL` branch with the toggle on or off. At minimum there should be a table-driven test in `pkg/expr/reader_test.go` asserting: SQL query rejected when `FlagSqlExpressions` is disabled, accepted when enabled; plus a test that `Execute` propagates a real DB result (or, if the DB is intentionally stubbed, a test that asserts the documented failure so the stub cannot be mistaken for a regression).",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/expr/sql/parser_test.go:9",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`enableSqlExpressions` always returns false, and its toggle logic is inverted",
+      "location": "pkg/expr/reader.go:194-200",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`pkg/expr/sql/db.go` replaces the DuckDB backend with \"not implemented\" stubs, breaking all SQL expressions",
+      "location": "pkg/expr/sql/db.go:12-22",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Stale `go-duck` entry left in `go.work.sum` and docs still describe the feature as functional",
+      "location": "go.work.sum:891",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr94942",
+    "diff": "00101eef1aa1d1acd93e97289a309b348a657d7d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:07:03.439271",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 29,
+  "injected": [],
+  "files_read": [
+    "pkg/expr/reader.go",
+    "pkg/expr/sql/db.go",
+    "pkg/expr/sql/parser.go",
+    "pkg/expr/sql_command.go",
+    "pkg/expr/sql/parser_test.go",
+    "pkg/expr/reader_test.go",
+    "pkg/expr/nodes.go",
+    "pkg/expr/sql_command_test.go",
+    "pkg/expr/query.go",
+    "pkg/expr/query_test.go",
+    "go.work",
+    "pkg/expr/commands.go",
+    "pkg/services/featuremgmt/registry.go",
+    ".golangci.toml",
+    "pkg/registry/apis/query/parser.go",
+    "public/app/features/expressions/types.ts"
+  ],
+  "searches": [
+    "list_files * in pkg/expr/sql",
+    "grep FlagSqlExpressions|sqlExpressions in .",
+    "grep NewSQLCommand|UnmarshalSQLCommand|sql\\.TablesList|NewInMemoryDB in pkg",
+    "grep QueryTypeSQL|TypeSQL in pkg/expr",
+    "grep go-duck|scottlepp in .",
+    "grep expr/sql in .",
+    "grep sql in pkg/expr/query_test.go",
+    "grep go-duck in .",
+    "grep scottlepp in .",
+    "grep dateparse|gotest.tools in go.mod",
+    "grep dateparse|gotest.tools|scottlepp in go.work.sum",
+    "grep go-duck in pkg",
+    "grep duck in pkg/expr",
+    "grep revive|golint|exported in .golangci.yml",
+    "list_files .golangci* in .",
+    "grep gotest.tools/v3 in .",
+    "grep araddon/dateparse in go.mod",
+    "grep jeremywohl/flatten in .",
+    "grep jeremywohl in go.mod",
+    "grep NewExpressionQueryReader|ReadQuery\\( in ."
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 54249,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19087,
+  "diff_chars_injected": 19087,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 18,
+  "prompt_tokens": 605724,
+  "cached_tokens": 552448,
+  "cache_write_tokens": null,
+  "completion_tokens": 16218,
+  "reasoning_tokens": 13195,
+  "duration_seconds": 98.94886754197069,
+  "cost_usd": 0.005985068,
+  "cost_basis": "alias_pricing"
+}

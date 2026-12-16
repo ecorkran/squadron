@@ -1,0 +1,235 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`GroupPermissionsV2.getGroupIdsWithViewPermission()` returns authorization resource IDs, not group IDs",
+      "description": "The method collects `groupResource.getId()` into the returned set. In the V2 schema a group-scoped `Resource` is *named* by the group id (`AdminPermissionsSchema.resolveGroup()` returns `group.getId()`, and `getOrCreateResource()` creates the resource with `name = <group id>`), while the entity id is an independently generated UUID. The consumers of this set expect **group ids**:\n\n- `services/src/main/java/org/keycloak/services/resources/admin/UsersResource.java:395`, `:425`, `:432` pass the set to `getUsersCount(realm, groupIds)`, which does `groupMembership.get(\"groupId\").in(groupIds)` (`model/jpa/src/main/java/org/keycloak/models/jpa/JpaUserProvider.java:648-660`).\n- `UsersResource.java:449` / `BruteForceUsersResource.java:148` store it in `session.getAttribute(UserModel.GROUPS)`, consumed by `JpaUserProvider.searchForUserStream()` \u2192 `groupsWithPermissionsSubquery()` (`JpaUserProvider.java:762-763`, `:770-792`).\n\nThe same loop also mis-uses the identifier on the evaluation side: it calls `hasPermission(groupResource.getId(), ...)`, and inside `hasPermission` (`GroupPermissionsV2.java:135-176`) that value is looked up via `resourceStore.findByName(server, groupId)`. That lookup can never succeed (resources are named by group id, not resource id), so the code silently falls back to the `Groups` type resource: the result is either an empty set (no \"all-groups\" policy \u2192 group-based visibility never works) or the resource ids of every group (garbage in, garbage out).\n\nNote that the V2 group resource name has no `group.resource.` prefix, whereas the consumer subquery still matches `cb.concat(\"group.resource.\", groupId)` (`JpaUserProvider.java:780-782`); whatever identifier is returned here must also match the resource-name scheme the JPA layer expects (see `ClientPermissionsV2.getClientsWithPermission()` at `services/.../ClientPermissionsV2.java:135-142`, which correctly uses `resource.getName()`).\n\nThe new test `tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/GroupResourceTypeEvaluationTest.java:96-115` (`testCanViewUserByViewGroupMembers`) asserts exactly the end-to-end behavior that this defect breaks, so it should catch it \u2014 worth running before merge.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:110-134",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getOrCreateResource()` now throws NPE when `resourceType` is null",
+      "description": "The previous `if (USERS.getType().equals(resourceType)) \u2026 else if \u2026` chain tolerated a `null` resource type and produced the explicit `IllegalStateException(\"Could not map resource object with type [...] and id [...]\")` error below. A `switch` over a `String` selector throws `NullPointerException` when the selector is `null`. `resourceType` comes from `representation.getResourceType()` / `policy.getResourceType()` (`server-spi-private/src/main/java/org/keycloak/authorization/AuthorizationProvider.java:304`, `server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java:1423`), and the null-guard `throwExceptionIfResourceTypeOrScopesNotProvided()` only covers `ScopePermissionRepresentation` (`AdminPermissionsSchema.java:214-224`). Since the `default` branch already reports unknown types, the null case should be handled (e.g. validate `resourceType` first, or use `if/else` with `CLIENTS_RESOURCE_TYPE.equals(...)` style) so a 500-with-message does not become an NPE.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": "error-handling",
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:107-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`GroupPermissionsV2.canManage()` treats the `VIEW` scope as sufficient to manage all groups",
+      "description": "`canManage()` falls back to `hasPermission(null, AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MANAGE)`, i.e. an admin who was granted only `view` on the \"all groups\" resource is considered able to *manage* every group. The per-group overload right below it (`GroupPermissionsV2.java:88-94`) correctly requires `MANAGE` only, so the all-groups fallback is inconsistent with it and broader than intended. The Javadoc in `GroupPermissionEvaluator.canManage()` (`services/.../GroupPermissionEvaluator.java:70-76`) also documents this broadened behavior, so the doc would need to be fixed together with the implementation. `canView()` including `MANAGE` is fine (manage implies view); `canManage()` including `VIEW` is the wrong direction.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:79-85",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Javadoc on the new permission-evaluator API contradicts the code",
+      "description": "- `requireManageMembers(GroupModel)` is documented as \"Throws ForbiddenException if `#canManageMembership(GroupModel)` returns `false`\" \u2014 it actually delegates to `canManageMembers(group)` (`services/.../GroupPermissions.java:343-347`). Callers reading the contract will implement the wrong check.\n- `getGroupIdsWithViewPermission()` is documented as `@return Stream of IDs of groups with view permission` (`GroupPermissionEvaluator.java:135-141`) while the return type is `Set<String>`.\n- `GroupPermissionEvaluator.canList()` documents `QUERY_GROUPS`/`MANAGE_USERS`/`VIEW_USERS`, and `GroupPermissions.canList()` now only checks `QUERY_GROUPS || canView()`; this is fine, but the method Javadoc for the V2 variant does not mention that `canView()` in V2 also consults authorization policies.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionEvaluator.java:121-125",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test hygiene in the new `GroupResourceTypeEvaluationTest`",
+      "description": "Minor style issues: `private final GroupRepresentation topGroup = new GroupRepresentation();;` has a duplicated semicolon, and `testManageGroupMembership` (`:300-303`) has a stray blank/whitespace line. More substantively, the tests in this class mutate the shared `topGroup` field in `@BeforeEach` and register cleanup with `realm.cleanup().add(...)`, which is fine, but `testManageGroup`/`testViewGroups` create their own groups without a matching `assertThat` on the created id in the `subGroup()` case (`:258-260` returns 201 but the child group is never cleaned up explicitly). Coverage of the group-permission path is otherwise good and mirrors the existing `UserResourceTypeEvaluationTest` patterns.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/GroupResourceTypeEvaluationTest.java:55",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`GroupPermissionsV2.getGroupIdsWithViewPermission()` evaluates the policy engine once per group resource",
+      "description": "The `findByType` callback performs a full `hasPermission()` (a `findByName` plus a policy evaluation) for every group resource in the realm, on every user search/count request. The V1 method (`GroupPermissions.java:300-320`) has the same shape, so this is not a regression, but a realm with many groups makes user listing O(#groups) policy evaluations. Given the visibility set is needed on the hot `GET /users` path, batching the evaluation (or short-circuiting when the caller has no group-scoped grants at all, e.g. no `group`-permission policies exist) would be worth considering.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:120-127",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "`AdminPermissionsSchema.getResourceName()` does not handle the new `Groups` resource type",
+      "description": "`getResourceName()` resolves a human-readable display name only when `policy.getResourceType()` equals `USERS`; any other type falls through to `resource.getDisplayName()`. With `GROUPS` now registered in the schema, permissions for group resources will render without a usable name in the permission listing that calls this method (`services/src/main/java/org/keycloak/authorization/admin/PolicyResourceService.java:218`) \u2014 and `resource.getDisplayName()` is not set by `getOrCreateResource()`, so it stays `null`. Either extend the type dispatch (as was done in `getOrCreateResource()`) or explicitly document/handle the limitation.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:328-350",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`GroupPermissionsV2.getGroupIdsWithViewPermission()` returns authorization resource IDs, not group IDs",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:110-134",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": "error-handling",
+      "summary": "`getOrCreateResource()` now throws NPE when `resourceType` is null",
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:107-112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`GroupPermissionsV2.canManage()` treats the `VIEW` scope as sufficient to manage all groups",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:79-85",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Javadoc on the new permission-evaluator API contradicts the code",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionEvaluator.java:121-125",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test hygiene in the new `GroupResourceTypeEvaluationTest`",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/GroupResourceTypeEvaluationTest.java:55",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "`GroupPermissionsV2.getGroupIdsWithViewPermission()` evaluates the policy engine once per group resource",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:120-127",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37038",
+    "diff": "adbf7e325f79be3b8e5cfa54483c962fd3f5683d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:01:21.717837",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 28,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissions.java",
+    "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissionsV2.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/MgmtPermissions.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/MgmtPermissionsV2.java",
+    "server-spi-private/src/main/java/org/keycloak/authorization/AuthorizationProvider.java",
+    "server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java",
+    "model/jpa/src/main/java/org/keycloak/models/jpa/JpaUserProvider.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/UsersResource.java",
+    "model/jpa/src/main/java/org/keycloak/authorization/jpa/store/JPAResourceStore.java",
+    "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/AbstractPermissionTest.java",
+    "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/UserResourceTypeEvaluationTest.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissions.java",
+    "rest/admin-ui-ext/src/main/java/org/keycloak/admin/ui/rest/BruteForceUsersResource.java"
+  ],
+  "searches": [
+    "list_files * in .",
+    "grep getResourceName in .",
+    "grep setType\\( in services",
+    "grep getOrCreateResource in .",
+    "grep \"(Users|Clients|Groups)\" in services/src/main/java/org/keycloak/authorization",
+    "grep setType\\(policy|resource\\.setType|setType\\(.*[Rr]esourceType in .",
+    "grep getResourceType\\(\\) in services/src/main/java/org/keycloak/authorization",
+    "grep getResourceType in services/src/main/java",
+    "grep setType\\( in server-spi-private/src/main/java/org/keycloak/models/utils/RepresentationToModel.java",
+    "grep setType\\( in services/src/main/java/org/keycloak/authorization",
+    "grep findByType|findByTypeInstance in services/src/main/java/org/keycloak",
+    "grep getResourceType\\(\\)|setResourceType in server-spi-private/src/main/java/org/keycloak/authorization",
+    "grep GROUPS_RESOURCE_TYPE|USERS_RESOURCE_TYPE|CLIENTS_RESOURCE_TYPE in .",
+    "grep setType|getType in model/jpa/src/main/java/org/keycloak/authorization/jpa/store/JPAResourceStore.java",
+    "grep findByType in model/jpa/src/main/java/org/keycloak/authorization/jpa/store/JPAResourceStore.java",
+    "grep setType in model/jpa/src/main/java/org/keycloak/authorization/jpa/store",
+    "grep UserModel.GROUPS in ."
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 94282,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": true,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": 66033,
+  "diff_chars_injected": 66033,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 1219766,
+  "cached_tokens": 1026688,
+  "cache_write_tokens": null,
+  "completion_tokens": 26458,
+  "reasoning_tokens": 22138,
+  "duration_seconds": 137.98664408293553,
+  "cost_usd": 0.013605178,
+  "cost_basis": "alias_pricing"
+}

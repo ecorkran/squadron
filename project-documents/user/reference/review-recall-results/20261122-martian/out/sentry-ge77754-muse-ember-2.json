@@ -1,0 +1,259 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`queued` timestamp is evaluated once at import time and only survives via pickle",
+      "description": "`queued: datetime = timezone.now()` is a plain dataclass default, so Python evaluates it once when the class body executes; every instance created without an explicit `queued` shares the process-import timestamp rather than its creation time. Use `field(default_factory=timezone.now)`. Compounding this, neither `queued` nor `source_name` is ever read anywhere in the changed code \u2014 the only field the gate consumes is `integration_id` (`src/sentry/integrations/mixins/issues.py:390`) \u2014 so the fields are currently dead weight whose stated meaning (\"queued\") is wrong. `to_dict()` (`assignment_source.py:25-27`, via `asdict`) also emits a raw `datetime` object, which round-trips only because Celery uses pickle (`src/sentry/conf/server.py:739`); any JSON serialization would silently turn it into a string that `from_dict` accepts unchecked. The test at `tests/sentry/integrations/services/test_assignment_source.py#test_to_dict` only asserts `queued is not None`, so it cannot catch the stale-timestamp bug. Either fix the default (and serialize `queued` as ISO-8601 with parsing in `from_dict`) or drop the unused fields until something reads them.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`from_dict` validates nothing and fails open silently, bypassing cycle prevention",
+      "description": "`from_dict` splats the input dict into the dataclass with no type checking: a dict like `{\"source_name\": \"x\", \"integration_id\": \"123\", \"queued\": \"not-a-date\"}` is accepted as-is, and a string `integration_id` will never equal the integer `self.org_integration.integration_id` in `should_sync`, silently disabling the loop guard. Worse, on `TypeError`/`ValueError` it returns `None` with no logging, and the sole caller treats `None` as \"no source, sync allowed\" (`src/sentry/integrations/tasks/sync_assignee_outbound.py:53-58`), then records a successful sync in analytics. Any malformed payload \u2014 schema evolution during deploy, a stray/dropped field, a type flip \u2014 therefore re-enables exactly the inbound\u2192outbound cycle this change exists to prevent, with no observable signal. Validate field types explicitly (`integration_id` an `int` and not `bool`, `source_name` a `str`, `queued` a `datetime` or ISO string to parse), log/metric on rejection, and consider failing closed (skip outbound sync) when a source dict was supplied but could not be parsed.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:31-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`sync_status_outbound` abstract contract changed but is unwired and breaks the example subclass",
+      "description": "The abstract `sync_status_outbound` now declares `assignment_source`, but no production caller ever passes it: the status task still calls `should_sync(\"outbound_status\")` and `sync_status_outbound(...)` with no source (`src/sentry/integrations/tasks/sync_status_outbound.py:43-46`), so status sync-back to the originating integration remains possible and `should_sync`'s new guard is inert for status/comment paths. The real implementations either ignore the new kwarg via `**kwargs` (`src/sentry/integrations/jira/integration.py:990`, `src/sentry/integrations/jira_server/integration.py:1090`, `src/sentry/integrations/vsts/issues.py:266`) or \u2014 for `ExampleIntegration` (`src/sentry/integrations/example/integration.py:161`) \u2014 do not accept it at all, making that override incompatible with the abstract signature (Liskov/type-checker violation; a runtime `TypeError` the moment any caller follows the abstract contract). The same dead plumbing exists on the assignee side: `src/sentry/integrations/tasks/sync_assignee_outbound.py:60-62` passes `assignment_source=` into `installation.sync_assignee_outbound`, but all four implementations (`example/integration.py:152`, `jira/integration.py:936`, `jira_server/integration.py:1038`, `vsts/issues.py:217`) swallow it in `**kwargs` and never read it; the abstract assignee method (`mixins/issues.py:397-405`) doesn't even declare it. Either wire the status path end-to-end and update the example (and declare the parameter consistently on the assignee abstract), or revert the status signature until the follow-up lands.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:411-419",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests miss the inbound producer and other critical cycle-prevention paths",
+      "description": "The one new integration test covers only direct `GroupAssignee.objects.assign(..., assignment_source=<matching>)`. Untested critical paths: (1) the actual production producer \u2014 `sync_group_assignee_inbound` constructing the source and deassigning/assigning with it (`src/sentry/integrations/utils/sync.py:93-114`) \u2014 has no test asserting outbound suppression, and the existing inbound tests in `test_groupassignee.py#test_assignee_sync_inbound_assign`/`test_assignee_sync_inbound_deassign` only assert local assignment state; (2) deassign with a matching source (the `assign=False` path and its task invocation); (3) the positive case that a *non-matching* source still propagates outbound to other integrations \u2014 the regression risk of over-blocking; (4) `AssignmentSource` round-trip `to_dict()` \u2192 `from_dict()` (including `queued` preservation/distinctness, see first finding) and malformed-dict handling at the task boundary. The new test also duplicates the ~35-line integration/external-issue/grouplink setup already repeated in `test_assignee_sync_outbound_assign` and `test_assignee_sync_outbound_unassign` instead of extracting a helper or parameterizing \u2014 a fourth copy of the same fixture block.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/models/test_groupassignee.py#test_assignee_sync_outbound_assign_with_matching_source_integration",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Core model gains an unnecessary runtime import from the integrations service layer",
+      "description": "`AssignmentSource` is imported at module top level in the core `GroupAssignee` model, but it is used only in type annotations (lines 138 and 207) under `from __future__ import annotations`, so the runtime import is unnecessary; it belongs in the existing `TYPE_CHECKING` block. This also cuts against the file's established pattern of lazily importing integration sync utilities inside `assign`/`deassign` to avoid coupling the region model to the integrations layer. There is no cycle today (`assignment_source.py` imports only `django.utils.timezone` at runtime), but moving it to `TYPE_CHECKING` keeps that guarantee structural rather than incidental. (The same annotation-only import exists at `src/sentry/integrations/mixins/issues.py:15`, which is lower-risk given it's inside the integrations package.)",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/models/groupassignee.py:15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Same concept, two parameter names: `sync_source` vs `assignment_source`",
+      "description": "`should_sync` names the parameter `sync_source` (both `IssueBasicIntegration` at line 66 and `IssueSyncIntegration` at line 382), while every other new surface calls it `assignment_source` (`mixins/issues.py:416`, `src/sentry/models/groupassignee.py:138,207`, `src/sentry/integrations/utils/sync.py:127`) or `assignment_source_dict` (task). Keyword callers of `should_sync(..., assignment_source=...)` would fail, and readers must learn two names for one concept \u2014 particularly confusing since `should_sync` applies the assignee-source guard generically to any sync attribute. Pick one name (`assignment_source`) across all signatures.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:66",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Misnamed tests in the new `AssignmentSource` test module",
+      "description": "`test_from_dict_inalid_data` misspells \"invalid\", and `test_from_dict_empty_array` passes an empty dict, not an array. Minor, but these names are the permanent labels for the rejection paths and will mislead future readers grepping for invalid-input coverage. Rename to `test_from_dict_invalid_data` and `test_from_dict_empty_dict`. (The pure-dataclass tests also inherit the DB-backed `TestCase` unnecessarily, but that matches surrounding convention and is not worth churning.)",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/sentry/integrations/services/test_assignment_source.py#test_from_dict_inalid_data",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Core assignee gate logic and backwards-compatible threading verified",
+      "description": "The central mechanism checks out against the surrounding code: inbound sync stamps the originating integration (`src/sentry/integrations/utils/sync.py:98,115`), `assign`/`deassign` thread it to `sync_group_assignee_outbound` (`src/sentry/integrations/utils/sync.py:127`), the dict crosses the Celery boundary (safe under the configured pickle serializer), and `IssueSyncIntegration.should_sync` compares it against the target's `RpcOrganizationIntegration.integration_id` (`src/sentry/integrations/services/integration/model.py` `RpcOrganizationIntegration`), correctly allowing propagation to *other* integrations. All new parameters are trailing with `None` defaults (`groupassignee.py:138,207`; `sync.py:127`; task at `sync_assignee_outbound.py:30-35`), so existing callers and already-queued tasks are unaffected, and all four in-repo `sync_assignee_outbound` implementations accept `**kwargs`, so the new `assignment_source=` kwarg from the task cannot `TypeError` today.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/tasks/sync_assignee_outbound.py:56",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`queued` timestamp is evaluated once at import time and only survives via pickle",
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`from_dict` validates nothing and fails open silently, bypassing cycle prevention",
+      "location": "src/sentry/integrations/services/assignment_source.py:31-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`sync_status_outbound` abstract contract changed but is unwired and breaks the example subclass",
+      "location": "src/sentry/integrations/mixins/issues.py:411-419",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests miss the inbound producer and other critical cycle-prevention paths",
+      "location": "tests/sentry/models/test_groupassignee.py#test_assignee_sync_outbound_assign_with_matching_source_integration",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Core model gains an unnecessary runtime import from the integrations service layer",
+      "location": "src/sentry/models/groupassignee.py:15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Same concept, two parameter names: `sync_source` vs `assignment_source`",
+      "location": "src/sentry/integrations/mixins/issues.py:66",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Misnamed tests in the new `AssignmentSource` test module",
+      "location": "tests/sentry/integrations/services/test_assignment_source.py#test_from_dict_inalid_data",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Core assignee gate logic and backwards-compatible threading verified",
+      "location": "src/sentry/integrations/tasks/sync_assignee_outbound.py:56",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754",
+    "diff": "06c700a98875e34e9df100fea94d322611e118d0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T15:08:37.673424",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 17,
+  "injected": [],
+  "files_read": [
+    "src/sentry/integrations/services/assignment_source.py",
+    "src/sentry/integrations/mixins/issues.py",
+    "src/sentry/integrations/tasks/sync_assignee_outbound.py",
+    "src/sentry/integrations/utils/sync.py",
+    "src/sentry/models/groupassignee.py",
+    "tests/sentry/integrations/services/test_assignment_source.py",
+    "tests/sentry/models/test_groupassignee.py",
+    "src/sentry/integrations/example/integration.py",
+    "src/sentry/integrations/jira/integration.py",
+    "src/sentry/integrations/jira_server/integration.py",
+    "src/sentry/integrations/vsts/issues.py",
+    "src/sentry/integrations/tasks/sync_status_outbound.py",
+    "src/sentry/integrations/services/integration/model.py",
+    "src/sentry/conf/server.py",
+    "src/sentry/integrations/services/integration/__init__.py",
+    "src/sentry/integrations/utils/__init__.py",
+    "src/sentry/integrations/services/__init__.py"
+  ],
+  "searches": [
+    "grep def sync_assignee_outbound in src/sentry",
+    "grep def should_sync in src/sentry",
+    "grep sync_status_outbound in src/sentry",
+    "grep \\.should_sync\\( in src/sentry",
+    "grep AssignmentSource in src/sentry",
+    "grep task_serializer|accept_content|broker.*serializer in src/sentry/conf",
+    "grep class RpcIntegration in src/sentry/integrations/services",
+    "grep should_sync in tests",
+    "grep sync_group_assignee_inbound in src/sentry",
+    "grep from.*integrations\\.services|run.*serializer|json.*dumps.*datetime|CELERY.*SERIALIZER in src/sentry",
+    "list_files * in src/sentry/integrations/services",
+    "grep org_integration in src/sentry/integrations/base.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17215,
+  "diff_chars_injected": 17215,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 8,
+  "prompt_tokens": 446167,
+  "cached_tokens": 356256,
+  "cache_write_tokens": null,
+  "completion_tokens": 18309,
+  "reasoning_tokens": 14760,
+  "duration_seconds": 70.28891025017947,
+  "cost_usd": 0.013414432,
+  "cost_basis": "alias_pricing"
+}

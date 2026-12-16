@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261215
+dateUpdated: 20261216
 status: draft
 ---
 
@@ -24,6 +24,7 @@ Squadron's code reviewers run on the 50 public PRs of [Code Review Bench](https:
 - `e12.py`, `ten-cases.json`, `ten-cases-labels.json`: the same recipe on the ten original cases of `../../review-recall-cases/`. The first JSON is the cases file for `run_review.sh`, the second one label per finding (an agent's, not checked by a person).
 - `ten_case_hits.py`: hits per run and label on the ten original cases, from a labels file of `ten-cases-labels.json`'s shape, over each review's JSON `findings` plus `outside_change` (the basis `convert.py --outside` gives the public set); `--list` prints the findings to label (slice 954, D9). On the `haiku-line-pass-verified` runs and labels it gives the hit counts of `e12.py`'s "without disputed" view.
 - `e13.py`: two templates' recall and precision per run on the public set, and the findings the round rules moved outside the change with those that matched a golden comment (2026-12-15, slice 954). `ten-cases-labels-lp-old.json` and `ten-cases-labels-lp-new.json` are the agent labels for `ten_case_hits.py`.
+- `e14.py`: recall, precision and pairwise unions of any judged entries, from an `evaluations.json` (2026-12-16). `harness-results/claude-sonnet-5-5/` holds the entries judged through `judge_sdk_proxy.py`.
 - `judge_sdk_proxy.py`: a local OpenAI-style endpoint that answers the harness's extract, dedup and judge steps with a Claude model through the Agent SDK, for when OpenRouter credits are short. Run it with squadron's python, with `MARTIAN_API_KEY` set (it answers only requests that send that token), and point `MARTIAN_BASE_URL` at it.
 - `recipe_sections.py`: reads the "Disputed" table and the verify rows of a saved Recipe section, for `convert.py`, `e11.py` and `e12.py`.
 

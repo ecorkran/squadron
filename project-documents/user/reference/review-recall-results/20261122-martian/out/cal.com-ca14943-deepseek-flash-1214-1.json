@@ -1,0 +1,236 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Retry-abandonment delete is not scoped to SMS reminders",
+      "description": "The `deleteMany` at the top of the handler is documented as \"delete all scheduled sms reminders where scheduled date is past current date\" (line 27), and the first `OR` branch correctly filters `method: WorkflowMethods.SMS`. The second branch only specifies `{ retryCount: { gt: 1 } }` with no `method` predicate, so it will delete any `WorkflowReminder` row with `retryCount > 1` regardless of `method` \u2014 including `EMAIL` and `WHATSAPP` rows. Today only this SMS handler ever increments `retryCount`, so the blast radius is currently limited, but the query is written as a global delete on a shared table and will silently delete non-SMS reminders if the same retry mechanism is later added to the other handlers (see the sibling finding). Add `method: WorkflowMethods.SMS` to that branch (or move the retry cutoff into the per-method `where` inputs).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:36-41",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unguarded DB write in the catch block can abort the whole scheduling loop",
+      "description": "The `catch` now performs `prisma.workflowReminder.update(...)` before logging. That update is itself unguarded and inside the only `try` in the loop body, so any failure of the update (e.g. `P2025` record-not-found if the row was removed concurrently by the `deleteMany` at line 29 in another overlapping cron run, or a transient DB error) escapes the catch, terminates the `for (const reminder of unscheduledReminders)` loop, and returns a 500 \u2014 leaving every subsequent reminder in the batch unscheduled for that run. The two cron workflows fire every 15 minutes (.github/workflows/cron-scheduleSMSReminders.yml:8) with no locking. Wrap the counter update so a failure is logged and the loop continues (and log with `logger` from `@calcom/lib/logger`, as the other workflow modules do, rather than `console.log` at line 198).",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:189-197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Non-atomic read-modify-write for retryCount, duplicated three ways",
+      "description": "`retryCount: reminder.retryCount + 1` is computed from the snapshot read at line 52 and written back twice (line 184 for the `scheduledSMS` falsy path, line 195 in the catch). Two concurrent invocations of the cron handler for the same reminder both read the same value and both write `n + 1`, losing an increment; Prisma supports `{ increment: 1 }`, which performs this atomically and removes the dependency on the stale in-memory value. The same update block is also copy-pasted, so the two call sites can drift. Extract a small `incrementRetryCount(reminderId)` helper using `increment: 1`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:175-197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new retry behavior",
+      "description": "There are no test files under `packages/features/ee/workflows` and no test anywhere referencing `scheduleSMSReminders` (only the playground/e2e `workflow.e2e.ts` and the booking-side `workflow-notifications.test.ts`, neither of which exercises the cron handler). The new behavior \u2014 increment on failure, increment on falsy `scheduledSMS`, abandon after the threshold, and the delete query's interaction with non-SMS rows \u2014 is entirely untested. At minimum, cover: successful schedule (retryCount untouched), falsy `scheduleSMS` return (retryCount incremented), thrown error (retryCount incremented and loop continues), and a reminder already at the threshold being deleted without blocking the batch.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:175-197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Inline select augmentation and cast bypass the shared reminder type",
+      "description": "`retryCount` is added by spreading the shared `select` from `packages/features/ee/workflows/lib/getWorkflowReminders.ts:112-175` and re-asserting the row type with `as (PartialWorkflowReminder & { retryCount: number })[]`. The cast discards Prisma's inferred payload type and would silently mask a typo in the select. Prefer making the select/type consistent (add `retryCount` to the shared select or define a dedicated typed query for the SMS path) so no assertion is needed.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:56-60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Magic threshold duplicated as `gt: 1` and incremented literal",
+      "description": "The abandonment threshold `gt: 1` is a bare literal and must be kept in sync by hand with the `+ 1` increments at lines 184 and 195. Naming a constant (e.g. `MAX_SMS_RETRIES`) used in both the query and the writes makes the intended semantics (delete once retryCount exceeds the cap) explicit and prevents off-by-one drift.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-41",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "Retry handling added only to SMS; WhatsApp handler left divergent",
+      "description": "`scheduleWhatsappReminders.ts` is a near-duplicate of the SMS handler: it issues the same `twilio.scheduleSMS(...)` call (lines 93-101) and has the same failure paths \u2014 a falsy return when the user/team is SMS-locked (`isLockedForSMSSending` in `packages/features/ee/workflows/lib/reminders/providers/twilioProvider.ts:146-152` returns `undefined`) and exceptions. It gets none of the new `retryCount` select/update logic, and its `select` at line 39 is still the shared one without `retryCount`. The two handlers now encode different retry semantics for identical code paths, which will make the new unqualified `retryCount > 1` delete (see previous finding) behave asymmetrically once WhatsApp follows suit. Factor the shared schedule/retry/delete logic out rather than extending two copies.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleWhatsappReminders.ts:26-119",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Retry-abandonment delete is not scoped to SMS reminders",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:36-41",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Unguarded DB write in the catch block can abort the whole scheduling loop",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:189-197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Non-atomic read-modify-write for retryCount, duplicated three ways",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:175-197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new retry behavior",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:175-197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Inline select augmentation and cast bypass the shared reminder type",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:56-60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Magic threshold duplicated as `gt: 1` and incremented literal",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-41",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "diff": "b521f3a8ec35ec1e90b28075046b369b6eff5554...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:18:02.716452",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 32,
+  "injected": [],
+  "files_read": [
+    "packages/features/ee/workflows/api/scheduleSMSReminders.ts",
+    "packages/features/ee/workflows/api/scheduleWhatsappReminders.ts",
+    "packages/features/ee/workflows/lib/getWorkflowReminders.ts",
+    "packages/features/ee/workflows/lib/reminders/providers/twilioProvider.ts",
+    "packages/prisma/schema.prisma",
+    "packages/features/ee/workflows/api/scheduleEmailReminders.ts",
+    ".eslintrc.js",
+    "packages/config/eslint-preset.js",
+    "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts",
+    "packages/features/ee/workflows/lib/reminders/whatsappReminderManager.ts",
+    ".github/workflows/cron-scheduleSMSReminders.yml"
+  ],
+  "searches": [
+    "list_files * in packages/features/ee/workflows/api",
+    "grep retryCount in .",
+    "grep scheduleSMSReminders|scheduleWhatsappReminders in .",
+    "grep workflowReminder|WorkflowReminder in packages/features/ee/workflows",
+    "list_files * in packages/features/ee/workflows",
+    "grep scheduleSMSReminders|scheduleSMS\\( in .",
+    "grep scheduleSMSReminders|scheduleWhatsappReminders|smsReminderManager in .",
+    "grep console\\.log in packages/features/ee/workflows",
+    "list_files .eslintrc* in .",
+    "grep no-console in .",
+    "grep no-console|logger|unicorn|no-unused in .eslintrc.js",
+    "grep no-console|rules in packages/config/eslint-preset.js",
+    "grep retryCount|workflowReminder in packages/prisma/zod",
+    "grep workflows/scheduleSMSReminders|scheduleSMSReminders in .",
+    "grep increment: in packages/features/ee/workflows",
+    "grep deleteScheduledSMSReminder|deleteScheduledWhatsappReminder in .",
+    "grep workflowReminder in .",
+    "list_files *.test.ts in apps/web/pages/api/cron/workflows",
+    "list_files *workflow* in .",
+    "grep getWorkflowReminders|from \"../lib/getWorkflowReminders\" in .",
+    "grep deleteMany|retryCount|OR:|sed by|console.log|catch in packages/features/ee/workflows/api/scheduleSMSReminders.ts",
+    "grep schedule|workflowReminder|scheduled in packages/features/bookings/lib/handleNewBooking/test/workflow-notifications.test.ts",
+    "list_files * in apps/web/pages/api/cron/workflows"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 108653,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 2947,
+  "diff_chars_injected": 2947,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 642268,
+  "cached_tokens": 542976,
+  "cache_write_tokens": null,
+  "completion_tokens": 29702,
+  "reasoning_tokens": 26903,
+  "duration_seconds": 143.27462841710076,
+  "cost_usd": 0.010552636,
+  "cost_basis": "alias_pricing"
+}

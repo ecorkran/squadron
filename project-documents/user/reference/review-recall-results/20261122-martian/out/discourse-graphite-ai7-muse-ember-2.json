@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Transposed arguments in two dark-light-choose conversions",
+      "description": "Two sites have the light/dark arguments swapped relative to the original value, so both themes get the wrong colour. At `app/assets/stylesheets/desktop/topic-post.scss:291` (`.embedded-posts .topic-meta-data h5 a`), the original `scale-color($primary, $lightness: 30%)` became `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))` instead of the expected 30%/70% pair; in the light theme the bold author link becomes much paler (70% toward white) than before. At `app/assets/stylesheets/mobile/modal.scss:102` (`.custom-message-length`), the original 70% became `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))` instead of 70%/30%. The desktop counterpart at `app/assets/stylesheets/desktop/modal.scss:94` correctly uses 70%/30%, so mobile and desktop now disagree in the light theme for the same component.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Light-theme lightness flattened to 50% instead of preserved",
+      "description": "Three sites replace the original lightness with a generic 50%/50% pair, changing the light-theme appearance and erasing deliberate hierarchy. At `app/assets/stylesheets/desktop/user.scss:522` (`.group-member-info .name`) and `app/assets/stylesheets/mobile/user.scss:497` (same selector), the original `scale-color($primary, $lightness: 30%)` became 50%/50%, making `.name` indistinguishable from the sibling `.title` (50%/50% at `app/assets/stylesheets/desktop/user.scss:527` and `app/assets/stylesheets/mobile/user.scss:503`); the common-base equivalents at `app/assets/stylesheets/common/base/user.scss:119` and `:124` correctly preserve 30%/70%. At `app/assets/stylesheets/mobile/topic-post.scss:182` (`.topic-map h3`), the original 20% became 50%/50%, indistinguishable from `h4` at `app/assets/stylesheets/mobile/topic-post.scss:190`, whereas the desktop counterpart at `app/assets/stylesheets/desktop/topic-post.scss:321` correctly preserves 20%/80%.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "One bare scale-color($primary) left unconverted in a changed file",
+      "description": "`app/assets/stylesheets/common/base/_topic-list.scss:115` (`.topic-list.categories .category .badge-notification`) still reads `color: scale-color($primary, $lightness: 50%);`, while the identical 50% usages elsewhere in the same file were converted to `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))` (e.g. lines 48, 51, 55, 69, 301). A search for `: scale-color($primary` across the stylesheets returns only this bare usage, so it appears to be an oversight in the codemod: in a dark theme this badge-notification count will not adapt the way the converted sites do.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/_topic-list.scss:115",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Transposed arguments in two dark-light-choose conversions",
+      "location": "app/assets/stylesheets/desktop/topic-post.scss:291",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Light-theme lightness flattened to 50% instead of preserved",
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "diff": "1e6fee6c7bc61eedeba48dccd25886ba7e31cfe3...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T15:14:52.019438",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 23,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/common/foundation/variables.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/common/base/_topic-list.scss",
+    "app/assets/stylesheets/embed.css.scss"
+  ],
+  "searches": [
+    "list_files * in .",
+    "grep dark-light-choose in .",
+    "grep @function dark-light-choose|def dark-light|dark-light-choose\\( in .",
+    "grep dark-light-choose in app/assets/stylesheets/common/foundation",
+    "grep scale-color\\(\\$primary in .",
+    "grep scale-color\\(\\$primary, \\$lightness: (?!.*dark-light-choose) in .",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets/mobile/topic-post.scss",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets/mobile/user.scss",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets",
+    "grep scale-color\\(.*\\$primary.*\\)\\s*;?\\s*$ in app/assets/stylesheets/common/base/_topic-list.scss",
+    "grep :\\s*scale-color\\(\\$primary in app/assets/stylesheets",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets/common",
+    "grep solid scale-color\\(\\$primary in app/assets/stylesheets",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets/mobile/topic-list.scss",
+    "grep scale-color\\(\\$primary in app/assets/stylesheets/mobile/topic.scss"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 2703,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 41052,
+  "diff_chars_injected": 41052,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 8,
+  "prompt_tokens": 278582,
+  "cached_tokens": 225696,
+  "cache_write_tokens": null,
+  "completion_tokens": 22387,
+  "reasoning_tokens": 19279,
+  "duration_seconds": 63.535004208097234,
+  "cost_usd": 0.011988862,
+  "cost_basis": "alias_pricing"
+}

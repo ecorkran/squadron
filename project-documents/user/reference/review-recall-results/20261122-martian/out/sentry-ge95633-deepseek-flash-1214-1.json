@@ -1,0 +1,280 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`join()` tears down the shared queue pool, breaking the ProcessingStrategy lifecycle",
+      "description": "`SimpleQueueProcessingStrategy.join(timeout)` calls `self.close()` (ignoring `timeout`), which sets the shutdown event and calls `self.queue_pool.shutdown()`. In arroyo, `join()` is the *drain* hook invoked during rebalancing/revocation \u2014 it must let in-flight work finish, not permanently dispose of resources. This is confirmed by `src/sentry/utils/arroyo.py:SetJoinTimeout` (\"granularly disable join() for steps that are idempotent anyway, making rebalancing faster and simpler\") and by every other strategy in this repo delegating instead of closing (`src/sentry/consumers/validate_schema.py:67`, `src/sentry/consumers/dlq.py:145`).\n\nThe pool is owned by the factory, not by the strategy (`src/sentry/remote_subscriptions/consumers/result_consumer.py:133` creates it once in `ResultsStrategyFactory.__init__`), so shutting it down from one strategy instance is doubly wrong:\n- `FixedQueuePool.shutdown()` calls `q.shutdown(immediate=False)` on every queue; after that, `queue.Queue.put()` raises `queue.ShutDown`. `SimpleQueueProcessingStrategy.submit()` catches that in its blanket `except Exception` (queue_consumer.py#SimpleQueueProcessingStrategy.submit), logs it, and then *completes the offset anyway*, so messages are dropped while offsets advance \u2014 silent data loss until process restart.\n- The next `create_with_partitions` after a rebalance reuses the now-dead `factory.queue_pool` (`result_consumer.py:246`), so all worker threads are gone.\n- `ResultsStrategyFactory.shutdown()` also calls `queue_pool.shutdown()` and sets `queue_pool = None`, after which `create_with_partitions` blows up on `assert self.queue_pool is not None`. Double-shutdown also happens in practice because the strategy's `close()` and the factory's `shutdown()` both shut the same pool.\n\n`join()` should wait for the queues to drain up to `timeout` (using the existing `FixedQueuePool.wait_until_empty`) and leave shutdown to `close()`/`terminate()`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#SimpleQueueProcessingStrategy.join",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No backpressure: `submit()` never raises `MessageRejected` and queues are unbounded",
+      "description": "`queue.Queue()` is created unbounded in `FixedQueuePool.__init__` and `submit()` unconditionally enqueues; it never raises `MessageRejected` and there is no high-water mark. Every other consumer strategy in this repo implements backpressure by rejecting (`src/sentry/processing/backpressure/arroyo.py:48`, `src/sentry/sentry_metrics/consumers/indexer/parallel.py:56`, `src/sentry/monitors/consumers/incident_occurrences_consumer.py:71`, and the replay case-study report in `src/sentry/replays/_case_studies/INC_1184_consumer_backlog_from_increased_threads/report.py` documents why unbounded queues starve the consumer). As written, a slow partition can grow memory without bound, and the `SimpleQueueProcessingStrategy` docstring claim \"Natural backpressure when queues fill up\" is false. Note also that because offsets are only committed contiguously (queue_consumer.py#OffsetTracker.get_committable_offsets), a single slow group blocks commits across *all* groups on that partition, and unbounded queueing makes that stall window grow without limit.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#SimpleQueueProcessingStrategy.submit",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Filtered payloads are advertised but handled by an assertion, producing logged exceptions on a normal path",
+      "description": "The strategy declares `decoder: Callable[[KafkaPayload | FilteredPayload], T | None]` and `submit(message: Message[KafkaPayload | FilteredPayload])`, implying filtered messages are supported. In the wired-up factory (`src/sentry/remote_subscriptions/consumers/result_consumer.py:254`) the decoder is `self.decode_payload`, which starts with `assert not isinstance(payload, FilteredPayload)` (result_consumer.py:220 area) and then decodes `payload.value`. Upstream wrappers do emit filtered messages \u2014 `DlqStaleMessages.poll` builds `Message(Value(FILTERED_PAYLOAD, offsets))` (src/sentry/consumers/dlq.py:133) when the uptime consumer is run with `--stale-threshold-sec`. Those messages therefore raise inside `submit()`, are caught by the blanket `except Exception` and logged with a full traceback (\"Error submitting message to queue\"), then `isinstance(message.value, BrokerValue)` is false so no offset is recorded. A normal control-flow path becomes exception spam, and using `assert` for it means the behavior disappears under `python -O`. The `result is None` branch should be the explicit filter path, and the type annotations should match what is actually accepted (the `Message[KafkaPayload | FilteredPayload]` override is also inconsistent with the `ProcessingStrategy[KafkaPayload]` base type declared on the class).",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#SimpleQueueProcessingStrategy.submit",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Shutdown blocks up to `5s * num_queues` and `terminate()` is not a terminate",
+      "description": "`FixedQueuePool.shutdown()` joins each worker sequentially with `worker.join(timeout=5.0)`; with the default 20 queues that is up to 100 s of blocking during consumer shutdown, and it is called twice (once from strategy `close()` and once from `ResultsStrategyFactory.shutdown()`). `terminate()` delegates to the same path (`immediate=False`), so on a forced termination it waits for the drain instead of dropping pending work. `OrderedQueueWorker.run` also re-checks `while not self.shutdown` at the top of the loop, so once the flag is set a worker exits after its current item even though `q.shutdown(immediate=False)` was chosen specifically to drain \u2014 the two halves of `shutdown()` contradict each other and queued-but-unstarted items are silently abandoned (no `complete_offset`, so their offsets stay outstanding; tolerable, but not what the docstring \"Gracefully shutdown all workers\" says).",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#FixedQueuePool.shutdown",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dead code and unused fields left in the new module",
+      "description": "- `WorkItem.message` (queue_consumer.py#WorkItem) is stored on every item and never read anywhere \u2014 the only other reference is the test helper. It looks like a leftover from an intended DLQ path.\n- `FixedQueuePool.wait_until_empty` (queue_consumer.py#FixedQueuePool.wait_until_empty) is unused by production code and by tests; it is also the natural implementation `join()` should have used (see the FAIL above).\n- The inner `except queue.ShutDown: break` around `self.result_processor(...)` in `OrderedQueueWorker.run` is unreachable: `result_processor` does not interact with the queue.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#WorkItem",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Thread-queue tests poll with sleeps and one asserts the opposite of its docstring",
+      "description": "- `test_thread_queue_parallel_error_handling` is documented as \"Test that errors in processing don't block offset commits for other messages\" but ends with `assert len(committed_offsets) == 0 or test_partition not in committed_offsets`. The worker swallows the exception and calls `complete_offset`, so a commit of offset 101 *should* happen within the 1 s `_commit_loop` tick; the assertion only passes because the test breaks out of the wait loop ~0.2 s after processing. It is therefore both racy and contrary to the intent it names.\n- All the new `test_thread_queue_parallel*` methods busy-poll with `time.sleep(0.1)` until a condition holds, with no failure on timeout other than a later assert, which makes them timing-sensitive on loaded CI. There are existing `threading.Event`-based helpers in `tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py` (e.g. `process_complete_event`, `commit_event`) that the uptime tests could reuse instead of polling.\n- These tests only call `factory.shutdown()`; the `SimpleQueueProcessingStrategy` returned by `create_with_partitions` is never `close()`d, so its daemon commit thread and the pool's worker threads keep running past the end of the test (they may touch Django models after the test transaction rolls back), which is a cross-test flakiness source.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py:1826",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Kafka integration test depends on private arroyo APIs and instance-level monkeypatching",
+      "description": "`ProcessResultThreadQueueParallelKafkaTest` drives the processor with `processor._run_once()` in a 5-second wall-clock loop and calls `processor._shutdown()`, and it swaps out the bound method with `factory.create_with_partitions = create_with_partitions_tracking  # type: ignore[method-assign]`. Both couple the test to arroyo internals and to the factory's method dispatch rather than to observable behavior, so an arroyo or factory refactor silently breaks it. The committed-offset assertion also races the 1 s `_commit_loop` tick and `ONCE_PER_SECOND` commit policy, and the `if commits_made:` guard makes the last-commit assertions skippable. Project conventions also prefer `LocalProducer`/`MemoryMessageStorage` over live-broker plumbing wherever the real broker is not the thing under test (only the final offset commit genuinely needs Kafka).",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py:2109",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Group-to-queue mapping is not stable across restarts and its docstring overstates the guarantee",
+      "description": "`hash(group_key) % self.num_queues` uses the built-in `str` hash, which is randomized per process (`PYTHONHASHSEED`). Within a process this satisfies the ordering requirement, but \"using consistent hashing\" and `FixedQueuePool`'s \"Each group is consistently assigned to the same queue\" read as a cross-restart/stable-placement guarantee that does not hold. A stable digest (e.g. `md5` over the key, as used elsewhere for uptime fingerprints) would both make the docstring true and avoid skew. Related minor drift: the `--mode` help text in `src/sentry/consumers/__init__.py:123` still says only \"Parallel uses multithreading\" and does not describe the new mode.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#FixedQueuePool.get_queue_for_group",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "New mode is not covered by the existing parameterized suite",
+      "description": "`ProcessResultTest.strategy_processing_mode` is still typed `Literal[\"batched-parallel\", \"parallel\", \"serial\"]` and only `ProcessResultSerialTest` / `ProcessResultParallelTest` exist (test_results_consumer.py:1586, :2008). All of the behavioral tests in `ProcessResultTest` (~40 tests covering issue creation, dedupe, onboarding, region updates, snuba/eap production, etc.) run for serial and parallel but not for `thread-queue-parallel`; the new mode is exercised only by the hand-written methods added to `ProcessResultSerialTest`. Adding a `ProcessResultThreadQueueParallelTest` subclass (and extending the Literal) would give the new default-candidate mode the same guarantees as the existing modes.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py:74",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`join()` tears down the shared queue pool, breaking the ProcessingStrategy lifecycle",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#SimpleQueueProcessingStrategy.join",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "No backpressure: `submit()` never raises `MessageRejected` and queues are unbounded",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#SimpleQueueProcessingStrategy.submit",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Filtered payloads are advertised but handled by an assertion, producing logged exceptions on a normal path",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#SimpleQueueProcessingStrategy.submit",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Shutdown blocks up to `5s * num_queues` and `terminate()` is not a terminate",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#FixedQueuePool.shutdown",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Dead code and unused fields left in the new module",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#WorkItem",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Thread-queue tests poll with sleeps and one asserts the opposite of its docstring",
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py:1826",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Kafka integration test depends on private arroyo APIs and instance-level monkeypatching",
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py:2109",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Group-to-queue mapping is not stable across restarts and its docstring overstates the guarantee",
+      "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py#FixedQueuePool.get_queue_for_group",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633",
+    "diff": "f438c4be9d36953d2bc72e0cce4c7eeb5e0b4016...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:08:35.869423",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 35,
+  "injected": [],
+  "files_read": [
+    "src/sentry/remote_subscriptions/consumers/queue_consumer.py",
+    "src/sentry/remote_subscriptions/consumers/result_consumer.py",
+    ".python-version",
+    "CLAUDE.md",
+    "src/sentry/utils/arroyo.py",
+    "src/sentry/processing/backpressure/arroyo.py",
+    "src/sentry/consumers/dlq.py",
+    "src/sentry/uptime/consumers/results_consumer.py",
+    "src/sentry/consumers/__init__.py",
+    "tests/sentry/uptime/consumers/test_results_consumer.py",
+    "src/sentry/consumers/validate_schema.py",
+    "src/sentry/snuba/query_subscriptions/run.py",
+    "src/sentry/consumers/synchronized.py"
+  ],
+  "searches": [
+    "list_files * in src/sentry/remote_subscriptions/consumers",
+    "grep python_requires|requires-python|Programming Language :: Python in .",
+    "grep ShutDown|\\.shutdown\\(immediate in .",
+    "list_files * in .",
+    "grep python|arroyo in requirements-base.txt",
+    "grep def join|def close|def poll|def terminate|def submit in src/sentry",
+    "grep class ProcessingStrategy in .",
+    "grep \\.join\\( in src/sentry",
+    "grep alive|threading|Thread in src/sentry",
+    "list_files *.cfg in .",
+    "grep ProcessingStrategy\\[ in src/sentry",
+    "grep class ProcessResult|strategy_processing_mode|def setUp|def send_result|def create_uptime_result in tests/sentry/uptime/consumers/test_results_consumer.py",
+    "grep create_with_partitions in src/sentry",
+    "grep def get_topic_definition|KAFKA_TOPIC_OVERRIDES|lru_cache in src/sentry/utils/kafka_config.py",
+    "grep wait_until_empty|WorkItem|work_item.message|FixedQueuePool|SimpleQueueProcessingStrategy in .",
+    "grep MessageRejected in src/sentry",
+    "list_files **/arroyo/processing/processor.py in .",
+    "grep join_timeout|\\.join\\(|shutdown_strategy_before_consumer|def _close|def _shutdown in src/sentry/consumers",
+    "grep def |join|close|terminate in src/sentry/replays/_case_studies/INC_1184_consumer_backlog_from_increased_threads/report.py",
+    "grep join\\( in src/sentry/snuba/query_subscriptions/run.py",
+    "grep rebalanc in tests/sentry",
+    "grep close_old_connections|django_db_reset_queries|ThreadPoolExecutor in src/sentry/monitors/consumers/monitor_consumer.py",
+    "grep revoke|rebalance|create_with_partitions in src/sentry",
+    "grep ResultsStrategyFactory in src/sentry",
+    "grep join_timeout in tests"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 289967,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": true,
+  "verdictSource": "derived",
+  "statedVerdict": null,
+  "diff_chars": 55882,
+  "diff_chars_injected": 55882,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "deepseek/deepseek-v4.1-flash-1214",
+  "answering_models": [
+    "deepseek/deepseek-v4.1-flash-1214"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 1012587,
+  "cached_tokens": 838144,
+  "cache_write_tokens": null,
+  "completion_tokens": 73214,
+  "reasoning_tokens": 69386,
+  "duration_seconds": 308.8148618328851,
+  "cost_usd": 0.023050729,
+  "cost_basis": "alias_pricing"
+}

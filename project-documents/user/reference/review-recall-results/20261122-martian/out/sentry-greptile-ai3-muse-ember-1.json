@@ -1,0 +1,320 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Upsampled count sums a nullable, unverified `sample_weight` column without a coalesce fallback",
+      "description": "The new `upsampled_count` aggregates `sum(Column(\"sample_weight\"))` and the transform/comments in `src/sentry/api/helpers/error_upsampling.py:81` assume `sample_weight` exists for every allowlisted-project event. The ingestion code inspected at `src/sentry/event_manager.py:774` only sets `sample_rate` when the client sends a valid `contexts.error_sampling.client_sample_rate`; older events, non-sampling SDKs, and events predating allowlisting have no such value. I found no definition/mapping/default for `sample_weight` elsewhere in the inspected `src/sentry` tree, and no Snuba-side default is established by this diff, so the schema assumption is unverified. With no `coalesce(... , 1)`, rows without a weight contribute nothing to `sum(...)`, silently undercounting mixed sampled/unsampled data. `toInt64(sum(...))` also truncates fractional weights.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1042",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`upsampled_count()` is publicly callable and bypasses all allowlist/dataset gating",
+      "description": "The `SnQLFunction` is not marked `private=True`, unlike internal-only functions in the same converter. `DiscoverFunction.is_accessible` in `src/sentry/search/events/fields.py` allows any non-private function, so a direct API request for `yAxis=upsampled_count()` (or via field/orderby parsing) can reach the aggregation without going through `is_errors_query_for_error_upsampled_projects`, the all-projects allowlist, or the discover/errors-only checks. On datasets/projects where `sample_weight` is absent or meaningless this yields wrong counts or Snuba failures instead of a clean validation error. It should be private with explicit internal ACL plumbing, or resolution should be guarded by the same eligibility check.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1042",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Error-query detection is a raw substring match with false positives and false negatives",
+      "description": "Detection is only `\"event.type:error\" in request.GET.get(\"query\", \"\").lower()`. That matches negated (`!event.type:error`), mixed (`event.type:error OR event.type:transaction`), and quoted/free-text occurrences such as `message:\"event.type:error\"`, causing non-error or mixed discover queries to be upsampled. It also misses error queries that do not spell the filter literally, such as empty/`level:error` discover queries or the internal split queries noted above. The query should be parsed into search filters and required to positively restrict `event.type` to error with no transaction inclusion for the actual subquery being executed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py#_is_error_focused_query",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cache key uses `hash()` of project IDs and the invalidation helper is dead code",
+      "description": "The cache key is built from `hash(tuple(sorted(snuba_params.project_ids)))`; different project sets can collide to the same key and inherit another set's cached eligibility for the TTL window. `invalidate_upsampling_cache` at `src/sentry/api/helpers/error_upsampling.py:67` has no callers in the inspected source, so allowlist changes rely solely on the 60-second TTL and, even if called, it only invalidates one exact project-set key. The new tests mock `options.get` without clearing or invalidating this cache, so if the test cache persists across methods the partial/no-allowlist integration cases can inherit a previously cached `True` for the same org/project set \u2014 that flush behaviour was not verified in the tests. Use a deterministic joined-ID key (or include the allowlist version) and wire/drop invalidation coherently.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:27",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Transformation only handles exact `count()`, missing equations, aliases, ordering, and top-events selection",
+      "description": "`transform_query_columns_for_error_upsampling` only rewrites a whole column equal to `count()` after strip/lower. It misses equation axes containing `count()` (e.g. `equation|count() / 100`), aliased forms, and `count(<column>)`, so multi-axis charts can mix upsampled and raw counts. In the top-events path at `src/sentry/api/endpoints/organization_events_stats.py:253`, only `timeseries_columns` is transformed while `selected_columns` from `get_field_list` and the orderby remain raw `count()`; the RPC top-events path at `src/sentry/api/endpoints/organization_events_stats.py:236` likewise keeps `raw_groupby`/`orderby` unchanged. Top-event ranking/selection therefore stays on raw counts while displayed series are upsampled.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test factory duplicates production sampling validation divergently and swallows errors",
+      "description": "The new helper re-implements `_derive_client_error_sampling_rate` (`src/sentry/event_manager.py:774`) but drops the allowlist check, the `isinstance((int, float))` check, the `0 < rate <= 1` validation, and the warning/metric for invalid ranges; it accepts string/out-of-range numeric values via `float(...)`. Both extraction and conversion are wrapped in bare `except Exception: pass`, hiding malformed contexts. Because it mutates `normalized_data` before `manager.save(...)` in `Factories.store_event`, a preset `sample_rate` can persist for events that production ingestion would not mark as sampled, so fixtures can diverge from prod and mask the nullable-weight problem above. Reuse the production derivation/validation instead of a second, laxer copy.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/testutils/factories.py#_set_sample_rate_from_error_sampling",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests cover private helpers but not the public eligibility, cache, or mixed-data behaviour",
+      "description": "The unit tests exercise private helpers (`_are_all_projects_error_upsampled`, `_is_error_focused_query`, `_should_apply_sample_weight_transform`) and the column transform, but never the public `is_errors_query_for_error_upsampled_projects` entry point, its cache/`invalidate_upsampling_cache`, negated/OR/mixed queries, split-dashboard queries, top-events/equations/orderby upsampling, direct user-supplied `upsampled_count()`, or the errors dataset end-to-end (the integration cases use discover with `event.type:error`). The integration fixtures also only store sampled events (rate `0.1` via the factory hack) and include no allowlisted-project event without `sample_rate`, so the null/mixed-weight correctness risk would not be caught. `tests/snuba/api/endpoints/test_organization_events_stats.py` should add those cases through the HTTP API.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Upsampling transform is duplicated across three branches, including a dead RPC path",
+      "description": "The same `if upsampling_enabled: final_columns = transform_query_columns_for_error_upsampling(query_columns)` block is repeated in the top-events branch, the RPC branch, and the standard branch, with redundant `should_upsample` \u2192 `upsampling_enabled` aliasing. The RPC datasets (`spans_rpc`/`ourlogs`) are already excluded by `_should_apply_sample_weight_transform`, making the RPC transform unreachable while still implying the SnQL string is valid for the RPC/EAP resolver, which was not verified. Compute `final_columns` once at the top of `_get_event_stats` and remove the dead branches/indirection; the changed blank lines also carry trailing whitespace.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:279",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Docstrings contradict the actual caching and split-query flow",
+      "description": "`_are_all_projects_error_upsampled` claims it \u201creads the allowlist fresh each time\u201d and that differing results during a request are intentional, but its caller caches the result for 60 seconds, so it does not reliably read fresh. The endpoint/helper comments claim the cached decision \u201censures consistent behavior\u201d and a \u201clate transformation ensures most current schema assumptions,\u201d yet each split sub-invocation recomputes eligibility against the original request (see above). `invalidate_upsampling_cache` is documented as something that \u201cshould be called when the allowlist changes,\u201d but nothing calls it. These comments assert guarantees the code does not provide.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py#_are_all_projects_error_upsampled",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "All-projects allowlist gate fails closed for empty and partial allowlists",
+      "description": "Verified in `_are_all_projects_error_upsampled`: empty project list returns `False`, empty allowlist returns `False`, and `all(project_id in allowlist ...)` requires every queried project to be allowlisted. This fail-closed core is correct in isolation and is covered by the unit test; it does not offset the bypass, stale-cache, and scoped-query issues above, which can circumvent or misapply this check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:58",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "FAIL",
+      "title": "Eligibility is computed from the outer dataset/request, not the actual scoped/split query",
+      "description": "`_get_event_stats(scoped_dataset, ...)` calls the eligibility helper with the closure `dataset` and the original `request`, ignoring both its `scoped_dataset` parameter and its `query` parameter. The dashboard-split factory at `src/sentry/api/endpoints/organization_events_stats.py:326` calls `_get_event_stats` with synthetic queries such as errors-only (`AND !event.type:transaction`) and transactions-only (`AND event.type:transaction`), but eligibility still reads the original GET query and outer dataset. Consequently an errors split for a metrics/discover widget can miss upsampling when the original query lacks `event.type:error`, and a transactions-only subquery can inherit error eligibility from an original error-focused request. Eligibility needs to be derived from `scoped_dataset` plus the actual `query` argument for that invocation.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:210",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Upsampled count sums a nullable, unverified `sample_weight` column without a coalesce fallback",
+      "location": "src/sentry/search/events/datasets/discover.py:1042",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "`upsampled_count()` is publicly callable and bypasses all allowlist/dataset gating",
+      "location": "src/sentry/search/events/datasets/discover.py:1042",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Error-query detection is a raw substring match with false positives and false negatives",
+      "location": "src/sentry/api/helpers/error_upsampling.py#_is_error_focused_query",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cache key uses `hash()` of project IDs and the invalidation helper is dead code",
+      "location": "src/sentry/api/helpers/error_upsampling.py:27",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Transformation only handles exact `count()`, missing equations, aliases, ordering, and top-events selection",
+      "location": "src/sentry/api/helpers/error_upsampling.py:81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Test factory duplicates production sampling validation divergently and swallows errors",
+      "location": "src/sentry/testutils/factories.py#_set_sample_rate_from_error_sampling",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests cover private helpers but not the public eligibility, cache, or mixed-data behaviour",
+      "location": "tests/sentry/api/helpers/test_error_upsampling.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Upsampling transform is duplicated across three branches, including a dead RPC path",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:279",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstrings contradict the actual caching and split-query flow",
+      "location": "src/sentry/api/helpers/error_upsampling.py#_are_all_projects_error_upsampled",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "All-projects allowlist gate fails closed for empty and partial allowlists",
+      "location": "src/sentry/api/helpers/error_upsampling.py:58",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "diff": "6ed572a59d2f51323f982a2cd7330cbaf12f890a...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-16T13:06:09.161669",
+  "model": "meta/muse-ember-1.1",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 33,
+  "injected": [],
+  "files_read": [
+    "src/sentry/api/endpoints/organization_events_stats.py",
+    "src/sentry/api/helpers/error_upsampling.py",
+    "src/sentry/search/events/datasets/discover.py",
+    "src/sentry/testutils/factories.py",
+    "tests/sentry/api/helpers/test_error_upsampling.py",
+    "tests/snuba/api/endpoints/test_organization_events_stats.py",
+    "src/sentry/options/defaults.py",
+    "src/sentry/event_manager.py",
+    "src/sentry/search/events/types.py",
+    "src/sentry/utils/cache.py",
+    "src/sentry/snuba/errors.py",
+    "src/sentry/search/events/builder/errors.py",
+    "src/sentry/search/events/builder/discover.py",
+    "src/sentry/search/events/fields.py",
+    "src/sentry/snuba/utils.py",
+    "src/sentry/api/bases/organization_events.py"
+  ],
+  "searches": [
+    "list_files * in .",
+    "grep issues\\.client_error_sampling\\.project_allowlist|client_error_sampling in .",
+    "grep sample_weight|upsampled_count|error_upsampling in .",
+    "grep class.*ErrorsDataset|errors.*function_converter|SnubaParams in .",
+    "grep sample_weight in src/sentry",
+    "grep sample_rate in src/sentry/snuba",
+    "grep project_ids in src/sentry/search/events/types.py",
+    "grep invalidate_upsampling_cache in src/sentry",
+    "grep upsampled_count in src/sentry/search/events/datasets",
+    "grep function_converter in src/sentry/search/events/datasets/errors.py",
+    "list_files * in src/sentry/search/events/datasets",
+    "grep errors in src/sentry/snuba/errors.py",
+    "grep class.*Errors.*Dataset|class.*Discover in src/sentry/search/events/builder",
+    "list_files * in src/sentry/search/events/builder",
+    "grep sample_rate in src/sentry/search",
+    "grep sample_rate in src/sentry/snuba/events.py",
+    "grep 1 /|divide.*sample|inverse in src/sentry/search/events/datasets/discover.py",
+    "grep hash\\(tuple in src/sentry",
+    "grep class SnQLFunction in src/sentry/search/events/fields.py",
+    "grep private.*True|functions_acl in src/sentry/search/events/datasets/discover.py",
+    "grep get_dataset|dataset.*=.*discover|Dataset\\.Events in src/sentry/api/bases/organization_events.py",
+    "grep scoped_dataset|get_scoped_dataset|dataset.*errors in src/sentry/api/endpoints/organization_events_stats.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "stop",
+  "reasoning_chars": 1049,
+  "failed_tool_calls": 3,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "n/a (non-SDK)",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 24916,
+  "diff_chars_injected": 24916,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "meta/muse-ember-1.1",
+  "answering_models": [
+    "meta/muse-ember-1.1"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": null,
+  "profile": "openrouter",
+  "turns": 20,
+  "prompt_tokens": 2324431,
+  "cached_tokens": 1991964,
+  "cache_write_tokens": null,
+  "completion_tokens": 16357,
+  "reasoning_tokens": 11750,
+  "duration_seconds": 100.32093937508762,
+  "cost_usd": 0.032981568,
+  "cost_basis": "alias_pricing"
+}
