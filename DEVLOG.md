@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261215
+dateUpdated: 20261217
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261215
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261217
+
+### Release 0.25.16
+
+- **Contents:** raw provider responses no longer reach error text or review files (`f8f9091c`), including when the error field is null (`2e60effe`). Model aliases and prices updated, `muse-ember`, `minimax4`, `glm54` and `gemini4-hydrogen` added, `grok-code` and `trinity` removed, Codex minimum raised to 0.178 (`b0d868f2`). Public-benchmark results for Muse Ember and DeepSeek Flash 1214 (`c098fd71`).
 
 ## 20261215
 

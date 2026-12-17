@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.16] - 20261217
+
 ### Added
 - New model aliases through OpenRouter: `muse-ember`, `minimax4`, `glm54` and `gemini4-hydrogen`.
 
