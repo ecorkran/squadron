@@ -154,9 +154,18 @@ SHIPPED_LINE_PASS_KEYS = [
 ]
 
 
+#: The models the pins were recorded with. A stage key holds its model id, so moving the
+#: shipped alias to a new model changes the key, as it should; the pins guard the code alone.
+PINNED_MODELS: dict[str, aliases.ModelAlias] = {
+    "sol": {"profile": "openai-oauth", "model": "gpt-6.1-sol"},
+    "sol-r": {"profile": "openrouter", "model": "openai/gpt-6.1-sol"},
+}
+
+
 @pytest.fixture(autouse=True)
-def built_in_aliases_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(aliases, "load_user_aliases", lambda: {})
+def recorded_aliases_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No alias of the machine's own; the ones that moved since the pins keep their old model."""
+    monkeypatch.setattr(aliases, "load_user_aliases", lambda: dict(PINNED_MODELS))
 
 
 def _recipe(name: str) -> Recipe:
