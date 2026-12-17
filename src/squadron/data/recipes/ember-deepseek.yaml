@@ -1,0 +1,11 @@
+# Two cheap tool-using reviewers on OpenRouter (needs OPENROUTER_API_KEY), duplicates merged by
+# haiku on the SDK. No pipeline uses this recipe by default.
+name: ember-deepseek
+reviewers: [muse-ember, deepseek4-flash]
+dedupe: haiku
+keep_categories:
+  - correctness
+  - security-hygiene
+  - error-handling-observability
+  - consistency-rot
+  - type-contract-debt

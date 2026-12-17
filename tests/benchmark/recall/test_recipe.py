@@ -40,6 +40,7 @@ SHIPPED = {
     "haiku-line-pass",
     "haiku-line-pass-verified",
     "haiku-xhigh-x2",
+    "ember-deepseek",
 }
 MARTIAN_RULES = (
     REPO_ROOT / "project-documents/user/reference/review-recall-results/20261122-martian"
@@ -212,6 +213,13 @@ def test_the_verified_recipe_is_haiku_line_pass_plus_its_verifiers() -> None:
     assert verified == plain.model_copy(
         update={"name": "haiku-line-pass-verified", "verifiers": verified.verifiers}
     )
+
+
+def test_ember_deepseek_merges_and_filters_as_the_default_code_recipe_does() -> None:
+    default = load_recipe(SHIPPED_DIR / "haiku-line-pass.yaml")
+    pair = load_recipe(SHIPPED_DIR / "ember-deepseek.yaml")
+    assert pair.reviewers == ("muse-ember", "deepseek4-flash")
+    assert pair.dedupe == default.dedupe and pair.keep_categories == default.keep_categories
 
 
 def test_the_benchmark_scores_haiku_line_pass_without_its_dedupe() -> None:
