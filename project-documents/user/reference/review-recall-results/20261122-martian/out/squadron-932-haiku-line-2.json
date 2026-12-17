@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "New test calls `get_typed_config` with no import visible in the diff",
+      "description": "`test_background_idle_timeout_coerces_on_set` calls `get_typed_config(...)`, and no hunk in this file adds that import. The existing `set_config` and `get_config` calls are in the unchanged part of the file. If the module-level import block does not already include `get_typed_config`, this test fails with a `NameError` instead of exercising the coercion path. Other new tests in the same diff import locally (`tests/config/test_manager.py`, `tests/pipeline/test_summary_oneshot.py`), so this one may be the odd one out. Confirm the import before merging.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/config/test_keys.py#TestPipelineConfigKeys",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`ItemOutcome` used in a new test without a visible import",
+      "description": "`TestFinalTextInBatchFlags` asserts `report.records[0].outcome is ItemOutcome.FLAGGED`. The diff adds no `ItemOutcome` import to this file. It may already be imported at module level, which I cannot verify from the diff. If it is not, the test fails at runtime with a `NameError`.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/pipeline/test_executor_each.py#TestFinalTextInBatchFlags",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New test calls `get_typed_config` with no import visible in the diff",
+      "location": "tests/config/test_keys.py#TestPipelineConfigKeys",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`ItemOutcome` used in a new test without a visible import",
+      "location": "tests/pipeline/test_executor_each.py#TestFinalTextInBatchFlags",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-932",
+    "diff": "262d0ba064dcc6fa09efb5908eecc1447fd0582b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:57:53.061597",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 143088,
+  "diff_chars_injected": 143088,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 69316,
+  "cached_tokens": 69314,
+  "cache_write_tokens": 0,
+  "completion_tokens": 10039,
+  "reasoning_tokens": null,
+  "duration_seconds": 42.347083625150844,
+  "cost_usd": 0.011653440000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

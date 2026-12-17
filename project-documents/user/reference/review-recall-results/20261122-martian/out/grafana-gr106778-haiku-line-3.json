@@ -1,0 +1,165 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "FilterView drops the `key` prop from the list item while the `key` variable is still in scope",
+      "description": "The old call passed `key={key}` to `GrafanaRuleLoader`. The replacement `<GrafanaRuleListItem rule={rule} groupIdentifier={groupIdentifier} namespaceName={ruleWithOrigin.namespaceName} showLocation={true} />` has no key. The `key` variable is still defined for the other origin branches, so this rendering path is inside a mapped list. React will warn about missing keys and may reconcile rows incorrectly when the list reorders. Restore `key={key}` on the `GrafanaRuleListItem` element.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157-163",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "RuleActionsButtons.V2 passes a possibly undefined `rule` to `useRulerRuleAbility`",
+      "description": "The `RuleProps` type now makes `rule` optional (`rule?: RulerRuleDTO`), and the list view deliberately omits it. The unchanged line `useRulerRuleAbility(rule, groupIdentifier, AlertRuleAction.Update)` still passes `rule` directly. The diff shows `useRulerRuleAbilities` was widened to accept `RulerRuleDTO | undefined`, but `useRulerRuleAbility` is outside the hunk. If its parameter is still `RulerRuleDTO`, this is a type error. If it is not widened, it is a runtime path that receives `undefined` for Grafana rules. Widen the signature, or guard the call the same way `getIsProvisioned` and `getEditableIdentifier` guard `rule`.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx#RuleActionsButtons",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test asserts four menu items while granting delete permission and defining an unused delete locator",
+      "description": "The `beforeEach` grants `AlertingRuleDelete`, and `ui.menuItems.delete` is defined. The test \"should render correct menu actions when More button is clicked\" then asserts `byRole('menuitem').getAll().length` is `4`, with a comment saying \"all 4 menu actions\". With delete allowed, the Delete action is likely also rendered, so the count assertion and the comment do not match the granted permissions. Either assert the delete item explicitly and update the count, or revoke delete for this test.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.test.tsx#GrafanaGroupLoader",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "RulesTable Grafana tests mock hooks that the exercised V2 component does not call",
+      "description": "The Grafana-rule tests \"Should not render Edit button\u2026\" and related cases set `mocks.useAlertRuleAbility`. The list path renders `RuleActionsButtons.V2`, which calls `useRulerRuleAbility` and `useGrafanaPromRuleAbility`, not `useAlertRuleAbility`. The mock comment (\"RuleActionsButtons still needs to use the useAlertRuleAbility hook\") also describes the non-V2 component. These tests can pass for the wrong reason because the mocked hook is not on the rendered path. Mock the hook that `RuleActionsButtons.V2` actually uses, and correct the comment.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/components/rules/RulesTable.test.tsx#RulesTable RBAC",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`isPluginProvidedRule` is called with a Grafana Prometheus DTO",
+      "description": "In `useAllGrafanaPromRuleAbilities`, `isPluginProvidedRule(rule)` receives a `GrafanaPromRuleDTO | undefined`. The old call sites passed a `RulerRuleDTO`. The signature of `isPluginProvidedRule` is not in the diff, so this may be a type error or may rely on a union that the diff does not show. Confirm the parameter type accepts the Prometheus DTO, or add a Prometheus-specific check.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts#useAllGrafanaPromRuleAbilities",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "FilterView drops the `key` prop from the list item while the `key` variable is still in scope",
+      "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157-163",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "RuleActionsButtons.V2 passes a possibly undefined `rule` to `useRulerRuleAbility`",
+      "location": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx#RuleActionsButtons",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test asserts four menu items while granting delete permission and defining an unused delete locator",
+      "location": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.test.tsx#GrafanaGroupLoader",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "RulesTable Grafana tests mock hooks that the exercised V2 component does not call",
+      "location": "public/app/features/alerting/unified/components/rules/RulesTable.test.tsx#RulesTable RBAC",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`isPluginProvidedRule` is called with a Grafana Prometheus DTO",
+      "location": "public/app/features/alerting/unified/hooks/useAbilities.ts#useAllGrafanaPromRuleAbilities",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr106778",
+    "diff": "5e9d2108d0b700e58f104fd97a35a805e38e0397...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:47:07.431567",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 61662,
+  "diff_chars_injected": 61662,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 31209,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 29122,
+  "completion_tokens": 10113,
+  "reasoning_tokens": null,
+  "duration_seconds": 41.5235196670983,
+  "cost_usd": 0.013884050000000002,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

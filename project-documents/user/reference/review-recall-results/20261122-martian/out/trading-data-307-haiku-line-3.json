@@ -1,0 +1,165 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`--estimate` returns BUY for any non-nothing verdict, including refusals",
+      "description": "In `judge_estimate`, the new early return `if not check_ceilings: return Estimate.BUY` sits before the `summary[\"verdict\"] != VERDICT_ALLOWED` check. With `check_ceilings=False` (the `--estimate` path), a summary with verdict `refused` for a non-ceiling reason returns `BUY`. `_estimate_only` then prints `the PM runs: <command>` for a purchase the planner refused. The test `test_estimate_prints_the_command_and_buys_nothing` only exercises `reasons: [\"ceiling\"]`, so it does not catch this. The verdict check should run before the ceiling skip, or the skip should only bypass the ceiling comparisons.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "scripts/cutover_304_checks.py#judge_estimate",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Over-session names are pooled per product across all families",
+      "description": "`_family_evidence` builds `named` keyed only by `product`, and extends it inside the loop over every coverage read (ohlcv-1m and statistics). `accounting.over_failures(rows, named)` then attaches the full product list to every family of that product. An `over` failure on ES ohlcv-1m would therefore name ES statistics sessions, and the reverse. Key `named` by `(product, schema)` and look it up with the row's schema.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "scripts/cutover_304_evidence.py#_family_evidence",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`over_sessions` may receive a product entry rather than a coverage document",
+      "description": "`over_sessions` is documented and tested as taking a statistics `coverage` document with a top-level `volume_checks` key. `_family_evidence` calls it with each element of `doc[\"products\"]`. This is only correct if `coverage_to_dict` places `volume_checks` inside each product entry. I could not confirm that from the diff. If it is wrong, `coverage.get(\"volume_checks\")` returns `None` and the over-session list is always empty, so `over` failures carry no names.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "scripts/cutover_304_evidence.py#_family_evidence",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`EXIT_USAGE` is defined and never used",
+      "description": "The new constant `EXIT_USAGE = 2` is not referenced in the changed code. `main` returns the argparse exit code directly. Remove the constant or use it where the usage exit is returned.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "scripts/cutover_304_first_purchase.py#main",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Removed module constants may still have callers outside the diff",
+      "description": "The diff removes `CEILING_PER_PASS_USD`, `CEILING_CAP_30D_USD`, `CEILING_COMMAND`, `SESSION_CALENDAR`, `START_FILE`, `BASELINE_FILE`, `PRODUCTS`, `BARS_START`, `BARS_END`, `STATISTICS_START` and `STATISTICS_END`. I could not search the repository for remaining references, so any that remain elsewhere would fail with `AttributeError` or `NameError`. Run a repository-wide search for these names.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`--estimate` returns BUY for any non-nothing verdict, including refusals",
+      "location": "scripts/cutover_304_checks.py#judge_estimate",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Over-session names are pooled per product across all families",
+      "location": "scripts/cutover_304_evidence.py#_family_evidence",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`over_sessions` may receive a product entry rather than a coverage document",
+      "location": "scripts/cutover_304_evidence.py#_family_evidence",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`EXIT_USAGE` is defined and never used",
+      "location": "scripts/cutover_304_first_purchase.py#main",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Removed module constants may still have callers outside the diff",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-307",
+    "diff": "dcfb86f1183b2c8ff87bb4309563930fbccd4bb0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:00:11.902082",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 97780,
+  "diff_chars_injected": 97780,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 55336,
+  "cached_tokens": 55334,
+  "cache_write_tokens": 0,
+  "completion_tokens": 13676,
+  "reasoning_tokens": null,
+  "duration_seconds": 56.05546262487769,
+  "cost_usd": 0.01202804,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

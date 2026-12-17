@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`resume_item` reports every OSError as a failed batch-report write",
+      "description": "The outer `try` in `resume_item` wraps all of `_resume_locked`, and its `except OSError` branch returns `HALTED` with the message `cannot write the batch report: {exc}`. That `OSError` can come from more than the report write. `_validate` calls `load_pipeline(state.pipeline)` with no guard, and a missing pipeline file raises `FileNotFoundError`, which is an `OSError`. Source evaluation in `_select_item` reads design and review files from disk and can raise `OSError` too. In those cases the operator is told the report could not be written, and the report on disk was never touched. The message should come from the report-write site, or the handler should name the real failing operation.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/item_resume.py#resume_item",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A failed report write leaves its temp file behind",
+      "description": "`_write_atomic` creates the temp file with `tempfile.NamedTemporaryFile(..., delete=False)`. If `handle.write(text)` raises, or `temp.replace(target)` fails, nothing removes the temp file. The `except OSError` only logs and re-raises. The error path the tests cover (`No space left on device`) therefore leaves a partial `.<name>.<random>` file in the runs directory on each failed write. The docstring's claim that a failed write \"leaves the previous report intact\" holds for the target, but the partial temp file is never cleaned up.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/batch_report.py#_write_atomic",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`resume_item` reports every OSError as a failed batch-report write",
+      "location": "src/squadron/pipeline/item_resume.py#resume_item",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "A failed report write leaves its temp file behind",
+      "location": "src/squadron/pipeline/batch_report.py#_write_atomic",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-197",
+    "diff": "e0dc580dc806b526ab6fa57ccc2d381ca9b7eece...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:04:05.173581",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 181789,
+  "diff_chars_injected": 181789,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 88235,
+  "cached_tokens": 88233,
+  "cache_write_tokens": 0,
+  "completion_tokens": 32975,
+  "reasoning_tokens": null,
+  "duration_seconds": 126.8834513342008,
+  "cost_usd": 0.02519523,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

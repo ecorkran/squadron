@@ -1,0 +1,165 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`updateManyByCredentialId` accepts the full relational update input, which `updateMany` does not accept",
+      "description": "The new method types `data` as `Prisma.SelectedCalendarUpdateInput`, which includes relation fields. Prisma's `updateMany` accepts only the scalar mutation input (`SelectedCalendarUpdateManyMutationInput`). Callers can therefore pass relation fields that type-check here but fail at runtime. The narrower type would be the correct contract. The only caller in the diff is `CalendarService.ts`, which passes `{}`.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/repository/selectedCalendar.ts#updateManyByCredentialId",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removing `satisfies Prisma.SelectedCalendarFindManyArgs` drops a compile-time check",
+      "description": "`findMany` previously built `args` and checked it with `satisfies Prisma.SelectedCalendarFindManyArgs`. The new inline call `prisma.selectedCalendar.findMany({ where, select, orderBy })` removes that check. Because `FindManyArgs` is a local type, a mismatched shape can now reach Prisma without a compile error at this boundary.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/lib/server/repository/selectedCalendar.ts#findMany",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Migration comment describes a column with no default, but the SQL adds one",
+      "description": "The header warning says the column was \"added ... without a default value. This is not possible if the table is not empty,\" but the statement that follows is `ADD COLUMN \"updatedAt\" ... NOT NULL DEFAULT NOW()`, which does have a default. The warning looks copied from Prisma's generated output and contradicts the code. It should be removed or rewritten to describe the default-based approach.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:1-9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`SelectedCalendarRepository` is used in `CalendarService` without an import in the hunk",
+      "description": "The new line calls `SelectedCalendarRepository.updateManyByCredentialId(...)`. The shown hunk adds no import for `SelectedCalendarRepository`. The file may already import it. Confirm the import exists, or the code will not compile.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:1022",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`sed -i ''` is BSD/macOS-only and fails on GNU/Linux",
+      "description": "The script uses `sed -i '' -E ...`. On GNU sed (Linux, many CI images), the empty string after `-i` is treated as the script, which breaks the update. The script also depends on `tmole`, `pgrep`, and `bash`-only `{1..20}` brace expansion. If the script is meant to be cross-platform, use a portable form such as `sed -i.bak ... && rm -f \"$ENV_FILE.bak\"`, or document that it is macOS-only.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "scripts/test-gcal-webhooks.sh:68",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`updateManyByCredentialId` accepts the full relational update input, which `updateMany` does not accept",
+      "location": "packages/lib/server/repository/selectedCalendar.ts#updateManyByCredentialId",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Removing `satisfies Prisma.SelectedCalendarFindManyArgs` drops a compile-time check",
+      "location": "packages/lib/server/repository/selectedCalendar.ts#findMany",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Migration comment describes a column with no default, but the SQL adds one",
+      "location": "packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:1-9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`SelectedCalendarRepository` is used in `CalendarService` without an import in the hunk",
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:1022",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`sed -i ''` is BSD/macOS-only and fails on GNU/Linux",
+      "location": "scripts/test-gcal-webhooks.sh:68",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca22532",
+    "diff": "74608dcfae2592562c1b07b0b24a783d6f80659a...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:48:41.074922",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 23017,
+  "diff_chars_injected": 23017,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 13243,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 11156,
+  "completion_tokens": 5993,
+  "reasoning_tokens": null,
+  "duration_seconds": 25.84591145813465,
+  "cost_usd": 0.00643415,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

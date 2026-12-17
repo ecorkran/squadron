@@ -1,0 +1,125 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Test \"shouldn't be able to update the topGroup\" sends myGroup's representation to topGroup's path",
+      "description": "In `testManageGroup`, the call `realmAdminClient.realm(...).groups().group(topGroup.getId()).update(myGroup)` uses topGroup's ID in the path but sends `myGroup`, whose ID and name differ, as the body. The test is meant to show that myadmin cannot update topGroup, but it actually exercises a mismatched id/body pair. The expected ForbiddenException could come from the id mismatch rather than from the permission check, so the assertion may not prove what its comment claims. The fixture should be a representation of topGroup (for example, `topGroup` itself with a changed name).",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/GroupResourceTypeEvaluationTest.java#testManageGroup",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removal of AdminRoles.ADMIN from V2 user checks may change master-admin behavior",
+      "description": "`UserPermissionsV2.canView(UserModel)`, `canManage(UserModel)` previously checked `AdminRoles.ADMIN` alongside `MANAGE_USERS` and `VIEW_USERS`. The diff drops `ADMIN` from those checks, and the same removal happens in the new `GroupPermissionsV2` and in `UserPermissionsV2.canMapRoles`/`canManageGroupMembership` (which now use only `MANAGE_USERS`). Unless `root.hasOneAdminRole` still treats `ADMIN` as implied, callers that held only the `ADMIN` role lose access to users. Whether this is intended should be confirmed and called out in the change description.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissionsV2.java#canView",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Per-user permission filter removed from UsersResource.searchForUser",
+      "description": "The line `.filter(usersEvaluator::canView)` was deleted from `searchForUser`. Result filtering now depends entirely on the SQL-level `GROUPS` session attribute built from `getGroupIdsWithViewPermission()`. That only covers group-based access. Any case where `UserPermissionEvaluator.canView(user)` grants access without the group filter matching it (for example, a per-user VIEW/MANAGE permission combined with other conditions) is no longer enforced in the result set. The same deletion also appears in the parallel edit in `BruteForceUsersResource.searchForUser`, which never had the filter, so the two paths now behave differently. Restoring the per-user filter, or proving the SQL filter is exactly equivalent to `canView(user)`, would close the gap.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/../../UsersResource.java#searchForUser",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test \"shouldn't be able to update the topGroup\" sends myGroup's representation to topGroup's path",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/GroupResourceTypeEvaluationTest.java#testManageGroup",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removal of AdminRoles.ADMIN from V2 user checks may change master-admin behavior",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/UserPermissionsV2.java#canView",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Per-user permission filter removed from UsersResource.searchForUser",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/../../UsersResource.java#searchForUser",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37038",
+    "diff": "adbf7e325f79be3b8e5cfa54483c962fd3f5683d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:44:07.394026",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 66033,
+  "diff_chars_injected": 66033,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 30996,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 28909,
+  "completion_tokens": 8043,
+  "reasoning_tokens": null,
+  "duration_seconds": 35.37251116707921,
+  "cost_usd": 0.012784549999999999,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

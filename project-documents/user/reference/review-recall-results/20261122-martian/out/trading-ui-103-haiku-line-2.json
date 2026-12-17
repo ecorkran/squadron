@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Documented \"first error\" contract contradicts the code, which overwrites with the latest error",
+      "description": "`UseChartProviderResult.error` is documented as \"The first error from any provider operation, or null\" (src/chart/chart-operations.ts, in the `UseChartProviderResult` type). The implementation does not do that. `setOperationError` runs `setMount((current) => ({ ...current, error: failure }))`, which replaces any existing error on every failure. A second failure therefore overwrites the first, so consumers see the most recent error. The same mismatch appears in the error-funnel comment in `runGuarded`, which describes errors as \"surfaced as state\". The test \"keeps the first error rather than being reset by a later success\" in src/test/use-chart-provider.errors.test.tsx does not exercise two failures. It only checks that a later successful resize leaves the error in place, so it does not catch the overwrite. Either keep the first failure (for example, only set `error` when `current.error` is null) and add a two-failure test, or change the doc to \"the most recent error\" and rename the test to match what it checks.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/chart/use-chart-provider.ts#setOperationError",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Pixel assertions assume the surface token is a hex literal",
+      "description": "`hexToRgba` parses the `--color-surface` value as `#rrggbb` and the chart-live assertions compare it against `getImageData` output. If the theme token is ever written as `oklch(...)`, `rgb(...)`, or a shorthand hex, `parseInt` returns `NaN` and the assertion fails for a reason unrelated to rendering. I could not verify the actual token format from the diff, so this is unconfirmed.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "e2e/chart-live.spec.ts#samplePanes",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Documented \"first error\" contract contradicts the code, which overwrites with the latest error",
+      "location": "src/chart/use-chart-provider.ts#setOperationError",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Pixel assertions assume the surface token is a hex literal",
+      "location": "e2e/chart-live.spec.ts#samplePanes",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-ui-103",
+    "diff": "a4f9b6cf446929d056689df48082a701467d74e7...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:57:09.422790",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 92528,
+  "diff_chars_injected": 92528,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 47742,
+  "cached_tokens": 47740,
+  "cache_write_tokens": 0,
+  "completion_tokens": 5234,
+  "reasoning_tokens": null,
+  "duration_seconds": 23.452740042004734,
+  "cost_usd": 0.0071254000000000005,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

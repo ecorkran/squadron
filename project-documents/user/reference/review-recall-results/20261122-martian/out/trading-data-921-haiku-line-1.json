@@ -1,0 +1,185 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Operator-writable installer is granted root via NOPASSWD sudo",
+      "description": "The `MT_INSTALL` alias grants `manta` passwordless `root` execution of `/home/manta/source/repos/manta/trading-data/deploy/install-production.sh --ref *`. That path lives in the operator's own checkout, which `manta` owns and can edit. Anyone who can modify that script can run arbitrary code as root with no password. `scripts/cutover_common.py` `install()` (the `installer = ...parents[1] / \"deploy/install-production.sh\"` line) resolves to the same writable file. Either the installer must be root-owned and read-only to `manta`, or the rule must be narrowed to a root-owned copy. The `MT_RUN = /usr/local/bin/mt-run *` glob has the same shape: its safety depends entirely on the wrapper's ownership and argument handling, which this diff does not show.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "deploy/sudoers.d/manta-ops:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cagg refresh-job lookup may never match, so verify always reports WAIT",
+      "description": "The SQL filters `timescaledb_information.jobs` by `job.hypertable_name = %s` with the cagg view name (`minute_4hour_ohlcv`). For continuous-aggregate refresh policies, TimescaleDB usually records the materialization hypertable (`_materialized_hypertable_N`) in that column, not the view name. If so, `job_row` is None, `last_refresh` is None, and `stale` is True whenever any bar exists, so `--verify` would return WAIT forever and the cutover would never complete. The unit tests mock `cur.fetchone` and cannot catch this. Confirm against a live TimescaleDB instance. (unverified)",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/manta_trading/data/gaps/repair_921.py#cagg_freshness_for_session",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Minute timer comment is wrong after the 04:05 change",
+      "description": "The unchanged comment says the timer is \"Staggered 30 minutes behind mt-daily-pass.timer\". The changed line moves the first firing to 04:05 UTC. The kalshi timer comment places the EODHD daily firings at 00:35 and 12:35, so 04:05 is no longer 30 minutes behind either of them. Only the 13:05 firing keeps the stated relationship. Update the comment or the stagger rationale.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "deploy/systemd/mt-minute-pass.timer:7-8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Removed `_latest_bar_dt` may still be referenced",
+      "description": "The diff deletes `_latest_bar_dt` and replaces its only call site with `judge_chunk_by_sessions`. Any remaining import or test that uses the old helper will break. I could not search the repo to check. (unverified)",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py#_latest_bar_dt",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`fire_unit` import may be unused after the minute firing switched to `fire_unit_until`",
+      "description": "`_fire_minute_pass` no longer calls `fire_unit`, but it is still imported. Other call sites are not visible in the diff. If none remain, ruff F401 will flag it. The updated tests still patch `cutover.fire_unit`, which suggests the name may still be used. (unverified)",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "scripts/cutover_921_minute_sessions.py:44-52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "New imports cannot be verified from the diff",
+      "description": "The new names `NOTES_DIR` and `start_log` are imported from `cutover_common`, and `cast` and `fetch_session_bounds` are used in other changed modules. The diff does not show where these are defined or imported, so their existence cannot be confirmed here. (unverified)",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "scripts/cutover_921_minute_sessions.py:44-52",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Operator-writable installer is granted root via NOPASSWD sudo",
+      "location": "deploy/sudoers.d/manta-ops:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cagg refresh-job lookup may never match, so verify always reports WAIT",
+      "location": "src/manta_trading/data/gaps/repair_921.py#cagg_freshness_for_session",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Minute timer comment is wrong after the 04:05 change",
+      "location": "deploy/systemd/mt-minute-pass.timer:7-8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Removed `_latest_bar_dt` may still be referenced",
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py#_latest_bar_dt",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`fire_unit` import may be unused after the minute firing switched to `fire_unit_until`",
+      "location": "scripts/cutover_921_minute_sessions.py:44-52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "New imports cannot be verified from the diff",
+      "location": "scripts/cutover_921_minute_sessions.py:44-52",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-921",
+    "diff": "eaf1ab4e5913465369ad916785cce5974eaab08c...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:51:10.214333",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 74159,
+  "diff_chars_injected": 74159,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 42642,
+  "cached_tokens": 0,
+  "cache_write_tokens": 42640,
+  "completion_tokens": 13053,
+  "reasoning_tokens": null,
+  "duration_seconds": 54.51314383302815,
+  "cost_usd": 0.0184252,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

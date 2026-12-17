@@ -1,0 +1,165 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Import blocks violate the ruff `I` (isort) ordering required by the project",
+      "description": "In `minute.py`, the new `manta_trading.data.acquisition.daemon.minute_sessions` import sits after `manta_trading.data.gaps` and before `manta_trading.data.gaps.minute_coverage`. The new `manta_trading.data.gaps.compute_missing_ranges` and `manta_trading.data.gaps.repair_921` imports are also out of alphabetical order relative to `minute_coverage`. `scripts/cutover_921_minute_sessions.py` imports `NOTES_DIR, fire_unit_until, start_log, CutoverError, fire_unit, ...` with a constant, then functions, then a class. Ruff's default order-by-type puts the class before the functions. `scripts/repair_921_minute_sessions.py` also places `cagg_freshness_for_session` before `CheckReport`, which breaks the same ordering. The project requires `I` in ruff, so these will fail lint.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py:56-65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Minute-pass timer comment is now false: 04:05 is not 30 minutes behind the daily pass",
+      "description": "The comment still says \"Staggered 30 minutes behind mt-daily-pass.timer\". The changed firing is now `04:05 UTC`. The EODHD daily pass is referenced in the kalshi timer comment at `00:35/12:35`, so the 04:05 firing is 3h30m behind it, not 30 minutes. Only the 13:05 firing still matches the stated 30-minute stagger. The comment should be corrected, or the rationale updated for the new firing time.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "deploy/systemd/mt-minute-pass.timer:7-8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Sudoers rule hardcodes an installer path that the cutover no longer uses",
+      "description": "`MT_INSTALL` names `/home/manta/source/repos/manta/trading-data/deploy/install-production.sh`. `scripts/cutover_common.py` `install()` now resolves the installer from `Path(__file__).resolve().parents[1]`, which is whichever checkout runs the script. If the operator runs the cutover from any other clone, the `sudo` invocation will not match the NOPASSWD rule and will be refused or prompt. The rule and the code should agree on one path, or the rule should be stated more broadly and reviewed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "deploy/sudoers.d/manta-ops:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`NOTES_DIR` is imported from `cutover_common` but this diff does not define it",
+      "description": "The import list adds `NOTES_DIR`, but the `scripts/cutover_common.py` hunks add only `_LOG_FILE`, `start_log`, and related helpers. If `NOTES_DIR` is not already defined there, the script fails with `ImportError` at startup, before any cutover step runs. This is `unverified` because the file is not visible in this review.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "scripts/cutover_921_minute_sessions.py:45-47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`_latest_bar_dt` is removed; any remaining references are not visible in this diff",
+      "description": "The helper was deleted from `minute.py`. Its only caller shown in the diff was in `_do_minute_symbol`, which now uses `judge_chunk_by_sessions`. Any other module or test that imports `_latest_bar_dt` would break. This is `unverified` because other references are not shown.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py#_latest_bar_dt",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Import blocks violate the ruff `I` (isort) ordering required by the project",
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py:56-65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Minute-pass timer comment is now false: 04:05 is not 30 minutes behind the daily pass",
+      "location": "deploy/systemd/mt-minute-pass.timer:7-8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Sudoers rule hardcodes an installer path that the cutover no longer uses",
+      "location": "deploy/sudoers.d/manta-ops:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`NOTES_DIR` is imported from `cutover_common` but this diff does not define it",
+      "location": "scripts/cutover_921_minute_sessions.py:45-47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`_latest_bar_dt` is removed; any remaining references are not visible in this diff",
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py#_latest_bar_dt",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-921",
+    "diff": "eaf1ab4e5913465369ad916785cce5974eaab08c...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:55:55.724069",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 74159,
+  "diff_chars_injected": 74159,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 42642,
+  "cached_tokens": 42640,
+  "cache_write_tokens": 0,
+  "completion_tokens": 14569,
+  "reasoning_tokens": null,
+  "duration_seconds": 59.766719582956284,
+  "cost_usd": 0.0110831,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

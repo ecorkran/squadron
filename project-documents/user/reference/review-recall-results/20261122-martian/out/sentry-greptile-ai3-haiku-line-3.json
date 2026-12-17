@@ -1,0 +1,85 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "NOTE",
+      "title": "`Any` used in factories helper may not be imported",
+      "description": "The new `_set_sample_rate_from_error_sampling(normalized_data: MutableMapping[str, Any])` annotation uses `Any`. The diff only adds `MutableMapping` to the `collections.abc` import and does not add `Any` to the `typing` import. If `Any` is not already imported elsewhere in `factories.py`, the module fails to load at import time. This needs a check against the full file.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/testutils/factories.py",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`Any` used in factories helper may not be imported",
+      "location": "src/sentry/testutils/factories.py",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "diff": "6ed572a59d2f51323f982a2cd7330cbaf12f890a...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:45:38.677413",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 24916,
+  "diff_chars_injected": 24916,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 1,
+    "in_fences": 0,
+    "in_section": 1,
+    "surviving": 1
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 12117,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 10030,
+  "completion_tokens": 3183,
+  "reasoning_tokens": null,
+  "duration_seconds": 14.893677958054468,
+  "cost_usd": 0.00469065,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

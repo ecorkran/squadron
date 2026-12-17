@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`--estimate` reports BUY before checking the verdict, so a plan refused for other reasons still gets a ceiling command",
+      "description": "With `check_ceilings=False`, the new `if not check_ceilings: return Estimate.BUY` runs before the `summary[\"verdict\"] != VERDICT_ALLOWED` check. A refusal that has nothing to do with ceilings (scope, resubmit, or any other reason) therefore returns BUY. `_estimate_only` then prints `the PM runs: <ceiling command>` for a plan that must not be bought. The test `test_estimate_prints_the_command_and_buys_nothing` only exercises `verdict: \"refused\"` with `reasons: [\"ceiling\"]`, so it does not catch this. The verdict check should run first, or the early return should only skip the ceiling comparisons.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "scripts/cutover_304_checks.py#judge_estimate",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`over_sessions` receives a product entry where it expects a coverage document, so the named `over` sessions are silently empty",
+      "description": "`_family_evidence` calls `accounting.over_sessions(entry)` with each element of `doc[\"products\"]`. `over_sessions` reads a top-level `volume_checks` key, which the unit tests supply only at the document root. The `coverage` product entries are read elsewhere in this diff as `entry[\"sessions\"]`. If `volume_checks` is not on the product entry, `over_failures` falls back to `'?'` and the operator never sees which sessions are over. This needs checking against the real `coverage --json` shape.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "scripts/cutover_304_evidence.py#_family_evidence",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`over_sessions` uses `.get(...) or ()`, which defaults a missing key, contrary to the module's stated contract",
+      "description": "The module docstring says every key it needs is required and a missing one raises `CutoverError`, \"never a default\". `over_sessions` uses `coverage.get(\"volume_checks\") or ()`, so an absent or null `volume_checks` yields an empty list with no error. That is the silent-default failure the module rules out. Use `coverage[\"volume_checks\"]` inside the existing `KeyError` handler.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "scripts/purchase_accounting.py#over_sessions",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A `requested_at` without a timezone makes the comparison with the aware `since` raise an uncaught `TypeError`",
+      "description": "`resubmit_origins` accepts whatever `datetime.fromisoformat` parses. A naive timestamp is accepted and returned. `_check_resubmit` then evaluates `made < since`, where `since` is timezone-aware (from `datetime.now(UTC).isoformat`). Python raises `TypeError` for a naive/aware comparison, and that escapes the `CutoverError` path that the rest of the check uses. The parse step should reject a naive instant with a `CutoverError`, as `_edge_of` already does in `purchase_verdicts.py`. The same concern applies to `_check_resubmit`'s comparison, which this diff does not guard.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "scripts/cutover_304_checks.py#resubmit_origins",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`--estimate` reports BUY before checking the verdict, so a plan refused for other reasons still gets a ceiling command",
+      "location": "scripts/cutover_304_checks.py#judge_estimate",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`over_sessions` receives a product entry where it expects a coverage document, so the named `over` sessions are silently empty",
+      "location": "scripts/cutover_304_evidence.py#_family_evidence",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`over_sessions` uses `.get(...) or ()`, which defaults a missing key, contrary to the module's stated contract",
+      "location": "scripts/purchase_accounting.py#over_sessions",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "A `requested_at` without a timezone makes the comparison with the aware `since` raise an uncaught `TypeError`",
+      "location": "scripts/cutover_304_checks.py#resubmit_origins",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-307",
+    "diff": "dcfb86f1183b2c8ff87bb4309563930fbccd4bb0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:55:50.501396",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 97780,
+  "diff_chars_injected": 97780,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 55336,
+  "cached_tokens": 55334,
+  "cache_write_tokens": 0,
+  "completion_tokens": 13255,
+  "reasoning_tokens": null,
+  "duration_seconds": 54.452924667159095,
+  "cost_usd": 0.01181804,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

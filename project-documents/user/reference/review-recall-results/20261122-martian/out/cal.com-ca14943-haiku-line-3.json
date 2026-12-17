@@ -1,0 +1,145 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The retry clause in `deleteMany` drops the SMS method filter, so it deletes non-SMS and not-yet-due reminders",
+      "description": "The `OR` in the `deleteMany` `where` clause has two branches. The first keeps `method: WorkflowMethods.SMS` and the past `scheduledDate` filter. The second, `retryCount: { gt: 1 }`, has no `method` filter and no date filter. As written, every `WorkflowReminder` row with `retryCount > 1` is deleted on each run, including email reminders and SMS reminders scheduled in the future. Those rows were never intended to be in scope for this SMS cleanup. The second branch should be `{ method: WorkflowMethods.SMS, retryCount: { gt: 1 } }`, and the author should confirm whether future retries should be deleted at all. Because this delete runs before the scheduling loop, it also removes reminders that the new retry logic would otherwise attempt again.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:31-42",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `catch` block's `update` is unguarded and can abort the whole loop",
+      "description": "The new `prisma.workflowReminder.update` in the `catch` block is outside any try/catch. If that database write fails, the exception escapes the `for` loop, so the remaining reminders in the batch are not processed and the handler fails. This is a new failure path that the diff introduces. The update should be wrapped, or its failure should be logged and handled without stopping the loop.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A failed `else`-branch update can trigger a second `retryCount` increment in the `catch` block",
+      "description": "The `else` branch now performs `update(... retryCount: reminder.retryCount + 1)`. If that update throws, control moves to the `catch` block, which runs the same update again. The count is incremented twice for one failed attempt. The increment should happen at one point only, for example by setting a flag in the `else` path and updating once after the try/catch.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests cover the new retry and deletion behavior",
+      "description": "The diff changes deletion rules, query shape, and failure handling in a scheduled job, but adds no tests. Tests should cover at least: SMS reminders past due are deleted; non-SMS reminders with `retryCount > 1` are not deleted; a failed scheduling attempt increments `retryCount`; and a successful attempt does not.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The retry clause in `deleteMany` drops the SMS method filter, so it deletes non-SMS and not-yet-due reminders",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:31-42",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "The `catch` block's `update` is unguarded and can abort the whole loop",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "A failed `else`-branch update can trigger a second `retryCount` increment in the `catch` block",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests cover the new retry and deletion behavior",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts#handler",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "diff": "b521f3a8ec35ec1e90b28075046b369b6eff5554...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:48:54.155679",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 2947,
+  "diff_chars_injected": 2947,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 4367,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 2280,
+  "completion_tokens": 2660,
+  "reasoning_tokens": null,
+  "duration_seconds": 14.89438037504442,
+  "cost_usd": 0.00210485,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

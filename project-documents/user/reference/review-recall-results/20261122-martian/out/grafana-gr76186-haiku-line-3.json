@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`traceID` field is dropped from the request log without a replacement",
+      "description": "The removed block appended `\"traceID\"` to `logParams` when `tracing.TraceIDFromContext` returned a value. The new `instrumentContext` in `contextual_logger_middleware.go` adds only `endpoint`, `pluginId`, `dsName`, `dsUID`, and `uname`, so `traceID` no longer appears in the \"Plugin Request Completed\" log line unless the infra logger's `FromContext` happens to add it, which this diff does not show. The `tracing` import was also removed from this file. This is a behavior change in emitted logs and should be confirmed or restored.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go#logRequest",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`FromContext` fallback discards the request context",
+      "description": "When the type assertion to `*log.ConcreteLogger` fails, the method returns `d.New()`. That logger is built from the wrapper's own base context and ignores `ctx`, so the per-request attributes that `FromContext` was meant to carry are lost silently. Returning `d` itself, or the unasserted infra logger, would preserve the request context on that path.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/plugins/log/logger.go#FromContext",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`TestLogger.FromContext` ignores both the receiver and the context",
+      "description": "`FromContext` returns `NewTestLogger()`, so the receiver `f` and `ctx` are both unused. Log calls made through the returned logger are not recorded in `f.InfoLogs`, `f.ErrorLogs`, and so on. Any test that asserts on logs emitted via a contextual logger will see nothing. This should derive from `f`, as `New` presumably does, or the discrepancy should be documented.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/plugins/log/fake.go#FromContext",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test function name still references the old middleware",
+      "description": "The file was renamed to `metrics_middleware_test.go` and now calls `newMetricsMiddleware`, but the test function is still named `TestInstrumentationMiddleware`. The name no longer matches the type under test (`MetricsMiddleware`).",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware_test.go#TestInstrumentationMiddleware",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`traceID` field is dropped from the request log without a replacement",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go#logRequest",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`FromContext` fallback discards the request context",
+      "location": "pkg/plugins/log/logger.go#FromContext",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`TestLogger.FromContext` ignores both the receiver and the context",
+      "location": "pkg/plugins/log/fake.go#FromContext",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Test function name still references the old middleware",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware_test.go#TestInstrumentationMiddleware",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186",
+    "diff": "b29f69288de1f9c8d7ecadb882b85ba44f379789...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:47:22.986105",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21622,
+  "diff_chars_injected": 21622,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 13419,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 11332,
+  "completion_tokens": 3071,
+  "reasoning_tokens": null,
+  "duration_seconds": 14.419626791030169,
+  "cost_usd": 0.00502555,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`hexToRgba` assumes `#rrggbb`, but the theme token is read raw and may not be hex",
+      "description": "`hexToRgba` parses its input as `#rrggbb` only. Both tests compare `sample.mainPanePixel` to `hexToRgba(sample.surfaceToken)`, where `surfaceToken` is the raw value of `--color-surface` from `getPropertyValue(...).trim()`. The assertions are at `expect(sample.mainPanePixel).toBe(hexToRgba(sample.surfaceToken))` in the first test and the matching line in the resize test. If the token is defined as `oklch(...)`, `rgb(...)`, or any other non-hex form, `parseInt` returns `NaN` and the assertion fails for a reason unrelated to the chart. The same token is also passed to the chart as its background color. Either normalize the token through a canvas-based color resolver, or assert that it is hex before relying on this helper. I could not check the format in `theme.css`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "e2e/chart-live.spec.ts#hexToRgba",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Appending `--mode e2e` to `pnpm build` may break if the build script is not a single `vite build` command",
+      "description": "The webServer command is now `pnpm build --mode e2e && pnpm preview --mode e2e ...`. pnpm forwards the extra arguments to the end of the `build` script. That works if the script ends in `vite build`, but if it chains another tool after `vite build`, such as `vite build && tsc`, the `--mode` flag reaches a command that does not accept it. This also depends on `package.json`, which I did not read. Confirm the `build` script, or invoke vite directly with `--mode e2e`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "playwright.config.ts#webServer",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`hexToRgba` assumes `#rrggbb`, but the theme token is read raw and may not be hex",
+      "location": "e2e/chart-live.spec.ts#hexToRgba",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Appending `--mode e2e` to `pnpm build` may break if the build script is not a single `vite build` command",
+      "location": "playwright.config.ts#webServer",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-ui-103",
+    "diff": "a4f9b6cf446929d056689df48082a701467d74e7...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:01:40.573600",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 92528,
+  "diff_chars_injected": 92528,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 47742,
+  "cached_tokens": 47740,
+  "cache_write_tokens": 0,
+  "completion_tokens": 9515,
+  "reasoning_tokens": null,
+  "duration_seconds": 41.164523125160486,
+  "cost_usd": 0.0092664,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

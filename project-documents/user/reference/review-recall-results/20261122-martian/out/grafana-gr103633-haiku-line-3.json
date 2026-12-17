@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Denied cache hits are recorded as cache misses in `Check`",
+      "description": "The unconditional `s.metrics.permissionCacheUsage.WithLabelValues(\"false\", checkReq.Action).Inc()` runs after the `if err == nil { ... }` block. When `getCachedIdentityPermissions` returns cached permissions and `checkPermission` returns `allowed == false`, the code falls through and records a miss even though the cache was hit. Only the allowed branch records a hit. The cache-usage metric therefore undercounts hits for denied requests. The fix is to record the hit whenever `err == nil`, or to record the miss only when the cache lookup itself returned an error.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service.go#Check",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Denial-cache key concatenates fields without separators, so distinct resources can collide",
+      "description": "`userPermDenialCacheKey` joins `name` and `parent` with `_` and no escaping. Grafana UIDs can contain underscores, so different tuples produce the same key. For example, `name=\"a_b\", parent=\"c\"` and `name=\"a\", parent=\"b_c\"` both yield `...._a_b_c`. A cached denial for one resource then blocks an unrelated resource, causing false denials. The same ambiguity exists in `userPermCacheKey`, but this new key widens it because it caches denials. Use an unambiguous encoding such as length prefixes or a delimiter that cannot appear in UIDs.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/cache.go:31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test comment says \"allow\" but the fixture sets the permission to `false`",
+      "description": "In the subtest \"Should deny on explicit cache deny entry\", the comment reads \"Allow access to the dashboard to prove this is not checked\", but the fixture is `map[string]bool{\"dashboards:uid:dash1\": false}`. The value contradicts the comment. The test also cannot prove that the denial cache short-circuits the check: if the denial lookup were removed, the permission cache would still return `false` and the fake store would deny, so the test would still pass. To make it meaningful, set the permission-cache value to `true` so that only the denial cache can produce the deny result.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac/service_test.go#TestService_CacheCheck",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Receiver name `lc` does not match the `NoopCache` type",
+      "description": "The three `NoopCache` methods use receiver name `lc`, which appears to be copied from a `LocalCache` type. Naming the receiver `nc` or `c` would match the type and the surrounding Go conventions.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/authz/rbac.go#NoopCache",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denied cache hits are recorded as cache misses in `Check`",
+      "location": "pkg/services/authz/rbac/service.go#Check",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Denial-cache key concatenates fields without separators, so distinct resources can collide",
+      "location": "pkg/services/authz/rbac/cache.go:31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test comment says \"allow\" but the fixture sets the permission to `false`",
+      "location": "pkg/services/authz/rbac/service_test.go#TestService_CacheCheck",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Receiver name `lc` does not match the `NoopCache` type",
+      "location": "pkg/services/authz/rbac.go#NoopCache",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr103633",
+    "diff": "e1285b747878f75e0e1248bec2e80263ab046fbe...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:46:13.335266",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 16281,
+  "diff_chars_injected": 16281,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 11222,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 9135,
+  "completion_tokens": 7559,
+  "reasoning_tokens": null,
+  "duration_seconds": 35.09626654209569,
+  "cost_usd": 0.00661195,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

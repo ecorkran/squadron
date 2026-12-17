@@ -1,0 +1,165 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Named provider failure in review is logged as an \"unexpected error\" with a traceback",
+      "description": "The new `except ProviderError` branch in the review action calls `_logger.exception(\"review: unexpected error in step %s\", ...)`. A `ProviderError` is a named, expected failure. The dispatch and summary actions in this same diff log named provider failures at ERROR without a traceback, and their comments say so. The review branch both mislabels the failure as unexpected and adds a traceback. The message wording and log level should match the other actions.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/actions/review.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`effort_for_session` is named like a getter but always returns None",
+      "description": "The method returns `None` on every path (`-> None`). Its only effect is a one-time debug log. Callers then assign the result to a variable named `effort_sent` and pass it as `Effort | None`. The name suggests it returns the effort the session sends, but it does not. A name like `log_session_effort_gap` would match what it does. The current name is misleading for the next reader.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/usage_capture.py#UsageCapture.effort_for_session",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Bool values are accepted as int or float when building the record",
+      "description": "`record_from_message` passes `turns` through when `isinstance(turns, int)` and `provider_cost` through when `isinstance(cost, float | int)`. Both checks accept `bool`, since `bool` is a subclass of `int`. A `True` would be recorded as `1` turn or a `$1.00` cost. `read_result_usage` already rejects bools for the SDK path, so the exposure is limited. The other inputs to this function should use the same strict check.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/usage_capture.py#UsageCapture.record_from_message",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Pricing-warning set is fresh on each `resolve_cost` call in the review client",
+      "description": "Both `resolve_cost(...)` calls pass a new `set()` as the warned set. `UsageCapture` is documented as holding a per-run pricing-warning set so each warning fires once per alias. A review run's pricing warnings therefore bypass that dedupe. This is unlikely to matter in practice, but it departs from the documented design.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/squadron/review/review_client.py#run_review_with_profile",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Summary action's `resolved` assignment is not visible in the hunk",
+      "description": "`_execute_summary` initializes `resolved: ResolvedModel | None = None` and later passes it to `capture.effort_for_session(resolved)` and `record_from_telemetry(resolved, ...)`. The hunk does not show where `resolved` is assigned from `resolve_full`. If that assignment is missing or conditional, the usage record would silently drop the alias and profile. I could not check this without reading `summary.py`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Named provider failure in review is logged as an \"unexpected error\" with a traceback",
+      "location": "src/squadron/pipeline/actions/review.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`effort_for_session` is named like a getter but always returns None",
+      "location": "src/squadron/pipeline/usage_capture.py#UsageCapture.effort_for_session",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Bool values are accepted as int or float when building the record",
+      "location": "src/squadron/pipeline/usage_capture.py#UsageCapture.record_from_message",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Pricing-warning set is fresh on each `resolve_cost` call in the review client",
+      "location": "src/squadron/review/review_client.py#run_review_with_profile",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Summary action's `resolved` assignment is not visible in the hunk",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-175",
+    "diff": "3812c815b377eadfd7741ab1734c350c73789e2b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:54:14.862882",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 222088,
+  "diff_chars_injected": 222088,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 104832,
+  "cached_tokens": 0,
+  "cache_write_tokens": 104830,
+  "completion_tokens": 18335,
+  "reasoning_tokens": null,
+  "duration_seconds": 77.56455116695724,
+  "cost_usd": 0.16015590000000002,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

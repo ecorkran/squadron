@@ -1,0 +1,125 @@
+{
+  "verdict": "PASS",
+  "findings": [
+    {
+      "severity": "NOTE",
+      "title": "Write lock is held across the whole asset computation, including dev mode",
+      "description": "The new `entryPointAssetsCacheMu.Lock()` with `defer Unlock()` runs after the early return. In dev mode (`cfg.Env == setting.Dev`), every call now takes the exclusive lock and holds it for the full body, so concurrent dev requests serialize. Before this change, dev requests ran without any lock. The cost is limited to dev, and the non-dev cached path stays on the read lock. Confirm that the body does no blocking I/O that would make this serialization painful.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No double-check after acquiring the write lock",
+      "description": "Two callers that both see a nil cache on cold start will both take the write lock in turn and both compute the assets. The second one recomputes what the first already stored. This is not a data race, since the write is under the lock, and the original code had the same duplicate-computation behavior without any lock. Re-checking `entryPointAssetsCache` after `Lock()` would avoid the duplicate work, but it is an optimization, not a defect.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Re-entrancy into GetWebAssets while the lock is held could deadlock",
+      "description": "The body after `Lock()` is not in the diff. If it calls `GetWebAssets` again, or any helper that reads `entryPointAssetsCache` through the `RLock` path, the call would deadlock, because Go's `sync.RWMutex` is not re-entrant. This needs a check of the full function body, which I could not read.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/api/webassets/webassets.go:53",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "Write lock is held across the whole asset computation, including dev mode",
+      "location": "pkg/api/webassets/webassets.go:50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "No double-check after acquiring the write lock",
+      "location": "pkg/api/webassets/webassets.go:50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Re-entrancy into GetWebAssets while the lock is held could deadlock",
+      "location": "pkg/api/webassets/webassets.go:53",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr90939",
+    "diff": "bdd7e6ed4882870360dbca20ece7a8d430ecc35d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:46:24.464980",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 1187,
+  "diff_chars_injected": 1187,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 3727,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 1640,
+  "completion_tokens": 1740,
+  "reasoning_tokens": null,
+  "duration_seconds": 10.222524541895837,
+  "cost_usd": 0.00145195,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

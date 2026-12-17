@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261216
+dateUpdated: 20261217
 status: draft
 ---
 
@@ -528,3 +528,49 @@ Two new cheap OpenRouter models as single code reviewers on the 50 public PRs, a
 OpenRouter's balance fell by $5.85 over the whole batch, which matches the sum of the recorded costs.
 
 The `sol` and `sol-r` aliases moved from GPT-6.1 Sol to GPT-6.2 Sol the same day. Every sol and sol-r number above, the `haiku-line-pass-verified` verifier's included, was measured on 6.1.
+
+## Added 2026-12-17: the Ember and DeepSeek pair as a recipe, and on our own code
+
+The pair was built as the opt-in recipe `ember-deepseek` (`muse-ember`, `deepseek4-flash`, duplicates merged by `haiku`, behavior categories only) and run for real: once on the 50 public PRs and three times on the ten original cases. The plain haiku line pass (no tools, `rules-line-pass.md`) was run separately on both sets and added by `convert.py`, because `dedupe` takes exactly two reviewer runs. Every review completed. Cost: $2.17 for the 50 ($0.043 each) and $2.28 for the 30 ($0.076 each), from the recorded stage costs.
+
+**Public set** (judge Sonnet 5.5, strict profile, titles only, `--outside`):
+
+| Entry | Recall | Precision | Hits | False flags | Critical+high |
+|---|---|---|---|---|---|
+| `ember-deepseek` recipe | 67.6% | 30.3% | 94 | 216 | 51/66 |
+| the 2026-12-16 pair, two separate reviews joined by script | 75.5% | 31.2% | 105 | 231 | 55/66 |
+| `ember-deepseek` + line pass | 77.0% | 28.5% | 107 | 268 | 55/66 |
+| line pass alone, behavior categories | 46.0% | 49.6% | 64 | 65 | 34/66 |
+| `haiku-line-pass` (default), two runs | 63.3%, 66.2% | 33.0%, 33.9% | 88, 92 | 179, 179 | 50, 49 of 66 |
+
+**Ten original cases** (14 known bugs, three runs; labels by Sonnet 5.5, not checked by a person):
+
+| Reviewer | Hits by run | Summed (of 42) | Bugs ever hit | Findings |
+|---|---|---|---|---|
+| `haiku-line-pass` (default) | 6, 6, 8 | 20 | 9/14 | 187 |
+| `ember-deepseek` | 5, 3, 5 | 13 | 7/14 | 154 |
+| line pass alone | 2, 0, 0 | 2 | 2/14 | 65 |
+| `ember-deepseek` + line pass | 5, 3, 5 | 13 | 7/14 | 219 |
+
+- **The pair does not replace the default.** It is level with or slightly ahead of the default on the public PRs and behind it on our own code (13 against 20).
+- The 75.5% of 2026-12-16 was a good draw: the same two models gave 67.6% the next day.
+- The line pass adds 13 golden comments and 52 false flags to the pair on the public set, and nothing on our own cases.
+- The default's findings were labelled again in the same blind piles. The 20 hits came out identical to the 2026-12-15 labels; 179 of 187 labels agree in full.
+- Limits: 14 bugs is a small key. DeepSeek V4.1 Flash wrote the original review of some of these cases, so bugs it misses are over-represented there. The default's three runs are from 2026-12-15.
+
+## Added 2026-12-17: overlap between reviewers
+
+From stored entries, `e15.py`; 139 bug-type golden comments.
+
+| Second reviewer | Share of the first one's misses it caught |
+|---|---|
+| the same model again | 16% to 33% |
+| the line pass after haiku-xhigh | 22%, 25% |
+| sol-r after haiku-xhigh | 6%, 11% |
+| sonnet-high after haiku-xhigh (first run of each) | 41% |
+| deepseek-flash-1214 after muse-ember | 35% to 45% |
+
+- Of eight single-reviewer entries under the Sonnet 4.5 judge, 23 golden comments were found by all eight and 19 by none, so the low second-run share reflects bugs that are harder as well as shared blind spots.
+- Adding those eight in the best order, picked with the key in hand, gives 90, 110, 118, 119 and then 120 for the last four.
+- Over every stored squadron entry and both judges, 132 of 139 were matched at least once. Many entries and two judges also give more chances of a lenient match.
+- Two overlapping runs understate what is left: 96 and 93 hits sharing 84 estimate 106 bugs by capture-recapture, against 139 in the key.

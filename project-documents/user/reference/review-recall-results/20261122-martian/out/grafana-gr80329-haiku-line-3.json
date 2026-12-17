@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Routine batch progress is logged at Error level, and `err` is logged when it is always nil",
+      "description": "In `CleanAnnotations`, the MaxAge batch callback logs \"Annotations to clean by time\" and \"cleaned annotations by time\" with `r.log.Error`. Both are routine informational messages, so they will flood error logs on every batch of every cleanup cycle. Both messages also pass `\"err\", err`, but `err` is the nil result of the `fetchIDs` check on that line and the `deleteByIDs` result (`y`) is the real error, so the fields do not carry the intended information. The same defect appears in the MaxCount callback (`r.log.Error(\"Annotations to clean by count\", ...)` and `r.log.Error(\"cleaned annotations by count\", ...)`) and in `CleanOrphanedAnnotationTags` (`r.log.Error(\"Tags to clean\", ...)` and `r.log.Error(\"cleaned tags\", ...)`). Each should use a debug or info level, and the error should only be logged where it actually occurs.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534-537",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Part of the batching logic could not be checked from the diff",
+      "description": "The `untilDoneOrCancelled` body is cut off after the `affected, err := batchWork()` call, so I could not confirm that the loop stops when a batch returns zero rows. I also could not confirm that xorm's `Find` into `*[]int64` behaves as `fetchIDs` assumes. Both need a check against the full file.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Routine batch progress is logged at Error level, and `err` is logged when it is always nil",
+      "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534-537",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Part of the batching logic could not be checked from the diff",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr80329",
+    "diff": "2eb6310b796e3ca92bf2ad7de13cdecacb7c3469...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:46:39.307407",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 15675,
+  "diff_chars_injected": 15675,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 10755,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 8668,
+  "completion_tokens": 3951,
+  "reasoning_tokens": null,
+  "duration_seconds": 17.813166292151436,
+  "cost_usd": 0.00466885,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

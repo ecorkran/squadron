@@ -1,0 +1,225 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "getBouncyCastleProvider returns the default KeyStore's provider, not a BouncyCastle provider",
+      "description": "The method name and the `CryptoProvider` contract imply a BouncyCastle provider, but the body returns `KeyStore.getInstance(KeyStore.getDefaultType()).getProvider()`, which is whatever provider backs the default keystore type (typically SUN/JKS). Callers that expect BC-specific algorithms will silently get a different provider. Either return the real provider or document why the default is intentional.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java#getBouncyCastleProvider",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Two ASN1Encoder results are computed and discarded",
+      "description": "In `concatenatedRSToASN1DER`, the statements `ASN1Encoder.create().write(rBigInteger);` and `ASN1Encoder.create().write(sBigInteger);` have no effect. The same values are encoded again in the `return` statement. These two lines are dead code and should be removed.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java#concatenatedRSToASN1DER",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Indefinite-length or negative lengths reach `new byte[length]` and throw an unchecked exception",
+      "description": "`readLength()` returns -1 for the indefinite-length marker `0x80`. Paths such as `readInteger()` pass that value straight to `read(length)`, which calls `new byte[length]` and throws `NegativeArraySizeException` instead of the `IOException` the decoder otherwise uses for malformed input. The input is an externally supplied signature, so this should be rejected explicitly with an `IOException`. `readNext()` has the same exposure through `length += reset()`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/ASN1Decoder.java#read",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Non-constant format string passed to `debugf`",
+      "description": "`logger.debugf(builder.toString());` uses the built string as the format string. Any `%` in a provider class name will be interpreted as a format specifier. Use `logger.debugf(\"Ignored crypto providers: %s\", names)` instead. The trailing `\", \"` left by the loop is also cosmetic noise.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java#detectProvider",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getKeyStore` uses `format.name()` while the FIPS provider uses `format.toString()`",
+      "description": "The FIPS implementation in `FIPS1402Provider.getKeyStore` calls `format.toString()`. This client provider calls `format.name()`. If `KeystoreFormat` overrides `toString()`, the two implementations will request different keystore types for the same input. Make the two consistent.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java#getKeyStore",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test does not verify that the converted signature is valid",
+      "description": "The `test` helper signs data, converts the DER signature to concatenated R||S, converts back, and asserts that the two concatenated forms match. It never verifies the signature against `keyPair.getPublic()`, so a conversion that preserves bytes but corrupts the signature would still pass. Add a `Signature.verify` check on the converted-back DER output.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "authz/client/src/test/java/org/keycloak/authorization/client/test/ECDSAAlgorithmTest.java#test",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test dependencies are unused or unversioned in the pom",
+      "description": "The new `org.hamcrest:hamcrest` test dependency is not referenced by the added test, which uses only `org.junit.Assert` and `org.junit.Test`. The `junit` dependency has no version, so it depends on an inherited `dependencyManagement` entry that is not visible in this diff. Remove the unused dependency, and confirm the JUnit version is managed by a parent.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "authz/client/pom.xml",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`CryptoIntegration.init` runs on every `AuthzClient.create` call",
+      "description": "`create` now calls `CryptoIntegration.init(...)` each time a client is constructed. This is harmless only if `init` is idempotent and cheap. Confirm that in `CryptoIntegration`, which is outside this diff.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/AuthzClient.java#create",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "getBouncyCastleProvider returns the default KeyStore's provider, not a BouncyCastle provider",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java#getBouncyCastleProvider",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Two ASN1Encoder results are computed and discarded",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java#concatenatedRSToASN1DER",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Indefinite-length or negative lengths reach `new byte[length]` and throw an unchecked exception",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/ASN1Decoder.java#read",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Non-constant format string passed to `debugf`",
+      "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java#detectProvider",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`getKeyStore` uses `format.name()` while the FIPS provider uses `format.toString()`",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java#getKeyStore",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test does not verify that the converted signature is valid",
+      "location": "authz/client/src/test/java/org/keycloak/authorization/client/test/ECDSAAlgorithmTest.java#test",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Test dependencies are unused or unversioned in the pom",
+      "location": "authz/client/pom.xml",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "`CryptoIntegration.init` runs on every `AuthzClient.create` call",
+      "location": "authz/client/src/main/java/org/keycloak/authorization/client/AuthzClient.java#create",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke33832",
+    "diff": "9e01551928c12485c55ca9e77d60d663de9966f9...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:43:59.220897",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 31609,
+  "diff_chars_injected": 31609,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 16374,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 14287,
+  "completion_tokens": 5779,
+  "reasoning_tokens": null,
+  "duration_seconds": 25.838800917146727,
+  "cost_usd": 0.007264950000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

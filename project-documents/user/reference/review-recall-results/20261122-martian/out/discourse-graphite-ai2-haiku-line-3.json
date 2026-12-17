@@ -1,0 +1,165 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Unsubscribe action crashes when the TopicUser row is missing or notification_level is nil",
+      "description": "`tu = TopicUser.find_by(...)` is used without a nil check, so a user with no TopicUser row for the topic gets a NoMethodError on `tu.notification_level`. The comparison `tu.notification_level > TopicUser.notification_levels[:regular]` also raises if `notification_level` is nil. The same file's `tracking` scope uses `COALESCE(topic_users.notification_level, :regular)`, which suggests nil is a valid stored state. Handle a missing row (for example, `find_or_initialize_by`) and a nil level, and default to regular when the level is nil.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:105-111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unescaped triple-stash output of a title-derived string",
+      "description": "`{{{stopNotificiationsText}}}` renders unescaped HTML. The controller builds that string with `I18n.t(\"topic.unsubscribe.stop_notifications\", { title: this.get(\"model.fancyTitle\") })`, so the topic title is interpolated into raw HTML. Whether this is exploitable depends on whether `fancyTitle` is HTML-escaped, which I could not check. Either escape the title before interpolation or render the message with `{{ }}` and a separate link element. This is the same pattern as the title in `dropdown-button.js.es6`, which also concatenates unescaped strings into HTML.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Ember route name may not match the template path",
+      "description": "The route `this.route('topicUnsubscribe', ...)` is top-level, so Ember will look up a template named after the route (`topic-unsubscribe`). The added template is `templates/topic/unsubscribe.hbs`, which matches a nested `topic.unsubscribe` route instead. The page may render no template. This is unverified because I cannot confirm the Ember version's lookup rules or whether a template alias exists elsewhere. Confirm the template resolves, or rename the route or template so they agree.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/routes/app-route-map.js.es6:13",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Misspelled identifier `stopNotificiationsText`",
+      "description": "The property name is misspelled (\"Notificiations\"). It is used consistently in the template, so nothing breaks, but the typo will persist in any future reference. Rename it to `stopNotificationsText` in both the controller and `unsubscribe.hbs:3`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Called methods may not exist",
+      "description": "`PostStream.loadTopicView(params.id)` and `topic.updateFromJson(json)` are called but their definitions are outside this diff, so I could not confirm they exist. Also, `slugs_do_not_match` in `topics_controller.rb` (the `unsubscribe` action, around line 100) is not defined in the diff. Confirm all three exist with these signatures.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:5-6",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Unsubscribe action crashes when the TopicUser row is missing or notification_level is nil",
+      "location": "app/controllers/topics_controller.rb:105-111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Unescaped triple-stash output of a title-derived string",
+      "location": "app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Ember route name may not match the template path",
+      "location": "app/assets/javascripts/discourse/routes/app-route-map.js.es6:13",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Misspelled identifier `stopNotificiationsText`",
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Called methods may not exist",
+      "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:5-6",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2",
+    "diff": "8ed1eef2746ad2b5bc996a74233852e5d83a765d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:48:38.103358",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19364,
+  "diff_chars_injected": 19364,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 11424,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 9337,
+  "completion_tokens": 6340,
+  "reasoning_tokens": null,
+  "duration_seconds": 27.993043834110722,
+  "cost_usd": 0.006062250000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

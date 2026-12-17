@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "The `align-items` mixin emits `-ms-align-items`, which is not a real CSS property",
+      "description": "The new `align-items($alignment)` mixin includes `-ms-align-items: $alignment;` alongside `-ms-flex-align`. No browser implements `-ms-align-items`, so the declaration is dead. The `-ms-flex-align` line on line 120 is the one that matches the IE10 flexbox syntax. Remove line 121. The other mixins in this diff use the expected prefixes. `-webkit-align-items` on line 119 and `align-items` on line 122 are valid.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:121",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Removing the `.contents` closing brace nests `.valign-helper` and later rules under `.contents`, and deletes the `.title` rule",
+      "description": "The hunk deletes the `}` that closed `.contents` (after `margin: 8px 0;`) and also deletes the whole `.title { float: left; }` block. Because the brace is gone, `.valign-helper` and the rules after it are now nested inside `.contents`. Their selectors change from `.header \u2026 .valign-helper` to `.header \u2026 .contents .valign-helper`, which can stop them from matching. The `.title` class is also removed, so any markup that still uses `.title` loses its float. I could not check the rest of the file or the templates from this diff, so the impact is unverified. Confirm that the brace removal is intentional and that no markup still uses `.title`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/header.scss:14-20",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The `align-items` mixin emits `-ms-align-items`, which is not a real CSS property",
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:121",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Removing the `.contents` closing brace nests `.valign-helper` and later rules under `.contents`, and deletes the `.title` rule",
+      "location": "app/assets/stylesheets/common/base/header.scss:14-20",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "diff": "53963048419d79170560938c003ae9ed1172f8ee...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:47:59.135853",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 3645,
+  "diff_chars_injected": 3645,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 4841,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 2754,
+  "completion_tokens": 2506,
+  "reasoning_tokens": null,
+  "duration_seconds": 11.96888841711916,
+  "cost_usd": 0.00216885,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

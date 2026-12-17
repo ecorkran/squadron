@@ -1,0 +1,165 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "A failed mid-batch report write aborts the whole `each` step",
+      "description": "The new `await _write_each_report(report, runs_dir, final=False)` sits inside the `try` with no OSError guard. A transient disk or permission failure after a successful item now propagates out of the step and ends the batch. The `in_flight` path of `_finish_each_report` deliberately logs and tolerates a failed write, but this mid-loop write does not follow that rule. `_write_atomic` does log the failure before re-raising, so the failure is not silent, but it still ends the run. The `finally` then calls `_finish_each_report` again with `in_flight` already cleared, which retries the same write and raises again. Either guard the mid-loop write the same way or document that a write failure is fatal.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/executor.py#_execute_each_step",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Renaming `_dirty_paths` to `dirty_paths` may leave stale references",
+      "description": "The diff updates two call sites in `branch_ops.py`, but I could not check the rest of the repository. Any remaining `_dirty_paths` reference, including test monkeypatches or imports, would now fail with AttributeError or ImportError. Please grep for `_dirty_paths` across the repo before merging. This is unverified.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/branch_ops.py#dirty_paths",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Required `completed` and `total` keys in task parsing turn a missing field into a KeyError",
+      "description": "`completed=int(e[\"completed\"])` and `total=int(e[\"total\"])` are read directly from the context-forge response. If the CLI output lacks either key, the KeyError escapes `list_tasks`. That breaks existing callers too, including `cf.slices_needing_tasks`, which did not need these fields before. The new tests use stubs or fixtures that already include the keys, so they would not catch this. Validate the response at this boundary, or document the required version of the context-forge output.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/squadron/integrations/context_forge.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The run lock and resume may use the wrong pipeline definition",
+      "description": "In the `--resume` and implicit-resume branches, `_locked(definition, ...)` decides whether to take the project lock. `definition` appears to come from the command's `pipeline` argument. On a resume, that argument is usually `None`, and an implicit match can point at a different pipeline. If `definition` is unbound on this path, the code raises NameError. If it is another pipeline, `pipeline_mutates` may return the wrong answer and skip the lock for a mutating run. I could not confirm where `definition` is assigned, so please check that the resumed run's own `PipelineDefinition` is the one passed here.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/run.py#run",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "A failed temp-file write leaves a stray file in the runs directory",
+      "description": "`NamedTemporaryFile(..., delete=False)` leaves its temp file behind if `handle.write` raises before `temp.replace(target)` runs. The file is not named `*.json`, so `list_runs` ignores it, but it accumulates on repeated disk-full failures. Clean up the temp path in an `except` block.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/batch_report.py#_write_atomic",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "A failed mid-batch report write aborts the whole `each` step",
+      "location": "src/squadron/pipeline/executor.py#_execute_each_step",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Renaming `_dirty_paths` to `dirty_paths` may leave stale references",
+      "location": "src/squadron/pipeline/branch_ops.py#dirty_paths",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Required `completed` and `total` keys in task parsing turn a missing field into a KeyError",
+      "location": "src/squadron/integrations/context_forge.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The run lock and resume may use the wrong pipeline definition",
+      "location": "src/squadron/cli/commands/run.py#run",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "A failed temp-file write leaves a stray file in the runs directory",
+      "location": "src/squadron/pipeline/batch_report.py#_write_atomic",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-197",
+    "diff": "e0dc580dc806b526ab6fa57ccc2d381ca9b7eece...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:59:14.536103",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 181789,
+  "diff_chars_injected": 181789,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 88235,
+  "cached_tokens": 88233,
+  "cache_write_tokens": 0,
+  "completion_tokens": 19237,
+  "reasoning_tokens": null,
+  "duration_seconds": 80.1086187500041,
+  "cost_usd": 0.018326230000000002,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

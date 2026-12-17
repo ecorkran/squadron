@@ -3,7 +3,7 @@
 # confidence: high | medium | low. It describes the evidence, not the model.
 # Dollars are API-equivalent on a subscription, not charges.
 meta:
-  updated: 20261216
+  updated: 20261217
   aliases_used: [haiku-xhigh, haiku, opus-high, opus-medium, sonnet-high, sonnet-medium, sonnet, fable-medium, fable-high, sol, sol-r, sol-high, luna, luna-r]
   design_cases: {mined: 43, flaws: 82, arch_flaws: 19, slice_flaws: 32, tasks_flaws: 31, need_code: 35, doc_alone: 29, doc_plus_parent: 18, material: 39, never_found_by_any_model: 14}
   design_cases_never_reviewed_by_a_model: {cases: [squadron-197-tasks, squadron-917-tasks], flaws: 4, why: the task gate returns its own FAIL for a merge step and no reviewer is called}
@@ -34,7 +34,7 @@ recommendations:
     comb: none ending in opus-high   # PM 20261122, issue #389; the shipped comb prompt is truth-only. A verifier list may end in opus-high: it is asked only about what sol-r disputed, and its KEEP puts the finding back in the gate
     avoid: [sonnet, sonnet-high, "recipes ending in an opus-high comb"]   # sonnet not rerun since grid 2
     confidence: medium-high        # two runs each, one judge model, one public benchmark; the candidate has one run
-    cheap_options: "20261216, recall / precision, judge Sonnet 5.5 (under it the default scores 63.3% / 33.0% and 66.2% / 33.9%): muse-ember 61.2% / 35.0% and 60.4% / 34.7% at $0.026 a review; deepseek4-flash (1214 build) 54.7% / 33.9% at $0.017; the two scored as one entry 75.5% / 31.2% at $0.043, one run, never run as a recipe. Not a default."
+    cheap_options: "20261216, recall / precision, judge Sonnet 5.5 (under it the default scores 63.3% / 33.0% and 66.2% / 33.9%): muse-ember 61.2% / 35.0% and 60.4% / 34.7% at $0.026 a review; deepseek4-flash (1214 build) 54.7% / 33.9% at $0.017; the two together (recipe ember-deepseek, opt-in) 75.5% / 31.2% and 67.6% / 30.3% at $0.043. On the ten original cases, 3 runs, the pair hits 13 of 42 and the default 20 of 42 (20261217). The default stays."
     default_runs: "Five runs of the pair on the public benchmark (20261214): recall 69.1%, 66.9%, 64.0%, 63.3%, 61.2% (mean 64.9%); precision 32.7% to 34.8% (mean 33.6%). The two highest are the November runs combined by script; the three lower are the shipped recipe. Quote about 65% / 34%. Not shown to be a drop: 20261122-martian/RESULTS.md, last section."
     why: "Public benchmark, recall / precision: pair 69.1% / 33.4% and 66.9% / 34.8% at $0.13 a review; haiku-xhigh alone 64.7% / 25.7% and 59.7% / 23.8% at $0.12; fable-high 64.0% / 27.5% at $1.43; sol-r 43.9% / 43.0%; the recipe with the opus-high comb 43.9% / 36.7%."
     evidence: [RESULTS 21, 20261122-martian/RESULTS.md]

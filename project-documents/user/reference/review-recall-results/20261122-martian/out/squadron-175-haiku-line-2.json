@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Unhashable frontmatter `costBasis` value crashes the reviews report",
+      "description": "`_basis` tests `value in {basis.value for basis in CostBasis}`. `value` comes straight from YAML frontmatter, so a list or mapping (for example `costBasis: [provider]`) makes the set membership test raise `TypeError: unhashable type`. The exception is not caught in `_basis`, `_row`, or `reviews_usage_report`, so one malformed artifact aborts `sq stats reviews` for the whole directory. The module's own contract says a malformed field becomes `None` with a WARNING and the row is kept, as `_int` and `_float` already do for non-scalar values. Fix by checking `isinstance(value, str)` before the membership test, or by comparing against a tuple of values. The same pattern is only reachable here, but the test suite has no case for a non-scalar `costBasis`, which is why it went unnoticed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/stats/reviews_report.py#_basis",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`field` import for `DispatchTurns.telemetry` is not visible in the diff",
+      "description": "The diff adds `telemetry: RunTelemetry = field(default_factory=RunTelemetry)` to `DispatchTurns`. The import hunk shown adds only `RunTelemetry` and `get_logger`. If `from dataclasses import dataclass, field` was not already present above the hunks shown, the module fails at import with a `NameError`. I could not check the file header, so please confirm the import exists.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_turns.py#DispatchTurns",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Possible double count of an error `ResultMessage` in the session path",
+      "description": "`_collect_turns` now calls `turns.fold_result(sdk_msg)` on the `is_error` branch before raising. `DispatchTurns.collect()` also folds every `ResultMessage` it receives. If `collect()` runs on the same error message before this branch, that result's turns, tokens, and cost are counted twice. I could not confirm the call order from the diff. Check that the error branch is reached without `collect()` having seen the same message, and add a test where an error result arrives through the collect path.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_session.py#_collect_turns",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "References I could not verify from the diff",
+      "description": "Several new calls depend on code outside the diff, and I could not confirm they exist: `self._log` in `ClaudeSDKAgent._fold_result`, `RunTelemetry.fold_result`, `RunTelemetry.snapshot`, `TokenUsage.plus`, `UsageRecord.partial`, `CostBasis`, and `DispatchStalledError` being a `ProviderError` subclass (the `_provider_failure` isinstance check and `exc.telemetry` assignment depend on it). If any is missing, the failure is an `AttributeError` or `NameError` on a live path. Verify each against the source.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Unhashable frontmatter `costBasis` value crashes the reviews report",
+      "location": "src/squadron/stats/reviews_report.py#_basis",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "`field` import for `DispatchTurns.telemetry` is not visible in the diff",
+      "location": "src/squadron/pipeline/sdk_turns.py#DispatchTurns",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Possible double count of an error `ResultMessage` in the session path",
+      "location": "src/squadron/pipeline/sdk_session.py#_collect_turns",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "References I could not verify from the diff",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-175",
+    "diff": "3812c815b377eadfd7741ab1734c350c73789e2b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:58:52.422282",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 222088,
+  "diff_chars_injected": 222088,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 104832,
+  "cached_tokens": 104830,
+  "cache_write_tokens": 0,
+  "completion_tokens": 20535,
+  "reasoning_tokens": null,
+  "duration_seconds": 83.10219887504354,
+  "cost_usd": 0.0660674,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

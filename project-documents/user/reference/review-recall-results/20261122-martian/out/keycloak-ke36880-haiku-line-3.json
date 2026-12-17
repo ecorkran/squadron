@@ -1,0 +1,205 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`requireView()` and `requireViewClientScopes()` javadoc says \"Returns true\" for void methods",
+      "description": "The javadoc for `void requireView()` says \"Returns {@code true} if {@link #canView()} returns {@code true}\", and the javadoc for `void requireViewClientScopes()` says \"Returns {@code true} if {@link #canViewClientScopes()} returns {@code true}\". Both methods return void and throw `ForbiddenException`. The text was likely copied from the `canView()` / `canViewClientScopes()` docs. It should read \"Throws ForbiddenException if ... returns false\", matching the other `require*` docs in the same file.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`canList()` javadoc names `QUERY_USERS` in a client permission contract",
+      "description": "The javadoc for `boolean canList()` says it returns true \"if the caller has at least one of the QUERY_CLIENTS or QUERY_USERS roles\". This is a client-scoped evaluator, and the sibling `canListClientScopes()` javadoc only references `QUERY_CLIENTS`. `QUERY_USERS` looks like a copy-paste slip. Either remove it or confirm it is intended.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`getClientsWithPermission` may return the \"Clients\" type-level resource name as a client",
+      "description": "The method iterates `resourceStore.findByType(server, AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE, ...)` and adds `resource.getName()` for every resource with a granted scope. The all-clients type resource is created by `getResourceTypeResource(...)` in `hasPermission(ClientModel, String)`, and its name is the type string \"Clients\". If `findByType` returns that resource, the literal \"Clients\" can be reported as a granted client ID. The method should skip the type-level resource, or check that the resource name is an actual client ID. This should be confirmed against `findByType` semantics, which were not inspected.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java#getClientsWithPermission",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "PermissionClientTest uses a JUnit 4 `fail` import in a JUnit 5 test",
+      "description": "The new imports include `import static org.junit.Assert.fail;` (JUnit 4). The same file imports `org.junit.jupiter.api.Test`, `AfterEach`, and `Assertions`. The new test methods call `fail(...)` and rely on JUnit 4's assertion behavior, which mixes two assertion libraries in one class. Use `org.junit.jupiter.api.Assertions.fail` for consistency. This assumes JUnit 4 is not intentionally on the test classpath, which I could not verify.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionClientTest.java",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Entire role/client/group removal listener is now gated on `ADMIN_FINE_GRAINED_AUTHZ`",
+      "description": "The diff wraps the whole `ProviderEventListener` body in `if (Profile.isFeatureEnabled(Profile.Feature.ADMIN_FINE_GRAINED_AUTHZ))`. Before this change, the role, client, and group cleanup ran unconditionally. The change looks like a refactor, but it alters behavior when the flag is off. Permission records for deleted roles, clients, or groups would no longer be disabled in that case. Confirm that this gating is intended. The `Profile` import is not shown in the diff, so it was not verified.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unused private method and logger in `ClientPermissionsV2`",
+      "description": "`private EvaluationContext getEvaluationContext(...)` is never called in the new class, and `private static final Logger logger` is declared but never used. The `ClientModelIdentity`/`DefaultEvaluationContext` imports exist only for this dead method. Remove the dead code, or wire it up if it is intended for `canExchangeTo`, which currently throws.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java#getEvaluationContext",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Whitespace-only line added in `AdminPermissionsSchema`",
+      "description": "The line after `class AdminPermissionsSchema extends AuthorizationSchema {` changed from an empty line to one containing only indentation. This is an unnecessary whitespace diff. Remove the trailing whitespace to keep the diff clean.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:53",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`requireView()` and `requireViewClientScopes()` javadoc says \"Returns true\" for void methods",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`canList()` javadoc names `QUERY_USERS` in a client permission contract",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`getClientsWithPermission` may return the \"Clients\" type-level resource name as a client",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java#getClientsWithPermission",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "PermissionClientTest uses a JUnit 4 `fail` import in a JUnit 5 test",
+      "location": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionClientTest.java",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Entire role/client/group removal listener is now gated on `ADMIN_FINE_GRAINED_AUTHZ`",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused private method and logger in `ClientPermissionsV2`",
+      "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java#getEvaluationContext",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Whitespace-only line added in `AdminPermissionsSchema`",
+      "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:53",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke36880",
+    "diff": "d59c0fbb0ca50c9e9c54e7deec77bb7cbbb212d5...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:44:03.047199",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 78806,
+  "diff_chars_injected": 78806,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 34924,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 32837,
+  "completion_tokens": 10759,
+  "reasoning_tokens": null,
+  "duration_seconds": 43.53866029204801,
+  "cost_usd": 0.01532145,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

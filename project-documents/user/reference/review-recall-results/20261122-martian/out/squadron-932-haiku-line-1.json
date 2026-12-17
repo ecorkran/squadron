@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Field comment says unreported values render \"not reported\", but the renderer prints \"not computed\"",
+      "description": "The new comment on `system_prompt_mode` and `setting_sources` says \"None on a hand-built result renders as 'not reported'\". The persistence layer uses the shared `_NOT_COMPUTED = \"not computed\"` sentinel. The new test `test_unreported_values_render_the_shared_sentinel` asserts `- System prompt: not computed` and `- Settings sources: not computed`, so the comment contradicts both the code and its test. Fix the comment to say \"not computed\".",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/squadron/review/models.py#ReviewResult",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Stream-end error says the dispatch's result is missing when it already arrived",
+      "description": "When `result is None` and `turns.ledger.active` is true, the code raises `\"stream ended before the dispatch's result; ...\"`. By that point `turns.own_result_seen` is normally already True, because the loop only reaches the waiting branch after our own result. The message is therefore wrong about what is missing: the awaited item is the background agent's follow-up turn, not the dispatch's result. An operator reading the flag would look in the wrong place. The test `test_stream_end_with_agent_tracked_raises` matches on the same wording, so it would need updating too.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_session.py#SDKExecutionSession._collect_turns",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Docstring points to a table that is not in this file",
+      "description": "The `SystemPromptMode` docstring says \"the four rows of the table above\". Nothing above it in this diff is a table, so the reference is unresolved from the code shown. Name the table's location, or describe the four modes directly.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/squadron/core/models.py#SystemPromptMode",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test imports not visible in the diff",
+      "description": "`tests/config/test_keys.py` adds `test_background_idle_timeout_coerces_on_set`, which calls `get_typed_config`. `tests/pipeline/test_executor_each.py` adds a test that uses `ItemOutcome`. Neither file's import block appears in the diff hunks. If those names are not already imported, these tests fail with `NameError`. I could not confirm this without reading the files.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Field comment says unreported values render \"not reported\", but the renderer prints \"not computed\"",
+      "location": "src/squadron/review/models.py#ReviewResult",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Stream-end error says the dispatch's result is missing when it already arrived",
+      "location": "src/squadron/pipeline/sdk_session.py#SDKExecutionSession._collect_turns",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring points to a table that is not in this file",
+      "location": "src/squadron/core/models.py#SystemPromptMode",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test imports not visible in the diff",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/squadron-932",
+    "diff": "262d0ba064dcc6fa09efb5908eecc1447fd0582b...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:53:34.112188",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 143088,
+  "diff_chars_injected": 143088,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 69316,
+  "cached_tokens": 0,
+  "cache_write_tokens": 69314,
+  "completion_tokens": 17501,
+  "reasoning_tokens": null,
+  "duration_seconds": 73.02295233402401,
+  "cost_usd": 0.028553600000000002,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

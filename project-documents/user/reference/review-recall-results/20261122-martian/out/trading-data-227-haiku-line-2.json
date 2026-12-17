@@ -1,0 +1,85 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "ANSI-C separator `$'\\n'` sits inside double quotes, so it may be inserted as literal text",
+      "description": "The line `BLOCKS+=\"${BLOCKS:+$'\\n'}$block\"` places `$'\\n'` inside a double-quoted `${\u2026:+\u2026}` word. Bash does not recognise ANSI-C quoting inside double quotes, so the separator may be inserted as the literal characters `$'\\n'` rather than a newline. If so, consecutive cluster blocks would be joined onto one line. `# cluster 17/tick` would then no longer start a line, and the rendered cron file would be malformed. The unit tests `test_block_order` and `test_tick_block` should catch this if it is real. Replacing the expression with a plain `printf`/`$'\\n'` concatenation outside the double-quoted word, or with a `NL=$'\\n'` variable, removes the ambiguity.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "deploy/lib/render_cron.sh:116",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "ANSI-C separator `$'\\n'` sits inside double quotes, so it may be inserted as literal text",
+      "location": "deploy/lib/render_cron.sh:116",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-227",
+    "diff": "11168d5b2ae7805e15a63888eb85ca26b1fdc811...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:57:28.201288",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 107741,
+  "diff_chars_injected": 107741,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 1,
+    "in_fences": 0,
+    "in_section": 1,
+    "surviving": 1
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 64642,
+  "cached_tokens": 64640,
+  "cache_write_tokens": 0,
+  "completion_tokens": 23099,
+  "reasoning_tokens": null,
+  "duration_seconds": 91.174688792089,
+  "cost_usd": 0.0177676,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

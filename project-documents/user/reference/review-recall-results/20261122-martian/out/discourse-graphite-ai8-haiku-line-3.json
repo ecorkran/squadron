@@ -1,0 +1,125 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Member add/remove routes pass `:id` but the controller reads `params[:group_id]`",
+      "description": "The new `delete \"members\" => \"groups#remove_member\"` and `put \"members\" => \"groups#add_members\"` lines sit inside `resources :groups`, so Rails generates member routes that put the group id in `params[:id]`. The JS calls `/admin/groups/:id/members.json`, which matches that shape. But `Admin::GroupsController#add_members` and `#remove_member` both call `params.require(:group_id)`, which raises `ActionController::ParameterMissing` in production. The controller specs pass `group_id:` explicitly, so they pass without exercising the real route. Fix by reading `params[:id]` in both actions, or by declaring the routes with an explicit `:group_id` segment and updating the JS to match.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "config/routes.rb:49-50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`totalPages` is off by one when the member count is an exact multiple of the page size",
+      "description": "`totalPages` computes `Math.floor(user_count / limit) + 1`. With 50 members and `limit` 50, this returns 2 instead of 1. `showingLast` then never becomes true on the last full page, and `next` advances to an offset of 50 that returns an empty page. Use `Math.ceil(user_count / limit)`, which also returns 0 for an empty group, so the existing zero-count guard still holds.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6#totalPages",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`findMembers` now returns `undefined` for an unnamed group instead of a resolved promise",
+      "description": "The early return changed from `Ember.RSVP.resolve([])` to a bare `return ;`. Callers that chain `.then` on the result, or that use the result as a promise, will throw on an unnamed group. The admin controller's `next`/`previous` actions also return this value. Return `Ember.RSVP.resolve()` to keep the promise contract.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/group.js#findMembers",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Member add/remove routes pass `:id` but the controller reads `params[:group_id]`",
+      "location": "config/routes.rb:49-50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`totalPages` is off by one when the member count is an exact multiple of the page size",
+      "location": "app/assets/javascripts/admin/controllers/admin-group.js.es6#totalPages",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`findMembers` now returns `undefined` for an unnamed group instead of a resolved promise",
+      "location": "app/assets/javascripts/discourse/models/group.js#findMembers",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai8",
+    "diff": "a9bdd78c37b33118c148364396308b8bba632563...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:47:48.095297",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 29541,
+  "diff_chars_injected": 29541,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 3,
+    "in_fences": 0,
+    "in_section": 3,
+    "surviving": 3
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 15584,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 13497,
+  "completion_tokens": 5274,
+  "reasoning_tokens": null,
+  "duration_seconds": 23.476269916864112,
+  "cost_usd": 0.006777750000000001,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

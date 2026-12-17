@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`_tick_project` reports a write on every unexpected fault, even when the escalation wrote nothing",
+      "description": "The unexpected-fault branch ends with `return TickResult.COMPLETE, True`, which is unconditional. The branch calls `escalate(...)`, and on the project-scoped path `escalate` writes through `raise_project_escalation`, which the store deduplicates on `(project, kind)`. A fault that recurs every tick therefore writes nothing after the first tick, but this branch still reports `wrote=True`. `RunnerTenant.tick` returns that flag, and its docstring says it is True \"only if something was written to a store or a command issued.\" Because of this, the loop never idles on a project whose planner keeps raising. The same pattern applies to the node path, where `escalate` returns without writing once the node is already blocked. The fix is to have `escalate` report whether it wrote, and to return that value here.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/amoeba/runner/tenant.py#_tick_project",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Imports from `amoeba.process` could not be checked against the package's exports",
+      "description": "`observed.py`, `crash_entry.py` and `finish.py` import `RunOutcomeDocument` and `RunCheckpoint` from `amoeba.process`. The new `test_rule_11` check in `tests/test_import_boundaries.py` will fail if those names are not in `amoeba.process.__all__`. The diff does not show that `__all__`, so I could not verify it.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "src/amoeba/runner/observed.py",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`_tick_project` reports a write on every unexpected fault, even when the escalation wrote nothing",
+      "location": "src/amoeba/runner/tenant.py#_tick_project",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Imports from `amoeba.process` could not be checked against the package's exports",
+      "location": "src/amoeba/runner/observed.py",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/amoeba-122",
+    "diff": "f8097604697cfefb5fb7313d29648a1c6c22b221...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:53:15.758504",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 173979,
+  "diff_chars_injected": 173979,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 88248,
+  "cached_tokens": 9684,
+  "cache_write_tokens": 78562,
+  "completion_tokens": 26483,
+  "reasoning_tokens": null,
+  "duration_seconds": 103.45301100006327,
+  "cost_usd": 0.036977140000000006,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

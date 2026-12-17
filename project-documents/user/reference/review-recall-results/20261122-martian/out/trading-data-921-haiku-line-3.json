@@ -1,0 +1,145 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Sudoers grants root execution of an installer script inside the user-writable checkout",
+      "description": "`MT_INSTALL` lets `manta` run `/home/manta/source/repos/manta/trading-data/deploy/install-production.sh --ref *` as root with NOPASSWD. The script lives in the operator's own checkout, which the `manta` account appears to own. Anyone with `manta` access can edit that script and then run the edited copy as root through this rule, which is a local privilege escalation. The header comment (\"nothing wider\") does not account for this. Restricting the rule to a root-owned copy of the installer, or to a path the `manta` user cannot write, would close it. The `--ref *` wildcard also accepts arbitrary trailing arguments.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "deploy/sudoers.d/manta-ops:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unpublished-session log says \"none inside\" when only some sessions are empty",
+      "description": "The new `_logger.info` call reads \"carried bars but none inside session(s) %s\". It fires when `judge_chunk_by_sessions` returns `unpublished`, which is the list of sessions with no bars. A PARTIAL verdict can also come from a chunk that has bars in other sessions, so \"none inside\" is wrong for those cases. The message should name the empty sessions without claiming the chunk had no bars at all.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py#_do_minute_symbol",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Sudoers grants NOPASSWD read of the environment file that holds credentials",
+      "description": "`MT_READ` allows `manta` to run `/usr/bin/cat /etc/manta-trading.env` as root without a password. That file is the service's environment, which normally carries secrets. The rule is broader than the cutover needs, since it exposes those values to any process running as `manta`. If the cutover really needs the file's values, a narrower mechanism (for example, a root-owned script that prints only the required keys) would be safer.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "deploy/sudoers.d/manta-ops:10",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Review limited to diff text",
+      "description": "Symbols referenced by the new code but defined outside the diff (for example `NOTES_DIR`, `cast`, `dataclass`, `LastAttemptOutcome.EMPTY`, `TradingSessionBounds`, and the test helpers `_gap`, `_FakeSettings`, `_match`, `_happy_path`, `_run_verify`) could not be checked. Removing `_latest_bar_dt` could break any test that imports it. These need a check against the full files.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Sudoers grants root execution of an installer script inside the user-writable checkout",
+      "location": "deploy/sudoers.d/manta-ops:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Unpublished-session log says \"none inside\" when only some sessions are empty",
+      "location": "src/manta_trading/data/acquisition/daemon/minute.py#_do_minute_symbol",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Sudoers grants NOPASSWD read of the environment file that holds credentials",
+      "location": "deploy/sudoers.d/manta-ops:10",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Review limited to diff text",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-921",
+    "diff": "eaf1ab4e5913465369ad916785cce5974eaab08c...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T08:00:18.572339",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 74159,
+  "diff_chars_injected": 74159,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 42642,
+  "cached_tokens": 42640,
+  "cache_write_tokens": 0,
+  "completion_tokens": 14991,
+  "reasoning_tokens": null,
+  "duration_seconds": 62.7876791250892,
+  "cost_usd": 0.0112926,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

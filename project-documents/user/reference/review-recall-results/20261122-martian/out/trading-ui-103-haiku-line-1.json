@@ -1,0 +1,185 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Visible range is not applied when the first series is added",
+      "description": "The visible-range effect is keyed on `[mount.ready, chart, range]` and gates on `seriesCountRef.current === 0`. The series count is a ref, so adding a series does not re-render or re-run the effect. The comments say the seam \"activates the moment it adds the first series\", but in practice the current range is only applied once `range` changes. The test \"applies the range once a series exists\" passes only because it sets the range after adding the series. Initiative 120 will hit this as soon as it adds its first series, unless the series count becomes state or the effect is re-triggered on add.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/chart/use-chart-provider.ts#useChartProvider",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Smoke spec header points to the wrong spec for the live chart",
+      "description": "The new header comment says \"The chart itself is asserted in chart-render.spec.ts\". This slice adds `e2e/chart-live.spec.ts`, which is the spec that asserts the live chart at \"/\". `chart-render.spec.ts` is the slice-102 harness spec, and the playwright config comment also ties it to the harness route. A reader following this comment will look in the wrong file.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "e2e/smoke.spec.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Pixel assertion assumes the surface token is a 6-digit hex",
+      "description": "`hexToRgba` parses only `#rrggbb`. The test compares its output to the raw computed value of `--color-surface`. If the token is written as oklch, rgb(), 3-digit hex, or any other form, `parseInt` returns `NaN` and the assertion fails for a reason unrelated to the chart. The `surfaceToken` value is not checked for format before use. The same `hexToRgba` call is used in both tests, so one format change breaks both.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "e2e/chart-live.spec.ts#hexToRgba",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Comment claims `resetChartSpy` clears queued one-shot implementations",
+      "description": "The comment says `mockImplementation(...)` prevents a `mockImplementationOnce` from a prior test from bleeding into the next one. In Vitest, `mockClear` and `mockImplementation` do not clear the once-queue. Only `mockReset` does. `resetChartSpy` calls `mockClear()` on every spy, so any `mockImplementationOnce` that was armed but not consumed in one test will still fire in the next. The current suites appear to consume every once-implementation they arm, so this is a latent hazard rather than a current failure, but the comment misstates the guarantee and a future test that arms a once-throw and then returns early could leak into later tests.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/test/support/chart-provider-spy.ts#resetChartSpy",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Playwright may reuse a server built in the wrong mode",
+      "description": "`reuseExistingServer: !process.env.CI` is unchanged, but the build command is now `pnpm build --mode e2e && pnpm preview --mode e2e`. Outside CI, a server already listening on the preview port, built in `production` mode, will be reused. The harness route is then absent and `chart-render.spec.ts` will fail for a reason the comment says cannot happen. The forwarding of `--mode e2e` through `pnpm build` also depends on the project's `build` script passing arguments to `vite build`. I could not verify that from the diff.",
+      "file_ref": null,
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "location": "playwright.config.ts",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Indicator translation effect is an empty placeholder",
+      "description": "The effect that depends on `indicators` does nothing except return early when not ready. The `indicators` value is consumed only to be listed as a dependency. The comment marks this as deliberate for initiative 120, so this is informational only. It does add a re-render-driven effect that does no work.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/chart/use-chart-provider.ts#useChartProvider",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Visible range is not applied when the first series is added",
+      "location": "src/chart/use-chart-provider.ts#useChartProvider",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Smoke spec header points to the wrong spec for the live chart",
+      "location": "e2e/smoke.spec.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Pixel assertion assumes the surface token is a 6-digit hex",
+      "location": "e2e/chart-live.spec.ts#hexToRgba",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Comment claims `resetChartSpy` clears queued one-shot implementations",
+      "location": "src/test/support/chart-provider-spy.ts#resetChartSpy",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "dependency-config-debt",
+      "raw_category": null,
+      "summary": "Playwright may reuse a server built in the wrong mode",
+      "location": "playwright.config.ts",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Indicator translation effect is an empty placeholder",
+      "location": "src/chart/use-chart-provider.ts#useChartProvider",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-ui-103",
+    "diff": "a4f9b6cf446929d056689df48082a701467d74e7...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:52:19.777976",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 92528,
+  "diff_chars_injected": 92528,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 47742,
+  "cached_tokens": 0,
+  "cache_write_tokens": 47740,
+  "completion_tokens": 9096,
+  "reasoning_tokens": null,
+  "duration_seconds": 40.00713112484664,
+  "cost_usd": 0.018127,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

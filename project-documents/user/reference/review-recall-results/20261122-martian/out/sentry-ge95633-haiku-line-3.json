@@ -1,0 +1,145 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Inverted assertion in error-handling test contradicts the docstring and the implementation",
+      "description": "The docstring says processing errors must not block offset commits. In `OrderedQueueWorker.run` (queue_consumer.py), the exception is caught and `complete_offset` runs in `finally`, so offset 100 is completed and offset 101 commits normally. The expected committed value should be 102 (next offset to read after 101). The final assertion `assert len(committed_offsets) == 0 or test_partition not in committed_offsets` asserts the opposite. The test also depends on timing: the commit thread waits 1.0s before committing, and the polling loop may exit earlier, so the result is not reliable either way.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py#test_thread_queue_parallel_error_handling",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Race in stats assertion makes test flaky",
+      "description": "The test submits 10 items and then asserts `stats[\"total_items\"] > 0` immediately. Worker threads drain the queues concurrently, so all items may already be processed when `get_stats()` runs, which makes the assertion fail intermittently.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py#TestFixedQueuePool.test_stats_reporting",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test name claims concurrency that is not asserted",
+      "description": "The name and docstring say different subscriptions are processed concurrently, but the test only asserts `mock_processor_call.call_count == 2`. Nothing checks concurrency or ordering across subscriptions.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py#test_thread_queue_parallel_concurrent_subscriptions",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Verification limits of this review",
+      "description": "This review used only the diff. I could not read the full files, check line numbers, confirm the Python version supports `queue.ShutDown` and `Queue.shutdown` (Python 3.13+), or confirm the arroyo `StreamProcessor._shutdown` and `commit` signatures. These should be checked before merging.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Inverted assertion in error-handling test contradicts the docstring and the implementation",
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py#test_thread_queue_parallel_error_handling",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Race in stats assertion makes test flaky",
+      "location": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py#TestFixedQueuePool.test_stats_reporting",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Test name claims concurrency that is not asserted",
+      "location": "tests/sentry/uptime/consumers/test_results_consumer.py#test_thread_queue_parallel_concurrent_subscriptions",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Verification limits of this review",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge95633",
+    "diff": "f438c4be9d36953d2bc72e0cce4c7eeb5e0b4016...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:45:48.352098",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 55882,
+  "diff_chars_injected": 55882,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 23596,
+  "cached_tokens": 2085,
+  "cache_write_tokens": 21509,
+  "completion_tokens": 7668,
+  "reasoning_tokens": null,
+  "duration_seconds": 33.98994008312002,
+  "cost_usd": 0.01037865,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

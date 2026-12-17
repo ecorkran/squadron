@@ -1,0 +1,105 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`--estimate` returns BUY for a refused verdict because the early return skips the verdict check",
+      "description": "In `judge_estimate`, the new `if not check_ceilings: return Estimate.BUY` sits before the `if summary[\"verdict\"] != VERDICT_ALLOWED: raise CutoverError(...)` check. With `check_ceilings=False` (the `--estimate` path), any verdict other than `nothing_to_buy` is reported as `Estimate.BUY`, not only ceiling refusals. `_estimate_only` in `scripts/cutover_304_first_purchase.py` then prints `the PM runs: <ceiling command>` and returns 0 for a refused estimate. The test `test_estimate_prints_the_command_and_buys_nothing` in `test/unit/scripts/test_cutover_304_first_purchase.py` encodes this with `verdict: \"refused\"` and exit 0. The docstring says only that short or unset ceilings are not a stop, so either the verdict skip is intentional and should be documented as such, or the verdict check should still run after the scope check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "scripts/cutover_304_checks.py#judge_estimate",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Untyped `origins` local and an `object`-typed test helper break the strict pyright gate",
+      "description": "In `judge`, `origins = {}` has no annotation, so strict pyright infers `dict[Unknown, Unknown]` before it is reassigned from `resubmit_origins(rows)`. This is an error under `typeCheckingMode = \"strict\"`, which the project treats as a merge blocker. Annotating it as `origins: dict[RequestKey, datetime] = {}` (or using a `Mapping` annotation) resolves it.\n\nIn `test/unit/scripts/test_purchase_verdicts.py`, `_status(...)` is annotated `-> object` but is passed where `subprocess.CompletedProcess[str]` is expected (for example in `check_dataset_edge(_status(...), ...)`). Test code is also included in strict checking, so this needs a `subprocess.CompletedProcess[str]` return annotation.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "scripts/cutover_304_first_purchase.py#judge",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`--estimate` returns BUY for a refused verdict because the early return skips the verdict check",
+      "location": "scripts/cutover_304_checks.py#judge_estimate",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Untyped `origins` local and an `object`-typed test helper break the strict pyright gate",
+      "location": "scripts/cutover_304_first_purchase.py#judge",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/ten-cases/trading-data-307",
+    "diff": "dcfb86f1183b2c8ff87bb4309563930fbccd4bb0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:50:53.136321",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 97780,
+  "diff_chars_injected": 97780,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 55336,
+  "cached_tokens": 0,
+  "cache_write_tokens": 55334,
+  "completion_tokens": 8879,
+  "reasoning_tokens": null,
+  "duration_seconds": 37.539734083926305,
+  "cost_usd": 0.0201435,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}

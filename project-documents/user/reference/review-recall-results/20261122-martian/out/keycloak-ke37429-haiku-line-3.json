@@ -1,0 +1,145 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Lithuanian account and login `totpStep1` contain Italian text",
+      "description": "In `messages_lt.properties` for the account theme, `totpStep1` was changed to `Installa una delle seguenti applicazioni sul tuo cellulare:`, which is Italian, not Lithuanian. The same Italian string was added to `themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties` at line 71 as `loginTotpStep1`. Both keys should be restored to Lithuanian or left unchanged until a real translation is supplied.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Simplified Chinese account `totpStep1` uses Traditional Chinese",
+      "description": "The new value `\u5728\u60a8\u7684\u624b\u6a5f\u4e0a\u5b89\u88dd\u4ee5\u4e0b\u61c9\u7528\u7a0b\u5f0f\u4e4b\u4e00\uff1a` uses Traditional Chinese characters (\u624b\u6a5f, \u61c9\u7528\u7a0b\u5f0f, \u5b89\u88dd) and full-width punctuation. The file is `zh_CN`, so the string should be Simplified Chinese (for example, `\u5728\u60a8\u7684\u624b\u673a\u4e0a\u5b89\u88c5\u4ee5\u4e0b\u5e94\u7528\u7a0b\u5e8f\u4e4b\u4e00\uff1a`).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Literal `n` left in HTML email bodies after a line-break typo",
+      "description": "Several changed HTML lines contain `<p>nJei` or `<p>nHvis`, where the `\\` before `n` is missing, so the text renders with a stray `n`. Examples in changed lines are `messages_lt.properties` (`emailVerificationBodyHtml`, `passwordResetBodyHtml`, and related lines) and `messages_da.properties` (`identityProviderLinkBodyHtml`, which contains `<p>nHvis`). The HTML line in `messages_da.properties` was edited in this diff, so the typo should be fixed while touching it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`verifySafeHtml` can throw on overlapping prefix and suffix trimming",
+      "description": "The diff-highlighting code computes `start` and `end` independently and then calls `sanitized.substring(start, sanitized.length() - end)`. When the sanitized string is shorter and its prefix and suffix overlap, the end index can be less than the start index. For example, if `value` is `aXa` and `sanitized` is `a`, then `start=1`, `end=1`, and `sanitized.substring(1, 0)` throws `StringIndexOutOfBoundsException`. The trimming should clamp `end` so that `start + end <= min(value.length(), sanitized.length())`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java#verifySafeHtml",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Lithuanian account and login `totpStep1` contain Italian text",
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Simplified Chinese account `totpStep1` uses Traditional Chinese",
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Literal `n` left in HTML email bodies after a line-break typo",
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`verifySafeHtml` can throw on overlapping prefix and suffix trimming",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java#verifySafeHtml",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429",
+    "diff": "ea94b5d50e6de265cb7ddcd13f76a1cff31232cf...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-17T07:43:30.532541",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [],
+  "tool_calls_made": 0,
+  "injected": [],
+  "files_read": [],
+  "searches": [],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "custom",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 77585,
+  "diff_chars_injected": 77585,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.15",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": null,
+  "profile": "sdk",
+  "turns": 1,
+  "prompt_tokens": 40598,
+  "cached_tokens": 0,
+  "cache_write_tokens": 40596,
+  "completion_tokens": 7214,
+  "reasoning_tokens": null,
+  "duration_seconds": 36.19692704197951,
+  "cost_usd": 0.0156458,
+  "cost_basis": "provider",
+  "tools_suppressed_reason": "run-suppressed"
+}
