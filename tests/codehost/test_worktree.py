@@ -937,3 +937,46 @@ def test_enter_gives_a_no_wait_fix_hint_when_the_lock_fails_without_timing_out(
     assert "waiting will not help" in hint
     assert "another squadron process" not in hint.lower()
     assert "--no-tools" in hint
+
+
+# ---------------------------------------------------------------------------
+# Issue #363: raw OSError from root mkdir / claim write becomes WorktreeCreationError
+# ---------------------------------------------------------------------------
+
+
+def test_enter_wraps_oserror_from_unwritable_root_as_creation_error(tmp_path: Path) -> None:
+    blocker = tmp_path / "worktrees"
+    blocker.write_text("not a directory")
+    record = _record(number=83)
+    runner = FakeProcessRunner([])
+
+    sw = ScratchWorktree(runner, record, "refs/x", "run1", CHECKOUT_CWD, root=blocker)
+    with pytest.raises(WorktreeCreationError) as excinfo:
+        sw.__enter__()
+
+    assert excinfo.value.path == blocker / "github.com-acme-widgets-83-run1"
+    assert excinfo.value.__cause__ is not None
+
+
+def test_enter_wraps_oserror_from_claim_write_as_creation_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "worktrees"
+    record = _record(number=83)
+    expected_path = root / "github.com-acme-widgets-83-run1"
+    expected_claim = root / "github.com-acme-widgets-83-run1.claim"
+    runner = FakeProcessRunner([(["ps", "-o", "lstart=", "-p", str(os.getpid())], _ps_ok())])
+
+    def fail_claim(path: Path, lock: ProcessLock) -> None:
+        path.write_text("")
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(worktree, "_write_claim", fail_claim)
+
+    sw = ScratchWorktree(runner, record, "refs/x", "run1", CHECKOUT_CWD, root=root)
+    with pytest.raises(WorktreeCreationError) as excinfo:
+        sw.__enter__()
+
+    assert excinfo.value.path == expected_path
+    assert isinstance(excinfo.value.__cause__, PermissionError)
+    assert not expected_claim.exists()
