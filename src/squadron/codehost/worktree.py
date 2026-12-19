@@ -272,17 +272,25 @@ class ScratchWorktree:
     def __enter__(self) -> ScratchWorktree:
         sweep_orphans(self._runner, self._checkout_cwd, self._root)
 
-        self._root.mkdir(parents=True, exist_ok=True)
         path = self._root / f"{self._record.path_key}-{self._run_id}"
-        self._path = path
+        claim_path = _claim_path(path)
 
         # Claim the path *before* it exists on disk. Between `git worktree add` and the
         # lock write, the directory is real but unlocked, and a concurrent run's sweep
         # would read it as an unclaimed orphan and remove it mid-setup. The claim closes
         # that window from the outside, since `add` will not accept an existing directory.
-        lock = _current_process_lock(self._runner)
-        claim_path = _claim_path(path)
-        _write_claim(claim_path, lock)
+        # An unwritable root or claim path is a failed creation too: route the raw OSError
+        # to WorktreeCreationError so callers' `except WorktreeError` handles it (#363).
+        try:
+            self._root.mkdir(parents=True, exist_ok=True)
+            lock = _current_process_lock(self._runner)
+            _write_claim(claim_path, lock)
+        except OSError as exc:
+            _logger.error("Could not prepare worktree root %s for %s: %s", self._root, path, exc)
+            _unlink_claim(claim_path)
+            raise WorktreeCreationError(path, str(exc)) from exc
+
+        self._path = path
 
         try:
             with git_metadata_lock(self._root):
