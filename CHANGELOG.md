@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.17] - 20261221
+
 ### Added
 - `ember-deepseek`, an opt-in code review recipe that runs two cheap OpenRouter models for about 4 to 8 cents a review. It did as well as the default on public pull requests but found fewer known bugs in our own code, so `haiku-line-pass` stays the default.
 

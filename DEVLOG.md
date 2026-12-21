@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261217
+dateUpdated: 20261221
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261217
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261221
+
+### Release 0.25.17
+
+- **Contents:** account ids removed from every provider's error text, Codex and the Claude SDK included (`881161f0`). A plan pipeline that selects nothing says which plan it read and what it holds (`0531aded`). `sq onboard` registers a planned but unregistered project before handing off to `cf next` (`97c815ec`). Opt-in `ember-deepseek` code review recipe (`3d72d513`) with its benchmark results (`0fd9758b`).
 
 ## 20261217
 
