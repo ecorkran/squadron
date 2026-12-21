@@ -3,7 +3,7 @@ docType: architecture
 project: squadron
 initiative: 380
 dateCreated: 20260912
-dateUpdated: 20260920
+dateUpdated: 20261221
 status: complete
 archIndex: 380
 component: pull-request-workflow
@@ -66,10 +66,17 @@ now.
   `find_marked_comments`, returning the matches oldest-first; partitioning by author moved to the
   caller, which is also where the reporting happens. The operation had no production caller at
   the time, so the change was contained to the slice that needed it.
+- **Line threads are a second, optional write.** Slice 387 added two operations to the protocol:
+  post a comment-type review holding line threads, and list the review threads carrying a marker.
+  With `--post --inline`, findings that can be placed on a line the PR added are posted as
+  threads; the summary comment below is still posted or updated and lists every finding. Squadron
+  only opens threads: it never replies to, resolves, edits or approves. The thread marker format
+  is a published contract (`docs/PR-MARKERS.md`).
 - **Host behind a protocol.** Every hosting interaction (resolve a PR, report its base branch
   and the host's default branch, check that a named branch exists on the host, fetch base and
   head, list unresolved review discussions, find the comments carrying squadron's marker, update
-  a comment, post a review comment, open a PR, identify the operator)
+  a comment, post a review comment, open a PR, identify the operator, and from slice 387 post a
+  review holding line threads and list the review threads carrying a marker)
   goes through one adapter protocol, plus one local, read-only question added by slice 381:
   whether the implementation serves a given hostname, which bare-form target resolution needs
   to tell a host remote from any other. That list is the protocol; a slice that needs another
@@ -321,7 +328,8 @@ only after the CLI has proven the shape.
   first and last apply. The chosen base and its source are printed before creation. The head
   branch must already be on the host and match the local branch; `sq pr create` never pushes,
   and when the branch is missing or behind it fails naming the push the operator should run,
-  so the initiative's host writes stay exactly two: a comment and a PR. The branch-name convention
+  so `sq pr create` adds one host write, the PR, beside 384's comment (slice 387 later added a
+  third, the optional review holding line threads). The branch-name convention
   `{index}-slice.{name}` is how a slice is detected; a branch that does not match gets a
   commits-only description, not a guessed slice.
 - **Doctor and setup.** Slice 905 fixed doctor's contract as pure checks with no subprocess and no
@@ -349,6 +357,10 @@ only after the CLI has proven the shape.
   targeting, dry-run, and creation through the adapter.
 - **Slash-command and documentation parity.** `/sq:review pr` and `/sq:pr` transports, README and
   quickstart coverage, and a live run against a real PR recorded as evidence.
+- **Inline review threads** (added 20261221, slice 387). Findings posted as line threads in one
+  comment-type review beside the summary comment, with a published thread marker.
+- **Watch and review open PRs** (added 20261221, slice 388). A polling loop that reviews open PRs
+  and posts through 387.
 
 ## Related Work
 

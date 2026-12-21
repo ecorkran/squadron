@@ -249,6 +249,13 @@ First line of every thread's first comment:
 - The prefix `<!-- squadron-finding:` does not contain 384's `<!-- squadron-review:`, so a thread
   never matches summary discovery and the reverse.
 - The body's own text has every `<!--` broken, as 384 does, so it cannot hold a second marker.
+- A reader must match against the comment's raw markdown (`body` in the host's GraphQL and REST
+  answers). The rendered forms (`bodyText`, `bodyHTML`) drop HTML comments, so the marker is not
+  in them.
+- Only a thread's first comment carries the marker. Squadron never replies in a thread, and a tool
+  that replies in one of squadron's threads must not copy the marker into its reply: on a pull
+  request where the operator's own login posts both the review and the replies, the marker on the
+  first comment is the only thing that tells a finding from an answer.
 
 One rule decides whether a thread is squadron's, in the adapter's listing, in
 `parse_thread_marker`, and in `docs/PR-MARKERS.md`: its first comment **starts with** the marker
