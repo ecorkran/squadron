@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Account ids are removed from every provider's error text, not only OpenRouter's and OpenAI's. Errors from Codex and the Claude SDK are copied into review files the same way.
 - A plan pipeline that finds nothing to work on now says which plan it read and what is in it, for example `plan 180 has 9 slices: 9 deprecated`, in the run output and in `--dry-run`. Before, it printed `0 items` and looked like finished work.
+- `sq onboard` on a project that has a plan but is not registered with Context Forge now asks to register it first. Before, it sent you straight to `cf next`, which had no project to read.
 
 ## [0.25.16] - 20261217
 

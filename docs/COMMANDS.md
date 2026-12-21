@@ -793,7 +793,7 @@ sq onboard prompt [--path DIR]
 | `--json` | flag | no | Print the report as one JSON object (report only) |
 | `--ide` | string | no | `register` only: IDE target passed to `cf init` unvalidated (`agents` for Codex) |
 
-The report names one next step: `handoff` (new or already-planned project; the report says whether `/cf:onboard` or `cf next`), `ask-adopt`, `build-graph`, `comprehension`, `concept` or `adopt`. It exits `0` whenever it can report; `1` with one line on stderr when cf is missing, fails, times out, answers with an error or an unknown report version or outcome, or `--path` is not a directory.
+The report names one next step: `handoff` (new or already-planned project; the report says whether `/cf:onboard` or `cf next`), `ask-adopt` (existing code or an existing plan that cf has not registered), `build-graph`, `comprehension`, `concept` or `adopt`. It exits `0` whenever it can report; `1` with one line on stderr when cf is missing, fails, times out, answers with an error or an unknown report version or outcome, or `--path` is not a directory.
 
 - `register` runs `cf init --json` in the project, prints the project name and each step's result, and exits `1` if a step failed. It is safe to re-run.
 - `decline` opts the project out of adoption in cf; `/cf:onboard` then treats it as new.

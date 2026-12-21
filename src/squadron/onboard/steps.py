@@ -44,6 +44,7 @@ class NextStep:
 REASON_NEW_PROJECT = "cf treats this project as new"
 REASON_ALREADY_PLANNED = "the project already has a plan"
 REASON_NOT_REGISTERED = "existing code is not registered with cf"
+REASON_PLAN_NOT_REGISTERED = "the project has a plan but is not registered with cf"
 REASON_GRAPH_GATES = "no comprehension doc yet and the knowledge graph is absent or not current"
 REASON_NEEDS_COMPREHENSION = "no comprehension doc yet"
 REASON_NEEDS_CONCEPT = "cf reports no concept"
@@ -71,6 +72,9 @@ def decide_step(
     """D1: the first matching row wins."""
     if outcome in _NEW_PROJECT_OUTCOMES:
         return NextStep(OnboardStep.HANDOFF, REASON_NEW_PROJECT, Handoff.CF_ONBOARD)
+    if outcome is AdoptionOutcome.ALREADY_PLANNED and not registered:
+        # `cf next` reads a registered project; registering leads back here, then to the handoff.
+        return NextStep(OnboardStep.ASK_ADOPT, REASON_PLAN_NOT_REGISTERED)
     if outcome is AdoptionOutcome.ALREADY_PLANNED:
         return NextStep(OnboardStep.HANDOFF, REASON_ALREADY_PLANNED, Handoff.CF_NEXT)
     if outcome in _UNREGISTERED_OUTCOMES and not registered:

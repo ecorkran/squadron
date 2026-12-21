@@ -8,7 +8,12 @@ import pytest
 
 from squadron.integrations.cf_adoption import AdoptionOutcome
 from squadron.onboard.graph import GraphReport
-from squadron.onboard.steps import Handoff, OnboardStep, decide_step
+from squadron.onboard.steps import (
+    REASON_PLAN_NOT_REGISTERED,
+    Handoff,
+    OnboardStep,
+    decide_step,
+)
 
 ABSENT = GraphReport(present=False, path=None, commit=None, commits_behind=None)
 CURRENT = GraphReport(present=True, path="g.json", commit="abc", commits_behind=0)
@@ -25,6 +30,7 @@ Outcome = AdoptionOutcome
         (Outcome.GREENFIELD, False, ABSENT, None, None, OnboardStep.HANDOFF, Handoff.CF_ONBOARD),
         (Outcome.OPTED_OUT, True, CURRENT, DOC, CONCEPT, OnboardStep.HANDOFF, Handoff.CF_ONBOARD),
         (Outcome.ALREADY_PLANNED, True, CURRENT, DOC, CONCEPT, OnboardStep.HANDOFF, Handoff.CF_NEXT),
+        (Outcome.ALREADY_PLANNED, False, CURRENT, DOC, CONCEPT, OnboardStep.ASK_ADOPT, None),
         (Outcome.BROWNFIELD, False, CURRENT, DOC, CONCEPT, OnboardStep.ASK_ADOPT, None),
         (Outcome.ADOPTION_INCOMPLETE, False, ABSENT, None, None, OnboardStep.ASK_ADOPT, None),
         (Outcome.BROWNFIELD, True, ABSENT, None, None, OnboardStep.BUILD_GRAPH, None),
@@ -40,6 +46,7 @@ Outcome = AdoptionOutcome
         "greenfield-handoff",
         "opted-out-handoff",
         "already-planned-handoff",
+        "already-planned-unregistered",
         "brownfield-unregistered",
         "incomplete-unregistered",
         "graph-absent",
@@ -65,6 +72,16 @@ def test_decide_step_table(
     assert decided.step is step
     assert decided.handoff is handoff
     assert decided.reason
+
+
+def test_unregistered_plan_is_registered_before_cf_next() -> None:
+    """``cf next`` has no project to read until cf knows this one; registering comes first."""
+    unregistered = decide_step(Outcome.ALREADY_PLANNED, False, ABSENT, None, None)
+    registered = decide_step(Outcome.ALREADY_PLANNED, True, ABSENT, None, None)
+
+    assert unregistered.step is OnboardStep.ASK_ADOPT
+    assert unregistered.reason == REASON_PLAN_NOT_REGISTERED
+    assert registered.handoff is Handoff.CF_NEXT
 
 
 def test_handoff_is_set_only_for_handoff_steps() -> None:
