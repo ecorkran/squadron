@@ -218,7 +218,7 @@ def _metadata_lock_fix_hint(exc: MetadataLockError) -> str:
         )
     return (
         f"The worktree metadata lock ({exc.lock_path}) could not be used; waiting will not "
-        f"help. PR reviews with tools need a POSIX system (fcntl) and a writable "
+        f"help. PR reviews with tools need file locking and a writable "
         f"{exc.lock_path.parent}. Use --no-tools to review without a worktree."
     )
 

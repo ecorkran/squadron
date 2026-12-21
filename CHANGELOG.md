@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `/sq:onboard` is now documented as the one command that sets up any project, new or with existing code. The README, quickstart, command reference and the closing line of `sq setup` no longer tell you to run `cf init` yourself or leave you to choose between `/sq:onboard` and `/cf:onboard`.
 
+### Fixed
+- On Windows, `sq run` of a pipeline that changes files, review-and-revise loops and PR reviews with tools no longer fail with "fcntl is unavailable". The run lock and the git worktree lock now use Windows file locking there (#270, thanks @jakez-gh).
+- A PR review whose scratch worktree folder cannot be created or written to now reports a worktree creation error with the cause, instead of crashing with a raw `OSError` (#363, #418, thanks @Beehtrix).
+
 ## [0.25.18] - 20261221
 
 ### Fixed
