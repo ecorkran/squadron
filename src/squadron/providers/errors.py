@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from squadron.core.usage import CostBasis, RunTelemetry
+from squadron.providers.redaction import redact_account_ids
 
 
 class ProviderError(Exception):
@@ -18,6 +19,8 @@ class ProviderError(Exception):
     failure artifact records turns, tokens, and wall-clock like a success does.
     ``cost_usd`` and ``cost_basis`` are the run's resolved cost (slice 175 D3), set by
     ``review_client`` beside ``duration_seconds``; ``None`` when no cost is known.
+
+    Account ids are removed from the message here, so no provider has to remember to.
     """
 
     def __init__(
@@ -27,7 +30,7 @@ class ProviderError(Exception):
         telemetry: RunTelemetry | None = None,
         duration_seconds: float | None = None,
     ) -> None:
-        super().__init__(*args)
+        super().__init__(*(redact_account_ids(a) if isinstance(a, str) else a for a in args))
         self.tool_calls_made = tool_calls_made
         self.telemetry = telemetry
         self.duration_seconds = duration_seconds

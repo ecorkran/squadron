@@ -7,18 +7,15 @@ so the body goes to the log and only the message goes on.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import cast
 
 import openai
 
 from squadron.logging import get_logger
+from squadron.providers.redaction import redact_account_ids
 
 _log = get_logger("squadron.providers.openai.error_text")
-
-# OpenAI names the organization inside the message text itself ("... in organization org-...").
-_ACCOUNT_ID = re.compile(r"\b(user|org|proj)([_-])[A-Za-z0-9]{16,}\b")
 
 
 def _provider_message(body: object) -> str | None:
@@ -35,11 +32,11 @@ def describe_error(exc: BaseException) -> str:
     An error with no text gives its type name (raw httpx errors often have none).
     """
     raw = str(exc) or f"{type(exc).__name__} (no error text)"
-    text = _ACCOUNT_ID.sub(r"\1\2[redacted]", raw)
+    text = redact_account_ids(raw)
     # Not conditional on exc.body: the SDK sets it to None for ``"error": null`` and still quotes
     # the whole response in its text.
     if isinstance(exc, openai.APIStatusError):
         _log.warning("provider error response (status %d): %s", exc.status_code, text)
         message = _provider_message(exc.body) or "no message in the response; see the log"
         text = f"Error code: {exc.status_code} - {message}"
-    return _ACCOUNT_ID.sub(r"\1\2[redacted]", text)
+    return redact_account_ids(text)

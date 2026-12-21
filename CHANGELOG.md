@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `ember-deepseek`, an opt-in code review recipe that runs two cheap OpenRouter models for about 4 to 8 cents a review. It did as well as the default on public pull requests but found fewer known bugs in our own code, so `haiku-line-pass` stays the default.
 
+### Fixed
+- Account ids are removed from every provider's error text, not only OpenRouter's and OpenAI's. Errors from Codex and the Claude SDK are copied into review files the same way.
+
 ## [0.25.16] - 20261217
 
 ### Added
