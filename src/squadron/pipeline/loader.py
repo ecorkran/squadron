@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -418,11 +418,7 @@ def validate_pipeline(
     )
 
     bootstrap_step_types()
-    from squadron.review.templates import (
-        get_template,
-        list_templates,
-        load_all_templates,
-    )
+    from squadron.review.templates import list_templates, load_all_templates
 
     # Ensure review templates are loaded for template name validation
     if not list_templates():
@@ -456,24 +452,10 @@ def validate_pipeline(
             step_impl = get_step_type(step.step_type)
             errors.extend(step_impl.validate(step))
 
-        # Validate step-level model alias
-        model_val = step.config.get("model")
-        if isinstance(model_val, str):
-            if step.step_type == StepTypeName.REVIEW:
-                _validate_review_model(model_val, f"steps[{step.name}].model", errors, cwd)
-            else:
-                _validate_model_alias(
-                    model_val,
-                    f"steps[{step.name}].model",
-                    errors,
-                    resolve_model_alias,
-                )
-        review_model = _review_dict_model(step)
-        if review_model is not None:
-            _validate_review_model(review_model, f"steps[{step.name}].review.model", errors, cwd)
-
-        # Validate review template references
-        _validate_review_template(step, errors, get_template)
+        # Model aliases and review templates, for the step and every step in its body (#414)
+        _validate_step_names(step, errors, cwd)
+        for nested in _nested_steps(step, registered):
+            _validate_step_names(nested, errors, cwd)
 
         # Validate param placeholders
         _validate_param_placeholders(step, declared_params, errors)
@@ -495,6 +477,34 @@ def validate_pipeline(
         errors.extend(unknown_key_errors(definition.steps))
         errors.extend(no_tools_isolation_errors(definition))
     return errors
+
+
+def _nested_steps(step: StepConfig, registered: list[str]) -> Iterator[StepConfig]:
+    """Every step inside *step*'s body, at any depth (an ``each`` or ``loop`` body)."""
+    from squadron.pipeline.steps import get_step_type
+
+    if step.step_type not in registered:
+        return
+    # Only container step types (each, loop, fan_out) define inner_steps.
+    inner_steps = getattr(get_step_type(step.step_type), "inner_steps", None)
+    body: list[StepConfig] = inner_steps(step) if inner_steps is not None else []
+    for inner in body:
+        yield inner
+        yield from _nested_steps(inner, registered)
+
+
+def _validate_step_names(step: StepConfig, errors: list[ValidationError], cwd: str) -> None:
+    """Check the model aliases and the review template one step names."""
+    model_val = step.config.get("model")
+    if isinstance(model_val, str):
+        if step.step_type == StepTypeName.REVIEW:
+            _validate_review_model(model_val, f"steps[{step.name}].model", errors, cwd)
+        else:
+            _validate_model_alias(model_val, f"steps[{step.name}].model", errors, None)
+    review_model = _review_dict_model(step)
+    if review_model is not None:
+        _validate_review_model(review_model, f"steps[{step.name}].review.model", errors, cwd)
+    _validate_review_template(step, errors, None)
 
 
 def _validate_model_alias(
