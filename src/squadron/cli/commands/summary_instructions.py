@@ -15,6 +15,7 @@ import typer
 from squadron.config.manager import get_config
 from squadron.pipeline.emit import clipboard_enabled
 from squadron.pipeline.summary_render import (
+    configured_instructions,
     gather_cf_params,
     resolve_template_instructions,
     resolve_template_suffix,
@@ -65,6 +66,14 @@ def summary_instructions(
     if restore:
         _handle_restore(cwd, key=key)
         return
+
+    # Literal instructions from config stand in for the template's, unless one was named
+    # here. The suffix is the template's either way.
+    if not template and not suffix:
+        literal = configured_instructions(cwd=cwd)
+        if literal is not None:
+            print(literal)
+            return
 
     # Template name resolution: explicit arg > config > "minimal"
     if not template:

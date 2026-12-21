@@ -19,7 +19,10 @@ from squadron.pipeline.context_ceiling import MAX_ROTATIONS, RotationCause
 from squadron.pipeline.context_report import ContextReport
 from squadron.pipeline.sdk_session import SDKExecutionSession, SeedSource
 from squadron.pipeline.sdk_turns import SessionReply
-from squadron.pipeline.summary_render import resolve_template_instructions
+from squadron.pipeline.summary_render import (
+    configured_instructions,
+    resolve_template_instructions,
+)
 from squadron.providers.errors import ContextCeilingError, ProviderError
 
 _log = get_logger("squadron.pipeline.context_rotation")
@@ -50,6 +53,7 @@ The step's instructions follow."""
 def rotation_instructions(params: dict[str, object], cwd: str) -> str:
     """The summary request for a rotation: the configured template, then ``ROTATION_KEEP``.
 
+    ``compact.instructions``, when set, is used in place of the template (issue #403).
     The template named by ``compact.template`` is rendered with the step's *params*; a
     user template of that name is used as it is everywhere else. Its ``suffix`` is not
     sent: it tells the reader to wait, and the fresh session must continue.
@@ -57,6 +61,9 @@ def rotation_instructions(params: dict[str, object], cwd: str) -> str:
     Raises:
         ProviderError: The template cannot be found.
     """
+    literal = configured_instructions(cwd=cwd, params=params)
+    if literal is not None:
+        return f"{literal}\n\n{ROTATION_KEEP}"
     name = get_typed_config(COMPACT_TEMPLATE_KEY, str, cwd=cwd)
     try:
         rendered = resolve_template_instructions(name, cwd=cwd, params=params)

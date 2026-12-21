@@ -59,6 +59,7 @@ DOCUMENT_MAX_LINES_KEY = "pipeline.document_max_lines"
 ON_PAUSE_COMMAND_KEY = "pipeline.on_pause_command"
 # Slice 951 D5: the summary template a rotation renders; read with get_typed_config.
 COMPACT_TEMPLATE_KEY = "compact.template"
+COMPACT_INSTRUCTIONS_KEY = "compact.instructions"
 # Slice 951 D2, D9: the dispatch context lines, read by pipeline.context_ceiling.ContextLimits.
 # The two token keys go through get_positive_int_config, the share through
 # get_open_unit_interval_config.
@@ -139,8 +140,8 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "src/squadron/data/compaction/."
         ),
     ),
-    "compact.instructions": ConfigKey(
-        name="compact.instructions",
+    COMPACT_INSTRUCTIONS_KEY: ConfigKey(
+        name=COMPACT_INSTRUCTIONS_KEY,
         type_=str,
         default=None,
         description=(

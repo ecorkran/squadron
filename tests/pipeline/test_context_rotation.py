@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from squadron.config.keys import COMPACT_TEMPLATE_KEY
+from squadron.config.keys import COMPACT_INSTRUCTIONS_KEY, COMPACT_TEMPLATE_KEY
 from squadron.config.manager import set_config
 from squadron.pipeline.context_rotation import (
     ROTATION_KEEP,
@@ -64,6 +64,15 @@ class TestRotationInstructions:
         assert text.startswith("Summarise slice 951 for the next session.")
         assert text.endswith(ROTATION_KEEP)
         assert "USER-SUFFIX" not in text
+
+    def test_literal_instructions_replace_the_template(self) -> None:
+        """Issue #403: ``compact.instructions`` wins over ``compact.template``."""
+        set_config(COMPACT_TEMPLATE_KEY, "no-such-template")
+        set_config(COMPACT_INSTRUCTIONS_KEY, "Keep slice {slice} design and tasks only.")
+
+        text = rotation_instructions(PARAMS, ".")
+
+        assert text == f"Keep slice 951 design and tasks only.\n\n{ROTATION_KEEP}"
 
     def test_a_missing_template_raises_naming_it(self) -> None:
         set_config(COMPACT_TEMPLATE_KEY, "no-such-template")

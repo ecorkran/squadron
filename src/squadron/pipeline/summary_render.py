@@ -10,6 +10,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from squadron.config.keys import COMPACT_INSTRUCTIONS_KEY
+from squadron.config.manager import get_config
 from squadron.integrations.context_forge import (
     ContextForgeClient,
     ContextForgeError,
@@ -46,6 +48,23 @@ def resolve_template_instructions(
     # render_instructions() so keep_section/summarize_section resolve to ""
     # instead of leaking as literal placeholder text (issue #21).
     return render_instructions(template, pipeline_params=render_params)
+
+
+def configured_instructions(
+    *,
+    cwd: str = ".",
+    params: dict[str, object] | None = None,
+) -> str | None:
+    """The literal ``compact.instructions`` rendered with params, or None when it is unset.
+
+    Callers ask this before resolving ``compact.template``: the literal text wins when
+    both are set (issue #403). *params* is as for ``resolve_template_instructions``.
+    """
+    literal = get_config(COMPACT_INSTRUCTIONS_KEY, cwd=cwd)
+    if not isinstance(literal, str) or not literal.strip():
+        return None
+    render_params = gather_cf_params(cwd) if params is None else params
+    return render_with_params(literal, render_params)
 
 
 def resolve_template_suffix(
