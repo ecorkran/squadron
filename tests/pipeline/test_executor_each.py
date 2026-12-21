@@ -167,6 +167,24 @@ class TestCfSliceReset:
         cf.set_slice.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_no_items_reports_what_the_plan_holds(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Running on a plan with nothing left must not look like a run that did its work."""
+        monkeypatch.setattr(
+            "squadron.pipeline.executor.explain_no_items",
+            lambda *_: "plan 180 has 2 slices: 2 deprecated",
+        )
+        with caplog.at_level(logging.WARNING):
+            result, ran = await _run(monkeypatch, [], lambda _: _OK)
+
+        report = result.step_results[0].batch_report
+        assert ran == []
+        assert report is not None
+        assert report.empty_because == "plan 180 has 2 slices: 2 deprecated"
+        assert "plan 180 has 2 slices: 2 deprecated" in caplog.text
+
+    @pytest.mark.asyncio
     async def test_paused_step_leaves_cf_alone(self, monkeypatch: pytest.MonkeyPatch) -> None:
         cf = MagicMock()
         await _run(

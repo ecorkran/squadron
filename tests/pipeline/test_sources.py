@@ -865,3 +865,48 @@ class TestSlicesReadyToImplement:
                 ["300", "review.concerns_or_better"], client, {}, cwd=str(not_a_repo)
             )
         assert any(r.levelno == logging.ERROR for r in caplog.records)
+
+
+def _plan_of(*statuses: str) -> dict[str, object]:
+    """A ``cf list slices`` answer with one slice per status."""
+    entries = [
+        {"index": 180 + n, "name": f"slice {n}", "retroactive": False, "status": status}
+        for n, status in enumerate(statuses)
+    ]
+    return {"entries": entries}
+
+
+class TestExplainNoItems:
+    """A source that selected nothing says which plan it read and what is in it."""
+
+    def test_names_the_plan_and_counts_its_slices_by_status(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        client = StubCfClient(slices=_plan_of("deprecated", "deprecated", "complete"))
+
+        assert explain_no_items("cf", ["180"], client) == (
+            "plan 180 has 3 slices: 1 complete, 2 deprecated"
+        )
+        assert client.calls == [["list", "slices", "180", "--json"]]
+
+    def test_a_plan_with_no_slices(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        assert explain_no_items("cf", ["180"], StubCfClient(slices=_plan_of())) == (
+            "plan 180 has no slices"
+        )
+
+    def test_no_plan_argument_is_the_current_plan(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        text = explain_no_items("cf", [], StubCfClient(slices=_plan_of("complete")))
+
+        assert text == "the current plan has 1 slice: 1 complete"
+
+    def test_a_source_that_reads_no_plan_has_nothing_to_explain(self) -> None:
+        from squadron.pipeline.sources import explain_no_items
+
+        client = StubCfClient()
+
+        assert explain_no_items("test", [], client) is None
+        assert client.calls == []

@@ -137,6 +137,14 @@ class TestRender:
             "slices-plan slices: 4 items — 2 passed, 1 accepted, 1 flagged, 0 not_run"
         )
 
+    def test_summary_line_of_an_empty_batch_says_why(self) -> None:
+        report = BatchReport("slices-plan", "run-1", "slices", plan="180")
+        report.empty_because = "plan 180 has 2 slices: 2 deprecated"
+
+        assert report.summary_line() == (
+            "slices-plan slices: 0 items — plan 180 has 2 slices: 2 deprecated"
+        )
+
 
 class TestUnsavedParts:
     """A split review whose part never reached disk says so next to the item (slice 930)."""

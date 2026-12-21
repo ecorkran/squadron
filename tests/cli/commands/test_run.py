@@ -558,6 +558,8 @@ class TestRunPipeline:
             ],
         )
 
+    _EMPTY_REASON = "plan 900 has 2 slices: 2 deprecated"
+
     def _dry_run_each(self, source_result: object) -> Any:
         mock = (
             AsyncMock(side_effect=source_result)
@@ -568,6 +570,10 @@ class TestRunPipeline:
             patch("squadron.cli.commands.run.load_pipeline", return_value=self._each_definition()),
             patch("squadron.cli.commands.run.validate_pipeline", return_value=[]),
             patch("squadron.cli.commands.run_dry_run.evaluate_each_source", new=mock),
+            patch(
+                "squadron.cli.commands.run_dry_run.explain_empty_source",
+                new=AsyncMock(return_value=self._EMPTY_REASON),
+            ),
         ):
             result = runner.invoke(app, ["run", "--dry-run", "test", "900"])
         return result, mock
@@ -601,6 +607,7 @@ class TestRunPipeline:
         result, _ = self._dry_run_each((["900"], []))
         assert result.exit_code == 0, result.output
         assert DRY_RUN_NO_ITEMS_DISPLAY in result.output
+        assert self._EMPTY_REASON in result.output
 
     def test_dry_run_each_source_error_exits_1(self) -> None:
         """A source that can't be evaluated fails the preview, as it would fail the run."""

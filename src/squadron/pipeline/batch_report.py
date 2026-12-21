@@ -279,6 +279,8 @@ class BatchReport:
     plan: str | None = None
     records: list[BatchItemRecord] = field(default_factory=lambda: [])
     written_to: Path | None = None
+    #: Why the source selected nothing, when it did; shown in place of the zero counts.
+    empty_because: str | None = None
 
     def count(self, outcome: ItemOutcome) -> int:
         return sum(1 for record in self.records if record.outcome is outcome)
@@ -287,6 +289,8 @@ class BatchReport:
         return [r for r in self.records if r.outcome is ItemOutcome.FLAGGED]
 
     def summary_line(self) -> str:
+        if not self.records and self.empty_because is not None:
+            return f"{self.pipeline} {self.step_name}: 0 items — {self.empty_because}"
         counts = ", ".join(f"{self.count(o)} {o.value}" for o in ItemOutcome)
         return f"{self.pipeline} {self.step_name}: {len(self.records)} items — {counts}"
 

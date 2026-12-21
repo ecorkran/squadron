@@ -10,6 +10,7 @@ from __future__ import annotations
 import heapq
 import logging
 import re
+from collections import Counter
 from collections.abc import Awaitable
 from enum import StrEnum
 from pathlib import Path
@@ -52,6 +53,9 @@ class SourceFn(Protocol):
 
 SOURCE_REGISTRY: dict[tuple[str, str], SourceFn] = {}
 
+# The namespace of the sources that select slices from a Context Forge plan.
+CF_NAMESPACE = "cf"
+
 _SOURCE_RE = re.compile(r"(\w+)\.(\w+)\(([^)]*)\)")
 _LEADING_INT_RE = re.compile(r"\s*(\d+)")
 
@@ -82,6 +86,24 @@ def _plan_arg(args: list[str]) -> str | None:
     if not plan.isdigit():
         raise ValueError(f"plan must be an architecture index, got {plan!r}")
     return plan
+
+
+def explain_no_items(namespace: str, args: list[str], cf_client: ContextForgeClient) -> str | None:
+    """What the plan holds, for a plan source that selected nothing; None for other sources.
+
+    Names the plan and counts its slices by status, so a run on the wrong plan (a
+    deprecated one, say) is plain in the output instead of looking like finished work.
+    """
+    if namespace != CF_NAMESPACE:
+        return None
+    plan = _plan_arg(args)
+    label = f"plan {plan}" if plan is not None else "the current plan"
+    statuses = Counter(entry.status for entry in cf_client.list_slices(plan))
+    if not statuses:
+        return f"{label} has no slices"
+    total = statuses.total()
+    counts = ", ".join(f"{count} {status}" for status, count in sorted(statuses.items()))
+    return f"{label} has {total} slice{'s' if total != 1 else ''}: {counts}"
 
 
 def _slice_item(entry: SliceEntry) -> dict[str, object]:
@@ -397,16 +419,16 @@ def _find_cycle(needs: dict[int, set[int]], placed: set[int]) -> list[int]:
         path.append(following)
 
 
-SOURCE_REGISTRY[("cf", "unfinished_slices")] = _cf_unfinished_slices
-SOURCE_REGISTRY[("cf", "undesigned_slices")] = _cf_undesigned_slices
-SOURCE_REGISTRY[("cf", "slices_needing_tasks")] = _cf_slices_needing_tasks
-SOURCE_REGISTRY[("cf", "slices_ready_to_implement")] = _cf_slices_ready_to_implement
+SOURCE_REGISTRY[(CF_NAMESPACE, "unfinished_slices")] = _cf_unfinished_slices
+SOURCE_REGISTRY[(CF_NAMESPACE, "undesigned_slices")] = _cf_undesigned_slices
+SOURCE_REGISTRY[(CF_NAMESPACE, "slices_needing_tasks")] = _cf_slices_needing_tasks
+SOURCE_REGISTRY[(CF_NAMESPACE, "slices_ready_to_implement")] = _cf_slices_ready_to_implement
 
 
 #: Sources whose items run only after their in-plan dependencies are implemented. The
 #: planning sources (designs, tasks) need only a dependency's design or tasks, so they
 #: are not listed (#298).
-_IMPLEMENTED_DEPENDENCY_SOURCES = frozenset({("cf", "slices_ready_to_implement")})
+_IMPLEMENTED_DEPENDENCY_SOURCES = frozenset({(CF_NAMESPACE, "slices_ready_to_implement")})
 
 
 def source_needs_implemented_dependencies(source_str: str) -> bool:

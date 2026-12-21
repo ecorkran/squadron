@@ -113,6 +113,7 @@ from squadron.pipeline.sources import (
     FLAG_KIND_KEY,
     FLAG_REASON_KEY,
     SOURCE_REGISTRY,
+    explain_no_items,
     parse_source,
 )
 from squadron.pipeline.steps import StepTypeName
@@ -2421,6 +2422,16 @@ async def evaluate_each_source(
     return args, items
 
 
+async def explain_empty_source(source: str, params: dict[str, object], cf_client: Any) -> str | None:
+    """What an ``each`` source that selected nothing was looking at, when it can say.
+
+    Shared by execution and ``sq run --dry-run``, like ``evaluate_each_source``.
+    """
+    namespace, _, args = parse_source(_resolve_str(source, params))
+    # Off-thread: a plan source asks cf, which is a subprocess.
+    return await asyncio.to_thread(explain_no_items, namespace, args, cf_client)
+
+
 async def _write_each_report(report: BatchReport, runs_dir: Path | None, *, final: bool = True) -> None:
     """Write the batch report after every item and on every exit (D9; slice 197 D7)."""
     from squadron.pipeline.state import StateManager
@@ -2536,10 +2547,18 @@ async def _execute_each_step(
     if item_rerun is not None:
         items, report = [item_rerun.item], item_rerun.report
     else:
-        args, items = await evaluate_each_source(
-            str(resolved_config.get("source", "")), merged_params, cf_client, cwd=cwd
-        )
+        source = str(resolved_config.get("source", ""))
+        args, items = await evaluate_each_source(source, merged_params, cf_client, cwd=cwd)
         report = BatchReport(pipeline_name, run_id, step.name, plan=args[0] if args else None)
+        if not items:
+            report.empty_because = await explain_empty_source(source, merged_params, cf_client)
+            _logger.warning(
+                "%s %s: %s selected no items (%s)",
+                pipeline_name,
+                step.name,
+                source,
+                report.empty_because or "the source gave no reason",
+            )
 
     inner_steps = _unpack_body(resolved_config)
     policy = ItemFailurePolicy(resolved_config.get("on_item_failure", ItemFailurePolicy.STOP))
