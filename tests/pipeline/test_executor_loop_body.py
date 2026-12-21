@@ -2323,3 +2323,48 @@ async def test_every_loop_round_reaches_prior_outputs() -> None:
         "FAIL",
         "PASS",
     ]
+
+
+# ---------------------------------------------------------------------------
+# Issue #370 — a review that hits a used-up usage limit pauses; its round is not spent
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("stamped", "rounds_run"), [(True, 2), (False, 3)])
+async def test_review_failing_on_a_usage_limit_pauses_the_loop_at_that_round(
+    stamped: bool, rounds_run: int
+) -> None:
+    """Round 2's review fails. Stamped as a usage limit, the loop pauses there, so the
+    round is redone on resume; unstamped, the loop goes on and spends round 3 as well."""
+    from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
+
+    failed = _action_result(False, "review")
+    if stamped:
+        failed.metadata[FAILURE_KIND_KEY] = FailureKind.USAGE_LIMIT.value
+    review_action = _mock_action(
+        [
+            _action_result(True, "review", verdict="CONCERNS"),
+            failed,
+            _action_result(True, "review", verdict="PASS"),
+        ]
+    )
+    register_step_type(f"_lb_usage_limit_370_{stamped}", _mock_step_type([("review", {})]))
+    loop_config: dict[str, object] = {
+        "max": 3,
+        "until": "review.pass",
+        "steps": [{f"_lb_usage_limit_370_{stamped}": {}}],
+    }
+
+    result = await execute_pipeline(
+        _pipeline([_loop_step("review-loop", loop_config)]),
+        {},
+        resolver=MagicMock(),
+        cf_client=MagicMock(),
+        _action_registry={"review": review_action},
+    )
+
+    assert review_action.execute.await_count == rounds_run
+    if stamped:
+        assert result.status == ExecutionStatus.PAUSED
+        assert result.step_results[0].iteration == 2

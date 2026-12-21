@@ -13,21 +13,29 @@ from squadron.core.models import AgentConfig, AgentState, Effort, Message, Messa
 from squadron.core.usage import TokenUsage
 from squadron.data import data_dir
 from squadron.providers.codex.agent import CodexAgent
+from squadron.providers.codex.turn_result import CodexLimitCode
 from squadron.providers.errors import ProviderError, ProviderTimeoutError
+from squadron.providers.sdk.rate_limit import UsageLimitReached
 from squadron.review.templates import load_template
 from squadron.tools.builtin import READ_FILE_NAME, WRITE_FILE_NAME, WRITE_TOOL_NAMES
 from squadron.tools.cf_tools import CF_SET_PHASE_NAME
 from tests.providers.codex.fake_sdk import (
+    TURN_ID,
     ApprovalMode,
     CodexError,
     CodexRpcError,
     FakeSdk,
+    Notification,
     ReasoningEffort,
     RetryLimitExceededError,
     Sandbox,
     ServerBusyError,
     ThreadTokenUsage,
     TransportClosedError,
+    Turn,
+    TurnCompletedNotification,
+    TurnError,
+    TurnErrorInfo,
     TurnResult,
     TurnStatus,
     Usage,
@@ -293,6 +301,20 @@ class TestTurnResultChecks:
         with pytest.raises(ProviderError, match="401 Unauthorized") as exc_info:
             _send(agent, "hi")
         assert exc_info.value.__cause__ is sdk_error
+
+    def test_turn_failed_on_a_used_up_limit_is_a_usage_limit(
+        self, agent: CodexAgent, fake_sdk: FakeSdk
+    ) -> None:
+        """Issue #370: the run pauses on this error instead of spending a review round."""
+        message = "Your workspace is out of credits. Add credits to continue."
+        error = TurnError(message, TurnErrorInfo(CodexLimitCode.USAGE_LIMIT))
+        fake_sdk.events = [Notification(TurnCompletedNotification(Turn(TURN_ID, error)))]
+        fake_sdk.turn.run.side_effect = RuntimeError(message)
+
+        with pytest.raises(UsageLimitReached, match="out of credits") as exc_info:
+            _send(agent, "hi")
+
+        assert exc_info.value.resets_at is None
 
     def test_interrupted_turn_raises(self, agent: CodexAgent, fake_sdk: FakeSdk) -> None:
         fake_sdk.turn.run.return_value = TurnResult(status=TurnStatus.interrupted)

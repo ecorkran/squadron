@@ -49,6 +49,7 @@ from squadron.pipeline.actions.tool_support import (
     tool_isolation_failure,
 )
 from squadron.pipeline.control_params import RUN_FIRST_HEAD
+from squadron.pipeline.failure_kind import usage_limit_stamp
 from squadron.pipeline.models import ActionContext, ActionResult, ValidationError
 from squadron.pipeline.parent_conflict import parent_conflict_ruling
 from squadron.pipeline.resolver import (
@@ -298,7 +299,9 @@ class ReviewAction:
             get_template(str(template_name)) if template_name is not None else None
         )
         is_judge = template is not None and template.is_judge
-        metadata: dict[str, object] = {}
+        # A used-up usage limit pauses the run at this step; a revise loop redoes the
+        # round on resume instead of counting it (#370).
+        metadata: dict[str, object] = usage_limit_stamp(exc)
         if failure is not None:
             stamp(metadata, failure.record)
             stamp_effort_sent(metadata, failure.effort_sent)

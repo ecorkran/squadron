@@ -8,7 +8,7 @@ dependencies: []
 projectState: Standing container for multi-step fixes. Add a task group per issue.
 status: complete
 dateCreated: 20261011
-dateUpdated: 20261210
+dateUpdated: 20261221
 ---
 
 # Tasks: Standing Fixes
@@ -237,3 +237,15 @@ The comb prompt (`data/templates/comb.yaml`) is a separate, later step and is no
 - [x] `/sq:benchmark` command docs list `--exclude`; the pilot ranking document gives the next run's commands, with a $40 per-replay cap (`grade --review-cost` was already in its command)
 - [x] CHANGELOG bullet; format, lint, typecheck and benchmark tests pass
 - **Commit**: `fix: make head-to-head replays confined and comparable (#413)`
+
+## #370 Review round spent on a used-up Codex limit
+
+Codex only. The OpenAI-compatible provider (OpenRouter 402) is not changed here; see #416.
+
+- [x] `CodexAgent` reads a failed turn's `codexErrorInfo` from the turn's completion event (the SDK's `turn.run()` drops it) and raises `UsageLimitReached` for `usageLimitExceeded`, `apiKeySpendLimitExceeded`, `projectSpendLimitExceeded`, `organizationSpendLimitExceeded` and `gatewaySpendLimitExceeded`; every other failed turn raises as before
+  - [x] The error text keeps Codex's own message; `resets_at` is empty because Codex does not report one
+- [x] The review action stamps `failure_kind: usage_limit` on a failure caused by `UsageLimitReached`, so the step pauses and a revise loop redoes the round on resume instead of counting it
+- [x] Tests: the five codes pause and another code does not, through the real SDK's types and collector; the SDK names squadron relies on are pinned in `test_sdk_surface.py`; a review action failing on a used-up limit carries the stamp; a loop whose review hits the limit pauses with its round not counted
+- [x] `docs/PIPELINES.md` or `docs/COMMANDS.md` where usage-limit pauses are described; CHANGELOG bullet
+- [x] `ruff format`, `ruff check`, `pyright` (0 errors) and the provider and pipeline tests pass
+- **Commit**: `fix: pause a review when Codex reports a used-up limit (#370)`

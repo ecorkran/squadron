@@ -16,11 +16,17 @@ from squadron.core.models import Effort
 from squadron.pipeline.actions.protocol import Action
 from squadron.pipeline.actions.review import ReviewAction
 from squadron.pipeline.control_params import PARENT_CONFLICT_RULING
-from squadron.pipeline.failure_kind import FAILURE_KIND_KEY, FailureKind
+from squadron.pipeline.failure_kind import (
+    FAILURE_KIND_KEY,
+    USAGE_LIMIT_RESETS_AT_KEY,
+    FailureKind,
+    pauses_run,
+)
 from squadron.pipeline.models import ActionContext
 from squadron.pipeline.resolver import ModelResolutionError, ModelResolver, ResolvedModel
 from squadron.pipeline.usage_capture import UsageCapture
 from squadron.providers.base import ProfileName, ProviderCapabilities
+from squadron.providers.sdk.rate_limit import UsageLimitReached
 from squadron.review.models import (
     ReviewFinding,
     ReviewResult,
@@ -856,6 +862,52 @@ class TestReviewErrors:
         result = await ReviewAction().execute(_make_context())
         assert result.success is False
         assert "API down" in (result.error or "")
+
+    @pytest.mark.asyncio
+    @patch(f"{_P}.run_review_with_profile")
+    @patch(f"{_P}.get_template")
+    @patch(f"{_P}.load_all_templates")
+    async def test_used_up_usage_limit_is_stamped_so_the_run_pauses(
+        self,
+        mock_load: MagicMock,
+        mock_get_template: MagicMock,
+        mock_run_review: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        """Issue #370: without the stamp the failed review counts as a loop round."""
+        mock_get_template.return_value = _mock_template()
+        mock_run_review.side_effect = UsageLimitReached(
+            "usageLimitExceeded", None, detail="Your workspace is out of credits."
+        )
+
+        result = await ReviewAction().execute(_make_context(cwd=str(tmp_path)))
+
+        assert result.success is False
+        assert result.metadata[FAILURE_KIND_KEY] == FailureKind.USAGE_LIMIT.value
+        assert result.metadata[USAGE_LIMIT_RESETS_AT_KEY] is None
+        assert pauses_run(result.metadata)
+        assert "out of credits" in (result.error or "")
+
+    @pytest.mark.asyncio
+    @patch(f"{_P}.run_review_with_profile")
+    @patch(f"{_P}.get_template")
+    @patch(f"{_P}.load_all_templates")
+    async def test_another_provider_failure_does_not_pause_the_run(
+        self,
+        mock_load: MagicMock,
+        mock_get_template: MagicMock,
+        mock_run_review: MagicMock,
+        tmp_path: Path,
+    ) -> None:
+        from squadron.providers.errors import ProviderError
+
+        mock_get_template.return_value = _mock_template()
+        mock_run_review.side_effect = ProviderError("Codex turn failed: 500")
+
+        result = await ReviewAction().execute(_make_context(cwd=str(tmp_path)))
+
+        assert result.success is False
+        assert not pauses_run(result.metadata)
 
 
 # ---------------------------------------------------------------------------

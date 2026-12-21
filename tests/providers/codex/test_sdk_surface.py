@@ -33,6 +33,18 @@ def test_turn_api() -> None:
     assert "effort" in inspect.signature(AsyncThread.turn).parameters
     assert callable(AsyncTurnHandle.run)
     assert callable(AsyncTurnHandle.interrupt)
+    assert callable(AsyncTurnHandle.stream)
+
+
+def test_turn_result_collector() -> None:
+    """``turn_result.collect_turn`` calls the SDK's own collector, which is not public (#370)."""
+    from openai_codex._run import (
+        _collect_async_turn_result,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    params = inspect.signature(_collect_async_turn_result).parameters
+    assert list(params) == ["stream", "turn_id"]
+    assert params["turn_id"].kind is inspect.Parameter.KEYWORD_ONLY
 
 
 def test_enums() -> None:

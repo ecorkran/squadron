@@ -16,6 +16,7 @@ from squadron.core.usage import TokenUsage
 from squadron.logging import get_logger
 from squadron.providers.base import TURNS_KEY, USAGE_KEY, ProviderType
 from squadron.providers.codex.auth import OAuthFileStrategy
+from squadron.providers.codex.turn_result import collect_turn
 from squadron.providers.errors import ProviderError, ProviderTimeoutError
 from squadron.tools.builtin import READ_TOOL_NAMES
 
@@ -166,14 +167,15 @@ class CodexAgent:
         try:
             async with asyncio.timeout(timeout_s):
                 turn = await self._thread.turn(prompt, **self._turn_options())
-                return await turn.run()
+                return await collect_turn(turn)
         except TimeoutError as exc:
             if turn is not None:
                 await self._interrupt(turn)
             raise ProviderTimeoutError(f"Codex turn timed out after {timeout_s} s") from exc
         except RuntimeError as exc:
             # The SDK reports a failed turn (and a missing completion event)
-            # as a bare RuntimeError carrying the runtime's error message.
+            # as a bare RuntimeError carrying the runtime's error message. A turn that
+            # failed on a used-up limit left collect_turn as UsageLimitReached instead.
             raise ProviderError(f"Codex turn failed: {exc}") from exc
 
     def _turn_options(self) -> dict[str, Any]:

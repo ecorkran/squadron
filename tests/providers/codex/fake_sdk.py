@@ -7,7 +7,7 @@ Codex runtime is spawned.
 from __future__ import annotations
 
 import types
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -91,18 +91,57 @@ class TurnResult:
 
 
 @dataclass
+class TurnErrorInfo:
+    """``CodexErrorInfo``: a root model whose root is an enum value."""
+
+    root: StrEnum
+
+
+@dataclass
+class TurnError:
+    message: str
+    codex_error_info: TurnErrorInfo | None = None
+
+
+@dataclass
+class Turn:
+    id: str
+    error: TurnError | None = None
+
+
+@dataclass
+class TurnCompletedNotification:
+    turn: Turn
+
+
+@dataclass
+class Notification:
+    payload: object
+
+
+@dataclass
 class FakeSdk:
-    """Handles on the fake SDK objects a test configures or asserts on."""
+    """Handles on the fake SDK objects a test configures or asserts on.
+
+    ``events`` is what the turn's stream yields. ``turn.run`` still decides the result:
+    the fake collector drains the stream and then awaits it, so a test sets a return
+    value or a side effect on ``turn.run`` as it would for the real ``run()``.
+    """
 
     module: types.ModuleType
     async_codex: MagicMock
     client: AsyncMock
     thread: AsyncMock
     turn: AsyncMock
+    events: list[Notification] = field(default_factory=lambda: [])
+
+
+TURN_ID = "turn-1"
 
 
 def _build_fake_sdk() -> FakeSdk:
     turn = AsyncMock()
+    turn.id = TURN_ID
     turn.run = AsyncMock(return_value=TurnResult())
     thread = AsyncMock()
     thread.run = turn.run
@@ -128,8 +167,24 @@ def _build_fake_sdk() -> FakeSdk:
         setattr(module, name, value)
     sdk_types.ReasoningEffort = ReasoningEffort  # type: ignore[attr-defined]
     sdk_types.TurnStatus = TurnStatus  # type: ignore[attr-defined]
+    sdk_types.TurnCompletedNotification = TurnCompletedNotification  # type: ignore[attr-defined]
     module.types = sdk_types  # type: ignore[attr-defined]
-    return FakeSdk(module=module, async_codex=async_codex, client=client, thread=thread, turn=turn)
+    sdk = FakeSdk(module=module, async_codex=async_codex, client=client, thread=thread, turn=turn)
+
+    async def stream() -> AsyncIterator[Notification]:
+        for event in sdk.events:
+            yield event
+
+    async def collect(events: AsyncIterator[Notification], *, turn_id: str) -> TurnResult:
+        async for _ in events:
+            pass
+        return await turn.run()
+
+    turn.stream = stream
+    run_module = types.ModuleType("openai_codex._run")
+    run_module._collect_async_turn_result = collect  # type: ignore[attr-defined]
+    module._run = run_module  # type: ignore[attr-defined]
+    return sdk
 
 
 @contextmanager
@@ -137,6 +192,11 @@ def installed_fake_sdk() -> Iterator[FakeSdk]:
     """Install a fresh fake SDK in place of ``openai_codex``."""
     sdk = _build_fake_sdk()
     with patch.dict(
-        "sys.modules", {"openai_codex": sdk.module, "openai_codex.types": sdk.module.types}
+        "sys.modules",
+        {
+            "openai_codex": sdk.module,
+            "openai_codex.types": sdk.module.types,
+            "openai_codex._run": sdk.module._run,
+        },
     ):
         yield sdk
