@@ -16,7 +16,7 @@ from squadron.cli.commands.doctor_checks import (
 )
 from squadron.cli.commands.setup_install import (
     AUTO_INSTALL_CHECKS,
-    CF_INIT_HINT,
+    PROJECT_SETUP_HINT,
     installer_for,
     run_install,
 )
@@ -210,9 +210,9 @@ def _run_interactive(steps: list[SetupStep], verbose: bool, ide: CommandTarget |
     if warn_count:
         console.print(f"  [yellow]{warn_count} optional item(s) skipped.[/yellow]")
     console.print()
-    # Global setup ends here by design: cf init is per-project, so it is the
-    # user's call where to run it.
-    console.print(CF_INIT_HINT)
+    # Global setup ends here by design: project setup is per-project, so it is
+    # the user's call where to run it.
+    console.print(PROJECT_SETUP_HINT)
     console.print()
     return missing_count
 

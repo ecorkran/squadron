@@ -31,7 +31,7 @@ from squadron.onboard.render import format_report_text
 
 onboard_app = typer.Typer(
     name="onboard",
-    help="Report where this project stands on brownfield adoption, and what to do next.",
+    help="Report where this project stands on setup, new or existing code, and what to do next.",
     invoke_without_command=True,
     no_args_is_help=False,
 )

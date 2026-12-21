@@ -1,4 +1,4 @@
-Adopt an existing codebase into squadron and Context Forge, one step at a time.
+Set up a project for squadron and Context Forge, new or existing code, one step at a time.
 
 ## Input parsing
 

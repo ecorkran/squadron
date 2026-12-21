@@ -28,11 +28,15 @@ uv tool install squadron-ai     # or: pipx install squadron-ai
 sq setup                        # installs Context Forge (cf) and the /sq: and /cf: commands, then checks providers
 ```
 
-`sq setup` is interactive and safe to re-run. Squadron drives its project workflow through Context Forge (the `cf` CLI). `cf` ships on npm, not PyPI, so `sq setup` installs it for you. Then, in each project you want to work on:
+`sq setup` is interactive and safe to re-run. Squadron drives its project workflow through Context Forge (the `cf` CLI). `cf` ships on npm, not PyPI, so `sq setup` installs it for you.
 
-```bash
-cf init           # installs the AI project guides and IDE config
+Then set up each project you want to work on. Open it in Claude Code and run:
+
 ```
+/sq:onboard       # Codex: $sq-onboard
+```
+
+That is the one command for every project. It works out whether the project is new or already has code, and takes you through the matching setup one step at a time, asking before each choice. You do not need to run `cf init` yourself: the setup runs it for you. More under [Setting up a project](#setting-up-a-project).
 
 Other install routes (one-line script, development checkout) are under [Other install options](#other-install-options).
 
@@ -384,7 +388,19 @@ It needs the `understand-anything` plugin to build the graph first, with the plu
 
 The skill's flows and other requirements are in [`commands/analysis/understand.md`](commands/analysis/understand.md).
 
-`/sq:onboard` (Codex: `$sq-onboard`) adopts an existing codebase into Context Forge step by step; `sq onboard` reports where you stand. See [`sq onboard`](docs/COMMANDS.md#onboard).
+### Setting up a project
+
+Run `/sq:onboard` (Codex: `$sq-onboard`) in any project, new or existing. It looks at the project and picks the path:
+
+| The project is | What `/sq:onboard` does |
+|---|---|
+| New, or has little code | Hands you to `/cf:onboard`, which registers the project and starts the concept conversation |
+| Existing code, no plan (brownfield) | Asks whether to adopt it, registers it, builds a knowledge graph, writes a codebase comprehension document, runs the concept conversation, then hands you Context Forge's adoption prompt |
+| Already planned | Registers it if needed, then hands you to `cf next` |
+
+It does one step at a time and asks before each choice, so you can stop and run it again later; it picks up where the project stands. The brownfield path needs the `understand-anything` plugin above and the analysis skill pack (`sq skills install analysis`); it checks for both and tells you what to install.
+
+You do not need to run `cf init` or `/cf:onboard` first. Notes you already keep under `project-documents/user/` are fine and do not change the path. `sq onboard` in a shell is a read-only report of where the project stands. See [`sq onboard`](docs/COMMANDS.md#onboard).
 
 ## Exit codes
 

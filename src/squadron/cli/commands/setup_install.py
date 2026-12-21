@@ -20,7 +20,7 @@ guessing on the user's behalf.
 **``cf init`` is deliberately not run here.** It writes guides and IDE config
 *into the current directory*, so it belongs to a project the user has chosen
 — not to a global setup pass that may be running from anywhere. Setup points
-at it instead.
+at ``/sq:onboard`` instead, which runs it for a project the user opened.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "AUTO_INSTALL_CHECKS",
-    "CF_INIT_HINT",
+    "PROJECT_SETUP_HINT",
     "InstallOutcome",
     "PRE_COMMIT_HOOK",
     "installer_for",
@@ -100,9 +100,10 @@ exit "$status"
 
 #: Closing suggestion printed once at the end of setup. Global setup cannot
 #: do this step for the user: it is per-project by nature.
-CF_INIT_HINT = (
-    "Next: run [bold]cf init[/bold] in your project to install the AI project "
-    "guides and IDE configuration for that repo."
+PROJECT_SETUP_HINT = (
+    "Next: open your project in Claude Code and run [bold]/sq:onboard[/bold] "
+    "(Codex: [bold]$sq-onboard[/bold]). It sets up a new or an existing project, "
+    "and installs that repo's AI project guides and IDE configuration."
 )
 
 #: How long any single install may run before we stop waiting. Generous —

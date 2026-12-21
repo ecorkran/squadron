@@ -22,8 +22,8 @@ from squadron.cli.commands.doctor_checks import (
 )
 from squadron.cli.commands.setup_install import (
     AUTO_INSTALL_CHECKS,
-    CF_INIT_HINT,
     PRE_COMMIT_HOOK,
+    PROJECT_SETUP_HINT,
     _install_sq_commands,
     installer_for,
     run_install,
@@ -207,8 +207,11 @@ def test_cf_init_is_never_run_automatically() -> None:
         assert "init" not in call.args[0], f"cf init must not run automatically: {call.args[0]}"
 
 
-def test_cf_init_hint_is_offered() -> None:
-    assert "cf init" in CF_INIT_HINT
+def test_project_setup_hint_names_the_one_entry_point() -> None:
+    assert "/sq:onboard" in PROJECT_SETUP_HINT
+    assert "$sq-onboard" in PROJECT_SETUP_HINT
+    # Naming cf init here sent users to a third command to choose between.
+    assert "cf init" not in PROJECT_SETUP_HINT
 
 
 # ---------------------------------------------------------------------------

@@ -1,11 +1,11 @@
 ---
 name: sq-onboard
-description: Adopts an existing codebase into squadron and Context Forge one step at a time, driven by `sq onboard`. Use when the user asks to onboard, adopt or bring an existing (brownfield) project under squadron and Context Forge.
+description: Sets up a project for squadron and Context Forge one step at a time, driven by `sq onboard`. Use when the user asks to set up, onboard or adopt a project, new or existing (brownfield), under squadron and Context Forge.
 ---
 
 # sq onboard
 
-Adopt an existing codebase into squadron and Context Forge, one step at a time.
+Set up a project for squadron and Context Forge, new or existing code, one step at a time.
 
 ## Input parsing
 

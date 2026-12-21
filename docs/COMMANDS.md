@@ -778,7 +778,15 @@ Prints three tables, by recipe, by reviewer and by category, each split by revie
 
 ## onboard
 
-Adopt an existing (brownfield) codebase into Context Forge. `sq onboard` is a read-only report: it asks cf what it finds, checks the knowledge graph and any comprehension document, and names the next step. Run it through the agent loop `/sq:onboard` (Claude Code) or `$sq-onboard` (Codex), which does each step and asks again.
+Set up a project for squadron and Context Forge. This is the one entry point for every project: run the agent loop `/sq:onboard` (Claude Code) or `$sq-onboard` (Codex), which does each step and asks again. You never need to choose between it and `/cf:onboard`, or run `cf init` yourself.
+
+- **New project** (under 2,000 lines of source, or fewer than 10 commits all from the last 14 days): it hands you to `/cf:onboard`, which registers the project and starts the concept conversation.
+- **Existing code** (brownfield): it asks whether to adopt it, registers it, builds a knowledge graph, writes a codebase comprehension document, runs the concept conversation, then hands you cf's adoption prompt.
+- **Already planned**: it registers the project if cf does not know it, then hands you to `cf next`.
+
+Documents you already keep under `project-documents/user/` (reference notes, for example) do not change which path you get. Only initiative plans, architecture documents and slice plans count as planning.
+
+`sq onboard` on its own is a read-only report: it asks cf what it finds, checks the knowledge graph and any comprehension document, and names the next step.
 
 ```
 sq onboard [--path DIR] [--json]
