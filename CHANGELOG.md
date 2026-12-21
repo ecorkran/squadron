@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - On Windows, `sq run` of a pipeline that changes files, review-and-revise loops and PR reviews with tools no longer fail with "fcntl is unavailable". The run lock and the git worktree lock now use Windows file locking there (#270, thanks @jakez-gh).
+- On Windows, squadron now finds `cf` and `npm` when they are installed as npm `.cmd` files. Before, `sq run`, `/sq:run`, `sq setup`'s install step and reviews given a slice number failed with "cf is not installed or not on PATH" while `sq doctor` showed cf as present (#269, thanks @jakez-gh).
+- A provider whose own dependency fails to import now reports that import error. Before, it looked the same as a provider that is not installed (#312, thanks @Jake-Brewer).
+- The tech-debt audit's git checks before a run now time out instead of hanging when git does not answer (#312).
+- Building summary parameters from Context Forge no longer changes the working directory of the whole process, which was unsafe with pipelines running at once (#312).
 - A PR review whose scratch worktree folder cannot be created or written to now reports a worktree creation error with the cause, instead of crashing with a raw `OSError` (#363, #418, thanks @Beehtrix).
 
 ## [0.25.18] - 20261221
