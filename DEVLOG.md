@@ -13,6 +13,16 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261221
 
+### Slice 387: Inline Review Threads on the PR — Design Complete
+
+- Design written: `project-documents/user/slices/387-slice.inline-review-threads-on-the-pr.md`; `cf validate design` passes. Not committed by this step.
+- Eleven decisions, none pending. `sq review pr --post --inline` posts each finding that sits on a line the PR added as its own thread, in one comment-type review. 384's summary comment is still posted or updated, unchanged, and lists every finding.
+- Differs from the plan entry: the summary is not moved into the review object (D1). Slice plan entry, its host-writes note, and the 380 architecture are edited to match.
+- Thread marker: `<!-- squadron-finding: {key} sha={sha} id={id} -->`, documented in `docs/PR-MARKERS.md`. The id is a digest of path and summary, not the run's `F001` number.
+- A finding gets no new thread when one of the operator's own squadron threads, open or resolved, has the same id or sits within 3 lines on the same path. Squadron never edits, resolves or replies to a thread.
+- Two new adapter operations: `post_review_threads`, `list_marked_threads`. The post step moves to `cli/commands/review_pr_post.py`.
+- After review (13 decisions): with `--inline` the summary ends with a hidden `<!-- squadron-reviewed: {key} sha={sha} -->` line, which is how 388 knows a head is reviewed; squadron's own threads are left out of the next review's prompt; the sha used is the fetched head's.
+
 ### Release 0.25.18
 
 - **Contents:** `sq review` exits 1 on an UNKNOWN verdict (#360, `d460452b`). `compact.instructions` is read by `/sq:summary` and session rotation (#403, `461bf2ce`). `sq run --validate` checks model aliases and review templates inside `each` and `loop` bodies (#414, `58238bae`). A Codex step that fails on a used-up usage or spend limit pauses the run, reviews included (#370, `1c1d5e51`).

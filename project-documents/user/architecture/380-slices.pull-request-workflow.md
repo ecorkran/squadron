@@ -235,10 +235,13 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      are unverified until tried.
    - **Relative Effort:** 3/5
 
-6. [ ] **(387) Inline Review Threads on the PR** — Posting a PR review's findings as line-anchored,
-   resolvable review threads instead of only the one summary comment of 384: each finding whose
-   location lies inside the PR's diff becomes one thread in a single comment-type review, and
-   findings with no location in the diff stay in the review's summary body so none is dropped;
+6. [ ] **(387) Inline Review Threads on the PR** — Designed: `387-slice.inline-review-threads-on-the-pr.md`. Posting a PR review's findings as line-anchored,
+   resolvable review threads beside the one summary comment of 384 (`--post --inline`): each
+   finding whose location lies on a line the PR added, or within the changed-lines margin of one
+   (placed on the nearest added line, with the cited location in the body; 387 D3), becomes one
+   thread in a single comment-type review; with `--inline` the summary also carries a hidden
+   line naming the reviewed sha, which is what 388 reads (387 D12), and 384's summary comment, still posted or updated in place, lists every finding so
+   none is dropped (387 D1: the summary is not moved into the review object);
    every thread carries a hidden squadron marker with the PR key, the reviewed head sha and a
    stable finding id, so another tool can tell squadron's threads from a person's without relying
    on the login that posted them (the operator may review their own PR); idempotency per login at
@@ -263,7 +266,7 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      - Without the inline option, `--post` behaves exactly as 384 left it.
      - `--dry-run` output equals what the next real run posts; one recorded live post on a real PR.
    - **Dependencies:** 384 (posting and the marker it introduced), 381 (adapter), 904
-     (diff-membership location check).
+     (diff-membership location check), 954 (changed-line ranges).
    - **Interfaces:** Extends the adapter protocol with review-thread operations. Provides the
      thread marker format consumed by tools that answer reviews, and by 388.
    - **Risk:** Medium — the host's rules for which lines accept a comment, and locations from the
@@ -363,8 +366,9 @@ it and reads its markers to know which PRs are already reviewed.
 - Every slice adds beside existing paths. `sq review code`, slice-keyed persistence, and the
   pipeline action must pass their existing tests unchanged after each slice; 383 is the one slice
   that changes their internals and does so behind the same interfaces.
-- Host writes in this initiative are exactly two: a comment (384) and a PR (385). No slice pushes
-  a branch, merges, or edits another operator's comment.
+- Host writes in this initiative are exactly three: a comment (384), a PR (385), and a
+  comment-type review holding line threads (387, only with `--inline`). No slice pushes a branch,
+  merges, approves, or edits another operator's comment or any existing thread.
 - The fake process runner from 381 is the test seam for every later slice's host interaction;
   live runs are evidence, not the test suite.
 - 383's context-forge dependency is discovered by running `cf validate frontmatter` on a sample PR
