@@ -3,8 +3,8 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20260920
-status: complete
+dateUpdated: 20261221
+status: in_progress
 ---
 
 # Slice Plan: Pull Request Workflow
@@ -235,11 +235,68 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      are unverified until tried.
    - **Relative Effort:** 3/5
 
+6. [ ] **(387) Inline Review Threads on the PR** — Posting a PR review's findings as line-anchored,
+   resolvable review threads instead of only the one summary comment of 384: each finding whose
+   location lies inside the PR's diff becomes one thread in a single comment-type review, and
+   findings with no location in the diff stay in the review's summary body so none is dropped;
+   every thread carries a hidden squadron marker with the PR key, the reviewed head sha and a
+   stable finding id, so another tool can tell squadron's threads from a person's without relying
+   on the login that posted them (the operator may review their own PR); idempotency per login at
+   the thread level (a second post at the same head sha adds no duplicate thread, a post at a new
+   head sha adds threads only for findings not already open, and a resolved thread is never
+   reopened or edited); the adapter protocol gaining the operations this needs (post a review with
+   line comments, list the marked threads) with the GitHub implementation over `gh`; `--dry-run`
+   printing the exact threads and summary; and the marker format written down as a contract,
+   since tools outside squadron read it.
+   - **Value:** User value — findings sit on the lines they are about and can be answered and
+     resolved one by one, by a person or by an agent that responds to reviews. This is what lets
+     `sq review pr` stand in for a host's own automatic review.
+   - **Success Criteria:**
+     - A finding located in the diff appears as a thread on that file and line; a finding located
+       outside the diff, or with no location, appears in the summary body, and the counts of both
+       are printed.
+     - Posting twice at one head sha leaves the same threads; posting after a push adds no thread
+       for a finding that is still open and reopens nothing that was resolved.
+     - Every thread's marker parses back to the PR key, sha and finding id; a test reads the marker
+       from the exact body that is posted.
+     - With the operator as PR author, the post succeeds as a comment-type review.
+     - Without the inline option, `--post` behaves exactly as 384 left it.
+     - `--dry-run` output equals what the next real run posts; one recorded live post on a real PR.
+   - **Dependencies:** 384 (posting and the marker it introduced), 381 (adapter), 904
+     (diff-membership location check).
+   - **Interfaces:** Extends the adapter protocol with review-thread operations. Provides the
+     thread marker format consumed by tools that answer reviews, and by 388.
+   - **Risk:** Medium — the host's rules for which lines accept a comment, and locations from the
+     reviewer that are slightly off the diff.
+   - **Relative Effort:** 3/5
+
+7. [ ] **(388) Watch and Review Open PRs** — `sq pr watch`: a polling loop that lists the open PRs of
+   the current repository, reviews each one whose head sha has no squadron review yet, and posts
+   the result through 387; `--once` for a single pass; filters for which PRs to take (author,
+   label, drafts skipped by default); one review at a time; a PR whose review failed is reported
+   and retried only when its head moves; never merges, pushes or approves. With it, a documented
+   example workflow file that runs one review on the host's pull-request event, for repositories
+   that prefer an event trigger to polling, naming the credential it needs.
+   - **Value:** User value — every PR in a repository gets a review without anyone asking for one,
+     including PRs from outside contributors and small fixes that today get none.
+   - **Success Criteria:**
+     - A pass over a repository with three open PRs, one already reviewed at its head, reviews
+       exactly the other two.
+     - A push to a reviewed PR causes one new review on the next pass and no other.
+     - A review that fails is reported with its PR and error, and the pass continues with the next.
+     - `SIGINT` and `SIGTERM` stop the loop between reviews and leave no scratch worktree behind.
+     - The example workflow runs as written on a real repository; one recorded live pass.
+   - **Dependencies:** 387; 382 (review a PR).
+   - **Interfaces:** Adds `watch` to the `sq pr` group. Consumes 387's markers to know what is
+     already reviewed.
+   - **Risk:** Medium — unattended model spend, and host rate limits when polling.
+   - **Relative Effort:** 3/5
+
 ---
 
 ## Integration Work
 
-6. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
+8. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
    `/sq:pr` transports producing the same artifacts as the CLI; README and quickstart coverage for
    review, post, and create, including the unplanned-repository path and the `--reviews-dir`
    and `review.external_reviews_dir` surface; `sq doctor` output documented; and a recorded
@@ -283,6 +340,9 @@ no-input line, which is a supported outcome.
 386 is last because it documents and advertises what exists, and its live run needs all three
 capabilities.
 
+387 and 388 were added on 20261221, after 386 shipped. 387 comes first because 388 posts through
+it and reads its markers to know which PRs are already reviewed.
+
 ---
 
 ## Future Work
@@ -292,8 +352,6 @@ capabilities.
    protocol; scheduled when a CI consumer exists.
 2. [ ] **(2) Pipeline PR Input** — A pipeline `review` step accepting a PR target, once the CLI has
    proven the shape. The code template's optional PR input already tolerates it.
-3. [ ] **(3) Inline Review Comments** — Posting findings as line-anchored comments rather than one
-   summary comment. Needs the parser's location data mapped to the host's diff-position model.
 4. [ ] **(4) Other Hosts** — GitLab or Gitea implementations of the adapter protocol.
 5. [ ] **(5) Cross-Repository Targets** — Reviewing a PR in a repository that is not the current
    one, which needs a clone-or-fetch strategy the parent explicitly excludes.
