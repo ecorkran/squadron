@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261221
 
+### Release 0.25.18
+
+- **Contents:** `sq review` exits 1 on an UNKNOWN verdict (#360, `d460452b`). `compact.instructions` is read by `/sq:summary` and session rotation (#403, `461bf2ce`). `sq run --validate` checks model aliases and review templates inside `each` and `loop` bodies (#414, `58238bae`). A Codex step that fails on a used-up usage or spend limit pauses the run, reviews included (#370, `1c1d5e51`).
+
 ### Release 0.25.17
 
 - **Contents:** account ids removed from every provider's error text, Codex and the Claude SDK included (`881161f0`). A plan pipeline that selects nothing says which plan it read and what it holds (`0531aded`). `sq onboard` registers a planned but unregistered project before handing off to `cf next` (`97c815ec`). Opt-in `ember-deepseek` code review recipe (`3d72d513`) with its benchmark results (`0fd9758b`).

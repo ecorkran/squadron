@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.18] - 20261221
+
 ### Fixed
 - `sq review` exits 1 when the review's verdict could not be read (UNKNOWN), on every subcommand. Before, it exited 0, so a script gating on the exit code took an unreadable review for a pass. (#360)
 - The `compact.instructions` setting now works: `/sq:summary` and a pipeline's session rotation use its text in place of the `compact.template` template. Before, setting it changed nothing. (#403)
