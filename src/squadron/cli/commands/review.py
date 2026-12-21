@@ -488,7 +488,7 @@ def _report_console(json_stdout: bool) -> Console:
 
 
 def _exit_on(verdict: Verdict, outcome: SaveOutcome) -> None:
-    """Exit with the code the run earned: 2 for a FAIL verdict, 1 for a failed save.
+    """Exit with the code the run earned: 2 for FAIL, 1 for a failed save or no verdict.
 
     A FAIL verdict keeps precedence — it is the more specific signal, and both
     codes are non-zero — but a review whose write was attempted and failed must
@@ -499,10 +499,13 @@ def _exit_on(verdict: Verdict, outcome: SaveOutcome) -> None:
     is sound and was displayed, and the operator was warned. Failing the command
     would break every documented ``--diff``-only invocation for a condition the
     operator may have chosen (issue #70, revised).
+
+    An UNKNOWN verdict exits 1 whatever the save did: a script gating on the exit
+    code must not take a review nobody could read for a pass (issue #360).
     """
     if verdict == Verdict.FAIL:
         raise typer.Exit(code=2)
-    if outcome == SaveOutcome.UNSAVED:
+    if verdict == Verdict.UNKNOWN or outcome == SaveOutcome.UNSAVED:
         raise typer.Exit(code=1)
 
 

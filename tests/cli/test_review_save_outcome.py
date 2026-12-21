@@ -384,3 +384,24 @@ class TestArchReviewsPersistAsArchReviews:
         frontmatter = written[0].read_text(encoding="utf-8")
         assert "targetKind: arch" in frontmatter
         assert "targetKind: slice" not in frontmatter
+
+
+class TestUnknownVerdictExitCode:
+    """Issue #360: a review nobody could read is not a pass, on any subcommand."""
+
+    @pytest.mark.parametrize("outcome_name", ["SAVED", "UNSAVED", "NOT_PERSISTABLE"])
+    def test_unknown_verdict_exits_1(self, outcome_name: str) -> None:
+        import click
+
+        from squadron.cli.commands.review import SaveOutcome, _exit_on
+
+        with pytest.raises(click.exceptions.Exit) as exc_info:
+            _exit_on(Verdict.UNKNOWN, SaveOutcome[outcome_name])
+
+        assert exc_info.value.exit_code == 1
+
+    @pytest.mark.parametrize("verdict", [Verdict.PASS, Verdict.CONCERNS])
+    def test_a_readable_saved_review_still_exits_0(self, verdict: Verdict) -> None:
+        from squadron.cli.commands.review import SaveOutcome, _exit_on
+
+        _exit_on(verdict, SaveOutcome.SAVED)

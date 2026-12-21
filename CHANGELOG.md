@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `sq review` exits 1 when the review's verdict could not be read (UNKNOWN), on every subcommand. Before, it exited 0, so a script gating on the exit code took an unreadable review for a pass. (#360)
+
 ## [0.25.17] - 20261221
 
 ### Added

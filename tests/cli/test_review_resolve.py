@@ -300,7 +300,7 @@ def test_review_tasks_split_files_unknown_part_does_not_crash(
     """A part that parses UNKNOWN folds to UNKNOWN instead of raising KeyError.
 
     The old rank table had no UNKNOWN entry. UNKNOWN exits like a single-file
-    UNKNOWN review does: on the verdict, which is not FAIL, so exit 0.
+    UNKNOWN review does: 1, because a review nobody could read is not a pass (#360).
     """
     from typer.testing import CliRunner
 
@@ -343,8 +343,8 @@ def test_review_tasks_split_files_unknown_part_does_not_crash(
     ):
         result = runner.invoke(app, ["review", "tasks", "161"])
 
-    assert result.exception is None
-    assert result.exit_code == 0
+    assert not isinstance(result.exception, KeyError)
+    assert result.exit_code == 1
     assert mock_review.call_count == 2
     assert mock_save.call_count == 2
 
