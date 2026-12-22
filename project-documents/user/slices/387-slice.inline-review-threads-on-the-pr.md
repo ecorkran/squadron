@@ -484,7 +484,7 @@ carries these findings in a form a tool reads without parsing the visible text:
 
 ```
 <!-- squadron-unthreaded: {pr key} sha={reviewed sha, full}
-[{"id":"{finding id}","severity":"concern","category":"…","summary":"…","location":"…","reason":"outside-diff"}]
+[{"id":"{finding id}","severity":"concern","category":"…","summary":"…","location":"…","reason":"outside-diff","description":"…","description_truncated":false}]
 -->
 ```
 
@@ -497,8 +497,20 @@ carries these findings in a form a tool reads without parsing the visible text:
 - The block sits after `compose_comment`'s output and before the reviewed marker, which stays the
   last line. It is left out when there is no such finding. Notes and `pass` findings are never in
   it, nor is a finding that already has a thread (D6), nor one that was dropped (D14).
-- It lists at most as many findings as the visible list does (`_MAX_RENDERED_FINDINGS`), most
-  severe first, and carries no description, so the comment stays under the host's size limit.
+- Each entry also has `description`, the finding's description cut to
+  `UNTHREADED_DESCRIPTION_MAX_CHARS` (600), and `description_truncated`, true when it was cut. A
+  tool then judges an unthreaded finding on what a thread would have given it.
+- The host rejects a comment over 65,536 characters (the limit `pr_comment.py` already names).
+  The block gets what is left of that after the visible text and the reviewed marker. Entries are
+  added most severe first until the next one would not fit, and when any are left out the first
+  line ends with ` omitted={count}`. The visible list is never shortened to make room.
+- **Known limit: an unthreaded finding cannot be answered on the PR.** A thread is replied to and
+  resolved, and D6 then keeps the finding from being raised again. An unthreaded concern that a
+  tool judged wrong has no such record, so it is in the block again on the next post, and its id
+  changes if the reviewer rewords it. No contract for marking one as rejected is added: a tool
+  that answers reviews stops after a fixed number of rounds and hands the PR to a person, so the
+  repeat is bounded, and a second contract between the tools is not worth that case. A tool may
+  keep its own list of the ids it rejected.
 - The summary is updated in place, so the block always describes the latest post.
 - Readers match the raw `body`, as in D4.
 
@@ -707,7 +719,10 @@ this slice is implemented.
 - `--from` with `--model` → exit 1 naming `--model`.
 - Unthreaded concern whose summary contains `-->` → the hidden list still parses and the comment
   holds one unthreaded marker.
-- More unthreaded concerns than `_MAX_RENDERED_FINDINGS` → the list holds that many, fails first.
+- Unthreaded concern with a 2,000-character description → the entry's description is 600
+  characters and `description_truncated` is true.
+- Enough unthreaded concerns that the block would pass the host's limit → the body is under the
+  limit, fails come first, the first line carries `omitted={count}`, and the visible list is whole.
 
 ## Risk Assessment
 
