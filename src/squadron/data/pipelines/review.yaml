@@ -11,4 +11,3 @@ steps:
       template: code
       model: "{model}"
       slice: "{slice}"
-      checkpoint: on-concerns

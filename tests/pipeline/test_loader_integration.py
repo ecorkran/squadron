@@ -69,6 +69,8 @@ class TestBuiltInPipelineStructure:
         )
         assert len(defn.steps) == 1
         assert defn.steps[0].step_type == "review"
+        # Its only step: a pause after it protects nothing (audit 2026-12-22, 05 S5).
+        assert "checkpoint" not in defn.steps[0].config
 
     @pytest.mark.parametrize(
         ("name", "source", "phase_step"),

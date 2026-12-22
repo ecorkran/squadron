@@ -45,3 +45,30 @@ def test_braces_and_placeholders_in_the_issue_text_stay_verbatim() -> None:
     prompt = render_fix_prompt(301, issue)
     assert issue in prompt
     assert prompt.count("301") == 1
+
+
+def _flat_template() -> str:
+    return " ".join(_template().split())
+
+
+def test_blocked_is_limited_to_the_five_reasons() -> None:
+    # Audit 2026-12-22 (05 T2): "a decision from the Project Manager" was undefined.
+    template = _flat_template()
+    assert "decision from the Project Manager" not in template
+    assert "only when you cannot finish" not in template
+    assert "Report `blocked` only when the fix needs one of" in template
+    for reason in (
+        "spending money beyond what is authorized",
+        "credentials or access you do not have",
+        "a merge or push to `main` that nobody has authorized",
+        "an action that cannot be undone",
+        "a change of scope, or of another slice's or repo's contract",
+    ):
+        assert reason in template
+    assert "only for one of the reasons listed under Constraints" in template
+
+
+def test_the_push_prohibition_names_its_branches() -> None:
+    template = _flat_template()
+    assert "Do not push, and" not in template
+    assert "Do not push the branch the fix is made on or the project's target branch" in template
