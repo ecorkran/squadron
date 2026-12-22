@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261222
 
+### Release 0.25.20
+
+- **Contents:** the 2026-12-22 gate audit (standing fixes 990, audit group). Pauses narrowed to the guide's five `BLOCKED` reasons in the `BLOCKED:` classifier, the step notice, the merge gate and the reviewer rule; review templates raise a hand-off to the Project Manager as a finding; `/sq:monitor` and `/sq:run` clear pauses themselves; a parent conflict pauses only when it repeats after a revise round; `sq pr create` pushes the head branch; `sq runs wait --after` and `liveness`. Guide updated to v0.22.31 and rule files regenerated.
+
 ### Release 0.25.19
 
 - **Contents:** Windows file locking for the run and worktree locks (#270) and npm `.cmd` shim resolution for `cf` and `npm` (#269); worktree creation errors wrapped (#363, #418); tech-debt fixes: provider import errors reported, audit git calls bounded, `gather_cf_params` no longer changes the process directory, shared `is_ancestor` helper (#312, #313); `/sq:onboard` documented as the one setup entry point. No slice. Planning docs for slice 387 (design, tasks) and the 388 plan entry ride along.

@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.20] - 20261222
+
 ### Added
 - `sq pr create` pushes the head branch itself when it is not on the host or the host copy is behind, then opens the PR. It never pushes `main`, the base or the integration branch, and never force-pushes; a head that has diverged from the host is refused. `--dry-run` says what a real run would push and no longer refuses an unpushed branch.
 - `sq runs wait --after UPDATED_AT` skips a paused or finished state you have already seen, so a wait started right after a background resume does not return the old pause. `sq runs wait --json` now carries `liveness` for a run still running.
