@@ -43,6 +43,11 @@ finding that cannot be placed is never lost. Each thread carries a hidden marker
 sha, finding id) that other tools can read, and a later post opens no thread for a finding that
 matches one squadron already opened.
 
+Two more things make this usable by an agent that answers reviews. `--from` posts a review saved
+earlier, with `--drop` naming the findings to leave out, so a judge can sit between the review and
+the post (D14). And the summary carries a hidden list of the concerns that got no thread, so a
+tool can act on them without parsing the visible text (D15).
+
 ## Value
 
 **User value.** Findings sit on the lines they are about and can be answered and resolved one at a
@@ -69,8 +74,12 @@ tell which head sha was reviewed.
   `cli/commands/review_pr_post.py`, with the inline step beside it.
 - `assemble_pr_metadata` leaves squadron's own threads out of the prompt's unresolved
   discussions (D13).
-- `docs/PR-MARKERS.md`: the three markers (384's summary marker, the thread marker, the reviewed
-  marker) as a contract. `docs/COMMANDS.md`, README and `commands/sq/review.md` gain `--inline`.
+- `--from FILE` and `--drop IDS` on `sq review pr --post` (D14). `review/saved_pr_review.py`
+  reads the saved JSON. The JSON saved for a PR review gains `pr`, `reviewed_sha`, and
+  `description` on each structured finding.
+- The hidden list of unthreaded concerns in the summary (D15).
+- `docs/PR-MARKERS.md`: the four markers (384's summary marker, the thread marker, the unthreaded
+  list, the reviewed marker) as a contract. `docs/COMMANDS.md`, README and `commands/sq/review.md` gain `--inline`, `--from` and `--drop`.
 - Architecture and slice plan updated to match (see D1); CHANGELOG line; DEVLOG entry with one
   recorded live post.
 
@@ -83,8 +92,15 @@ tell which head sha was reviewed.
   range when there is one.
 - **Comments on deleted lines** (the old side of the diff).
 - **Changing 384's marker, its discovery, or the summary's visible text.** With `--inline` the
-  summary gains one hidden trailing line (D12); without it, nothing changes.
-- **Posting from a stored artifact**, as in 384.
+  summary gains hidden lines only (D12, D15); without it, nothing changes. The one visible
+  addition is the count line when `--drop` left findings out (D14).
+- **A judge inside squadron.** `--from` and `--drop` let a judge outside squadron decide what is
+  posted (D14). A judge pass that squadron runs itself is its own slice, and 388 needs it before
+  it posts unattended.
+- **File-level threads**, for a finding in a changed file but away from the changed lines. The
+  host's one-request review post takes line comments only; a file-level thread needs a pending
+  review and one call per thread. These findings stay in the summary and in its hidden list (D15).
+- **Rewriting the saved review.** `--from` reads the file and never changes it.
 
 ## Dependencies
 
@@ -127,10 +143,18 @@ review/pr_threads.py             no codehost import
   thread_marker(pr_key, sha, finding_id) / parse_thread_marker(body)
   thread_marker_query(pr_key)    what the adapter is asked to match (D4)
   reviewed_marker(pr_key, sha)   the summary's hidden trailing line (D12)
+  unthreaded_block(pr_key, sha, plan)   the summary's hidden list (D15)
   finding_id(path, summary)
   plan_threads(findings, added_lines, existing, pr_key, sha, model) → ThreadPlan
   ThreadPlan                     planned threads, already-posted, summary-only (with reason)
   SummaryOnlyReason              StrEnum (see D3)
+
+review/saved_pr_review.py        no codehost import (D14)
+  load_saved_pr_review(path) → SavedPrReview    PR identity, reviewed sha, model, verdict,
+                                                structured findings
+review/pr_comment.py             compose_comment's body is composed from (verdict, model,
+                                 structured findings); the existing signature stays as a wrapper
+review/models.py, persistence.py the saved JSON gains pr, reviewed_sha, finding descriptions
 
 review/rounds/changed_lines.py   compute_changed_lines can leave deletion-only hunks out
 
@@ -216,6 +240,7 @@ For each finding, in this order:
 | Condition | Result |
 |---|---|
 | Severity is `pass` | summary only: `not-a-problem` |
+| Severity is `note` | summary only: `note` |
 | No location, the `unverified` location, or no path in it | summary only: `no-location` |
 | Path matches no changed path, or more than one (`paths_match`) | summary only: `outside-diff` |
 | Location names no line (bare path, `path#symbol`) | summary only: `no-line` |
@@ -230,6 +255,10 @@ counts group by it.
 for `--no-tools` is the operator's checkout, so it reads `False` for a file the PR adds. The diff
 decides instead: the path must be a changed path and the line an added line or within the margin
 of one.
+
+Only `concern` and `fail` findings get threads. A review often carries more notes than concerns,
+and a thread asks whoever answers the review, person or agent, to deal with it; a note does not
+earn that. Notes stay in the summary. The floor is fixed, with no option to lower it.
 
 The margin row goes beyond the plan entry, which placed only findings on an added line. It is kept
 because reviewers often cite a neighbouring line (954 D1), and the plan entry is edited to say so.
@@ -374,7 +403,7 @@ Status: decided
 A review with no placeable finding posts no thread, so no thread marker records that this head
 was reviewed, and 384's marker has no sha. 388 needs that signal for every reviewed head, or it
 reviews the same PR on every pass. With `--inline`, the summary body is `compose_comment`'s
-output plus one last line:
+output, then D15's hidden list when there is one, then one last line:
 
 ```
 <!-- squadron-reviewed: {pr key} sha={reviewed sha, full} -->
@@ -393,12 +422,93 @@ discussions". After this slice those include squadron's own threads, marker line
 whose first comment starts with `THREAD_MARKER_PREFIX` is skipped there, any author: that input is
 for what other reviewers raised, and repeats of squadron's own findings are handled by D6.
 
+### D14 — `--from` posts a saved review; `--drop` leaves findings out
+Status: decided
+
+384 posts only the review the same command just ran, so nothing can come between the review and
+the post. A reviewer told to find problems finds too many, and the operator needs a judge (an
+agent, or themselves) to throw findings out before anything is written to the PR.
+
+```
+sq review pr [TARGET] --json                 # review and save; nothing is posted
+sq review pr [TARGET] --post [--inline] --from FILE [--drop F002,F007] [--dry-run]
+```
+
+- With `--from` no review runs, no model is called and nothing is saved. FILE is the JSON that
+  `sq review pr --json` saved. It is read and never rewritten, so it stays the record of what the
+  reviewer found.
+- `--drop` takes finding ids as the file gives them (`structured_findings[].id`), comma-separated
+  or repeated. A dropped finding is posted nowhere: not in the summary, not as a thread, not in
+  D15's list. The findings that remain keep the ids they have in the file.
+- When at least one finding is dropped, the summary's verdict is the most-severe-wins rule over
+  what remains (the rule `verdict_from_findings` defines; one definition, used by both), and the
+  summary gains one visible line, `_Posted {kept} of {total} findings._`. With nothing dropped the
+  saved verdict is posted as it is and no line is added.
+- The JSON saved for a PR review gains three things, all additive: `pr` (host, owner, repository,
+  number, url, as the markdown frontmatter has them), `reviewed_sha`, and `description` on each
+  entry of `structured_findings`.
+- The file's `reviewed_sha` is the reviewed sha everywhere: the summary's model line and
+  staleness line, both new markers, and the review post's commit. The PR is still fetched, as for
+  a new review, because placement needs the diff.
+- The post step takes one shape for both paths: PR identity, reviewed sha, model, verdict and
+  structured findings, built from the `ReviewResult` after a review and from the file with
+  `--from`. Everything after that (D1 to D13) is the same code.
+
+Refused with exit 1 and no write:
+
+| Condition | Message names |
+|---|---|
+| `--from` without `--post`, or `--drop` without `--from` | the requirement; no host call |
+| An option that only shapes a review run (`--model`, `--profile`, `--rules`, `--rules-dir`, `--no-rules`, `--no-tools`) with `--from` | the option; no host call |
+| FILE missing, not JSON, or without `pr` or `reviewed_sha` | what is missing, and that the review must be saved with `--json` by this version or later |
+| FILE's PR is not TARGET's PR | both PR keys |
+| A `--drop` id that is not in FILE | the id |
+| `--inline`, and the PR head as fetched is not the file's `reviewed_sha` | both shas; run a new review, or post without `--inline` |
+
+Without `--inline`, a head that has moved is not refused: the summary posts with 384's staleness
+line, as it does today.
+
+Passing the ids to keep instead of the ids to drop was considered. `--drop` was chosen because a
+judge's output is a verdict per finding, and a finding the judge never mentioned should be posted,
+not lost. Having the judge edit the file was rejected: the file would no longer say what the
+reviewer found, and removing an entry renumbers the ids after it.
+
+### D15 — The summary lists the unthreaded concerns in a hidden block
+Status: decided
+
+With `--inline`, a `concern` or `fail` finding whose reason is `no-location`, `no-line` or
+`outside-diff` has no thread. A tool that answers reviews reads threads, so it would never see
+these, and they include the kind that says a change breaks a caller elsewhere. The host allows no
+thread on a file the PR does not change, and file-level threads are excluded. So the summary
+carries these findings in a form a tool reads without parsing the visible text:
+
+```
+<!-- squadron-unthreaded: {pr key} sha={reviewed sha, full}
+[{"id":"{finding id}","severity":"concern","category":"…","summary":"…","location":"…","reason":"outside-diff"}]
+-->
+```
+
+- The first line has the shape of D4's marker. The second is one JSON array on one line. A reader
+  must ignore keys it does not know. `location` is `null` when the finding has none.
+- `id` is D5's finding id. Where the finding's path matches no diff path, the id is taken over the
+  path as cited, and over the empty string when there is no location.
+- Inside the JSON, every `<` and `>` is written as `\u003c` and `\u003e`, so no string can close
+  the comment or hold a second marker.
+- The block sits after `compose_comment`'s output and before the reviewed marker, which stays the
+  last line. It is left out when there is no such finding. Notes and `pass` findings are never in
+  it, nor is a finding that already has a thread (D6), nor one that was dropped (D14).
+- It lists at most as many findings as the visible list does (`_MAX_RENDERED_FINDINGS`), most
+  severe first, and carries no description, so the comment stays under the host's size limit.
+- The summary is updated in place, so the block always describes the latest post.
+- Readers match the raw `body`, as in D4.
+
 ## Implementation Details
 
 ### API Contracts
 
 ```
 sq review pr [TARGET] --post --inline [--dry-run]
+sq review pr [TARGET] --post [--inline] --from FILE [--drop IDS] [--dry-run]
 ```
 
 Printed on stderr after a real post (and, as "would", on a dry run):
@@ -425,6 +535,9 @@ unchanged; this lands as its own commit before any inline code.
   not that review opened a thread.
 - `list_marked_threads`, which 388 can use to see what squadron has posted on a PR.
 - `post_review_threads`, the path 388 posts through (`--post --inline`).
+- `--from` and `--drop` (D14): the place a judge goes, for an operator now and for the judge
+  slice that 388 needs before it posts unattended.
+- The unthreaded list (D15), for tools that answer reviews.
 
 ### Consumes from Other Slices
 
@@ -459,6 +572,17 @@ unchanged; this lands as its own commit before any inline code.
 - [ ] `--dry-run` records zero writes, and its stdout summary and each thread body equal the
       stdin of the next real run's two writes over the same `ReviewResult`.
 - [ ] Each row of D9's table: asserted exit code, write count and WARNING log line.
+- [ ] `--post --from FILE` with nothing dropped sends the same summary body, and with `--inline`
+      the same thread bodies, as posting straight after the review that saved FILE; it makes no
+      model call and leaves FILE byte-identical.
+- [ ] `--drop` of two ids: neither finding is in the summary, in a thread or in the hidden list;
+      the remaining findings keep their ids; the count line reads `Posted {kept} of {total}`; the
+      verdict is the one the remaining severities give.
+- [ ] Each row of D14's refusal table: exit 1 and zero writes, with zero host calls where the
+      table says so.
+- [ ] With `--inline`, a `concern` outside the diff is in the hidden list with its id, location
+      and reason, and the list parses from the exact body sent; a note outside the diff is not in
+      it; with no such finding the body has no list.
 - [ ] One recorded live post on a real PR, and a second run that opens no thread matching one
       from the first.
 
@@ -518,6 +642,26 @@ this slice is implemented.
    no review.
 7. Confirm the refusal: `sq review pr <n> --inline` prints that `--inline` requires `--post` and
    exits 1.
+8. Judge before posting, on a second PR with nothing posted yet:
+   ```
+   sq review pr <m> --json
+   ```
+   Prints the saved file's path and posts nothing. Pick two finding ids from the file's
+   `structured_findings`, then:
+   ```
+   sq review pr <m> --post --inline --from <saved file> --drop <id>,<id> --dry-run
+   sq review pr <m> --post --inline --from <saved file> --drop <id>,<id>
+   ```
+   The dry run and the post show the same summary, without the two findings and with the
+   `Posted {kept} of {total} findings.` line. No model call is made, and the saved file is
+   unchanged (`git status` or a checksum before and after).
+9. Read the hidden list, when the review had a concern outside the diff:
+   ```
+   gh api repos/<owner>/<repo>/issues/<n>/comments \
+     --jq '[.[] | select(.body | startswith("<!-- squadron-review:"))][0].body' \
+     | grep -A1 'squadron-unthreaded'
+   ```
+   Shows the marker line and one line of JSON naming that finding.
 
 ### Test Cases
 
@@ -529,6 +673,7 @@ this slice is implemented.
   `outside-diff`.
 - Changed file with no hunk (binary, mode change) → summary only, `outside-diff`.
 - `pass` finding on an added line → summary only, `not-a-problem`.
+- `note` finding on an added line → summary only, `note`.
 - `src/foo.py#bar` on a changed file → summary only, `no-line`.
 - No location, or the `unverified` location → summary only, `no-location`.
 - `--no-tools` review, finding on an added line of a file the PR adds → thread.
@@ -551,6 +696,18 @@ this slice is implemented.
   with the host's message and errors, the pending-review hint, exit 1, summary written.
 - Open squadron thread on the PR at the next `sq review pr` → absent from the prompt's
   unresolved discussions; a person's thread is still there.
+- `--from` a JSON saved before this slice (no `pr`, no `reviewed_sha`) → exit 1 naming the
+  missing keys; no host call beyond resolving TARGET.
+- `--from` a file saved for PR #7 with TARGET #8 → exit 1 naming both.
+- `--from --inline` after a push → exit 1 naming both shas; the same without `--inline` → the
+  summary posts with the staleness line.
+- `--drop F099` when the file ends at `F012` → exit 1 naming `F099`.
+- `--drop` of every `concern` and `fail`, leaving notes → verdict `PASS`, no review post.
+- `--drop` of every finding → the summary says no findings and carries the count line.
+- `--from` with `--model` → exit 1 naming `--model`.
+- Unthreaded concern whose summary contains `-->` → the hidden list still parses and the comment
+  holds one unthreaded marker.
+- More unthreaded concerns than `_MAX_RENDERED_FINDINGS` → the list holds that many, fails first.
 
 ## Risk Assessment
 
@@ -572,13 +729,15 @@ this slice is implemented.
    functions, tested without a host.
 4. Adapter: models, errors, the two operations, captured fixtures, fake-runner tests.
 5. `--inline` in the CLI: plan, dry run, the two writes, the reviewed marker, counts, D9's table,
-   dry-run equality; the prompt filter of D13.
-6. `docs/PR-MARKERS.md`, `docs/COMMANDS.md`, README, slash-command text, CHANGELOG.
-7. Live post and re-post; DEVLOG entry.
+   dry-run equality; the prompt filter of D13; the unthreaded list of D15.
+6. `--from` and `--drop` (D14): the saved JSON's new keys, the loader, the one shape the post step
+   takes, the refusal table.
+7. `docs/PR-MARKERS.md`, `docs/COMMANDS.md`, README, slash-command text, CHANGELOG.
+8. Live post and re-post; DEVLOG entry.
 
 ### Special Considerations
 
 - Threads are public and posted with the operator's credentials. Only the finding's summary,
   description, location and the model name go into a thread; nothing from the artifact's digest or
   debug appendix.
-- Release is a patch: a new option on an existing command.
+- Release is a patch: new options on an existing command.

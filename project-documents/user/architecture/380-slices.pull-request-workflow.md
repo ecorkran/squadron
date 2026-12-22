@@ -250,7 +250,11 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    reopened or edited); the adapter protocol gaining the operations this needs (post a review with
    line comments, list the marked threads) with the GitHub implementation over `gh`; `--dry-run`
    printing the exact threads and summary; and the marker format written down as a contract,
-   since tools outside squadron read it.
+   since tools outside squadron read it. Only `concern` and `fail` findings get threads; notes
+   stay in the summary (387 D3). `--from FILE` posts a review saved earlier with `--json`, and
+   `--drop` leaves named findings out of everything posted, so a judge can sit between the review
+   and the post (387 D14). With `--inline` the summary also carries a hidden list of the concerns
+   that got no thread, for tools that answer reviews (387 D15).
    - **Value:** User value — findings sit on the lines they are about and can be answered and
      resolved one by one, by a person or by an agent that responds to reviews. This is what lets
      `sq review pr` stand in for a host's own automatic review.
@@ -289,7 +293,9 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      - A review that fails is reported with its PR and error, and the pass continues with the next.
      - `SIGINT` and `SIGTERM` stop the loop between reviews and leave no scratch worktree behind.
      - The example workflow runs as written on a real repository; one recorded live pass.
-   - **Dependencies:** 387; 382 (review a PR).
+   - **Dependencies:** 387; 382 (review a PR). A judge pass that squadron runs itself, deciding
+     which findings are posted, has no slice yet and must exist before this posts unattended;
+     387's `--from` and `--drop` are where it plugs in (387 D14).
    - **Interfaces:** Adds `watch` to the `sq pr` group. Consumes 387's markers to know what is
      already reviewed.
    - **Risk:** Medium — unattended model spend, and host rate limits when polling.
