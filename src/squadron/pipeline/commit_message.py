@@ -40,10 +40,11 @@ def compose_message(target: CommitTarget, facts: StagedFacts) -> str:
     """The commit message for ``target`` given what was staged."""
     match target.subject:
         case CommitSubject.DEVLOG:
-            suffix = f" for slice {target.slice_index}" if target.slice_index is not None else ""
+            suffix = f" for slice {target.slice_index}" if target.slice_index else ""
             return f"docs: add DEVLOG entry{suffix}"
         case CommitSubject.CODE:
-            return f"feat: implement slice {target.slice_index}{_review_clause(facts)}"
+            slice_index = target.slice_index or 0
+            return f"feat: implement slice {slice_index}{_review_clause(facts)}"
         case CommitSubject.FIX:
             raise CommitTargetError("a fix commit's message comes from its report (fix_commit_plan)")
         case CommitSubject.FIX_REVISION:
@@ -77,8 +78,10 @@ def _planning_message(target: CommitTarget, facts: StagedFacts) -> str:
     scope = _scope(target)
     clause = _review_clause(facts)
     bare_clause = _review_clause(facts, label=False)
-    round_suffix = f", round {target.round}" if target.round >= 1 else ""
+    round_suffix = f", round {target.round}" if target.round > 1 else ""
 
+    if facts.review_verdict == "FAIL":
+        return f"review: add {scope} {noun} review"
     if facts.artifact is ArtifactChange.ADD:
         return f"docs: add {scope} {noun}{clause}"
     if facts.artifact is ArtifactChange.REVISE:
