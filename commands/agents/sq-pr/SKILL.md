@@ -55,16 +55,20 @@ Pass what the user typed after the leading `create` word directly to:
 
 `sq pr create {remainder}`
 
-`sq pr create` writes to the host — it is the only thing that writes. This section carries four
-rules for running it from a session:
+`sq pr create` writes to the host: it pushes the head branch when the host lacks it or is behind
+it, then opens the pull request. This section carries four rules for running it from a session:
 
 - **`--dry-run` is offered, never substituted.** The flag is documented below; do not convert an
   operator's `create` into a dry run, and do not convert a `--dry-run` into a real create.
-- **The command runs once.** On a non-zero exit, show the output and stop — do not retry. A
-  create that failed after landing opens a second pull request if retried.
-- **Printed remediation is shown, not executed.** A refusal for an unpushed branch prints the
-  `git push` command to run. Show that line; do not run it — squadron does not push, and running
-  it on the operator's behalf makes squadron push by proxy.
+- **A failed run is re-run only after a refusal that made no pull request.** On a non-zero exit,
+  show the output. Run `sq pr create` again only after a refusal that names its cause and made no
+  pull request (`sq pr show` finds none); never after any other failure. A create that failed
+  after landing opens a second pull request if retried.
+- **The command pushes the head branch; the session does not.** `sq pr create` pushes the head
+  branch itself, never with force, and prints one line saying where. Do not run `git push` for
+  it. It refuses to push `main`, the base branch, the integration branch, or a branch whose host
+  copy has commits the local branch lacks. After that refusal, do not push `main`, the base
+  branch or the integration branch, and do not force-push any branch, to get past it.
 - **A refused base is not worked around.** Do not pass `--base` on the operator's behalf to get
   past a base-selection refusal.
 

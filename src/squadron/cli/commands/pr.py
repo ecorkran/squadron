@@ -30,7 +30,7 @@ from squadron.codehost.targets import PullRequestTarget, parse_target
 from squadron.core.process_runner import SubprocessRunner
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pr.assembly import PrFacts, assemble_facts
-from squadron.pr.base import select_base
+from squadron.pr.base import protected_branches, select_base
 from squadron.pr.body import BodyIncompleteError, check_body_complete, compose_body
 from squadron.pr.composer import CompositionError, compose_one_shot
 from squadron.pr.inputs import (
@@ -38,7 +38,7 @@ from squadron.pr.inputs import (
     find_latest_in_range_review,
     gather_commits_and_slice,
 )
-from squadron.pr.preconditions import check_head_pushed
+from squadron.pr.preconditions import plan_head_push, push_head, refuse_protected_head
 from squadron.pr.title import resolve_title
 from squadron.providers.base import ProfileName
 from squadron.review.git_utils import GitRangeUnavailableError
@@ -310,8 +310,11 @@ def create(
     """Open a pull request with a description assembled from the branch's own artifacts.
 
     Every refusal decidable without a model call happens before the model
-    call (D8): identity, then the pushed-branch precondition, then base
+    call (D8): identity, then the head-branch precondition, then base
     selection, all before input gathering, assembly, and composition.
+
+    A head branch the host lacks, or holds an ancestor of, is pushed here
+    (never forced, never a protected branch, never on ``--dry-run``).
     """
     repo_cwd = resolve_repo_cwd(cwd)
     ctx.with_resource(code_host_logging(0))  # as ``show``: no -v, render each failure once
@@ -323,9 +326,20 @@ def create(
         host.identify_operator(locator.host)
 
         local_sha = _local_head_sha(host, cwd=repo_cwd)
-        check_head_pushed(host, locator, head=head, local_sha=local_sha, cwd=repo_cwd)
+        push = plan_head_push(host, locator, head=head, local_sha=local_sha, cwd=repo_cwd)
 
         selection = select_base(host, locator, base_flag=base)
+        if push is not None:
+            refuse_protected_head(push, protected_branches(host, locator, selection))
+            destination = (
+                f"{push.head} to {push.remote_name} "
+                f"({locator.host}/{locator.owner}/{locator.repository})"
+            )
+            if dry_run:
+                errors.print(f"[dim]dry run: a real run would push {escape(destination)}[/dim]")
+            else:
+                push_head(host, push, cwd=repo_cwd)
+                errors.print(f"[dim]pushed {escape(destination)}[/dim]")
     except CodeHostError as exc:
         render_code_host_error(exc)
         raise typer.Exit(code=1) from exc

@@ -326,8 +326,9 @@ only after the CLI has proven the shape.
   only when the adapter confirms the same branch exists on the host; if it does not, creation
   fails and says so rather than falling through to `main`. In an unplanned repository only the
   first and last apply. The chosen base and its source are printed before creation. The head
-  branch must already be on the host and match the local branch; `sq pr create` never pushes,
-  and when the branch is missing or behind it fails naming the push the operator should run,
+  branch must be on the host and match the local branch; since 2026-12-22 `sq pr create` pushes
+  it when it is missing or behind (never `main`, the base or the integration branch, never by
+  force) and refuses when the host copy has commits the local branch lacks,
   so `sq pr create` adds one host write, the PR, beside 384's comment (slice 387 later added a
   third, the optional review holding line threads). The branch-name convention
   `{index}-slice.{name}` is how a slice is detected; a branch that does not match gets a

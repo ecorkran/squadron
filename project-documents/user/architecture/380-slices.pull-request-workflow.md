@@ -198,7 +198,8 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    order (`--base`, then the configured integration branch when the adapter confirms it exists on
    the host, else the host default branch, with the chosen base and its source printed and no
    fall-through to `main`); the pushed-branch precondition (head on the host and matching the
-   local branch; never pushes; names the push command on failure); input gathering (commits in the
+   local branch; since 2026-12-22 `sq pr create` pushes a missing or behind head itself, never
+   `main`, the base or the integration branch, and never by force); input gathering (commits in the
    base-to-head range, the slice design and tasks when the branch name matches
    `{index}-slice.{name}` and `cf` resolves it, and the latest review whose reviewed sha lies in
    that range, else none); deterministic assembly of the exact parts (commit list, linked slice,
@@ -223,7 +224,7 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
        not that review.
      - With `git.integration_branch` set to a branch absent from the host, creation fails naming
        the branch and does not target the default branch.
-     - An unpushed or behind branch fails before any host write and prints the push command.
+     - An unpushed or behind branch is pushed before the PR is created (changed 2026-12-22; originally it failed and printed the push command). A head that has diverged from the host, or is `main` or the base, is refused before any host write.
      - A model response missing a section fails the check and creates nothing.
      - `--dry-run` title and body equal what the next real run creates; one recorded live creation.
    - **Dependencies:** 381 (base, branch-exists, open-PR operations); 383 for the review input
