@@ -143,8 +143,9 @@ async def test_not_converging_at_exhaustion_pauses_whatever_on_exhaust_says(
 
 
 @pytest.mark.asyncio
-async def test_a_parent_conflict_is_asked_about_first(run: _Run) -> None:
-    before = review_result(conflict_finding(conflicts_with=None))
+async def test_a_repeated_parent_conflict_is_asked_about_first(run: _Run) -> None:
+    """Both reviews name the parent, and the second has no fewer flaws than the first."""
+    before = review_result(conflict_finding())
 
     result = await run.start(before, review_result(conflict_finding()))
 

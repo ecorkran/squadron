@@ -1,9 +1,11 @@
 """Pause a review loop when its review says the document contradicts a parent (slice 438).
 
-A reviewer tags such a finding ``conflicts-with: <file>`` (D1). A writer cannot settle it,
-so the loop asks the Project Manager before it spends a revise round (D4). This module
-picks the pausing findings and builds the question; it is the only place the named file is
-checked.
+A reviewer tags such a finding ``conflicts-with: <file>`` (D1). The writer gets one revise
+round to bring the document back in line with the parent, which is the usual answer and
+needs nobody's ruling. Only a conflict with the same file that is still there in the next
+review pauses the loop for the Project Manager (D4, narrowed by the 2026-12-22 gate audit,
+F16). This module picks the pausing findings and builds the question; it is the only place
+the named file is checked.
 """
 
 from __future__ import annotations
@@ -100,16 +102,33 @@ def parent_conflict_question(review: ActionResult, findings: Sequence[dict[str, 
 
 
 def check_parent_conflict(
-    results: Sequence[ActionResult], project_root: Path, resume_round: int
+    results: Sequence[ActionResult],
+    project_root: Path,
+    resume_round: int,
+    *,
+    earlier: ActionResult | None,
 ) -> ParentConflictPause | None:
     """The pause for the latest review in *results*, or None when nothing pauses.
 
     The latest review is the one ``feedback: review`` builds the revise prompt from (D4).
+    *earlier* is the review before it. A conflict pauses only when *earlier* named the same
+    file: the writer has then had a round to settle it and did not. With no earlier review
+    (the loop's first round, or the first round after a resume) nothing pauses.
     """
     review = latest_review(results)
     if review is None:
         return None
     findings = pausing_findings(review, project_root)
+    if not findings:
+        return None
+    repeated = set(conflicting_files(_findings(earlier))) if earlier is not None else set[str]()
+    first_seen = [f for f in findings if str(f.get("conflicts_with")) not in repeated]
+    findings = [f for f in findings if str(f.get("conflicts_with")) in repeated]
+    if first_seen:
+        _logger.info(
+            "parent conflict with %s seen for the first time: the writer gets one round",
+            ", ".join(conflicting_files(first_seen)),
+        )
     if not findings:
         return None
     return ParentConflictPause(

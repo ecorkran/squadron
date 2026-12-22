@@ -19,6 +19,7 @@ from squadron.pipeline.steps import register_step_type
 from squadron.review.models import Verdict
 from tests.pipeline.parent_conflict_support import (
     LOOP_STEP,
+    OTHER_PARENT,
     conflict_finding,
     conflict_pipeline,
     contexts,
@@ -101,10 +102,10 @@ def run(tmp_path: Path) -> _Run:
 @pytest.mark.parametrize(
     ("reviews", "paused_file"),
     [
-        ([_tagged("pre.md")], "pre.md"),
-        ([_untagged("pre.md"), _tagged("r1.md")], "r1.md"),
+        ([_tagged("pre.md"), _tagged("r1.md")], "r1.md"),
+        ([_untagged("pre.md"), _tagged("r1.md"), _tagged("r2.md")], "r2.md"),
     ],
-    ids=["before-round-1", "before-round-2"],
+    ids=["before-round-2", "before-round-3"],
 )
 @pytest.mark.asyncio
 async def test_a_ruling_runs_the_paused_round_from_the_review_that_paused(
@@ -133,7 +134,7 @@ async def test_a_ruling_runs_the_paused_round_from_the_review_that_paused(
 async def test_a_resume_without_instructions_runs_the_round_without_pausing_again(
     run: _Run,
 ) -> None:
-    await run.pause(_tagged("pre.md"))
+    await run.pause(_tagged("pre.md"), _tagged("r1.md"))
     registry = _resumed(_passing())
 
     result = await run.resume(registry)
@@ -144,8 +145,8 @@ async def test_a_resume_without_instructions_runs_the_round_without_pausing_agai
 
 
 @pytest.mark.asyncio
-async def test_accept_completes_the_loop_with_no_rounds(run: _Run) -> None:
-    await run.pause(_tagged("pre.md"))
+async def test_accept_completes_the_loop_with_no_further_round(run: _Run) -> None:
+    await run.pause(_tagged("pre.md"), _tagged("r1.md"))
     registry = _resumed()
 
     result = await run.resume(registry, decision=ItemDecision.ACCEPT)
@@ -159,10 +160,11 @@ async def test_accept_completes_the_loop_with_no_rounds(run: _Run) -> None:
     ("max_rounds", "exhausted"), [(3, False), (1, True)], ids=["mid-loop", "exhaustion"]
 )
 @pytest.mark.asyncio
-async def test_only_the_resumed_round_skips_the_check(
+async def test_the_same_conflict_in_the_ruled_rounds_review_pauses_again(
     run: _Run, max_rounds: int, exhausted: bool
 ) -> None:
-    await run.pause(_tagged("pre.md"), max_rounds=max_rounds)
+    """Only the resumed round skips the check; the paused review is the earlier one."""
+    await run.pause(_tagged("pre.md"), _tagged("r1.md"), max_rounds=max_rounds)
     registry = _resumed(_tagged("ruled.md"))
 
     result = await run.resume(registry, instructions=_RULING)
@@ -175,13 +177,32 @@ async def test_only_the_resumed_round_skips_the_check(
     assert len(contexts(registry, ActionType.DISPATCH)) == 1
 
 
+@pytest.mark.asyncio
+async def test_a_conflict_with_another_file_in_the_ruled_rounds_review_does_not_pause(
+    run: _Run,
+) -> None:
+    (run.root / OTHER_PARENT).write_text("# Plan\n", encoding="utf-8")
+    await run.pause(_tagged("pre.md"), _tagged("r1.md"))
+    other = review_result(conflict_finding(conflicts_with=OTHER_PARENT), review_file="ruled.md")
+    registry = _resumed(other, _passing())
+
+    result = await run.resume(registry, instructions=_RULING)
+
+    assert result.status == ExecutionStatus.COMPLETED
+    assert result.step_results[-1].parent_conflict is None
+    ruled, unruled = contexts(registry, ActionType.DISPATCH)
+    assert ruled.params[PARENT_CONFLICT_RULING] == _RULING
+    assert _latest_file(unruled) == "ruled.md"
+
+
 @pytest.mark.parametrize("max_rounds", [1, 2])
 @pytest.mark.asyncio
 async def test_an_exhaustion_pause_resumes_its_final_round_from_the_paused_review(
     run: _Run, max_rounds: int
 ) -> None:
-    earlier = [_untagged(f"r{n}.md") for n in range(max_rounds)]
-    await run.pause(*earlier, _tagged("final.md"), max_rounds=max_rounds)
+    # The conflict is in the final round's review and in the review before it.
+    earlier = [_untagged(f"r{n}.md") for n in range(max_rounds - 1)]
+    await run.pause(*earlier, _tagged("before-final.md"), _tagged("final.md"), max_rounds=max_rounds)
     registry = _resumed(_untagged("ruled.md"))
 
     result = await run.resume(registry, instructions=_RULING)
@@ -198,7 +219,7 @@ async def test_an_exhaustion_pause_resumes_its_final_round_from_the_paused_revie
 @pytest.mark.asyncio
 async def test_a_second_resume_revises_from_the_newest_review(run: _Run) -> None:
     """A later record's results must sit after an earlier record's when restored."""
-    await run.pause(_untagged("pre.md"), _untagged("r1.md"), _tagged("r2.md"), max_rounds=2)
+    await run.pause(_untagged("pre.md"), _tagged("r1.md"), _tagged("r2.md"), max_rounds=2)
     await run.resume(_resumed(_tagged("ruled.md")), instructions=_RULING)
     registry = _resumed(_passing())
 
@@ -209,11 +230,15 @@ async def test_a_second_resume_revises_from_the_newest_review(run: _Run) -> None
 
 
 @pytest.mark.asyncio
-async def test_a_ruled_round_stopped_by_a_usage_limit_pauses_on_the_conflict_again(
+async def test_a_ruled_round_stopped_by_a_usage_limit_runs_unruled_then_pauses_on_a_repeat(
     run: _Run,
 ) -> None:
-    """The ruling is not stored: as for a killed run, it is given again (D5)."""
-    await run.pause(_untagged("pre.md"), _tagged("r1.md"))
+    """The ruling is not stored (D5), and the first round after a resume never pauses.
+
+    So the round reruns without the ruling, and the conflict is asked about again
+    only when that round's review still names the file.
+    """
+    await run.pause(_tagged("pre.md"), _tagged("r1.md"))
     limited = ActionResult(
         success=False,
         action_type=ActionType.DISPATCH,
@@ -225,12 +250,14 @@ async def test_a_ruled_round_stopped_by_a_usage_limit_pauses_on_the_conflict_aga
     assert stopped.status == ExecutionStatus.PAUSED
     assert stopped.step_results[-1].parent_conflict is None
 
-    nothing = _resumed()
-    repaused = await run.resume(nothing)
+    unruled = _resumed(_tagged("r2.md"))
+    repaused = await run.resume(unruled)
 
-    assert contexts(nothing, ActionType.DISPATCH) == []
+    [rerun] = contexts(unruled, ActionType.DISPATCH)
+    assert _latest_file(rerun) == "r1.md"
+    assert PARENT_CONFLICT_RULING not in rerun.params
     pause = repaused.step_results[-1].parent_conflict
-    assert pause is not None and pause.review_file == "r1.md"
+    assert pause is not None and pause.review_file == "r2.md"
 
     registry = _resumed(_passing())
     finished = await run.resume(registry, instructions=_RULING)
@@ -238,5 +265,5 @@ async def test_a_ruled_round_stopped_by_a_usage_limit_pauses_on_the_conflict_aga
     assert finished.status == ExecutionStatus.COMPLETED
     [revise] = contexts(registry, ActionType.DISPATCH)
     assert revise.params[PARENT_CONFLICT_RULING] == _RULING
-    assert _latest_file(revise) == "r1.md"
+    assert _latest_file(revise) == "r2.md"
     assert run.sm.load(run.run_id).completed_steps[-1].step_name == LOOP_STEP

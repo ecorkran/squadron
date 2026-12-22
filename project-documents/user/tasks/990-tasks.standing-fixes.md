@@ -6,7 +6,7 @@ lldReference: project-documents/user/slices/990-slice.standing-fixes.md
 parent: project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
 dependencies: []
 projectState: Standing container for multi-step fixes. Add a task group per issue.
-status: in_progress
+status: complete
 dateCreated: 20261011
 dateUpdated: 20261222
 ---
@@ -262,8 +262,8 @@ No issue; the Project Manager's request is the spec ("on squadron: we should mak
 - [x] `review/task_gate.py`: the merge-step gate fails only an item that schedules a merge or push of the slice branch or the target, not a test or heading that mentions merging (F21)
 - [x] `pipeline/prompt_renderer.py`: an `on-concerns` or `on-fail` checkpoint tells the prompt-only executor to accept and continue; an `always` checkpoint still stops (F06)
   - `pipeline/fix_report.py` needed no change: the audit keeps the code and narrows `fix.md`, done in Part B (F20)
-- [ ] `pipeline/parent_conflict.py`: pause only when the same conflict comes back after one revise round (F16)
-  - Not done. It needs `executor.py` to pass the previous round's review to `check_parent_conflict` at both call sites, and the three parent-conflict test files rewritten. Part B already narrows which findings get the tag, which removes most of these pauses.
+- [x] `pipeline/parent_conflict.py`: pause only when the same conflict comes back after one revise round (F16)
+  - `check_parent_conflict` takes the review before the latest one; `executor.py` passes it at both call sites. The four parent-conflict test files are rewritten to the new behavior, and `docs/PIPELINES.md` says it. Committed on its own as `fix: give the writer one round before a parent conflict pauses`.
 - [x] The five reasons have one definition, `BLOCK_REASON_WORDING` in `pr/tasks.py`; `implement_progress.py`, the step notice, the checkpoint text and the reviewer criterion are built from it
 - [x] `review/review_client.py`: a finding that asks for a `BLOCKED:` stop, a Project Manager hand-off or a manual check is not a finding, and the exemption no longer covers any "rule you were given" (F05)
 - [x] Tests fail first for each behavior change; `ruff format`, `ruff check`, `pyright` (0 errors) and the touched tests pass

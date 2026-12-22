@@ -2149,7 +2149,7 @@ async def _run_loop_rounds(
         ruled = iteration == start_iteration and PARENT_CONFLICT_RULING in merged_params
         if loop_config.on_parent_conflict is not None and not ruled:
             reviews = list(running_prior.values())
-            if pause := check_parent_conflict(reviews, Path(cwd), iteration):
+            if pause := check_parent_conflict(reviews, Path(cwd), iteration, earlier=earlier_review):
                 return _parent_conflict_result(
                     step=step,
                     pause=pause,
@@ -2380,7 +2380,7 @@ async def _run_loop_rounds(
     # Max iterations exhausted. A parent conflict is asked about before ``accept_if``.
     if loop_config.on_parent_conflict is not None:
         reviews = list(running_prior.values())
-        if pause := check_parent_conflict(reviews, Path(cwd), loop_config.max):
+        if pause := check_parent_conflict(reviews, Path(cwd), loop_config.max, earlier=earlier_review):
             return _parent_conflict_result(
                 step=step,
                 pause=pause,

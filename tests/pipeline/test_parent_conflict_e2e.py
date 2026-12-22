@@ -73,8 +73,9 @@ def _write(repo: Path, relative: str, text: str) -> None:
 class Fakes:
     """The four fake actions, one log of their calls, and the scripted reviewer.
 
-    Each document's first review is a FAIL tagged as contradicting the architecture,
-    for the tasks file too, so a tasks loop that asked about it would pause.
+    Each document's first two reviews are a FAIL tagged as contradicting the
+    architecture: the writer's one round does not settle it. The tasks file's are too,
+    so a tasks loop that asked about it would pause.
     """
 
     def __init__(self, repo: Path) -> None:
@@ -85,8 +86,8 @@ class Fakes:
         tagged = conflict_finding(conflicts_with=ARCH)
         self._script: dict[str, Iterator[tuple[Verdict, ReviewFinding | None]]] = {
             # The design's revised review leaves a note, so the loop's resolve step runs.
-            "slice": iter([(Verdict.FAIL, tagged), (Verdict.CONCERNS, note)]),
-            "tasks": iter([(Verdict.FAIL, tagged), (Verdict.PASS, None)]),
+            "slice": iter([(Verdict.FAIL, tagged), (Verdict.FAIL, tagged), (Verdict.CONCERNS, note)]),
+            "tasks": iter([(Verdict.FAIL, tagged), (Verdict.FAIL, tagged), (Verdict.PASS, None)]),
         }
 
     def registry(self) -> dict[str, object]:
@@ -201,14 +202,16 @@ def _templates(calls: list[Call]) -> list[object]:
 
 
 @pytest.mark.asyncio
-async def test_p4_pauses_before_the_revise_and_resumes_with_the_ruling(
+async def test_p4_pauses_after_one_unsettled_revise_and_resumes_with_the_ruling(
     project: Project,
 ) -> None:
     before, resumed, document = await _pause_then_resume(project, _shipped("P4"))
 
-    # Paused after the design and its first review, before any revise dispatch.
-    assert len(_of(before, ActionType.DISPATCH)) == 1
-    assert _templates(before) == ["slice"]
+    # Paused after the design, one revise round and its review, before a second revise.
+    _design, first_revise = _of(before, ActionType.DISPATCH)
+    assert first_revise.reviewed is not None and PARENT_CONFLICT_RULING not in first_revise.params
+    assert _templates(before) == ["slice", "slice"]
+    assert document["round"] == 2
     assert document["kind"] == CheckpointKind.PARENT_CONFLICT.value
     assert ARCH in str(document["question"])
     assert "Cost cap checked between steps" in str(document["question"])
@@ -252,10 +255,11 @@ async def test_the_ruling_stays_in_the_design_loop(
 
     assert document["kind"] == CheckpointKind.PARENT_CONFLICT.value
     assert document["step"] == "revise-design"
-    # The tasks phase and a tasks revise round both ran after the design loop.
-    assert _templates(resumed) == ["slice", "tasks", "tasks"]
-    # The design revise and resolve, then the tasks phase and its revise.
-    assert len(_of(resumed, ActionType.DISPATCH)) == 4
+    # The tasks phase and two tasks revise rounds ran after the design loop: the tasks
+    # loop does not ask about the conflict its first two reviews repeat.
+    assert _templates(resumed) == ["slice", "tasks", "tasks", "tasks"]
+    # The design revise and resolve, then the tasks phase and its two revises.
+    assert len(_of(resumed, ActionType.DISPATCH)) == 5
 
     given_the_ruling = [c for c in before + resumed if PARENT_CONFLICT_RULING in c.params]
     assert given_the_ruling == resumed[:2]

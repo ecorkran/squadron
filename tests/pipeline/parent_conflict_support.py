@@ -16,6 +16,8 @@ from squadron.pipeline.steps import register_step_type
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
 
 PARENT = "docs/arch.md"
+# A second parent; a test that needs it on disk writes it.
+OTHER_PARENT = "docs/plan.md"
 DESIGN = "docs/design.md"
 REVIEW_FILE = "reviews/1-review.md"
 PRE_STEP = "pre-review"

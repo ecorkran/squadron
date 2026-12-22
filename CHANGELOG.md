@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Slice close-out checks off a finished item that leaves nothing in the diff (a test run, a walkthrough step) after verifying it, with a one-line note. Before, such an item stayed open and stopped the merge.
 - `sq run review` ends `completed` on CONCERNS or FAIL instead of pausing; the review is its only step.
 - A design review tags a parent conflict only when undoing it would change the slice's scope or another slice's contract. Other differences from the parent are ordinary findings the writer fixes.
+- A design loop no longer pauses the first time a review reports a parent conflict. The writer gets one revise round; the run pauses as `parent_conflict` only when the next review names the same file again.
 
 ### Fixed
 - A `BLOCKED:` line no longer pauses a run because it contains an ordinary word such as "push", "author", "token", "permanently" or "scope". It pauses only when it names one of the five reasons.
