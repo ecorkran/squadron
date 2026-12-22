@@ -16,13 +16,13 @@ Set up a project for squadron and Context Forge, new or existing code, one step 
 
 ### Step: handoff
 
-Print the `notices` from the JSON exactly as given. Then print the command that `next.handoff` names: `cf-onboard` means run `/cf:onboard`, and `cf-next` means run `cf next`. Stop.
+Print the `notices` from the JSON exactly as given. Then run the command that `next.handoff` names: `cf-onboard` means run `/cf:onboard`, and `cf-next` means run `cf next`. That command takes over from here: do not run `sq onboard` again.
 
 ### Step: ask-adopt
 
 The project has existing code that Context Forge does not know about. Ask the user whether to adopt it into Context Forge.
 
-- Yes: run `sq onboard register --path <dir>`. If it exits 1, show its output, tell the user to fix the cause and re-run `sq onboard register --path <dir>`, and stop.
+- Yes: run `sq onboard register --path <dir>`. If it exits 1, read its output. If it names a cause that a local, reversible command fixes, fix it and run `sq onboard register --path <dir>` once more. Otherwise, or if it exits 1 again, show the output and stop.
 - No: run `sq onboard decline --path <dir>`, show its output, and stop.
 
 ### Step: build-graph
@@ -36,13 +36,13 @@ The comprehension analysis reads an `understand-anything` knowledge graph, and t
 
 ### Step: comprehension
 
-First check `surfaces` → `claude-code` → `analysis_skill_installed`. If it is not true, tell the user to run `sq skills install analysis` and stop.
+First check `surfaces` → `claude-code` → `analysis_skill_installed`. If it is not true, run `sq skills install analysis`, then run `sq onboard --path <dir> --json` again and read the same field. If it is still not true, say so and stop.
 
 Run `/sq:analysis understand comprehension`.
 
 ### Step: concept
 
-First check `surfaces` → `claude-code` → `analysis_skill_installed`. If it is not true, tell the user to run `sq skills install analysis` and stop.
+First check `surfaces` → `claude-code` → `analysis_skill_installed`. If it is not true, run `sq skills install analysis`, then run `sq onboard --path <dir> --json` again and read the same field. If it is still not true, say so and stop.
 
 Run `/sq:analysis understand concept`. That flow asks the user its own questions and never overwrites a concept without them.
 

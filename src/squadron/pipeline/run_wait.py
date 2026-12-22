@@ -2,7 +2,9 @@
 
 Backs ``sq runs wait``. Reads run state only. Each poll that sees ``running``
 assesses liveness (slice 174 D8): an orphaned run ends the wait; a stale one is
-only suspect, so it is logged once and the wait goes on to ``--timeout``.
+only suspect, so it is logged once and the wait goes on to ``--timeout``. The
+result names the last liveness seen, so a caller whose wait timed out can tell a
+run that is being driven from one that is not.
 """
 
 from __future__ import annotations
@@ -65,6 +67,7 @@ _TERMINAL_OUTCOMES: dict[str, WaitOutcome] = {
 class WaitResult:
     outcome: WaitOutcome
     state: RunState | None  # the last state read; None when it could not be read
+    liveness: RunLiveness | None = None  # at the last poll; None unless the run was ``running``
 
 
 def wait_for_run(
@@ -78,28 +81,44 @@ def wait_for_run(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     hostname: str | None = None,
     process_alive: ProcessCheck = process_alive,
+    after: datetime | None = None,
 ) -> WaitResult:
     """Re-read *run_id*'s state every *poll_interval* until it leaves ``running``.
 
     ``timeout=None`` waits indefinitely; a caller that needs a bound passes one.
     An orphaned run ends the wait; *hostname* defaults to this host's name.
+
+    *after* is the ``updated_at`` of a finished or paused state the caller has
+    already seen. Such a state is not an outcome: a caller that has just started a
+    resume waits here until the resumed process has written a newer state.
     """
     host = socket.gethostname() if hostname is None else hostname
     watch = _LivenessWatch(run_id)
     deadline = None if timeout is None else clock() + timeout
     while True:
         outcome, state = _poll(state_manager, run_id)
-        if outcome is None and state is not None:
+        liveness: RunLiveness | None = None
+        if _already_seen(outcome, state, after):
+            outcome = None
+        elif outcome is None and state is not None:
             assessment = assess_liveness(state, now=now(), hostname=host, process_alive=process_alive)
+            liveness = None if assessment is None else assessment.liveness
             outcome = watch.observe(assessment)
         if outcome is None and deadline is not None and clock() >= deadline:
             outcome = WaitOutcome.TIMED_OUT
         if outcome is not None:
             if outcome is not WaitOutcome.COMPLETED:
                 _logger.warning("wait on run %s ended: %s", run_id, outcome)
-            return WaitResult(outcome, state)
+            return WaitResult(outcome, state, liveness)
         # The last sleep before a deadline is cut short so the timeout is not overshot.
         sleep(poll_interval if deadline is None else min(poll_interval, deadline - clock()))
+
+
+def _already_seen(outcome: WaitOutcome | None, state: RunState | None, after: datetime | None) -> bool:
+    """True when *state* is the finished or paused state the caller saw at *after*."""
+    if after is None or state is None or outcome not in _TERMINAL_OUTCOMES.values():
+        return False
+    return state.updated_at <= after
 
 
 def _poll(state_manager: StateManager, run_id: str) -> tuple[WaitOutcome | None, RunState | None]:

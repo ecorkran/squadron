@@ -11,7 +11,7 @@ sq review slice 120 -v --model {model-alias}
 
 **Structured reviews.** Point `sq` at an architecture doc, a slice design, a task plan, or a diff. You get back a verdict (PASS, CONCERNS, or FAIL) plus specific findings ranked by severity. Each review type runs from a purpose-built template, so the output has the same shape on every run and with any model. → [Reviews](#reviews)
 
-**Customizable pipelines.** A pipeline is a YAML file that chains steps into one command: design, review, revise, judge, implement, commit, summarize. Loops run until a review passes. Judges settle disagreements. Checkpoints stop for a human when a gate fails. Every step names its own model, so a cheap model can draft while a strong one reviews. Squadron ships pipelines for each phase of a project. Copy any of them and change it, or write your own. → [Pipelines](#pipelines-sq-run)
+**Customizable pipelines.** A pipeline is a YAML file that chains steps into one command: design, review, revise, judge, implement, commit, summarize. Loops run until a review passes. Judges settle disagreements. Checkpoints pause the run when a gate fails. Every step names its own model, so a cheap model can draft while a strong one reviews. Squadron ships pipelines for each phase of a project. Copy any of them and change it, or write your own. → [Pipelines](#pipelines-sq-run)
 
 **Handoffs between sessions and tools.** `/sq:summary` saves a project-aware summary of the current session. `/sq:summary --restore` loads it into a fresh one. Use it to reset a long session without losing the thread, or to carry work from Claude Code to Codex and back. → [Summaries and handoffs](#summaries-and-handoffs)
 
@@ -233,9 +233,9 @@ The building blocks are phase steps (`design`, `tasks`, `implement`), `dispatch`
 
 To change a built-in, copy it into either directory under the same name. Your copy shadows the original. Give it a new name to keep both. `sq pipelines list` shows which source each pipeline came from. `sq run my-pipeline --validate` checks a file before you run it.
 
-**Inside an agent session,** `/sq:run P4 152` (Claude Code) or `$sq-run P4 152` (Codex) drives the pipeline step by step from the session itself.
+**Inside an agent session,** `/sq:run P4 152` (Claude Code) or `$sq-run P4 152` (Codex) drives the pipeline step by step from the session itself. At a checkpoint a review triggered, it fixes the findings that are valid and important and continues; it stops only at an `always` checkpoint, or for one of the five `BLOCKED` reasons.
 
-**Watching a run from a session.** `/sq:monitor` (Codex: `$sq-monitor`) waits for the pipeline running in this repository to stop, reads its reviews, fixes the findings that are valid and important, drops the rest with a reason each, and saves a `/sq:summary`. Give it a run id when more than one run is going.
+**Watching a run from a session.** `/sq:monitor` (Codex: `$sq-monitor`) waits for the pipeline running in this repository to stop, reads its reviews, fixes the findings that are valid and important, drops the rest with a reason each, and saves a `/sq:summary`. When the run pauses or fails it clears the stop and resumes the run: it waits out a usage limit, answers an agent's question, accepts a loop that is not converging unless a split is advised, and resumes a failed or orphaned run once. It leaves a run stopped only for one of the five `BLOCKED` reasons (unauthorized spending, missing credentials, an unauthorized deploy, release or merge or push to `main`, an action that cannot be undone, a change of scope or contract). With no run going it picks up the one paused run in the repository. Give it a run id when more than one run is going.
 
 [docs/PIPELINES.md](docs/PIPELINES.md) is the full authoring guide: YAML grammar, every step type, model resolution, and judge-gated cycles.
 
@@ -333,7 +333,7 @@ sq review pr 42 --post                            # post it; re-posting updates 
 sq pr create --dry-run                            # open a PR from this branch, built from its slice, tasks, and commits
 ```
 
-The same commands run from Claude Code (`/sq:review pr 42`, `/sq:pr create`) and Codex (`$sq-review pr 42`, `$sq-pr create`). `sq pr create` uses the project's integration branch (or `main`) as the base. It never pushes for you. If the branch isn't pushed, it prints the `git push` to run and stops. Full flags: [docs/COMMANDS.md](docs/COMMANDS.md#pr).
+The same commands run from Claude Code (`/sq:review pr 42`, `/sq:pr create`) and Codex (`$sq-review pr 42`, `$sq-pr create`). `sq pr create` uses the project's integration branch (or `main`) as the base. If the head branch isn't on the host, or the host copy is behind, it pushes it first. It never pushes `main`, the base or the integration branch, and never force-pushes. Full flags: [docs/COMMANDS.md](docs/COMMANDS.md#pr).
 
 PR reviews save to the project's reviews directory, or to `review.external_reviews_dir` when the PR belongs to a different repository. `--reviews-dir` overrides both.
 
@@ -394,11 +394,11 @@ Run `/sq:onboard` (Codex: `$sq-onboard`) in any project, new or existing. It loo
 
 | The project is | What `/sq:onboard` does |
 |---|---|
-| New, or has little code | Hands you to `/cf:onboard`, which registers the project and starts the concept conversation |
+| New, or has little code | Runs `/cf:onboard`, which registers the project and starts the concept conversation |
 | Existing code, no plan (brownfield) | Asks whether to adopt it, registers it, builds a knowledge graph, writes a codebase comprehension document, runs the concept conversation, then hands you Context Forge's adoption prompt |
-| Already planned | Registers it if needed, then hands you to `cf next` |
+| Already planned | Registers it if needed, then runs `cf next` |
 
-It does one step at a time and asks before each choice, so you can stop and run it again later; it picks up where the project stands. The brownfield path needs the `understand-anything` plugin above and the analysis skill pack (`sq skills install analysis`); it checks for both and tells you what to install.
+It does one step at a time and asks before each choice, so you can stop and run it again later; it picks up where the project stands. The brownfield path needs the `understand-anything` plugin above and the analysis skill pack (`sq skills install analysis`); it installs the skill pack if it is missing, and tells you how to install the plugin.
 
 You do not need to run `cf init` or `/cf:onboard` first. Notes you already keep under `project-documents/user/` are fine and do not change the path. `sq onboard` in a shell is a read-only report of where the project stands. See [`sq onboard`](docs/COMMANDS.md#onboard).
 

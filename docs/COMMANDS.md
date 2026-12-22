@@ -239,8 +239,10 @@ sq pr create [OPTIONS]
 
 Every refusal decidable without a model call happens before the model call: identity, then the
 pushed-branch precondition, then base selection, all before input gathering, assembly, and
-composition. A refusal prints its remediation (e.g. the `git push` command) rather than acting
-on the operator's behalf.
+composition. The pushed-branch step pushes the head branch itself when it is missing on the
+host or behind the local branch. It refuses, with the reason, when the head is `main`, the
+base or the integration branch, or when the host copy has commits the local branch lacks; it
+never force-pushes.
 
 | Option | Type | Required | Default | Description |
 |--------|------|----------|---------|-------------|
@@ -704,6 +706,7 @@ sq runs wait <RUN_ID> [--timeout SECONDS] [--json]
 |--------|------|----------|---------|-------------|
 | `--timeout` | float | no | none (wait forever) | Give up after SECONDS. A `stale` run keeps the wait going, so this is its bound. `0` reads the state once and returns: a non-blocking status check, exit 4 while the run is still running |
 | `--json` | flag | no | off | Print the outcome document below on stdout instead of the status panel. Exit codes are unchanged; works with `--timeout 0` |
+| `--after` | ISO 8601 time | no | none | The `updated_at` of a paused, failed or completed state already seen. That state is not reported again; the wait goes on until the run's state is newer, or `--timeout`. Use it for the wait that follows a resume started in the background, which otherwise can return the old pause before the resumed process has claimed the run |
 
 **`--json` outcome document.** A stable contract for launchers; the run-state file is internal and may change. Keys may be added. A key that does not apply or can't be determined is `null`; never read it as a default.
 
@@ -714,6 +717,7 @@ sq runs wait <RUN_ID> [--timeout SECONDS] [--json]
 | `status` | The status the run recorded: `running`, `completed`, `paused`, `failed` |
 | `pipeline` | Pipeline name |
 | `started_at`, `updated_at` | ISO 8601 timestamps; `updated_at` gives a pause's age |
+| `liveness` | With `timed_out`, whether a process is driving the run: `live`, `stale` (heartbeat overdue) or `unowned` (a prompt-only run or one recorded before ownership existed). `null` for every other outcome except `orphaned` |
 | `checkpoint` | When paused, else `null`: `kind` (`loop_exhausted`, `interactive_checkpoint`, `awaits_human`, `usage_limit`, `agent_question`, `parent_conflict`, `not_converging`, `other`), `step`, `step_type`, `is_loop`, `round` and `max_rounds` (loops only), `verdict` (last review), `review_file` (that review's artifact path), `reason`, `paused_at`, `question` (`agent_question` and `parent_conflict` only, else `null`: the final text of an agent that stopped with no artifact or with task items unchecked, or the conflicts you are asked to rule on; a `parent_conflict` pause also fills `review_file` with the review that raised them; an agent's text here is whitespace-collapsed and cut to its last 400 characters), `reply` (the whole final text of that agent, uncut, else `null`), `resets_at` (`usage_limit` only, else `null`: when the account's usage limit resets, UTC ISO 8601; `null` if the CLI gave no time), `convergence` (`not_converging` only, else `null`; see below) |
 | `failure` | When failed, else `null`: `kind` (`provider_error`, `stall`, `artifact_missing`, `artifact_invalid`, `cost_cap`, or `null` when untagged), `step`, `message`, `agent_text` (the agent's final text, whitespace-collapsed and cut to its last 400 characters, when a dispatch's artifact could not be checked or the agent wrote nothing at all; else `null`) |
 | `reviews` | Every review the run recorded, in the order written (an empty list when there were none): `path` (the review artifact), `paths` (every part file of a split review, else `null`), `template`, `verdict`, `step`, `round` for a loop step (else `null`), and `counts`: the review's findings per severity (`fail`, `concern`, `note`, `pass`), or `null` when the stored findings cannot be counted. A resumed step's reviews follow its earlier ones |

@@ -92,15 +92,24 @@ def wait(
     as_json: bool = typer.Option(
         False,
         "--json",
-        help="Print the outcome as JSON on stdout (status, checkpoint, failure). "
+        help="Print the outcome as JSON on stdout (status, liveness, checkpoint, failure). "
         "Exit codes are unchanged.",
+    ),
+    after: str | None = typer.Option(
+        None,
+        "--after",
+        metavar="UPDATED_AT",
+        help="The updated_at of a paused or finished state already seen (from --json). "
+        "That state is not reported again: use it for the wait that follows a resume "
+        "started in the background, so the wait does not return the old pause.",
     ),
 ) -> None:
     state_manager = StateManager()
-    result = wait_for_run(state_manager, run_id, timeout=timeout)
+    result = wait_for_run(state_manager, run_id, timeout=timeout, after=_seen_at(after))
     outcome = result.outcome
     if as_json:
-        typer.echo(json.dumps(run_outcome(run_id, outcome, result.state), indent=2))
+        document = run_outcome(run_id, outcome, result.state, liveness=result.liveness)
+        typer.echo(json.dumps(document, indent=2))
     elif outcome in _STATUS_PANEL_OUTCOMES and result.state is not None:
         render_run_status(result.state)
     code = WAIT_EXIT_CODES[outcome]
@@ -109,6 +118,19 @@ def wait(
     elif code != 0:
         typer.echo(f"sq runs wait: run {run_id} {outcome}", err=True)
     raise typer.Exit(code)
+
+
+def _seen_at(value: str | None) -> datetime | None:
+    """``--after`` as a timezone-aware time; a value that is not one is a usage error."""
+    if value is None:
+        return None
+    try:
+        seen = datetime.fromisoformat(value)
+    except ValueError:
+        raise typer.BadParameter(f"not an ISO 8601 time: {value}", param_hint="--after") from None
+    if seen.tzinfo is None:
+        raise typer.BadParameter(f"no UTC offset in: {value}", param_hint="--after")
+    return seen
 
 
 def _older_than(value: str | None) -> timedelta | None:

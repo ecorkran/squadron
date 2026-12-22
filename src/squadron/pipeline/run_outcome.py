@@ -31,6 +31,7 @@ from squadron.pipeline.failure_kind import (
 )
 from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.state import CheckpointState, RunState, StepState
 from squadron.pipeline.steps import StepTypeName
@@ -60,8 +61,13 @@ def run_outcome(
     outcome: WaitOutcome,
     state: RunState | None,
     load_definition: DefinitionLoader = load_pipeline,
+    *,
+    liveness: RunLiveness | None = None,
 ) -> dict[str, object]:
-    """The outcome document for *run_id*; *state* is ``None`` when it could not be read."""
+    """The outcome document for *run_id*; *state* is ``None`` when it could not be read.
+
+    *liveness* is what the wait last saw of a run still ``running``.
+    """
     doc: dict[str, object] = {"run_id": run_id, "outcome": outcome.value}
     if state is None:
         return doc
@@ -70,6 +76,7 @@ def run_outcome(
         "pipeline": state.pipeline,
         "started_at": state.started_at.isoformat(),
         "updated_at": state.updated_at.isoformat(),
+        "liveness": None if liveness is None else liveness.value,
         "checkpoint": None,
         "failure": None,
         "reviews": _reviews(state),

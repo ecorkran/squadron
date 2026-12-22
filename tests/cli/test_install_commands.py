@@ -1194,8 +1194,8 @@ def test_monitor_waits_in_chunks_under_the_prompt_cache_ttl(relative: str) -> No
 
 
 @pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])
-def test_monitor_holds_a_not_converging_pause(relative: str) -> None:
-    """The generic review branch resumes the run, so this branch must come first."""
+def test_monitor_accepts_a_not_converging_pause_unless_a_split_is_advised(relative: str) -> None:
+    """The generic review branch runs one more paid round, so this branch must come first."""
     content = (get_commands_source() / relative).read_text()
     step3 = content.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
     before, _, rest = step3.partition(f"`kind` is `{CheckpointKind.NOT_CONVERGING}`")
@@ -1203,9 +1203,12 @@ def test_monitor_holds_a_not_converging_pause(relative: str) -> None:
     assert "`review_file` is set" not in before, f"{relative}: the branch comes too late"
 
     branch = rest.split("\n", 1)[0]
-    assert "Do not resume" in branch, relative
-    assert "split_advised" in branch, relative
-    assert branch.rstrip().endswith("Go to Step 7."), relative
+    assert "Never resume this pause without `--decision accept`" in branch, relative
+    held, _, accepted = branch.partition("Otherwise")
+    assert "split_advised" in held and "Step 7" in held, relative
+    assert "sq run --resume" not in held, f"{relative}: a split-advised pause is resumed"
+    assert "`sq run --resume <run-id> --decision accept`" in accepted, relative
+    assert "`sq run --resume <run-id>`" not in branch, f"{relative}: the branch offers a paid round"
 
 
 @pytest.mark.parametrize("relative", ["sq/monitor.md", "agents/sq-monitor/SKILL.md"])

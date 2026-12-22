@@ -105,7 +105,7 @@ If the `command` field is present:
   Remove the temp file after capture (`rm -f <path>`).
 Else:
   This is in-session work — you perform the task described in `instruction`.
-  If `model_switch` is present (e.g., `/model opus`), note the recommended model for the user. Model switching cannot be automated — only the user can issue `/model` commands. State which model is recommended so the user can switch if desired.
+  If `model_switch` is present (e.g., `/model opus`), state which model is recommended. Only the user can issue `/model` commands. Do not wait for the switch: continue with the work on the current model.
 
 ### review
 Run the `command` field via Bash. Example: `sq review slice 152 --model glm53 -v`.
@@ -113,16 +113,24 @@ Capture the output. The review will produce a verdict (PASS, CONCERNS, FAIL) and
 
 ### checkpoint
 Evaluate based on the `trigger` field and the previous review's verdict:
-- `on-concerns`: Pause if verdict is CONCERNS or FAIL
-- `on-fail`: Pause if verdict is FAIL
-- `always`: Always pause
+- `on-concerns`: Triggers if verdict is CONCERNS or FAIL
+- `on-fail`: Triggers if verdict is FAIL
+- `always`: Always triggers
 - `never`: Skip (continue automatically)
 
-When a checkpoint triggers, stop: do not run the next action or step. Present the review findings to the user and ask:
+When a checkpoint triggers, do not run the next action or step until you have dealt with it:
 
-> "Checkpoint triggered ({trigger}). Verdict: {verdict}. Continue or abort?"
+- `always`: stop. The pipeline's author asked for a person's decision at this point. Present the review findings, if there are any, and wait for the user. The run can be resumed later with `sq run --prompt-only --next --resume <run-id>`.
+- `on-concerns` or `on-fail`: do not ask the user. Read the review file and decide for each finding whether it is valid (true of the current code or document: check it against the source, do not take the reviewer's word for it) and important (a real bug, wrong behavior, lost or corrupted data, a security hole, a broken contract with another component, or something a user will hit). Fix every finding that is both: for code, write a test that fails for the reason the finding gives, make the change, and run the project's format, lint, typecheck and touched-area tests; for a document, edit the document. If no `commit` action follows in this step, commit the change on the current branch as `fix: {summary}` or `docs: {summary}`. Give each finding you drop one line saying why. Then continue with the next action. A FAIL verdict is never passed over without this evaluation.
 
-Wait for the user's response before proceeding.
+Stop at an `on-concerns` or `on-fail` checkpoint only when a finding, or the change that fixes it, is on the hold list. Then say which item it hit and what you recommend.
+
+**Hold list** (the guide's five `BLOCKED` reasons):
+- spending money beyond what is already authorized
+- credentials or access you do not have
+- a deploy, a release, or a merge or push to `main` that nobody has authorized
+- an action that cannot be undone
+- a change of scope, or of another slice's or repo's contract
 
 ### commit
 Run the `command` field via Bash. Example: `git add -A && git commit -m 'phase-4: ...'`.
@@ -130,7 +138,7 @@ Run the `command` field via Bash. Example: `git add -A && git commit -m 'phase-4
 ### summary
 Generate a summary of the current session following the `resolved_instructions`.
 
-- If `model_switch` is present, note the recommended model — like dispatch, this cannot be automated.
+- If `model_switch` is present, note the recommended model — like dispatch, this cannot be automated, and is not waited for.
 - If `emit` includes `clipboard`: pipe the summary to the system clipboard via Bash using a heredoc (try `pbcopy`, then `xclip -selection clipboard`, then `wl-copy` — warn if none available). Confirm the character count to the user.
 - If `emit` includes `rotate`: note to the user that session rotation cannot be automated in prompt-only mode. Suggest they start a new Claude Code session and paste in the summary to seed context if needed.
 
@@ -189,8 +197,6 @@ Parse the JSON output:
 
 - If `sq run --prompt-only` fails on initialization: show the error and stop.
 - If `sq run --step-done` fails: show the error but don't lose progress. The run state is preserved and can be resumed.
-- If a checkpoint pauses execution: present findings to the user. On abort, the run can be resumed later with `sq run --prompt-only --next --resume <run-id>`.
-- If a review verdict is FAIL with an `on-fail` checkpoint: stop and present findings. Do not silently continue.
 
 ---
 

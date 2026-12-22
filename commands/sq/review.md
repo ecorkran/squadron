@@ -272,7 +272,8 @@ Optional flags:
 `--post` writes to the host. Rules for running it from a session:
 - **Pass `--post` only when the operator typed it.** Never suggest adding it after a review, and
   never re-run a finished review with it.
-- **On a non-zero exit from `--post`, show the output and stop.** No retry.
+- **On a non-zero exit from `--post`, show the output.** Do not re-run the review to retry the
+  post: a re-run is a second paid review.
 
 Example: `sq review pr 116 --model glm53 --post`
 

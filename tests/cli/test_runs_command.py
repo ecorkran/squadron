@@ -220,6 +220,29 @@ class TestRunsWait:
             stderr_line = orphaned_message(run_id, state)
         assert (stderr_line in result.stderr) is (outcome is not WaitOutcome.COMPLETED)
 
+    def test_after_skips_a_pause_the_caller_already_saw(self, sm: StateManager) -> None:
+        run_id = begin(sm, "steps")
+        end(sm, run_id, ExecutionStatus.PAUSED)
+        seen = sm.load(run_id).updated_at.isoformat()
+
+        result = CliRunner().invoke(app, ["runs", "wait", run_id, "--timeout", "0", "--after", seen])
+
+        assert result.exit_code == WAIT_EXIT_CODES[WaitOutcome.TIMED_OUT]
+
+    def test_after_rejects_a_time_that_is_not_iso_8601(self, sm: StateManager) -> None:
+        run_id = begin(sm, "steps")
+
+        result = CliRunner().invoke(app, ["runs", "wait", run_id, "--after", "yesterday"])
+
+        assert result.exit_code == 2
+
+    def test_json_names_the_liveness_of_a_run_still_running(self, sm: StateManager) -> None:
+        run_id = begin(sm, "steps")
+
+        result = CliRunner().invoke(app, ["runs", "wait", run_id, "--timeout", "0", "--json"])
+
+        assert json.loads(result.stdout)["liveness"] == "unowned"
+
     def test_orphaned_run_exits_8_naming_the_process(self, sm: StateManager) -> None:
         pid = exited_pid()
         run_id = begin_owned(sm, "steps", pid)

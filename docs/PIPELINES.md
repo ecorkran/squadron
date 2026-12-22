@@ -458,7 +458,7 @@ Give each model role its own named `params` entry (as above) rather than leaving
 
 #### Pausing on a parent conflict
 
-A writer cannot settle a design that contradicts the file it was written from. The built-in `slice` review template asks the reviewer to tag such a finding with a line of its own, `conflicts-with: <path>`, naming that file relative to the project root. The tag is for a contradiction, never for something the design leaves out. A recipe review keeps it, and a finding merged from duplicates takes it only from a FAIL one. The tag comes from the template: a `slice.yaml` of your own in `~/.config/squadron/templates/` replaces the built-in one and lacks the tag text, so its reviews tag nothing unless you add it.
+A writer cannot settle a design that contradicts the file it was written from. The built-in `slice` review template asks the reviewer to tag such a finding with a line of its own, `conflicts-with: <path>`, naming that file relative to the project root. The tag is only for a departure from the parent that would change this slice's scope or another slice's contract to undo; any other difference is an ordinary finding the writer fixes by matching the parent. It is never for something the design leaves out. A recipe review keeps it, and a finding merged from duplicates takes it only from a FAIL one. The tag comes from the template: a `slice.yaml` of your own in `~/.config/squadron/templates/` replaces the built-in one and lacks the tag text, so its reviews tag nothing unless you add it.
 
 The design loops of `P4`, `P45` and `P456` set `on_parent_conflict: checkpoint`. Such a loop reads its latest review before each revise round, and again when it reaches `max` (before `accept_if` and `on_exhaust`). A FAIL finding whose tag names a file that exists under the project root pauses the run as `parent_conflict`, with no revise round spent. A tag on a lower severity, or one naming no such file, is logged as a warning and the finding is treated like any other. The run prints a question listing the document, each conflicting finding and the review file; `sq runs wait --json` reports the same in `checkpoint.question` and `checkpoint.review_file`.
 
@@ -609,7 +609,7 @@ Any other key is rejected under `--strict`. `sq run fix 301 -p issue-file=PATH` 
 The step expands to three actions:
 
 1. **`fix-context`** checks the fix may start, reads the issue and assembles the prompt (`src/squadron/data/prompts/fix.md`, with the issue text between explicit markers). It records `issue_number`, `issue_source` (`file` or `github`), `issue_text_sha256`, `start_head`, `start_branch` and `commit_to` in the run state. With an empty `issue-file` it fetches the issue through the code host: the repository comes from the checkout's remotes (as for a bare `#n` pull-request target), and the text is the title, body and every comment as they stand, with no cutoff. A host error (not found, a pull request, authentication, unreachable, timeout, no or ambiguous remote) fails the step here, before any dispatch, with the host's message; there is no retry and no fallback to a file.
-2. **`dispatch`** runs the agent, which writes a failing test, runs it and sees it fail, makes the change, runs the project's format, lint, typecheck and touched-area test commands, and ends its reply with a JSON report. It is told not to commit, push, switch branches or fetch the issue.
+2. **`dispatch`** runs the agent, which writes a failing test, runs it and sees it fail, makes the change, runs the project's format, lint, typecheck and touched-area test commands, and ends its reply with a JSON report. It is told not to commit, not to push the fix branch or the target, and not to switch branches or fetch the issue.
 3. **`commit`** (subject `fix`) checks the report and makes one commit: `fix: {summary}`, a blank line, `Fixes #{issue}`. It stages every changed and untracked path (ignored files excluded). A summary over 72 characters is kept as written and logged at WARNING.
 
 **The report.** The first JSON object found in the agent's reply (the prompt tells the agent to end with it, and to put no other JSON object before it), with these fields (others are ignored):
@@ -620,7 +620,7 @@ The step expands to three actions:
 | `failing_tests` | Test ids added or changed to reproduce the issue; not empty |
 | `failed_before_change` | `true`: the tests were run and failed before the change |
 | `gates` | One `{command, exit_code}` per gate command run after the change; not empty, every `exit_code` 0 |
-| `blocked` | Present only when the fix cannot proceed without a person; holds the reason. The other fields are then not required |
+| `blocked` | Present only when the fix needs one of the [five `BLOCKED` reasons](#blocked-tasks); holds the reason. The other fields are then not required |
 
 Gates are run and reported by the agent; squadron checks the report's shape and does not re-run them.
 
@@ -631,7 +631,7 @@ Gates are run and reported by the agent; squadron checks the report's shape and 
 | `fix-context`, before any dispatch | invalid issue ref or `commit-to`; a dirty working tree (the paths are listed, because the commit stages everything); a detached HEAD; under `target`, a branch that is not the target, or cf cannot be read; a missing, empty or unreadable `issue-file`, or a host error fetching the issue; HEAD unreadable |
 | `commit` | a report defect, named by field (kind `fix_report`); a valid report with no changes in the tree (kind `fix_report`); a `blocked` report (`fix blocked: …` and the reason, kind `fix_report`); a branch different from where the step started, or not the target under `target`; HEAD not the start HEAD, because the agent committed |
 
-A refused fix leaves the agent's changes in the tree for inspection. `blocked` does not pause the run and has no resume path: `--resume` would re-run `fix-context`, which refuses the dirty tree. Resolve the block, commit or discard the changes by hand, and run `fix` again. A git state that cannot be read (for example cf failing under `commit-to: target`) ends the run with an error rather than failing one action.
+A refused fix leaves the agent's changes in the tree for inspection. `blocked` does not pause the run and has no resume path: `--resume` would re-run `fix-context`, which refuses the dirty tree. Resolve the block, commit or discard the changes, and run `fix` again. Under `/sq:run`, a session whose own report has a defect it can correct truthfully (a field it left out) corrects the report and runs the commit once more; any other refusal stops it. A git state that cannot be read (for example cf failing under `commit-to: target`) ends the run with an error rather than failing one action.
 
 **`fix-reviewed`.** The built-in `fix-reviewed` pipeline is the `fix` step with `review: { template: code, model: "{review-model}" }`, followed by a `revise-code` loop that revises the fix until the review passes or revisions run out. It is what the public-case benchmark's loop-on arm runs; `--producer-only` strips the review and skips the loop, so both arms share one prompt.
 
@@ -933,7 +933,7 @@ Actions are the internal execution units that step types expand into. Pipeline a
 | `dispatch` | phase steps | Sends assembled context to an LLM; performs the phase work |
 | `review` | phase steps, standalone review step | Runs `sq review <template>` and captures verdict and findings |
 | `gate` | `gate` step | Reduces a named judge result and review result to one verdict (most-severe-wins) |
-| `checkpoint` | phase steps (when `checkpoint:` is set), `gate` step (when `checkpoint:` is set) | Pauses pipeline; user decides to continue or abort |
+| `checkpoint` | phase steps (when `checkpoint:` is set), `gate` step (when `checkpoint:` is set) | Pauses the pipeline when its trigger fires. At a terminal you decide at the prompt. `/sq:run` and `/sq:monitor` evaluate the review, fix the findings that are valid and important and continue; they stop at an `always` checkpoint, or for one of the [five `BLOCKED` reasons](#blocked-tasks) |
 | `commit` | phase steps, `devlog`, loops with `commit_each_iteration` | Stages only the files the step produced and commits them — see [Commits](#commits) |
 | `branch` | `branch` step | Enters or merges a slice's branch |
 | `fix-context` | `fix` step | Checks a fix may start (clean tree, branch), reads the issue text and assembles the fix prompt — see [`fix`](#fix) |
@@ -1182,6 +1182,8 @@ The end of every run prints the command for its state. By what stopped it:
 | Any other checkpoint, hand-off or interrupt (Ctrl-C) | `paused` or `failed` | `sq run --resume <run_id>` |
 | Items flagged, run completed | `completed` | `sq run --resume <run_id> --flagged`, or one item with `--item N --decision retry\|accept` |
 
+`/sq:monitor` runs these commands itself. It waits out a usage limit and resumes, answers an agent's question from the project's rules, design and task file, accepts a loop that is not converging unless a split is advised, and resumes a failed or orphaned run once after fixing a cause that a local, reversible command fixes. It leaves a run paused only for one of the [five `BLOCKED` reasons](#blocked-tasks), or at a checkpoint that has no review to judge.
+
 A plain resume re-enters the batch where it stopped: passed and accepted items keep their records, and flagged, not-run and unreached items run. `--flagged` and `--item` act on a completed run's flagged items. Uncommitted edits an interrupted item left in its own documents on the target are committed before either one starts.
 
 ### Item resume
@@ -1209,7 +1211,7 @@ sq run --resume <run_id> --flagged
 | 0 `RESOLVED` | the item ended passed or accepted |
 | 1 `FLAGGED` | the decision was applied and the item was flagged again; the record says why |
 | 2 `REJECTED` | refused, nothing ran: a bad request, the git precondition, or a busy run lock |
-| 3 `HALTED` | an environment fault or an unknown git state ended it mid-item; needs a human |
+| 3 `HALTED` | an environment fault or an unknown git state ended it mid-item; needs someone to look at the checkout before retrying |
 
 `override_instructions` and `accept_decision` are reserved: they're rejected as `-p` keys (`'accept_decision' is reserved; use --decision accept`) and in a pipeline's `params:`, and dropped (with a WARNING) from the stored params of the run being resumed.
 
@@ -1254,7 +1256,7 @@ This is squadron's half of the contract with an unattended caller (Amoeba, amoeb
 ```
 
 - **Decision back.** `sq run --resume <run_id> --item <index> --decision retry|accept [--instructions TEXT]`, with non-TTY stdin. A free-text resolution maps to `--instructions`.
-- **Result.** Exit 0 resolved (merged), 1 flagged again — the rewritten record says why — 2 rejected and nothing ran (bad request, git precondition, or the lock is busy: try again later), 3 halted on the environment or an unknown git state, which needs a human.
+- **Result.** Exit 0 resolved (merged), 1 flagged again — the rewritten record says why — 2 rejected and nothing ran (bad request, git precondition, or the lock is busy: try again later), 3 halted on the environment or an unknown git state, which needs someone to look at the checkout before retrying.
 - **Concurrency.** One item resume per checkout at a time.
 - **Not covered by squadron:** abandoning or deferring a slice (a cf status change), and fixing `not_ready` or `dependency` flags, which are fixed upstream (design, tasks, or the dependency) before the item is retried or the batch rerun.
 
