@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.19] - 20261222
+
 ### Changed
 - `/sq:onboard` is now documented as the one command that sets up any project, new or with existing code. The README, quickstart, command reference and the closing line of `sq setup` no longer tell you to run `cf init` yourself or leave you to choose between `/sq:onboard` and `/cf:onboard`.
 

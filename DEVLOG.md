@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261222
 
+### Release 0.25.19
+
+- **Contents:** Windows file locking for the run and worktree locks (#270) and npm `.cmd` shim resolution for `cf` and `npm` (#269); worktree creation errors wrapped (#363, #418); tech-debt fixes: provider import errors reported, audit git calls bounded, `gather_cf_params` no longer changes the process directory, shared `is_ancestor` helper (#312, #313); `/sq:onboard` documented as the one setup entry point. No slice. Planning docs for slice 387 (design, tasks) and the 388 plan entry ride along.
+
 ### Slice 387: Inline Review Threads on the PR — Task Breakdown Complete
 
 - Tasks written in two files (601 lines in one would have been 151 over the target): `387-tasks.inline-review-threads-on-the-pr-1.md` (Tasks 1-12: post-step move, added-lines diff, `pr_threads.py`, postable shape, adapter operations and fixtures) and `-2.md` (Tasks 13-20: `--inline`, prompt filter, saved JSON, `--from`/`--drop`, docs, validation, live run). `cf validate frontmatter` passes. Not committed by this step.
