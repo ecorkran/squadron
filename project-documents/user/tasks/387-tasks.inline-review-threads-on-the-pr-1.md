@@ -90,7 +90,9 @@ throwaway branch, that changes at least one `.py` file in at least two separate 
 that branch is the Project Manager's action. No task here pushes. Tasks 1-11 and 13-19 need no
 host write. But Task 12's captures are the fixtures for the tests of Task 13.5 onward, so
 implementation stops at Task 12 until the scratch PR is open. Open it before implementation
-starts, and record its number here: _scratch PR: not yet opened_.
+starts, and record its number here: _scratch PR: #420, draft, branch `scratch/387-review-threads`, opened 2026-12-22 on the Project
+Manager's instruction. It changes `src/squadron/pipeline/commit_message.py` in two hunks with
+planted faults. Never merge it; close it and delete the branch when Task 20 passes_.
 
 ### Rules for every task
 
