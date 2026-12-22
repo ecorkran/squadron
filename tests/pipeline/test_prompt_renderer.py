@@ -32,6 +32,7 @@ from squadron.pipeline.prompt_renderer import (
     render_step_instructions,
 )
 from squadron.pipeline.resolver import ResolvedModel
+from squadron.pr.tasks import block_reasons_sentence
 from tests.conftest import run_test_git
 
 # ---------------------------------------------------------------------------
@@ -266,27 +267,32 @@ class TestRenderCheckpoint:
 
     def test_on_concerns_instruction_content(self) -> None:
         result = _render_checkpoint({"trigger": "on-concerns"}, {"run_id": "run-abc"})
-        assert "CONCERNS or FAIL" in result.instruction
-        assert "[a] Accept" in result.instruction
-        assert "[o] Override" in result.instruction
-        assert "[x] Exit" in result.instruction
-        assert "run-abc" in result.instruction
+        assert "Checkpoint (on-concerns)" in result.instruction
+        assert "If the review verdict is CONCERNS or FAIL, take Accept" in result.instruction
+        assert "sq run --resume run-abc" in result.instruction
 
     def test_on_fail_instruction_content(self) -> None:
         result = _render_checkpoint({"trigger": "on-fail"}, {"run_id": "run-abc"})
-        assert "FAIL" in result.instruction
+        assert "If the review verdict is FAIL, take Accept" in result.instruction
         assert "CONCERNS" not in result.instruction
-        assert "[a] Accept" in result.instruction
-        assert "[o] Override" in result.instruction
-        assert "[x] Exit" in result.instruction
 
     def test_always_instruction_content(self) -> None:
         result = _render_checkpoint({"trigger": "always"}, {"run_id": "run-abc"})
-        assert "[a] Accept" in result.instruction
-        assert "[o] Override" in result.instruction
-        assert "[x] Exit" in result.instruction
-        # No conditional clause
+        # The author asked for a person: it stops, with no verdict condition.
+        assert "stop, present the review findings" in result.instruction
+        assert "sq run --resume run-abc" in result.instruction
         assert "verdict" not in result.instruction
+        assert "do not stop to ask" not in result.instruction
+
+    @pytest.mark.parametrize("trigger", ["on-concerns", "on-fail"])
+    def test_a_checkpoint_tells_the_executor_to_accept_not_to_ask(self, trigger: str) -> None:
+        """Audit 2026-12-22 F06: the text said both "always pause" and "choose"."""
+        instruction = _render_checkpoint({"trigger": trigger}, {"run_id": "r1"}).instruction
+
+        assert "pause for user decision" not in instruction
+        assert "Override" not in instruction
+        assert "You are the executor; do not stop to ask." in instruction
+        assert f"Exit only when going on needs {block_reasons_sentence()}" in instruction
 
     def test_never_instruction_unchanged(self) -> None:
         result = _render_checkpoint({"trigger": "never"}, {})

@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from enum import StrEnum
+
+from squadron.core.block_reasons import BLOCK_REASON_WORDING as BLOCK_REASON_WORDING
+from squadron.core.block_reasons import BLOCKED_MARKER as BLOCKED_MARKER
+from squadron.core.block_reasons import BlockReason as BlockReason
+from squadron.core.block_reasons import block_reasons_sentence as block_reasons_sentence
 
 # Any indent, any bullet (-, *, +), a checkbox marker, then the item text.
 # Leniently matches the project's real task-file formatting rather than one
@@ -18,7 +22,6 @@ _CHECKBOX_RE = re.compile(r"^\s*[-*+]\s+\[( |x|X)\]\s*(.*?)\s*$")
 
 # The word an agent writes under a task it cannot finish without the Project Manager
 # (slice 947 D2). Uppercase only, so prose like "blocked by" never matches.
-BLOCKED_MARKER = "BLOCKED"
 
 # Reported for a marker written with no reason, so the pause message never reads ": .".
 NO_REASON_GIVEN = "(no reason given)"
@@ -74,37 +77,37 @@ def parse_blocked_markers(text: str) -> tuple[str, ...]:
     return tuple(match.group(1) or NO_REASON_GIVEN for match in matches if match is not None)
 
 
-class BlockReason(StrEnum):
-    """Why only the Project Manager can unblock a task: the guide's five reasons
-    (rules/general.md, "BLOCKED"). A marker that names none of them does not pause a run.
-    """
-
-    SPEND = "spend"  # spending money beyond what is already authorized
-    ACCESS = "access"  # credentials or access the agent does not have
-    RELEASE = "release"  # an unauthorized deploy, release, or merge or push to main
-    IRREVERSIBLE = "irreversible"  # an action that cannot be undone
-    CONTRACT = "contract"  # a change of scope, or of another slice's or repo's contract
-
+# A marker that opens with the reason's own name ("access: ...") names that reason.
+_LABEL_END = r"[*_]*\s*[:—–-]"
 
 # What each reason looks like in an agent's own words, matched anywhere in the marker
-# text: agents name the reason, they do not use a fixed keyword.
+# text: agents name the reason, they do not use a fixed keyword. A word that also
+# appears in ordinary work ("push", "token", "scope", "permanently") counts only with
+# the object that makes it one of the five (audit 2026-12-22 F10).
 _REASON_PATTERNS: dict[BlockReason, re.Pattern[str]] = {
     BlockReason.SPEND: re.compile(
         r"\bspend|\bbudget|cost cap|\bmoney\b|\bbilling|\bpaid\b|\bpurchase|\$\d"
     ),
     BlockReason.ACCESS: re.compile(
-        r"credential|\btoken\b|api key|password|\bsecret|\blog ?in\b|\baccess\b"
-        r"|permission denied|\bauth"
+        rf"^[*_]*access{_LABEL_END}|credential|api key|password|\bsecret\b|\blog ?in\b"
+        r"|\b(?:auth|access|api|bearer|oauth|pypi|npm|github|gh)\s+token\b"
+        r"|\bno\s+(?:\w+\s+)?token\b|\btoken\s+(?:is\s+)?(?:missing|expired|invalid|revoked)\b"
+        r"|permission denied|not authori[sz]ed|\b401\b|\b403\b"
     ),
     BlockReason.RELEASE: re.compile(
-        r"\bdeploy|\brelease|\bpublish|\bpush|\bmerg\w*\b[^.]{0,40}\b(?:in)?to `?main\b"
+        rf"^[*_]*release{_LABEL_END}|\bdeploy\w*\b"
+        r"|\b(?:cut|tag|publish)\w*\s+(?:a\s+|the\s+)?release\b"
+        r"|\bpublish\w*\s+to\s+(?:pypi|npm|the registry)\b"
+        r"|\b(?:push|merg)\w*\b[^.]{0,40}\b(?:in)?to\s+`?(?:origin[/ ])?main\b"
     ),
     BlockReason.IRREVERSIBLE: re.compile(
         r"(?:cannot|can't|can not|could not|couldn't) be undone|irreversib|not reversible"
-        r"|\bdestructive|data loss|permanent"
+        r"|\bdestructive|data loss|permanently (?:delete|remove|drop)"
     ),
     BlockReason.CONTRACT: re.compile(
-        r"\bscope\b|\bcontract|another slice|other slices?\b|\bslice \d+'s"
+        rf"^[*_]*scope{_LABEL_END}|out of scope|scope change|change (?:of|to|in) (?:the )?scope"
+        r"|\b(?:widen|expand|extend|enlarg|chang)\w*\s+(?:the\s+|its\s+)?(?:slice(?:'s)?\s+)?scope\b"
+        r"|\bcontract|another slice|other slices?\b|\bslice \d+'s"
         r"|another repo|other repos?\b"
     ),
 }
@@ -112,7 +115,7 @@ _REASON_PATTERNS: dict[BlockReason, re.Pattern[str]] = {
 
 def block_reason(marker_text: str) -> BlockReason | None:
     """The first guide reason *marker_text* names, or ``None`` when it names none."""
-    lowered = marker_text.lower()
+    lowered = marker_text.strip().lower()
     for reason, pattern in _REASON_PATTERNS.items():
         if pattern.search(lowered):
             return reason

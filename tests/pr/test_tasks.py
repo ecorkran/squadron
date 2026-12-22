@@ -6,9 +6,11 @@ from pathlib import Path
 import pytest
 
 from squadron.pr.tasks import (
+    BLOCK_REASON_WORDING,
     NO_REASON_GIVEN,
     BlockReason,
     block_reason,
+    block_reasons_sentence,
     parse_blocked_markers,
     parse_task_items,
 )
@@ -192,3 +194,52 @@ def test_block_reason_reads_the_guide_reason_by_meaning(
     text: str, expected: BlockReason | None
 ) -> None:
     assert block_reason(text) is expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "needs a push of scratch branch to origin",
+        "publish the docs locally",
+        "cannot run: no access to the test database fixture",
+        "author of the helper is unknown",
+        "waiting on token count",
+        "test is permanently flaky",
+        "the design scope says X but code does Y",
+        "the release notes fixture is missing",
+    ],
+)
+def test_block_reason_ignores_a_keyword_that_names_no_guide_reason(text: str) -> None:
+    """Audit 2026-12-22 F10: these lines paused a run on a bare keyword."""
+    assert block_reason(text) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("pushing this to origin/main was never approved", BlockReason.RELEASE),
+        ("needs a push to main", BlockReason.RELEASE),
+        ("the task cuts a release", BlockReason.RELEASE),
+        ("would publish to PyPI", BlockReason.RELEASE),
+        ("release: tagging v2 was never authorized", BlockReason.RELEASE),
+        ("no access token for the registry", BlockReason.ACCESS),
+        ("the API returns 403", BlockReason.ACCESS),
+        ("access: I cannot reach the production host", BlockReason.ACCESS),
+        ("this would permanently delete the bucket", BlockReason.IRREVERSIBLE),
+        ("the request is out of scope for this slice", BlockReason.CONTRACT),
+        ("scope: the task asks for a second CLI", BlockReason.CONTRACT),
+        ("**Scope** - the task asks for a second CLI", BlockReason.CONTRACT),
+        ("needs a scope change", BlockReason.CONTRACT),
+    ],
+)
+def test_block_reason_still_reads_each_guide_reason(text: str, expected: BlockReason) -> None:
+    assert block_reason(text) is expected
+
+
+def test_block_reasons_sentence_names_all_five_in_guide_order() -> None:
+    sentence = block_reasons_sentence()
+
+    assert [sentence.index(BLOCK_REASON_WORDING[reason]) for reason in BlockReason] == sorted(
+        sentence.index(BLOCK_REASON_WORDING[reason]) for reason in BlockReason
+    )
+    assert sentence.count(";") == len(BlockReason) - 1

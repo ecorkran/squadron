@@ -797,8 +797,10 @@ class DispatchAction:
                 model_id=model_id,
                 report=report,
             )
+            dispatch_began = datetime.now(tz=UTC)
             reply = await send(resolved_prompt.text)
             reply, unfinished = await self._finish_implementation(context, send, reply)
+            reply = await self._finish_artifact(context, send, reply, dispatch_began)
         except ProviderError as exc:
             stalled_unusable = isinstance(exc, DispatchStalledError) and not exc.session_usable
             record = None
@@ -888,6 +890,55 @@ class DispatchAction:
         # and next item in its text were read before the rotation.
         resume = functools.partial(dispatch, after_rotation=CONTINUATION_RULES)
         return await continue_until_finished(resume, reply, read_progress)
+
+    async def _finish_artifact(
+        self,
+        context: ActionContext,
+        dispatch: CeilingDispatch,
+        reply: SessionReply,
+        dispatch_began: datetime,
+    ) -> SessionReply:
+        """Send a phase step that wrote no artifact back to write it; other steps pass through.
+
+        Without this, any text from a step that wrote nothing pauses the run for the
+        Project Manager (audit 2026-12-22 F12). A step still without its artifact after
+        the follow-up is left to the post-condition, which pauses on its final text.
+        """
+        from squadron.events.builtin.dispatch_artifact import (
+            MAX_ARTIFACT_REPROMPTS,
+            artifact_reprompt,
+        )
+        from squadron.pipeline.commit_plan import PLAN_PARAM, SLICE_PARAM
+        from squadron.pipeline.implement_progress import send_follow_up
+        from squadron.pipeline.steps.phase import ARTIFACT_KIND_PARAM, ArtifactKind
+
+        kind_param = context.params.get(ARTIFACT_KIND_PARAM)
+        if kind_param is None:
+            return reply
+        kind = ArtifactKind(str(kind_param))
+        for _ in range(MAX_ARTIFACT_REPROMPTS):
+            if not reply.text.strip():
+                break
+            follow_up = await asyncio.to_thread(
+                artifact_reprompt,
+                kind=kind,
+                slice_param=context.params.get(SLICE_PARAM),
+                plan_param=context.params.get(PLAN_PARAM),
+                cf_client=context.cf_client,
+                cwd=context.cwd,
+                dispatch_began=dispatch_began,
+                in_loop=context.iteration > 0,
+            )
+            if follow_up is None:
+                break
+            _logger.warning(
+                "dispatch: step %s wrote no %s artifact; sending it back to write the file",
+                context.step_name,
+                kind.value,
+            )
+            resume = functools.partial(dispatch, after_rotation=follow_up)
+            reply = await send_follow_up(resume, reply, follow_up)
+        return reply
 
     def _unfinished_failure(
         self,

@@ -33,9 +33,6 @@ from squadron.pipeline.compaction_templates import (
 from squadron.pipeline.dispatch_keys import DISPATCH_IO_KEYS
 from squadron.pipeline.emit import clipboard_enabled, resolve_optional_clipboard
 from squadron.pipeline.executor import (
-    CHECKPOINT_KEY_ACCEPT,
-    CHECKPOINT_KEY_EXIT,
-    CHECKPOINT_KEY_OVERRIDE,
     resolve_placeholders,
 )
 from squadron.pipeline.fix_prompt_args import FixRenderError, fix_commit_args, fix_context_args
@@ -45,6 +42,7 @@ from squadron.pipeline.loop_commit import round_commit_params
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError
 from squadron.pipeline.steps import StepTypeName, get_step_type
 from squadron.pipeline.steps.branch import WHEN_PARAM
+from squadron.pr.tasks import block_reasons_sentence
 from squadron.providers.profiles import is_sdk_profile
 from squadron.recipes.model_ref import RecipeRef, ReviewModelError, resolve_review_model_ref
 from squadron.recipes.recipe_search import production_recipe_dirs
@@ -336,24 +334,30 @@ def _render_checkpoint(
     trigger = str(config.get("trigger", "on-concerns"))
     run_id = str(params.get("run_id", "{run_id}"))
 
-    _OPTIONS = (
-        f"  [{CHECKPOINT_KEY_ACCEPT}] Accept   — proceed; review findings become instructions"
-        " for next dispatch\n"
-        f"  [{CHECKPOINT_KEY_OVERRIDE}] Override — enter custom instructions; proceed with those\n"
-        f"  [{CHECKPOINT_KEY_EXIT}] Exit     — stop pipeline; resume with: sq run --resume {run_id}\n"
-        "Note: in prompt-only mode, you are the executor."
-        " Choose an option and act accordingly."
+    # In prompt-only mode the session agent is the executor, so a verdict checkpoint is
+    # its decision, not a question for a person (audit 2026-12-22 F06). An `always`
+    # checkpoint is the pipeline author asking for a person, so it still stops.
+    act = (
+        "Accept: the review's findings become the instructions for the next dispatch. "
+        "Then continue. Exit only when going on needs "
+        f"{block_reasons_sentence()}; say which. After an Exit the run resumes with: "
+        f"sq run --resume {run_id}"
     )
+    opening = f"Checkpoint ({trigger}). You are the executor; do not stop to ask."
 
     if trigger == "never":
         instruction = "Skip checkpoint (never pause)"
     elif trigger == "always":
-        instruction = f"Always pause for user decision.\n{_OPTIONS}"
+        instruction = (
+            f"Checkpoint ({trigger}). The pipeline's author asked for a person's decision "
+            "here: stop, present the review findings if there are any, and wait. "
+            f"The run resumes with: sq run --resume {run_id}"
+        )
     elif trigger == "on-fail":
-        instruction = f"If review verdict is FAIL:\n{_OPTIONS}"
+        instruction = f"{opening} If the review verdict is FAIL, take {act}"
     else:
         # on-concerns (default) and any unknown trigger
-        instruction = f"If review verdict is CONCERNS or FAIL:\n{_OPTIONS}"
+        instruction = f"{opening} If the review verdict is CONCERNS or FAIL, take {act}"
 
     return ActionInstruction(
         action_type=ActionType.CHECKPOINT,

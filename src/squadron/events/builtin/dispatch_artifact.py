@@ -1,6 +1,9 @@
 """squadron.dispatch-artifact — POST_ACTION check that a phase-step dispatch
 wrote its expected artifact this run.
 
+Also decides the follow-up a phase step gets before that check can pause the run on
+its text (``artifact_reprompt``, audit 2026-12-22 F12); the dispatch action sends it.
+
 Migrated from squadron.pipeline.executor (slice 909), unchanged in
 behavior. The "dispatch post-condition" log prefix is asserted by existing
 tests and must survive.
@@ -13,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Final
 
 from squadron.documents.frontmatter import read_frontmatter
 from squadron.events import EventType, register_event_action
@@ -32,6 +36,7 @@ from squadron.pipeline.failure_kind import (
 from squadron.pipeline.models import ActionResult, ValidationError
 from squadron.pipeline.steps.phase import ArtifactKind
 from squadron.pipeline.text_tail import tail_text
+from squadron.pr.tasks import block_reasons_sentence
 from squadron.review.persistence import CfClientProtocol
 
 _logger = logging.getLogger(__name__)
@@ -167,12 +172,66 @@ def _dispatch_artifact_post_condition_error(
     )
 
 
+#: Follow-up turns a phase step that wrote no artifact gets before the run pauses on
+#: its final text. An implement step is held to its task file instead (#293).
+MAX_ARTIFACT_REPROMPTS: Final = 1
+
+
+def _wrote_since(paths: list[str], cwd: str, since: datetime) -> bool:
+    """Whether any of *paths* was modified at or after *since*, to the whole second."""
+    floor = since.replace(microsecond=0)
+    base_dir = Path(cwd) if cwd else Path(".")
+    for rel_path in paths:
+        full_path = base_dir / rel_path
+        if full_path.is_file() and datetime.fromtimestamp(full_path.stat().st_mtime, tz=UTC) >= floor:
+            return True
+    return False
+
+
+def artifact_reprompt(
+    *,
+    kind: ArtifactKind,
+    slice_param: object,
+    plan_param: object,
+    cf_client: CfClientProtocol,
+    cwd: str,
+    dispatch_began: datetime,
+    in_loop: bool,
+) -> str | None:
+    """The follow-up for a dispatch that wrote no *kind* artifact; None when it needs none.
+
+    None when the dispatch wrote one of the expected files, and when the files cannot
+    be resolved: the post-condition reports that error itself. A round of a loop that
+    left an existing document alone is not sent back either, because the document may
+    have been written earlier in the run, which the post-condition accepts.
+    """
+    try:
+        scope = dispatch_scope(slice_param, plan_param).label
+        paths = dispatch_artifact_paths(kind, slice_param, plan_param, cf_client, cwd)
+        if _wrote_since(paths, cwd, dispatch_began):
+            return None
+        untouched = any((Path(cwd) / path).is_file() for path in paths)
+    except (ContextForgeError, ValueError, TypeError, OSError) as exc:
+        # Not swallowed: the post-condition resolves the same paths when the action
+        # ends and fails the step with this error. Only the follow-up is skipped.
+        _logger.warning("dispatch artifact follow-up skipped: %s", exc)
+        return None
+    if untouched and in_loop:
+        return None
+    return (
+        f"You wrote no {kind.value} file for {scope}. Decide the open point yourself and "
+        "write the file. End on a question only when going on needs "
+        f"{block_reasons_sentence()}; say which."
+    )
+
+
 def _failure_metadata(failure: _PostConditionFailure, response: str) -> dict[str, object]:
     """The failure's kind and the agent's final text.
 
     An agent that wrote no artifact but said something is waiting for an answer, not
     broken (#249), whatever its punctuation (#406): the run pauses and its final text is
-    the question. No text at all, or a check that could not run, fails the run.
+    the question. A session step has already been sent back ``MAX_ARTIFACT_REPROMPTS``
+    time(s) by then. No text at all, or a check that could not run, fails the run.
     """
     final_text = tail_text(response)
     if failure.kind is FailureKind.ARTIFACT_MISSING and response.strip():

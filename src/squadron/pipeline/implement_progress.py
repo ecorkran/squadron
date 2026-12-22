@@ -24,6 +24,7 @@ from squadron.pipeline.steps.phase import RULES_STEP_PARAM
 from squadron.pr.tasks import (
     BLOCKED_MARKER,
     block_reason,
+    block_reasons_sentence,
     parse_blocked_markers,
     parse_task_items,
 )
@@ -92,11 +93,8 @@ def read_task_progress(cf_client: CfClientProtocol, slice_index: int, cwd: str) 
 #: every continuation.
 BLOCKED_RULES: Final = (
     f"A `{BLOCKED_MARKER}:` line under a task pauses the whole run until the Project "
-    "Manager answers. Write one only when going on needs spending money beyond what is "
-    "already authorized; credentials or access you do not have; a deploy, a release, or "
-    "a merge or push to `main` that nobody has authorized; an action that cannot be "
-    "undone; or a change of scope, or of another slice's or repo's contract. Say which "
-    "in the line. Never use it for anything else: anything that merely looks unusual, "
+    f"Manager answers. Write one only when going on needs {block_reasons_sentence()}. "
+    "Say which in the line. Never use it for anything else: anything that merely looks unusual, "
     "a failed test or step you can diagnose, git topology, checkout location or branch "
     "refs, a design detail inside the slice (update the design to match), or anything "
     "a local, reversible command fixes. Fix it, write one line under the task saying "
@@ -149,6 +147,26 @@ def unfinished_message(progress: TaskProgress, *, continued: bool) -> str:
     )
 
 
+async def send_follow_up(
+    dispatch: Callable[[str], Awaitable[SessionReply]], reply: SessionReply, prompt: str
+) -> SessionReply:
+    """Send *prompt* to the session that gave *reply*; return the two replies combined.
+
+    A provider error carries the spend of *reply* as well as its own.
+    """
+    try:
+        more = await dispatch(prompt)
+    except ProviderError as exc:
+        if exc.telemetry is not None:
+            exc.telemetry = reply.telemetry.plus(exc.telemetry)
+        else:
+            exc.telemetry = reply.telemetry
+        raise
+    return SessionReply(
+        text=f"{reply.text}\n\n{more.text}", telemetry=reply.telemetry.plus(more.telemetry)
+    )
+
+
 async def continue_until_finished(
     dispatch: Callable[[str], Awaitable[SessionReply]],
     reply: SessionReply,
@@ -175,17 +193,7 @@ async def continue_until_finished(
             before,
             progress.preview(),
         )
-        try:
-            more = await dispatch(continuation_prompt(progress))
-        except ProviderError as exc:
-            if exc.telemetry is not None:
-                exc.telemetry = reply.telemetry.plus(exc.telemetry)
-            else:
-                exc.telemetry = reply.telemetry
-            raise
-        reply = SessionReply(
-            text=f"{reply.text}\n\n{more.text}", telemetry=reply.telemetry.plus(more.telemetry)
-        )
+        reply = await send_follow_up(dispatch, reply, continuation_prompt(progress))
         progress = await asyncio.to_thread(read_progress)
         stalled = stalled + 1 if progress.open_work >= before else 0
     return reply, progress

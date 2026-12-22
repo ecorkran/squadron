@@ -8,12 +8,16 @@ from __future__ import annotations
 
 from typing import Final
 
-#: Opens every prompt the dispatch action delivers. The last sentence keeps a stuck
-#: step asking, which pauses the run, instead of ending quietly.
+from squadron.pr.tasks import block_reasons_sentence
+
+#: Opens every prompt the dispatch action delivers. The last sentences keep a step
+#: deciding for itself: a question pauses the run, so one is allowed only for a reason
+#: that needs the Project Manager (audit 2026-12-22 F01).
 PIPELINE_STEP_NOTICE: Final = (
     "You are running one step of a squadron pipeline. Do this step and end. The "
-    "pipeline runs the reviews, the next phase and the merge. If you cannot continue "
-    "without an answer, ask; the pipeline pauses."
+    "pipeline runs the reviews, the next phase and the merge. Decide what you can and "
+    "note the decision. End on a question only when going on needs "
+    f"{block_reasons_sentence()}; say which."
 )
 
 

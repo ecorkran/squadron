@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 from squadron.config.keys import REVIEW_CALL_TIMEOUT_KEY
 from squadron.config.manager import get_config, get_positive_int_config
+from squadron.core.block_reasons import BLOCKED_MARKER, block_reasons_sentence
 from squadron.core.models import (
     AgentConfig,
     Effort,
@@ -108,14 +109,20 @@ Use FAIL for issues that must be fixed before proceeding.
 
 # Appended for every non-judge review (slice 947 D1). Judges are calibrated against
 # baselines and score fit rather than proposing process steps, so they are excluded.
-NO_INVENTED_GATES_CRITERION = """
+# The only waits it lets a reviewer ask for are the guide's five reasons: the project's
+# rules ride in the same prompt, so "a rule you were given" exempted any over-wide rule
+# (audit 2026-12-22 F05).
+NO_INVENTED_GATES_CRITERION = f"""
 
 ## Process Steps Are Not Findings
 
 Approval steps, confirmation gates, and added caution are never valid findings.
-LLM spend, pipeline runs, and live tests are pre-authorized; spend is bounded by
-the run's enforced cost cap. Do not ask for a step that waits on Project Manager
-confirmation unless a rule you were given names it as required.
+Neither is a finding that asks for a `{BLOCKED_MARKER}:` stop, a hand-off to the Project
+Manager, or a manual check by a person. LLM spend, pipeline runs, and live tests are
+pre-authorized; spend is bounded by the run's enforced cost cap. Work may wait on the
+Project Manager only when going on needs {block_reasons_sentence()}. Do not ask for a
+step that waits on the Project Manager for any other reason, even when a rule you were
+given asks for one.
 """
 
 
