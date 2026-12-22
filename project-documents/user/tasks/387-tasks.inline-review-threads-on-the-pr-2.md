@@ -107,8 +107,11 @@ status: not_started
   - [ ] An existing operator thread with the same id → one write (the summary), no review post.
         A resolved one → same, and no call edits a thread. A person's unmarked thread on that
         line → a new thread. A marked thread by another login → a new thread and the count line
-  - [ ] Partial match: two concerns on `src/a.py:1`, one matching an existing thread → the
-        review holds only the other
+  - [ ] Partial match: two concerns on `src/a.py:1`, one matching an existing thread by id only.
+        The existing thread is outdated (`line` null), so D6's same-path rule cannot also match
+        the other concern → the review holds exactly the other
+  - [ ] The successful post and the 422 case read Task 12's captures (`review-post.json`,
+        `review-post-422-pending.json`); these tests cannot pass before Task 12 is done
   - [ ] After a push: an open operator thread with a different id, host-reported at
         `src/a.py:2` → no thread for a concern at `src/a.py:1`
   - [ ] Every finding summary-only, and no findings at all → one write, no review post. The
@@ -269,7 +272,9 @@ status: not_started
         (`## Subcommand: pr`): the three options in the option list and prose under the existing
         `--post` rules (pass `--inline` only when the operator typed it; never retry)
   - [ ] LLD: the module split (Part 1, Module layout) in Component Structure, and in D12 that a
-        plain `--post` clears the reviewed marker and the hidden list
+        plain `--post` clears the reviewed marker and the hidden list. Reword the criterion and
+        the Migration Plan line that say 384's two post test files pass "unchanged": their
+        assertions are unchanged, their helper imports move to `pr_post_support.py` (Task 13.2)
   - [ ] Confirm the 380 architecture and slice plan still match what was built (D1 edits are
         in already). Edit only where the implementation diverged
 - [ ] **18.4 CHANGELOG** under `[Unreleased]`, in a new `### Added` section: `--inline`,

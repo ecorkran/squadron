@@ -39,6 +39,9 @@ another module:
 - `review/pr_threads.py` (Task 5): the thread body, already-posted matching, `ThreadPlan`,
   `plan_threads`.
 - `review/pr_unthreaded.py` (Task 6): the hidden unthreaded block.
+- `review/postable_review.py` (Task 7): `PostableReview`, the one shape the post step takes. It
+  is not in `pr_comment.py`, which imports `codehost.models`; `saved_pr_review.py` (Task 16)
+  returns this shape and must not import `codehost` through it.
 
 Task 18 records this split in the LLD's Component Structure.
 
@@ -85,7 +88,9 @@ Task 18 records this split in the LLD's Component Structure.
 included). It must be an open draft PR on `ecorkran/squadron`, opened by the operator from a
 throwaway branch, that changes at least one `.py` file in at least two separate hunks. Pushing
 that branch is the Project Manager's action. No task here pushes. Tasks 1-11 and 13-19 need no
-host write.
+host write. But Task 12's captures are the fixtures for the tests of Task 13.5 onward, so
+implementation stops at Task 12 until the scratch PR is open. Open it before implementation
+starts, and record its number here: _scratch PR: not yet opened_.
 
 ### Rules for every task
 
@@ -226,7 +231,9 @@ Commits with Task 4.
   - [ ] Effort: 2
 - [ ] **5.2 Already-posted and the plan**
   - [ ] `ExistingThread`: a structural `Protocol` with `path`, `line: int | None`, `resolved`,
-        `outdated`, `body`, `url`
+        `outdated`, `body`, `url`, each declared as a read-only `@property` so the frozen
+        `ReviewThread` dataclass satisfies it under pyright. `plan_threads` takes
+        `Sequence[ExistingThread]`, not `list`, so a `list[ReviewThread]` is accepted
   - [ ] A thread matches a planned one under D6's two rules: same finding id from its parsed
         marker (any state); or same path, not outdated, `line` not `None`, within
         `CHANGED_LINES_MARGIN` of the planned line. Resolved threads match
@@ -297,7 +304,8 @@ Commits with Task 6.
   - [ ] Extract `verdict_from_severities(severities)` in `review/parsers.py`, taking `Severity`
         values. `verdict_from_findings` delegates to it. Its docstring and behavior stay
   - [ ] Effort: 1
-- [ ] **7.2 `PostableReview` and `compose_summary`** in `review/pr_comment.py`
+- [ ] **7.2 `PostableReview`** in `review/postable_review.py` (no `codehost` import) **and
+      `compose_summary`** in `review/pr_comment.py`, which imports the shape from there
   - [ ] `PostableReview` (frozen dataclass): `reviewed_sha`, `model`, `verdict: Verdict`,
         `findings: list[StructuredFinding]`, `total_findings: int`. A constructor from a
         `ReviewResult` and a reviewed sha
