@@ -85,14 +85,17 @@ Task 18 records this split in the LLD's Component Structure.
 ### Precondition (not a task)
 
 **A scratch pull request** for fixture capture (Task 12) and the whole live run (Task 20, step 8
-included). It must be an open draft PR on `ecorkran/squadron`, opened by the operator from a
-throwaway branch, that changes at least one `.py` file in at least two separate hunks. Pushing
-that branch is the Project Manager's action. No task here pushes. Tasks 1-11 and 13-19 need no
-host write. But Task 12's captures are the fixtures for the tests of Task 13.5 onward, so
-implementation stops at Task 12 until the scratch PR is open. Open it before implementation
-starts, and record its number here: _scratch PR: #420, draft, branch `scratch/387-review-threads`, opened 2026-12-22 on the Project
-Manager's instruction. It changes `src/squadron/pipeline/commit_message.py` in two hunks with
-planted faults. Never merge it; close it and delete the branch when Task 20 passes_.
+included): an open draft PR on `ecorkran/squadron` from a throwaway branch that changes at least
+one `.py` file in at least two separate hunks. It exists: #420, draft, branch
+`scratch/387-review-threads`, opened 2026-12-22. It changes
+`src/squadron/pipeline/commit_message.py` in two hunks with planted faults. Never merge it.
+
+If #420 has been closed or its branch deleted, the agent running Task 12 opens a new one the
+same way (branch from the target, a two-hunk change to one `.py` file, push the throwaway
+branch, `gh pr create --draft`) and records its number here. Pushing a throwaway branch is
+ordinary task work. No task pushes the slice branch or the target.
+
+After Task 20 passes, close the scratch PR and delete its branch, local and remote.
 
 ### Rules for every task
 

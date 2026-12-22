@@ -6,9 +6,9 @@ lldReference: project-documents/user/slices/990-slice.standing-fixes.md
 parent: project-documents/user/architecture/900-slices.maintenance-and-refactoring.md
 dependencies: []
 projectState: Standing container for multi-step fixes. Add a task group per issue.
-status: complete
+status: in_progress
 dateCreated: 20261011
-dateUpdated: 20261221
+dateUpdated: 20261222
 ---
 
 # Tasks: Standing Fixes
@@ -249,3 +249,71 @@ Codex only. The OpenAI-compatible provider (OpenRouter 402) is not changed here;
 - [x] `docs/PIPELINES.md` or `docs/COMMANDS.md` where usage-limit pauses are described; CHANGELOG bullet
 - [x] `ruff format`, `ruff check`, `pyright` (0 errors) and the provider and pipeline tests pass
 - **Commit**: `fix: pause a review when Codex reports a used-up limit (#370)`
+
+## Audit 2026-12-22: gates that send work back to the Project Manager
+
+No issue; the Project Manager's request is the spec ("on squadron: we should make any needed updates here as well"). Findings and replacement wording are in `/Users/manta/.config/squadron/audits/pm-gates-20261222/` (files 04, 05, 06; ids below are theirs). Kept as they are, on his word or because they guard a public post or spend: `review.md` "pass `--post` only when the operator typed it" (04 V1), the benchmark and replay spend confirmations (04 B1, B2). The release and setup-ci skills are regenerated after the guide release, not edited here.
+
+### Part A: pause logic and prompt strings in Python (06)
+
+- [x] `pr/tasks.py`: the `BLOCKED:` classifier matches only the guide's five reasons; ordinary sentences with "push", "author", "token", "permanently" or "scope" no longer pause (F10)
+- [x] `pipeline/step_notice.py`: the step notice no longer tells every step to ask and pause (F01)
+- [x] `events/builtin/dispatch_artifact.py`: a phase step that wrote no artifact is re-prompted before it pauses as `agent_question` (F12)
+- [x] `review/task_gate.py`: the merge-step gate fails only an item that schedules a merge or push of the slice branch or the target, not a test or heading that mentions merging (F21)
+- [x] `pipeline/prompt_renderer.py`: an `on-concerns` or `on-fail` checkpoint tells the prompt-only executor to accept and continue; an `always` checkpoint still stops (F06)
+  - `pipeline/fix_report.py` needed no change: the audit keeps the code and narrows `fix.md`, done in Part B (F20)
+- [ ] `pipeline/parent_conflict.py`: pause only when the same conflict comes back after one revise round (F16)
+  - Not done. It needs `executor.py` to pass the previous round's review to `check_parent_conflict` at both call sites, and the three parent-conflict test files rewritten. Part B already narrows which findings get the tag, which removes most of these pauses.
+- [x] The five reasons have one definition, `BLOCK_REASON_WORDING` in `pr/tasks.py`; `implement_progress.py`, the step notice, the checkpoint text and the reviewer criterion are built from it
+- [x] `review/review_client.py`: a finding that asks for a `BLOCKED:` stop, a Project Manager hand-off or a manual check is not a finding, and the exemption no longer covers any "rule you were given" (F05)
+- [x] Tests fail first for each behavior change; `ruff format`, `ruff check`, `pyright` (0 errors) and the touched tests pass
+- **Commit**: `fix: narrow pipeline pauses to the five BLOCKED reasons`
+
+### Part B: pipeline definitions, review templates, fix prompt (05)
+
+- [x] `data/prompts/fix.md`: `blocked` is limited to the five reasons; "do not push" names the fix branch and the target (T2)
+- [x] `data/templates/tasks.yaml` and `slice.yaml`: a step handed to the Project Manager outside the five reasons is a finding; so is a task that merges or pushes the slice branch or the target (T5)
+- [x] `data/templates/slice.yaml`: `conflicts-with:` is for a contradiction that changes scope or another slice's contract (S2)
+- [x] Close-out prompt in `P6`, `P56`, `P456`, `implement`, `implement-plan`: a finished item with nothing in the diff is checked off with a one-line note; items are left open only for one of the five reasons
+- [x] `data/pipelines/review.yaml`: the trailing `checkpoint: on-concerns` is removed if no caller relies on the run ending paused (S5); write under this task what was found
+  - Removed. Nothing loads the `review` pipeline by name except tests, `sq review` does not use it, and the one test that runs it expects `completed` on PASS.
+- [x] Touched template and pipeline tests pass
+- **Commit**: `fix: stop review templates and pipeline prompts handing work to the Project Manager`
+
+### Part C: commands and operator docs (04)
+
+- [x] `commands/sq/monitor.md`: the hold list is the five reasons (M1); "never push" names `main` and the target (M2); `not_converging` is accepted unless the review advises a split (M3); a usage limit, a failed run, an `agent_question` pause and the other exit codes each have an instruction that keeps the run going where it can (M7 to M12)
+- [x] `commands/sq/run.md`: a checkpoint is cleared the way monitor clears it, without asking "Continue or abort?" (R1, R2, R4)
+- [x] `commands/sq/review.md` non-zero exit (V2), `onboard.md` (O1, O2, O6), `commands/analysis/understand.md` (U1, U2, U3)
+  - K1 not applied: the cf-onboard skill under `.agents/skills/` is an installed copy from Context Forge
+- [x] Each `commands/agents/*/SKILL.md` twin carries the same change
+- [x] `docs/PIPELINES.md` and `README.md` say what the commands now do (D2, D6, D7)
+- **Commit**: `fix: let sq monitor and sq run clear pauses outside the five BLOCKED reasons`
+
+### Part C2: the watcher's wait after a resume, and a run nothing is driving
+
+Found while doing Part C. An `always` checkpoint still holds and is reported: it is a deliberate gate.
+
+- [x] `sq runs wait --after UPDATED_AT`: a paused, failed or completed state the caller already saw is not reported again, so a wait started right after a background resume does not return the old pause
+- [x] `sq runs wait --json` carries `liveness` (`live`, `stale`, `unowned`) for a run still running
+- [x] `commands/sq/monitor.md` and its twin: resume in the background and wait with `--after`; a stale or unowned run that has not moved in two waits is reported, not waited on without end
+- [x] `docs/COMMANDS.md`: the option and the key
+- [x] Tests failed first; `ruff format`, `ruff check`, `pyright` (0 errors) and the wait, runs and command-text tests pass
+- **Commit**: with Part C
+
+### Part D: sq pr create pushes the branch (04 P1)
+
+Small feature, decided by the Project Manager on 2026-12-22 ("sq pr create should be able to push"). It reverses slice 386 design D3.
+
+- [x] `sq pr create` pushes the head branch when it is not on the host or is behind the local branch, then creates the PR; it never pushes `main` or the target, and never force-pushes
+- [x] `commands/sq/pr.md` and its twin: the printed-remediation and no-retry lines are reworded to match (P1, P3)
+- [x] One line in the 386 slice design under D3 recording the reversal and its date
+- [x] Tests for the push, the refusal to push the target, and a failed push; `ruff format`, `ruff check`, `pyright` (0 errors) and the `pr` tests pass
+- **Commit**: `feat: push the head branch from sq pr create`
+
+### Part E: squadron's own rules and the 387 precondition
+
+- [x] `.claude/rules/bug-fixes.md` and the Bug Fixes lines of `CLAUDE.md`: merged and narrowed (03 R43, R44)
+- [x] `387-tasks...-1.md` Precondition: no longer says the scratch PR is opened by the operator or that pushing is the Project Manager's action
+- [x] CHANGELOG bullets for Parts A to D; `.context-forge.toml` carries `workflow.permissiveness = autonomous`
+- **Commit**: `docs: update squadron rules and CHANGELOG for the gate audit`

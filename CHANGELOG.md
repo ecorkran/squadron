@@ -15,6 +15,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `sq pr create` pushes the head branch itself when it is not on the host or the host copy is behind, then opens the PR. It never pushes `main`, the base or the integration branch, and never force-pushes; a head that has diverged from the host is refused. `--dry-run` says what a real run would push and no longer refuses an unpushed branch.
+- `sq runs wait --after UPDATED_AT` skips a paused or finished state you have already seen, so a wait started right after a background resume does not return the old pause. `sq runs wait --json` now carries `liveness` for a run still running.
+
+### Changed
+- `/sq:monitor` keeps a watched run going: it waits out a usage limit and resumes, fixes a failed run when a local reversible command does it, accepts a not-converging pause unless a split is advised, answers a question the agent stopped on, and resumes an orphaned run once. It holds only for the guide's five `BLOCKED` reasons; "anything outside this machine" is no longer one. A stale or unowned run that has not moved in two waits is reported instead of waited on without end.
+- `/sq:run` no longer asks "Continue or abort?" at an `on-concerns` or `on-fail` checkpoint: the session evaluates the review, fixes what is real and continues. An `always` checkpoint still stops for you.
+- Task and slice-design reviews now raise a finding when a step is handed to a person outside the five `BLOCKED` reasons, or when a task merges or pushes the slice branch or the target.
+- A design step or task-breakdown step that writes no document but leaves a message is asked once to finish before the run pauses on it (SDK runs).
+- Slice close-out checks off a finished item that leaves nothing in the diff (a test run, a walkthrough step) after verifying it, with a one-line note. Before, such an item stayed open and stopped the merge.
+- `sq run review` ends `completed` on CONCERNS or FAIL instead of pausing; the review is its only step.
+- A design review tags a parent conflict only when undoing it would change the slice's scope or another slice's contract. Other differences from the parent are ordinary findings the writer fixes.
+
+### Fixed
+- A `BLOCKED:` line no longer pauses a run because it contains an ordinary word such as "push", "author", "token", "permanently" or "scope". It pauses only when it names one of the five reasons.
+- The task-file merge gate no longer fails a test task or a heading that only mentions merging. It fails an item that merges or pushes the slice branch or the target.
+- A fix run's `blocked` report is limited to the five reasons; an unclear issue or a choice between two fixes is decided by the agent and stated in its summary.
+- Every pipeline step was told "if you cannot continue without an answer, ask; the pipeline pauses". It now says to decide and note the decision, and to end on a question only for one of the five reasons.
+
 ## [0.25.19] - 20261222
 
 ### Changed
