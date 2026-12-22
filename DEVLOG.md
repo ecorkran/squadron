@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261221
+dateUpdated: 20261222
 ---
 
 # Development Log
@@ -10,6 +10,16 @@ dateUpdated: 20261221
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261222
+
+### Slice 387: Inline Review Threads on the PR — Task Breakdown Complete
+
+- Tasks written in two files (601 lines in one would have been 151 over the target): `387-tasks.inline-review-threads-on-the-pr-1.md` (Tasks 1-12: post-step move, added-lines diff, `pr_threads.py`, postable shape, adapter operations and fixtures) and `-2.md` (Tasks 13-20: `--inline`, prompt filter, saved JSON, `--from`/`--drop`, docs, validation, live run). `cf validate frontmatter` passes. Not committed by this step.
+- Checked against the code: `fetched.head_sha` always equals `record.head_sha`, because head resolution reviews only the API head. D8's "differs" case cannot occur today, so the JSON's `reviewed_sha` (the target's) and the markers' sha agree.
+- Adding an option to `sq review pr` breaks `tests/cli/test_command_surface.py` until `commands/sq/review.md` lists it, so each option task updates that file.
+- Decided in the tasks: `--from` exits 0 after a successful post. A targeted JSON save carries the target's frontmatter fields and `reviewed_sha`. The `--from` flow is in `review_pr_from.py` so `review_pr.py` (541 lines) stops growing.
+- Precondition: a scratch draft PR that the PM pushes, needed for the review-post fixture capture (Task 12) and the live run (Task 20). Walkthrough step 5 (post after a push) is covered by CLI tests, not run live.
 
 ## 20261221
 
