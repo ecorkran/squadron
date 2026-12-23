@@ -1031,6 +1031,7 @@ def save_review_result(
     target: SaveTargetProtocol | None = None,
     project_name: str | None = None,
     heading_label: str | None = None,
+    json_fields: Mapping[str, object] | None = None,
 ) -> Path:
     """Save a ReviewResult to the reviews directory (CLI compatibility).
 
@@ -1055,6 +1056,8 @@ def save_review_result(
     equivalent field. The CLI never passes this — only a loop-iteration
     review action does.
 
+    ``json_fields`` is merged into the JSON payload only; the markdown output ignores it.
+
     Raises:
         OSError: If a file already exists at the target path and its content
             could not be archived (see :func:`archive_existing_review`). The
@@ -1062,7 +1065,8 @@ def save_review_result(
             overwrite is the failure this refuses to allow.
         ValueError: If neither ``target`` nor ``slice_info`` is supplied, so
             there is nothing to name the artifact under. Raising beats
-            inventing a filename the caller never chose.
+            inventing a filename the caller never chose. Also raised when a
+            ``json_fields`` key is one ``to_dict()`` already writes.
     """
     directory = reviews_dir or REVIEWS_DIR
     directory.mkdir(parents=True, exist_ok=True)
@@ -1086,7 +1090,11 @@ def save_review_result(
 
     if as_json:
         path = directory / f"{base}.json"
-        content = json.dumps(result.to_dict(verdict_override=verdict_override), indent=2)
+        payload = result.to_dict(verdict_override=verdict_override)
+        collisions = sorted(set(json_fields or {}) & set(payload))
+        if collisions:
+            raise ValueError(f"json_fields would overwrite the review's own keys: {collisions}")
+        content = json.dumps({**payload, **(json_fields or {})}, indent=2)
     else:
         path = directory / f"{base}.md"
         # From the target where there is one. The fallback resolves HEAD from

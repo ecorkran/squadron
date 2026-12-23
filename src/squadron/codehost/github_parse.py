@@ -11,6 +11,7 @@ A field that should be present and is not is ``gh`` drift, reported as
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any, cast
@@ -123,6 +124,23 @@ def to_resolved(node: Mapping[str, Any], locator: RepositoryLocator) -> Resolved
         head_repository=_nested_str(node, "headRepository", "nameWithOwner"),
         linked_issue_numbers=tuple(int(item["number"]) for item in linked if "number" in item),
     )
+
+
+def error_entry_text(entry: object) -> str:
+    """The string form of one ``errors[]`` entry of a 422: the one place it is defined.
+
+    A string as it is; an object with a string ``message``, that message; any other
+    object (the host's ``{"resource", "code", ...}`` shape), its sorted JSON.
+    """
+    if isinstance(entry, str):
+        return entry
+    if isinstance(entry, dict):
+        mapping = cast(dict[str, Any], entry)
+        message = mapping.get("message")
+        if isinstance(message, str):
+            return message
+        return json.dumps(mapping, sort_keys=True)
+    return json.dumps(entry, sort_keys=True, default=str)
 
 
 def to_discussions(threads: Mapping[str, Any]) -> list[ReviewDiscussion]:

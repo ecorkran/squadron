@@ -1,7 +1,7 @@
 """The code-host error hierarchy.
 
-Twenty classes across the design's fifteen error-table rows — three rows group
-more than one class. Every failure path raises one of these, logs once at
+The classes cover the design's error-table rows (some rows group more than one
+class; tests/cli/test_pr_show.py counts them). Every failure path raises one of these, logs once at
 WARNING or ERROR with structured fields before raising, and exits 1 through the
 CLI. There is no silent path.
 
@@ -191,6 +191,28 @@ class HostRequestRejectedError(CodeHostError):
 
 class PullRequestCreationRejectedError(CodeHostError):
     """The host refused to create the pull request."""
+
+
+class ReviewPostRejectedError(CodeHostError):
+    """The host refused a review post (a 422): the whole review is rejected.
+
+    The host's top-level message alone is "Validation Failed"; ``errors`` carries each
+    entry of its ``errors[]`` in string form, and the message names them after it.
+    """
+
+    def __init__(
+        self, message: str, errors: Sequence[str] = (), *, fix_hint: str | None = None
+    ) -> None:
+        detail = f": {'; '.join(errors)}" if errors else ""
+        super().__init__(f"{message}{detail}", fix_hint=fix_hint)
+        self.errors = tuple(errors)
+
+
+class ReviewThreadsTruncatedError(CodeHostError):
+    """The thread listing hit its page limit with pages remaining.
+
+    A short list here would post duplicates, so the listing refuses instead.
+    """
 
 
 class HostResponseMalformedError(CodeHostError):

@@ -7,6 +7,7 @@ import logging
 import math
 import re
 import sys
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -164,10 +165,18 @@ def verdict_from_findings(findings: list[ReviewFinding]) -> Verdict:
     only observations passed, and treating a NOTE as a concern would invent
     severity the reviewer did not assign.
     """
-    severities = {finding.severity for finding in findings}
-    if Severity.FAIL in severities:
+    return verdict_from_severities(finding.severity for finding in findings)
+
+
+def verdict_from_severities(severities: Iterable[Severity]) -> Verdict:
+    """The most-severe-wins verdict over ``severities``: the one definition of the rule.
+
+    Any FAIL yields FAIL, any CONCERN yields CONCERNS, otherwise PASS.
+    """
+    present = set(severities)
+    if Severity.FAIL in present:
         return Verdict.FAIL
-    if Severity.CONCERN in severities:
+    if Severity.CONCERN in present:
         return Verdict.CONCERNS
     return Verdict.PASS
 

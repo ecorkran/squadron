@@ -236,7 +236,7 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      are unverified until tried.
    - **Relative Effort:** 3/5
 
-6. [ ] **(387) Inline Review Threads on the PR** — Designed: `387-slice.inline-review-threads-on-the-pr.md`. Posting a PR review's findings as line-anchored,
+6. [x] **(387) Inline Review Threads on the PR** — Designed: `387-slice.inline-review-threads-on-the-pr.md`. Posting a PR review's findings as line-anchored,
    resolvable review threads beside the one summary comment of 384 (`--post --inline`): each
    finding whose location lies on a line the PR added, or within the changed-lines margin of one
    (placed on the nearest added line, with the cited location in the body; 387 D3), becomes one

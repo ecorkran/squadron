@@ -33,18 +33,20 @@ from squadron.cli.commands.review import (
     load_review_rules_or_exit,
     review_app,
 )
+from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
+from squadron.cli.commands.review_pr_post import post_review
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.errors import CodeHostError
-from squadron.codehost.models import PullRequestRecord, RepositoryLocator, ResolvedPullRequest
+from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
-from squadron.codehost.targets import PullRequestTarget, TargetForm
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
-from squadron.review.pr_comment import compose_comment, marker_for
+from squadron.review.postable_review import PostableReview
+from squadron.review.pr_markers import THREAD_MARKER_PREFIX
 from squadron.review.reviews_dir import resolve_reviews_dir
 from squadron.review.rules import ReviewRules, RulesSource, resolve_rules_dir
 from squadron.review.save_target import TargetKind
@@ -66,7 +68,13 @@ def assemble_pr_metadata(resolved: ResolvedPullRequest, host: CodeHost) -> str:
         issue_list = ", ".join(f"#{n}" for n in resolved.linked_issue_numbers)
         lines += ["", f"Linked issues: {issue_list}"]
 
-    discussions = host.list_unresolved_discussions(record)
+    # D13: squadron's own threads are the output of an earlier review, not discussion a
+    # reviewer should weigh; a marked thread is left out whoever posted it.
+    discussions = [
+        d
+        for d in host.list_unresolved_discussions(record)
+        if not d.body.startswith(THREAD_MARKER_PREFIX)
+    ]
     if discussions:
         lines += ["", "Unresolved discussions:"]
         for d in discussions:
@@ -167,15 +175,26 @@ class PrTarget:
         # No slice key — this review is not about one. The nested mapping
         # renders as indented lines the way `criteria:` already does (D2).
         return {
-            "pr": {
-                "host": self._record.host,
-                "owner": self._record.owner,
-                "repository": self._record.repository,
-                "number": self._record.number,
-                "url": self._record.url,
-            },
+            "pr": self._pr_identity(),
             "targetKind": TargetKind.PR.value,
             "rulesSource": self._rules_source.value,
+        }
+
+    def json_fields(self) -> dict[str, object]:
+        """The keys a PR review's JSON adds to ``to_dict()``: who was reviewed, at which sha (D14).
+
+        ``--from`` reads these back, so a saved review can be posted without the PR
+        being named again.
+        """
+        return {"pr": self._pr_identity(), "reviewed_sha": self.reviewed_sha()}
+
+    def _pr_identity(self) -> dict[str, object]:
+        return {
+            "host": self._record.host,
+            "owner": self._record.owner,
+            "repository": self._record.repository,
+            "number": self._record.number,
+            "url": self._record.url,
         }
 
     def source_document(self) -> str | None:
@@ -199,110 +218,6 @@ class PrTarget:
 
     def heading_label(self) -> str | None:
         return f"PR #{self._record.number}"
-
-
-#: Placeholder for ``RepositoryLocator.remote_name`` when reconstructing one
-#: to re-resolve a PR already identified by number. ``resolve_pull_request``
-#: only reads ``remote_name`` to look up a branch's PR when ``target.number``
-#: is absent (see ``_branch_for``/``_number_for_branch`` in ``github_cli.py``);
-#: since ``_resolve_live_head`` always supplies ``target.number``, that path
-#: never runs and this value is never consulted. Named rather than an inline
-#: literal so a reader does not mistake it for a real remote.
-_UNUSED_REMOTE_NAME = "unused"
-
-
-def _resolve_live_head(host: CodeHost, record: PullRequestRecord, *, cwd: str) -> str:
-    """Re-resolve the pull request at post time, returning its current head sha (D7).
-
-    Not the record captured at resolution — that is the reviewed sha, and
-    comparing it to itself means the staleness line could never fire (F001).
-    """
-    locator = RepositoryLocator(
-        host=record.host,
-        owner=record.owner,
-        repository=record.repository,
-        remote_name=_UNUSED_REMOTE_NAME,
-    )
-    target = PullRequestTarget(form=TargetForm.NUMBER, number=record.number)
-    resolved = host.resolve_pull_request(locator, target, cwd=cwd)
-    return resolved.record.head_sha
-
-
-def _post_review(
-    host: CodeHost,
-    record: PullRequestRecord,
-    result: ReviewResult,
-    *,
-    dry_run: bool,
-    cwd: str,
-) -> None:
-    """Identity, discovery, decide, write or print — the whole of D5's table.
-
-    Reads before the write: identity, discovery, and the post-time head read.
-    Any ``CodeHostError`` from any of the four host calls this makes refuses
-    the post with no write (D8).
-    """
-    console = Console(stderr=True)
-    try:
-        # Resolved first and separately from discovery (D1): the identity
-        # refusal is a clean early exit rather than a failure discovered
-        # mid-discovery. OperatorUnidentifiedError's fix_hint already carries
-        # the `gh auth login --hostname` remedy (D5's row exists to require
-        # this reads distinctly, not to add a second code path).
-        operator = host.identify_operator(record.host)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    try:
-        marked = host.find_marked_comments(record, marker=marker_for(record))
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    # Oldest first (the adapter's ordering): mine[0], if present, is the
-    # earliest and therefore the one updated; any further entries are the
-    # operator's own duplicates, reported exactly like another author's.
-    mine = [comment for comment in marked if comment.author_login == operator.login]
-    theirs = [comment for comment in marked if comment.author_login != operator.login]
-    for comment in theirs + mine[1:]:
-        # author_login is "" when the host reports no user object — a comment
-        # from a since-deleted account. Named explicitly so the report line
-        # never reads as a blank, mid-sentence gap.
-        author = comment.author_login or "an unknown author"
-        _logger.info("marked comment by %s left untouched: %s", author, comment.url)
-        console.print(
-            f"[dim]Marked comment by {escape(str(author))}, "
-            f"left untouched: {escape(str(comment.url))}[/dim]"
-        )
-
-    try:
-        live_head_sha = _resolve_live_head(host, record, cwd=cwd)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    body = compose_comment(result, record, live_head_sha=live_head_sha)
-
-    if dry_run:
-        action = "would update" if mine else "would create"
-        target_url = mine[0].url if mine else None
-        console.print(
-            f"[dim]{escape(str(action))}{f' {escape(str(target_url))}' if target_url else ''}[/dim]"
-        )
-        print(body)
-        return
-
-    try:
-        if mine:
-            comment = host.update_comment(record, mine[0].id, body)
-        else:
-            comment = host.post_comment(record, body)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    console.print(f"[green]{escape(str(comment.url))}[/green]")
 
 
 @review_app.command("pr")
@@ -351,10 +266,34 @@ def review_pr(
     post: bool = typer.Option(
         False, "--post", help="Post the review to the pull request as one comment."
     ),
+    inline: bool = typer.Option(
+        False,
+        "--inline",
+        help=(
+            "With --post: also open each concern or fail finding that sits on a line the "
+            "pull request added as its own review thread."
+        ),
+    ),
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
         help="Print the comment that --post would write, without writing it. Requires --post.",
+    ),
+    from_file: Path | None = typer.Option(
+        None,
+        "--from",
+        help=(
+            "With --post: post the review saved by `sq review pr --json` instead of running "
+            "one. No review runs and nothing is saved."
+        ),
+    ),
+    drop: list[str] | None = typer.Option(
+        None,
+        "--drop",
+        help=(
+            "With --from: finding ids to leave out of the post, comma-separated or repeated "
+            "(for example F002,F007)."
+        ),
     ),
 ) -> None:
     """Review a pull request's code over its fetched merge-base range."""
@@ -364,12 +303,32 @@ def review_pr(
         rprint("[red]--dry-run requires --post[/red]")
         raise typer.Exit(code=1)
 
+    if inline and not post:
+        rprint("[red]--inline requires --post[/red]")
+        raise typer.Exit(code=1)
+
+    check_from_options(ctx, post=post, from_file=from_file, drop=drop)
+
     checkout_cwd = resolve_repo_cwd(cwd)
 
     verbosity = _resolve_verbosity(verbose)
     # Print each code host failure once (#186). Entered through the click context so
     # it covers resolution, fetch and posting, and is left when the command ends.
     ctx.with_resource(code_host_logging(verbosity))
+
+    if from_file is not None:
+        # D14: no review runs and nothing is saved, so the scope, rules and review steps
+        # below never run, and the verdict exit codes do not apply: a post that went
+        # through exits 0.
+        post_saved_review(
+            target,
+            checkout_cwd,
+            from_file=from_file,
+            drop=drop,
+            dry_run=dry_run,
+            inline=inline,
+        )
+        return
 
     try:
         host, resolved, fetched = resolve_and_fetch_pull_request(target, checkout_cwd)
@@ -444,6 +403,7 @@ def review_pr(
                 input_file=resolved.record.url,
                 target=target,
                 project_name=cf_project_name(),
+                json_fields=target.json_fields(),
             )
         except OSError as exc:
             # Never a fall-through to the next precedence rule: writing
@@ -536,6 +496,14 @@ def review_pr(
         # Independent of the save outcome, and after it (D6): the review
         # exists in memory and the operator asked for it on the PR regardless
         # of whether the artifact write succeeded.
-        _post_review(host, resolved.record, result, dry_run=dry_run, cwd=checkout_cwd)
+        post_review(
+            host,
+            resolved.record,
+            PostableReview.from_result(result, fetched.head_sha),
+            dry_run=dry_run,
+            cwd=checkout_cwd,
+            inline=inline,
+            fetched=fetched,
+        )
 
     _exit_on(result.verdict, outcome)

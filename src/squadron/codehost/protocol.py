@@ -1,6 +1,6 @@
 """The code-host contract.
 
-Eleven operations, exactly as the design's listing gives them. An implementation
+Thirteen operations, exactly as the design's listing gives them. An implementation
 serves one or more hosts and answers questions about repositories on them; it
 never decides *which* repository — that is the job of the target grammar and
 remote selection, which stay host-agnostic.
@@ -8,6 +8,7 @@ remote selection, which stay host-agnostic.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Protocol
 
 from squadron.codehost.models import (
@@ -15,10 +16,13 @@ from squadron.codehost.models import (
     HostComment,
     IssueSnapshot,
     OperatorIdentity,
+    PostedReview,
     PullRequestRecord,
     RepositoryLocator,
     ResolvedPullRequest,
     ReviewDiscussion,
+    ReviewThread,
+    ThreadDraft,
 )
 
 if TYPE_CHECKING:
@@ -94,6 +98,15 @@ class CodeHost(Protocol):
 
     def list_unresolved_discussions(self, record: PullRequestRecord) -> list[ReviewDiscussion]: ...
 
+    def list_marked_threads(self, record: PullRequestRecord, *, marker: str) -> list[ReviewThread]:
+        """Every review thread whose first comment's raw body starts with ``marker``.
+
+        Any author, resolved or not; filtering by author is the caller's, as with
+        ``find_marked_comments``. Raises ``ReviewThreadsTruncatedError`` rather than
+        returning a short list, which would post duplicates.
+        """
+        ...
+
     def find_marked_comments(self, record: PullRequestRecord, *, marker: str) -> list[HostComment]:
         """Every comment on the pull request whose body contains ``marker``.
 
@@ -102,6 +115,21 @@ class CodeHost(Protocol):
         rather than assumed. Partitioning by author — and choosing which of
         the operator's own matches is canonical — is the caller's job,
         because the caller is what reports the non-own matches (D1).
+        """
+        ...
+
+    def post_review_threads(
+        self,
+        record: PullRequestRecord,
+        *,
+        commit_sha: str,
+        body: str,
+        threads: Sequence[ThreadDraft],
+    ) -> PostedReview:
+        """Post one comment-type review holding a line comment per thread.
+
+        ``commit_sha`` is the commit the lines belong to. One refused line rejects the
+        whole review (``ReviewPostRejectedError``); there is no retry.
         """
         ...
 

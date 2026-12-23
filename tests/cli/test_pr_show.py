@@ -46,6 +46,8 @@ from squadron.codehost.errors import (
     ReferenceIsPullRequestError,
     RefMovedSinceResolutionError,
     RefNotFetchableError,
+    ReviewPostRejectedError,
+    ReviewThreadsTruncatedError,
     TargetSyntaxError,
     TargetUnresolvableError,
 )
@@ -309,7 +311,7 @@ def test_enterprise_run_carries_the_enterprise_hostname(
 # The design's test_errors_observable.py. Placement deviation, deliberate: it
 # lives here rather than under tests/codehost/ because exit codes are only
 # observable through the CLI, and the criterion couples error type, log level,
-# and exit code in a single assertion. The count is the check — all twenty.
+# and exit code in a single assertion. The count is the check — all of them.
 
 _ALL_ERROR_CLASSES = [
     AmbiguousBranchPullRequestsError,
@@ -333,6 +335,8 @@ _ALL_ERROR_CLASSES = [
     ReferenceIsPullRequestError,
     RefMovedSinceResolutionError,
     RefNotFetchableError,
+    ReviewPostRejectedError,
+    ReviewThreadsTruncatedError,
     TargetSyntaxError,
     TargetUnresolvableError,
 ]
@@ -345,7 +349,7 @@ def test_the_error_table_covers_every_subclass() -> None:
         for obj in vars(errors_module).values()
         if isinstance(obj, type) and issubclass(obj, CodeHostError) and obj is not CodeHostError
     }
-    assert len(_ALL_ERROR_CLASSES) == 23
+    assert len(_ALL_ERROR_CLASSES) == 25
     assert set(_ALL_ERROR_CLASSES) == declared
 
 

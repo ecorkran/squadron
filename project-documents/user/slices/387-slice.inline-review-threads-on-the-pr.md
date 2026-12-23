@@ -11,8 +11,8 @@ dependencies:
 interfaces:
 - 388
 dateCreated: 20261221
-dateUpdated: 20261221
-status: not_started
+dateUpdated: 20261222
+status: complete
 turns: 28
 promptTokens: 1697447
 cachedTokens: 1570477
@@ -132,35 +132,46 @@ tell which head sha was reviewed.
 
 ```
 cli/commands/review_pr.py
-  review_pr(...)                 gains --inline; calls the post step
+  review_pr(...)                 gains --inline, --from, --drop; calls the post step
   assemble_pr_metadata(...)      skips squadron's own threads (D13)
-cli/commands/review_pr_post.py   moved here from review_pr.py, plus the inline step
-  post_review(...)               384's flow, unchanged in behavior
-  _post_threads(...)             list threads → plan → print or write
+  PrTarget.json_fields()         pr and reviewed_sha for the saved JSON (D14)
+cli/commands/review_pr_post.py   moved here from review_pr.py
+  post_review(...)               384's flow; with inline, writes the summary then one review
+cli/commands/review_pr_inline.py read-only half of the inline step
+  build_inline_plan(...)         list threads → changed lines → plan → summary body
+  counts_text / print_dry_run    the counts line and --dry-run's stdout
+cli/commands/review_pr_from.py   --from and --drop (D14)
+  check_from_options(...)        the refusals that need no host call (REVIEW_RUN_OPTIONS)
+  post_saved_review(...)         load, drop, fetch, check the PR, then post_review
 
-review/pr_threads.py             no codehost import
-  THREAD_MARKER_PREFIX           the thread marker's shape, defined once
-  thread_marker(pr_key, sha, finding_id) / parse_thread_marker(body)
-  thread_marker_query(pr_key)    what the adapter is asked to match (D4)
-  reviewed_marker(pr_key, sha)   the summary's hidden trailing line (D12)
-  unthreaded_block(pr_key, sha, plan)   the summary's hidden list (D15)
-  finding_id(path, summary)
-  plan_threads(findings, added_lines, existing, pr_key, sha, model) → ThreadPlan
-  ThreadPlan                     planned threads, already-posted, summary-only (with reason)
+review/pr_markers.py             no codehost import
+  THREAD_MARKER_PREFIX / REVIEWED_MARKER_PREFIX    each marker's shape, defined once
+  thread_marker / parse_thread_marker / thread_marker_query (D4)
+  reviewed_marker / parse_reviewed_marker (D12)
+  finding_id(path, summary), neutralize_marker
+review/pr_thread_placement.py    no codehost import
   SummaryOnlyReason              StrEnum (see D3)
-
+  place_finding / matching_diff_path
+review/pr_threads.py             no codehost import
+  thread_body, plan_threads(findings, added_lines, existing, pr_key, sha, model) → ThreadPlan
+  ThreadPlan                     planned threads, already-posted, summary-only (with reason)
+review/pr_unthreaded.py          no codehost import
+  unthreaded_block(pr_key, sha, plan, budget)   the summary's hidden list (D15)
+review/postable_review.py        PostableReview: the one shape the post step takes (D14)
 review/saved_pr_review.py        no codehost import (D14)
-  load_saved_pr_review(path) → SavedPrReview    PR identity, reviewed sha, model, verdict,
-                                                structured findings
-review/pr_comment.py             compose_comment's body is composed from (verdict, model,
-                                 structured findings); the existing signature stays as a wrapper
+  load(path) → SavedPrReview     PR identity as read, and a PostableReview
+  drop_findings(review, ids)     verdict by verdict_from_severities over what is kept
+review/pr_comment.py             compose_summary(PostableReview, ...); compose_comment is a wrapper
 review/models.py, persistence.py the saved JSON gains pr, reviewed_sha, finding descriptions
+                                 (save_review_result(json_fields=...))
 
 review/rounds/changed_lines.py   compute_changed_lines can leave deletion-only hunks out
 
 codehost/
   protocol.py                    post_review_threads, list_marked_threads
   models.py                      ThreadDraft, ReviewThread, PostedReview
+  models.py                      also pr_key(host, owner, repository, number), which
+                                 PullRequestRecord.key returns
   github_reviews.py              request payload and thread parsing (github_cli.py is 697 lines;
                                  its two new methods delegate here)
   github_queries.py              REVIEW_THREADS_QUERY gains id, isOutdated
@@ -249,7 +260,8 @@ For each finding, in this order:
 | Otherwise | summary only: `outside-diff` |
 
 The thread uses the diff's path, not the path as cited. The reasons are a `StrEnum`; the printed
-counts group by it.
+counts group by it, in the enum's order: `outside-diff`, `no-location`, `no-line`, `note`,
+`not-a-problem` (so `2 outside-diff, 1 no-location`, and `1 outside-diff, 1 note`).
 
 `location_verified` is not consulted. It is checked against the review's working directory, which
 for `--no-tools` is the operator's checkout, so it reads `False` for a file the PR adds. The diff
@@ -409,7 +421,9 @@ output, then D15's hidden list when there is one, then one last line:
 <!-- squadron-reviewed: {pr key} sha={reviewed sha, full} -->
 ```
 
-The summary is updated in place, so it names the latest reviewed sha. 384's first-line marker and
+The summary is updated in place, so it names the latest reviewed sha. A plain `--post` (no
+`--inline`) rewrites that summary as 384 does, so it clears the reviewed marker and the hidden
+list; `--inline` again restores them (documented in `docs/PR-MARKERS.md`). 384's first-line marker and
 its discovery are untouched, the line renders as nothing, and without `--inline` it is not
 written. 388 finds it with the existing `find_marked_comments`; no new operation. Adding the sha
 to 384's own marker was rejected because it changes the string 384's discovery matches on.
@@ -453,6 +467,8 @@ sq review pr [TARGET] --post [--inline] --from FILE [--drop F002,F007] [--dry-ru
 - The post step takes one shape for both paths: PR identity, reviewed sha, model, verdict and
   structured findings, built from the `ReviewResult` after a review and from the file with
   `--from`. Everything after that (D1 to D13) is the same code.
+- A `--from` post that goes through exits 0: no review ran, so the verdict exit codes do not
+  apply. Refusals and post failures exit 1.
 
 Refused with exit 1 and no write:
 
@@ -535,8 +551,8 @@ Threads: 4 posted, 2 already on the pull request, 3 in the summary only
 `_post_review`, `_resolve_live_head` and `_UNUSED_REMOTE_NAME` move from
 `cli/commands/review_pr.py` to `cli/commands/review_pr_post.py`. The only consumer is `review_pr`
 in the same package. 384's two post test files (`tests/cli/test_review_pr_post.py`,
-`tests/cli/test_review_pr_post_failures.py`) drive the command through the CLI and pass
-unchanged; this lands as its own commit before any inline code.
+`tests/cli/test_review_pr_post_failures.py`) drive the command through the CLI and their
+assertions are unchanged (their shared helpers moved to `tests/cli/pr_post_support.py`); this lands as its own commit before any inline code.
 
 ## Integration Points
 
@@ -561,119 +577,137 @@ unchanged; this lands as its own commit before any inline code.
 
 ### Functional Requirements
 
-- [ ] A finding whose cited line the PR added appears as a thread on that path and line; a
+- [x] A finding whose cited line the PR added appears as a thread on that path and line; a
       finding outside the diff, or with no location, appears only in the summary; the three
       counts and the reasons are printed.
-- [ ] Posting again at one head sha: no thread is posted for any finding that matches under D6.
+- [x] Posting again at one head sha: no thread is posted for any finding that matches under D6.
       When every placeable finding matches, the run records one write (the summary update) and
       no review post; otherwise the review holds only the unmatched findings.
-- [ ] Posting after a push, with an open thread whose host-reported line is within the margin of
+- [x] Posting after a push, with an open thread whose host-reported line is within the margin of
       a new finding: no thread for that finding; a finding with no matching thread gets one.
-- [ ] A finding matching a resolved thread gets no new thread, and no call edits or reopens any
+- [x] A finding matching a resolved thread gets no new thread, and no call edits or reopens any
       thread (no write other than the summary and the one review post).
-- [ ] The marker in the exact body sent over stdin parses back to the PR key, the full reviewed
+- [x] The marker in the exact body sent over stdin parses back to the PR key, the full reviewed
       sha and the finding id.
-- [ ] The review post's payload has `event: COMMENT` and `commit_id` equal to `fetched.head_sha`,
+- [x] The review post's payload has `event: COMMENT` and `commit_id` equal to `fetched.head_sha`,
       including when the operator is the PR author, when the live head differs, and when
       `record.head_sha` differs.
-- [ ] With `--inline`, the summary's last line is the reviewed marker with `fetched.head_sha`,
+- [x] With `--inline`, the summary's last line is the reviewed marker with `fetched.head_sha`,
       and a later post still finds and updates that comment.
-- [ ] Without `--inline`, `--post` records exactly the calls 384's tests assert and writes no
-      reviewed marker; 384's two post test files pass unchanged.
-- [ ] `--inline` without `--post` exits 1 with zero host calls.
-- [ ] `--dry-run` records zero writes, and its stdout summary and each thread body equal the
+- [x] Without `--inline`, `--post` records exactly the calls 384's tests assert and writes no
+      reviewed marker; 384's two post test files pass with their assertions unchanged (their helper imports moved
+      to `pr_post_support.py`).
+- [x] `--inline` without `--post` exits 1 with zero host calls.
+- [x] `--dry-run` records zero writes, and its stdout summary and each thread body equal the
       stdin of the next real run's two writes over the same `ReviewResult`.
-- [ ] Each row of D9's table: asserted exit code, write count and WARNING log line.
-- [ ] `--post --from FILE` with nothing dropped sends the same summary body, and with `--inline`
+- [x] Each row of D9's table: asserted exit code, write count and WARNING log line.
+- [x] `--post --from FILE` with nothing dropped sends the same summary body, and with `--inline`
       the same thread bodies, as posting straight after the review that saved FILE; it makes no
       model call and leaves FILE byte-identical.
-- [ ] `--drop` of two ids: neither finding is in the summary, in a thread or in the hidden list;
+- [x] `--drop` of two ids: neither finding is in the summary, in a thread or in the hidden list;
       the remaining findings keep their ids; the count line reads `Posted {kept} of {total}`; the
       verdict is the one the remaining severities give.
-- [ ] Each row of D14's refusal table: exit 1 and zero writes, with zero host calls where the
+- [x] Each row of D14's refusal table: exit 1 and zero writes, with zero host calls where the
       table says so.
-- [ ] With `--inline`, a `concern` outside the diff is in the hidden list with its id, location
+- [x] With `--inline`, a `concern` outside the diff is in the hidden list with its id, location
       and reason, and the list parses from the exact body sent; a note outside the diff is not in
       it; with no such finding the body has no list.
-- [ ] One recorded live post on a real PR, and a second run that opens no thread matching one
+- [x] One recorded live post on a real PR, and a second run that opens no thread matching one
       from the first.
 
 ### Technical Requirements
 
-- [ ] `ruff format`, `ruff check`, `pyright` clean.
-- [ ] `tests/codehost/test_import_boundaries.py` passes unchanged; `review/pr_threads.py` imports
+- [x] `ruff format`, `ruff check`, `pyright` clean.
+- [x] `tests/codehost/test_import_boundaries.py` passes unchanged; `review/pr_threads.py` imports
       nothing from the adapter package.
-- [ ] No test needs `gh`, network or auth; thread fixtures under `tests/codehost/fixtures/gh/` are
+- [x] No test needs `gh`, network or auth; thread fixtures under `tests/codehost/fixtures/gh/` are
       captured from a real PR.
-- [ ] `compute_changed_lines` callers from 954 behave as before (their tests unchanged).
-- [ ] `docs/PR-MARKERS.md` exists and a test asserts the marker examples in it parse.
+- [x] `compute_changed_lines` callers from 954 behave as before (their tests unchanged).
+- [x] `docs/PR-MARKERS.md` exists and a test asserts the marker examples in it parse.
 
 ### Integration Requirements
 
-- [ ] 388 can post through `--post --inline`, read squadron's threads with `list_marked_threads`
+- [x] 388 can post through `--post --inline`, read squadron's threads with `list_marked_threads`
       and `parse_thread_marker`, and tell a reviewed head from the reviewed marker, without
       another adapter operation.
 
 ### Verification Walkthrough
 
-Draft; refined at the end of implementation. Run in a clone with `gh` authenticated, against an
-open PR you can comment on that changes at least one `.py` file. `--inline` does not exist until
-this slice is implemented.
+Run in a clone with `gh` authenticated, against an open PR you can comment on that changes at
+least one `.py` file; the steps write only to that PR. Run them in the order below: step 5 reads
+the hidden list before step 6's plain `--post` rewrites the summary without it. Commands that
+run a review exit with the verdict code (2 for FAIL), so a FAIL review exits 2 even when the post
+succeeded; `--from` and the refusal in step 7 are the exceptions. Run on draft PR #420
+(`ecorkran/squadron`, a two-hunk change to `src/squadron/pipeline/commit_message.py`); a review
+run is not deterministic, so finding counts and ids differ between runs.
 
 1. Preview:
    ```
    sq review pr <n> --post --inline --dry-run
    ```
-   Stdout shows the summary body, then one `--- thread: path:line ---` block per planned thread.
-   Stderr shows `would create` and the `Threads:` counts. `gh pr view <n> --json comments,reviews`
-   shows nothing new.
+   Stdout shows the review panel and findings, then the summary body, then one
+   `--- thread: path:line ---` block per planned thread. Stderr ends with `would create` and
+   `Threads: N would be posted, 0 already on the pull request, K in the summary only`.
+   `gh pr view <n> --json comments,reviews` shows nothing new.
 2. Post:
    ```
    sq review pr <n> --post --inline
    ```
-   Prints the summary comment URL, the review URL and the counts. On the PR's "Files changed"
-   tab each thread sits on its line with a Resolve button. The summary comment lists every
-   finding, including those with no thread.
+   Stderr prints the summary comment URL (`#issuecomment-…`), the review URL
+   (`#pullrequestreview-…`) and `Threads: N posted, 0 already on the pull request, K in the
+   summary only`, with a second `  (reason)` line when K > 0. On the PR's "Files changed" tab
+   each thread sits on its line with a Resolve button. The summary comment lists every finding,
+   including those with no thread. Findings on the same line each get their own thread.
 3. Read a marker back:
    ```
    gh api repos/<owner>/<repo>/pulls/<n>/comments \
      --jq '[.[] | select(.body | startswith("<!-- squadron-finding:"))][0].body' | head -1
    ```
    Shows `<!-- squadron-finding: <host>/<owner>/<repo>#<n> sha=<head sha> id=<12 hex> -->`.
+   Comments that are not squadron's own are skipped by the filter.
 4. Post again without pushing:
    ```
    sq review pr <n> --post --inline
    ```
-   The summary URL is the same as step 2. Findings the second run repeats get no second thread;
-   the counts line reports them as already on the pull request. A finding the second run raises
-   for the first time may get a thread.
-5. Resolve one thread on the PR, push a commit that leaves another finding's code in place, and
-   post again. The resolved thread stays resolved and unedited; the still-open finding gets no
-   second thread; a finding about the new commit gets one.
-6. Confirm the plain path is unchanged: `sq review pr <n> --post` updates the summary and creates
-   no review.
-7. Confirm the refusal: `sq review pr <n> --inline` prints that `--inline` requires `--post` and
-   exits 1.
-8. Judge before posting, on a second PR with nothing posted yet:
-   ```
-   sq review pr <m> --json
-   ```
-   Prints the saved file's path and posts nothing. Pick two finding ids from the file's
-   `structured_findings`, then:
-   ```
-   sq review pr <m> --post --inline --from <saved file> --drop <id>,<id> --dry-run
-   sq review pr <m> --post --inline --from <saved file> --drop <id>,<id>
-   ```
-   The dry run and the post show the same summary, without the two findings and with the
-   `Posted {kept} of {total} findings.` line. No model call is made, and the saved file is
-   unchanged (`git status` or a checksum before and after).
-9. Read the hidden list, when the review had a concern outside the diff:
+   The summary URL is the same as step 2 and no review is created. Findings the second run
+   repeats get no second thread; the counts line reports them as already on the pull request
+   (`Threads: 0 posted, 5 already on the pull request, 1 in the summary only`). A finding the
+   second run raises for the first time may get a thread.
+5. Read the hidden list, when the review had a concern outside the diff:
    ```
    gh api repos/<owner>/<repo>/issues/<n>/comments \
      --jq '[.[] | select(.body | startswith("<!-- squadron-review:"))][0].body' \
      | grep -A1 'squadron-unthreaded'
    ```
-   Shows the marker line and one line of JSON naming that finding.
+   Shows the marker line and one line of JSON naming that finding. When no finding was outside
+   the diff, the grep prints nothing and exits 1; the summary still ends with the
+   `squadron-reviewed` marker.
+6. Confirm the plain path is unchanged: `sq review pr <n> --post` updates the same summary
+   comment and creates no review. The updated summary no longer has the hidden list or the
+   `squadron-reviewed` marker (the grep from step 5 counts 0).
+7. Confirm the refusal: `sq review pr <n> --inline` prints `--inline requires --post` to stderr
+   and exits 1, with nothing posted.
+8. Judge before posting:
+   ```
+   sq review pr <n> --json
+   ```
+   Prints the review as JSON on stdout and saves it to
+   `project-documents/user/reviews/pr-<n>-review.code.json` (the path is on stderr); nothing is
+   posted. The file carries `pr`, `reviewed_sha` and `structured_findings`. Pick two finding ids
+   (`F001`-style) from `structured_findings`, then:
+   ```
+   sq review pr <n> --post --inline --from <saved file> --drop <id>,<id> --dry-run
+   sq review pr <n> --post --inline --from <saved file> --drop <id>,<id>
+   ```
+   Both exit 0. The dry run and the post carry the same summary, without the two findings and
+   with `_Posted 3 of 5 findings._`; the post updates the existing summary in place, so the PR
+   need not be empty. Threads for findings already on the PR are counted as such (`Threads: 0
+   posted, 2 already on the pull request, 1 in the summary only`). No model call is made, and
+   the saved file's checksum (`shasum`) is the same before and after.
+9. Resolve one thread on the PR, push a commit that leaves another finding's code in place, and
+   post again. The resolved thread stays resolved and unedited; the still-open finding gets no
+   second thread; a finding about the new commit gets one. Not run live: it needs a push. Task
+   13's CLI test (an open thread moved within the margin) and Task 5's unit test cover it.
 
 ### Test Cases
 
@@ -738,7 +772,8 @@ this slice is implemented.
 
 ### Development Approach
 
-1. Move the post step to `review_pr_post.py`; 384's two post test files pass unchanged.
+1. Move the post step to `review_pr_post.py`; 384's two post test files pass, assertions
+   unchanged (helper imports moved to `pr_post_support.py`).
 2. `compute_changed_lines` added-lines-only form, with tests.
 3. `review/pr_threads.py`: markers, parse, finding id, body, placement, already-posted. Pure
    functions, tested without a host.

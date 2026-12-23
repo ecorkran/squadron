@@ -125,6 +125,30 @@ def test_deleted_file_has_no_new_side_ranges() -> None:
     assert parse_hunk_headers(text) == {}
 
 
+_DELETE_THEN_ADD = "--- a/m.py\n+++ b/m.py\n@@ -10,2 +9,0 @@\n-x\n-y\n@@ -30,0 +29,2 @@\n+p\n+q\n"
+
+
+def test_added_only_leaves_a_deletion_only_hunk_out() -> None:
+    text = "--- a/d.py\n+++ b/d.py\n@@ -50,2 +49,0 @@\n-x\n-y\n"
+    assert parse_hunk_headers(text, added_only=True) == {}
+    assert parse_hunk_headers(text) == {"d.py": [(49, 50)]}
+
+
+def test_added_only_keeps_the_added_hunk_of_a_mixed_file() -> None:
+    assert parse_hunk_headers(_DELETE_THEN_ADD, added_only=True) == {"m.py": [(29, 30)]}
+    assert parse_hunk_headers(_DELETE_THEN_ADD)["m.py"] == [(9, 10), (29, 30)]
+
+
+def test_added_only_keeps_a_deletion_only_file_listed_without_ranges(
+    fixture: GitFixture,
+) -> None:
+    changed = compute_changed_lines(fixture.diff_range, str(fixture.repo), added_only=True)
+    assert changed is not None
+    assert DELETION_PATH in changed.paths
+    assert DELETION_PATH not in changed.ranges
+    assert changed.ranges[MIDDLE_PATH] == [(40, 44)]
+
+
 def test_git_failure_returns_none(fixture: GitFixture) -> None:
     assert compute_changed_lines("nosuchref..alsonone", str(fixture.repo)) is None
 

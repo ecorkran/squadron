@@ -92,6 +92,15 @@ class StructuredFinding:
     # The round that first raised a carried finding; None on a finding that is not carried.
     carried_from: int | None = None
 
+    @property
+    def level(self) -> Severity:
+        """``severity`` (stored lower-case) as the ``Severity`` member; unknown raises ``ValueError``.
+
+        The one conversion: comparing the lower-case string with the upper-case enum
+        never matches.
+        """
+        return Severity(self.severity.upper())
+
 
 @dataclass
 class ReviewFinding:
@@ -465,6 +474,7 @@ class ReviewResult:
                     "category": sf.category,
                     "raw_category": sf.raw_category,
                     "summary": sf.summary,
+                    "description": sf.description,
                     "location": sf.location,
                     "location_verified": sf.location_verified,
                     "conflicts_with": sf.conflicts_with,
