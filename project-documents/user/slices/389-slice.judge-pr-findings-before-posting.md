@@ -295,7 +295,7 @@ The two `sq review pr` paths turn it into exit 1 with no host write and one WARN
 | No decision for any finding sent: no decision line, or lines for unknown ids only | the cost is in the message |
 | The review was saved, and its record cannot be archived or written (D7) | raised by `apply_judgement`, after the judge call |
 
-`DecisionParse.is_empty` covers only the first half of that last row. When there are lines for
+`DecisionParse.is_empty` covers only the first half of the no-decision row. When there are lines for
 unknown ids only, `parse_decisions` fills every id sent as `UNDECIDED` and `is_empty` is false, so
 `judge_review` must check that at least one finding sent is `KEEP` or `DROP`.
 
