@@ -1,0 +1,70 @@
+{
+ "case": "cal.com-ca14740",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`&&` with `isTeamOwner` lets only OWNERs through, so a team ADMIN who is neither organizer nor attendee gets FORBIDDEN on an ordinary team booking. The change introduced this, and the variable name shows admins were meant to be allowed."
+  ],
+  "1": [
+   "FIX",
+   "A differently cased address gets past a lowercased `BLACKLISTED_GUEST_EMAILS` entry, and a case variant of an existing attendee is added again. The blacklist part matters only where that env var is set."
+  ],
+  "2": [
+   "FIX",
+   "The raw `guests` array goes to `sendAddGuestsEmails`, so an existing attendee included in a request with new guests gets the first-invitation email instead of the guests-added one. Pass the filtered list."
+  ],
+  "3": [
+   "FIX",
+   "The server does not dedupe, so a direct API call with a repeated address creates duplicate attendee rows and sends duplicate emails. The dialog blocks exact duplicates, so UI users do not reach this."
+  ],
+  "4": [
+   "FIX",
+   "On event types that disable standard host or attendee emails, adding guests still sends them, unlike the location-change path. The handler needs to pass the event type metadata and gate the sends, while still deciding how newly added guests get their invitation."
+  ],
+  "5": [
+   "FIX",
+   "Any signed-in attendee can call this with an unbounded guest list and no rate limit, sending invitations to arbitrary addresses through the platform mailer. Cap the array length and rate-limit; letting attendees add guests appears intentional."
+  ],
+  "6": [
+   "FIX",
+   "A direct API call can add guests to a cancelled or rejected booking, which sends confirmed-status invitations and attempts a calendar update. The UI does not offer the action for cancelled bookings or upcoming rejected ones."
+  ],
+  "7": [
+   "FIX",
+   "When email or calendar updates fail, the mutation still reports success. The email error is discarded and calendar result objects are ignored, so failures on this path are hard to notice or diagnose."
+  ],
+  "8": [
+   "SKIP",
+   "The raw key reaches only the HTML `<title>`, while the actual mail subject is correct. Existing wrappers such as the location-change emails follow the same pattern."
+  ],
+  "9": [
+   "FIX",
+   "`you_do_not_have_permission` is missing from the English locale, so a refused user, including the team admins in F1, sees the raw key in the toast."
+  ],
+  "10": [
+   "FIX",
+   "A network or other non-tRPC failure shows \"undefined: \u2026\" in the toast, and the `unable_to_add_guests` fallback can never run."
+  ],
+  "11": [
+   "FIX",
+   "An email send failure logs only a fixed string and drops `err`, so it cannot be diagnosed. This is the same change as the logging part of F8."
+  ]
+ },
+ "cost_usd": 0.1653249,
+ "raw_output": "F1: BLOCK \u2014 `&&` with `isTeamOwner` lets only OWNERs through, so a team ADMIN who is neither organizer nor attendee gets FORBIDDEN on an ordinary team booking. The change introduced this, and the variable name shows admins were meant to be allowed.\nF2: FIX \u2014 A differently cased address gets past a lowercased `BLACKLISTED_GUEST_EMAILS` entry, and a case variant of an existing attendee is added again. The blacklist part matters only where that env var is set.\nF3: FIX \u2014 The raw `guests` array goes to `sendAddGuestsEmails`, so an existing attendee included in a request with new guests gets the first-invitation email instead of the guests-added one. Pass the filtered list.\nF4: FIX \u2014 The server does not dedupe, so a direct API call with a repeated address creates duplicate attendee rows and sends duplicate emails. The dialog blocks exact duplicates, so UI users do not reach this.\nF5: FIX \u2014 On event types that disable standard host or attendee emails, adding guests still sends them, unlike the location-change path. The handler needs to pass the event type metadata and gate the sends, while still deciding how newly added guests get their invitation.\nF6: FIX \u2014 Any signed-in attendee can call this with an unbounded guest list and no rate limit, sending invitations to arbitrary addresses through the platform mailer. Cap the array length and rate-limit; letting attendees add guests appears intentional.\nF7: FIX \u2014 A direct API call can add guests to a cancelled or rejected booking, which sends confirmed-status invitations and attempts a calendar update. The UI does not offer the action for cancelled bookings or upcoming rejected ones.\nF8: FIX \u2014 When email or calendar updates fail, the mutation still reports success. The email error is discarded and calendar result objects are ignored, so failures on this path are hard to notice or diagnose.\nF9: SKIP \u2014 The raw key reaches only the HTML `<title>`, while the actual mail subject is correct. Existing wrappers such as the location-change emails follow the same pattern.\nF10: FIX \u2014 `you_do_not_have_permission` is missing from the English locale, so a refused user, including the team admins in F1, sees the raw key in the toast.\nF11: FIX \u2014 A network or other non-tRPC failure shows \"undefined: \u2026\" in the toast, and the `unable_to_add_guests` fallback can never run.\nF12: FIX \u2014 An email send failure logs only a fixed string and drops `err`, so it cannot be diagnosed. This is the same change as the logging part of F8."
+}

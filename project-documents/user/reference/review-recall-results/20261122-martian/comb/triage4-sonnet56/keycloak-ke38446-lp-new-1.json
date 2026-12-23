@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke38446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The raw codes do reach `updateCredential`, but this appears intended: it matches how `createOTPCredential` hands the raw secret to user storage, and leaves storage format to the provider. The provider can only choose its own hashing if it receives the raw input, and the plaintext storage shown is in a test fixture."
+  ],
+  "1": [
+   "SKIP",
+   "The replay is real, but only in the testsuite's `BackwardsCompatibilityUserStorage`, which no deployment uses. A real provider validates its own stored codes and so owns consuming them."
+  ],
+  "2": [
+   "FIX",
+   "A federated user with local codes (which every earlier enrolment created) who regenerates into a provider that accepts recovery codes keeps the old local codes, and `UserCredentialManager.isValid` still accepts them after the provider rejects them, so regeneration does not revoke them. The federated branch should delete the stored recovery credentials; reach is limited to the preview `RECOVERY_CODES` feature with such a custom provider."
+  ],
+  "3": [
+   "SKIP",
+   "The rebuilt model has no ID, but this is test-fixture code, and the failing removal cannot be reached there because the provider never consumes codes, so `allCodesUsed()` is never true."
+  ],
+  "4": [
+   "DROP",
+   "The import is already present at `RecoveryAuthnCodesFormAuthenticator.java:17`."
+  ],
+  "5": [
+   "SKIP",
+   "This is a typo in a test-only config alias, and the finding shows no lookup that depends on it."
+  ],
+  "6": [
+   "SKIP",
+   "The literal `\"keycloak-recovery-authn-codes\"` matches `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID`, so there is no NPE. What remains is style, and it follows the `\"keycloak-otp\"` literal in the same class."
+  ]
+ },
+ "cost_usd": 0.1773384,
+ "raw_output": "F1: SKIP \u2014 The raw codes do reach `updateCredential`, but this appears intended: it matches how `createOTPCredential` hands the raw secret to user storage, and leaves storage format to the provider. The provider can only choose its own hashing if it receives the raw input, and the plaintext storage shown is in a test fixture.\n\nF2: SKIP \u2014 The replay is real, but only in the testsuite's `BackwardsCompatibilityUserStorage`, which no deployment uses. A real provider validates its own stored codes and so owns consuming them.\n\nF3: FIX \u2014 A federated user with local codes (which every earlier enrolment created) who regenerates into a provider that accepts recovery codes keeps the old local codes, and `UserCredentialManager.isValid` still accepts them after the provider rejects them, so regeneration does not revoke them. The federated branch should delete the stored recovery credentials; reach is limited to the preview `RECOVERY_CODES` feature with such a custom provider.\n\nF4: SKIP \u2014 The rebuilt model has no ID, but this is test-fixture code, and the failing removal cannot be reached there because the provider never consumes codes, so `allCodesUsed()` is never true.\n\nF5: DROP \u2014 The import is already present at `RecoveryAuthnCodesFormAuthenticator.java:17`.\n\nF6: SKIP \u2014 This is a typo in a test-only config alias, and the finding shows no lookup that depends on it.\n\nF7: SKIP \u2014 The literal `\"keycloak-recovery-authn-codes\"` matches `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID`, so there is no NPE. What remains is style, and it follows the `\"keycloak-otp\"` literal in the same class."
+}

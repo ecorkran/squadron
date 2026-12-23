@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca10600",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A POST to the credentials callback with an email, a valid backup code and any non-empty `totpCode` skips the password check (`next-auth-options.ts:121`), so this change lets a leaked backup code alone sign in. Require the password, keeping only a server-verified exception for the external `totpEmail` flow; the same line also appears to let accounts without 2FA in with any `totpCode` and no password (older than this change, but far more serious)."
+  ],
+  "1": [
+   "FIX",
+   "Concurrent logins can both consume the same code, or overwrite each other's write and restore a used one (`next-auth-options.ts:139-156`), breaking single use. It takes near-simultaneous requests by someone holding valid codes; make the consume a conditional or locked write."
+  ],
+  "2": [
+   "FIX",
+   "Pressing Escape or clicking the overlay on the codes step leaves 2FA enabled without calling `onEnable`, so the switch can stay stale. The codes remain in component state only until a reload or navigation, after which the user must disable and re-enable 2FA to get new ones; this affects anyone enabling 2FA who dismisses that way."
+  ],
+  "3": [
+   "FIX",
+   "If the browser rejects `clipboard.writeText` (for example, permission denied), the success toast still shows and the user may believe they saved codes they did not. It is uncommon, and where `navigator.clipboard` is missing altogether the call throws before the toast."
+  ],
+  "4": [
+   "FIX",
+   "A valid code typed in uppercase (the placeholder is `XXXXX-XXXXX`) or with stray whitespace is rejected at both login and disable, turning away a user who has lost their authenticator. Normalize case and whitespace on both paths."
+  ],
+  "5": [
+   "SKIP",
+   "This is type-level hardening only; the session select does not load `backupCodes`, so nothing leaks."
+  ],
+  "6": [
+   "SKIP",
+   "The wrong function name is naming only, with no behavior effect."
+  ],
+  "7": [
+   "DROP",
+   "`EnableTwoFactorModal.tsx` has no remaining `TextField` usage, so removing the import is correct."
+  ]
+ },
+ "cost_usd": 0.1471064,
+ "raw_output": "F1: BLOCK \u2014 A POST to the credentials callback with an email, a valid backup code and any non-empty `totpCode` skips the password check (`next-auth-options.ts:121`), so this change lets a leaked backup code alone sign in. Require the password, keeping only a server-verified exception for the external `totpEmail` flow; the same line also appears to let accounts without 2FA in with any `totpCode` and no password (older than this change, but far more serious).\nF2: FIX \u2014 Concurrent logins can both consume the same code, or overwrite each other's write and restore a used one (`next-auth-options.ts:139-156`), breaking single use. It takes near-simultaneous requests by someone holding valid codes; make the consume a conditional or locked write.\nF3: FIX \u2014 Pressing Escape or clicking the overlay on the codes step leaves 2FA enabled without calling `onEnable`, so the switch can stay stale. The codes remain in component state only until a reload or navigation, after which the user must disable and re-enable 2FA to get new ones; this affects anyone enabling 2FA who dismisses that way.\nF4: FIX \u2014 If the browser rejects `clipboard.writeText` (for example, permission denied), the success toast still shows and the user may believe they saved codes they did not. It is uncommon, and where `navigator.clipboard` is missing altogether the call throws before the toast.\nF5: FIX \u2014 A valid code typed in uppercase (the placeholder is `XXXXX-XXXXX`) or with stray whitespace is rejected at both login and disable, turning away a user who has lost their authenticator. Normalize case and whitespace on both paths.\nF6: SKIP \u2014 This is type-level hardening only; the session select does not load `backupCodes`, so nothing leaks.\nF7: SKIP \u2014 The wrong function name is naming only, with no behavior effect.\nF8: DROP \u2014 `EnableTwoFactorModal.tsx` has no remaining `TextField` usage, so removing the import is correct."
+}

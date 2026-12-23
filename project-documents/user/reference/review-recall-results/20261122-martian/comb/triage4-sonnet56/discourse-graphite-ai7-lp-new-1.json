@@ -1,0 +1,15 @@
+{
+ "case": "discourse-graphite-ai7",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim holds for the default light theme. Mobile flag-modal length hint goes from 70% to 30%, group member names on desktop and mobile from 30% to 50%, and the mobile `h3` at `mobile/topic-post.scss:182` from 20% to 50%; restore the original primary values and mirror the secondary ones. The effect is cosmetic, and the `.topic-meta-data h5 a` change (30% to 70%) appears to have no visible effect, since `poster-name` renders no `h5`, though it should be restored too."
+  ]
+ },
+ "cost_usd": 0.15735700000000002,
+ "raw_output": "F1: FIX \u2014 The claim holds for the default light theme. Mobile flag-modal length hint goes from 70% to 30%, group member names on desktop and mobile from 30% to 50%, and the mobile `h3` at `mobile/topic-post.scss:182` from 20% to 50%; restore the original primary values and mirror the secondary ones. The effect is cosmetic, and the `.topic-meta-data h5 a` change (30% to 70%) appears to have no visible effect, since `poster-name` renders no `h5`, though it should be restored too."
+}

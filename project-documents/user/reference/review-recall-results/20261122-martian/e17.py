@@ -1,13 +1,13 @@
-"""Where the known bugs land in a three-way triage: e17.py EVALUATIONS_JSON LABEL RUN (trial, 2026-12-23).
+"""Where the known bugs land in a three- or four-way triage: e17.py EVALUATIONS_JSON LABEL RUN (trial, 2026-12-23).
 
 Matches each golden comment the unjudged entry (sq-lpnew<run>-gate-t) hit to a finding by nearest title, as e16.py
-does, and counts the FIX, MENTION and DROP findings of comb/<LABEL>/ that carry one. A golden comment counts once,
+does, and counts each pile's findings of comb/<LABEL>/ that carry one. A golden comment counts once,
 in the best pile any of its findings reached. No new scoring calls.
 """
 import difflib, json, pathlib, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-PILES = ("FIX", "MENTION", "DROP", "UNDECIDED")
+PILES = ("BLOCK", "FIX", "MENTION", "SKIP", "DROP", "UNDECIDED")  # three- and four-way runs
 SEVERE = ("critical", "high")
 squash = lambda text: " ".join(text.split())
 ratio = lambda a, b: difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio()
@@ -43,11 +43,11 @@ for url, case in json.loads((HERE / "cases.json").read_text()).items():
 
 print(f"run {run}, {label}: cost ${cost:.2f}, title matches under 0.6: {doubtful}")
 print(f"{'pile':10}{'findings':>9}{'with a known bug':>18}{'known bugs':>12}{'crit+high':>11}")
-for p in PILES:
+for p in (p for p in PILES if sent[p]):
     mine = [g for g in goldens.values() if g[0] == p]
     severe = sum(g[1].lower() in SEVERE for g in mine)
     print(f"{p:10}{sent[p]:>9}{matching[p]:>18}{len(mine):>12}{severe:>11}")
-for p in ("MENTION", "DROP"):
+for p in (p for p in ("MENTION", "SKIP", "DROP") if sent[p]):
     print(f"\nknown bugs in {p}:")
     for (name, comment), (pile, severity, title) in goldens.items():
         if pile == p:

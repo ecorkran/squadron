@@ -1,6 +1,6 @@
-"""Trial of a three-way judge on stored reviews: triage_pr.py ALIAS LABEL RUN [JOBS] [CASE].
+"""Trial of a three-way judge on stored reviews: triage_pr.py ALIAS LABEL RUN TEMPLATE [JOBS] [CASE].
 
-Reads the reviews judge_pr.py reads, sends the findings the shipped judge would send, with the diff and triage.yaml,
+Reads the reviews judge_pr.py reads, sends the findings the shipped judge would send, with the diff and TEMPLATE (triage.yaml or triage4.yaml, beside this file),
 and writes comb/<LABEL>/<name>-lp-new-<run>.json: `decisions` maps a review finding's index to [verdict, reason].
 A case with an output is skipped. Run from the squadron checkout with `uv run python <this file> ...`.
 """
@@ -20,10 +20,10 @@ from squadron.recipes.stage_config import stage_model
 from squadron.review.review_client import run_review_with_profile
 from squadron.review.templates import load_template
 
-LINE = re.compile(r"^\W*(F\d+)\b\W*?\b(FIX|MENTION|DROP)\b[\s*:—–-]*(.*)$", re.MULTILINE)
+LINE = re.compile(r"^\W*(F\d+)\b\W*?\b(BLOCK|FIX|MENTION|SKIP|DROP)\b[\s*:—–-]*(.*)$", re.MULTILINE)
 
 
-async def triage_one(case: dict[str, str], source: pathlib.Path, target: pathlib.Path, model: StageModel, sem: asyncio.Semaphore) -> None:
+async def triage_one(case: dict[str, str], source: pathlib.Path, target: pathlib.Path, model: StageModel, template: str, sem: asyncio.Semaphore) -> None:
     sandbox = case["sandbox"]
     async with sem:
         sha = await asyncio.to_thread(git, sandbox, "rev-parse", "HEAD")
@@ -33,7 +33,7 @@ async def triage_one(case: dict[str, str], source: pathlib.Path, target: pathlib
         output = {"case": case["name"], "model": model.model, "sent": [], "decisions": {}, "cost_usd": 0.0, "raw_output": ""}
         if sent:
             result = await run_review_with_profile(
-                load_template(HERE / "triage.yaml"),
+                load_template(HERE / template),
                 {"findings": render_findings(list(recall_findings_from_structured(sent))), "change": diff, "cwd": sandbox},
                 profile=model.profile,
                 model=model.model,
@@ -58,11 +58,11 @@ async def triage_one(case: dict[str, str], source: pathlib.Path, target: pathlib
 
 
 async def main() -> int:
-    if len(sys.argv) < 4:
+    if len(sys.argv) < 5:
         sys.exit(__doc__)
-    alias, label, run = sys.argv[1:4]
-    jobs = int(sys.argv[4]) if len(sys.argv) > 4 else 3
-    only = sys.argv[5] if len(sys.argv) > 5 else None
+    alias, label, run, template = sys.argv[1:5]
+    jobs = int(sys.argv[5]) if len(sys.argv) > 5 else 3
+    only = sys.argv[6] if len(sys.argv) > 6 else None
     if reason := unusable_alias_reason("judge", alias):
         sys.exit(reason)
     model = stage_model(alias)
@@ -76,7 +76,7 @@ async def main() -> int:
         if not (folder / source.name).exists()
     ]
     sem = asyncio.Semaphore(jobs)
-    results = await asyncio.gather(*(triage_one(*item, model, sem) for item in work), return_exceptions=True)
+    results = await asyncio.gather(*(triage_one(*item, model, template, sem) for item in work), return_exceptions=True)
     failed = [(source.name, r) for (_, source, _), r in zip(work, results, strict=True) if isinstance(r, BaseException)]
     print(f"triaged {len(work) - len(failed)}, failed {len(failed)}")
     for name, error in failed:

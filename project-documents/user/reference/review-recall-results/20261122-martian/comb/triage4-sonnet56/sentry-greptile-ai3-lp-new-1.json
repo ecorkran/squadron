@@ -1,0 +1,40 @@
+{
+ "case": "sentry-greptile-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A discover-dataset query containing `!event.type:error`, or an OR that includes `event.type:error`, passes the substring check, so `count()` becomes `sum(sample_weight)` over non-error rows and returns wrong values or a failed query. It is limited to all-allowlisted project sets, and negating errors is an uncommon query."
+  ],
+  "1": [
+   "FIX",
+   "`_get_event_stats` decides from the outer `dataset` and the raw request query, not `scoped_dataset` and the rewritten query. On split dashboard widgets under a metrics dataset, error results are therefore never upsampled and show raw counts; this needs `metrics_enhanced`, a `dashboardWidgetId` and allowlisted projects."
+  ],
+  "2": [
+   "FIX",
+   "In top-N requests on allowlisted projects, `orderby` and equations still use raw `count()`, so series can be chosen or ordered by raw counts while upsampled values are plotted. Equations containing `count()` also stay raw."
+  ],
+  "3": [
+   "FIX",
+   "The problem is real: with `transformAliasToInputFormat=1`, `process_results` renames the `count` key to `upsampled_count() as count`, while the serializer looks up `count()`, so the series likely reads as zeros. It affects only allowlisted error or `event.type:error` queries that pass this flag, and I found no frontend caller that does so on those datasets."
+  ],
+  "4": [
+   "SKIP",
+   "`sample_weight` belongs to the external Snuba schema, so its absence elsewhere in this repo shows no defect. I could not verify the column from here, and the finding identifies no concrete code change."
+  ],
+  "5": [
+   "SKIP",
+   "This is a test-factory helper only. A swallowed fixture error would still make the upsampled-count assertion fail, so there is no production effect."
+  ]
+ },
+ "cost_usd": 0.300313,
+ "raw_output": "I'm verifying the findings against the code; F1, F2 and F4 check out so far, and I'm finishing F4's response-key path and the remaining items.\nF1: FIX \u2014 A discover-dataset query containing `!event.type:error`, or an OR that includes `event.type:error`, passes the substring check, so `count()` becomes `sum(sample_weight)` over non-error rows and returns wrong values or a failed query. It is limited to all-allowlisted project sets, and negating errors is an uncommon query.\nF2: FIX \u2014 `_get_event_stats` decides from the outer `dataset` and the raw request query, not `scoped_dataset` and the rewritten query. On split dashboard widgets under a metrics dataset, error results are therefore never upsampled and show raw counts; this needs `metrics_enhanced`, a `dashboardWidgetId` and allowlisted projects.\nF3: FIX \u2014 In top-N requests on allowlisted projects, `orderby` and equations still use raw `count()`, so series can be chosen or ordered by raw counts while upsampled values are plotted. Equations containing `count()` also stay raw.\nF4: FIX \u2014 The problem is real: with `transformAliasToInputFormat=1`, `process_results` renames the `count` key to `upsampled_count() as count`, while the serializer looks up `count()`, so the series likely reads as zeros. It affects only allowlisted error or `event.type:error` queries that pass this flag, and I found no frontend caller that does so on those datasets.\nF5: SKIP \u2014 `sample_weight` belongs to the external Snuba schema, so its absence elsewhere in this repo shows no defect. I could not verify the column from here, and the finding identifies no concrete code change.\nF6: SKIP \u2014 This is a test-factory helper only. A swallowed fixture error would still make the upsampled-count assertion fail, so there is no production effect."
+}

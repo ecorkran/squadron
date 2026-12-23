@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "A blocked signup is counted only once: on Rails 3.2.12 the increment made while validating in `user.save` is rolled back when the save fails, leaving only the one from `user.valid?`. Only a successful signup matching a `:do_nothing` entry counts twice; that inflates a statistic on rows nothing in this change creates, and does not affect blocking."
+  ],
+  "1": [
+   "FIX",
+   "`where(email: email)` is exact-match and signup assigns `params[:email]` without downcasing, so changing the case of a blocklisted address gets past the block. Exposure is limited because nothing in this change adds rows to `blocked_emails`, so only manually inserted entries are affected."
+  ],
+  "2": [
+   "FIX",
+   "Any server email error, including \"has already been taken\" on an ordinary signup, makes the inline check show the generic `user.email.invalid` text for that address until the page reloads. The effect is a misleading reason (the flash does show the real one); the shared array and duplicate pushes have no practical effect."
+  ],
+  "3": [
+   "DROP",
+   "`be_within_one_second_of` is defined in `spec/support/time_matcher.rb`, which `spec/spec_helper.rb:54` loads, and other specs already use it."
+  ]
+ },
+ "cost_usd": 0.0868012,
+ "raw_output": "F1: SKIP \u2014 A blocked signup is counted only once: on Rails 3.2.12 the increment made while validating in `user.save` is rolled back when the save fails, leaving only the one from `user.valid?`. Only a successful signup matching a `:do_nothing` entry counts twice; that inflates a statistic on rows nothing in this change creates, and does not affect blocking.\nF2: FIX \u2014 `where(email: email)` is exact-match and signup assigns `params[:email]` without downcasing, so changing the case of a blocklisted address gets past the block. Exposure is limited because nothing in this change adds rows to `blocked_emails`, so only manually inserted entries are affected.\nF3: FIX \u2014 Any server email error, including \"has already been taken\" on an ordinary signup, makes the inline check show the generic `user.email.invalid` text for that address until the page reloads. The effect is a misleading reason (the flash does show the real one); the shared array and duplicate pushes have no practical effect.\nF4: DROP \u2014 `be_within_one_second_of` is defined in `spec/support/time_matcher.rb`, which `spec/spec_helper.rb:54` loads, and other specs already use it."
+}

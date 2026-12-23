@@ -1,0 +1,15 @@
+{
+ "case": "sentry-ge80168",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `MetricAlertDetectorHandler` leaves the abstract members unimplemented, so `Detector.detector_handler` raises `TypeError` for a `metric_alert_fire` detector where it previously returned `[]`, and that would abort a `process_detectors` loop. It doesn't need to block, because the only callers of `process_detectors` I found in the Python code are tests, and the code says these issues aren't created yet."
+  ]
+ },
+ "cost_usd": 0.0681391,
+ "raw_output": "F1: FIX \u2014 True: `MetricAlertDetectorHandler` leaves the abstract members unimplemented, so `Detector.detector_handler` raises `TypeError` for a `metric_alert_fire` detector where it previously returned `[]`, and that would abort a `process_detectors` loop. It doesn't need to block, because the only callers of `process_detectors` I found in the Python code are tests, and the code says these issues aren't created yet."
+}

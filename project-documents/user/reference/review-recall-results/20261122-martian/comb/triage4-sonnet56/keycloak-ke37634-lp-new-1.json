@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke37634",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True: `rawTokenId` is never null-checked. Both current paths always supply a non-null value (a generated ID or a substring), so nothing can trigger it today."
+  ],
+  "1": [
+   "DROP",
+   "The NPE isn't reachable on the cited paths: `ClientsResource.getClient` sets the context client for admin policy evaluation, and `KeycloakIdentity`'s ID-token path runs from the token endpoint with a client already set. Access-token mappers already made the same context-client lightweight check."
+  ],
+  "2": [
+   "FIX",
+   "The condition is inverted, so fixing the offset alone would make correct grant shortcuts fail. Today the wrong offset hides this, so the claimed test failures don't occur, but the matcher never verifies the grant; test code only, to be fixed together with F4."
+  ],
+  "3": [
+   "FIX",
+   "`substring(3, 5)` reads across the token-type and grant fields instead of `substring(4, 6)`, so integration tests using `isAccessTokenId` would not catch a wrong grant shortcut. Test code only; correct it together with the F3 inversion."
+  ]
+ },
+ "cost_usd": 0.2278905,
+ "raw_output": "F1: SKIP \u2014 True: `rawTokenId` is never null-checked. Both current paths always supply a non-null value (a generated ID or a substring), so nothing can trigger it today.\nF2: DROP \u2014 The NPE isn't reachable on the cited paths: `ClientsResource.getClient` sets the context client for admin policy evaluation, and `KeycloakIdentity`'s ID-token path runs from the token endpoint with a client already set. Access-token mappers already made the same context-client lightweight check.\nF3: FIX \u2014 The condition is inverted, so fixing the offset alone would make correct grant shortcuts fail. Today the wrong offset hides this, so the claimed test failures don't occur, but the matcher never verifies the grant; test code only, to be fixed together with F4.\nF4: FIX \u2014 `substring(3, 5)` reads across the token-type and grant fields instead of `substring(4, 6)`, so integration tests using `isAccessTokenId` would not catch a wrong grant shortcut. Test code only; correct it together with the F3 inversion."
+}

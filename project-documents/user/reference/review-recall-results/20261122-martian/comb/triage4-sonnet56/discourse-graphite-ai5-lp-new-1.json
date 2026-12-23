@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`_header.html.erb` nests `.title` and `.panel` inside `.row`, so the new flex layout treats `.row` as the only item and `.panel` no longer floats or aligns right. Logged-out users see a misplaced login button on `no_ember` pages (activation, invite, email links) and in the `<noscript>` fallback; this is a layout defect only, and the button still works."
+  ],
+  "1": [
+   "FIX",
+   "On mobile, a small action with a custom message keeps `margin-left: -40px` (`mobile/topic-post.scss:521`) although the 4em gutter it offset is gone. The message is pulled into the avatar column; the harm is visual and limited to these posts."
+  ],
+  "2": [
+   "SKIP",
+   "`-ms-align-items` is a dead declaration that browsers ignore, and the real `-ms-flex-align` and `align-items` sit beside it, so behavior is unaffected."
+  ],
+  "3": [
+   "DROP",
+   "`-webkit-order` is a real prefixed property, used by WebKit's implementation of the current flexbox spec (Safari before 9, Chrome before 29), so the claim that it does not exist is wrong."
+  ]
+ },
+ "cost_usd": 0.1317145,
+ "raw_output": "F1: FIX \u2014 `_header.html.erb` nests `.title` and `.panel` inside `.row`, so the new flex layout treats `.row` as the only item and `.panel` no longer floats or aligns right. Logged-out users see a misplaced login button on `no_ember` pages (activation, invite, email links) and in the `<noscript>` fallback; this is a layout defect only, and the button still works.\nF2: FIX \u2014 On mobile, a small action with a custom message keeps `margin-left: -40px` (`mobile/topic-post.scss:521`) although the 4em gutter it offset is gone. The message is pulled into the avatar column; the harm is visual and limited to these posts.\nF3: SKIP \u2014 `-ms-align-items` is a dead declaration that browsers ignore, and the real `-ms-flex-align` and `align-items` sit beside it, so behavior is unaffected.\nF4: DROP \u2014 `-webkit-order` is a real prefixed property, used by WebKit's implementation of the current flexbox spec (Safari before 9, Chrome before 29), so the claim that it does not exist is wrong."
+}

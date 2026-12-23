@@ -1,0 +1,110 @@
+{
+ "case": "cal.com-ca11059",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`prisma` is never imported, and the `declare global` in `packages/prisma/index.ts` likely hides this from TypeScript. That global is only assigned outside production, so in production every Salesforce `getClient` rejects (ReferenceError unless something else sets it), with no feature flag."
+  ],
+  "1": [
+   "BLOCK",
+   "Every non-sync Google token refresh writes the `{success, data}` wrapper to `credential.key`. The next `googleCredentialSchema.parse(credential.key)` then throws, which breaks Google Calendar for ordinary users."
+  ],
+  "2": [
+   "BLOCK",
+   "With sync enabled and a Bigin token expired, `credential.id` is sent as `calcomUserId`, so the external endpoint is asked about a different user. This is a cross-user credential risk; pass `credential.userId`."
+  ],
+  "3": [
+   "BLOCK",
+   "An Office 365 refresh response without `refresh_token` (sync off) overwrites the stored token with the literal `\"refresh_token\"`. In sync mode the parser also strips `expires_in`, `expiry_date` and `refresh_token`, so bad credentials are persisted."
+  ],
+  "4": [
+   "BLOCK",
+   "With `CALCOM_CREDENTIAL_SYNC_ENDPOINT` and sharing enabled, Google, HubSpot, Zoho CRM and Zoho Bigin read token fields from a raw `Response`. Refresh fails, and HubSpot can persist a NaN expiry."
+  ],
+  "5": [
+   "BLOCK",
+   "With sharing enabled, the webhook indexes folder-keyed metadata by DB slug. Google, Office 365, Lark, Teams, Zoom and other mismatched apps always get 404."
+  ],
+  "6": [
+   "BLOCK",
+   "In sync mode Zoom sends `appSlug: \"zoomvideo\"` but its slug is `zoom`, so the sync endpoint is asked for a nonexistent app and Zoom refresh can't work."
+  ],
+  "7": [
+   "SKIP",
+   "This server-side call to Salesforce gets the \"OK\" reason phrase over HTTP/1.1, so the HTTP/2 failure is far-fetched."
+  ],
+  "8": [
+   "FIX",
+   "When an Office 365 refresh response fails validation, the parser throws a generic error and the Zod error and Microsoft response body are no longer logged."
+  ],
+  "9": [
+   "SKIP",
+   "The `success` checks are dead code because the helper throws, but the failure still surfaces as the same error."
+  ],
+  "10": [
+   "FIX",
+   "When sharing is enabled, the webhook compares its secret with `!==`, a timing side channel on the only authentication for writing credentials. Use `timingSafeEqual`; the unset-secret case is already blocked by the gate."
+  ],
+  "11": [
+   "FIX",
+   "A holder of the webhook secret who sends a malformed body or bad ciphertext gets an unhandled 500. Decrypted JSON of any shape is also stored as `Credential.key`."
+  ],
+  "12": [
+   "DROP",
+   "Both computed keys stringify to the same name, and the later `z.unknown().optional()` overwrites the numeric one. Only `access_token` is required, so real responses don't fail validation as claimed."
+  ],
+  "13": [
+   "BLOCK",
+   "Same defect as F4: an Office 365 response without `refresh_token` replaces the real stored token with the literal `\"refresh_token\"`, and the next refresh fails."
+  ],
+  "14": [
+   "BLOCK",
+   "Same defect as F5: in sync mode, Google, HubSpot and both Zoho services receive a `Response` where they expect parsed tokens, so refresh fails."
+  ],
+  "15": [
+   "BLOCK",
+   "Same defect as F3: `credentialId` is `credential.id`, sent to the sync endpoint as the user id when sync is enabled."
+  ],
+  "16": [
+   "SKIP",
+   "Same as F8: the `statusText` failure is far-fetched over HTTP/1.1, and `HttpError` is imported."
+  ],
+  "17": [
+   "SKIP",
+   "The unreachable branch has no behavior effect; the lost Office 365 logging it mentions is covered by F9."
+  ],
+  "18": [
+   "FIX",
+   "Same as F9: a failed Office 365 refresh validation no longer logs the provider response, which makes it hard to diagnose."
+  ],
+  "19": [
+   "SKIP",
+   "The constant is only used for truthiness, so its string type has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.26458560000000003,
+ "raw_output": "F1: BLOCK \u2014 `prisma` is never imported, and the `declare global` in `packages/prisma/index.ts` likely hides this from TypeScript. That global is only assigned outside production, so in production every Salesforce `getClient` rejects (ReferenceError unless something else sets it), with no feature flag.\nF2: BLOCK \u2014 Every non-sync Google token refresh writes the `{success, data}` wrapper to `credential.key`. The next `googleCredentialSchema.parse(credential.key)` then throws, which breaks Google Calendar for ordinary users.\nF3: BLOCK \u2014 With sync enabled and a Bigin token expired, `credential.id` is sent as `calcomUserId`, so the external endpoint is asked about a different user. This is a cross-user credential risk; pass `credential.userId`.\nF4: BLOCK \u2014 An Office 365 refresh response without `refresh_token` (sync off) overwrites the stored token with the literal `\"refresh_token\"`. In sync mode the parser also strips `expires_in`, `expiry_date` and `refresh_token`, so bad credentials are persisted.\nF5: BLOCK \u2014 With `CALCOM_CREDENTIAL_SYNC_ENDPOINT` and sharing enabled, Google, HubSpot, Zoho CRM and Zoho Bigin read token fields from a raw `Response`. Refresh fails, and HubSpot can persist a NaN expiry.\nF6: BLOCK \u2014 With sharing enabled, the webhook indexes folder-keyed metadata by DB slug. Google, Office 365, Lark, Teams, Zoom and other mismatched apps always get 404.\nF7: BLOCK \u2014 In sync mode Zoom sends `appSlug: \"zoomvideo\"` but its slug is `zoom`, so the sync endpoint is asked for a nonexistent app and Zoom refresh can't work.\nF8: SKIP \u2014 This server-side call to Salesforce gets the \"OK\" reason phrase over HTTP/1.1, so the HTTP/2 failure is far-fetched.\nF9: FIX \u2014 When an Office 365 refresh response fails validation, the parser throws a generic error and the Zod error and Microsoft response body are no longer logged.\nF10: SKIP \u2014 The `success` checks are dead code because the helper throws, but the failure still surfaces as the same error.\nF11: FIX \u2014 When sharing is enabled, the webhook compares its secret with `!==`, a timing side channel on the only authentication for writing credentials. Use `timingSafeEqual`; the unset-secret case is already blocked by the gate.\nF12: FIX \u2014 A holder of the webhook secret who sends a malformed body or bad ciphertext gets an unhandled 500. Decrypted JSON of any shape is also stored as `Credential.key`.\nF13: DROP \u2014 Both computed keys stringify to the same name, and the later `z.unknown().optional()` overwrites the numeric one. Only `access_token` is required, so real responses don't fail validation as claimed.\nF14: BLOCK \u2014 Same defect as F4: an Office 365 response without `refresh_token` replaces the real stored token with the literal `\"refresh_token\"`, and the next refresh fails.\nF15: BLOCK \u2014 Same defect as F5: in sync mode, Google, HubSpot and both Zoho services receive a `Response` where they expect parsed tokens, so refresh fails.\nF16: BLOCK \u2014 Same defect as F3: `credentialId` is `credential.id`, sent to the sync endpoint as the user id when sync is enabled.\nF17: SKIP \u2014 Same as F8: the `statusText` failure is far-fetched over HTTP/1.1, and `HttpError` is imported.\nF18: SKIP \u2014 The unreachable branch has no behavior effect; the lost Office 365 logging it mentions is covered by F9.\nF19: FIX \u2014 Same as F9: a failed Office 365 refresh validation no longer logs the provider response, which makes it hard to diagnose.\nF20: SKIP \u2014 The constant is only used for truthiness, so its string type has no behavior effect."
+}

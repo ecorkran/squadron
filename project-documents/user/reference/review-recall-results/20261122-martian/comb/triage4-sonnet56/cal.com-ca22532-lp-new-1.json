@@ -1,0 +1,40 @@
+{
+ "case": "cal.com-ca22532",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`EventAdvancedTab.tsx:372` passes no `onChanged`, and the mutation invalidates nothing. After deleting the cache from the event-type tab, the old timestamp and delete action stay on screen until the query is refetched, for example by a reload."
+  ],
+  "1": [
+   "SKIP",
+   "True that existing rows get the migration time, but the migration evidently intends that default for legacy rows. The effect is only a temporary, display-only timestamp that real cache writes replace."
+  ],
+  "2": [
+   "FIX",
+   "Running `./scripts/test-gcal-webhooks.sh` from the repo root creates or edits a `.env` outside the repository, so the app never picks up the webhook URL. Only developers who run this helper script are affected."
+  ],
+  "3": [
+   "FIX",
+   "`connectedCalendars.handler.ts:28` constructs the real repository regardless of the global `calendar-cache` flag. With the flag off and rows left over in the table, users still see cache status and \"Delete cached data\" for a disabled feature."
+  ],
+  "4": [
+   "FIX",
+   "Every non-US-locale user who opens the menu on a Google calendar with cached data sees the timestamp in `en-US` format, such as month/day order, inside otherwise localized text. Only the display is affected."
+  ],
+  "5": [
+   "SKIP",
+   "The parameter type is wider than `updateMany` supports, but the only caller passes `{}`, so there is no behavior effect today."
+  ]
+ },
+ "cost_usd": 0.12426480000000001,
+ "raw_output": "F1: FIX \u2014 `EventAdvancedTab.tsx:372` passes no `onChanged`, and the mutation invalidates nothing. After deleting the cache from the event-type tab, the old timestamp and delete action stay on screen until the query is refetched, for example by a reload.\nF2: SKIP \u2014 True that existing rows get the migration time, but the migration evidently intends that default for legacy rows. The effect is only a temporary, display-only timestamp that real cache writes replace.\nF3: FIX \u2014 Running `./scripts/test-gcal-webhooks.sh` from the repo root creates or edits a `.env` outside the repository, so the app never picks up the webhook URL. Only developers who run this helper script are affected.\nF4: FIX \u2014 `connectedCalendars.handler.ts:28` constructs the real repository regardless of the global `calendar-cache` flag. With the flag off and rows left over in the table, users still see cache status and \"Delete cached data\" for a disabled feature.\nF5: FIX \u2014 Every non-US-locale user who opens the menu on a Google calendar with cached data sees the timestamp in `en-US` format, such as month/day order, inside otherwise localized text. Only the display is affected.\nF6: SKIP \u2014 The parameter type is wider than `updateMany` supports, but the only caller passes `{}`, so there is no behavior effect today."
+}

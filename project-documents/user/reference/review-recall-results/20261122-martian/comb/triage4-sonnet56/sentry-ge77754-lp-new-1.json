@@ -1,0 +1,35 @@
+{
+ "case": "sentry-ge77754",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`timezone.now()` is evaluated once when the class is defined, so every outbound task payload built from an inbound assignment or unassignment carries the process's import time as `queued`. Nothing reads it yet, so the harm is latent; use `field(default_factory=timezone.now)`."
+  ],
+  "1": [
+   "SKIP",
+   "The only producer of the dict is `to_dict()` on a source built by `from_integration` with an integer `integration.id`, so a string ID or unknown keys would take a far-fetched path such as a future schema change across a deploy. Passing the object instead of a dict is a structural preference."
+  ],
+  "2": [
+   "SKIP",
+   "It is true that a group linked to two issues in one integration no longer propagates an inbound assignment to the other issue. The change evidently intends this per-integration suppression, as its comment and test show, and the multiple-link case is uncommon."
+  ],
+  "3": [
+   "DROP",
+   "Celery is configured with `CELERY_TASK_SERIALIZER = \"pickle\"` and `CELERY_ACCEPT_CONTENT = {\"pickle\"}` (`src/sentry/conf/server.py:739-741`), so a `datetime` in the task kwargs serializes fine."
+  ],
+  "4": [
+   "SKIP",
+   "The typo in a test name has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.08822919999999998,
+ "raw_output": "F1: FIX \u2014 `timezone.now()` is evaluated once when the class is defined, so every outbound task payload built from an inbound assignment or unassignment carries the process's import time as `queued`. Nothing reads it yet, so the harm is latent; use `field(default_factory=timezone.now)`.\nF2: SKIP \u2014 The only producer of the dict is `to_dict()` on a source built by `from_integration` with an integer `integration.id`, so a string ID or unknown keys would take a far-fetched path such as a future schema change across a deploy. Passing the object instead of a dict is a structural preference.\nF3: SKIP \u2014 It is true that a group linked to two issues in one integration no longer propagates an inbound assignment to the other issue. The change evidently intends this per-integration suppression, as its comment and test show, and the multiple-link case is uncommon.\nF4: DROP \u2014 Celery is configured with `CELERY_TASK_SERIALIZER = \"pickle\"` and `CELERY_ACCEPT_CONTENT = {\"pickle\"}` (`src/sentry/conf/server.py:739-741`), so a `datetime` in the task kwargs serializes fine.\nF5: SKIP \u2014 The typo in a test name has no behavior effect."
+}

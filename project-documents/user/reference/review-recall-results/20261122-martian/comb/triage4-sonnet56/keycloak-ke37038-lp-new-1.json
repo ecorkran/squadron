@@ -1,0 +1,40 @@
+{
+ "case": "keycloak-ke37038",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "An admin with only an all-groups VIEW grant passes `requireManage()` in `addTopLevelGroup`, so they can create top-level groups or move any subgroup to the top level. This privilege escalation is new in this change and reachable only with the experimental V2 flag and permissions enabled on the realm."
+  ],
+  "1": [
+   "FIX",
+   "With an all-groups VIEW_MEMBERS or MANAGE_MEMBERS grant, the method returns the type resource's UUID as a group ID, so that admin's user search returns nothing. Per-group grants are never collected, so restricted counts are 0; this fails closed and only affects experimental V2."
+  ],
+  "2": [
+   "FIX",
+   "Whenever the `GROUPS` restriction is set under V2, the JPA subquery requires a V1-style `group.resource.<id>` resource, so restricted search and parameter-based count match no users. It needs fixing along with F2, and only affects experimental V2."
+  ],
+  "3": [
+   "FIX",
+   "Once a group has its own V2 resource, which has no type, an all-groups grant is no longer evaluated for it. Flat and subgroup listings and per-group checks then deny an admin who should have access, while the hierarchy listing honors the grant (experimental V2 only)."
+  ],
+  "4": [
+   "FIX",
+   "On a realm that enabled V2 before this change there is no `Groups` type resource, so `findByResource(server, null)` throws an NPE for delegated admins who reach the fallback. A null guard would cover it; only experimental V2 realms carried across the upgrade are affected."
+  ],
+  "5": [
+   "DROP",
+   "`hasOneAdminRole` checks only admin-client roles, and `admin` is a realm role rather than one of those client roles, so the removed argument granted nothing. Master `admin` holders still get `manage-users` and `view-users` through composites, and the `GroupPermissions` checks cited never included `ADMIN`."
+  ]
+ },
+ "cost_usd": 0.3389308,
+ "raw_output": "F1: BLOCK \u2014 An admin with only an all-groups VIEW grant passes `requireManage()` in `addTopLevelGroup`, so they can create top-level groups or move any subgroup to the top level. This privilege escalation is new in this change and reachable only with the experimental V2 flag and permissions enabled on the realm.\nF2: FIX \u2014 With an all-groups VIEW_MEMBERS or MANAGE_MEMBERS grant, the method returns the type resource's UUID as a group ID, so that admin's user search returns nothing. Per-group grants are never collected, so restricted counts are 0; this fails closed and only affects experimental V2.\nF3: FIX \u2014 Whenever the `GROUPS` restriction is set under V2, the JPA subquery requires a V1-style `group.resource.<id>` resource, so restricted search and parameter-based count match no users. It needs fixing along with F2, and only affects experimental V2.\nF4: FIX \u2014 Once a group has its own V2 resource, which has no type, an all-groups grant is no longer evaluated for it. Flat and subgroup listings and per-group checks then deny an admin who should have access, while the hierarchy listing honors the grant (experimental V2 only).\nF5: FIX \u2014 On a realm that enabled V2 before this change there is no `Groups` type resource, so `findByResource(server, null)` throws an NPE for delegated admins who reach the fallback. A null guard would cover it; only experimental V2 realms carried across the upgrade are affected.\nF6: DROP \u2014 `hasOneAdminRole` checks only admin-client roles, and `admin` is a realm role rather than one of those client roles, so the removed argument granted nothing. Master `admin` holders still get `manage-users` and `view-users` through composites, and the `GroupPermissions` checks cited never included `ADMIN`."
+}

@@ -1,0 +1,35 @@
+{
+ "case": "discourse-graphite-ai2",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A logged-in user with no `TopicUser` row for the topic (a shared or typed link, or a different account from the one emailed) gets nil at `tu.notification_level` and a 500. Normal email recipients have a row, because the mailer calls `TopicUser.change`, so this is uncommon."
+  ],
+  "1": [
+   "BLOCK",
+   "`tu.save!` leaves `notifications_reason_id` null, and `update_last_read` then sets any such row whose read time is over the threshold to tracking, whatever its current level. An auto-tracked user who unsubscribes and reads the topic again is silently re-subscribed, which defeats the new feature; `TopicUser.change` sets the reason and publishes the update."
+  ],
+  "2": [
+   "FIX",
+   "The new GET changes state for any logged-in user, so a cross-site image tag, prefetch or a reload can lower or mute their notification level. The harm is limited to that per-topic setting, and it can be undone."
+  ],
+  "3": [
+   "FIX",
+   "A watching or tracking user who follows the email link is only moved to regular, yet the page says notifications will stop, and mentions and replies still notify them. The step-down looks deliberate, so the wording or the level needs to match."
+  ],
+  "4": [
+   "DROP",
+   "The resolver's `findTemplate` decamelizes `topicUnsubscribe` to `topic_unsubscribe` and replaces the underscore with a slash, so it finds `topic/unsubscribe` (`ember/resolver.js.es6:158`)."
+  ]
+ },
+ "cost_usd": 0.1961252,
+ "raw_output": "F1: FIX \u2014 A logged-in user with no `TopicUser` row for the topic (a shared or typed link, or a different account from the one emailed) gets nil at `tu.notification_level` and a 500. Normal email recipients have a row, because the mailer calls `TopicUser.change`, so this is uncommon.\n\nF2: BLOCK \u2014 `tu.save!` leaves `notifications_reason_id` null, and `update_last_read` then sets any such row whose read time is over the threshold to tracking, whatever its current level. An auto-tracked user who unsubscribes and reads the topic again is silently re-subscribed, which defeats the new feature; `TopicUser.change` sets the reason and publishes the update.\n\nF3: FIX \u2014 The new GET changes state for any logged-in user, so a cross-site image tag, prefetch or a reload can lower or mute their notification level. The harm is limited to that per-topic setting, and it can be undone.\n\nF4: FIX \u2014 A watching or tracking user who follows the email link is only moved to regular, yet the page says notifications will stop, and mentions and replies still notify them. The step-down looks deliberate, so the wording or the level needs to match.\n\nF5: DROP \u2014 The resolver's `findTemplate` decamelizes `topicUnsubscribe` to `topic_unsubscribe` and replaces the underscore with a slash, so it finds `topic/unsubscribe` (`ember/resolver.js.es6:158`)."
+}

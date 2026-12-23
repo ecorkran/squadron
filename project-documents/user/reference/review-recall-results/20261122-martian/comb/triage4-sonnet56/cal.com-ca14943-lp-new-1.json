@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca14943",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "DROP",
+   "The failure needs a scheduled row with `retryCount > 1`, but a row that reaches 2 is deleted at the start of the next run, before it can be retried and succeed; only a narrow overlapping-run race could produce one. Only the SMS cron increments `retryCount`, so the missing method filter has no effect on other reminder types."
+  ],
+  "1": [
+   "FIX",
+   "If a row is cancelled mid-run (P2025) or the DB fails briefly, the update in the `catch` (line 190) throws out of the loop. The remaining SMS reminders are skipped until a later cron run, scheduled every 15 minutes."
+  ],
+  "2": [
+   "FIX",
+   "Overlapping cron runs can both write the same `retryCount + 1`, losing an increment, so a failing reminder gets more attempts than the cap allows. The trigger is uncommon, and `{ increment: 1 }` at lines 184 and 195 fixes it."
+  ],
+  "3": [
+   "FIX",
+   "An SMS-locked user or team, an exhausted monthly rate limit or missing Twilio config counts as a failed attempt. After two runs (about 30 minutes) the not-yet-due reminder is permanently deleted, so it is never sent even if the condition clears; this affects only SMS reminders queued for the cron."
+  ]
+ },
+ "cost_usd": 0.0980483,
+ "raw_output": "F1: DROP \u2014 The failure needs a scheduled row with `retryCount > 1`, but a row that reaches 2 is deleted at the start of the next run, before it can be retried and succeed; only a narrow overlapping-run race could produce one. Only the SMS cron increments `retryCount`, so the missing method filter has no effect on other reminder types.\n\nF2: FIX \u2014 If a row is cancelled mid-run (P2025) or the DB fails briefly, the update in the `catch` (line 190) throws out of the loop. The remaining SMS reminders are skipped until a later cron run, scheduled every 15 minutes.\n\nF3: FIX \u2014 Overlapping cron runs can both write the same `retryCount + 1`, losing an increment, so a failing reminder gets more attempts than the cap allows. The trigger is uncommon, and `{ increment: 1 }` at lines 184 and 195 fixes it.\n\nF4: FIX \u2014 An SMS-locked user or team, an exhausted monthly rate limit or missing Twilio config counts as a failed attempt. After two runs (about 30 minutes) the not-yet-due reminder is permanently deleted, so it is never sent even if the condition clears; this affects only SMS reminders queued for the cron."
+}

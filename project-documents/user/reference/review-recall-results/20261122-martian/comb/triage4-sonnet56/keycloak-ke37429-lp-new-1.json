@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke37429",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `totpStep1` (account) and `loginTotpStep1` (login) in the `lt` bundles are now Italian, replacing Lithuanian text. Every Lithuanian-locale user setting up TOTP sees the instruction in the wrong language."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: the `zh_CN` account `totpStep1` is in Traditional Chinese, while the matching login string is Simplified. Simplified Chinese users of the account TOTP page see the wrong script, though it is still largely readable."
+  ],
+  "2": [
+   "FIX",
+   "The prefix and suffix scans can overlap, so `substring` can throw (for example `aa` against `a`). This only happens in the build-time verifier on a string that already fails the check, where a stack trace replaces the diagnostic."
+  ],
+  "3": [
+   "BLOCK",
+   "Both UIs get raw bundle values through `ThemeResource` and interpolate with i18next's `{{n}}` syntax, and this change replaced `{{0}}` with `{0}` in both the account-ui and admin-ui English bundles. A multivalued size validation error on account personal info or admin user create/edit now shows literal placeholders and choice syntax."
+  ],
+  "4": [
+   "FIX",
+   "Confirmed: `normalizeValue` replaces the whole choice block before the HTML check, so markup inside a branch of a translation passes the new sanitization gate unflagged. It takes a malicious or mistaken translation of these particular keys to trigger."
+  ],
+  "5": [
+   "SKIP",
+   "The unchecked exception still fails the build, with a message naming the file and its cause. Only the exception type and presentation differ."
+  ],
+  "6": [
+   "SKIP",
+   "The stray `n` in both the `da` and `lt` email bodies was already there on the old lines. This change did not introduce it or make it worse."
+  ]
+ },
+ "cost_usd": 0.3657324,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `totpStep1` (account) and `loginTotpStep1` (login) in the `lt` bundles are now Italian, replacing Lithuanian text. Every Lithuanian-locale user setting up TOTP sees the instruction in the wrong language.\nF2: FIX \u2014 Confirmed: the `zh_CN` account `totpStep1` is in Traditional Chinese, while the matching login string is Simplified. Simplified Chinese users of the account TOTP page see the wrong script, though it is still largely readable.\nF3: FIX \u2014 The prefix and suffix scans can overlap, so `substring` can throw (for example `aa` against `a`). This only happens in the build-time verifier on a string that already fails the check, where a stack trace replaces the diagnostic.\nF4: BLOCK \u2014 Both UIs get raw bundle values through `ThemeResource` and interpolate with i18next's `{{n}}` syntax, and this change replaced `{{0}}` with `{0}` in both the account-ui and admin-ui English bundles. A multivalued size validation error on account personal info or admin user create/edit now shows literal placeholders and choice syntax.\nF5: FIX \u2014 Confirmed: `normalizeValue` replaces the whole choice block before the HTML check, so markup inside a branch of a translation passes the new sanitization gate unflagged. It takes a malicious or mistaken translation of these particular keys to trigger.\nF6: SKIP \u2014 The unchecked exception still fails the build, with a message naming the file and its cause. Only the exception type and presentation differ.\nF7: SKIP \u2014 The stray `n` in both the `da` and `lt` email bodies was already there on the old lines. This change did not introduce it or make it worse."
+}

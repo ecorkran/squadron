@@ -1,0 +1,55 @@
+{
+ "case": "grafana-gr90045",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True at `dualwriter_mode3.go:45`, `:129` and `:166`: failed storage Create/Update calls count against the legacy histogram, and legacy DeleteCollection timings count as storage. Only metrics are affected, and only in Mode3, which `SetDualWritingMode` never switches to (it is reached only if the KV store already holds \"3\")."
+  ],
+  "1": [
+   "FIX",
+   "The goroutines derive from the request context, which is cancelled once the handler returns, so legacy writes can fail nondeterministically and the stores diverge; detach with `context.WithoutCancel` before adding the timeout. It isn't a blocker only because configuring Mode3 doesn't currently activate it (the KV store must already hold \"3\")."
+  ],
+  "2": [
+   "FIX",
+   "Legacy failures in the four goroutines are no longer logged, and with no `recover()` a panic there would kill the process. This affects Mode3 only."
+  ],
+  "3": [
+   "FIX",
+   "Legacy Update now re-applies the request's `objInfo` to its own old object instead of persisting what unified storage wrote, so patches can leave the two stores different. This affects Mode3 only."
+  ],
+  "4": [
+   "FIX",
+   "On a storage NotFound, Delete now returns before cleaning up the legacy row, which the old code removed, leaving an orphan for legacy-only records. DeleteCollection likewise skips legacy on a storage error; Mode3 only."
+  ],
+  "5": [
+   "DROP",
+   "`p` is declared at package level (`dualwriter_mode1_test.go:27`), so the removed local was only a shadow and the call still compiles."
+  ],
+  "6": [
+   "DROP",
+   "The same package-level `var p = prometheus.NewRegistry()` in `dualwriter_mode1_test.go:27` is visible to the mode3 test file."
+  ],
+  "7": [
+   "FIX",
+   "`Delete` puts `d.Log` rather than `log` into the context (`:97`), so downstream logs from a Mode3 delete lose the name, kind and method fields."
+  ],
+  "8": [
+   "FIX",
+   "Every successful Mode3 delete records the object name as the `kind` label (`:106`), which mislabels the metric and creates a new series per deleted object."
+  ]
+ },
+ "cost_usd": 0.2274421,
+ "raw_output": "F1: FIX \u2014 True at `dualwriter_mode3.go:45`, `:129` and `:166`: failed storage Create/Update calls count against the legacy histogram, and legacy DeleteCollection timings count as storage. Only metrics are affected, and only in Mode3, which `SetDualWritingMode` never switches to (it is reached only if the KV store already holds \"3\").\nF2: FIX \u2014 The goroutines derive from the request context, which is cancelled once the handler returns, so legacy writes can fail nondeterministically and the stores diverge; detach with `context.WithoutCancel` before adding the timeout. It isn't a blocker only because configuring Mode3 doesn't currently activate it (the KV store must already hold \"3\").\nF3: FIX \u2014 Legacy failures in the four goroutines are no longer logged, and with no `recover()` a panic there would kill the process. This affects Mode3 only.\nF4: FIX \u2014 Legacy Update now re-applies the request's `objInfo` to its own old object instead of persisting what unified storage wrote, so patches can leave the two stores different. This affects Mode3 only.\nF5: FIX \u2014 On a storage NotFound, Delete now returns before cleaning up the legacy row, which the old code removed, leaving an orphan for legacy-only records. DeleteCollection likewise skips legacy on a storage error; Mode3 only.\nF6: DROP \u2014 `p` is declared at package level (`dualwriter_mode1_test.go:27`), so the removed local was only a shadow and the call still compiles.\nF7: DROP \u2014 The same package-level `var p = prometheus.NewRegistry()` in `dualwriter_mode1_test.go:27` is visible to the mode3 test file.\nF8: FIX \u2014 `Delete` puts `d.Log` rather than `log` into the context (`:97`), so downstream logs from a Mode3 delete lose the name, kind and method fields.\nF9: FIX \u2014 Every successful Mode3 delete records the object name as the `kind` label (`:106`), which mislabels the metric and creates a new series per deleted object."
+}

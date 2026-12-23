@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai6",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`website_name` is not covered by the `scope.restrict_user_fields?` gate. Anonymous visitors to the profile of any TL0 user with a website therefore get the hidden host (and possibly path), both in the JSON and rendered as visible text. This bypasses the anti-spam hiding of untrusted users' websites; the fix is `include_website_name?` with that check."
+  ],
+  "1": [
+   "FIX",
+   "The hook is missing its `?`, so under the active_model_serializers 0.8 convention it is never called (I did not check the gem source). `website_name` is then sent as `null` for users without a website, which the template hides, so the harm on its own is small; fix it together with F1."
+  ],
+  "2": [
+   "SKIP",
+   "The rescued expression only converts a string to a URI and reads its host, so there is no realistic unrelated error to hide. Returning no name for an unparseable website is evidently intended."
+  ]
+ },
+ "cost_usd": 0.0455889,
+ "raw_output": "F1: BLOCK \u2014 `website_name` is not covered by the `scope.restrict_user_fields?` gate. Anonymous visitors to the profile of any TL0 user with a website therefore get the hidden host (and possibly path), both in the JSON and rendered as visible text. This bypasses the anti-spam hiding of untrusted users' websites; the fix is `include_website_name?` with that check.\nF2: FIX \u2014 The hook is missing its `?`, so under the active_model_serializers 0.8 convention it is never called (I did not check the gem source). `website_name` is then sent as `null` for users without a website, which the template hides, so the harm on its own is small; fix it together with F1.\nF3: SKIP \u2014 The rescued expression only converts a string to a URI and reads its host, so there is no realistic unrelated error to hide. Returning no name for an unparseable website is evidently intended."
+}

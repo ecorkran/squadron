@@ -1,0 +1,45 @@
+{
+ "case": "discourse-graphite-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The 4-argument `downsize` overrides the 5-argument one, so `resize_emoji.rb:14` raises ArgumentError. Every admin emoji upload enqueues this job, so no custom emoji gets resized."
+  ],
+  "1": [
+   "BLOCK",
+   "The client now ignores the size settings, so on sites configured above 10 MB, users with legitimate larger files are turned away. Files over a lower limit (except images that get auto-shrunk) upload fully before rejection, the 413 message can state the wrong limit, and the existing \"too big\" JS test (5 KB limit, 10 KB file) should now fail."
+  ],
+  "2": [
+   "FIX",
+   "Five 80% passes may not reach the target when `max_image_size_kb` is low (about 1 MB or less with inputs near 10 MB, or larger inputs sent directly to the server). The upload is then rejected as too large; the 3072 KB default is largely unaffected."
+  ],
+  "3": [
+   "FIX",
+   "When ImageMagick or gifsicle exits non-zero, `convert_with` returns false without logging and the controller retries up to five times. The user gets only \"too large\" and operators get no trace of the cause."
+  ],
+  "4": [
+   "FIX",
+   "With `allow_animated_thumbnails` on (the default), an oversize GIF goes to `gifsicle --resize-fit 80%`, which is not a valid WxH size, so it is not shrunk and is rejected. With it off, the original is flattened to its first frame. The tempfile-extension concern does not hold for normal uploads or URL downloads, which keep the extension."
+  ],
+  "5": [
+   "SKIP",
+   "The only values that reach the shell from current callers are integers or the literal `\"80%\"`, never user input, so this is hardening with no present effect."
+  ],
+  "6": [
+   "DROP",
+   "A repository search finds no remaining caller of `OptimizedImage.dimensions` and no outside caller of `optimize`; other code uses `resize`, whose signature is unchanged. The broken `downsize` caller is covered by F1."
+  ]
+ },
+ "cost_usd": 0.1383931,
+ "raw_output": "F1: BLOCK \u2014 The 4-argument `downsize` overrides the 5-argument one, so `resize_emoji.rb:14` raises ArgumentError. Every admin emoji upload enqueues this job, so no custom emoji gets resized.\nF2: BLOCK \u2014 The client now ignores the size settings, so on sites configured above 10 MB, users with legitimate larger files are turned away. Files over a lower limit (except images that get auto-shrunk) upload fully before rejection, the 413 message can state the wrong limit, and the existing \"too big\" JS test (5 KB limit, 10 KB file) should now fail.\nF3: FIX \u2014 Five 80% passes may not reach the target when `max_image_size_kb` is low (about 1 MB or less with inputs near 10 MB, or larger inputs sent directly to the server). The upload is then rejected as too large; the 3072 KB default is largely unaffected.\nF4: FIX \u2014 When ImageMagick or gifsicle exits non-zero, `convert_with` returns false without logging and the controller retries up to five times. The user gets only \"too large\" and operators get no trace of the cause.\nF5: FIX \u2014 With `allow_animated_thumbnails` on (the default), an oversize GIF goes to `gifsicle --resize-fit 80%`, which is not a valid WxH size, so it is not shrunk and is rejected. With it off, the original is flattened to its first frame. The tempfile-extension concern does not hold for normal uploads or URL downloads, which keep the extension.\nF6: SKIP \u2014 The only values that reach the shell from current callers are integers or the literal `\"80%\"`, never user input, so this is hardening with no present effect.\nF7: DROP \u2014 A repository search finds no remaining caller of `OptimizedImage.dimensions` and no outside caller of `optimize`; other code uses `resize`, whose signature is unchanged. The broken `downsize` caller is covered by F1."
+}

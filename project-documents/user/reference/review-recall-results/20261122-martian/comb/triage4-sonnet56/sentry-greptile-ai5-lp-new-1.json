@@ -1,0 +1,45 @@
+{
+ "case": "sentry-greptile-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The positional `zip` can attach the wrong `id` to a payload, but `id` is never used downstream. `generate_error_log_message` reads only title, message and timestamp, all from the same payload, and `zip` consumes every returned value, so the Seer request is unaffected."
+  ],
+  "1": [
+   "SKIP",
+   "The stub does render empty data, but `use-table-widget-visualization` appears only in this frontend check and is registered nowhere, so no org gets it. It is evidently unfinished scaffolding for the new component."
+  ],
+  "2": [
+   "SKIP",
+   "The truthiness check does let `age: 0` or `timestamp: 0` through alongside the other field. That takes a non-conforming report on an endpoint that is off by default, and the only effect is that it is accepted, logged and counted."
+  ],
+  "3": [
+   "SKIP",
+   "The guard ignores `initiallyLoaded`, but it only misfires if the project store is still empty after the replay record has arrived, and it corrects itself once projects load. This is a brief flash on a feature-flagged, internal-badged tab."
+  ],
+  "4": [
+   "SKIP",
+   "The removal of the \"Type\" rows is evidently deliberate, and the finding only asks for confirmation and test coverage."
+  ],
+  "5": [
+   "FIX",
+   "Event-derived titles, which anyone able to send events can influence, go unescaped into the Sentry bot's GitHub and GitLab merged-PR comments, so a crafted title can inject or redirect a link. The old template also allowed injection, but the title is now the link text itself; only orgs with the PR bot enabled are affected."
+  ],
+  "6": [
+   "SKIP",
+   "The event is registered and works through the `sentry.preprod` import; its placement is a code-organization matter with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.7243366999999999,
+ "raw_output": "Checking how PR comment titles are built (F6) before writing the verdicts.\nF1: SKIP \u2014 The positional `zip` can attach the wrong `id` to a payload, but `id` is never used downstream. `generate_error_log_message` reads only title, message and timestamp, all from the same payload, and `zip` consumes every returned value, so the Seer request is unaffected.\nF2: SKIP \u2014 The stub does render empty data, but `use-table-widget-visualization` appears only in this frontend check and is registered nowhere, so no org gets it. It is evidently unfinished scaffolding for the new component.\nF3: SKIP \u2014 The truthiness check does let `age: 0` or `timestamp: 0` through alongside the other field. That takes a non-conforming report on an endpoint that is off by default, and the only effect is that it is accepted, logged and counted.\nF4: SKIP \u2014 The guard ignores `initiallyLoaded`, but it only misfires if the project store is still empty after the replay record has arrived, and it corrects itself once projects load. This is a brief flash on a feature-flagged, internal-badged tab.\nF5: SKIP \u2014 The removal of the \"Type\" rows is evidently deliberate, and the finding only asks for confirmation and test coverage.\nF6: FIX \u2014 Event-derived titles, which anyone able to send events can influence, go unescaped into the Sentry bot's GitHub and GitLab merged-PR comments, so a crafted title can inject or redirect a link. The old template also allowed injection, but the title is now the link text itself; only orgs with the PR bot enabled are affected.\nF7: SKIP \u2014 The event is registered and works through the `sentry.preprod` import; its placement is a code-organization matter with no behavior effect."
+}

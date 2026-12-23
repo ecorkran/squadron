@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke33832",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True that `DefaultCryptoProvider`, `FIPS1402Provider` and Elytron tie at 200, so an app with two of them on the classpath now silently gets the first one listed (possibly non-FIPS) instead of failing at init; fail or warn on a tie. This needs an unusual classpath: the cited admin-cli path is protected because `ClassLoaderUtil` loads only one crypto jar set, and Quarkus calls `setProvider`."
+  ],
+  "1": [
+   "SKIP",
+   "The provider is partial by design and ranks below every full provider. It is picked only when no other provider exists, where `CryptoIntegration` use would have failed before this change anyway."
+  ],
+  "2": [
+   "SKIP",
+   "The only production route into the decoder is `ECDSASignatureSignerContext`, which passes JCA-produced DER, so malformed input is far-fetched."
+  ],
+  "3": [
+   "SKIP",
+   "Truncation needs a key/algorithm misconfiguration, and the resulting signature is simply rejected. The existing BC providers' `X9IntegerConverter.integerToBytes` truncates the same way."
+  ],
+  "4": [
+   "SKIP",
+   "Returning the JDK's provider is evidently intended for a provider that has no BouncyCastle dependency, and no authz-client path was found that needs a real BC provider."
+  ],
+  "5": [
+   "SKIP",
+   "Java class names here will not contain `%`, and the trailing comma only affects the look of a debug message."
+  ],
+  "6": [
+   "DROP",
+   "`KeystoreFormat` does not override `toString()`, so `name()` and `toString()` return the same value."
+  ]
+ },
+ "cost_usd": 0.2098626,
+ "raw_output": "F1: FIX \u2014 True that `DefaultCryptoProvider`, `FIPS1402Provider` and Elytron tie at 200, so an app with two of them on the classpath now silently gets the first one listed (possibly non-FIPS) instead of failing at init; fail or warn on a tie. This needs an unusual classpath: the cited admin-cli path is protected because `ClassLoaderUtil` loads only one crypto jar set, and Quarkus calls `setProvider`.\nF2: SKIP \u2014 The provider is partial by design and ranks below every full provider. It is picked only when no other provider exists, where `CryptoIntegration` use would have failed before this change anyway.\nF3: SKIP \u2014 The only production route into the decoder is `ECDSASignatureSignerContext`, which passes JCA-produced DER, so malformed input is far-fetched.\nF4: SKIP \u2014 Truncation needs a key/algorithm misconfiguration, and the resulting signature is simply rejected. The existing BC providers' `X9IntegerConverter.integerToBytes` truncates the same way.\nF5: SKIP \u2014 Returning the JDK's provider is evidently intended for a provider that has no BouncyCastle dependency, and no authz-client path was found that needs a real BC provider.\nF6: SKIP \u2014 Java class names here will not contain `%`, and the trailing comma only affects the look of a debug message.\nF7: DROP \u2014 `KeystoreFormat` does not override `toString()`, so `name()` and `toString()` return the same value."
+}

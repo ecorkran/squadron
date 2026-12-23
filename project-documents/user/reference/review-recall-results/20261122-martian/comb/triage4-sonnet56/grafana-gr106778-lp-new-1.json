@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr106778",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "In the Grafana list items (new list view and filter results), the view link no longer carries `returnTo`. The rule page's back button then falls back to `/alerting/list` and loses the user's search and filters."
+  ],
+  "1": [
+   "FIX",
+   "For Mimir federated groups, `useAllAlertRuleAbilities` now reports Update and Delete as available when the ruler is available and permissions allow. The v1 `RuleActionsButtons` (rules table, state view, rule viewer) therefore shows Edit on rules that were previously read-only. Only federated-rule users are affected."
+  ],
+  "2": [
+   "FIX",
+   "Every Grafana row in filtered results is rendered without `key`, so React warns and falls back to positional matching among keyed siblings. Results are only appended, so visible harm is unlikely, and the fix is just `key={key}`."
+  ],
+  "3": [
+   "FIX",
+   "In the list view only `promRule` is available, so Grafana recording rules now lose the Export menu item they had when the ruler rule was passed. Pause, Restore and DeletePermanently are narrowed the same way in the hook, but restoring Export is the clear user-visible need."
+  ],
+  "4": [
+   "DROP",
+   "`ruleDefinition` is typed `Rule | RulerRuleDTO` (`AlertRuleListItem.tsx:337`), so a Prometheus rule is valid, and the component only logs and JSON-stringifies it."
+  ]
+ },
+ "cost_usd": 0.2780039,
+ "raw_output": "F1: FIX \u2014 In the Grafana list items (new list view and filter results), the view link no longer carries `returnTo`. The rule page's back button then falls back to `/alerting/list` and loses the user's search and filters.\nF2: FIX \u2014 For Mimir federated groups, `useAllAlertRuleAbilities` now reports Update and Delete as available when the ruler is available and permissions allow. The v1 `RuleActionsButtons` (rules table, state view, rule viewer) therefore shows Edit on rules that were previously read-only. Only federated-rule users are affected.\nF3: FIX \u2014 Every Grafana row in filtered results is rendered without `key`, so React warns and falls back to positional matching among keyed siblings. Results are only appended, so visible harm is unlikely, and the fix is just `key={key}`.\nF4: FIX \u2014 In the list view only `promRule` is available, so Grafana recording rules now lose the Export menu item they had when the ruler rule was passed. Pause, Restore and DeletePermanently are narrowed the same way in the hook, but restoring Export is the clear user-visible need.\nF5: DROP \u2014 `ruleDefinition` is typed `Rule | RulerRuleDTO` (`AlertRuleListItem.tsx:337`), so a Prometheus rule is valid, and the component only logs and JSON-stringifies it."
+}

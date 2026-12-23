@@ -662,3 +662,17 @@ Rerun the same day with one rule added to `triage.yaml`: a true security hole, o
 | DROP | 32 | 3 (9%) | 3 | 2 |
 
 - 21 findings moved into FIX, among them the backup-code replay, the unescaped SQL, the non-atomic device limit and unlimited invitation emails. 4 moved from FIX to MENTION and 2 from MENTION to DROP, so some movement is run-to-run variation; one run cannot separate it from the rule.
+
+Four answers the same day (PM: worth fixing and worth holding the change are separate): BLOCK, FIX, SKIP or DROP, `triage4.yaml`, keeping the security rule and adding that usage counts and that turning away a legitimate user is serious. Outputs in `comb/triage4-sonnet56/`, $8.64.
+
+| Pile | Findings | With a known bug | Known bugs | Critical+high |
+|---|---|---|---|---|
+| BLOCK | 45 | 22 (49%) | 24 | 16 |
+| FIX | 109 | 39 (36%) | 43 | 17 |
+| SKIP | 77 | 24 (31%) | 24 | 13 |
+| DROP | 33 | 4 (12%) | 4 | 2 |
+
+- Per PR: 0.9 to block, 2.2 more to fix, 1.5 skipped, 0.7 dropped.
+- Checked in the code: the sentry-greptile-ai5 "error IDs paired with the wrong payloads" finding has no effect, as this run said (SKIP). The pairing is wrong but `id` is never read after it; title, message and timestamp come from one payload. Both three-way runs had called it FIX and said wrong details reach Seer.
+- The backup-code case-sensitivity finding, which the PM rates high, landed in FIX and not BLOCK although the prompt names account recovery.
+- One run, so differences from the three-way runs include run-to-run variation.

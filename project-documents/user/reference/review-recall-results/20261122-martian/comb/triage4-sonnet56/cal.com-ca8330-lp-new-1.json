@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca8330",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Both claims are true: the `===` branch at `viewer/slots.ts:114` never runs, and a slot starting exactly at the override end is accepted. Slot generation normally trims these, so it mostly takes a team event where another host's hours produce the slot; use `isSameOrAfter` and compare zero-length overrides by value."
+  ],
+  "1": [
+   "FIX",
+   "`end` is built from `slotStartTime` (`viewer/slots.ts:142`), so the new check accepts slots that run past a host's working hours. Slot generation already enforces containment in most cases, which limits who sees it; use `slotEndTime` when fixing F3."
+  ],
+  "2": [
+   "BLOCK",
+   "Any weekday with split hours (such as a lunch break, or a UTC-midnight overflow entry), or a date with two override ranges, has slots rejected for falling outside any one range, which blanks the day. This is on the default availability path; require containment in some range instead."
+  ],
+  "3": [
+   "BLOCK",
+   "On any date-override day, `viewer/slots.ts:133-135` returns before the busy check, so fixed hosts are offered times that overlap existing bookings or calendar events, allowing double booking."
+  ],
+  "4": [
+   "BLOCK",
+   "When the timezone shift crosses midnight, the minute-of-day conversion loses the date. Slots land on the wrong day, or `end < start` (e.g. a London 09:00\u201317:00 override viewed from Tokyo) and the range is discarded, leaving no override slots where the old code showed some."
+  ],
+  "5": [
+   "SKIP",
+   "The selected-slots call only needs to check reserved-slot busy times, since earlier passes already applied hours and overrides. The unused `organizerTimeZone` there has no behavior effect."
+  ],
+  "6": [
+   "SKIP",
+   "This is type tightening only. The production path always sets `timeZone` when flattening overrides."
+  ],
+  "7": [
+   "DROP",
+   "The sign is correct: `date.start` holds organizer wall-clock time encoded as UTC, so subtracting the organizer's offset gives the real UTC instant, which is the same frame as `slotStartTime`."
+  ]
+ },
+ "cost_usd": 0.16696169999999996,
+ "raw_output": "F1: FIX \u2014 Both claims are true: the `===` branch at `viewer/slots.ts:114` never runs, and a slot starting exactly at the override end is accepted. Slot generation normally trims these, so it mostly takes a team event where another host's hours produce the slot; use `isSameOrAfter` and compare zero-length overrides by value.\nF2: FIX \u2014 `end` is built from `slotStartTime` (`viewer/slots.ts:142`), so the new check accepts slots that run past a host's working hours. Slot generation already enforces containment in most cases, which limits who sees it; use `slotEndTime` when fixing F3.\nF3: BLOCK \u2014 Any weekday with split hours (such as a lunch break, or a UTC-midnight overflow entry), or a date with two override ranges, has slots rejected for falling outside any one range, which blanks the day. This is on the default availability path; require containment in some range instead.\nF4: BLOCK \u2014 On any date-override day, `viewer/slots.ts:133-135` returns before the busy check, so fixed hosts are offered times that overlap existing bookings or calendar events, allowing double booking.\nF5: BLOCK \u2014 When the timezone shift crosses midnight, the minute-of-day conversion loses the date. Slots land on the wrong day, or `end < start` (e.g. a London 09:00\u201317:00 override viewed from Tokyo) and the range is discarded, leaving no override slots where the old code showed some.\nF6: SKIP \u2014 The selected-slots call only needs to check reserved-slot busy times, since earlier passes already applied hours and overrides. The unused `organizerTimeZone` there has no behavior effect.\nF7: SKIP \u2014 This is type tightening only. The production path always sets `timeZone` when flattening overrides.\nF8: DROP \u2014 The sign is correct: `date.start` holds organizer wall-clock time encoded as UTC, so subtracting the organizer's offset gives the real UTC instant, which is the same frame as `slotStartTime`."
+}

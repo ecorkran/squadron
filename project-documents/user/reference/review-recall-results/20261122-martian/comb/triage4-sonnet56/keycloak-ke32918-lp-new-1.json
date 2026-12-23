@@ -1,0 +1,15 @@
+{
+ "case": "keycloak-ke32918",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "This is true when the Organization feature is on: with the org disabled, `original` reads as disabled, so changes to its enabled IdP (disable, hide on login, link-only, non-public) skip login-cache invalidation. The effect can be worse than the finding says: after the org is re-enabled, a now hidden, link-only or non-public IdP can still show on the login page from the stale list (the bean re-checks only `isEnabled()`) until something else invalidates it; comparing against `idpDelegate.getById` fixes this."
+  ]
+ },
+ "cost_usd": 0.1697365,
+ "raw_output": "F1: FIX \u2014 This is true when the Organization feature is on: with the org disabled, `original` reads as disabled, so changes to its enabled IdP (disable, hide on login, link-only, non-public) skip login-cache invalidation. The effect can be worse than the finding says: after the org is re-enabled, a now hidden, link-only or non-public IdP can still show on the login page from the stale list (the bean re-checks only `isEnabled()`) until something else invalidates it; comparing against `idpDelegate.getById` fixes this."
+}

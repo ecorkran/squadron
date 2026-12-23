@@ -1,0 +1,15 @@
+{
+ "case": "grafana-gr76186",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True that `FromContext` returns an unrecorded logger, but it follows the fake's existing `New` (`fake.go:18-20`), and the search of plugin and plugin-integration code found no test that runs `LoggerMiddleware` with `TestLogger` or asserts on logs made through `FromContext`. This is test-fake fidelity only, with no effect on production or current tests."
+  ]
+ },
+ "cost_usd": 0.0648934,
+ "raw_output": "F1: SKIP \u2014 True that `FromContext` returns an unrecorded logger, but it follows the fake's existing `New` (`fake.go:18-20`), and the search of plugin and plugin-integration code found no test that runs `LoggerMiddleware` with `TestLogger` or asserts on logs made through `FromContext`. This is test-fake fidelity only, with no effect on production or current tests."
+}

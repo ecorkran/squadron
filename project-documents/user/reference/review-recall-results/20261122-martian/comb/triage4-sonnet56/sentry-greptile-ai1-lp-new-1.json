@@ -1,0 +1,35 @@
+{
+ "case": "sentry-greptile-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`member` is `None` for callers who aren't organization members but pass the permission check, such as legacy API keys or integration tokens with `org:write`. The line runs on every GET, even without `optimized_pagination`, so these callers get an `AttributeError` 500 on the default path. Org auth tokens may not carry `org:write`, but that doesn't remove the other cases."
+  ],
+  "1": [
+   "FIX",
+   "A crafted non-prev cursor with a negative offset, on any endpoint using `BasePaginator.get_result`, now silently returns the first page instead of failing, and the negative offset still reaches `build_cursor`. Revert the clamp or raise `BadPaginationError`, as `OffsetPaginator` does."
+  ],
+  "2": [
+   "FIX",
+   "A negative cursor offset with `optimized_pagination=true`, sent by a superuser or a member with global access, hits a negative QuerySet slice, which Django rejects with a 500. It takes a hand-crafted cursor and leaks no data, but the branch and its comments should be removed."
+  ],
+  "3": [
+   "BLOCK",
+   "With `optimized_pagination=true`, any superuser or global-access member with at least one audit entry gets a 500, because `math.floor`/`math.ceil` is applied to a `datetime`. The new path is opt-in but fails on every non-empty result, and `value_from_cursor` also needs the datetime conversion."
+  ],
+  "4": [
+   "SKIP",
+   "The flag only chooses a paginator after authorization has already passed, over the same organization-filtered queryset. Using the DB flag instead of active superuser mode grants no extra data or access."
+  ]
+ },
+ "cost_usd": 0.14212580000000002,
+ "raw_output": "F1: BLOCK \u2014 `member` is `None` for callers who aren't organization members but pass the permission check, such as legacy API keys or integration tokens with `org:write`. The line runs on every GET, even without `optimized_pagination`, so these callers get an `AttributeError` 500 on the default path. Org auth tokens may not carry `org:write`, but that doesn't remove the other cases.\nF2: FIX \u2014 A crafted non-prev cursor with a negative offset, on any endpoint using `BasePaginator.get_result`, now silently returns the first page instead of failing, and the negative offset still reaches `build_cursor`. Revert the clamp or raise `BadPaginationError`, as `OffsetPaginator` does.\nF3: FIX \u2014 A negative cursor offset with `optimized_pagination=true`, sent by a superuser or a member with global access, hits a negative QuerySet slice, which Django rejects with a 500. It takes a hand-crafted cursor and leaks no data, but the branch and its comments should be removed.\nF4: BLOCK \u2014 With `optimized_pagination=true`, any superuser or global-access member with at least one audit entry gets a 500, because `math.floor`/`math.ceil` is applied to a `datetime`. The new path is opt-in but fails on every non-empty result, and `value_from_cursor` also needs the datetime conversion.\nF5: SKIP \u2014 The flag only chooses a paginator after authorization has already passed, over the same organization-filtered queryset. Using the DB flag instead of active superuser mode grants no extra data or access."
+}
