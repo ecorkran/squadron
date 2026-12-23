@@ -69,6 +69,16 @@ def test_a_first_draft_pass_with_a_skipped_loop_is_accepted_in_one_round() -> No
     assert (reading.outcome, reading.rounds) == (ReplayOutcome.ACCEPTED, 1)
 
 
+def test_a_first_draft_whose_skipped_loop_answered_its_concerns_is_accepted_in_one_round() -> None:
+    """The loop ran no round, but its closing dispatch and commit left results on the step."""
+    closing = [action("dispatch", model="claude-opus", profile="sdk", usage_record=usage(cost=0.5))]
+    state = run("r2", [_phase("CONCERNS"), step("loop-1", "loop", [*closing, action("commit")])])
+
+    reading = read_outcome(state)
+
+    assert (reading.outcome, reading.rounds) == (ReplayOutcome.ACCEPTED, 1)
+
+
 def test_exhausted_but_accepted_by_accept_if_is_accepted() -> None:
     state = run(
         "r3",

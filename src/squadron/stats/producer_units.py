@@ -221,7 +221,10 @@ def phase_accepted(phase_step: StepState, loop_step: StepState | None) -> bool:
 
 
 def _ran_no_rounds(loop: StepState) -> bool:
-    return not loop.action_results and not loop.prior_round_results and loop.iteration == 0
+    """A skipped loop still holds actions when it completed by answering the review's concerns."""
+    if loop.iteration != 0 or loop.prior_round_results:
+        return False
+    return not loop.action_results or loop.status == ExecutionStatus.COMPLETED
 
 
 @dataclass(frozen=True)
