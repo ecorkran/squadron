@@ -362,6 +362,10 @@ only after the CLI has proven the shape.
   comment-type review beside the summary comment, with a published thread marker.
 - **Watch and review open PRs** (added 20261221, slice 388). A polling loop that reviews open PRs
   and posts through 387.
+- **Judge PR findings before posting** (added 20261222, slice 389). An opt-in second model call
+  between a PR review and its post that drops findings that are untrue, about code the change
+  did not touch, or not behavior defects, with its verdicts saved
+  beside the review. Built before 388.
 
 ## Related Work
 
