@@ -334,26 +334,26 @@ Commits with Task 6.
 
 ## Task 8 — Adapter models, errors and the shared thread query (D7)
 
-- [ ] **8.1 Implement**
-  - [ ] `codehost/models.py`: frozen `ThreadDraft(path, line, body)`, `ReviewThread(id, path,
+- [x] **8.1 Implement**
+  - [x] `codehost/models.py`: frozen `ThreadDraft(path, line, body)`, `ReviewThread(id, path,
         line: int | None, resolved, outdated, author_login, body, url)`, `PostedReview(id, url)`
-  - [ ] `codehost/errors.py`: `ReviewPostRejectedError(CodeHostError)` carrying `errors:
+  - [x] `codehost/errors.py`: `ReviewPostRejectedError(CodeHostError)` carrying `errors:
         tuple[str, ...]`, with each entry in its message after the host's `message`.
         `ReviewThreadsTruncatedError(CodeHostError)`
-  - [ ] The string form of one `errors[]` entry, defined in one helper: a string as it is; an
+  - [x] The string form of one `errors[]` entry, defined in one helper: a string as it is; an
         object with a string `message`, that message; any other object,
         `json.dumps(entry, sort_keys=True)`. (`rest-422.json` has objects with no `message`)
-  - [ ] `REVIEW_THREADS_QUERY` gains the thread's `id` and `isOutdated`. `to_discussions`
+  - [x] `REVIEW_THREADS_QUERY` gains the thread's `id` and `isOutdated`. `to_discussions`
         ignores them
-  - [ ] Extract the paging loop of `list_unresolved_discussions` into one private pager shared
+  - [x] Extract the paging loop of `list_unresolved_discussions` into one private pager shared
         by both listings. It reports whether pages remained at `MAX_DISCUSSION_PAGES`.
         `list_unresolved_discussions` keeps its WARNING and short list
-  - [ ] Effort: 2
-- [ ] **8.2 Tests**
-  - [ ] Existing `test_github_cli.py` discussion tests pass unchanged, the
+  - [x] Effort: 2
+- [x] **8.2 Tests**
+  - [x] Existing `test_github_cli.py` discussion tests pass unchanged, the
         `MAX_DISCUSSION_PAGES` warning test included
-  - [ ] `ReviewPostRejectedError`'s message holds the host's message and every `errors[]` entry
-  - [ ] The entry helper over `rest-422.json`'s entries gives their sorted JSON; over a string
+  - [x] `ReviewPostRejectedError`'s message holds the host's message and every `errors[]` entry
+  - [x] The entry helper over `rest-422.json`'s entries gives their sorted JSON; over a string
         and over an object with `message`, those
 
 **Commit**: `refactor: share the review-thread pager and add thread models`

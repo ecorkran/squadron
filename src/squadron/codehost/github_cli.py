@@ -398,9 +398,27 @@ class GitHubCli:
 
     def list_unresolved_discussions(self, record: PullRequestRecord) -> list[ReviewDiscussion]:
         """Every unresolved review thread, paged to a bounded depth."""
-        discussions: list[ReviewDiscussion] = []
+        pages, truncated = self._review_thread_pages(record)
+        discussions = [d for page in pages for d in to_discussions(page)]
+        if truncated:
+            # A silently short list is a review that quietly misses
+            # comments, so say so rather than returning truncated.
+            _logger.warning(
+                "stopped at %s pages of review threads for %s; %s collected and more remain",
+                MAX_DISCUSSION_PAGES,
+                record.key,
+                len(discussions),
+            )
+        return discussions
+
+    def _review_thread_pages(self, record: PullRequestRecord) -> tuple[list[dict[str, Any]], bool]:
+        """Every page of ``reviewThreads`` up to ``MAX_DISCUSSION_PAGES``, and whether more remained.
+
+        The one pager both thread listings share; each decides what a truncated list means.
+        """
+        pages: list[dict[str, Any]] = []
         cursor: str | None = None
-        for page in range(MAX_DISCUSSION_PAGES):
+        for _ in range(MAX_DISCUSSION_PAGES):
             payload = self._graphql(
                 record.host,
                 REVIEW_THREADS_QUERY,
@@ -415,25 +433,16 @@ class GitHubCli:
                     ("gh", "graphql"), "reviewThreads missing from response"
                 )
             thread_map = cast(dict[str, Any], threads)
-            discussions.extend(to_discussions(thread_map))
+            pages.append(thread_map)
 
             page_info = thread_map.get("pageInfo")
             if not isinstance(page_info, dict):
-                break
+                return pages, False
             info = cast(dict[str, Any], page_info)
             if not info.get("hasNextPage"):
-                return discussions
+                return pages, False
             cursor = str(info.get("endCursor") or "")
-            if page == MAX_DISCUSSION_PAGES - 1:
-                # A silently short list is a review that quietly misses
-                # comments, so say so rather than returning truncated.
-                _logger.warning(
-                    "stopped at %s pages of review threads for %s; %s collected and more remain",
-                    MAX_DISCUSSION_PAGES,
-                    record.key,
-                    len(discussions),
-                )
-        return discussions
+        return pages, True
 
     def get_issue(self, locator: RepositoryLocator, number: int) -> IssueSnapshot:
         """One issue with every comment and title-rename event, paged to a bounded depth.

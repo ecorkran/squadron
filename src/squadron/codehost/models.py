@@ -168,6 +168,40 @@ class ReviewDiscussion:
 
 
 @dataclass(frozen=True)
+class ThreadDraft:
+    """One line comment to open as a thread: a path, a new-side line and a body."""
+
+    path: str
+    line: int
+    body: str
+
+
+@dataclass(frozen=True)
+class ReviewThread:
+    """A review thread as the host reports it, with its first comment's fields.
+
+    ``line`` is ``None`` when the thread is outdated (the host no longer places it).
+    """
+
+    id: str
+    path: str
+    line: int | None
+    resolved: bool
+    outdated: bool
+    author_login: str
+    body: str
+    url: str
+
+
+@dataclass(frozen=True)
+class PostedReview:
+    """A review the host accepted."""
+
+    id: int
+    url: str
+
+
+@dataclass(frozen=True)
 class HostComment:
     """A top-level comment on a pull request."""
 

@@ -193,6 +193,28 @@ class PullRequestCreationRejectedError(CodeHostError):
     """The host refused to create the pull request."""
 
 
+class ReviewPostRejectedError(CodeHostError):
+    """The host refused a review post (a 422): the whole review is rejected.
+
+    The host's top-level message alone is "Validation Failed"; ``errors`` carries each
+    entry of its ``errors[]`` in string form, and the message names them after it.
+    """
+
+    def __init__(
+        self, message: str, errors: Sequence[str] = (), *, fix_hint: str | None = None
+    ) -> None:
+        detail = f": {'; '.join(errors)}" if errors else ""
+        super().__init__(f"{message}{detail}", fix_hint=fix_hint)
+        self.errors = tuple(errors)
+
+
+class ReviewThreadsTruncatedError(CodeHostError):
+    """The thread listing hit its page limit with pages remaining.
+
+    A short list here would post duplicates, so the listing refuses instead.
+    """
+
+
 class HostResponseMalformedError(CodeHostError):
     """The host returned output that could not be parsed as expected."""
 
