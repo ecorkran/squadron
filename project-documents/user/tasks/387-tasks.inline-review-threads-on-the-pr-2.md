@@ -164,29 +164,29 @@ status: in_progress
 
 ## Task 16 — `saved_pr_review.py`: load and drop (D14)
 
-- [ ] **16.1 Implement** in new `src/squadron/review/saved_pr_review.py` (no `codehost` import)
-  - [ ] Parse the file with Pydantic models (the project's rule for file boundaries):
+- [x] **16.1 Implement** in new `src/squadron/review/saved_pr_review.py` (no `codehost` import)
+  - [x] Parse the file with Pydantic models (the project's rule for file boundaries):
         `pr` (host, owner, repository, number, url), `reviewed_sha`, `model`, `verdict` (as
         `Verdict`), `structured_findings`. Return `SavedPrReview`: the `pr` fields as read, and
         a `PostableReview`. No PR key is formatted here
-  - [ ] `SavedReviewError(ValueError)` for a missing file, invalid JSON, missing keys, or a
+  - [x] `SavedReviewError(ValueError)` for a missing file, invalid JSON, missing keys, or a
         Pydantic validation error (converted inside the loader, never raised past it). The
         message names each missing or invalid key and says to save with `sq review pr --json`
         from this version on
-  - [ ] `drop_findings(review, ids) -> PostableReview`. An unknown id raises `SavedReviewError`
+  - [x] `drop_findings(review, ids) -> PostableReview`. An unknown id raises `SavedReviewError`
         naming it. Kept findings keep their ids. When at least one is dropped, the verdict is
         `verdict_from_severities` over the kept findings' `level` (Part 1 Task 4). With none
         dropped, the saved verdict is kept. `total_findings` stays the file's count
-  - [ ] The file is only read
-  - [ ] Effort: 2
-- [ ] **16.2 Tests** (new `tests/review/test_saved_pr_review.py`. Fixtures are written by
+  - [x] The file is only read
+  - [x] Effort: 2
+- [x] **16.2 Tests** (new `tests/review/test_saved_pr_review.py`. Fixtures are written by
       `save_review_result` with a PR target, not by hand)
-  - [ ] Round trip: a saved PR review loads to the same findings, model, verdict and sha
-  - [ ] A file saved before this slice (no `pr`, no `reviewed_sha`) → error naming both. Write
+  - [x] Round trip: a saved PR review loads to the same findings, model, verdict and sha
+  - [x] A file saved before this slice (no `pr`, no `reviewed_sha`) → error naming both. Write
         it as `json.dumps(result.to_dict())`, which is what the JSON branch wrote before this
         slice
-  - [ ] `number` as a non-numeric string → `SavedReviewError` naming `number`
-  - [ ] Dropping two ids: both gone, the rest keep their ids. Dropping every concern and fail →
+  - [x] `number` as a non-numeric string → `SavedReviewError` naming `number`
+  - [x] Dropping two ids: both gone, the rest keep their ids. Dropping every concern and fail →
         PASS. Dropping all → no findings, `total_findings` unchanged. Unknown `F099` → error
         naming it
 
