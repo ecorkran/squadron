@@ -14,6 +14,8 @@ The first run of slice 428's benchmark on real slices: five finished slices, rep
 
 Benchmark `bench-fe61c88717e8c9c1`, case set `pilot5` version 2 (amoeba 2, squadron 2, trading-data 1), squadron 0.25.4, judge and grading reviewer `sol-r`, loop reviewer `haiku-line-pass`.
 
+The writers `sonnet` and `opus` were claude-sonnet-5-5 and claude-opus-5-5 at default effort; the judge `sol-r` was openai/gpt-6.1-sol.
+
 ## What happened to each replay
 
 | Case | sonnet | opus |

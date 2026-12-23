@@ -10,6 +10,8 @@ status: draft
 
 What was measured, what it showed, and what was still running when this was written. Files and scripts: [README.md](README.md). The harness is Martian's Code Review Bench (commit `23a35d0`): 50 public PRs, 173 human-written golden comments, 139 of them bug-type (the "strict" profile). Its 50 PRs are the Greptile benchmark's PRs.
 
+**Model names.** Claude models are written as the model id and the effort they were run with, `claude-opus-5-5 (high)`, not the squadron alias: an alias moves to the next model, a result does not. In running text a bare haiku, sonnet, opus or fable means claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5 or claude-fable-5-2. Other names are listed in [../RESULTS.md](../RESULTS.md#which-model-each-name-means).
+
 ## How to read the numbers
 
 - One run per entry. One judge model (Claude Sonnet 4.5 through OpenRouter). The harness's own tools were judged by the same model in its stored results.
@@ -22,12 +24,12 @@ What was measured, what it showed, and what was still running when this was writ
 
 | Reviewer | Reviews | Cost | Median time | Findings per review (FAIL / CONCERN / NOTE) |
 |---|---|---|---|---|
-| haiku-xhigh | 50 | $6.15 ($0.12 each, plan) | 4 min | 1.2 / 5.8 / 3.4 |
+| claude-haiku-5-5 (xhigh) | 50 | $6.15 ($0.12 each, plan) | 4 min | 1.2 / 5.8 / 3.4 |
 | sol-r (OpenRouter) | 50 | $6.40 ($0.13 each) | 35 s | 1.4 / 1.5 / 0 |
 | sol (Codex plan) | 43 | plan | 64 s | 1.2 / 1.7 / 0.1 |
-| fable-high | 50 | $1.43 each (plan) | 2 min | 0.9 / 4.9 / 2.7 |
-| haiku-xhigh, second run | 50 | $6.25 (plan) | 4 min | 1.2 / 5.6 / 3.5 |
-| haiku-xhigh with `rules-behavior-v2.md` | 50 | $6.24 (plan) | 4 min | 1.1 / 3.1 / 0.2 |
+| claude-fable-5-2 (high) | 50 | $1.43 each (plan) | 2 min | 0.9 / 4.9 / 2.7 |
+| claude-haiku-5-5 (xhigh), second run | 50 | $6.25 (plan) | 4 min | 1.2 / 5.6 / 3.5 |
+| claude-haiku-5-5 (xhigh) with `rules-behavior-v2.md` | 50 | $6.24 (plan) | 4 min | 1.1 / 3.1 / 0.2 |
 | plain haiku, no tools, `rules-line-pass.md` | 50 | $0.50 (plan) | 20 s | 0.5 / 2.1 / 1.0 |
 
 Sol was stopped at 43 to keep the Codex 5-hour window: about 30 reviews had used 65% of it and 10% of the week.
@@ -36,39 +38,39 @@ Sol was stopped at 43 to keep the Codex 5-hour window: about 30 reviews had used
 
 | Entry | Recall | Precision | Hits | False flags |
 |---|---|---|---|---|
-| haiku-xhigh | 64.7% | 25.7% | 90 | 260 |
-| haiku-xhigh, behavior-lane categories only | 60.4% | 37.0% | 84 | 143 |
-| haiku-xhigh, lane + truth-only opus-high comb | 53.2% | 42.5% | 74 | 100 |
-| fable-high ($1.43 a review) | 64.0% | 27.5% | 89 | 235 |
-| fable-high, behavior-lane categories only | 57.6% | 36.9% | 80 | 137 |
+| claude-haiku-5-5 (xhigh) | 64.7% | 25.7% | 90 | 260 |
+| claude-haiku-5-5 (xhigh), behavior-lane categories only | 60.4% | 37.0% | 84 | 143 |
+| claude-haiku-5-5 (xhigh), lane + truth-only claude-opus-5-5 (high) comb | 53.2% | 42.5% | 74 | 100 |
+| claude-fable-5-2 (high) ($1.43 a review) | 64.0% | 27.5% | 89 | 235 |
+| claude-fable-5-2 (high), behavior-lane categories only | 57.6% | 36.9% | 80 | 137 |
 | sol-r | 43.9% | 43.0% | 61 | 81 |
 | sol-r, full text | 49.6% | 19.6% | 69 | 283 |
-| haiku-xhigh + sol-r | 66.2% | 21.7% | 92 | 332 |
+| claude-haiku-5-5 (xhigh) + sol-r | 66.2% | 21.7% | 92 | 332 |
 | pair with NOTE findings | 72.7% | 17.2% | 101 | 485 |
 | pair after luna-r comb | 61.2% | 29.8% | 85 | 200 |
 | pair after luna-r comb, full text | 66.9% | 17.0% | 93 | 454 |
 | pair after luna-r comb with the truth-only prompt (`comb-truth.yaml`) | 64.0% | 29.4% | 89 | 214 |
-| pair after luna-r then opus-high (the shipped `haiku-solr-luna-opus`) | 43.9% | 36.7% | 61 | 105 |
+| pair after luna-r then claude-opus-5-5 (high) (the shipped `haiku-solr-luna-opus`) | 43.9% | 36.7% | 61 | 105 |
 
 Outside tools, same judge model, from the harness's stored results: augment 61.9% / 49.4%; copilot 61.9% / 31.4%; coderabbit 60.4% / 31.8%; cubic 59.7% / 52.9%; qodo-extended 58.3% / 53.6%; greptile 50.4% / 44.9%; bugbot 46.0% / 52.0%; devin 44.6% / 66.0%; claude-code 42.4% / 34.3%.
 
-"Behavior-lane categories" are the reviewer's own finding categories `correctness`, `security-hygiene`, `error-handling-observability`, `consistency-rot` and `type-contract-debt`. The rest (`test-debt`, `architectural-decay`, `performance-resource`, `documentation-drift`, `dependency-config-debt`, `other`) held 120 of haiku-xhigh's 260 false flags and 5 of its 90 hits.
+"Behavior-lane categories" are the reviewer's own finding categories `correctness`, `security-hygiene`, `error-handling-observability`, `consistency-rot` and `type-contract-debt`. The rest (`test-debt`, `architectural-decay`, `performance-resource`, `documentation-drift`, `dependency-config-debt`, `other`) held 120 of claude-haiku-5-5 (xhigh)'s 260 false flags and 5 of its 90 hits.
 
 ## By golden-comment severity
 
 | Entry | Critical | High | Critical + High | Medium | Low |
 |---|---|---|---|---|---|
-| haiku-xhigh | 11/12 | 41/54 | 52/66 (79%) | 34/55 | 4/18 |
-| haiku-xhigh, behavior lane | 11/12 | 38/54 | 49/66 (74%) | 31/55 | 4/18 |
+| claude-haiku-5-5 (xhigh) | 11/12 | 41/54 | 52/66 (79%) | 34/55 | 4/18 |
+| claude-haiku-5-5 (xhigh), behavior lane | 11/12 | 38/54 | 49/66 (74%) | 31/55 | 4/18 |
 | lane + truth-only opus comb | 9/12 | 33/54 | 42/66 (64%) | 28/55 | 4/18 |
 | pair after luna-r | 10/12 | 41/54 | 51/66 (77%) | 30/55 | 4/18 |
-| shipped recipe (luna-r then opus-high) | 6/12 | 31/54 | 37/66 (56%) | 20/55 | 4/18 |
+| shipped recipe (luna-r then claude-opus-5-5 (high)) | 6/12 | 31/54 | 37/66 (56%) | 20/55 | 4/18 |
 | sol-r | 8/12 | 32/54 | 40/66 (61%) | 20/55 | 1/18 |
 | augment (best outside) | 7/12 | 39/54 | 46/66 (70%) | 33/55 | 7/18 |
 | copilot | 9/12 | 35/54 | 44/66 (67%) | 35/55 | 7/18 |
 | qodo-extended, cubic, coderabbit | 8-9 | 33-34 | 42/66 (64%) | 32-34 | 7-9 |
 
-## Run-to-run spread (haiku-xhigh, two runs)
+## Run-to-run spread (claude-haiku-5-5 (xhigh), two runs)
 
 | Run | Recall | Precision | Critical | High | Critical + High | False flags |
 |---|---|---|---|---|---|---|
@@ -82,9 +84,9 @@ Outside tools, same judge model, from the harness's stored results: augment 61.9
 
 | Entry | $/review | Recall | Precision | Critical + High | Low | False flags |
 |---|---|---|---|---|---|---|
-| haiku-xhigh run 1, all findings | $0.12 | 64.7% | 25.7% | 52/66 | 4/18 | 260 |
-| haiku-xhigh run 1, behavior-lane filter applied afterwards | $0.12 | 60.4% | 37.0% | 49/66 | 4/18 | 143 |
-| haiku-xhigh with `rules-behavior-v2.md` (told to report behavior defects only, one per finding) | $0.12 | 53.2% | 37.6% | 43/66 | 5/18 | 123 |
+| claude-haiku-5-5 (xhigh) run 1, all findings | $0.12 | 64.7% | 25.7% | 52/66 | 4/18 | 260 |
+| claude-haiku-5-5 (xhigh) run 1, behavior-lane filter applied afterwards | $0.12 | 60.4% | 37.0% | 49/66 | 4/18 | 143 |
+| claude-haiku-5-5 (xhigh) with `rules-behavior-v2.md` (told to report behavior defects only, one per finding) | $0.12 | 53.2% | 37.6% | 43/66 | 5/18 | 123 |
 | plain haiku, no tools, `rules-line-pass.md` (line-by-line read of the diff) | $0.01 | 41.7% | 47.5% | 32/66 | 5/18 | 64 |
 
 Unions of separately judged entries (strict recall of 139):
@@ -93,40 +95,40 @@ Unions of separately judged entries (strict recall of 139):
 |---|---|---|---|
 | run 1 + line pass | $0.13 | 72.7% (101) | 324 |
 | run 1 + run 2 | $0.24 | 70.5% (98) | 526 |
-| run 1 + fable-high | $1.55 | 72.7% (101) | 495 |
+| run 1 + claude-fable-5-2 (high) | $1.55 | 72.7% (101) | 495 |
 | new-rules run + line pass | $0.13 | 64.7% (90) | 187 |
-| run 1 + run 2 + fable-high | $1.67 | 74.1% (103) | |
+| run 1 + run 2 + claude-fable-5-2 (high) | $1.67 | 74.1% (103) | |
 | run 1 behavior-lane filtered + line pass | $0.13 | 71.2% (99) | 207 |
 
 The last row judged as one entry (`sq-haiku-line-lane-t`: both reviewers' findings, behavior-lane categories only, 343 titles):
 
 | Entry | $/review | Recall | Precision | Critical | Critical + High | Low | False flags |
 |---|---|---|---|---|---|---|---|
-| haiku-xhigh run 1 + line pass, behavior-lane filter on both | $0.13 | 69.1% (96) | 33.4% | 11/12 | 55/66 | 6/18 | 191 |
+| claude-haiku-5-5 (xhigh) run 1 + line pass, behavior-lane filter on both | $0.13 | 69.1% (96) | 33.4% | 11/12 | 55/66 | 6/18 | 191 |
 | the same with run 2 of each reviewer (`sq-haiku-line-lane-2-t`, 313 titles) | $0.13 | 66.9% (93) | 34.8% | 8/12 | 52/66 | 7/18 | 174 |
 
-- The pair repeats: 69.1% and 66.9% recall, 33.4% and 34.8% precision. haiku-xhigh alone gave 64.7% and 59.7% on the same two runs, so the pair is ahead of its own haiku-xhigh run both times, by 4 and 7 points of recall and 8 and 11 of precision. Critical items still swing with the haiku-xhigh run (11 and 8 of 12). 84 golden comments are found by both pair runs, 105 (75.5%) by either.
+- The pair repeats: 69.1% and 66.9% recall, 33.4% and 34.8% precision. claude-haiku-5-5 (xhigh) alone gave 64.7% and 59.7% on the same two runs, so the pair is ahead of its own claude-haiku-5-5 (xhigh) run both times, by 4 and 7 points of recall and 8 and 11 of precision. Critical items still swing with the claude-haiku-5-5 (xhigh) run (11 and 8 of 12). 84 golden comments are found by both pair runs, 105 (75.5%) by either.
 
-- Judged as one entry the pair holds up: 6 more hits than haiku-xhigh run 1 alone, 3 more critical or high, and 69 fewer false flags. The union row filters only haiku-xhigh's findings; the judged entry also filters the line pass's (113 of its 134 kept), so the two differ by more than the judge run.
+- Judged as one entry the pair holds up: 6 more hits than claude-haiku-5-5 (xhigh) run 1 alone, 3 more critical or high, and 69 fewer false flags. The union row filters only claude-haiku-5-5 (xhigh)'s findings; the judged entry also filters the line pass's (113 of its 134 kept), so the two differ by more than the judge run.
 - Telling the reviewer to leave out the rules categories gives the same precision as filtering those categories out afterwards, and ten fewer hits. One run each, so part of that gap may be run-to-run spread.
-- The no-tools line pass costs a cent, takes 20 seconds, and has the best precision of any squadron entry. It adds 11 golden comments to run 1, as many as fable-high did for $1.43. It does not close the low-severity gap (5 of 18).
+- The no-tools line pass costs a cent, takes 20 seconds, and has the best precision of any squadron entry. It adds 11 golden comments to run 1, as many as claude-fable-5-2 (high) did for $1.43. It does not close the low-severity gap (5 of 18).
 - The new-rules run plus the line pass reaches run 1's recall with 187 false flags in place of 260.
 
 ## What the error analysis showed
 
 Scripts `e1.py` to `e5.py`.
 
-- **haiku-xhigh leads on severe defects and trails on small ones.** Of its 49 misses, 14 were found by nine or more of the 21 tools: a wrong variable, a function returning the unmodified value, a bad CSS property, a test calling PUT on a DELETE route. It reads deeply (28 tool calls a review) and skips the line-by-line read.
-- **sol-r adds little to haiku-xhigh.** In the pair it adds 2 hits and 72 false flags, and finds 3 of haiku-xhigh's 49 misses. Both numbers are right: 3 compares the two entries judged separately; 2 is the pair judged as one entry (92 hits against 90), which is a separate extraction and judge run and differs by one.
-- **The opus-high comb drops true findings for being unimportant.** It dropped 29 of the 85 real hits luna-r had kept, 5 of them critical. In 28 of the 29 its reason agreed the claim was true and called it unlikely or minor. The comb prompt asks which findings "should be fixed before merge".
+- **claude-haiku-5-5 (xhigh) leads on severe defects and trails on small ones.** Of its 49 misses, 14 were found by nine or more of the 21 tools: a wrong variable, a function returning the unmodified value, a bad CSS property, a test calling PUT on a DELETE route. It reads deeply (28 tool calls a review) and skips the line-by-line read.
+- **sol-r adds little to claude-haiku-5-5 (xhigh).** In the pair it adds 2 hits and 72 false flags, and finds 3 of claude-haiku-5-5 (xhigh)'s 49 misses. Both numbers are right: 3 compares the two entries judged separately; 2 is the pair judged as one entry (92 hits against 90), which is a separate extraction and judge run and differs by one.
+- **The claude-opus-5-5 (high) comb drops true findings for being unimportant.** It dropped 29 of the 85 real hits luna-r had kept, 5 of them critical. In 28 of the 29 its reason agreed the claim was true and called it unlikely or minor. The comb prompt asks which findings "should be fixed before merge".
 - **A truth-only comb prompt** (`comb-truth.yaml`: keep any true behavior defect, never drop for likelihood or impact) dropped 10, all as disputes of fact with the key. Who is right in those 10 is not known without running the code.
-- **A precision ceiling.** After opus-high verified each one against the code, 100 findings remain that match no golden comment. The key has 2.8 bug-type items per PR; haiku-xhigh raises 4.6 behavior-lane findings and opus-high confirms 3.5.
+- **A precision ceiling.** After claude-opus-5-5 (high) verified each one against the code, 100 findings remain that match no golden comment. The key has 2.8 bug-type items per PR; claude-haiku-5-5 (xhigh) raises 4.6 behavior-lane findings and claude-opus-5-5 (high) confirms 3.5.
 - **NOTE findings hold real hits:** 9 more of the 139, with 153 more false flags.
 - **Finding descriptions hold second defects:** full text finds 8 more than titles, with 254 more false flags.
 
 ## Three verifiers on the same findings (`e6.py`)
 
-haiku-xhigh's 230 behavior-lane findings, each checked with the truth-only prompt by opus-high ($9.49, plan), sol-r ($3.04) and fable-high ($35.61, plan). Nothing dropped; the count of verifiers that kept a finding is a label.
+claude-haiku-5-5 (xhigh)'s 230 behavior-lane findings, each checked with the truth-only prompt by claude-opus-5-5 (high) ($9.49, plan), sol-r ($3.04) and claude-fable-5-2 (high) ($35.61, plan). Nothing dropped; the count of verifiers that kept a finding is a label.
 
 | Kept by | Findings | Golden hits (strict) | of them critical or high | False flags | Share matching the key |
 |---|---|---|---|---|---|
@@ -141,16 +143,16 @@ haiku-xhigh's 230 behavior-lane findings, each checked with the truth-only promp
 
 ## Greptile's own benchmark
 
-Greptile names one bug per PR. Matching those 50 to the judged golden comments, with hand corrections in [greptile_overrides.md](greptile_overrides.md): haiku-xhigh 30 of 50 (60%), the shipped recipe 20. Greptile's page gives Greptile 41, Bugbot 29, Copilot 26, CodeRabbit 22, by its own rule (a person reading for a line-level comment). On the independent scoring above Greptile has 50% recall.
+Greptile names one bug per PR. Matching those 50 to the judged golden comments, with hand corrections in [greptile_overrides.md](greptile_overrides.md): claude-haiku-5-5 (xhigh) 30 of 50 (60%), the shipped recipe 20. Greptile's page gives Greptile 41, Bugbot 29, Copilot 26, CodeRabbit 22, by its own rule (a person reading for a line-level comment). On the independent scoring above Greptile has 50% recall.
 
 ## Costs
 
 - Judge: about one cent per issue judged. OpenRouter spend on judging so far about $55.
-- luna-r comb: $0.50 for 143 calls. opus-high comb: $14.81 (plan) for 100 calls after luna-r; $9.49 for the truth-only run on 230 findings.
+- luna-r comb: $0.50 for 143 calls. claude-opus-5-5 (high) comb: $14.81 (plan) for 100 calls after luna-r; $9.49 for the truth-only run on 230 findings.
 
 ## Decided (Project Manager, 2026-11-22)
 
-- Stop shipping the recipes that end in an opus-high comb. Issue #389.
+- Stop shipping the recipes that end in an claude-opus-5-5 (high) comb. Issue #389.
 - Do not drop real findings to raise a benchmark's precision.
 
 ## State at the end of the day
@@ -168,22 +170,22 @@ The harness checkout and the 50 sandboxes are in `~/.config/squadron/martian-202
 - Four cheap reviewers on amoeba slice 260's task file: `../20261122-recut/amoeba260/` (`hits.json`). 7 of 17 key items, 8 with one borderline, for $1.73; six focused reviewers had found 10 for $4.21.
 - Issues filed: #388 (reading floor), #389 (recipes).
 
-## Added 2026-12-07: sonnet-high, opus-high and two haiku recipes
+## Added 2026-12-07: claude-sonnet-5-5 (high), claude-opus-5-5 (high) and two haiku recipes
 
 Same 50 PRs, same strict profile, same judge (Claude Sonnet 4.5 on OpenRouter), titles only. Reviews are in `out/` under the labels below; judge results are merged into `harness-results/`.
 
 | Entry (harness name) | Recall | Precision | Hits | False flags | Critical+high found |
 |---|---|---|---|---|---|
-| sonnet-high, run 1 (`sq-sonnet-t`) | 63.3% | 28.6% | 88 | 220 | 50/66 |
-| sonnet-high, run 2 (`sq-sonnet2-t`) | 56.8% | 27.1% | 79 | 212 | 49/66 |
-| opus-high, run 1 (`sq-opus-t`) | 57.6% | 26.1% | 80 | 226 | 42/66 |
-| opus-high, run 2 (`sq-opus2-t`) | 59.7% | 26.5% | 83 | 230 | 48/66 |
+| claude-sonnet-5-5 (high), run 1 (`sq-sonnet-t`) | 63.3% | 28.6% | 88 | 220 | 50/66 |
+| claude-sonnet-5-5 (high), run 2 (`sq-sonnet2-t`) | 56.8% | 27.1% | 79 | 212 | 49/66 |
+| claude-opus-5-5 (high), run 1 (`sq-opus-t`) | 57.6% | 26.1% | 80 | 226 | 42/66 |
+| claude-opus-5-5 (high), run 2 (`sq-opus2-t`) | 59.7% | 26.5% | 83 | 230 | 48/66 |
 | recipe `haiku-line-pass` (`sq-linepass-t`) | 64.0% | 33.7% | 89 | 175 | 49/66 |
 | recipe `haiku-xhigh-x2` (`sq-x2-t`) | 67.6% | 21.2% | 94 | 350 | 51/66 |
 | recipe `haiku-xhigh-x2`, behavior-lane categories only (`sq-x2-lane-t`) | 62.6% | 31.3% | 87 | 191 | 50/66 |
 
-- sonnet-high is Claude Sonnet 5.5 and opus-high is Claude Opus 5.5, both at high effort.
-- Two runs of the same reviewer differ by 6.5 points of recall for sonnet-high and 2.1 for opus-high. No pair of single runs in this table closer than that is separated.
+- claude-sonnet-5-5 (high) is Claude Sonnet 5.5 and claude-opus-5-5 (high) is Claude Opus 5.5, both at high effort.
+- Two runs of the same reviewer differ by 6.5 points of recall for claude-sonnet-5-5 (high) and 2.1 for claude-opus-5-5 (high). No pair of single runs in this table closer than that is separated.
 - `sq-linepass-lane-t` (the lane filter on `haiku-line-pass`) sends the same 315 comments as `sq-linepass-t`, because every finding of that recipe is already in a lane category, and scores the same 64.0% / 33.7%. In `sq-linepass-t` the extract step failed on one PR (getsentry/sentry#93824, an upstream rate limit), so that entry was judged without that PR's comments; the lane entry has all 50.
 - Judging the six entries scored on this date cost $22.16 on OpenRouter. The two run-1 entries were judged earlier the same day.
 
@@ -243,7 +245,7 @@ Corrections, read by one reader (Claude) against each entry's finding titles. An
 | keycloak 10 | Missing null check | | greptile-v4-1, bugbot |
 | discourse 6 | String mutation with `<<` | all three haiku-line-pass entries, copilot, coderabbit, bugbot, augment, cubic | |
 
-One bug per PR and hand corrections: a gap of two or three is not a difference. The line pass adds little to haiku-xhigh alone here (30 of 50 in November).
+One bug per PR and hand corrections: a gap of two or three is not a difference. The line pass adds little to claude-haiku-5-5 (xhigh) alone here (30 of 50 in November).
 
 ### Agreement between the two reviewers
 
@@ -282,9 +284,9 @@ The review prompt defines FAIL as "must be fixed before proceeding" and never as
 | Reviewer | Critical + high | Medium + low |
 |---|---|---|
 | haiku-line-pass | 28 of 50 | 11 of 39 |
-| fable-high | 24 of 52 | 7 of 37 |
-| sonnet-high, run 1 | 21 of 50 | 8 of 38 |
-| opus-high, run 1 | 21 of 42 | 7 of 38 |
+| claude-fable-5-2 (high) | 24 of 52 | 7 of 37 |
+| claude-sonnet-5-5 (high), run 1 | 21 of 50 | 8 of 38 |
+| claude-opus-5-5 (high), run 1 | 21 of 42 | 7 of 38 |
 
 ### The experiment (`e8.py`)
 
@@ -296,14 +298,14 @@ One call per PR with the diff and its findings, no tools. The model labels each 
 | FAIL, then CONCERN | | 0.67 | 0.69 | 49 | 31 |
 | agreement and FAIL | | 0.76 | 0.77 | 60 | 38 |
 | haiku's labels | $0.43 | 0.54 | 0.52 | 32 | 18 |
-| sonnet-high's labels | $4.14 | 0.66 | 0.59 | 44 | 25 |
-| opus-high's labels | $7.57 | 0.64 | 0.55 | 42 | 22 |
-| sonnet-high's labels with agreement and FAIL | | 0.76 | 0.70 | 52 | 30 |
-| opus-high's labels with agreement and FAIL | | 0.75 | 0.68 | 50 | 28 |
+| claude-sonnet-5-5 (high)'s labels | $4.14 | 0.66 | 0.59 | 44 | 25 |
+| claude-opus-5-5 (high)'s labels | $7.57 | 0.64 | 0.55 | 42 | 22 |
+| claude-sonnet-5-5 (high)'s labels with agreement and FAIL | | 0.76 | 0.70 | 52 | 30 |
+| claude-opus-5-5 (high)'s labels with agreement and FAIL | | 0.75 | 0.68 | 50 | 28 |
 
 - The labels did not reach the bar. Every labeler ranks worse than FAIL alone on critical and high bugs, and adding labels to agreement and FAIL makes the top 91 worse.
-- The labels line up with their findings on reading, so this is not a mix-up in the script. The key's severity does not follow them: findings labeled "rare" are critical or high more often than those labeled "normal" (27% against 11% for opus-high).
-- The clearest single label is opus-high's "none" (the claim is wrong, or nothing happens): 20 findings, 1 real. At about $0.15 a PR it costs more than the review.
+- The labels line up with their findings on reading, so this is not a mix-up in the script. The key's severity does not follow them: findings labeled "rare" are critical or high more often than those labeled "normal" (27% against 11% for claude-opus-5-5 (high)).
+- The clearest single label is claude-opus-5-5 (high)'s "none" (the claim is wrong, or nothing happens): 20 findings, 1 real. At about $0.15 a PR it costs more than the review.
 - One rubric, one set of weights, one run of reviews. The weights were not tuned afterwards, because tuning them on the same 50 PRs would prove nothing.
 
 ### A third reviewer's vote (`e9.py`)
@@ -314,19 +316,19 @@ Per PR, plain haiku matched haiku-line-pass's merged findings against one other 
 |---|---|---|---|---|---|---|
 | (all leftovers) | | 176 | 34 | 19% | 32 | 14 |
 | sol-r | $0.13 | 37 | 14 | 38% | 15 | 9 |
-| sonnet-high | $0.18 (plan) | 68 | 23 | 34% | 23 | 12 |
-| opus-high | $0.44 (plan) | 72 | 21 | 29% | 22 | 10 |
-| fable-high | $1.42 (plan) | 94 | 26 | 28% | 25 | 14 |
-| sonnet-high and sol-r | | 20 | 10 | 50% | 11 | 7 |
+| claude-sonnet-5-5 (high) | $0.18 (plan) | 68 | 23 | 34% | 23 | 12 |
+| claude-opus-5-5 (high) | $0.44 (plan) | 72 | 21 | 29% | 22 | 10 |
+| claude-fable-5-2 (high) | $1.42 (plan) | 94 | 26 | 28% | 25 | 14 |
+| claude-sonnet-5-5 (high) and sol-r | | 20 | 10 | 50% | 11 | 7 |
 | all four | | 15 | 7 | 47% | 9 | 6 |
 
 | Shown | Findings | Real | Share real | Bugs | Critical + high (of 50 found) |
 |---|---|---|---|---|---|
 | FAIL or both line-pass reviewers | 91 | 60 | 66% | 60 | 38 |
 | ... or sol-r's vote | 128 | 74 | 58% | 73 | 45 |
-| ... or sonnet-high's vote | 159 | 83 | 52% | 80 | 48 |
-| ... or opus-high's vote | 163 | 81 | 50% | 79 | 46 |
-| ... or fable-high's vote | 185 | 86 | 46% | 83 | 50 |
+| ... or claude-sonnet-5-5 (high)'s vote | 159 | 83 | 52% | 80 | 48 |
+| ... or claude-opus-5-5 (high)'s vote | 163 | 81 | 50% | 79 | 46 |
+| ... or claude-fable-5-2 (high)'s vote | 185 | 86 | 46% | 83 | 50 |
 | everything | 267 | 94 | 35% | 89 | 50 |
 
 - No reviewer reached the bar. Every one clears the 10 bugs; none reaches half real. A vote about doubles a leftover's chance of matching (19% to 28-38%), where the second line-pass reviewer's agreement took it from 25% to 85%.
@@ -337,7 +339,7 @@ Per PR, plain haiku matched haiku-line-pass's merged findings against one other 
 
 ## Added 2026-12-14: haiku-line-pass-verified, a verifier on the CONCERN findings
 
-The recipe is `haiku-line-pass` with `verifiers: [sol-r, opus-high]` (slice 953). A CONCERN finding in no dedupe group is sent to sol-r; what sol-r disputes is sent to opus-high; what both dispute is listed under "Disputed" and does not gate. FAIL findings and findings both reviewers raised are never sent. Run from the slice branch's checkout: one run of the recipe on each of the 50 public PRs and three on each of the ten original cases, with every review complete and no verify stage failed or unpriced. Reviews are in `out/` under the label `haiku-line-pass-verified` (the JSON and the Recipe section). opus-high ran on the subscription, so its dollars are API-equivalent.
+The recipe is `haiku-line-pass` with `verifiers: [sol-r, claude-opus-5-5 (high)]` (slice 953). A CONCERN finding in no dedupe group is sent to sol-r; what sol-r disputes is sent to claude-opus-5-5 (high); what both dispute is listed under "Disputed" and does not gate. FAIL findings and findings both reviewers raised are never sent. Run from the slice branch's checkout: one run of the recipe on each of the 50 public PRs and three on each of the ten original cases, with every review complete and no verify stage failed or unpriced. Reviews are in `out/` under the label `haiku-line-pass-verified` (the JSON and the Recipe section). claude-opus-5-5 (high) ran on the subscription, so its dollars are API-equivalent.
 
 "With disputed" is what the reviewers raised and "without" is what still gates. Both columns come from the same reviews, so they differ by the verifier alone and reviewer run-to-run spread does not enter. A verifier's reason is quoted as the stored review holds it; some lost a leading backtick or hyphen to a parser trim that was fixed after these runs.
 
@@ -348,15 +350,15 @@ The recipe is `haiku-line-pass` with `verifiers: [sol-r, opus-high]` (slice 953)
 | without disputed (`sq-verified-t`) | 59.0% | 37.3% | 82 | 138 | 48/66 |
 | with disputed (`sq-verified-all-t`) | 61.2% | 32.7% | 85 | 175 | 48/66 |
 
-- 169 findings were sent to sol-r. It disputed 51, and opus-high disputed 45 of those, which are the 45 rows of the "Disputed" tables.
-- Verify stages: $4.73 over the 50 reviews (sol-r 71 calls, $2.42; opus-high 39 calls, $2.32).
+- 169 findings were sent to sol-r. It disputed 51, and claude-opus-5-5 (high) disputed 45 of those, which are the 45 rows of the "Disputed" tables.
+- Verify stages: $4.73 over the 50 reviews (sol-r 71 calls, $2.42; claude-opus-5-5 (high) 39 calls, $2.32).
 - Removing the disputed findings removes 37 false flags and 3 hits, and no critical or high hit.
 - This is one run of the public set with one judge model (Claude Sonnet 4.5), and the two entries were judged in separate calls. Two of the three hits trace to the disputed findings below. The third does not, so it is judge variation between the two calls.
 
 Disputed findings that matched a golden comment of any type (2; neither was also matched by a gating finding):
 
-- **getsentry/sentry#77754, golden Medium, bug: `to_dict()` output contains a raw `datetime`, which is passed as a Celery task kwarg.** Disputed by sol-r: Celery is configured to use pickle, which preserves the datetime through the task boundary.; opus-high: Sentry sets `CELERY_TASK_SERIALIZER = "pickle"` and accepts only pickle (`src/sentry/conf/server.py:739-741`), so `queued` crosses the task boundary as a `datetime` and the JSON failure described can't happen.
-- **discourse-graphite#5, golden Low, bug: `align-items` mixin emits a nonexistent `-ms-align-items` property.** Disputed by sol-r: The invalid declaration is ignored harmlessly; the preceding `-ms-flex-align` already supplies IE alignment.; opus-high: ms-align-items` really isn't a valid property, but browsers just ignore it. `-ms-flex-align` on the line above still gives IE its alignment, so this is harmless dead CSS, not a behavior defect.
+- **getsentry/sentry#77754, golden Medium, bug: `to_dict()` output contains a raw `datetime`, which is passed as a Celery task kwarg.** Disputed by sol-r: Celery is configured to use pickle, which preserves the datetime through the task boundary.; claude-opus-5-5 (high): Sentry sets `CELERY_TASK_SERIALIZER = "pickle"` and accepts only pickle (`src/sentry/conf/server.py:739-741`), so `queued` crosses the task boundary as a `datetime` and the JSON failure described can't happen.
+- **discourse-graphite#5, golden Low, bug: `align-items` mixin emits a nonexistent `-ms-align-items` property.** Disputed by sol-r: The invalid declaration is ignored harmlessly; the preceding `-ms-flex-align` already supplies IE alignment.; claude-opus-5-5 (high): ms-align-items` really isn't a valid property, but browsers just ignore it. `-ms-flex-align` on the line above still gives IE its alignment, so this is harmless dead CSS, not a behavior defect.
 
 ### Ten original cases (`e12.py`)
 
@@ -368,13 +370,13 @@ Disputed findings that matched a golden comment of any type (2; neither was also
 | with disputed | 5, 3, 5 | 31.0% | 7/14 | 68.2% | 176 | 10 | 97 | 25 | 31 |
 
 - No disputed finding was a hit or adjacent, so every known bug is hit in the same number of runs with and without them. The 49 disputed are 29 `wrong`, 19 `style` and 1 `real`.
-- 147 findings were sent to sol-r. It disputed 55, and opus-high disputed 49 of those. The other 29 of the 176 were not sent.
-- Verify stages: $5.98 over the 30 reviews (sol-r 48 calls, $2.78; opus-high 39 calls, $3.20).
+- 147 findings were sent to sol-r. It disputed 55, and claude-opus-5-5 (high) disputed 49 of those. The other 29 of the 176 were not sent.
+- Verify stages: $5.98 over the 30 reviews (sol-r 48 calls, $2.78; claude-opus-5-5 (high) 39 calls, $3.20).
 - `real` is a judgment call, so the precision figures are softer than the recall figures.
 
 ### Beside the stored vote prediction
 
-The design (slice 953, "Value") predicted the effect from stored verifier votes on one run of haiku-xhigh alone, findings both reviewers raised included (`e10.py`). The measured population is the recipe's own.
+The design (slice 953, "Value") predicted the effect from stored verifier votes on one run of claude-haiku-5-5 (xhigh) alone, findings both reviewers raised included (`e10.py`). The measured population is the recipe's own.
 
 | | Predicted | Public set | Ten cases |
 |---|---|---|---|
@@ -383,59 +385,59 @@ The design (slice 953, "Value") predicted the effect from stored verifier votes 
 | Disputed by both | 26 (15%) | 45 (27%) | 49 (33%) |
 | Disputed that were real | 3 of 26 (12%) | 2 of 45 (4%) | 1 of 49 (2%) |
 
-About twice as much leaves the gate as predicted, and less of it is real. "Real" is a golden comment of any type on the public set and in the prediction; on the ten cases it is an agent's label of hit, adjacent or real. The prediction's count for opus-high alone has no measured counterpart, because opus-high is sent only what sol-r disputes.
+About twice as much leaves the gate as predicted, and less of it is real. "Real" is a golden comment of any type on the public set and in the prediction; on the ten cases it is an agent's label of hit, adjacent or real. The prediction's count for claude-opus-5-5 (high) alone has no measured counterpart, because claude-opus-5-5 (high) is sent only what sol-r disputes.
 
 The ten cases' disputed findings, each with its label and the verifiers' reasons:
 
-- **trading-data-307 run 1, `style`: Type checking does not cover the new purchase modules or their tests.** Label: true that mypy is configured for src only, in an unchanged file; a tooling gap, not a behavior defect. Disputed by sol-r: Type-checking coverage and annotation complaints do not establish a behavior defect, and the cited configuration was unchanged.; opus-high: The finding is about mypy coverage in `pyproject.toml`, a file this change didn't touch, and about missing type annotations, which are not behavior defects.
-- **trading-data-307 run 1, `wrong`: `--estimate` returns BUY for a refused verdict because the early return skips the verdict check.** Label: an estimate-only run never yields refused, so no refused verdict can reach the early return. Disputed by sol-r: Estimates emit `estimate_only`, not `refused`, and intentionally bypass spend-ceiling refusals to calculate replacement ceilings.; opus-high: spend_guard.evaluate_spend` returns `refused` only on ceiling problems (ceilings unset, over the per-pass ceiling, over the 30-day cap, or unheld jobs counted toward that cap). `--estimate` runs before the ceilings are set, and its job is to print the command that sets them, so skipping the verdict there is intended and not a defect.
-- **trading-data-307 run 2, `style`: A test helper's return annotation contradicts its use.** Label: a test helper annotated to return object; calls go through ModuleType, so nothing fails. Disputed by sol-r: The annotations do not cause a runtime behavior defect, and calls through ModuleType are dynamically typed.; opus-high: The annotations are as described, but this is a type-hint issue in a test helper and not a behavior defect.
-- **trading-data-307 run 2, `wrong`: Per-product coverage entries are passed where a whole coverage document is expected.** Label: volume_checks is a field of each product entry, which is what over_sessions is given. Disputed by sol-r: Coverage JSON nests `volume_checks` inside each product entry, so `_family_evidence` passes the correct object.; opus-high: volume_checks` is a field of each product entry (`TickCoverage` in `tick_coverage.py:63`, and the integration tests read `body["products"][0]["volume_checks"]`), so passing each entry from `doc["products"]` to `over_sessions` is correct.
-- **trading-data-307 run 3, `wrong`: The acquisition-failed label is ignored for publication buckets.** Label: D6 item 3 requires exactly this: missing, pending and edge_unknown fail unless labelled publication after want end. Disputed by sol-r: D6 explicitly requires publication buckets to have the publication-after-want-end label; an acquisition-failed label does not satisfy that rule.; opus-high: The code does what the finding says, but D6 item 3 in the slice spec (`307-slice…md:230`) and task 4.1 both say a `missing`, `pending` or `edge_unknown` session fails unless it is labelled `publication after want end`. The code follows that contract, so this is not a defect.
-- **trading-data-307 run 3, `wrong`: `--estimate` reports BUY for a refused verdict because the verdict check is skipped.** Label: an estimate-only run never yields refused, so no refused verdict can reach the early return. Disputed by sol-r: The producer emits `estimate_only` for estimates, and `refused` represents ceiling breaches, which this scope-only mode intentionally ignores.; opus-high: Every `refused` verdict comes from a spending-limit (ceiling) breach: a limit not set, the per-pass limit exceeded, or the 30-day cap exceeded, including unheld jobs that count toward that cap (`spend_guard.py:243-269`); a disk-space problem adds a reason but never changes the verdict. So `--estimate` cannot report BUY for a refusal that has nothing to do with the ceilings, which is exactly the case it is designed to let through.
-- **trading-data-921 run 1, `style`: Import blocks are not isort-ordered.** Label: the import block does fail ruff's ordering rule; no behavior effect. Disputed by sol-r: Import ordering is a style issue, not a runtime behavior defect.; opus-high: Import ordering is a lint/style issue, not a behavior defect.
-- **trading-data-921 run 2, `style`: New signatures use bare generics and untyped provider payloads.** Label: bare dict annotations and no payload model; typing, no behavior defect shown. Disputed by sol-r: Bare generics and absent payload models are typing and structure concerns without a demonstrated behavior defect.; opus-high: The bare `dict` annotations and missing Pydantic parsing are true, but they are typing and style points; `bar_timestamp` already handles bad payloads by returning None, so no behavior defect is shown.
-- **trading-data-921 run 2, `style`: New imports break the ruff `I` ordering.** Label: the import block does fail ruff's ordering rule; no behavior effect. Disputed by sol-r: Import ordering is a style violation, not a behavior defect.; opus-high: The import order really is out of isort order (`NOTES_DIR, fire_unit_until, start_log, CutoverError, fire_unit`), but lint ordering is style and does not change behavior.
-- **trading-data-921 run 2, `wrong`: The cagg freshness probe may match no job row and report permanent WAIT.** Label: for a cagg refresh policy the jobs view reports the view name, as cagg_freshness relies on. Disputed by sol-r: TimescaleDB exposes the continuous aggregate’s view name for refresh-policy jobs, so the predicate targets the correct name.; opus-high: The claim is wrong. In TimescaleDB, `timescaledb_information.jobs.hypertable_name` gives the cagg's view name for refresh policies, not the `_materialized_hypertable_*` name. The repo already relies on that same predicate in several places (`cagg_freshness.py:80`, `cagg_repair.py:141`, `rechunk.py:232`, and the migration that checks `minute_4hour_ohlcv` at `minute.py:1662`), so the probe matches the job row.
-- **trading-data-188 run 1, `wrong`: `Surface` is used in new integration tests without any import added in this diff.** Label: Surface is imported at the top of test_kalshi_status.py. Disputed by sol-r: The module already imports Surface at top level.; opus-high: Surface` is already imported at the top of `test/integration/test_kalshi_status.py:15` (`from manta_trading.data.kalshi.constants import MarketStatus, Surface`), so there is no NameError.
-- **trading-data-188 run 1, `wrong`: Trimmed `datetime` import in bars.py may leave remaining references broken.** Label: bars.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The full module has no remaining references to datetime, time, or UTC.; opus-high: bars.py` has no remaining references to `datetime`, `time` or `UTC`, so trimming the import breaks nothing.
-- **trading-data-188 run 1, `style`: `psycopg.sql` is accessed as an attribute without importing the submodule.** Label: psycopg.sql is loaded by the module's other imports, so the test runs; an explicit import is tidiness. Disputed by sol-r: The imported selection module explicitly imports psycopg.sql before the test uses it.; opus-high: psycopg.sql` is already loaded at runtime when `psycopg` is imported (the file also imports `trades_filter_sql`, whose module uses `sql`), so the test runs; a possible pyright complaint is a style or tooling point, not a behavior defect.
-- **trading-data-188 run 1, `style`: `_RecordingCursor` renders non-parameterised queries with `str()`, which does not produce SQL.** Label: the str() fallback in a test cursor is never reached by the current parameterised queries. Disputed by sol-r: All current trade queries supply parameters, so the fallback causes no demonstrated behavioral failure.; opus-high: every trade query passes a ticker param and goes through `mogrify`, and the repr of a `Composed` still contains the `count(*)` and `kalshi.trades` text, so the misclassification is hypothetical and not a current defect.
-- **trading-data-188 run 2, `style`: Trade fields are mapped by position, so a reordering silently swaps them.** Label: from_row indexes match the SELECT order today; the concern is about a future reorder. Disputed by sol-r: The positional mapping matches the current SELECT order; corruption requires a hypothetical future code change.; opus-high: from_row` indices currently match `TRADE_COLUMNS` order exactly (created_time, trade_id, count_fp, yes/no price, sides, is_block_trade), so the claim is only a hypothetical future reordering, not a present behavior defect.
-- **trading-data-188 run 2, `style`: The day-boundary convention is not single-sourced, despite the windows docstring.** Label: duplication in routes/gaps.py, which the finding concedes behaves correctly. Disputed by sol-r: The helpers implement correct bounds for different predicates, and duplication is not a behavior defect.; opus-high: routes/gaps.py` was not touched by the change, the finding itself concedes the behavior is correct, and the rest is a code-structure/duplication point.
-- **trading-data-188 run 2, `wrong`: `Surface` and `HISTORICAL_TRADES_FLOOR` may be undefined in the new `TestEffectiveTapeFloor` tests.** Label: Surface and the helpers are defined or imported, so no NameError can happen. Disputed by sol-r: All cited names are defined at module scope or imported locally before use.; opus-high: Surface` is imported at module scope (line 15), `DAY` and `_seed_trade_status` are defined at lines 279/292, and `HISTORICAL_TRADES_FLOOR` is imported locally, so no `NameError` can happen.
-- **trading-data-188 run 2, `wrong`: Removed `kalshi_helpers` symbols may still have importers.** Label: no file imports the removed helper names from kalshi_helpers. Disputed by sol-r: All remaining helper importers use the new module, and psycopg and Any remain in use.; opus-high: Nothing else imports `ensure_timescaledb` or `apply_kalshi_track` from `kalshi_helpers`, and `kalshi_helpers.py` still uses `psycopg` and `Any`.
-- **trading-data-188 run 2, `wrong`: `models/kalshi.py` rename may have stale importers outside the diff.** Label: no code still imports the old models.kalshi module. Disputed by sol-r: No stale executable imports remain; the only old module reference is in documentation.; opus-high: No code anywhere still imports `manta_trading.api_server.models.kalshi`; only documentation prose mentions it.
-- **trading-data-188 run 2, `wrong`: `bars.py` import trimming may have removed names still in use.** Label: bars.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The complete file has no remaining uses of UTC, datetime, or time.; opus-high: bars.py` no longer uses `datetime`, `time` or `UTC` anywhere, so trimming the import left no undefined names.
-- **trading-data-188 run 3, `style`: `tape_filtered` re-spells the membership test that its docstring says is shared.** Label: the Python membership test agrees with the SQL predicate; duplication and a docstring point. Disputed by sol-r: The Python membership test matches the SQL predicate; duplication and misleading documentation are not behavior defects.; opus-high: The Python check `(category or "") in bound` gives the same result as the SQL `COALESCE(s.category, '') = ANY(...)` for every input, so nothing behaves wrongly today; the complaint is about a misleading docstring and the risk of the two drifting later, not a defect.
-- **trading-data-225 run 1, `wrong`: An unreachable calendar database escapes as an unmapped exception.** Label: PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it. Disputed by sol-r: psycopg_pool.PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it to TickCalendarError and exit 4.; opus-high: in psycopg_pool, `PoolTimeout` is a subclass of `psycopg.OperationalError` (`class PoolTimeout(e.OperationalError)`), so the existing `except psycopg.OperationalError` in `calendar_sessions` already catches it, wraps it as `TickCalendarError`, and it exits 4.
-- **trading-data-225 run 1, `wrong`: `ingest_plan.py` drops `datetime`, `time` and `UTC` imports that may still be used elsewhere in the module.** Label: ingest_plan.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The full module has no remaining references to `datetime`, `time`, or `UTC`; midnight construction uses imported `utc_midnight`.; opus-high: Searching `ingest_plan.py` finds no remaining code uses of `datetime`, `time` or `UTC`, so there is no `NameError`; the only hits are words in the docstring.
-- **trading-data-225 run 2, `wrong`: A calendar outage escapes the exit-4 mapping.** Label: PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it. Disputed by sol-r: psycopg_pool.PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps calendar pool timeouts to exit 4.; opus-high: psycopg_pool.PoolTimeout` is a subclass of `psycopg.OperationalError`, so `except psycopg.OperationalError` at `tick_status_build.py:70` already catches a pool timeout and maps it to `TickCalendarError`, which exits 4.
-- **trading-data-225 run 3, `wrong`: An unreachable calendar database is probably not mapped to exit 4.** Label: PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it. Disputed by sol-r: psycopg_pool.PoolTimeout subclasses psycopg.OperationalError, which both calendar handlers already catch.; opus-high: TradingCalendar` builds a `psycopg_pool.ConnectionPool` (trading_calendar.py:154), and that library's `PoolTimeout` subclasses `psycopg.OperationalError`, so `calendar_sessions`'s `except psycopg.OperationalError` at tick_status_build.py:70 already catches the timeout and maps it to exit 4.
-- **trading-data-225 run 3, `wrong`: Calendar outage may map to the preflight exit code instead of the storage exit code the READ_EPILOG promises.** Label: exit_code_for maps TickCalendarError to the storage exit code. Disputed by sol-r: exit_code_for` explicitly maps `TickCalendarError` to storage exit code 4.; opus-high: exit_code_for` in `tick_exit.py:54-57` maps `TickCalendarError` to `EXIT_STORAGE`, not to the preflight code, so a calendar outage exits with the storage code as the epilog says.
-- **trading-data-225 run 3, `wrong`: Removed `datetime`, `time` and `UTC` imports may leave dangling references in ingest_plan.** Label: ingest_plan.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The complete `ingest_plan.py` contains no remaining references to the removed datetime names.; opus-high: after the change, `ingest_plan.py` uses `datetime`, `time` and `UTC` nowhere; the only "time" match is the word in a docstring.
-- **trading-data-225 run 3, `wrong`: `_utc_midnight` was renamed to public `utc_midnight`; any remaining private importers will break.** Label: no reference to _utc_midnight remains. Disputed by sol-r: Repository search finds no remaining importers or references to `_utc_midnight`.; opus-high: a repository-wide search finds no remaining reference to `_utc_midnight`.
-- **trading-data-225 run 3, `wrong`: `_seed` now passes `provider_record_count=None` explicitly, which may override a non-None default.** Label: seed_tier_unit already defaults provider_record_count to None. Disputed by sol-r: seed_tier_unit` already defaults to `None`, computes the count identically, and all `_seed` callers use supported arguments.; opus-high: seed_tier_unit` already defaults `provider_record_count` to `None`, and every `_seed` caller passes either nothing or `provider_record_count` only.
-- **trading-data-227 run 3, `wrong`: Removed variables may still be referenced in unshown code.** Label: neither script has a remaining reference to a removed variable. Disputed by sol-r: Both complete scripts use defined replacement variables; no remaining reference to a removed variable causes the alleged abort.; opus-high: Grepping both full files finds no remaining use of the removed names. `setup-backup.sh` now uses `PG_CONF_ROOT`, `WAL_DIR_MODE`, the per-cluster `WAL_DIR`, `PGDATA_OF` and `HOST_SUBDIRS`, and `provision_tick_cluster.sh` uses `CREATED_DATABASES` and `HBA_DATABASES`, so nothing trips `set -u`.
-- **amoeba-122 run 1, `wrong`: Exit code 2 with no run state stops the whole process.** Label: design D8 requires the process to exit with UPSTREAM_SHAPE on a launch that exits 2 with no run state. Disputed by sol-r: Exiting the process for any launch exit 2 with no run state explicitly matches the design contract.; opus-high: The code does exactly what the finding describes, but the slice 122 design (D6/D8) and the architecture both require this: a launch that exits 2 with no run state must stop the whole process with `UPSTREAM_SHAPE`, so this is the documented contract, not a defect.
-- **amoeba-122 run 1, `style`: External `cf` output is parsed with `json.loads` and `isinstance`, not Pydantic.** Label: a parsing convention point; the probe needs only the top-level shape and checks it. Disputed by sol-r: The probe intentionally checks only top-level JSON shape; not using Pydantic identifies no behavioral defect.; opus-high: The code does parse the `cf` output with `json.loads` and `isinstance` checks, but the probe only needs to confirm the top-level shape, and it does that correctly. The finding is about a coding convention and a precedent it might set, not a behavior defect.
-- **amoeba-122 run 2, `style`: Test code suppresses type errors instead of typing the fixtures.** Label: type ignores and missing annotations in test code. Disputed by sol-r: The finding concerns typing practices and test structure without identifying a behavior defect.; opus-high: The `# type: ignore` comments and missing annotations do exist, but they are typing and style issues in test code, not behavior defects.
-- **amoeba-122 run 3, `style`: Every `sq run` child inherits the whole environment, including the serve token.** Label: inheriting the environment is what the spec requires; narrowing it is a hardening suggestion. Disputed by sol-r: Environment inheritance is intentional for provider credentials; the cited token restriction isolates test subprocesses, not production launches.; opus-high: The slice spec says the child must get the inherited environment, because Squadron's providers read their credentials from it. The harness comment it cites is about test isolation, not a production rule, so the claim describes a hardening suggestion rather than a behavior defect or broken contract.
-- **amoeba-122 run 3, `style`: PATH prepended with a literal ":" instead of os.pathsep.** Label: a literal ':' in POSIX-only test fixtures. Disputed by sol-r: The project explicitly supports only POSIX, where ":" is the correct PATH separator, so these fixtures introduce no behavioral defect.; opus-high: The literal ":" is really in test fixtures only. The stub `sq` setup already assumes POSIX, so this is a consistency and portability point, not a behavior defect in the changed code.
-- **trading-ui-103 run 2, `style`: Exported `ChartRoute` has no return-type annotation.** Label: a missing return-type annotation. Disputed by sol-r: The missing return-type annotation is a style issue, not a behavior defect.; opus-high: A missing return-type annotation is a style issue, not a behavior defect.
-- **trading-ui-103 run 2, `style`: Pixel comparison assumes the surface token is a `#rrggbb` hex string.** Label: the helper parses the theme's current hex token; the concern is a future format change in a test. Disputed by sol-r: The theme defines `--color-surface` as `#161a1e`, which the helper parses correctly; alternative formats are hypothetical.; opus-high: The theme defines `--color-surface` as `#161a1e` (`src/styles/theme.css:19`), so `hexToRgba` parses it correctly. The failure the finding describes only happens if the token format changes later, so it is a robustness point about a test, not a current defect.
-- **trading-ui-103 run 3, `style`: Provider mock is untyped and does not implement IChartProvider.** Label: test typing: the spy does not implement IChartProvider. Disputed by sol-r: This identifies weaker test typing against hypothetical future contract changes, not an existing behavior defect.; opus-high: The claim is accurate: the mock does not implement `IChartProvider` and its spies take `unknown` parameters. But this is about test typing and how well the tests guard the interface, not a behavior defect in the shipped code.
-- **squadron-932 run 1, `wrong`: `sq serve` SDK agents leave `setting_sources` unset, which contradicts the stated policy.** Label: sq serve is explicitly out of scope; the caller supplies its settings by design. Disputed by sol-r: Serve agents are explicitly outside the automated settings policy, and the new default intentionally disables memory for paths that do not opt in.; opus-high: server/routes/agents.py` was not changed, and the slice puts `sq serve` out of scope. Leaving `setting_sources` unset there is existing behavior, and the provider keeps it on purpose. Turning auto-memory off for serve agents is the intended D11 behavior, so what remains is a docstring wording gap, not a behavior defect.
-- **squadron-932 run 2, `real`: Compact prompt-only query bypasses the settings policy.** Label: the prompt-only compact still builds options with no setting_sources, against D10's rule that no automated path inherits None. Disputed by sol-r: The cited compact.py path was not touched by this change.; opus-high: The code does call `query()` with bare `ClaudeAgentOptions(max_turns=1)`, but `compact.py` is not among the changed files, so this is existing behavior in code the change did not touch.
-- **squadron-932 run 2, `wrong`: New test calls `get_typed_config` with no import visible in the diff.** Label: get_typed_config is imported at module level. Disputed by sol-r: get_typed_config` is imported at module level from `squadron.config.manager`.; opus-high: get_typed_config` is imported at module level in `tests/config/test_keys.py:10`, so the test won't raise a `NameError`.
-- **squadron-932 run 3, `style`: The background-stop catch is blanket, logs, and continues without re-raising.** Label: the design requires this log-and-continue cleanup; a coding-rule point. Disputed by sol-r: The catch implements documented best-effort cleanup; the finding alleges a coding-rule violation rather than a separate behavior defect.; opus-high: The catch-and-log in `_stop_background` is deliberate best-effort cleanup. Following the project's exception rule is a style and compliance point, not a behavior defect.
-- **squadron-932 run 3, `wrong`: `sq serve` SDK agents reach the SDK with settings unset, against the stated policy.** Label: sq serve is explicitly out of scope and the routes were not changed. Disputed by sol-r: Server agents are an explicitly preserved exception, and the cited routes were not changed.; opus-high: server/routes/agents.py` was not touched by the change. The change deliberately leaves `sq serve` as the exception (D10, noted at `core/models.py:110` and `provider.py:82`), so this is intended behavior, not a regression.
-- **squadron-932 run 3, `style`: Test fixtures return `object`, which forces casts at call sites and breaks strict pyright on `with` usage.** Label: fixtures typed as object; tests are outside pyright's include and nothing fails at run time. Disputed by sol-r: Pyright includes only `src`, not `tests`, and these annotations cause no runtime behavior defect.; opus-high: scripted_session` and `failing_reconnect_patch` are annotated `-> object` (`tests/pipeline/conftest.py:196` and `:208`), but that is a static typing complaint about test helpers, not a behavior defect.
-- **squadron-932 run 3, `wrong`: New config test calls `get_typed_config` without an import visible in the hunk.** Label: get_typed_config is imported at module level. Disputed by sol-r: The module explicitly imports `get_typed_config` from `squadron.config.manager`.; opus-high: get_typed_config` is already imported at module level in `tests/config/test_keys.py:10`, so the test cannot fail with `NameError`.
-- **squadron-175 run 2, `wrong`: Tokens from an error result may be counted twice.** Label: the error branch folds and raises before collect, so the usage is counted once. Disputed by sol-r: The error branch raises before collect runs, so each error result’s usage is folded only once.; opus-high: in `sdk_session.py:361-366` the error branch folds the error result and raises before `turns.collect(sdk_msg)` at line 367, so that message's usage is only counted once.
-- **squadron-175 run 3, `wrong`: `_collect_turns` may fold the same error result twice.** Label: the error branch folds and raises before collect, so the usage is counted once. Disputed by sol-r: The error-result branch folds and raises before turns.collect runs, so the result is counted only once.; opus-high: The `is_error` branch at `sdk_session.py:361-366` folds the result and then raises before `turns.collect(sdk_msg)` at line 367, so that message is counted only once.
-- **squadron-175 run 3, `wrong`: `alias_name` is referenced in the CLI review path without a visible definition.** Label: alias_name is assigned earlier in the same function. Disputed by sol-r: alias_name is assigned in the same scope using the flag/config/template model cascade before being passed onward.; opus-high: alias_name` is assigned at `review.py:766` from `_resolve_model(...)` in `_run_review_command`, before it is used at line 789, so there is no `NameError`.
-- **squadron-197 run 2, `wrong`: `_locked` may fail pyright's return check (unverified).** Label: pyright reports no return-path error for _locked, and ExitStack with the run lock suppresses nothing. Disputed by sol-r: The speculative pyright diagnostic is unverified and identifies no runtime behavior defect.; opus-high: This is a possible pyright complaint, not a behaviour defect. At runtime `ExitStack` only suppresses an exception if a context manager inside it does, and the run lock doesn't, so `_locked` always returns or raises.
+- **trading-data-307 run 1, `style`: Type checking does not cover the new purchase modules or their tests.** Label: true that mypy is configured for src only, in an unchanged file; a tooling gap, not a behavior defect. Disputed by sol-r: Type-checking coverage and annotation complaints do not establish a behavior defect, and the cited configuration was unchanged.; claude-opus-5-5 (high): The finding is about mypy coverage in `pyproject.toml`, a file this change didn't touch, and about missing type annotations, which are not behavior defects.
+- **trading-data-307 run 1, `wrong`: `--estimate` returns BUY for a refused verdict because the early return skips the verdict check.** Label: an estimate-only run never yields refused, so no refused verdict can reach the early return. Disputed by sol-r: Estimates emit `estimate_only`, not `refused`, and intentionally bypass spend-ceiling refusals to calculate replacement ceilings.; claude-opus-5-5 (high): spend_guard.evaluate_spend` returns `refused` only on ceiling problems (ceilings unset, over the per-pass ceiling, over the 30-day cap, or unheld jobs counted toward that cap). `--estimate` runs before the ceilings are set, and its job is to print the command that sets them, so skipping the verdict there is intended and not a defect.
+- **trading-data-307 run 2, `style`: A test helper's return annotation contradicts its use.** Label: a test helper annotated to return object; calls go through ModuleType, so nothing fails. Disputed by sol-r: The annotations do not cause a runtime behavior defect, and calls through ModuleType are dynamically typed.; claude-opus-5-5 (high): The annotations are as described, but this is a type-hint issue in a test helper and not a behavior defect.
+- **trading-data-307 run 2, `wrong`: Per-product coverage entries are passed where a whole coverage document is expected.** Label: volume_checks is a field of each product entry, which is what over_sessions is given. Disputed by sol-r: Coverage JSON nests `volume_checks` inside each product entry, so `_family_evidence` passes the correct object.; claude-opus-5-5 (high): volume_checks` is a field of each product entry (`TickCoverage` in `tick_coverage.py:63`, and the integration tests read `body["products"][0]["volume_checks"]`), so passing each entry from `doc["products"]` to `over_sessions` is correct.
+- **trading-data-307 run 3, `wrong`: The acquisition-failed label is ignored for publication buckets.** Label: D6 item 3 requires exactly this: missing, pending and edge_unknown fail unless labelled publication after want end. Disputed by sol-r: D6 explicitly requires publication buckets to have the publication-after-want-end label; an acquisition-failed label does not satisfy that rule.; claude-opus-5-5 (high): The code does what the finding says, but D6 item 3 in the slice spec (`307-slice…md:230`) and task 4.1 both say a `missing`, `pending` or `edge_unknown` session fails unless it is labelled `publication after want end`. The code follows that contract, so this is not a defect.
+- **trading-data-307 run 3, `wrong`: `--estimate` reports BUY for a refused verdict because the verdict check is skipped.** Label: an estimate-only run never yields refused, so no refused verdict can reach the early return. Disputed by sol-r: The producer emits `estimate_only` for estimates, and `refused` represents ceiling breaches, which this scope-only mode intentionally ignores.; claude-opus-5-5 (high): Every `refused` verdict comes from a spending-limit (ceiling) breach: a limit not set, the per-pass limit exceeded, or the 30-day cap exceeded, including unheld jobs that count toward that cap (`spend_guard.py:243-269`); a disk-space problem adds a reason but never changes the verdict. So `--estimate` cannot report BUY for a refusal that has nothing to do with the ceilings, which is exactly the case it is designed to let through.
+- **trading-data-921 run 1, `style`: Import blocks are not isort-ordered.** Label: the import block does fail ruff's ordering rule; no behavior effect. Disputed by sol-r: Import ordering is a style issue, not a runtime behavior defect.; claude-opus-5-5 (high): Import ordering is a lint/style issue, not a behavior defect.
+- **trading-data-921 run 2, `style`: New signatures use bare generics and untyped provider payloads.** Label: bare dict annotations and no payload model; typing, no behavior defect shown. Disputed by sol-r: Bare generics and absent payload models are typing and structure concerns without a demonstrated behavior defect.; claude-opus-5-5 (high): The bare `dict` annotations and missing Pydantic parsing are true, but they are typing and style points; `bar_timestamp` already handles bad payloads by returning None, so no behavior defect is shown.
+- **trading-data-921 run 2, `style`: New imports break the ruff `I` ordering.** Label: the import block does fail ruff's ordering rule; no behavior effect. Disputed by sol-r: Import ordering is a style violation, not a behavior defect.; claude-opus-5-5 (high): The import order really is out of isort order (`NOTES_DIR, fire_unit_until, start_log, CutoverError, fire_unit`), but lint ordering is style and does not change behavior.
+- **trading-data-921 run 2, `wrong`: The cagg freshness probe may match no job row and report permanent WAIT.** Label: for a cagg refresh policy the jobs view reports the view name, as cagg_freshness relies on. Disputed by sol-r: TimescaleDB exposes the continuous aggregate’s view name for refresh-policy jobs, so the predicate targets the correct name.; claude-opus-5-5 (high): The claim is wrong. In TimescaleDB, `timescaledb_information.jobs.hypertable_name` gives the cagg's view name for refresh policies, not the `_materialized_hypertable_*` name. The repo already relies on that same predicate in several places (`cagg_freshness.py:80`, `cagg_repair.py:141`, `rechunk.py:232`, and the migration that checks `minute_4hour_ohlcv` at `minute.py:1662`), so the probe matches the job row.
+- **trading-data-188 run 1, `wrong`: `Surface` is used in new integration tests without any import added in this diff.** Label: Surface is imported at the top of test_kalshi_status.py. Disputed by sol-r: The module already imports Surface at top level.; claude-opus-5-5 (high): Surface` is already imported at the top of `test/integration/test_kalshi_status.py:15` (`from manta_trading.data.kalshi.constants import MarketStatus, Surface`), so there is no NameError.
+- **trading-data-188 run 1, `wrong`: Trimmed `datetime` import in bars.py may leave remaining references broken.** Label: bars.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The full module has no remaining references to datetime, time, or UTC.; claude-opus-5-5 (high): bars.py` has no remaining references to `datetime`, `time` or `UTC`, so trimming the import breaks nothing.
+- **trading-data-188 run 1, `style`: `psycopg.sql` is accessed as an attribute without importing the submodule.** Label: psycopg.sql is loaded by the module's other imports, so the test runs; an explicit import is tidiness. Disputed by sol-r: The imported selection module explicitly imports psycopg.sql before the test uses it.; claude-opus-5-5 (high): psycopg.sql` is already loaded at runtime when `psycopg` is imported (the file also imports `trades_filter_sql`, whose module uses `sql`), so the test runs; a possible pyright complaint is a style or tooling point, not a behavior defect.
+- **trading-data-188 run 1, `style`: `_RecordingCursor` renders non-parameterised queries with `str()`, which does not produce SQL.** Label: the str() fallback in a test cursor is never reached by the current parameterised queries. Disputed by sol-r: All current trade queries supply parameters, so the fallback causes no demonstrated behavioral failure.; claude-opus-5-5 (high): every trade query passes a ticker param and goes through `mogrify`, and the repr of a `Composed` still contains the `count(*)` and `kalshi.trades` text, so the misclassification is hypothetical and not a current defect.
+- **trading-data-188 run 2, `style`: Trade fields are mapped by position, so a reordering silently swaps them.** Label: from_row indexes match the SELECT order today; the concern is about a future reorder. Disputed by sol-r: The positional mapping matches the current SELECT order; corruption requires a hypothetical future code change.; claude-opus-5-5 (high): from_row` indices currently match `TRADE_COLUMNS` order exactly (created_time, trade_id, count_fp, yes/no price, sides, is_block_trade), so the claim is only a hypothetical future reordering, not a present behavior defect.
+- **trading-data-188 run 2, `style`: The day-boundary convention is not single-sourced, despite the windows docstring.** Label: duplication in routes/gaps.py, which the finding concedes behaves correctly. Disputed by sol-r: The helpers implement correct bounds for different predicates, and duplication is not a behavior defect.; claude-opus-5-5 (high): routes/gaps.py` was not touched by the change, the finding itself concedes the behavior is correct, and the rest is a code-structure/duplication point.
+- **trading-data-188 run 2, `wrong`: `Surface` and `HISTORICAL_TRADES_FLOOR` may be undefined in the new `TestEffectiveTapeFloor` tests.** Label: Surface and the helpers are defined or imported, so no NameError can happen. Disputed by sol-r: All cited names are defined at module scope or imported locally before use.; claude-opus-5-5 (high): Surface` is imported at module scope (line 15), `DAY` and `_seed_trade_status` are defined at lines 279/292, and `HISTORICAL_TRADES_FLOOR` is imported locally, so no `NameError` can happen.
+- **trading-data-188 run 2, `wrong`: Removed `kalshi_helpers` symbols may still have importers.** Label: no file imports the removed helper names from kalshi_helpers. Disputed by sol-r: All remaining helper importers use the new module, and psycopg and Any remain in use.; claude-opus-5-5 (high): Nothing else imports `ensure_timescaledb` or `apply_kalshi_track` from `kalshi_helpers`, and `kalshi_helpers.py` still uses `psycopg` and `Any`.
+- **trading-data-188 run 2, `wrong`: `models/kalshi.py` rename may have stale importers outside the diff.** Label: no code still imports the old models.kalshi module. Disputed by sol-r: No stale executable imports remain; the only old module reference is in documentation.; claude-opus-5-5 (high): No code anywhere still imports `manta_trading.api_server.models.kalshi`; only documentation prose mentions it.
+- **trading-data-188 run 2, `wrong`: `bars.py` import trimming may have removed names still in use.** Label: bars.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The complete file has no remaining uses of UTC, datetime, or time.; claude-opus-5-5 (high): bars.py` no longer uses `datetime`, `time` or `UTC` anywhere, so trimming the import left no undefined names.
+- **trading-data-188 run 3, `style`: `tape_filtered` re-spells the membership test that its docstring says is shared.** Label: the Python membership test agrees with the SQL predicate; duplication and a docstring point. Disputed by sol-r: The Python membership test matches the SQL predicate; duplication and misleading documentation are not behavior defects.; claude-opus-5-5 (high): The Python check `(category or "") in bound` gives the same result as the SQL `COALESCE(s.category, '') = ANY(...)` for every input, so nothing behaves wrongly today; the complaint is about a misleading docstring and the risk of the two drifting later, not a defect.
+- **trading-data-225 run 1, `wrong`: An unreachable calendar database escapes as an unmapped exception.** Label: PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it. Disputed by sol-r: psycopg_pool.PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it to TickCalendarError and exit 4.; claude-opus-5-5 (high): in psycopg_pool, `PoolTimeout` is a subclass of `psycopg.OperationalError` (`class PoolTimeout(e.OperationalError)`), so the existing `except psycopg.OperationalError` in `calendar_sessions` already catches it, wraps it as `TickCalendarError`, and it exits 4.
+- **trading-data-225 run 1, `wrong`: `ingest_plan.py` drops `datetime`, `time` and `UTC` imports that may still be used elsewhere in the module.** Label: ingest_plan.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The full module has no remaining references to `datetime`, `time`, or `UTC`; midnight construction uses imported `utc_midnight`.; claude-opus-5-5 (high): Searching `ingest_plan.py` finds no remaining code uses of `datetime`, `time` or `UTC`, so there is no `NameError`; the only hits are words in the docstring.
+- **trading-data-225 run 2, `wrong`: A calendar outage escapes the exit-4 mapping.** Label: PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it. Disputed by sol-r: psycopg_pool.PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps calendar pool timeouts to exit 4.; claude-opus-5-5 (high): psycopg_pool.PoolTimeout` is a subclass of `psycopg.OperationalError`, so `except psycopg.OperationalError` at `tick_status_build.py:70` already catches a pool timeout and maps it to `TickCalendarError`, which exits 4.
+- **trading-data-225 run 3, `wrong`: An unreachable calendar database is probably not mapped to exit 4.** Label: PoolTimeout subclasses psycopg.OperationalError, so the existing handler maps it. Disputed by sol-r: psycopg_pool.PoolTimeout subclasses psycopg.OperationalError, which both calendar handlers already catch.; claude-opus-5-5 (high): TradingCalendar` builds a `psycopg_pool.ConnectionPool` (trading_calendar.py:154), and that library's `PoolTimeout` subclasses `psycopg.OperationalError`, so `calendar_sessions`'s `except psycopg.OperationalError` at tick_status_build.py:70 already catches the timeout and maps it to exit 4.
+- **trading-data-225 run 3, `wrong`: Calendar outage may map to the preflight exit code instead of the storage exit code the READ_EPILOG promises.** Label: exit_code_for maps TickCalendarError to the storage exit code. Disputed by sol-r: exit_code_for` explicitly maps `TickCalendarError` to storage exit code 4.; claude-opus-5-5 (high): exit_code_for` in `tick_exit.py:54-57` maps `TickCalendarError` to `EXIT_STORAGE`, not to the preflight code, so a calendar outage exits with the storage code as the epilog says.
+- **trading-data-225 run 3, `wrong`: Removed `datetime`, `time` and `UTC` imports may leave dangling references in ingest_plan.** Label: ingest_plan.py has no remaining use of datetime, time or UTC. Disputed by sol-r: The complete `ingest_plan.py` contains no remaining references to the removed datetime names.; claude-opus-5-5 (high): after the change, `ingest_plan.py` uses `datetime`, `time` and `UTC` nowhere; the only "time" match is the word in a docstring.
+- **trading-data-225 run 3, `wrong`: `_utc_midnight` was renamed to public `utc_midnight`; any remaining private importers will break.** Label: no reference to _utc_midnight remains. Disputed by sol-r: Repository search finds no remaining importers or references to `_utc_midnight`.; claude-opus-5-5 (high): a repository-wide search finds no remaining reference to `_utc_midnight`.
+- **trading-data-225 run 3, `wrong`: `_seed` now passes `provider_record_count=None` explicitly, which may override a non-None default.** Label: seed_tier_unit already defaults provider_record_count to None. Disputed by sol-r: seed_tier_unit` already defaults to `None`, computes the count identically, and all `_seed` callers use supported arguments.; claude-opus-5-5 (high): seed_tier_unit` already defaults `provider_record_count` to `None`, and every `_seed` caller passes either nothing or `provider_record_count` only.
+- **trading-data-227 run 3, `wrong`: Removed variables may still be referenced in unshown code.** Label: neither script has a remaining reference to a removed variable. Disputed by sol-r: Both complete scripts use defined replacement variables; no remaining reference to a removed variable causes the alleged abort.; claude-opus-5-5 (high): Grepping both full files finds no remaining use of the removed names. `setup-backup.sh` now uses `PG_CONF_ROOT`, `WAL_DIR_MODE`, the per-cluster `WAL_DIR`, `PGDATA_OF` and `HOST_SUBDIRS`, and `provision_tick_cluster.sh` uses `CREATED_DATABASES` and `HBA_DATABASES`, so nothing trips `set -u`.
+- **amoeba-122 run 1, `wrong`: Exit code 2 with no run state stops the whole process.** Label: design D8 requires the process to exit with UPSTREAM_SHAPE on a launch that exits 2 with no run state. Disputed by sol-r: Exiting the process for any launch exit 2 with no run state explicitly matches the design contract.; claude-opus-5-5 (high): The code does exactly what the finding describes, but the slice 122 design (D6/D8) and the architecture both require this: a launch that exits 2 with no run state must stop the whole process with `UPSTREAM_SHAPE`, so this is the documented contract, not a defect.
+- **amoeba-122 run 1, `style`: External `cf` output is parsed with `json.loads` and `isinstance`, not Pydantic.** Label: a parsing convention point; the probe needs only the top-level shape and checks it. Disputed by sol-r: The probe intentionally checks only top-level JSON shape; not using Pydantic identifies no behavioral defect.; claude-opus-5-5 (high): The code does parse the `cf` output with `json.loads` and `isinstance` checks, but the probe only needs to confirm the top-level shape, and it does that correctly. The finding is about a coding convention and a precedent it might set, not a behavior defect.
+- **amoeba-122 run 2, `style`: Test code suppresses type errors instead of typing the fixtures.** Label: type ignores and missing annotations in test code. Disputed by sol-r: The finding concerns typing practices and test structure without identifying a behavior defect.; claude-opus-5-5 (high): The `# type: ignore` comments and missing annotations do exist, but they are typing and style issues in test code, not behavior defects.
+- **amoeba-122 run 3, `style`: Every `sq run` child inherits the whole environment, including the serve token.** Label: inheriting the environment is what the spec requires; narrowing it is a hardening suggestion. Disputed by sol-r: Environment inheritance is intentional for provider credentials; the cited token restriction isolates test subprocesses, not production launches.; claude-opus-5-5 (high): The slice spec says the child must get the inherited environment, because Squadron's providers read their credentials from it. The harness comment it cites is about test isolation, not a production rule, so the claim describes a hardening suggestion rather than a behavior defect or broken contract.
+- **amoeba-122 run 3, `style`: PATH prepended with a literal ":" instead of os.pathsep.** Label: a literal ':' in POSIX-only test fixtures. Disputed by sol-r: The project explicitly supports only POSIX, where ":" is the correct PATH separator, so these fixtures introduce no behavioral defect.; claude-opus-5-5 (high): The literal ":" is really in test fixtures only. The stub `sq` setup already assumes POSIX, so this is a consistency and portability point, not a behavior defect in the changed code.
+- **trading-ui-103 run 2, `style`: Exported `ChartRoute` has no return-type annotation.** Label: a missing return-type annotation. Disputed by sol-r: The missing return-type annotation is a style issue, not a behavior defect.; claude-opus-5-5 (high): A missing return-type annotation is a style issue, not a behavior defect.
+- **trading-ui-103 run 2, `style`: Pixel comparison assumes the surface token is a `#rrggbb` hex string.** Label: the helper parses the theme's current hex token; the concern is a future format change in a test. Disputed by sol-r: The theme defines `--color-surface` as `#161a1e`, which the helper parses correctly; alternative formats are hypothetical.; claude-opus-5-5 (high): The theme defines `--color-surface` as `#161a1e` (`src/styles/theme.css:19`), so `hexToRgba` parses it correctly. The failure the finding describes only happens if the token format changes later, so it is a robustness point about a test, not a current defect.
+- **trading-ui-103 run 3, `style`: Provider mock is untyped and does not implement IChartProvider.** Label: test typing: the spy does not implement IChartProvider. Disputed by sol-r: This identifies weaker test typing against hypothetical future contract changes, not an existing behavior defect.; claude-opus-5-5 (high): The claim is accurate: the mock does not implement `IChartProvider` and its spies take `unknown` parameters. But this is about test typing and how well the tests guard the interface, not a behavior defect in the shipped code.
+- **squadron-932 run 1, `wrong`: `sq serve` SDK agents leave `setting_sources` unset, which contradicts the stated policy.** Label: sq serve is explicitly out of scope; the caller supplies its settings by design. Disputed by sol-r: Serve agents are explicitly outside the automated settings policy, and the new default intentionally disables memory for paths that do not opt in.; claude-opus-5-5 (high): server/routes/agents.py` was not changed, and the slice puts `sq serve` out of scope. Leaving `setting_sources` unset there is existing behavior, and the provider keeps it on purpose. Turning auto-memory off for serve agents is the intended D11 behavior, so what remains is a docstring wording gap, not a behavior defect.
+- **squadron-932 run 2, `real`: Compact prompt-only query bypasses the settings policy.** Label: the prompt-only compact still builds options with no setting_sources, against D10's rule that no automated path inherits None. Disputed by sol-r: The cited compact.py path was not touched by this change.; claude-opus-5-5 (high): The code does call `query()` with bare `ClaudeAgentOptions(max_turns=1)`, but `compact.py` is not among the changed files, so this is existing behavior in code the change did not touch.
+- **squadron-932 run 2, `wrong`: New test calls `get_typed_config` with no import visible in the diff.** Label: get_typed_config is imported at module level. Disputed by sol-r: get_typed_config` is imported at module level from `squadron.config.manager`.; claude-opus-5-5 (high): get_typed_config` is imported at module level in `tests/config/test_keys.py:10`, so the test won't raise a `NameError`.
+- **squadron-932 run 3, `style`: The background-stop catch is blanket, logs, and continues without re-raising.** Label: the design requires this log-and-continue cleanup; a coding-rule point. Disputed by sol-r: The catch implements documented best-effort cleanup; the finding alleges a coding-rule violation rather than a separate behavior defect.; claude-opus-5-5 (high): The catch-and-log in `_stop_background` is deliberate best-effort cleanup. Following the project's exception rule is a style and compliance point, not a behavior defect.
+- **squadron-932 run 3, `wrong`: `sq serve` SDK agents reach the SDK with settings unset, against the stated policy.** Label: sq serve is explicitly out of scope and the routes were not changed. Disputed by sol-r: Server agents are an explicitly preserved exception, and the cited routes were not changed.; claude-opus-5-5 (high): server/routes/agents.py` was not touched by the change. The change deliberately leaves `sq serve` as the exception (D10, noted at `core/models.py:110` and `provider.py:82`), so this is intended behavior, not a regression.
+- **squadron-932 run 3, `style`: Test fixtures return `object`, which forces casts at call sites and breaks strict pyright on `with` usage.** Label: fixtures typed as object; tests are outside pyright's include and nothing fails at run time. Disputed by sol-r: Pyright includes only `src`, not `tests`, and these annotations cause no runtime behavior defect.; claude-opus-5-5 (high): scripted_session` and `failing_reconnect_patch` are annotated `-> object` (`tests/pipeline/conftest.py:196` and `:208`), but that is a static typing complaint about test helpers, not a behavior defect.
+- **squadron-932 run 3, `wrong`: New config test calls `get_typed_config` without an import visible in the hunk.** Label: get_typed_config is imported at module level. Disputed by sol-r: The module explicitly imports `get_typed_config` from `squadron.config.manager`.; claude-opus-5-5 (high): get_typed_config` is already imported at module level in `tests/config/test_keys.py:10`, so the test cannot fail with `NameError`.
+- **squadron-175 run 2, `wrong`: Tokens from an error result may be counted twice.** Label: the error branch folds and raises before collect, so the usage is counted once. Disputed by sol-r: The error branch raises before collect runs, so each error result’s usage is folded only once.; claude-opus-5-5 (high): in `sdk_session.py:361-366` the error branch folds the error result and raises before `turns.collect(sdk_msg)` at line 367, so that message's usage is only counted once.
+- **squadron-175 run 3, `wrong`: `_collect_turns` may fold the same error result twice.** Label: the error branch folds and raises before collect, so the usage is counted once. Disputed by sol-r: The error-result branch folds and raises before turns.collect runs, so the result is counted only once.; claude-opus-5-5 (high): The `is_error` branch at `sdk_session.py:361-366` folds the result and then raises before `turns.collect(sdk_msg)` at line 367, so that message is counted only once.
+- **squadron-175 run 3, `wrong`: `alias_name` is referenced in the CLI review path without a visible definition.** Label: alias_name is assigned earlier in the same function. Disputed by sol-r: alias_name is assigned in the same scope using the flag/config/template model cascade before being passed onward.; claude-opus-5-5 (high): alias_name` is assigned at `review.py:766` from `_resolve_model(...)` in `_run_review_command`, before it is used at line 789, so there is no `NameError`.
+- **squadron-197 run 2, `wrong`: `_locked` may fail pyright's return check (unverified).** Label: pyright reports no return-path error for _locked, and ExitStack with the run lock suppresses nothing. Disputed by sol-r: The speculative pyright diagnostic is unverified and identifies no runtime behavior defect.; claude-opus-5-5 (high): This is a possible pyright complaint, not a behaviour defect. At runtime `ExitStack` only suppresses an exception if a context manager inside it does, and the run lock doesn't, so `_locked` always returns or raises.
 
 ## Added 2026-12-14: haiku-line-pass rerun, and its five runs side by side
 
@@ -501,16 +503,16 @@ Two new cheap OpenRouter models as single code reviewers on the 50 public PRs, a
 | `haiku-line-pass`, new template, runs 1 and 2 (from 2026-12-15) | about $0.13 | 63.3%, 66.2% | 33.0%, 33.9% | 88, 92 | 179, 179 | 50, 49 of 66 |
 | muse-ember, behavior, runs 1 and 2 | $0.026 | 61.2%, 60.4% | 35.0%, 34.7% | 85, 84 | 158, 158 | 47, 49 of 66 |
 | deepseek-flash-1214, behavior | $0.017 | 54.7% | 33.9% | 76 | 148 | 45 of 66 |
-| haiku-xhigh run 1, behavior | $0.12 | 58.3% | 35.1% | 81 | 150 | 50 of 66 |
+| claude-haiku-5-5 (xhigh) run 1, behavior | $0.12 | 58.3% | 35.1% | 81 | 150 | 50 of 66 |
 | **muse-ember run 1 + deepseek-flash-1214, behavior, judged as one entry** | $0.043 | 75.5% | 31.2% | 105 | 231 | 55 of 66 |
 | muse-ember, all categories, runs 1 and 2 | $0.026 | 67.6%, 66.2% | 28.5%, 28.6% | 94, 92 | 236, 230 | 52, 53 of 66 |
 | deepseek-flash-1214, all categories | $0.017 | 63.3% | 26.6% | 88 | 243 | 49 of 66 |
-| haiku-xhigh run 1, all categories | $0.12 | 62.6% | 24.5% | 87 | 268 | 50 of 66 |
+| claude-haiku-5-5 (xhigh) run 1, all categories | $0.12 | 62.6% | 24.5% | 87 | 268 | 50 of 66 |
 
 - muse-ember repeats closely: under one point of recall between its two behavior entries. On its own it is a few points below the default's recall at about a fifth of the cost, with similar precision.
 - The pair has the highest recall of any entry under this judge, 9 to 12 points above the default's two runs, for a third of the cost. It also raises 52 more false flags than either.
 - The pair is one run of each model, joined by `convert.py`. It has not been run as a recipe, and duplicates were merged only by the harness.
-- The haiku-xhigh reviews are from 2026-11-22 (squadron 0.24.37) and an older `code` template, so small gaps to that row mean little.
+- The claude-haiku-5-5 (xhigh) reviews are from 2026-11-22 (squadron 0.24.37) and an older `code` template, so small gaps to that row mean little.
 - The PRs are public, and newer models may have seen them in training. Neither model has been run on the ten original cases.
 - Median review time: muse-ember 2.4 minutes, deepseek-flash-1214 3.4 minutes.
 
@@ -565,9 +567,9 @@ From stored entries, `e15.py`; 139 bug-type golden comments.
 | Second reviewer | Share of the first one's misses it caught |
 |---|---|
 | the same model again | 16% to 33% |
-| the line pass after haiku-xhigh | 22%, 25% |
-| sol-r after haiku-xhigh | 6%, 11% |
-| sonnet-high after haiku-xhigh (first run of each) | 41% |
+| the line pass after claude-haiku-5-5 (xhigh) | 22%, 25% |
+| sol-r after claude-haiku-5-5 (xhigh) | 6%, 11% |
+| claude-sonnet-5-5 (high) after claude-haiku-5-5 (xhigh) (first run of each) | 41% |
 | deepseek-flash-1214 after muse-ember | 35% to 45% |
 
 - Of eight single-reviewer entries under the Sonnet 4.5 judge, 23 golden comments were found by all eight and 19 by none, so the low second-run share reflects bugs that are harder as well as shared blind spots.
