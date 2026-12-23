@@ -7,7 +7,7 @@ dependencies: [381, 384, 904, 954]
 projectState: "381-386 shipped on main: the code-host adapter, `sq review pr` with `--post` (one summary comment), PR-keyed persistence, `sq pr create`. 954's `compute_changed_lines` and 904's structured locations are in place. Design 387 is committed (D1-D15, all decided). The architecture and the 380 slice plan already carry D1's edits (commits c6680c94, fd439584)."
 dateCreated: 20261222
 dateUpdated: 20261222
-status: not_started
+status: in_progress
 ---
 
 ## Context Summary
@@ -117,16 +117,16 @@ After Task 20 passes, close the scratch PR and delete its branch, local and remo
 
 ## Task 1 — Move the post step to `review_pr_post.py` (Migration Plan)
 
-- [ ] **1.1 Move, no behavior change**
-  - [ ] Create `src/squadron/cli/commands/review_pr_post.py`. Move `_UNUSED_REMOTE_NAME`,
+- [x] **1.1 Move, no behavior change**
+  - [x] Create `src/squadron/cli/commands/review_pr_post.py`. Move `_UNUSED_REMOTE_NAME`,
         `_resolve_live_head` and `_post_review` into it with their comments, renaming
         `_post_review` to `post_review` (it now crosses a module boundary)
-  - [ ] `review_pr.py` imports `post_review`. Remove the imports only the moved code used
-  - [ ] Effort: 1
-- [ ] **1.2 Verify**
-  - [ ] `tests/cli/test_review_pr_post.py`, `test_review_pr_post_failures.py` and
+  - [x] `review_pr.py` imports `post_review`. Remove the imports only the moved code used
+  - [x] Effort: 1
+- [x] **1.2 Verify**
+  - [x] `tests/cli/test_review_pr_post.py`, `test_review_pr_post_failures.py` and
         `test_review_pr.py` pass with no edits
-  - [ ] `git status --short` shows `review_pr.py` modified, `review_pr_post.py` new, and
+  - [x] `git status --short` shows `review_pr.py` modified, `review_pr_post.py` new, and
         nothing else
 
 **Commit**: `refactor: move sq review pr post step to review_pr_post`

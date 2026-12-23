@@ -33,18 +33,17 @@ from squadron.cli.commands.review import (
     load_review_rules_or_exit,
     review_app,
 )
+from squadron.cli.commands.review_pr_post import post_review
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.errors import CodeHostError
-from squadron.codehost.models import PullRequestRecord, RepositoryLocator, ResolvedPullRequest
+from squadron.codehost.models import PullRequestRecord, ResolvedPullRequest
 from squadron.codehost.protocol import CodeHost
-from squadron.codehost.targets import PullRequestTarget, TargetForm
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
-from squadron.review.pr_comment import compose_comment, marker_for
 from squadron.review.reviews_dir import resolve_reviews_dir
 from squadron.review.rules import ReviewRules, RulesSource, resolve_rules_dir
 from squadron.review.save_target import TargetKind
@@ -199,110 +198,6 @@ class PrTarget:
 
     def heading_label(self) -> str | None:
         return f"PR #{self._record.number}"
-
-
-#: Placeholder for ``RepositoryLocator.remote_name`` when reconstructing one
-#: to re-resolve a PR already identified by number. ``resolve_pull_request``
-#: only reads ``remote_name`` to look up a branch's PR when ``target.number``
-#: is absent (see ``_branch_for``/``_number_for_branch`` in ``github_cli.py``);
-#: since ``_resolve_live_head`` always supplies ``target.number``, that path
-#: never runs and this value is never consulted. Named rather than an inline
-#: literal so a reader does not mistake it for a real remote.
-_UNUSED_REMOTE_NAME = "unused"
-
-
-def _resolve_live_head(host: CodeHost, record: PullRequestRecord, *, cwd: str) -> str:
-    """Re-resolve the pull request at post time, returning its current head sha (D7).
-
-    Not the record captured at resolution — that is the reviewed sha, and
-    comparing it to itself means the staleness line could never fire (F001).
-    """
-    locator = RepositoryLocator(
-        host=record.host,
-        owner=record.owner,
-        repository=record.repository,
-        remote_name=_UNUSED_REMOTE_NAME,
-    )
-    target = PullRequestTarget(form=TargetForm.NUMBER, number=record.number)
-    resolved = host.resolve_pull_request(locator, target, cwd=cwd)
-    return resolved.record.head_sha
-
-
-def _post_review(
-    host: CodeHost,
-    record: PullRequestRecord,
-    result: ReviewResult,
-    *,
-    dry_run: bool,
-    cwd: str,
-) -> None:
-    """Identity, discovery, decide, write or print — the whole of D5's table.
-
-    Reads before the write: identity, discovery, and the post-time head read.
-    Any ``CodeHostError`` from any of the four host calls this makes refuses
-    the post with no write (D8).
-    """
-    console = Console(stderr=True)
-    try:
-        # Resolved first and separately from discovery (D1): the identity
-        # refusal is a clean early exit rather than a failure discovered
-        # mid-discovery. OperatorUnidentifiedError's fix_hint already carries
-        # the `gh auth login --hostname` remedy (D5's row exists to require
-        # this reads distinctly, not to add a second code path).
-        operator = host.identify_operator(record.host)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    try:
-        marked = host.find_marked_comments(record, marker=marker_for(record))
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    # Oldest first (the adapter's ordering): mine[0], if present, is the
-    # earliest and therefore the one updated; any further entries are the
-    # operator's own duplicates, reported exactly like another author's.
-    mine = [comment for comment in marked if comment.author_login == operator.login]
-    theirs = [comment for comment in marked if comment.author_login != operator.login]
-    for comment in theirs + mine[1:]:
-        # author_login is "" when the host reports no user object — a comment
-        # from a since-deleted account. Named explicitly so the report line
-        # never reads as a blank, mid-sentence gap.
-        author = comment.author_login or "an unknown author"
-        _logger.info("marked comment by %s left untouched: %s", author, comment.url)
-        console.print(
-            f"[dim]Marked comment by {escape(str(author))}, "
-            f"left untouched: {escape(str(comment.url))}[/dim]"
-        )
-
-    try:
-        live_head_sha = _resolve_live_head(host, record, cwd=cwd)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    body = compose_comment(result, record, live_head_sha=live_head_sha)
-
-    if dry_run:
-        action = "would update" if mine else "would create"
-        target_url = mine[0].url if mine else None
-        console.print(
-            f"[dim]{escape(str(action))}{f' {escape(str(target_url))}' if target_url else ''}[/dim]"
-        )
-        print(body)
-        return
-
-    try:
-        if mine:
-            comment = host.update_comment(record, mine[0].id, body)
-        else:
-            comment = host.post_comment(record, body)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
-    console.print(f"[green]{escape(str(comment.url))}[/green]")
 
 
 @review_app.command("pr")
@@ -536,6 +431,6 @@ def review_pr(
         # Independent of the save outcome, and after it (D6): the review
         # exists in memory and the operator asked for it on the PR regardless
         # of whether the artifact write succeeded.
-        _post_review(host, resolved.record, result, dry_run=dry_run, cwd=checkout_cwd)
+        post_review(host, resolved.record, result, dry_run=dry_run, cwd=checkout_cwd)
 
     _exit_on(result.verdict, outcome)
