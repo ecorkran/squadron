@@ -228,30 +228,30 @@ usageByModel:
 
 ## Task 8 — Share the refusal helper
 
-- [ ] **8.1 Move, no behavior change**
-  - [ ] Move `_refuse` from `cli/commands/review_pr_from.py` to a new `cli/commands/refusal.py` as
+- [x] **8.1 Move, no behavior change**
+  - [x] Move `_refuse` from `cli/commands/review_pr_from.py` to a new `cli/commands/refusal.py` as
         `refuse` (WARNING log, red line on stderr, returns the `typer.Exit(1)` to raise).
         `review_pr_from.py` imports it
-  - [ ] Effort: 1
-- [ ] **8.2 Verify**
-  - [ ] `tests/cli/test_review_pr_from.py` passes unchanged
+  - [x] Effort: 1
+- [x] **8.2 Verify**
+  - [x] `tests/cli/test_review_pr_from.py` passes unchanged
 
 ## Task 9 — `check_judge_options` (D6, first table)
 
-- [ ] **9.1 Implement** in new `cli/commands/review_pr_judge.py`
-  - [ ] `check_judge_options(*, judge, post, checkout_cwd) -> StageModel | None`: `None` without
+- [x] **9.1 Implement** in new `cli/commands/review_pr_judge.py`
+  - [x] `check_judge_options(*, judge, post, checkout_cwd) -> StageModel | None`: `None` without
         `--judge`. Refuse through `refuse`, in this order: no `--post`; the key unset or blank
         (name the key and `sq config set`); then Task 3's function with the role `judge`. Return
         `stage_model(alias)`
-  - [ ] The key is read with `get_config(REVIEW_PR_JUDGE_MODEL_KEY, cwd=checkout_cwd)`
-  - [ ] Effort: 2
-- [ ] **9.2 Tests** (new `tests/cli/test_review_pr_judge_options.py`)
-  - [ ] Each row: `typer.Exit` with code 1, one WARNING record, and the text the table asks for,
+  - [x] The key is read with `get_config(REVIEW_PR_JUDGE_MODEL_KEY, cwd=checkout_cwd)`
+  - [x] Effort: 2
+- [x] **9.2 Tests** (new `tests/cli/test_review_pr_judge_options.py`)
+  - [x] Each row: `typer.Exit` with code 1, one WARNING record, and the text the table asks for,
         including an unknown alias and an empty key variable. Test aliases are patched in as
         `tests/recipes/conftest.py` does
-  - [ ] Without `--judge` it returns `None` even with nothing configured
-  - [ ] A usable alias returns its `StageModel`, effort and output limit included
-  - [ ] The project config of `checkout_cwd` decides, not that of the process directory
+  - [x] Without `--judge` it returns `None` even with nothing configured
+  - [x] A usable alias returns its `StageModel`, effort and output limit included
+  - [x] The project config of `checkout_cwd` decides, not that of the process directory
 
 **Commit**: `feat: check the PR judge's options and model before any call`
 
