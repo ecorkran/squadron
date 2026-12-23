@@ -454,14 +454,19 @@ Run its scripts with the slice branch's Python (`uv run python`), from the squad
 
 ## Task 16 — Analyse what the judge dropped (D10)
 
-- [ ] **16.1 Write `e16.py EVALUATIONS_JSON`** in the folder, matching titles as `e13.py` does
-  - [ ] Per run: findings sent, dropped, undecided, dropped `fail` counted separately, and the judge
+- [x] **16.1 Write `e16.py EVALUATIONS_JSON`** in the folder, matching titles as `e13.py` does
+  - [x] Per run: findings sent, dropped, undecided, dropped `fail` counted separately, and the judge
         calls' cost
-  - [ ] Every dropped finding that matched a golden comment in the unjudged entry, with its severity,
+  - [x] Every dropped finding that matched a golden comment in the unjudged entry, with its severity,
         the golden comment's severity and category, and the judge's reason
-  - [ ] Effort: 2
-- [ ] **16.2 Verify**
-  - [ ] The dropped and undecided counts equal those counted from the files in `comb/judge-sol-r/`
+  - [x] Effort: 2
+
+  Decision: exact title matching misses the titles the harness's extract step rewords (45 and 56 of
+  the golden matches), so `e16.py` takes the finding with the nearest title and prints the ratio.
+  The two matches under 0.6 were read by hand; both are right.
+
+- [x] **16.2 Verify**
+  - [x] The dropped and undecided counts equal those counted from the files in `comb/judge-sol-r/`
 
 **Commit**: `docs: add the analysis of what the PR judge dropped`
 
