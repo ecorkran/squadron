@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.0] - 20261222
+
 ### Added
 - `sq review pr --post --inline` opens each concern or fail finding that sits on a line the pull request added as its own review thread, beside the summary comment. Findings it cannot place stay in the summary, and a finding that already has a thread of yours is not posted again. `--dry-run` previews the threads.
 - `sq review pr --post --from FILE` posts a review saved earlier with `--json` without running a new one, and `--drop F002,F007` leaves findings out of that post. The saved JSON now also carries the pull request, the reviewed sha and each finding's description.

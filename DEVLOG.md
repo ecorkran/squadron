@@ -13,6 +13,10 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261222
 
+### Release 0.26.0
+
+- **Contents:** slice 387 (inline review threads on the PR), Opus and Sonnet aliases on 5.6 with 5.5 kept as `opus5` and `sonnet5`, `claude-agent-sdk` 0.2.204 minimum, benchmark reports that match and print model and effort.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
