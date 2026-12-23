@@ -111,22 +111,24 @@ usageByModel:
 
 ## Task 2 — `complete` on a postable and a saved review (D5)
 
-- [ ] **2.1 Implement**
-  - [ ] `review/postable_review.py`: `PostableReview` gains `complete: bool | None`, and one function
+- [x] **2.1 Implement**
+  - [x] `review/postable_review.py`: `PostableReview` gains `complete: bool | None`, and one function
         gives it for a `ReviewResult`: `result.recipe.complete`, or true without a recipe.
         `from_result` uses it
-  - [ ] `_save_pr` in `cli/commands/review_pr.py` passes `json_fields` as `target.json_fields()` plus
+  - [x] `_save_pr` in `cli/commands/review_pr.py` passes `json_fields` as `target.json_fields()` plus
         `complete` from the same function. `PrTarget.json_fields()` is unchanged
-  - [ ] `review/saved_pr_review.py`: the file model reads `complete` (absent → `None`), `load` sets
+  - [x] `review/saved_pr_review.py`: the file model reads `complete` (absent → `None`), `load` sets
         it, and `drop_findings` carries it. The verdict rule of `drop_findings` does not change
-  - [ ] Effort: 2
-- [ ] **2.2 Tests**
-  - [ ] Through the command with `--json` (`tests/cli/test_review_pr_persistence.py`): the file has
+  - [x] Effort: 2
+- [x] **2.2 Tests**
+  - [x] Through the command with `--json` (`tests/cli/test_review_pr_persistence.py`): the file has
         `complete: true` for a single-model review, and `false` for a result whose recipe is
         incomplete
-  - [ ] `tests/review/test_saved_pr_review.py`: `complete` true, false and absent load as `True`,
+  - [x] `tests/review/test_saved_pr_review.py`: `complete` true, false and absent load as `True`,
         `False` and `None`; `drop_findings` keeps the value; dropping every concern and fail of an
         incomplete review still gives PASS, 387's verdict
+  - Note: the two fake `_Result` classes in `tests/cli/test_review_pr.py` gained `recipe = None`, since
+    the save step now reads it. No assertion changed.
 
 **Commit**: `feat: record whether a saved PR review is complete`
 

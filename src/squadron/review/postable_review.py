@@ -12,12 +12,20 @@ from dataclasses import dataclass
 from squadron.review.models import ReviewResult, StructuredFinding, Verdict
 
 
+def review_complete(result: ReviewResult) -> bool:
+    """Whether *result* is a whole review: a recipe says so itself, one model always is."""
+    return True if result.recipe is None else result.recipe.complete
+
+
 @dataclass(frozen=True)
 class PostableReview:
     """What is posted: the reviewed sha, model, verdict and the findings to post.
 
     ``total_findings`` is the review's own count, so a post that left findings out
     (``--drop``) can say how many it kept of how many.
+
+    ``complete`` is false for a recipe review with a failed stage, which must never be
+    posted as PASS (389 D5), and ``None`` for a saved file that does not say.
     """
 
     reviewed_sha: str
@@ -25,6 +33,7 @@ class PostableReview:
     verdict: Verdict
     findings: list[StructuredFinding]
     total_findings: int
+    complete: bool | None
 
     @classmethod
     def from_result(cls, result: ReviewResult, reviewed_sha: str) -> PostableReview:
@@ -35,4 +44,5 @@ class PostableReview:
             verdict=result.verdict,
             findings=findings,
             total_findings=len(findings),
+            complete=review_complete(result),
         )
