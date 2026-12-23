@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261222
+dateUpdated: 20261223
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261222
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261223
+
+### Release 0.26.1
+
+- **Contents:** the reviewed marker is written after the threads and records the verdict, and marked comments match in any letter case (#425); `opus-high` writes slice designs by default; GLM price refresh; replay and stats count a first-review acceptance correctly.
 
 ## 20261222
 

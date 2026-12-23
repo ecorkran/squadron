@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] - 20261223
+
 ### Changed
 - Slice designs are now written by `opus-high` (Opus 5.6) instead of `fable-medium` in `P4`, `P45`, `P456` and `slices-plan`. In paired judging it lost no comparison, at a lower cost per draft.
 - Prices for `glm53` and `glm-flash` match OpenRouter again.
