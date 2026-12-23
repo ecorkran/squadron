@@ -412,23 +412,23 @@ review.
 Folder: `project-documents/user/reference/review-recall-results/20261122-martian/` ("the folder").
 Run its scripts with the slice branch's Python (`uv run python`), from the squadron checkout.
 
-- [ ] **14.1 Write `judge_pr.py ALIAS LABEL RUN[,RUN] [JOBS] [CASE]`**
-  - [ ] Input: the cases of `cases.json`, by `name`, as `out/{name}-lp-new-{run}.json`. A missing file is
+- [x] **14.1 Write `judge_pr.py ALIAS LABEL RUN[,RUN] [JOBS] [CASE]`**
+  - [x] Input: the cases of `cases.json`, by `name`, as `out/{name}-lp-new-{run}.json`. A missing file is
         an error naming it, not a skip
-  - [ ] Build the `PostableReview` as D10 says: descriptions from `findings` by position, `reviewed_sha`
+  - [x] Build the `PostableReview` as D10 says: descriptions from `findings` by position, `reviewed_sha`
         from the sandbox's `HEAD`, `complete` true. Stop when the two lists differ in length or titles
-  - [ ] Check the alias with Task 3's function. Call `judge_review` with `run_review_with_profile`,
+  - [x] Check the alias with Task 3's function. Call `judge_review` with `run_review_with_profile`,
         `convention_root` equal to the sandbox and `setting_sources_override=[]` bound, the sandbox as
         the worktree, and changed files from `git diff --name-only {base_local} HEAD`, as `comb.py` does
-  - [ ] Write `comb/{LABEL}/{name}-lp-new-{run}.json` in `comb.py`'s shape. `kept` is every index in
+  - [x] Write `comb/{LABEL}/{name}-lp-new-{run}.json` in `comb.py`'s shape. `kept` is every index in
         `findings` that D5 posts: `KEEP`, `UNDECIDED` and those not sent. `decisions` keeps the reasons.
         Write to a `.part` file and move it, and skip a case whose output exists, so a killed or failed
         run continues when started again. Failed calls are counted and named, and exit 1
-  - [ ] Effort: 2
-- [ ] **14.2 Check one case**
-  - [ ] With `OPENROUTER_API_KEY` loaded as `run_review.sh` loads it, run `sol-r` on one case of run 1.
+  - [x] Effort: 2
+- [x] **14.2 Check one case**
+  - [x] With `OPENROUTER_API_KEY` loaded as `run_review.sh` loads it, run `sol-r` on one case of run 1.
         The output has a decision per finding sent, `kept` agrees with them, and `cost_usd` is not zero
-  - [ ] `git -C {sandbox} status --porcelain` is empty after
+  - [x] `git -C {sandbox} status --porcelain` is empty after
 
 **Commit**: `docs: add the PR judge benchmark script`
 
