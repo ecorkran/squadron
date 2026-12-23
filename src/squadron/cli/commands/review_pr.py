@@ -247,6 +247,14 @@ def review_pr(
     post: bool = typer.Option(
         False, "--post", help="Post the review to the pull request as one comment."
     ),
+    inline: bool = typer.Option(
+        False,
+        "--inline",
+        help=(
+            "With --post: also open each concern or fail finding that sits on a line the "
+            "pull request added as its own review thread."
+        ),
+    ),
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
@@ -258,6 +266,10 @@ def review_pr(
         # Not a silent no-op: "print what would be posted" is meaningless when
         # nothing would be posted (D3).
         rprint("[red]--dry-run requires --post[/red]")
+        raise typer.Exit(code=1)
+
+    if inline and not post:
+        rprint("[red]--inline requires --post[/red]")
         raise typer.Exit(code=1)
 
     checkout_cwd = resolve_repo_cwd(cwd)
@@ -438,6 +450,8 @@ def review_pr(
             PostableReview.from_result(result, fetched.head_sha),
             dry_run=dry_run,
             cwd=checkout_cwd,
+            inline=inline,
+            fetched=fetched,
         )
 
     _exit_on(result.verdict, outcome)

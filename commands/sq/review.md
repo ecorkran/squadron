@@ -266,6 +266,8 @@ Optional flags:
 - `--json`: output and save as JSON instead of markdown
 - `--no-save`: suppress review file save
 - `--post`: post the review to the pull request as one comment
+- `--inline`: with `--post`, also open each placeable `concern`/`fail` finding as a review thread
+  on its line (requires `--post`)
 - `--dry-run`: print the comment that `--post` would write, without writing it (requires
   `--post`)
 

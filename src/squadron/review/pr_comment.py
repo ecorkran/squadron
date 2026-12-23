@@ -17,6 +17,9 @@ from squadron.review.pr_markers import neutralize_marker
 #: The only place the marker's shape is written.
 MARKER_PREFIX = "<!-- squadron-review:"
 
+#: What a summary names as the model when the review recorded none.
+UNKNOWN_MODEL = "unknown"
+
 #: GitHub rejects an issue comment body over this many characters.
 HOST_COMMENT_MAX_CHARS = 65536
 
@@ -72,7 +75,7 @@ def compose_summary(review: PostableReview, record: PullRequestRecord, *, live_h
 
 
 def _model_line(review: PostableReview) -> str:
-    model = review.model or "unknown"
+    model = review.model or UNKNOWN_MODEL
     reviewed = review.reviewed_sha[:7] if review.reviewed_sha else "unknown"
     return f"**Model:** `{model}` · **Reviewed:** `{reviewed}`"
 

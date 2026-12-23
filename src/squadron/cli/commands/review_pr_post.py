@@ -9,8 +9,21 @@ from rich.console import Console
 from rich.markup import escape
 
 from squadron.cli.commands.pr import render_code_host_error
+from squadron.cli.commands.review_pr_inline import (
+    build_inline_plan,
+    counts_text,
+    print_dry_run,
+    report_other_logins,
+    review_body,
+    thread_drafts,
+)
 from squadron.codehost.errors import CodeHostError
-from squadron.codehost.models import PullRequestRecord, RepositoryLocator
+from squadron.codehost.models import (
+    FetchedRange,
+    HostComment,
+    PullRequestRecord,
+    RepositoryLocator,
+)
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.targets import PullRequestTarget, TargetForm
 from squadron.review.postable_review import PostableReview
@@ -45,21 +58,13 @@ def _resolve_live_head(host: CodeHost, record: PullRequestRecord, *, cwd: str) -
     return resolved.record.head_sha
 
 
-def post_review(
-    host: CodeHost,
-    record: PullRequestRecord,
-    review: PostableReview,
-    *,
-    dry_run: bool,
-    cwd: str,
-) -> None:
-    """Identity, discovery, decide, write or print — the whole of D5's table.
+def _read_operator_summaries(
+    host: CodeHost, record: PullRequestRecord, console: Console
+) -> tuple[str, list[HostComment]]:
+    """Identity and discovery: the operator's login and their own summary comments, oldest first.
 
-    Reads before the write: identity, discovery, and the post-time head read.
-    Any ``CodeHostError`` from any of the four host calls this makes refuses
-    the post with no write (D8).
+    Reports every marked comment that will be left untouched.
     """
-    console = Console(stderr=True)
     try:
         # Resolved first and separately from discovery (D1): the identity
         # refusal is a clean early exit rather than a failure discovered
@@ -92,6 +97,94 @@ def post_review(
             f"[dim]Marked comment by {escape(str(author))}, "
             f"left untouched: {escape(str(comment.url))}[/dim]"
         )
+    return operator.login, mine
+
+
+def _write_summary(
+    host: CodeHost, record: PullRequestRecord, mine: list[HostComment], body: str
+) -> HostComment:
+    """Create the summary, or update the operator's earliest one in place."""
+    try:
+        if mine:
+            return host.update_comment(record, mine[0].id, body)
+        return host.post_comment(record, body)
+    except CodeHostError as exc:
+        render_code_host_error(exc)
+        raise typer.Exit(code=1) from exc
+
+
+def _would_line(mine: list[HostComment]) -> str:
+    action = "would update" if mine else "would create"
+    target_url = mine[0].url if mine else None
+    return f"[dim]{escape(str(action))}{f' {escape(str(target_url))}' if target_url else ''}[/dim]"
+
+
+def _post_inline(
+    host: CodeHost,
+    record: PullRequestRecord,
+    review: PostableReview,
+    fetched: FetchedRange,
+    *,
+    operator_login: str,
+    mine: list[HostComment],
+    live_head_sha: str,
+    dry_run: bool,
+    cwd: str,
+    console: Console,
+) -> None:
+    """D1: the summary first, then one review holding the threads (D9's failure table)."""
+    inline = build_inline_plan(
+        host,
+        record,
+        review,
+        fetched,
+        operator_login=operator_login,
+        live_head_sha=live_head_sha,
+        cwd=cwd,
+    )
+    report_other_logins(inline.other_login_threads, console)
+    if dry_run:
+        console.print(_would_line(mine))
+        console.print(escape(counts_text(inline.plan, would=True)))
+        print_dry_run(inline)
+        return
+
+    summary = _write_summary(host, record, mine, inline.summary_body)
+    console.print(f"[green]{escape(str(summary.url))}[/green]")
+    if inline.plan.planned:
+        try:
+            posted = host.post_review_threads(
+                record,
+                commit_sha=fetched.head_sha,
+                body=review_body(fetched.head_sha, summary.url),
+                threads=thread_drafts(inline.plan),
+            )
+        except CodeHostError as exc:
+            render_code_host_error(exc)
+            raise typer.Exit(code=1) from exc
+        console.print(f"[green]{escape(str(posted.url))}[/green]")
+    console.print(escape(counts_text(inline.plan, would=False)))
+
+
+def post_review(
+    host: CodeHost,
+    record: PullRequestRecord,
+    review: PostableReview,
+    *,
+    dry_run: bool,
+    cwd: str,
+    inline: bool,
+    fetched: FetchedRange,
+) -> None:
+    """Identity, discovery, decide, write or print — the whole of D5's table.
+
+    Reads before the write: identity, discovery, and the post-time head read (and, with
+    ``inline``, the thread listing and the changed lines). Any ``CodeHostError`` from a
+    read refuses the post with no write (D8). Without ``inline`` the calls and output are
+    exactly 384's.
+    """
+    console = Console(stderr=True)
+    operator_login, mine = _read_operator_summaries(host, record, console)
 
     try:
         live_head_sha = _resolve_live_head(host, record, cwd=cwd)
@@ -99,24 +192,26 @@ def post_review(
         render_code_host_error(exc)
         raise typer.Exit(code=1) from exc
 
-    body = compose_summary(review, record, live_head_sha=live_head_sha)
-
-    if dry_run:
-        action = "would update" if mine else "would create"
-        target_url = mine[0].url if mine else None
-        console.print(
-            f"[dim]{escape(str(action))}{f' {escape(str(target_url))}' if target_url else ''}[/dim]"
+    if inline:
+        _post_inline(
+            host,
+            record,
+            review,
+            fetched,
+            operator_login=operator_login,
+            mine=mine,
+            live_head_sha=live_head_sha,
+            dry_run=dry_run,
+            cwd=cwd,
+            console=console,
         )
+        return
+
+    body = compose_summary(review, record, live_head_sha=live_head_sha)
+    if dry_run:
+        console.print(_would_line(mine))
         print(body)
         return
 
-    try:
-        if mine:
-            comment = host.update_comment(record, mine[0].id, body)
-        else:
-            comment = host.post_comment(record, body)
-    except CodeHostError as exc:
-        render_code_host_error(exc)
-        raise typer.Exit(code=1) from exc
-
+    comment = _write_summary(host, record, mine, body)
     console.print(f"[green]{escape(str(comment.url))}[/green]")

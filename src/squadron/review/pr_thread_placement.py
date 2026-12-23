@@ -14,13 +14,18 @@ from squadron.review.rounds.changed_lines import CHANGED_LINES_MARGIN, ChangedLi
 
 
 class SummaryOnlyReason(StrEnum):
-    """Why a finding has no thread. Declaration order is the order counts are printed in."""
+    """Why a finding has no thread.
 
-    NOT_A_PROBLEM = "not-a-problem"
-    NOTE = "note"
-    NO_LOCATION = "no-location"
+    Declaration order is the order counts are printed in: the reasons that hide a
+    problem first, then the two that are not one (the design's examples read
+    ``2 outside-diff, 1 no-location`` and ``1 outside-diff, 1 note``).
+    """
+
     OUTSIDE_DIFF = "outside-diff"
+    NO_LOCATION = "no-location"
     NO_LINE = "no-line"
+    NOTE = "note"
+    NOT_A_PROBLEM = "not-a-problem"
 
 
 type Placement = tuple[str, int]

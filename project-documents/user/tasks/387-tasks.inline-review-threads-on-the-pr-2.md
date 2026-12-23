@@ -7,7 +7,7 @@ dependencies: [381, 384, 904, 954]
 projectState: "381-386 shipped on main: the code-host adapter, `sq review pr` with `--post` (one summary comment), PR-keyed persistence, `sq pr create`. 954's `compute_changed_lines` and 904's structured locations are in place. Design 387 is committed (D1-D15, all decided). The architecture and the 380 slice plan already carry D1's edits (commits c6680c94, fd439584)."
 dateCreated: 20261222
 dateUpdated: 20261222
-status: not_started
+status: in_progress
 ---
 
 ## Context Summary
@@ -30,59 +30,59 @@ status: not_started
 
 ## Task 13 — `--inline` in the CLI (D1, D2, D3, D9, D11, D12)
 
-- [ ] **13.1 Option and refusal**
-  - [ ] `--inline` flag on `review_pr`, passed to `post_review`. Help text names `--post`
-  - [ ] `--inline` without `--post` exits 1 with `--inline requires --post`, before
+- [x] **13.1 Option and refusal**
+  - [x] `--inline` flag on `review_pr`, passed to `post_review`. Help text names `--post`
+  - [x] `--inline` without `--post` exits 1 with `--inline requires --post`, before
         `resolve_repo_cwd` and any host call, beside the existing `--dry-run` check
-  - [ ] Add `--inline` to `## Subcommand: pr` in `commands/sq/review.md` (drift test)
-  - [ ] Effort: 1
-- [ ] **13.2 Shared test support**
-  - [ ] Move the helpers 384's post tests define and the new tests need (`_resolve_script`,
+  - [x] Add `--inline` to `## Subcommand: pr` in `commands/sq/review.md` (drift test)
+  - [x] Effort: 1
+- [x] **13.2 Shared test support**
+  - [x] Move the helpers 384's post tests define and the new tests need (`_resolve_script`,
         `patched_host`, `fake_result`, `_runner_of`, the `_ok`/`_fail`/`_fixture` builders,
         the sha constants) into new `tests/cli/pr_post_support.py`, as
         `tests/cli/pr_create_support.py` does for `sq pr create`. Both 384 files import them
         from there. Their assertions do not change
-  - [ ] Every new CLI test module requests `pr_review_repo` through an autouse fixture, as
+  - [x] Every new CLI test module requests `pr_review_repo` through an autouse fixture, as
         384's files do, so it never reads the surrounding checkout's refs
-  - [ ] 384's two post test files pass
-  - [ ] Effort: 1
-- [ ] **13.3 Reads, plan, summary body, dry run** (`review_pr_post.py`; if it passes ~300 lines,
+  - [x] 384's two post test files pass
+  - [x] Effort: 1
+- [x] **13.3 Reads, plan, summary body, dry run** (`review_pr_post.py`; if it passes ~300 lines,
       the inline step moves to `cli/commands/review_pr_inline.py`)
-  - [ ] `post_review` gains `inline` and the `FetchedRange`. Without `inline`, the call sequence
+  - [x] `post_review` gains `inline` and the `FetchedRange`. Without `inline`, the call sequence
         and output are exactly 384's
-  - [ ] Reads, all before any write: 384's three reads, then
+  - [x] Reads, all before any write: 384's three reads, then
         `list_marked_threads(record, marker=thread_marker_query(record.key))`, then
         `compute_changed_lines(fetched.diff_range, cwd, added_only=True)`. `None` logs a WARNING
         naming the range and exits 1 with no write
-  - [ ] Split the threads by `operator.login`. The operator's go to `plan_threads`. Print one line
+  - [x] Split the threads by `operator.login`. The operator's go to `plan_threads`. Print one line
         with the count of the others
-  - [ ] Summary body: the visible text (`compose_summary`), `"\n"`, the unthreaded block when
+  - [x] Summary body: the visible text (`compose_summary`), `"\n"`, the unthreaded block when
         there is one, `"\n"`, then `reviewed_marker(record.key, fetched.head_sha)` as the last
         line. The block's budget is `HOST_COMMENT_MAX_CHARS` minus the visible text, the
         reviewed marker and the two joining newlines. `UnthreadedBudgetError` logs a WARNING
         and exits 1 with no write
-  - [ ] `--dry-run`: D11's stdout and stderr, from the same `ThreadPlan` and strings the writes
+  - [x] `--dry-run`: D11's stdout and stderr, from the same `ThreadPlan` and strings the writes
         will use. Until 13.5, a real `--inline` post writes the summary only
-  - [ ] Effort: 3
-- [ ] **13.4 Tests** (new `tests/cli/test_review_pr_inline.py`. The repo's diff adds
+  - [x] Effort: 3
+- [x] **13.4 Tests** (new `tests/cli/test_review_pr_inline.py`. The repo's diff adds
       `src/a.py:1`)
-  - [ ] A concern at `src/other.py:5` and a note at `src/a.py:1` → summary only. The counts line
+  - [x] A concern at `src/other.py:5` and a note at `src/a.py:1` → summary only. The counts line
         names the reasons (`1 outside-diff, 1 note`). The hidden list holds the concern and not
         the note, and parses from the exact body
-  - [ ] With no unthreaded concern, the body has no `squadron-unthreaded` block
-  - [ ] The body's last line parses with `parse_reviewed_marker` to the PR key and the fetched
+  - [x] With no unthreaded concern, the body has no `squadron-unthreaded` block
+  - [x] The body's last line parses with `parse_reviewed_marker` to the PR key and the fetched
         head. The body contains `f"{REVIEWED_MARKER_PREFIX} {record.key} "`, the substring
         `find_marked_comments` matches
-  - [ ] Host limit (design test case): enough long unthreaded concerns to overflow → body length
+  - [x] Host limit (design test case): enough long unthreaded concerns to overflow → body length
         ≤ `HOST_COMMENT_MAX_CHARS`, the body starts with the full `compose_summary` output (the
         visible list is whole), fails come first, `omitted=` is correct. Visible text too long
         to leave room for the empty block → exit 1, zero writes, the WARNING
-  - [ ] `--dry-run` → zero writes; D11's stdout layout and stderr counts
-  - [ ] `compute_changed_lines` `None` (patched at its import site in the post module),
+  - [x] `--dry-run` → zero writes; D11's stdout layout and stderr counts
+  - [x] `compute_changed_lines` `None` (patched at its import site in the post module),
         `list_marked_threads` failure and truncation, and each of 384's three reads failing
         (parametrized) → exit 1, zero writes, the WARNING (D9 rows 1-2)
-  - [ ] `--inline` without `--post` → exit 1, zero runner calls
-  - [ ] `test_command_surface.py` passes
+  - [x] `--inline` without `--post` → exit 1, zero runner calls
+  - [x] `test_command_surface.py` passes
 
 **Commit**: `feat: plan inline review threads and preview them with --dry-run`
 

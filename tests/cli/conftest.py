@@ -176,3 +176,53 @@ def fake_composer(monkeypatch: pytest.MonkeyPatch) -> None:
     provider.capabilities = ProviderCapabilities()
     provider.create_agent = AsyncMock(side_effect=lambda config: make_fake_agent(FAKE_PROSE))
     monkeypatch.setitem(registry_mod._REGISTRY, FAKE_PROVIDER_TYPE, provider)
+
+
+# --- ``sq review pr --post`` fixtures (384, 387); helpers live in pr_post_support ---
+
+
+@pytest.fixture
+def hosts_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    from tests.cli.pr_post_support import GITHUB
+
+    config_dir = tmp_path / "gh"
+    config_dir.mkdir()
+    (config_dir / "hosts.yml").write_text(f"{GITHUB}:\n  user: ecorkran\n")
+    monkeypatch.setenv("GH_CONFIG_DIR", str(config_dir))
+    return config_dir
+
+
+@pytest.fixture
+def patched_host(monkeypatch: pytest.MonkeyPatch, hosts_file: Path) -> Iterator[dict[str, object]]:
+    from squadron.codehost.github_cli import GitHubCli
+    from squadron.codehost.github_config import read_gh_hosts
+    from tests.cli.pr_post_support import GITHUB, Script
+    from tests.codehost.fake_runner import FakeProcessRunner
+
+    captured: dict[str, object] = {"runner": None}
+    script_holder: dict[str, Script] = {"script": []}
+
+    def _build(_runner: object) -> GitHubCli:
+        fake = FakeProcessRunner(script_holder["script"])
+        captured["runner"] = fake
+        return GitHubCli(fake, frozenset({GITHUB, *read_gh_hosts()}))
+
+    monkeypatch.setattr("squadron.cli.commands.pr.build_github_host", _build)
+    captured["script_holder"] = script_holder  # type: ignore[assignment]
+    yield captured
+
+
+@pytest.fixture
+def fake_result(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    """Stub the review call with a real, minimal ReviewResult.
+
+    The post path needs a genuine ``ReviewResult`` — ``compose_comment`` reads
+    ``.verdict``, ``.model`` and ``.structured_findings`` from it.
+    """
+    from tests.cli.pr_post_support import stub_review_result
+
+    def _fake(*_args: object, **_kwargs: object):
+        return stub_review_result()
+
+    monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake)
+    return _fake

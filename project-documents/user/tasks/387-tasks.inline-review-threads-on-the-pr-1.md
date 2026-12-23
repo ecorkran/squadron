@@ -7,7 +7,7 @@ dependencies: [381, 384, 904, 954]
 projectState: "381-386 shipped on main: the code-host adapter, `sq review pr` with `--post` (one summary comment), PR-keyed persistence, `sq pr create`. 954's `compute_changed_lines` and 904's structured locations are in place. Design 387 is committed (D1-D15, all decided). The architecture and the 380 slice plan already carry D1's edits (commits c6680c94, fd439584)."
 dateCreated: 20261222
 dateUpdated: 20261222
-status: in_progress
+status: complete
 ---
 
 ## Context Summary
