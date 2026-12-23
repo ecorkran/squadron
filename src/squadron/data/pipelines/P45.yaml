@@ -4,7 +4,7 @@ description: Design and tasks (phases 4-5) — each revised until its review is 
 params:
   slice: required
   summary-model: sonnet
-  design-model: fable-medium
+  design-model: opus-high
   model: opus-high
   review-model: haiku-xhigh
   # first-review-model reviews the first draft of each design and task file; the revise

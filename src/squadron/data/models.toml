@@ -398,10 +398,9 @@ private = true
 cost_tier = "moderate"
 
 [aliases.glm53.pricing]
-input = 0.0697
-output = 1.40
-cache_read = 0.0689
-cache_write = 4.40
+input = 0.0774
+output = 1.554
+cache_read = 0.0765
 
 [aliases.glm-flash]
 profile = "openrouter"
@@ -411,10 +410,9 @@ private = true
 cost_tier = "cheap"
 
 [aliases.glm-flash.pricing]
-input = 0.074
-output = 0.24
-cache_read = 0.02
-cache_write = 0.25
+input = 0.075
+output = 0.25
+cache_read = 0.015
 
 [aliases.deepseek4]
 profile = "openrouter"

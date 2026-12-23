@@ -1136,7 +1136,7 @@ A design step that writes no design, a provider failure, or any other step failu
 | Param | Default | Meaning |
 |---|---|---|
 | `plan` | required | Architecture index of the slice plan |
-| `model` | `fable-medium` (`slices-plan`), `opus-high` (`tasks-plan`) | Design / tasks and revise model |
+| `model` | `opus-high` | Design / tasks and revise model |
 | `review-model` | `haiku-xhigh` | Review model |
 | `max-revisions` | `2` | Revise rounds **after** the first design, so a slice gets at most `max-revisions + 1` reviews |
 | `pass-threshold` | `review.pass` | Stops revising |

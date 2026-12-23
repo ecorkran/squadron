@@ -4,7 +4,7 @@ description: Design a slice (phase 4), then revise until the review is CONCERNS 
 params:
   slice: required
   summary-model: sonnet
-  model: fable-medium
+  model: opus-high
   review-model: haiku-xhigh
   # first-review-model reviews the first draft of each design and task file; the revise
   # loops review with review-model.

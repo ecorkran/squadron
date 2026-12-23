@@ -20,7 +20,7 @@ The "Shipped default" column names live aliases. On 2026-12-22 `opus`, `opus-hig
 
 | Job | Shipped default | Is that the measured best? | Evidence |
 |---|---|---|---|
-| Write slice designs | `fable-medium` (`P4`, `P45`, `P456`, `slices-plan`) | Yes: 14 wins, 2 losses, 3 ties in pairwise judging; claude-opus-5-5 (high) is second | Medium |
+| Write slice designs | `opus-high` since 2026-12-23, before that `fable-medium` (`P4`, `P45`, `P456`, `slices-plan`) | Yes, see Claude 5.6 below. On 5.5: claude-fable-5-2 (medium) 14 wins, 2 losses, 3 ties in pairwise judging; claude-opus-5-5 (high) second | Medium |
 | Write task files | `opus-high` (`P5`, `P45`, `P456`, `P56`, `tasks-plan`) | Probably: claude-opus-5-5 (high) or claude-fable-5-2 (medium) | Low (4 slices) |
 | Review slice designs and task files | `haiku-xhigh`, one run | Best for the money. Of 82 flaws: claude-haiku-5-5 (xhigh) 62 and 57 for $0.33, claude-opus-5-5 (high) 64 for $1.25, claude-fable-5-2 (high) 67 for $3.06. Two claude-haiku-5-5 (xhigh) runs find 68 of 78 for $0.66 | High on value; medium on who is top (runs differ by 3 to 6 flaws) |
 | Write code | `sonnet` (`P6`, `P56`, `P456`, `implement`, `implement-plan`) | Not measured ([#376](https://github.com/ecorkran/squadron/issues/376)) | None |
@@ -33,7 +33,7 @@ Planned: slice 435 changes the third row to two `haiku-xhigh` runs with duplicat
 
 | Job | Result | What it says about the default | Confidence |
 |---|---|---|---|
-| Write slice designs | claude-opus-5-6 (high) never lost under either judge (14-0-6, 19-0-1), at $4.29 a draft against $5.57 for claude-fable-5-2 (medium) | `opus-high` should replace `fable-medium`; not changed yet | Medium (5 slices, Claude judges) |
+| Write slice designs | claude-opus-5-6 (high) never lost under either judge (14-0-6, 19-0-1), at $4.29 a draft against $5.57 for claude-fable-5-2 (medium) | `opus-high` replaced `fable-medium` as the default on 2026-12-23 | Medium (5 slices, Claude judges) |
 | Write task files | claude-opus-5-6 (high) first under both judges (15-0-1, 13-2-1), 4 of 4 accepted; claude-sonnet-5-6 (high) second at $2.33 | Keep `opus-high`, now 5.6 | Medium-low (4 slices) |
 | Review designs and task files | claude-sonnet-5-6 (high) 68 and 67 of 82 flaws, up from 52 for claude-sonnet-5-5 (high); claude-haiku-5-5 (xhigh) 65 and 60 at half the cost. claude-haiku-5-5 (xhigh) twice 70, claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74 | Keep two claude-haiku-5-5 (xhigh) runs; claude-sonnet-5-6 (high) is the choice when time matters (2 minutes against 8) | Medium |
 | Review code | claude-opus-5-6 (high) 65.5% and 63.3% recall at 29% precision, $0.72; `haiku-line-pass` 63.3% and 66.2% at 33%, $0.13. claude-sonnet-5-6 (high) no better than claude-sonnet-5-5 (high) | Keep `haiku-line-pass` | Medium-high |

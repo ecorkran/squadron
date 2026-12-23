@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Slice designs are now written by `opus-high` (Opus 5.6) instead of `fable-medium` in `P4`, `P45`, `P456` and `slices-plan`. In paired judging it lost no comparison, at a lower cost per draft.
+- Prices for `glm53` and `glm-flash` match OpenRouter again.
+
 ### Fixed
 - `sq replay` and `sq stats` no longer count a design or task file accepted on its first review as failed when the writer then answered the review's concerns. `sq replay judge` left those drafts out.
 - `sq review pr --post --inline` writes its hidden "reviewed" marker only after the review threads are posted, and the marker now records the verdict. Squadron also finds its own comments and threads when two clones spell the repository name with different capitalization. (#425)

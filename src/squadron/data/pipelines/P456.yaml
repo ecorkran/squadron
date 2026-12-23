@@ -4,7 +4,7 @@ description: Full slice lifecycle (phases 4-6) — design and tasks each revised
 params:
   slice: required
   summary-model: sonnet
-  design-model: fable-medium
+  design-model: opus-high
   tasks-model: opus-high
   model: sonnet
   # first-review-model and review-model review the design and tasks documents.

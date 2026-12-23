@@ -193,7 +193,7 @@ description: Design a slice (phase 4), then revise until the review is CONCERNS 
 
 params:
   slice: required
-  model: fable-medium
+  model: opus-high
   review-model: haiku-xhigh
   first-review-model: haiku-xhigh-x2   # the first draft's review; the loop uses review-model
   max-revisions: "2"

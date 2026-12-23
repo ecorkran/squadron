@@ -3,7 +3,7 @@ description: Design and review every undesigned slice in a plan; flag failures, 
 
 params:
   plan: required
-  model: fable-medium
+  model: opus-high
   review-model: haiku-xhigh
   max-revisions: "2"
   pass-threshold: review.pass
