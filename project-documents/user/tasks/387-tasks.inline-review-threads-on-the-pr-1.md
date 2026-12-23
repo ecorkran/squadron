@@ -155,74 +155,74 @@ After Task 20 passes, close the scratch PR and delete its branch, local and remo
 
 ## Task 3 — `pr_markers.py`: markers and finding id (D4, D5, D12)
 
-- [ ] **3.1 Implement** in new `src/squadron/review/pr_markers.py`. It imports nothing from
+- [x] **3.1 Implement** in new `src/squadron/review/pr_markers.py`. It imports nothing from
       `codehost` and not `pr_comment`
-  - [ ] `THREAD_MARKER_PREFIX = "<!-- squadron-finding:"` and `REVIEWED_MARKER_PREFIX =
+  - [x] `THREAD_MARKER_PREFIX = "<!-- squadron-finding:"` and `REVIEWED_MARKER_PREFIX =
         "<!-- squadron-reviewed:"`, each the only place its shape is written. Neither contains
         `pr_comment.MARKER_PREFIX`
-  - [ ] Move `pr_comment._neutralize_marker` here as public `neutralize_marker`. `pr_comment.py`
+  - [x] Move `pr_comment._neutralize_marker` here as public `neutralize_marker`. `pr_comment.py`
         imports it and its two call sites use it. One rule for breaking `<!--`
-  - [ ] `thread_marker(pr_key, sha, finding_id)` gives
+  - [x] `thread_marker(pr_key, sha, finding_id)` gives
         `<!-- squadron-finding: {key} sha={sha} id={id} -->`
-  - [ ] `thread_marker_query(pr_key)` is the marker up to and including the space after the key
-  - [ ] `parse_thread_marker(body) -> ThreadMarker | None` (frozen dataclass: `pr_key`, `sha`,
+  - [x] `thread_marker_query(pr_key)` is the marker up to and including the space after the key
+  - [x] `parse_thread_marker(body) -> ThreadMarker | None` (frozen dataclass: `pr_key`, `sha`,
         `finding_id`). The marker counts only on the **first line**, and only when the body
         starts with the prefix. Fields are `name=value`, split on runs of whitespace. Unknown
         names are ignored. A missing `sha` or `id` gives `None`
-  - [ ] `reviewed_marker(pr_key, sha)` gives `<!-- squadron-reviewed: {key} sha={sha} -->`.
+  - [x] `reviewed_marker(pr_key, sha)` gives `<!-- squadron-reviewed: {key} sha={sha} -->`.
         `parse_reviewed_marker(line) -> ReviewedMarker | None` (`pr_key`, `sha`) reads it with
         the same field rules. This is the reader 388 uses to tell a reviewed head
-  - [ ] `finding_id(path, summary)` is the first 12 hex characters of SHA-256 over the path and
+  - [x] `finding_id(path, summary)` is the first 12 hex characters of SHA-256 over the path and
         the summary, the summary lower-cased with whitespace runs collapsed and stripped. Join
         the two with a separator that cannot occur in a path (e.g. `\n`) so `("a","b c")` and
         `("a b","c")` differ
-  - [ ] Effort: 2
-- [ ] **3.2 Tests** (new `tests/review/test_pr_markers.py`)
-  - [ ] Round trip: `parse_thread_marker(thread_marker(k, sha, id) + "\nbody")` returns all three.
+  - [x] Effort: 2
+- [x] **3.2 Tests** (new `tests/review/test_pr_markers.py`)
+  - [x] Round trip: `parse_thread_marker(thread_marker(k, sha, id) + "\nbody")` returns all three.
         `parse_reviewed_marker(reviewed_marker(k, sha))` returns both
-  - [ ] Unknown `name=value` field and extra spaces parse, for both markers (design test case)
-  - [ ] A body whose first line is not a marker but quotes one later gives `None`
-  - [ ] `thread_marker_query("…/r#4")` is not a prefix of a `…/r#42` marker
-  - [ ] Neither new prefix contains, or is contained in, `MARKER_PREFIX`
-  - [ ] `finding_id`: same path and summary differing only in case and spacing give the same
+  - [x] Unknown `name=value` field and extra spaces parse, for both markers (design test case)
+  - [x] A body whose first line is not a marker but quotes one later gives `None`
+  - [x] `thread_marker_query("…/r#4")` is not a prefix of a `…/r#42` marker
+  - [x] Neither new prefix contains, or is contained in, `MARKER_PREFIX`
+  - [x] `finding_id`: same path and summary differing only in case and spacing give the same
         id. A different path gives a different id. Category is not an input
-  - [ ] `tests/review/test_pr_comment.py` passes after the move (mechanical only)
+  - [x] `tests/review/test_pr_comment.py` passes after the move (mechanical only)
 
 Commits with Task 4.
 
 ## Task 4 — `pr_thread_placement.py`: placement (D3)
 
-- [ ] **4.1 Implement** in new `src/squadron/review/pr_thread_placement.py`
-  - [ ] `StructuredFinding` gains a read-only property `level -> Severity`, defined as
+- [x] **4.1 Implement** in new `src/squadron/review/pr_thread_placement.py`
+  - [x] `StructuredFinding` gains a read-only property `level -> Severity`, defined as
         `Severity(self.severity.upper())`. An unknown severity raises `ValueError`. It is the
         one conversion: placement, the unthreaded block and `--drop` (Task 16) all use it
-  - [ ] `SummaryOnlyReason(StrEnum)`: `not-a-problem`, `note`, `no-location`, `outside-diff`,
+  - [x] `SummaryOnlyReason(StrEnum)`: `not-a-problem`, `note`, `no-location`, `outside-diff`,
         `no-line`
-  - [ ] A placement function taking one `StructuredFinding` and the added-only `ChangedLines`,
+  - [x] A placement function taking one `StructuredFinding` and the added-only `ChangedLines`,
         returning either `(diff_path, line)` or a `SummaryOnlyReason`. It applies D3's table
         rows **in order**, comparing `finding.level` with `Severity` members
-  - [ ] Path: `location_path`, then `paths_match` against `ChangedLines.paths`. Zero or more
+  - [x] Path: `location_path`, then `paths_match` against `ChangedLines.paths`. Zero or more
         than one match → `outside-diff`. The result uses the diff's path
-  - [ ] Line: `location_span`. `None` → `no-line`. The first cited line that is an added line
+  - [x] Line: `location_span`. `None` → `no-line`. The first cited line that is an added line
         wins. Otherwise the added line nearest the span, if within `CHANGED_LINES_MARGIN`. On a
         tie, the earlier line. Otherwise `outside-diff`. A path with no ranges (binary, mode
         change) has no added line
-  - [ ] `location_verified` is not read
-  - [ ] Effort: 3
-- [ ] **4.2 Tests** (new `tests/review/test_pr_thread_placement.py`). One test per placement
+  - [x] `location_verified` is not read
+  - [x] Effort: 3
+- [x] **4.2 Tests** (new `tests/review/test_pr_thread_placement.py`). One test per placement
       line of the design's Test Cases:
-  - [ ] `path:40-50` with only 44 added → 44; cited 2 below the last added line → that line;
+  - [x] `path:40-50` with only 44 added → 44; cited 2 below the last added line → that line;
         10 away → `outside-diff`
-  - [ ] Next to a deletion-only hunk → `outside-diff`. Build this case's `ChangedLines` from
+  - [x] Next to a deletion-only hunk → `outside-diff`. Build this case's `ChangedLines` from
         `parse_hunk_headers(diff_text, added_only=True)` over a `-U0` diff text, so it fails if
         the exclusion does not work
-  - [ ] `foo.py` against `src/foo.py` and `lib/foo.py` → `outside-diff`; a listed path with no
+  - [x] `foo.py` against `src/foo.py` and `lib/foo.py` → `outside-diff`; a listed path with no
         hunk → `outside-diff`
-  - [ ] `pass` on an added line → `not-a-problem`; `note` → `note`; `src/foo.py#bar` →
+  - [x] `pass` on an added line → `not-a-problem`; `note` → `note`; `src/foo.py#bar` →
         `no-line`; no location and `unverified` → `no-location`
-  - [ ] `location_verified=False` on an added line of a file the PR adds → placed (the
+  - [x] `location_verified=False` on an added line of a file the PR adds → placed (the
         `--no-tools` case)
-  - [ ] `level` maps each of the four lower-case severities and raises on an unknown one
+  - [x] `level` maps each of the four lower-case severities and raises on an unknown one
 
 **Commit**: `feat: add squadron PR markers and place findings on added lines`
 

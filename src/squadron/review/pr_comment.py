@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from squadron.codehost.models import PullRequestRecord
 from squadron.review.models import ReviewResult, StructuredFinding
+from squadron.review.pr_markers import neutralize_marker
 
 #: The only place the marker's shape is written.
 MARKER_PREFIX = "<!-- squadron-review:"
@@ -105,18 +106,8 @@ def _render_findings(findings: list[StructuredFinding]) -> list[str]:
 
 
 def _render_finding_line(finding: StructuredFinding) -> str:
-    summary = _neutralize_marker(finding.summary)
+    summary = neutralize_marker(finding.summary)
     line = f"- **[{finding.severity}]** `{finding.id}` {finding.category} — {summary}"
     if finding.location:
-        line += f"\n  `{_neutralize_marker(finding.location)}`"
+        line += f"\n  `{neutralize_marker(finding.location)}`"
     return line
-
-
-def _neutralize_marker(text: str) -> str:
-    """Break any occurrence of the comment opener so composed content can
-    never contain a second marker (D4).
-
-    A zero-width space inside the opener defeats the substring match
-    ``find_marked_comments`` performs, without altering how the text renders.
-    """
-    return text.replace("<!--", "<​!--")
