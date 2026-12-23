@@ -433,20 +433,20 @@ Commits with Task 10, whose tests read the fixture.
 
 Needs the Precondition PR. Writes to it only.
 
-- [ ] **12.1 Capture**
-  - [ ] Post a comment-type review with one line comment on an added line of the scratch PR, using
+- [x] **12.1 Capture**
+  - [x] Post a comment-type review with one line comment on an added line of the scratch PR, using
         the Task 11 payload shape through `gh api ... --input -`. Save the response as
         `review-post.json`
-  - [ ] Create a pending review (a review post with no `event`) and keep the `id` from its
+  - [x] Create a pending review (a review post with no `event`) and keep the `id` from its
         response. Then post a comment-type review. Save the 422 as `review-post-422-pending.json`
-  - [ ] Delete that pending review by the kept id:
+  - [x] Delete that pending review by the kept id:
         `gh api -X DELETE repos/{o}/{r}/pulls/{n}/reviews/{id}`. If this step was cut short and
         the id is lost, list pending reviews with `gh api repos/{o}/{r}/pulls/{n}/reviews
         --jq '.[] | select(.state=="PENDING") | .id'` and delete the one this task created
-  - [ ] Post a review with a comment on an unchanged line far from any hunk. Save the 422 as
+  - [x] Post a review with a comment on an unchanged line far from any hunk. Save the 422 as
         `review-post-422-line.json`
-  - [ ] Add the three files to the README table
-  - [ ] Effort: 2
+  - [x] Add the three files to the README table
+  - [x] Effort: 2
 
 If the pending-review listing shows any pending review this task did not create, delete none of
 them: write a `BLOCKED:` line naming it and stop.
@@ -454,10 +454,10 @@ them: write a `BLOCKED:` line naming it and stop.
 The review posted for `review-post.json` stays on the scratch PR. Its comment carries no squadron
 marker, so later runs treat it as a person's thread.
 
-- [ ] **12.2 Tests**
-  - [ ] `review-post.json` parses to `PostedReview` (`id`, `html_url`). If the shape differs,
+- [x] **12.2 Tests**
+  - [x] `review-post.json` parses to `PostedReview` (`id`, `html_url`). If the shape differs,
         fix the parser
-  - [ ] Each 422 fixture gives `ReviewPostRejectedError` with its `message`, every `errors[]`
+  - [x] Each 422 fixture gives `ReviewPostRejectedError` with its `message`, every `errors[]`
         entry in the string form Task 8 defines, and the fix hint (design test case: pending
         review). If an entry's shape is one the helper does not cover, fix the helper
 

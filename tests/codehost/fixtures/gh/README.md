@@ -21,6 +21,9 @@ the wire.
 | `graphql-notfound.json` | `gh api graphql` on a nonexistent repo | GraphQL `NOT_FOUND` error type |
 | `rest-422.json` | `gh api repos/.../pulls -X POST` with a bad head | REST 422 |
 | `reviewthreads-with-state.json` | `gh api graphql -F owner=cli -F name=cli -F number=15310 -F cursor= -f query="$REVIEW_THREADS_QUERY"` | 387: threads with `id`, `isResolved`, `isOutdated`; three resolved-and-outdated threads with `line: null`. Source: `cli/cli` PR 15310, captured 20261222 with gh 2.102.0 |
+| `review-post.json` | `gh api -X POST repos/ecorkran/squadron/pulls/420/reviews --input -` (the Task 11 payload shape) | 387: success; `id`, `html_url`. Scratch PR 420, captured 20261222 with gh 2.102.0 |
+| `review-post-422-pending.json` | the same call while a pending review of the operator's existed | 387: 422; `errors` is a list of **strings**; `message` is "Unprocessable Entity" |
+| `review-post-422-line.json` | the same call with a comment on line 5, far from any hunk | 387: 422; `errors` is `["Line could not be resolved"]` |
 | `issue-edited-comment.json` | `gh api graphql` `ISSUE_QUERY`, issue 126 | first comment has a non-null `lastEditedAt` |
 | `issue-never-edited.json` | `ISSUE_QUERY`, issue 304 | two comments, no edits, no renames |
 | `issue-title-renamed.json` | `ISSUE_QUERY`, issue 257 | one `RenamedTitleEvent` |

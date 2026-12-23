@@ -199,3 +199,40 @@ def test_a_non_422_failure_is_the_classified_error() -> None:
     cli, _ = _post_cli(failed)
     with pytest.raises(HostUnreachableError):
         cli.post_review_threads(_record(), commit_sha=_SHA, body="b", threads=_DRAFTS)
+
+
+# --- the captured review-post responses (Task 12) ------------------------------------
+
+
+def _fixture(name: str) -> str:
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+def test_the_captured_success_parses_to_a_posted_review() -> None:
+    cli, _ = _post_cli(_ok(_fixture("review-post.json")))
+    posted = cli.post_review_threads(_record(), commit_sha=_SHA, body="b", threads=_DRAFTS)
+    assert posted.id == json.loads(_fixture("review-post.json"))["id"]
+    assert posted.url.startswith("https://github.com/") and "pullrequestreview" in posted.url
+
+
+@pytest.mark.parametrize(
+    ("name", "entry"),
+    [
+        ("review-post-422-pending.json", "User can only have one pending review per pull request"),
+        ("review-post-422-line.json", "Line could not be resolved"),
+    ],
+)
+def test_each_captured_422_is_a_rejection_with_its_entries_and_the_hint(
+    name: str, entry: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    failed = ProcessResult(argv=(), returncode=1, stdout=_fixture(name), stderr="")
+    cli, _ = _post_cli(failed)
+    with caplog.at_level(logging.WARNING, logger="squadron.codehost.github_cli"):
+        with pytest.raises(ReviewPostRejectedError) as raised:
+            cli.post_review_threads(_record(), commit_sha=_SHA, body="b", threads=_DRAFTS)
+    error = raised.value
+    assert "Unprocessable Entity" in str(error)
+    assert entry in str(error) and error.errors == (entry,)
+    assert error.fix_hint and "pending review" in error.fix_hint
+    assert "without --inline" in error.fix_hint
+    assert len([r for r in caplog.records if r.levelno >= logging.WARNING]) == 1
