@@ -14,226 +14,219 @@ aiProfile: sdk
 status: complete
 dateCreated: 20261222
 dateUpdated: 20261222
-reviewedSha: 8dd2519cbf9b4b792956e2c09a481cf657b3c8c0
-reviewedBlob: 8bd0865a1e4e302c204066dac970b9360b0bcba0
+reviewedSha: 48b3e36bae605972580caea978fa4a6685de8faf
+reviewedBlob: d4663fec64c2f70c8970fd404712c698f1bc7952
 reviewedBlobCurrent: false
-revision_number: 1
+revision_number: 2
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 73
+toolCallsMade: 72
 injected:
   - key: input
     path: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md"
-    chars: 28989
-    sha256: 7741242f22b96ca3433791d9dd7eb1d6320b18dcb1d688c68771be4b9b3621aa
+    chars: 31073
+    sha256: 9ffce9d520093bc93fdf2d9c35311f7906426592bdc2fe01d70f2258a453234d
     whole: true
   - key: against
     path: "project-documents/user/architecture/380-arch.pull-request-workflow.md"
-    chars: 29794
-    sha256: cd0bffb80859da65ce3d5f33214bc2a53e1fc4037d9cc5acda0133b182d9da97
+    chars: 29858
+    sha256: 1793e222a9f76051b1c2c3e4a06649cb72e8f7f79d4db8924a6af2e9af4b11e7
     whole: true
 filesRead:
-  - "src/squadron/review/postable_review.py"
-  - "src/squadron/review/saved_pr_review.py"
-  - "src/squadron/recipes/comb_call.py"
-  - "src/squadron/recipes/decisions.py"
-  - "src/squadron/review/models.py"
-  - "src/squadron/recipes/recipe_outcome.py"
   - "src/squadron/cli/commands/review_pr.py"
   - "src/squadron/cli/commands/review_pr_from.py"
-  - "src/squadron/cli/commands/review_pr_post.py"
-  - "src/squadron/codehost/worktree.py"
-  - "src/squadron/recipes/stage_config.py"
-  - "src/squadron/recipes/model_ref.py"
-  - "src/squadron/config/keys.py"
+  - "src/squadron/review/saved_pr_review.py"
+  - "src/squadron/review/postable_review.py"
   - "src/squadron/review/pr_comment.py"
-  - "tests/codehost/test_import_boundaries.py"
-  - "src/squadron/data/recipes/haiku-line-pass.yaml"
-  - "project-documents/user/reference/review-recall-results/20261122-martian/RESULTS.md"
-  - "project-documents/user/reference/review-recall-results/20261122-martian/comb.py"
-  - "src/squadron/review/review_client.py"
-  - "src/squadron/config/manager.py"
-  - "src/squadron/data/templates/comb.yaml"
+  - "src/squadron/review/models.py"
   - "src/squadron/review/coverage.py"
-  - "project-documents/user/slices/953-slice.a-verifier-decides-which-code-findings-gate.md"
-  - "tests/cli/test_command_surface.py"
-  - "project-documents/user/architecture/380-slices.pull-request-workflow.md"
-  - "src/squadron/review/reviews_dir.py"
+  - "src/squadron/recipes/comb_call.py"
+  - "src/squadron/recipes/decisions.py"
+  - "src/squadron/recipes/recipe_outcome.py"
+  - "src/squadron/recipes/stage_config.py"
+  - "src/squadron/cli/commands/review.py"
+  - "src/squadron/cli/commands/review_recipe.py"
+  - "src/squadron/codehost/worktree.py"
+  - "src/squadron/pr/inputs.py"
+  - "src/squadron/cli/commands/review_pr_post.py"
+  - "src/squadron/recipes/model_ref.py"
+  - "tests/codehost/test_import_boundaries.py"
+  - "tests/events/test_dispatcher.py"
+  - "tests/cli/conftest.py"
+  - "src/squadron/review/review_client.py"
+  - "src/squadron/review/persistence.py"
+  - "src/squadron/data/templates/comb.yaml"
+  - "project-documents/user/reference/review-recall-results/20261122-martian/comb-truth.yaml"
+  - "project-documents/user/reference/review-recall-results/20261122-martian/convert.py"
+  - "project-documents/user/reference/review-recall-results/20261122-martian/run_review.sh"
+  - "src/squadron/review/section_coverage.py"
 searches:
-  - "list_files project-documents/user/slices/{380,387,389,430,953}* in ."
-  - "list_files project-documents/user/architecture/380* in ."
-  - "grep def (drop_findings|post_review|call_comb|parse_decisions|recall_findings|stage_model|judged_findings|builtin_template|check_model_ref|check_verifier)|class (PostableReview|ScratchWorktree|StructuredFinding|RunCost|ReviewCall|StageModel)\\b|SCORED_SEVERITIES\\s*= in src/squadron"
-  - "grep def verdict_from_severities in src/squadron/review"
-  - "grep class CliPersist|def run\\(|paths|def _resolve_save_outcome|class SaveOutcome|NOT_PERSISTABLE|NO_SAVE in src/squadron/cli"
-  - "list_files src/squadron/recipes/model_ref*.py in ."
-  - "grep judge_model|call_timeout_s|external_reviews_dir|pr_judge|BENCHMARK_JUDGE|REVIEW_PR in src/squadron/config"
-  - "grep REVIEW_CALL_TIMEOUT_KEY|BENCHMARK_JUDGE_MODEL_KEY|REVIEW_EXTERNAL|CONFIG_KEYS\\b in src/squadron/config"
-  - "grep (?m)^#{2,4} D(5|14|6|2|3)\\b.*$|Posted \\{|_Posted|hidden|count line|Threads: in project-documents/user/slices/387-slice.inline-review-threads-on-the-pr.md"
-  - "grep (?m)^#{2,4} D\\d+\\b.*$|fail|sol-r|verifier chain|DROP in project-documents/user/slices/953-slice.a-verifier-decides-which-code-findings-gate.md"
-  - "grep _Posted|counts_text|Posted \\{|hidden|unthreaded in src/squadron"
-  - "list_files project-documents/user/reference/review-recall-results/**/* in ."
-  - "list_files {data/recipes/haiku-line-pass-verified.yaml,src/squadron/data/recipes/haiku-line-pass-verified.yaml,tests/codehost/test_import_boundaries.py,docs/COMMANDS.md,docs/PR-MARKERS.md,commands/sq/review.md,CHANGELOG.md,README.md} in ."
-  - "grep def json_fields|def run_cost|class RunCost in src/squadron/review/run_cost.py"
-  - "list_files project-documents/user/reference/review-recall-results/{20261122-martian/*,ANSWERS.yaml,RESULTS.md} in ."
-  - "grep \\[(sol-r|haiku-line-pass|opus-5-5|opus-high|sol-luna|haiku-xhigh)\\]|^(sol-r|haiku-line-pass)\\b|tool_use\\s*=\\s*false in src/squadron/data"
-  - "grep -gate\\.|-judge\\.|\\*-review\\.\\*|-review\\.\\* in src/squadron"
-  - "grep 169|sol-r alone|disputed 51|45 of|37 false|removed in project-documents/user/reference/review-recall-results/RESULTS.md"
-  - "grep sol-r|haiku-line-pass|opus-5-5 in src/squadron/data"
-  - "list_files src/squadron/data/templates/comb.yaml in ."
-  - "grep -judge\\.|judge\\.code|\"-judge\" in src/squadron"
-  - "grep .{0,160}(169|sol-r alone|disputed 51|45 of 169|37 false).{0,160} in project-documents/user/reference/review-recall-results/RESULTS.md"
-  - "grep sol-r|haiku-line-pass in src/squadron/data/models.toml"
-  - "grep def resolve_model_alias|def require_known_model|raise UnknownModelAliasError|return .*None in src/squadron/models/aliases.py"
-  - "grep 2026-12-14|12-14|opus-5-5|claude-opus-5-5|haiku-line-pass in project-documents/user/reference"
-  - "grep private in src/squadron/models/aliases.py"
-  - "grep 12-14|sol-r alone|disputed 51|45 of 169|169 concerns|37 false|false flags in project-documents/user/reference/review-recall-results/20261122-martian/RESULTS.md"
-  - "grep (?s)private.{0,200} in src/squadron/models/aliases.py"
-  - "grep async def run_review_with_profile|def run_review_with_profile|convention_root|setting_sources_override|allowed_tools:|model_allows_tools:|max_output_tokens:|alias: in src/squadron/review"
-  - "grep COMB_TEMPLATE|CONCERN|FAIL|cwd|claude-sonnet-4\\.5|sandbox in project-documents/user/reference/review-recall-results/20261122-martian/comb.py"
-  - "grep class ProviderError|class ProcessTimedOutError|class WorktreeError|class WorktreeCreationError in src"
-  - "grep DECISION\\s*=|CATEGORIES\\s*=|first_path\\s*= in project-documents/user/reference/review-recall-results/20261122-martian/comb.py"
-  - "grep allowed_tools|tools|max_output|^name:|^inputs|cwd in src/squadron/data/templates/comb.yaml"
-  - "grep allowed_tools (is None|or)|template\\.allowed_tools|if allowed_tools is None in src/squadron/review"
-  - "grep 389|[Jj]udge PR|untrue|opt-in|second model call in project-documents/user/architecture/380-slices.pull-request-workflow.md"
-  - "grep def impose_diff_coverage|def impose_output_coverage|IMPOSED|verdict = Verdict\\.(CONCERNS|UNKNOWN|FAIL) in src/squadron/review"
-  - "grep impose_diff_coverage\\(|impose_output_coverage\\( in src/squadron"
-  - "grep project.*Option|\"--project\"|--project in src/squadron/cli/commands"
-  - "grep reviews_dir\\)?\\.(glob|iterdir|rglob)\\(|reviews_dir\\.glob\\(\\\"\\*\\\"|glob\\(\\\"\\*\\.json\\\"\\)|glob\\(\\\"\\*\\.md\\\"\\) in src/squadron"
-  - "grep CONFIG_KEYS|COMMANDS\\.md|commands/sq|README in tests"
-  - "grep def test_|len\\(CONFIG_KEYS\\)|default is None|default=None|\\.default|startswith\\(\"review\\.|description in tests/config/test_keys.py"
-  - "grep review pr|\"--post\"|--from|--drop in tests/cli"
-  - "grep review|--post|--drop|option in tests/cli/test_command_surface.py"
-  - "grep COVERAGE_TITLE\\s*=|COVERAGE_CATEGORY\\s*=|OUTPUT_COVERAGE_TITLE\\s*= in src/squadron/review"
-  - "grep claude-sonnet-4\\.5|OPENROUTER|martian-20261122|sandbox in project-documents/user/reference/review-recall-results/20261122-martian/judge.sh"
-  - "grep repository_scoped|def resolve_reviews_dir|external_reviews_dir|reviews/ in src/squadron/review/reviews_dir.py"
-  - "list_files /Users/manta/.config/squadron/martian-20261122/* in ."
+  - "grep SCORED_SEVERITIES|COVERAGE_CATEGORY|def drop_findings|class PostableReview|def post_review|def recall_findings|def call_comb|def parse_decisions|def stage_model|def builtin_template|class ScratchWorktree|judge_model|REVIEW_PR_JUDGE|pr_judge|def json_fields|class RunCost in /Users/manta/source/repos/manta/squadron/src"
+  - "list_files **/{review_pr,review_pr_from,pr_judge,recipe_outcome,model_ref,keys}*.py in /Users/manta/source/repos/manta/squadron"
+  - "list_files **/comb.yaml in /Users/manta/source/repos/manta/squadron"
+  - "grep findings\\._|_Posted|Posted \\{|Threads:|cost not reported in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def _exit_on|def _resolve_save_outcome|class CliPersist|def _run_review_command|def run_review_with_profile|convention_root|setting_sources_override|class SaveOutcome|def run\\(self in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def verdict_from_severities in /Users/manta/source/repos/manta/squadron/src/squadron/review"
+  - "grep PASS|UNKNOWN|stated in /Users/manta/source/repos/manta/squadron/tests/review"
+  - "grep -judge\\.|-gate\\.|\"\\*-review\\.|\\*-review\\.\\*|glob\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep -judge[.\\-{]|_REVIEW_FILE_GLOB\\s*=|judge_results|JUDGE_FILE|judge\\.\\{|\\.json\"\\)?\\s*$ in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep BENCHMARK_JUDGE_MODEL_KEY|REVIEW_EXTERNAL|external_reviews_dir|call_timeout_s|CONFIG_KEYS|max_unseen_diff_fraction|class ConfigKey|review\\.max_file_size_bytes\" in /Users/manta/source/repos/manta/squadron/src/squadron/config/keys.py"
+  - "grep review_pr|review_pr_from|review_pr_post|saved_pr_review|pr_comment|recall_findings|verdict_from_severities|CONFIG_KEYS|benchmark\\.judge_model in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep COMMANDS\\.md|commands/sq|CHANGELOG|README|DEVLOG|len\\(CONFIG_KEYS\\)|sorted\\(CONFIG_KEYS|--from|--drop in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep _check_judge_options|check_judge|pr_judge|judge_review|REVIEW_PR_JUDGE|review\\.pr_judge_model in /Users/manta/source/repos/manta"
+  - "list_files {docs/COMMANDS.md,README.md,commands/sq/review.md,CHANGELOG.md,DEVLOG.md,docs/PR-MARKERS.md} in /Users/manta/source/repos/manta/squadron"
+  - "grep could not read the code|has no provider profile|is unset or empty|CONFIG_KEYS|REVIEW_CALL_TIMEOUT|review\\.external in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep tool_use = false|has no provider profile|verifier '|needs ANTHROPIC|is unset or empty|_run_review_command|ScratchWorktree|persist|_exit_on|monkeypatch\\.setattr\\(.*review_pr in /Users/manta/source/repos/manta/squadron/tests"
+  - "grep save|persist|exists\\(\\)|removed|rmtree in /Users/manta/source/repos/manta/squadron/tests/cli/test_review_pr_worktree.py"
+  - "grep run_review_with_profile|review_call=|review_call: in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep -review\\.|f\"\\{.*\\}-review|\\.json\"|filename_stem|suffix in /Users/manta/source/repos/manta/squadron/src/squadron/review/persistence.py"
+  - "grep judge.*\\.json|judge\\.\\{|-judge|judge\\.md|write_text|_path\\( in /Users/manta/source/repos/manta/squadron/src/squadron/review/addressed"
+  - "grep sol-r|haiku-line-pass|claude-sonnet-4\\.5|45 of 169|169|verified in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results"
+  - "grep sol-r|haiku-line-pass in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "list_files project-documents/user/reference/review-recall-results/{20261122-martian/*,ANSWERS.yaml,20261113-comb/*} in /Users/manta/source/repos/manta/squadron"
+  - "grep 169|2026-12-14|opus-5-5|45 |37 |hits in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results"
+  - "grep 2026-12-14|169|opus-5-5|sol-r in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/RESULTS.md"
+  - "grep 169|2026-12-14|12-14|removed|disputed|45 in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results"
+  - "grep kept|decisions|json\\.dump|def main|argparse|martian-20261122|review.*\\.json|glob in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian"
+  - "grep category=_?[A-Z_]*COVERAGE|_COVERAGE_CATEGORY|section_coverage\\(|TASK_GATE_CATEGORY\\s*=|category=\"[a-z-]+\" in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep def json_fields|class FetchedRange|head_ref|changed_paths|head_sha|diff_range in /Users/manta/source/repos/manta/squadron/src/squadron/review/run_cost.py"
+  - "grep class FetchedRange|    head_ref|    changed_paths|    head_sha|    diff_range|def resolve_model_alias|def get_positive_int_config in /Users/manta/source/repos/manta/squadron/src"
+  - "grep def resolve_model_alias|def require_known_model|return \\(None, None\\)|raise UnknownModelAliasError in /Users/manta/source/repos/manta/squadron/src/squadron/models/aliases.py"
+  - "grep \"unset\"|def config_unset|@config_app\\.command\\(\"unset|\\\"unset\\\" in /Users/manta/source/repos/manta/squadron/src/squadron/cli"
+  - "list_files martian-20261122 in /Users/manta/.config/squadron"
+  - "list_files * in /Users/manta/.config/squadron"
+  - "grep \\.config|squadron|sandbox|mkdir|def main|argv in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/setup.py"
+  - "grep post_saved_review|verifier '|tool_use = false|needs a diff|recall_findings\\(|check_from_options|REVIEW_RUN_OPTIONS in /Users/manta/source/repos/manta/squadron/tests"
+  - "list_files *haiku-line-pass*.json in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/out"
+  - "grep _archive_prior|def _archive|ARCHIVE_SUBDIR in /Users/manta/source/repos/manta/squadron/src/squadron/review/persistence.py"
+  - "grep merged_verdict\\(|complete= in /Users/manta/source/repos/manta/squadron/src/squadron"
+  - "grep comb-truth|comb\\.yaml|setting|project-documents|PROMPT|\\.yaml in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/comb.py"
+  - "grep COMB_TEMPLATE|comb-truth|truth-only in /Users/manta/source/repos/manta/squadron/project-documents/user/reference"
+  - "grep CODE_DIFF_REVIEW_MODEL in /Users/manta/source/repos/manta/squadron/src/squadron"
 sectionsInDocument: 39
-sectionsCovered: 37
-sectionsNotCovered:
-  - "Technical Decisions"
-  - "Implementation Details"
+sectionsCovered: 39
 effort: xhigh
-turns: 74
-promptTokens: 4675941
-cachedTokens: 4448261
-cacheWriteTokens: 227620
-completionTokens: 159843
-durationSeconds: 686.0
-costUsd: 0.713242
+turns: 73
+promptTokens: 5740616
+cachedTokens: 5454452
+cacheWriteTokens: 286090
+completionTokens: 148712
+durationSeconds: 644.9
+costUsd: 0.809533
 costBasis: provider
 runId: run-20261223-p4-bb6ce1d2
 squadronVersion: 0.26.0
 findings:
   - id: F001
     severity: fail
-    category: flow-ordering
-    summary: "Tool-enabled new review saves only after the judge, so a judge failure loses the review"
-    location: "src/squadron/cli/commands/review_pr.py:475-493"
+    category: correctness
+    summary: "A judged post can show PASS for a review whose recipe stage did not complete"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:235-237"
   - id: F002
-    severity: fail
-    category: verdict-integrity
-    summary: "The judge is asked to rule on squadron's own coverage cap; a DROP turns CONCERNS into PASS"
-    location: "src/squadron/review/coverage.py:103-112"
+    severity: concern
+    category: correctness
+    summary: "A judged `--from` post exits 0 while its summary can say FAIL"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:293-295"
   - id: F003
     severity: concern
-    category: measurement-validity
-    summary: "D10 measures the harness's call and parser, not the shipped judge"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/comb.py:38-39"
+    category: state
+    summary: "A re-review leaves the previous judge record beside the new review, describing findings that no longer exist"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:326-327"
   - id: F004
     severity: concern
-    category: measurement-validity
-    summary: "The judge's findings input is not the measured format"
-    location: "src/squadron/review/models.py:578"
+    category: state
+    summary: "A kill during the record write leaves truncated JSON, and a re-judge overwrites the last good record"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:300-301"
   - id: F005
     severity: concern
-    category: state-and-sequencing
-    summary: "D7 says the record is written first so no drop reaches the PR without it, but a record-write failure lets the post go ahead"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:308-309"
+    category: integration
+    summary: "Three of the functions 388 must call have no signatures"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:122-127"
   - id: F006
     severity: concern
-    category: verdict-integrity
-    summary: "The exit code reports the unjudged verdict while the post reports the judged one"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:279-280"
+    category: correctness
+    summary: "The \"unknown ids only\" failure cannot be detected with the existing parser's empty check"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:283"
   - id: F007
     severity: concern
-    category: security
-    summary: "PR-controlled text reaches the judge unfenced, and the risk bound misses silent suppression"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:558-561"
+    category: missing-case
+    summary: "The `--from` head-moved refusal has no test line or success criterion"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:218-222"
   - id: F008
     severity: concern
-    category: verification
-    summary: "The import-boundary success criterion has no check behind it"
-    location: "tests/codehost/test_import_boundaries.py:77-100"
+    category: measurement
+    summary: "D10's judged entry cannot be built as written"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:366-370"
   - id: F009
     severity: concern
-    category: state-and-sequencing
-    summary: "\"In no thread\" cannot hold when an earlier post made a thread, and re-judging overwrites the record"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:407-409"
+    category: security
+    summary: "Text inside a PR can steer the judge into dropping a real finding from an unattended post, with no bound"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:581-587"
   - id: F010
     severity: concern
-    category: nfr-restatement
-    summary: "The judge's worktree is not held to the architecture's worktree invariants in this design"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:199-203"
+    category: arch-alignment
+    summary: "The judged comment does not say that a second model decided what it shows"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:241-242"
   - id: F011
     severity: concern
-    category: design-accuracy
-    summary: "\"One judge per repository\" does not match what `sq config set` writes"
-    location: "src/squadron/config/manager.py:192"
+    category: arch-alignment
+    summary: "The judged post departs from \"gated exactly as today\" and from comment/artifact agreement"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:241-242"
+    conflictsWith: "project-documents/user/architecture/380-arch.pull-request-workflow.md"
   - id: F012
     severity: concern
-    category: scope
-    summary: "The drop rule is wider than the architecture's \"finds it untrue\""
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:178-180"
-    conflictsWith: "project-documents/user/architecture/380-arch.pull-request-workflow.md"
-  - id: F013
-    severity: concern
     category: proportionality
-    summary: "Proportionality: the same behavior is stated three times"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:450-519"
+    summary: "D10 re-runs work the slice does not need, and restates other sections"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:363-381"
+  - id: F013
+    severity: note
+    category: principles
+    summary: "Unjudged findings are kept by default"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:198-201"
   - id: F014
     severity: note
-    category: refactor-scope
-    summary: "`model_ref`'s shared check cannot keep the verifier messages as written"
-    location: "src/squadron/recipes/model_ref.py:154-171"
+    category: schema
+    summary: "A DROP line can carry no reason"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:315"
   - id: F015
     severity: note
-    category: failure-handling
-    summary: "A partly judged post posts the findings the judge did not answer"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:246-247"
+    category: nfr
+    summary: "Timeouts are named by reference, not restated with targets"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:282"
   - id: F016
     severity: note
-    category: architecture-alignment
-    summary: "The comment and the saved review now differ on purpose"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:231-232"
+    category: measurement
+    summary: "The measured comb template and the shipped file differ in settings"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:179-180"
   - id: F017
     severity: note
-    category: failure-handling
-    summary: "Worktree failures in `run_judge` have no named error type"
-    location: "src/squadron/codehost/worktree.py:46"
+    category: docs
+    summary: "Frontmatter date is later than today"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:14"
   - id: F018
     severity: note
-    category: design-accuracy
-    summary: "The cross-reference for the count line is wrong"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:79"
+    category: test-cases
+    summary: "One Test Case reads two ways"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:549-550"
   - id: F019
     severity: note
-    category: design-accuracy
-    summary: "Walkthrough and D7 filenames hold only for a repository-scoped reviews directory"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:472"
+    category: tests
+    summary: "`--judge` must stay out of the `--from` option list"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:169-170"
   - id: F020
     severity: note
-    category: design-accuracy
-    summary: "`--no-tools` passes no convention root to the review"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:205-206"
+    category: state
+    summary: "A record-write failure leaves the drops only on stderr for an unattended run"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:288-291"
   - id: F021
-    severity: note
-    category: design-accuracy
-    summary: "`haiku-line-pass` is a recipe, not a model"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:353-354"
+    severity: pass
+    category: dependencies
+    summary: "Named dependencies exist with the shapes the design describes"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:88-95"
   - id: F022
-    severity: note
-    category: design-accuracy
-    summary: "Cost wording differs between D8 and the test cases"
-    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:328-329"
+    severity: pass
+    category: process
+    summary: "The walkthrough has no merge, push-to-target, or hand-off step"
+    location: "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md:474-478"
 ---
 
 # Review: slice — slice 389
@@ -243,99 +236,105 @@ findings:
 
 ## Findings
 
-### [FAIL] Tool-enabled new review saves only after the judge, so a judge failure loses the review
+### [FAIL] A judged post can show PASS for a review whose recipe stage did not complete
 
-D6 says a new review "is still saved first, as without `--judge`" (design line 242), and a test expects "the review is saved, exit 1" (line 546). The data flow puts `run_judge` before the save (lines 134-135). In the code, `_run` executes inside the `ExitStack` (475-482), and `persist.run(result)` (493) runs after the worktree is removed. A `JudgeError` raised inside the block skips line 493, so a paid-for review is not saved. The `--no-tools` flow (design line 136, code line 467, no stack) saves first, so the two paths would disagree. Fix: save before `run_judge` on both paths. Without `--judge` the order must stay as it is.
+After a drop, the verdict is `verdict_from_severities` over the kept findings (`src/squadron/review/saved_pr_review.py:155-160`). For recipe reviews the verdict is not derived from findings alone: `merged_verdict` returns "UNKNOWN or FAIL, never PASS" when the recipe is incomplete (`src/squadron/review/parsers.py:184-189`, called from `src/squadron/recipes/recipe_merge.py:255`). With no model configured, `sq review code`/`pr` defaults to the `haiku-line-pass` recipe (`src/squadron/cli/commands/review.py:733-735`). So an incomplete review with concerns is FAIL. The judge drops those concerns, the kept set is empty, the summary says PASS, and a new review exits 0 (D6, lines 293-295). A stated FAIL with no FAIL-level finding, and an UNKNOWN verdict, hit the same path. Fix: keep the reviewer's verdict wherever the findings do not derive it, or refuse `--judge` for such reviews, and carry the verdict's basis into `PostableReview`. Add a Test Case: an incomplete recipe review with every concern dropped gives verdict FAIL and exit 2.
 
-### [FAIL] The judge is asked to rule on squadron's own coverage cap; a DROP turns CONCERNS into PASS
+### [CONCERN] A judged `--from` post exits 0 while its summary can say FAIL
 
-`impose_diff_coverage` and `impose_output_coverage` prepend a synthetic CONCERN finding (`COVERAGE_TITLE`, category `review-coverage`, `location=None`), set the verdict to CONCERNS, and set `verdict_source` to IMPOSED (lines 110-112, and 136-138 for output). `review_client.py:456-458` applies both to every review. `judged_findings` (design line 102) selects every CONCERN and FAIL, so this finding goes to the judge. Its claim is about how much of the diff was read, not about code, so the comb's DROP rules ("not a behavior defect", "the claim is wrong") will likely drop it. `drop_findings` then recomputes the verdict from what remains (`saved_pr_review.py:158`), and the judged post says PASS. The saved review still says CONCERNS, and no test covers this. Fix: exclude findings in category `review-coverage` from `judged_findings` and keep them in the post. Add a test where a judge DROP for them leaves the posted verdict at CONCERNS.
+D6 justifies the judged exit code with "so the command and the PR say the same thing", but applies it only to new reviews. `--from` keeps 387's rule that the verdict exit codes "do not apply: a post that went through exits 0" (`src/squadron/cli/commands/review_pr.py:320-322`). Walkthrough step 5 (lines 506-513) expects exit 0 for a judged post. The case the rationale rules out still happens on `--from`. Apply the judged exit code to `--from` too, or state why it differs.
 
-### [CONCERN] D10 measures the harness's call and parser, not the shipped judge
+### [CONCERN] A re-review leaves the previous judge record beside the new review, describing findings that no longer exist
 
-Design lines 349-351 say `comb.py` "already does what this judge does" and that the measurement "uses it". `comb.py:38-39` calls `run_review_with_profile` with `profile`, `model`, `effort` and `alias` only. It omits `max_output_tokens` (production passes `model.max_output_tokens`, `comb_call.py:84`), `model_allows_tools`, `convention_root`, and `setting_sources_override=[]`, which D4 requires. Its parser is a `DECISION` regex applied with `search()` anywhere in a line (`comb.py:15, 42-43`). Production `parse_decisions` (`decisions.py:58-94`) requires the id at line start followed by a verdict word. Tools do match, since `review_client.py:208` uses the template's tools when none are passed. For an OpenRouter alias some of these differences may have no effect, but the design does not show that. Fix: run D10 through the shipped path (`sq benchmark recall _stage` calls `run_comb_stage`, per `comb_call.py:4-6`), or list each difference and why it does not change the numbers.
+A re-review of the same PR writes the same name. `save_review_result` archives only the prior review file to `archive/` (`src/squadron/review/persistence.py:937-975`). The record is not archived, removed, or stamped with a reviewed sha or digest (record shape, lines 306-317). After a push and re-review, `pr-42-judge.code.md.json` still holds decisions keyed to the archived review's ids, and nothing ties it to the review now at that name. Value's promise that what was dropped "can be read afterwards" (lines 52-53) then answers from the wrong review. The architecture requires archiving to apply unchanged (380-arch lines 188-189). Fix: archive the record with the review on save, or add `reviewed_sha` and the review file's SHA-256 to the record and have readers check both. Add a Test Case.
 
-### [CONCERN] The judge's findings input is not the measured format
+### [CONCERN] A kill during the record write leaves truncated JSON, and a re-judge overwrites the last good record
 
-The design says `judge_review` "converts" findings (line 103), that `recall_findings` takes a `StructuredFinding` with "summary as the title" (lines 110-111), and that the judge sees "the comb's measured format" (lines 558-561). But `structured_findings` writes severity lower-case (`models.py:578`) and location as `f.location or f.file_ref` (`models.py:581`). `recall_findings` reads `finding.severity.value`, which is upper-case (`recipe_outcome.py:222`). The measured prompt came from the review JSON (`comb.py:27, 32`): upper-case severity, and location without the `file_ref` fallback. So production would render `[concern]` where the measured prompt had `[CONCERN]`, and some locations would differ. D2's "byte for byte" covers only the template. Fix: specify that the converter takes the severity from `Severity` and the location from the saved field, and add a test that renders the same findings `comb.py` renders and compares them.
+D7 writes the record before the post and says a re-judge "overwrites its record" (326-327). Nothing says the write is atomic. A process killed mid-write leaves partial JSON, and the good record has already been replaced. Name the handling: write a temp file in the same directory and `os.replace` it, and have a damaged record fail a read with a named error. Add a Test Case: an interrupted record write leaves the prior record intact.
 
-### [CONCERN] D7 says the record is written first so no drop reaches the PR without it, but a record-write failure lets the post go ahead
+### [CONCERN] Three of the functions 388 must call have no signatures
 
-D7 (lines 308-309) says the record "is written first, so that no drop reaches the PR without it". D6 (lines 274-277) says that when the record cannot be written, "the post goes ahead". Both cannot hold. The architecture says posting does not gate on a save (380-arch lines 195-199), so correct D7: the record is best-effort and the stderr lines are then the only account.
+API Contracts gives `judge_review` and `apply_judgement` only. `check_judge_options(...)` and `run_judge(...)` are written as "(...)" (lines 123-124), yet 388 must call all three (lines 469-470). `run_judge` needs the PR record, the `FetchedRange`, a runner for `ScratchWorktree(runner, record, head_ref, run_id, checkout_cwd)` (`src/squadron/codehost/worktree.py:248-256`), the checkout path, and a review call that wraps `run_review_with_profile` with `convention_root` and `setting_sources_override=[]`. `call_comb` does not pass those two (`src/squadron/recipes/comb_call.py:75-85`), so the wrapper is part of the contract. Give the signatures in API Contracts.
 
-### [CONCERN] The exit code reports the unjudged verdict while the post reports the judged one
+### [CONCERN] The "unknown ids only" failure cannot be detected with the existing parser's empty check
 
-D6 (lines 279-280) makes a judged new review exit with "the review's own verdict code". D5 (line 226) makes the posted summary's verdict the most-severe-wins verdict over what remains. So a judged post can show PASS and exit non-zero. `review_pr.py:509` calls `_exit_on(result.verdict, outcome)` on the unjudged result, and CI or 388 would act on that exit code. Choose one verdict per invocation and say which one gates, or state explicitly that the exit code reports the review while the post reports the judge.
+The D6 table raises JudgeError for lines "for unknown ids only". `parse_decisions` returns an empty result only when no line matched at all (`src/squadron/recipes/decisions.py:77-78`). With unknown-id lines it fills every sent id as UNDECIDED (lines 79-81), so `DecisionParse.is_empty` (lines 52-55) is False. An implementation that checks `is_empty` would post the whole unjudged set. Specify the check as "every verdict is UNDECIDED", and add a Test Case: only `F9: KEEP` for three sent findings gives JudgeError with no host write.
 
-### [CONCERN] PR-controlled text reaches the judge unfenced, and the risk bound misses silent suppression
+### [CONCERN] The `--from` head-moved refusal has no test line or success criterion
 
-The judge's inputs are the changed-file list (line 144) and the findings text (line 143), both unfenced. File names and findings quoting PR code are PR-controlled. The architecture's containment rule for PR-provided text is one fenced block with a fence longer than any run inside it (380-arch lines 280-289). The comb template places both values raw (`comb.yaml:62-68`). The risk text (lines 560-561) says steering "can only change KEEP and DROP answers", but a DROP is the harm: a PR can hide a real finding. D5's count line (line 227) shows how many were left out, but not which or why, and D5 says the PR does not say a judge dropped anything (lines 231-232). Fix: fence the two values inside the `changed` and `findings` inputs, which keeps the template byte-identical. State in the risks that steering hides findings, and name the record and the count line as the only trace.
+A PR pushed after its review is ordinary use. D4 requires exit 1 naming both shas with no judge call. That row is not a JudgeError row, so the criterion at lines 437-439 does not cover it, and Test Cases (545-570) has no line for it. Add: `--from --judge` with fetched head ≠ `reviewed_sha` gives exit 1 naming both, zero judge calls, zero host writes.
 
-### [CONCERN] The import-boundary success criterion has no check behind it
+### [CONCERN] D10's judged entry cannot be built as written
 
-Design lines 439-440 say `recipes/pr_judge.py` imports nothing from `codehost`, `typer` or `cli`, and that `test_import_boundaries.py` "passes unchanged". That test walks only `codehost/` (line 77) and `review/` (line 87). `recipes/` and `cli/` are never walked, so a `codehost` or `cli` import in `recipes/pr_judge.py` would pass. Fix: add a test that parses `recipes/pr_judge.py` and forbids `squadron.codehost`, `squadron.cli` and `typer`.
+Three gaps:
+- `comb.py` writes `kept` as KEEP only (`project-documents/user/reference/review-recall-results/20261122-martian/comb.py:45`), and `convert.py` keeps only indexes listed in `kept` (`convert.py:50-52`). D5 posts UNDECIDED findings and the coverage finding, which are not KEEP. A judged entry built this way measures a different post. State that `kept` = KEEP + UNDECIDED + every finding not sent.
+- `run_review.sh` writes `to_dict()` JSON via `--output file` (`run_review.sh:37`). That JSON has no `pr` or `reviewed_sha`; those keys come only from a PR target (`src/squadron/cli/commands/review_pr.py:183-189`). `saved_pr_review.load` therefore rejects it (`saved_pr_review.py:57-62`). `judge_pr.py` needs a named conversion to `PostableReview`, with the reviewed sha taken from the sandbox head.
+- The judged call also needs the D4 review-call wrapper. Say so.
 
-### [CONCERN] "In no thread" cannot hold when an earlier post made a thread, and re-judging overwrites the record
+### [CONCERN] Text inside a PR can steer the judge into dropping a real finding from an unattended post, with no bound
 
-Criterion 407-409 says a DROP finding is "in no thread". The Excluded list (lines 80-81) says squadron never closes an existing thread. So if an earlier post opened a thread for a finding that a later judge drops, the thread stays and the criterion is false. Line 310 says re-judging overwrites the record, so the earlier KEEP is also lost. Walkthrough step 7 ("nowhere on the PR") fails in this sequence, and no one has a record of what the earlier post did. Fix: narrow the criterion to "the post opens no thread for it". Have the post name threads already on the PR for dropped findings, as 387 D6 counts "already on the pull request". Keep earlier records, for example under a per-run name, instead of overwriting.
+The judge reads the PR's own files with tools (lines 180-182), and findings quote them. The containment argument (lines 585-587) covers findings text, plus the fence rule for PR title, body, and comments, which the judge is not sent. A PR author can put a comment in their own code telling the judge to DROP a finding about it. The reviewer still raises the finding, the judge drops it, the PR shows nothing, and only the record has a reason. "It can do nothing else" holds for actions, not for what is posted. For 388, which posts unattended, either bound it (for example, a DROP must cite a file and line the judge read, and the parser checks the line exists in the worktree) or record it as a suppression path 388 must account for.
 
-### [CONCERN] The judge's worktree is not held to the architecture's worktree invariants in this design
+### [CONCERN] The judged comment does not say that a second model decided what it shows
 
-Lines 199-203 have `run_judge` create a scratch worktree for `--from` and `--no-tools`. The architecture sets invariants for every such worktree: one per invocation, orphan sweep before creation, every git call under the git timeout, submodules initialized or failed by name, and a removal failure that names the path (380-arch lines 233-245). The slice touches this path and does not restate them. `ScratchWorktree` (`codehost/worktree.py:234-335`) already implements them, so this is a gap in the design, not in the code. Add a line saying `run_judge` uses `ScratchWorktree` unchanged, and restate the timeout and removal rules.
+The architecture requires the comment to say "by what" (380-arch lines 191-194) and the body to name the model (lines 298-299). D5 rejects a judge line because it changes 387's summary text for one case. The only model the post names is the reviewer, but the judge decides what appears. Add one line when a judge ran, naming the alias and the number dropped. That line appears only on judged posts, so the rejection's reason does not apply to unjudged posts.
 
-### [CONCERN] "One judge per repository" does not match what `sq config set` writes
+### [CONCERN] The judged post departs from "gated exactly as today" and from comment/artifact agreement
 
-Design lines 166-167 reject `--judge-model` because `sq config set` already gives "one judge per repository". `set_config` writes the user file unless `project=True` (`manager.py:192`), and `--project` is an option (`cli/commands/config.py:39`). The API contract (line 369) and walkthrough step 2 (line 466) use the default, so the key applies to every repository for that user. Show `--project` in both if per-repository is the goal, or drop the claim.
+The architecture says the review result is "displayed and gated exactly as today" (line 183), and that drawing the comment and the artifact from the same structured findings "keeps the comment and the artifact from disagreeing" (lines 195-199). The design posts a subset with a recomputed verdict and a judged exit code (D5, D6), while the saved review keeps the reviewer's verdict. That divergence is the slice's purpose, so bringing the design back in line means not building the judge. The PM needs to confirm whether the architecture's gating and agreement wording allows an opt-in, recorded, judged post before implementation.
 
-### [CONCERN] The drop rule is wider than the architecture's "finds it untrue"
+### [CONCERN] D10 re-runs work the slice does not need, and restates other sections
 
-The architecture says the judge "drops findings it finds untrue" (380-arch lines 365-367). The comb also drops true findings that are not behavior defects: style, naming, comments, missing tests, structure (`comb.yaml:24-27`). The plan entry names the shipped comb (380-slices lines 305-308), so the design follows the plan, and the architecture's sentence is narrower. Either the architecture wording is corrected, or the judge needs a different prompt. D2 rejects a new prompt, and bringing the design in line with "untrue" would change this slice's scope.
+The 50-PR run is the largest part of the slice: 50 new reviews, two scoring runs, a new harness script, and two doc sections. Cuts:
+- Reuse the 50 `haiku-line-pass-1` outputs already in `20261122-martian/out/` as the shared input to both entries. Regenerate only if the judge's input shape changed, and state which. Both entries then share reviews, as D10 intends.
+- D2's second bullet (lines 186-187) restates the template's three drop criteria. Point to `comb.yaml` instead.
+- The comb-reuse claim appears in Overview (47-48), D2 (176-182), and Dependencies (92-93). Component Structure (99-130) and Data Flow (135-152) repeat the call sequence. Keep one copy of each.
 
-### [CONCERN] Proportionality: the same behavior is stated three times
+### [NOTE] Unjudged findings are kept by default
 
-Success criteria (lines 403-448), the Verification Walkthrough (450-519) and Test Cases (521-547) describe the same behavior. D6's table appears again in criteria 418-421 and test lines 528-547. Named cuts: (a) walkthrough steps 1, 2, 3 and 9 repeat refusal and config criteria, so keep steps 4-7 as the one live run; (b) criteria 418-421 and 427-429 duplicate the test cases, so keep one list; (c) `JudgeRecord` (line 107) has one stated use, the read-back test at line 443, so a plain dict written against the schema would do.
+D3 and D5 keep an UNDECIDED finding and post it. The general rules forbid silent fallback values. The count line and the record make this visible, so it is not silent, and D10 measures the undecided count. State the rationale: a per-finding fallback is kept, while a whole-judge failure is refused (D6).
 
-### [NOTE] `model_ref`'s shared check cannot keep the verifier messages as written
+### [NOTE] A DROP line can carry no reason
 
-Both checks raise through `_refuse(recipe, ...)` (`model_ref.py:104-105, 154-171`), which needs a `Recipe`. The design's shared function takes "a role name and an alias" (line 113) and says the verifier refusal "keeps its messages". The shared function must return the message without the recipe prefix, and the verifier path must add `recipe '<name>':`. Say so.
+`parse_decisions` sets `reason` to None when the line has no reason text (`src/squadron/recipes/decisions.py:92`). D7's example shows a string, D8 prints "the reason", and walkthrough step 6 (line 519) requires every drop to have one. State the null case in D7.
 
-### [NOTE] A partly judged post posts the findings the judge did not answer
+### [NOTE] Timeouts are named by reference, not restated with targets
 
-D6 rejects posting unjudged findings because "a judge outage would then put every false finding on every PR". D5 (line 222) posts any finding with no decision line when another finding got one, so a judge that answers half the findings posts the other half unjudged. The plan says a finding the judge does not mention is kept (380-slices lines 309-310), so this matches the plan. D6 should say partial coverage is accepted, and that the count appears on stderr and in the record.
+The architecture bounds every git call by the existing git timeout (380-arch lines 237-238) and makes a wedged call a named timeout error, not a hang (lines 141-145). The design inherits the scratch worktree and names `review.call_timeout_s` (line 282), without values. Restate the git timeout constant and the default call timeout that applies to the judge.
 
-### [NOTE] The comment and the saved review now differ on purpose
+### [NOTE] The measured comb template and the shipped file differ in settings
 
-The architecture says the comment and the artifact are drawn from the same findings so that they "cannot disagree" (380-arch lines 195-199). A judged post differs on purpose, as 387 D14 already does with `--drop`. Name it as an exception, and point to the record as the reconciliation.
+The prompt text matches `20261122-martian/comb-truth.yaml`, but that file has `name: comb-truth` (line 1) and `setting_sources: [project]` (line 42). `src/squadron/data/templates/comb.yaml` has `name: comb` (line 7) and `setting_sources: []` (line 48), while its header says "copied unchanged" (line 2). `comb.py` defaults to the older `20261113-comb/comb.yaml` unless `COMB_TEMPLATE` is set (`comb.py:12`). RESULTS.md:163 says the shipped file was changed to truth-only wording after the measurement. D10's judged entry uses production's `[]`. Record which template and settings the 953 truth-only numbers used, so D2's "measured" claim is stated accurately.
 
-### [NOTE] Worktree failures in `run_judge` have no named error type
+### [NOTE] Frontmatter date is later than today
 
-Line 267 says "Worktree cannot be created → no judge call", with no error type and no exit path. `ScratchWorktree` raises `WorktreeError`, a `CodeHostError` subclass (`worktree.py:46`). `review_pr_from.py` catches `CodeHostError` only around the resolve step, so an uncaught `WorktreeError` from `run_judge` would produce a traceback. Say that `run_judge` maps it to `JudgeError`.
+`dateUpdated: 20261223`; today is 2026-12-22.
 
-### [NOTE] The cross-reference for the count line is wrong
+### [NOTE] One Test Case reads two ways
 
-Line 79 says the count line is "387's (D5)". In 387, D5 is "The finding id" (`387…md:306`). The count line is in D14 (`387…md:459`). Correct the reference.
+"no review post" conflicts with "the summary lists the notes". Reword it as: no inline thread; the summary is posted with the notes.
 
-### [NOTE] Walkthrough and D7 filenames hold only for a repository-scoped reviews directory
+### [NOTE] `--judge` must stay out of the `--from` option list
 
-Step 3 expects `pr-<n>-review.code.json`, and D7 uses `pr-42-review.code.md`. `PrTarget.filename_stem` appends `.{owner}-{repo}` when the directory is not repository-scoped (`review_pr.py:169-171`). Only the project and built-in directories are scoped (`reviews_dir.py:46-60`), so `--reviews-dir` and `review.external_reviews_dir` get the suffix. The record-name rule still works, but the examples and checks should name the directory they assume.
+`tests/cli/test_review_pr_from.py:249-250` pins `REVIEW_RUN_OPTIONS` at 11 entries. `--judge` works with `--from`, so it must not join that tuple. Say so in D1 so an implementer does not add it.
 
-### [NOTE] `--no-tools` passes no convention root to the review
+### [NOTE] A record-write failure leaves the drops only on stderr for an unattended run
 
-Lines 205-206 say the judge's convention root and `setting_sources_override` are "the two arguments `review_pr` passes for the review itself". On the tool-enabled path that is true (`review_pr.py:457-458`). On `--no-tools`, `review_pr` passes `convention_root=None` (`review_pr.py:467`). The judge still needs the checkout, so the sentence is right about the judge and wrong about the review.
+If the record cannot be written, the post goes ahead, and the drops survive only as stderr lines (D6). 388 runs unattended, and Value (lines 52-53) promises the drops "can be read afterwards". The choice is explicit; 388's design should know that stderr is then its only record.
 
-### [NOTE] `haiku-line-pass` is a recipe, not a model
+### [PASS] Named dependencies exist with the shapes the design describes
 
-`haiku-line-pass` is a recipe with reviewers `haiku-xhigh` and `haiku`, a dedupe stage and `keep_categories` (`src/squadron/data/recipes/haiku-line-pass.yaml:1-7`). D10 calls it "the shipped pipelines' code review model" and "one run of `haiku-line-pass`". Say that the measurement runs the recipe, and say which harness entry it matches.
+Checked: `PostableReview` and `drop_findings` (`review/postable_review.py:16`, `review/saved_pr_review.py:139`); `post_review` (`cli/commands/review_pr_post.py:169`); `ScratchWorktree` (`codehost/worktree.py:234`); `call_comb`, `parse_decisions`, `stage_model`, `builtin_template`, `recall_findings`; `benchmark.judge_model` with default None (`config/keys.py:758-762`); `review.call_timeout_s`, `review.external_reviews_dir`; `RunCost.json_fields`; `FetchedRange` fields; `sol-r` and the verified recipe's verifiers. `CliPersist` saves at most once (`cli/commands/review_recipe.py:42-58`), so moving `persist.run` inside the worktree block (lines 154-158) is safe. The Risk figures (lines 576-580) match RESULTS.md:340-356.
 
-### [NOTE] Cost wording differs between D8 and the test cases
+### [PASS] The walkthrough has no merge, push-to-target, or hand-off step
 
-D8 says the cost "reads `not reported`" when unknown. The test case at line 537 says the line reads `cost not reported`. Pick one string.
+The agent creates, posts to, closes, and deletes its own throwaway draft PR and branch, which the process permits. No step merges or pushes to `main` or the target branch.
 
 ### Run Digest
 
-- Response length: 28676 chars
+- Response length: 27927 chars
 - Response is newline-free: no
-- Tool calls made: 73
+- Tool calls made: 72
 - Tool calls failed: 0
 - Stop reason: end_turn
 - Output budget: backend default
@@ -343,10 +342,10 @@ D8 says the cost "reads `not reported`" when unknown. The test case at line 537 
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 74
-- Tokens — prompt / cached / cache write / completion / reasoning: 4675941 / 4448261 / 227620 / 159843 / not computed
-- Duration: 686.0 s
-- Cost: $0.71 (provider)
+- Turns: 73
+- Tokens — prompt / cached / cache write / completion / reasoning: 5740616 / 5454452 / 286090 / 148712 / not computed
+- Duration: 644.9 s
+- Cost: $0.81 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
 - Finding-shaped matches — whole response: 22

@@ -13,21 +13,21 @@ interfaces:
 dateCreated: 20261222
 dateUpdated: 20261223
 status: not_started
-turns: 36
-promptTokens: 3611843
-cachedTokens: 3418053
-cacheWriteTokens: 193734
-completionTokens: 55738
-durationSeconds: 544.3
-costUsd: 6.013722
-usageRounds: 2
-pricedRounds: 2
+turns: 39
+promptTokens: 4256488
+cachedTokens: 4045561
+cacheWriteTokens: 210863
+completionTokens: 66755
+durationSeconds: 648.4
+costUsd: 6.854032
+usageRounds: 3
+pricedRounds: 3
 usageByModel:
   claude-fable-5-2:
-    rounds: 2
-    costUsd: 6.013722499999999
-    completionTokens: 55738
-revision_number: 1
+    rounds: 3
+    costUsd: 6.8540320999999995
+    completionTokens: 66755
+revision_number: 2
 ---
 
 # Slice Design: Judge PR Findings Before Posting
@@ -63,7 +63,8 @@ needs the measurement in D10 to decide whether the pass is on by default.
 - The config key `review.pr_judge_model` (a model alias, no default), registered in
   `CONFIG_KEYS`.
 - The judge call, its failure type and the judge record file (D7).
-- The measurement on the 50-PR benchmark (D10), recorded in
+- The measurement on the 50-PR benchmark (D10), with the harness script `judge_pr.py` that runs
+  the shipped judge, recorded in
   `user/reference/review-recall-results/20261122-martian/RESULTS.md` and
   `user/reference/review-recall-results/ANSWERS.yaml`.
 - `docs/COMMANDS.md`, README and `commands/sq/review.md` gain `--judge` and the config key;
@@ -74,11 +75,11 @@ needs the measurement in D10 to decide whether the pass is on by default.
 - **A new judge prompt.** The `comb` template is sent unchanged (D2).
 - **Judging notes.** Notes get no thread and are not judged; they stay in the summary.
 - **More than one judge, or a vote.** One alias, one call. 953's verifier chain stays in recipes.
-- **Changing the saved review**, its JSON shape, or its verdict exit code.
+- **Changing the saved review** or its JSON shape.
 - **Changing what `--post`, `--inline`, `--from` and `--drop` do without `--judge`.**
-- **A marker or visible text saying a judge ran.** The summary's count line is 387's (D5).
+- **A marker or visible text saying a judge ran.** The summary's count line is 387's (387 D14).
 - **Closing a thread from an earlier post** when a later judged post drops its finding. Squadron
-  never touches an existing thread (387).
+  never touches an existing thread (387), so "dropped" means no new thread.
 - **A metrology record of the judge call.** The record file is the only store.
 - **Turning the judge on by default.** 388's design decides that from D10's result.
 
@@ -100,6 +101,7 @@ needs the measurement in D10 to decide whether the pass is on by default.
 ```
 recipes/pr_judge.py             new; no codehost import, no typer import
   judged_findings(review)       findings whose level is in SCORED_SEVERITIES (review/models.py)
+                                and whose category is not COVERAGE_CATEGORY (D5)
   judge_review(...)             converts, calls call_comb, maps the answers back; → Judgement
   Judgement                     alias, model, profile, decisions by review id, RunCost, the
                                 duplicate and unknown-id counts; dropped_ids
@@ -107,11 +109,13 @@ recipes/pr_judge.py             new; no codehost import, no typer import
   JudgeRecord                   Pydantic model of the saved file (D7)
   judge_record_path(review_file)
 recipes/recipe_outcome.py
-  recall_findings               gains a form taking StructuredFinding (summary as the title),
-                                sharing the existing field building
+  recall_findings               gains a form taking StructuredFinding (summary as the title,
+                                severity upper-case as ReviewFinding has it), sharing the
+                                existing field building, so the comb is sent the same text
 recipes/model_ref.py
   the two checks of 953 D5 (tool use, the profile's own key variable) become one function
-  taking a role name and an alias; the verifier refusal calls it and keeps its messages
+  that returns the reason text for a role name and an alias; the verifier refusal wraps it
+  in its recipe refusal, messages unchanged
 config/keys.py
   REVIEW_PR_JUDGE_MODEL_KEY = "review.pr_judge_model", with its ConfigKey entry in
   CONFIG_KEYS (a string, no default), as benchmark.judge_model has
@@ -131,8 +135,8 @@ types. `review/` gains no import.
 ### Data Flow
 
 ```
-new review, tools on:   review in its worktree → run_judge in the same worktree → worktree
-                        removed → save (unchanged) → apply_judgement → post_review
+new review, tools on:   review in its worktree → save → run_judge in the same worktree →
+                        worktree removed → apply_judgement → post_review
 new review, --no-tools: review → save → run_judge in a scratch worktree → apply_judgement
                         → post_review
 --from FILE:            load → --drop → fetch → PR and head checks → run_judge in a scratch
@@ -147,7 +151,9 @@ judge_review(review, worktree, changed_paths, model, review_call)
   map F1..Fn back to the review's own ids → Judgement
 ```
 
-`apply_judgement` gets the saved review's path from the list the save step fills, or `None` when
+The save always comes before the judge call, so a judge that fails or is interrupted cannot lose
+the review. On the tools path that means `persist.run(result)` moves inside the worktree block;
+it already saves only once. `apply_judgement` gets the saved review's path from the list the save step fills, or `None` when
 the review was not saved. `post_review` then runs exactly as 387 left it, on a review that has
 fewer findings.
 
@@ -164,7 +170,8 @@ Status: decided
 `--inline` and `--drop`. Without it no new code runs.
 
 The model is not named on the command line. A `--judge-model` option was rejected: 388 and an
-operator both want one judge per repository, set once, and `sq config set` already does that.
+operator both want the judge set once, and `sq config set` already does that, for the user or
+with `--project` for one repository.
 
 ### D2 — The judge is the shipped comb, sent unchanged
 Status: decided
@@ -199,11 +206,13 @@ Status: decided
 - **Code.** The judge's working directory is a scratch worktree at `fetched.head_ref`, and the
   changed files are `fetched.changed_paths`. A tool-enabled new review already has that worktree,
   and the judge runs in it before it is removed, so one invocation makes one worktree. A
-  `--no-tools` review and `--from` have none, so `run_judge` makes one for the call and removes
-  it after, on success and failure.
+  `--no-tools` review and `--from` have none, so `run_judge` makes one for the call. It is a
+  `ScratchWorktree` with its own run id, entered as a context manager, so every invariant the
+  architecture sets for the review's worktree holds for it unchanged: the lock, the orphan
+  sweep, submodules, and removal on success, failure and timeout.
 - **Conventions and config.** The architecture's two-root rule holds for the judge. The review
   call is `run_review_with_profile` with `convention_root` set to the operator's checkout and
-  `setting_sources_override=[]`, the two arguments `review_pr` passes for the review itself.
+  `setting_sources_override=[]`, as a tool-enabled review's call has them.
   `review.pr_judge_model` is read from the checkout. Nothing a PR changes can pick the judge or
   add to its instructions.
 - **A head that has moved.** With `--from`, the fetched head must equal the file's
@@ -217,10 +226,11 @@ Status: decided
 
 | Judge's answer for a finding | Result |
 |---|---|
-| `DROP` | dropped: in no thread, not in the summary, not in the hidden list |
+| `DROP` | dropped: no new thread, not in the summary, not in the hidden list |
 | `KEEP` | posted |
 | no line for it (`UNDECIDED`), when at least one other finding has a decision | posted |
 | `note` or `pass` finding (not sent) | posted as 387 posts it |
+| Squadron's own coverage finding, category `COVERAGE_CATEGORY` (not sent) | posted |
 
 Dropping is `drop_findings` over the dropped ids, so everything 387 D14 says about `--drop` holds:
 remaining findings keep their ids, the verdict is the most-severe-wins rule over what is left, and
@@ -230,6 +240,10 @@ the judge; the count line covers both.
 
 The PR does not say that a judge dropped anything. Adding a line was rejected: it changes 387's
 summary text for one case, and the record file (D7) is where the dropped findings are read.
+
+The coverage finding says the review itself read too little or was cut off. The judge cannot
+check that against the code, and dropping it would turn an imposed CONCERNS into PASS, so it is
+never sent and never dropped.
 
 `fail` findings are judged, as the plan entry says. 953 D2 kept them from its verifiers because
 they are real far more often than concerns; D10 reports dropped `fail` findings separately so
@@ -276,8 +290,9 @@ review was not saved (`--no-save`, or the save failed), or the record cannot be 
 WARNING names the reason and the post goes ahead; the verdict lines on stderr (D8) are then the
 only account of what was dropped.
 
-On a new review the exit code after a successful judged post is the review's own verdict code, as
-today. A judge failure exits 1 whatever the verdict.
+On a new review the exit code after a judged post follows the judged verdict, the one the
+summary shows, so the command and the PR say the same thing. The saved review keeps the
+reviewer's verdict. A judge failure exits 1 whatever the verdict.
 
 ### D7 — The judge record file
 Status: decided
@@ -306,8 +321,10 @@ name, the name can never equal the review's, and the `-judge.` segment keeps it 
 - `cost` is `RunCost.json_fields()` as it is: the keys a saved review's JSON has, null when not
   reported.
 - The record says what the judge decided about that review. It does not say a post went through:
-  it is written first, so that no drop reaches the PR without it.
-- Judging the same review file again overwrites its record.
+  it is written before the post, so a post that fails partway still has it. A record that cannot
+  be written does not stop the post (D6).
+- Judging the same review file again overwrites its record. The summary is replaced by the same
+  post, so the record still matches what the summary shows.
 - A dry run writes no file. A failed judge writes no file.
 
 Storing the verdicts inside the saved review was rejected: the review file must stay what the
@@ -325,7 +342,7 @@ Judge (ALIAS): 5 judged, 2 dropped, 0 undecided; cost $0.04
 Saved judge verdicts to PATH
 ```
 
-Only `DROP` and `UNDECIDED` findings get a line. The cost reads `not reported` when unknown. The
+Only `DROP` and `UNDECIDED` findings get a line. An unknown cost reads `cost not reported`. The
 last line is absent on a dry run and when no record was written.
 
 `--dry-run` with `--judge` makes the judge call, prints the lines above and then what 387's dry
@@ -346,12 +363,14 @@ alias registry as for a comb.
 ### D10 — The judge is measured on the 50-PR benchmark before the slice merges
 Status: decided
 
-The harness's `comb.py` already does what this judge does: one call per review, over its
-`CONCERN` and `FAIL` findings, with the sandbox at head as the working directory. The measurement
-uses it, with `COMB_TEMPLATE` set to the shipped `src/squadron/data/templates/comb.yaml`.
+The measurement runs the shipped judge, not the harness's `comb.py`, which has its own call and
+its own decision parser. A script `judge_pr.py` is added to the harness folder. For each stored
+review JSON it calls `judge_review` with the sandbox at head as the worktree and the sandbox's
+changed files, and writes the kept finding indexes in the file shape `comb.py` writes, so
+`convert.py` reads them as it reads a comb's.
 
-- **Reviews.** One run of `haiku-line-pass`, the shipped pipelines' code review model, on each of
-  the 50 sandboxes, by `run_review.sh` from the slice branch's build.
+- **Reviews.** One run of the `haiku-line-pass` recipe, the shipped pipelines' `review-model`,
+  on each of the 50 sandboxes, by `run_review.sh` from the slice branch's build.
 - **Judge.** `sol-r`, the first verifier of the shipped verified recipe (953 D6).
 - **Scoring.** Two harness entries from the same 50 reviews, unjudged and judged, through
   `convert.py` and `judge.sh` with `anthropic/claude-sonnet-4.5`, as 953's entries were. The
@@ -404,12 +423,10 @@ the drop.
 
 ### Functional Requirements
 
-- [ ] With `--judge`, a finding answered `DROP` is in no thread, not in the summary body and not
-      in the hidden unthreaded list; the summary carries `_Posted {kept} of {total} findings._`
+- [ ] With `--judge`, a finding answered `DROP` gets no new thread and is not in the summary
+      body or the hidden unthreaded list; the summary carries `_Posted {kept} of {total} findings._`
       and the verdict the remaining severities give.
-- [ ] A finding answered `KEEP`, and one the judge's answer does not mention while it decides
-      another, are posted.
-- [ ] Notes are not sent to the judge and are posted as before.
+- [ ] Notes and squadron's coverage finding are not sent to the judge and are posted as before.
 - [ ] After a judged post the record file exists beside the review with every sent finding's id,
       verdict and reason, the alias, model and cost; the saved review is byte-identical.
 - [ ] `--from FILE --judge` posts with one model call (the judge) and leaves FILE byte-identical.
@@ -418,7 +435,10 @@ the drop.
 - [ ] Each row of D6's first table: exit 1, zero host calls, zero model calls (on a new review
       the review model is not called either).
 - [ ] Each row of D6's second table: `JudgeError` from the judge functions; from the command,
-      exit 1, zero host writes and the WARNING log line; a new review is saved all the same.
+      exit 1, zero host writes and the WARNING log line. On a new review, tools on or off, the
+      review file exists before the judge's review call is made.
+- [ ] On a new review the exit code is the judged verdict's, equal to the verdict in the posted
+      summary.
 - [ ] The judge's review call carries `convention_root` equal to the checkout and
       `setting_sources_override=[]`, and its `cwd` input is the worktree.
 - [ ] A tool-enabled new review with `--judge` creates one scratch worktree; the worktree the
@@ -430,14 +450,16 @@ the drop.
 - [ ] Without `--judge`, the calls recorded and the bodies posted by `--post`, `--inline`,
       `--from` and `--drop` are what 387's tests assert; those test files pass unchanged.
 - [ ] `sq config set`, `get` and `unset` accept `review.pr_judge_model`.
-- [ ] D10's section is in RESULTS.md and `ANSWERS.yaml`, with all 50 PRs judged in both entries.
+- [ ] D10's section is in RESULTS.md and `ANSWERS.yaml`, with all 50 PRs judged in both entries,
+      the judged entry produced by `judge_review` through `judge_pr.py`.
 - [ ] One recorded live `--post --inline --judge` on the scratch draft PR of the walkthrough.
 
 ### Technical Requirements
 
 - [ ] `ruff format`, `ruff check`, `pyright` clean.
-- [ ] `recipes/pr_judge.py` imports nothing from `codehost`, `typer` or `cli`;
-      `tests/codehost/test_import_boundaries.py` passes unchanged.
+- [ ] `tests/codehost/test_import_boundaries.py` gains one case asserting that
+      `recipes/pr_judge.py` imports nothing from `squadron.codehost` or `squadron.cli`; its
+      existing cases pass unchanged.
 - [ ] No test calls a model, `gh` or the network: the review call is passed in and faked.
 - [ ] 953's verifier refusal tests pass unchanged after the alias check is shared.
 - [ ] The record file is read back by a test through `JudgeRecord` from the exact bytes written.
@@ -469,7 +491,9 @@ deterministic, so ids and counts differ between runs.
    ```
    sq review pr <n> --json
    ```
-   Stderr names the saved file, `…/pr-<n>-review.code.json`.
+   Stderr names the saved file, `…/pr-<n>-review.code.json` (with an owner and repository
+   segment when the reviews directory is shared between repositories). The record's name below
+   follows it: `-review.` becomes `-judge.` and `.json` is added.
 4. Preview a judged post:
    ```
    shasum <saved file>
@@ -505,8 +529,8 @@ deterministic, so ids and counts differ between runs.
    ```
    sq review pr <n> --post --inline --judge
    ```
-   Exits with the review's verdict code. The record file is `pr-<n>-judge.code.md.json` beside
-   the markdown review.
+   Exits with the code of the verdict the posted summary shows. The record file is
+   `pr-<n>-judge.code.md.json` beside the markdown review.
 9. A judge that cannot run posts nothing:
    ```
    sq config set review.pr_judge_model no-such-alias
@@ -525,8 +549,6 @@ deterministic, so ids and counts differ between runs.
 - Judge answers `DROP` for every sent finding, notes remain → verdict `PASS`, no review post, the
   summary lists the notes.
 - Judge answers for F1 and F3 of three → F2 is `UNDECIDED` in the record and is posted.
-- Judge output is prose with no decision line → `JudgeError`; exit 1, nothing posted, no record.
-- Judge answers only `F9: DROP` when three findings were sent → `JudgeError`; nothing posted.
 - Judge answers `F1: KEEP` and `F9: DROP` when three were sent → posted, `unknown_ids` is 1.
 - Two lines for one finding, `KEEP` then `DROP` → kept, `duplicate_decisions` is 1.
 - Review ids `F001`, `F004`, `F009` sent as F1..F3, judge drops F2 → `F004` is dropped.
@@ -535,16 +557,17 @@ deterministic, so ids and counts differ between runs.
   files, neither overwritten by the other.
 - Provider reports no cost and the alias has no price → `cost_usd` is `null`, the line reads
   `cost not reported`.
-- `--judge` with `--from` after a push, without `--inline` → exit 1 naming both shas; the same
-  without `--judge` still posts with the staleness line.
 - New review with `--no-save --judge` → judged and posted, no record file, a WARNING says the
   verdicts were not saved.
 - Record directory is read-only → WARNING naming the path; the post goes ahead.
 - Judged post whose summary write fails → exit 1; the record file exists and holds the decisions.
-- PR whose head adds a project instructions file, judged → that file's text is not in the judge's
-  prompt.
-- Judge fails on a tool-enabled new review → the review is saved, exit 1, nothing posted.
-- Worktree creation fails for `--from` → exit 1, zero model calls, zero host writes.
+- Review whose only gating finding is the coverage finding, `--judge` → no model call; it is
+  posted and the verdict stays `CONCERNS`.
+- Coverage finding beside two concerns the judge drops → it is posted; verdict `CONCERNS`.
+- A finding with an open thread from an earlier post is dropped by a later judged post → the
+  thread is untouched; the finding is not in the new summary.
+- Judge raises an error that is not a provider error on a tool-enabled new review → the review
+  file is on disk.
 
 ## Risk Assessment
 
@@ -557,8 +580,11 @@ deterministic, so ids and counts differ between runs.
   findings and findings both reviewers raised, which that run never sent.
 - **A finding's text is model output about untrusted code**, sent to the judge in the comb's
   measured format with no fence around it, as recipe reviews of a PR already send it. Text that
-  steers the judge can only change KEEP and DROP answers: the judge's tools are read-only and
-  confined to the worktree, and nothing else of its output is used.
+  steers the judge can make it answer DROP for a real finding, which then is not on the PR and
+  leaves no sign there. It can do nothing else: the judge's tools are read-only and confined to
+  the worktree, and only its KEEP and DROP lines are used. Fencing the findings was not added:
+  a fence does not stop prose aimed at the judge, and the architecture's fence rule covers the
+  PR's title, body, issues and comments, which the judge is not sent.
 
 ### Mitigation Strategies
 
