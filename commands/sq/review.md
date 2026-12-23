@@ -270,6 +270,10 @@ Optional flags:
   on its line (requires `--post`)
 - `--dry-run`: print the comment that `--post` would write, without writing it (requires
   `--post`)
+- `--from FILE`: with `--post`, post the review saved by `sq review pr --json` instead of
+  running one (requires `--post`; no review runs and nothing is saved)
+- `--drop IDS`: with `--from`, finding ids to leave out of the post, comma-separated or
+  repeated (requires `--from`)
 
 `--post` writes to the host. Rules for running it from a session:
 - **Pass `--post` only when the operator typed it.** Never suggest adding it after a review, and

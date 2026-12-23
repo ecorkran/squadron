@@ -194,55 +194,55 @@ status: in_progress
 
 ## Task 17 — `--from` and `--drop` in the CLI (D14)
 
-- [ ] **17.1 Options and refusals**
-  - [ ] `--from FILE` and `--drop` (repeatable, comma-separated values split and stripped).
+- [x] **17.1 Options and refusals**
+  - [x] `--from FILE` and `--drop` (repeatable, comma-separated values split and stripped).
         Add both to `commands/sq/review.md`'s `## Subcommand: pr` (drift test)
-  - [ ] Before any host call: `--from` without `--post`; `--drop` without `--from`; `--from`
+  - [x] Before any host call: `--from` without `--post`; `--drop` without `--from`; `--from`
         with any option that only shapes a review run or its output and save: `--model`,
         `--profile`, `--rules`, `--rules-dir`, `--no-rules`, `--no-tools`, `--output`,
         `--output-path`, `--reviews-dir`, `--json`, `--no-save`. Nothing is reviewed or saved
         under `--from`, so each would be silently ignored. The message names the option
-  - [ ] The list is one constant in `review_pr_from.py`. "Was it passed" is read with
+  - [x] The list is one constant in `review_pr_from.py`. "Was it passed" is read with
         `ctx.get_parameter_source(name)` (not `ParameterSource.DEFAULT`), so no option's default
         is repeated
-  - [ ] Effort: 2
-- [ ] **17.2 The `--from` flow** (new `cli/commands/review_pr_from.py`, keeping `review_pr.py`
+  - [x] Effort: 2
+- [x] **17.2 The `--from` flow** (new `cli/commands/review_pr_from.py`, keeping `review_pr.py`
       from growing)
-  - [ ] Branch point: in `review_pr`, after the option checks, `resolve_repo_cwd` and
+  - [x] Branch point: in `review_pr`, after the option checks, `resolve_repo_cwd` and
         `code_host_logging`, and **before** the `try` that resolves and calls
         `assemble_pr_metadata`: with `--from`, call the flow and return. Scope checks, rules,
         the review and the save never run
-  - [ ] Order inside the flow: load the file and apply `--drop` (no host call), then
+  - [x] Order inside the flow: load the file and apply `--drop` (no host call), then
         `resolve_and_fetch_pull_request`. Refuse when the file's PR is not the record's,
         comparing host, owner, repository and number. With `--inline`, refuse when
         `fetched.head_sha` is not the file's `reviewed_sha`, naming both and saying to run a new
         review or post without `--inline`
-  - [ ] Both keys in the PR refusal come from one formatter: move the format into
+  - [x] Both keys in the PR refusal come from one formatter: move the format into
         `codehost/models.py` as `pr_key(host, owner, repository, number)`, which
         `PullRequestRecord.key` returns. The CLI calls it for the file's fields
-  - [ ] Catch `SavedReviewError` around the load and the drop: print its message in red on
+  - [x] Catch `SavedReviewError` around the load and the drop: print its message in red on
         stderr and exit 1. `CodeHostError` is rendered as `review_pr` renders it
-  - [ ] Then `post_review` with the loaded `PostableReview`, unchanged otherwise
-  - [ ] Decided: `--from` exits 0 after a successful post. No review ran, so the verdict exit
+  - [x] Then `post_review` with the loaded `PostableReview`, unchanged otherwise
+  - [x] Decided: `--from` exits 0 after a successful post. No review ran, so the verdict exit
         codes (`_exit_on`) do not apply. Refusals and post failures exit 1. Add this as one
         line to the LLD's D14
-  - [ ] Effort: 3
-- [ ] **17.3 Tests** (new `tests/cli/test_review_pr_from.py`)
-  - [ ] Equality: save a review with `--json`, then `--post --from` that file (nothing dropped)
+  - [x] Effort: 3
+- [x] **17.3 Tests** (new `tests/cli/test_review_pr_from.py`)
+  - [x] Equality: save a review with `--json`, then `--post --from` that file (nothing dropped)
         sends the same summary stdin, and with `--inline` the same thread bodies, as the direct
         post. `_run_review_command` is never called, the script has no discussions query (an
         unscripted call fails the test), and the file is byte-identical after
-  - [ ] `--drop` of two ids: absent from the summary, threads and hidden list. The count line
+  - [x] `--drop` of two ids: absent from the summary, threads and hidden list. The count line
         reads `Posted {kept} of {total}`. The verdict follows what remains
-  - [ ] `--drop` of every concern and fail → verdict PASS, no review post. `--drop` of every
+  - [x] `--drop` of every concern and fail → verdict PASS, no review post. `--drop` of every
         finding → "No findings" and the count line
-  - [ ] D14 table: each row exits 1 with zero writes. The flag rows (each of the eleven options,
+  - [x] D14 table: each row exits 1 with zero writes. The flag rows (each of the eleven options,
         parametrized) and the bad-file row make zero runner calls. The bad-file output names the
         missing keys; an unknown `--drop` id's output names it. PR #7 file with TARGET #8 names
         both keys. `--inline` after a push names both shas; the same without `--inline` posts
         with the staleness line
-  - [ ] A successful `--from` post of a FAIL verdict exits 0
-  - [ ] `test_command_surface.py` passes
+  - [x] A successful `--from` post of a FAIL verdict exits 0
+  - [x] `test_command_surface.py` passes
 
 **Commit**: `feat: post a saved PR review with --from and drop findings with --drop`
 

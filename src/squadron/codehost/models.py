@@ -30,6 +30,14 @@ class RefRole(StrEnum):
     HEAD = "head"
 
 
+def pr_key(host: str, owner: str, repository: str, number: int) -> str:
+    """How a pull request is written in a marker or a message: ``host/owner/repo#number``.
+
+    The one formatter, so a saved review's PR can be compared with the resolved one by key.
+    """
+    return f"{host}/{owner}/{repository}#{number}"
+
+
 @dataclass(frozen=True)
 class PullRequestRecord:
     """Identity of a pull request, produced once and passed around after."""
@@ -52,7 +60,7 @@ class PullRequestRecord:
         :attr:`path_key` for anything that becomes a filename or directory
         name.
         """
-        return f"{self.host}/{self.owner}/{self.repository}#{self.number}"
+        return pr_key(self.host, self.owner, self.repository, self.number)
 
     @property
     def path_key(self) -> str:

@@ -453,6 +453,8 @@ sq review pr [TARGET] --post [--inline] --from FILE [--drop F002,F007] [--dry-ru
 - The post step takes one shape for both paths: PR identity, reviewed sha, model, verdict and
   structured findings, built from the `ReviewResult` after a review and from the file with
   `--from`. Everything after that (D1 to D13) is the same code.
+- A `--from` post that goes through exits 0: no review ran, so the verdict exit codes do not
+  apply. Refusals and post failures exit 1.
 
 Refused with exit 1 and no write:
 

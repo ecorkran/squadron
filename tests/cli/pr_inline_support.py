@@ -24,6 +24,7 @@ from tests.cli.pr_post_support import (
     ok,
     post_result,
     pr_resolve_payload,
+    resolve_script,
     runner_of,
 )
 from tests.codehost.fake_runner import RecordedCall
@@ -149,3 +150,14 @@ def review_payload_of(patched_host: dict[str, object]) -> dict[str, Any]:
     calls = review_calls(patched_host)
     assert len(calls) == 1, f"expected one review post, saw {len(calls)}"
     return json.loads(calls[0].stdin or "{}")
+
+
+def arm_from(patched_host: dict[str, object], *tail: tuple[list[str], Any]) -> None:
+    """The script of a ``--from`` run: resolution without the discussions query, then the reads.
+
+    A run with ``--from`` never assembles the PR prompt, so an unscripted discussions call
+    must fail the test; leaving that query in the script would also let it answer the
+    live-head read.
+    """
+    holder = patched_host["script_holder"]
+    holder["script"] = [*resolve_script()[:-1], *read_script(), *tail]  # type: ignore[index]

@@ -33,6 +33,7 @@ from squadron.cli.commands.review import (
     load_review_rules_or_exit,
     review_app,
 )
+from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
 from squadron.cli.commands.review_pr_post import post_review
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.errors import CodeHostError
@@ -278,6 +279,22 @@ def review_pr(
         "--dry-run",
         help="Print the comment that --post would write, without writing it. Requires --post.",
     ),
+    from_file: Path | None = typer.Option(
+        None,
+        "--from",
+        help=(
+            "With --post: post the review saved by `sq review pr --json` instead of running "
+            "one. No review runs and nothing is saved."
+        ),
+    ),
+    drop: list[str] | None = typer.Option(
+        None,
+        "--drop",
+        help=(
+            "With --from: finding ids to leave out of the post, comma-separated or repeated "
+            "(for example F002,F007)."
+        ),
+    ),
 ) -> None:
     """Review a pull request's code over its fetched merge-base range."""
     if dry_run and not post:
@@ -290,12 +307,28 @@ def review_pr(
         rprint("[red]--inline requires --post[/red]")
         raise typer.Exit(code=1)
 
+    check_from_options(ctx, post=post, from_file=from_file, drop=drop)
+
     checkout_cwd = resolve_repo_cwd(cwd)
 
     verbosity = _resolve_verbosity(verbose)
     # Print each code host failure once (#186). Entered through the click context so
     # it covers resolution, fetch and posting, and is left when the command ends.
     ctx.with_resource(code_host_logging(verbosity))
+
+    if from_file is not None:
+        # D14: no review runs and nothing is saved, so the scope, rules and review steps
+        # below never run, and the verdict exit codes do not apply: a post that went
+        # through exits 0.
+        post_saved_review(
+            target,
+            checkout_cwd,
+            from_file=from_file,
+            drop=drop,
+            dry_run=dry_run,
+            inline=inline,
+        )
+        return
 
     try:
         host, resolved, fetched = resolve_and_fetch_pull_request(target, checkout_cwd)
