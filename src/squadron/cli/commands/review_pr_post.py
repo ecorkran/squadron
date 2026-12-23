@@ -132,7 +132,11 @@ def _post_inline(
     cwd: str,
     console: Console,
 ) -> None:
-    """D1: the summary first, then one review holding the threads (D9's failure table)."""
+    """D1: the summary first, then one review holding the threads (D9's failure table).
+
+    With threads to post, the summary gets its reviewed marker only after they are up
+    (#425). A failure in between leaves the head unmarked, so it is reviewed again.
+    """
     inline = build_inline_plan(
         host,
         record,
@@ -149,7 +153,8 @@ def _post_inline(
         print_dry_run(inline)
         return
 
-    summary = _write_summary(host, record, mine, inline.summary_body)
+    first_body = inline.unmarked_body if inline.plan.planned else inline.summary_body
+    summary = _write_summary(host, record, mine, first_body)
     console.print(f"[green]{escape(str(summary.url))}[/green]")
     if inline.plan.planned:
         try:
@@ -163,6 +168,7 @@ def _post_inline(
             render_code_host_error(exc)
             raise typer.Exit(code=1) from exc
         console.print(f"[green]{escape(str(posted.url))}[/green]")
+        _write_summary(host, record, [summary], inline.summary_body)
     console.print(escape(counts_text(inline.plan, would=False)))
 
 

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `sq replay` and `sq stats` no longer count a design or task file accepted on its first review as failed when the writer then answered the review's concerns. `sq replay judge` left those drafts out.
+- `sq review pr --post --inline` writes its hidden "reviewed" marker only after the review threads are posted, and the marker now records the verdict. Squadron also finds its own comments and threads when two clones spell the repository name with different capitalization. (#425)
 
 ## [0.26.0] - 20261222
 

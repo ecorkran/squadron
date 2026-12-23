@@ -38,6 +38,9 @@ class InlinePlan:
     """Everything an inline post will write, computed from reads alone."""
 
     plan: ThreadPlan
+    #: The summary as written before the threads exist: no reviewed marker.
+    unmarked_body: str
+    #: The summary as it ends up, reviewed marker last.
     summary_body: str
     other_login_threads: int
 
@@ -55,22 +58,26 @@ def _summary_body(
     fetched: FetchedRange,
     plan: ThreadPlan,
     live_head_sha: str,
-) -> str:
-    """D12/D15: visible text, the hidden unthreaded list when there is one, reviewed marker last."""
+) -> tuple[str, str]:
+    """D12/D15: visible text, the hidden unthreaded list when there is one, reviewed marker last.
+
+    Returns the body without the marker and with it; the size limit is checked with it.
+    """
     visible = compose_summary(review, record, live_head_sha=live_head_sha)
-    marker = reviewed_marker(record.key, fetched.head_sha)
+    marker = reviewed_marker(record.key, fetched.head_sha, review.verdict)
     budget = HOST_COMMENT_MAX_CHARS - len(visible) - len(marker) - 2 * len(_PART_JOIN)
     try:
         block = unthreaded_block(record.key, fetched.head_sha, plan, budget)
     except UnthreadedBudgetError as exc:
         raise _fail(f"cannot post the summary: {exc}") from exc
-    body = _PART_JOIN.join([visible, *([block] if block else []), marker])
+    unmarked = _PART_JOIN.join([visible, *([block] if block else [])])
+    body = _PART_JOIN.join([unmarked, marker])
     if len(body) > HOST_COMMENT_MAX_CHARS:  # the block's budget check does not run without one
         raise _fail(
             f"cannot post the summary: it is {len(body)} characters and the host takes "
             f"{HOST_COMMENT_MAX_CHARS}"
         )
-    return body
+    return unmarked, body
 
 
 def build_inline_plan(
@@ -104,8 +111,8 @@ def build_inline_plan(
         fetched.head_sha,
         review.model or UNKNOWN_MODEL,
     )
-    body = _summary_body(review, record, fetched, plan, live_head_sha)
-    return InlinePlan(plan, body, len(marked) - len(mine))
+    unmarked, body = _summary_body(review, record, fetched, plan, live_head_sha)
+    return InlinePlan(plan, unmarked, body, len(marked) - len(mine))
 
 
 def thread_drafts(plan: ThreadPlan) -> list[ThreadDraft]:

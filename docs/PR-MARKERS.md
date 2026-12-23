@@ -12,6 +12,8 @@ Markers do not appear in the rendered pull request. The examples below use the P
 ## Reading rules (all four markers)
 
 - A **key** is `host/owner/repository#number`. Compare it whole: `#4` is not `#42`.
+- **Ignore letter case** when comparing a key. It is spelled as in the writer's git remote URL,
+  so two clones can differ for one pull request.
 - Fields are `name=value`, separated by whitespace. **Ignore fields you do not know**: new
   ones may be added. A marker missing a field you need is not that marker.
 - Parse leniently: spacing inside a marker may vary.
@@ -74,12 +76,18 @@ thread, so a tool that reads threads still learns of them.
 
 ## 4. The reviewed marker
 
-The last line of the summary comment: which head the review covered.
+The last line of the summary comment: which head the review covered, and how it came out.
 
 ```marker-reviewed
-<!-- squadron-reviewed: github.com/acme/widgets#83 sha=b67cf55495f01bc2da843d8f96c767a11770e330 -->
+<!-- squadron-reviewed: github.com/acme/widgets#83 sha=b67cf55495f01bc2da843d8f96c767a11770e330 verdict=CONCERNS -->
 ```
 
+- **Fields:** `sha` is the reviewed head. `verdict` is `PASS`, `CONCERNS`, `FAIL` or `UNKNOWN`.
+  An incomplete review can be `UNKNOWN` with no findings, so no open threads does not mean
+  clean. Markers written by 0.26.0 have no `verdict`; do not read one as clean.
+- **Write order:** when there are threads to post, the summary is written without this marker,
+  the threads are posted, and the summary is then updated with it. A marker therefore means
+  the threads are up. If anything fails in between, the head stays unmarked.
 - **Sits:** the last line of the summary comment.
 - **Match rule:** the comment's raw body **contains** it. To ask "was this head reviewed?",
   find the summary by its marker and compare `sha` with the head.

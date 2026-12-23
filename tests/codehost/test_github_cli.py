@@ -662,6 +662,12 @@ def test_find_marked_comments_returns_another_authors_marker() -> None:
     assert found[0].author_login == "someone-else"
 
 
+def test_find_marked_comments_ignores_letter_case() -> None:
+    """Two clones can spell one repository differently in their remote URLs (#425)."""
+    page = _comments_page(_comment(1, "ecorkran", _MARKER.upper(), "2026-01-01T00:00:00Z"))
+    assert [comment.id for comment in _find_marked(page)] == ["1"]
+
+
 def test_find_marked_comments_missing_created_at_sorts_first() -> None:
     page = _comments_page(
         _comment(2, "ecorkran", f"has date {_MARKER}", "2026-01-01T00:00:00Z"),

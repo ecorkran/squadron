@@ -11,6 +11,8 @@ import hashlib
 import re
 from dataclasses import dataclass
 
+from squadron.review.models import Verdict
+
 #: The only place each marker's shape is written. Neither contains 384's summary prefix
 #: (``pr_comment.MARKER_PREFIX``), so one kind never matches another's discovery.
 THREAD_MARKER_PREFIX = "<!-- squadron-finding:"
@@ -49,6 +51,8 @@ class ReviewedMarker:
 
     pr_key: str
     sha: str
+    #: ``None`` on a marker written by 0.26.0, which did not record it. Not "clean".
+    verdict: str | None
 
 
 def thread_marker_query(pr_key: str) -> str:
@@ -64,9 +68,13 @@ def thread_marker(pr_key: str, sha: str, finding_id: str) -> str:
     return f"{thread_marker_query(pr_key)}sha={sha} id={finding_id} {_MARKER_CLOSE}"
 
 
-def reviewed_marker(pr_key: str, sha: str) -> str:
-    """The summary's hidden last line, recording the head sha that was reviewed (D12)."""
-    return f"{REVIEWED_MARKER_PREFIX} {pr_key} sha={sha} {_MARKER_CLOSE}"
+def reviewed_marker(pr_key: str, sha: str, verdict: Verdict) -> str:
+    """The summary's hidden last line: the reviewed head and how the review came out (D12).
+
+    Written only once every thread is posted, so a reader never takes a head for
+    reviewed while its threads are missing.
+    """
+    return f"{REVIEWED_MARKER_PREFIX} {pr_key} sha={sha} verdict={verdict.value} {_MARKER_CLOSE}"
 
 
 def _fields(line: str, prefix: str) -> tuple[str, dict[str, str]] | None:
@@ -117,7 +125,7 @@ def parse_reviewed_marker(line: str) -> ReviewedMarker | None:
     sha = fields.get("sha")
     if not sha:
         return None
-    return ReviewedMarker(pr_key=key, sha=sha)
+    return ReviewedMarker(pr_key=key, sha=sha, verdict=fields.get("verdict") or None)
 
 
 def finding_id(path: str, summary: str) -> str:

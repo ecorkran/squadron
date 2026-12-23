@@ -113,6 +113,11 @@ def review_write(payload: str | None = None) -> Script:
     return [(["gh", "api", "-X", "POST"], ok(payload or fixture("review-post.json")))]
 
 
+def summary_update() -> Script:
+    """The second summary write, adding the reviewed marker once the threads are up."""
+    return [(["gh", "api", "-X", "PATCH"], ok(post_result({"id": 1, "html_url": SUMMARY_COMMENT_URL})))]
+
+
 def write_script() -> Script:
     """The summary write alone: what a run with no new threads does."""
     return summary_write()
@@ -141,9 +146,10 @@ def review_calls(patched_host: dict[str, object]) -> list[RecordedCall]:
 
 
 def posted_summary(patched_host: dict[str, object]) -> str:
+    """The summary as the run left it: the last write of it."""
     calls = summary_calls(patched_host)
     assert calls, "no summary write recorded"
-    return json.loads(calls[0].stdin or "{}")["body"]
+    return json.loads(calls[-1].stdin or "{}")["body"]
 
 
 def review_payload_of(patched_host: dict[str, object]) -> dict[str, Any]:

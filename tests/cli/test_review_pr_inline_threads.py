@@ -33,6 +33,7 @@ from tests.cli.pr_inline_support import (
     review_payload_of,
     review_write,
     summary_calls,
+    summary_update,
     summary_write,
     thread_node,
     threads_page,
@@ -45,6 +46,7 @@ from tests.cli.pr_post_support import (
     PARITY_BASE,
     RECORD,
     arm,
+    fail,
     fixture,
     ok,
     runner_of,
@@ -73,14 +75,17 @@ def run_inline(
     update: bool = False,
     args: list[str] | None = None,
 ):  # type: ignore[no-untyped-def]
-    """Arm the reads and the writes the run is expected to make, then invoke."""
+    """Arm the reads and the writes the run is expected to make, then invoke.
+
+    A run that posts threads updates the summary again afterwards, to add the reviewed marker.
+    """
     writes = [
         *(
             [(["gh", "api", "-X", "PATCH"], ok(json.dumps({"id": 7, "html_url": "https://e/7"})))]
             if update
             else summary_write()
         ),
-        *(review_write() if review else []),
+        *([*review_write(), *summary_update()] if review else []),
     ]
     arm(
         patched_host,
@@ -116,7 +121,7 @@ def test_a_run_by_the_pull_request_author_still_uses_the_fetched_head(
     cli_runner: CliRunner, patched_host: dict[str, object], set_result: SetResult
 ) -> None:
     set_result(finding("missing guard", "src/a.py:1"))
-    arm(patched_host, *read_script(), *summary_write(), *review_write())
+    arm(patched_host, *read_script(), *summary_write(), *review_write(), *summary_update())
     script = patched_host["script_holder"]["script"]  # type: ignore[index]
     resolve = fixture("pr83-resolve.json")
     own_pr = resolve.replace('"author":{"login":"mikemikimike"}', f'"author":{{"login":"{OPERATOR}"}}')
@@ -157,6 +162,7 @@ def test_commit_id_is_the_fetched_head_even_when_the_record_names_another() -> N
             *read_script(live_head=OTHER_SHA),
             *summary_write(),
             *review_write(),
+            *summary_update(),
         ]
     )
     host = GitHubCli(runner, frozenset({GITHUB}))
@@ -183,10 +189,48 @@ def test_the_summary_ends_with_the_reviewed_marker_and_a_second_run_updates_it(
     result = run_inline(cli_runner, patched_host, summaries=existing_summary(), update=True)
 
     assert result.exit_code == 0, result.output
-    (call,) = summary_calls(patched_host)
-    assert "PATCH" in call.argv and "issues/comments/7" in " ".join(call.argv)
+    calls = summary_calls(patched_host)
+    assert len(calls) == 2
+    assert all("PATCH" in c.argv and "issues/comments/7" in " ".join(c.argv) for c in calls)
     marker = parse_reviewed_marker(posted_summary(patched_host).split("\n")[-1])
     assert marker is not None and (marker.pr_key, marker.sha) == (RECORD.key, HEAD_SHA)
+
+
+def _bodies(patched_host: dict[str, object]) -> list[str]:
+    return [json.loads(c.stdin or "{}")["body"] for c in summary_calls(patched_host)]
+
+
+def test_the_reviewed_marker_is_written_only_after_the_threads(
+    cli_runner: CliRunner, patched_host: dict[str, object], set_result: SetResult
+) -> None:
+    set_result(finding("missing guard", "src/a.py:1"))
+    result = run_inline(cli_runner, patched_host)
+
+    assert result.exit_code == 0, result.output
+    writes = runner_of(patched_host).write_calls()
+    assert ["pulls/83/reviews" in " ".join(c.argv) for c in writes] == [False, True, False]
+    first, last = _bodies(patched_host)
+    assert "squadron-reviewed" not in first
+    marker = parse_reviewed_marker(last.split("\n")[-1])
+    assert marker is not None and marker.verdict == "CONCERNS"
+    assert last.startswith(first)
+
+
+def test_a_failed_thread_post_leaves_no_reviewed_marker(
+    cli_runner: CliRunner, patched_host: dict[str, object], set_result: SetResult
+) -> None:
+    set_result(finding("missing guard", "src/a.py:1"))
+    arm(
+        patched_host,
+        *read_script(),
+        *summary_write(),
+        (["gh", "api", "-X", "POST"], fail(1, stderr="host unreachable")),
+    )
+    result = cli_runner.invoke(app, INLINE_ARGS)
+
+    assert result.exit_code == 1
+    (body,) = _bodies(patched_host)
+    assert "squadron-reviewed" not in body
 
 
 def test_a_thread_the_operator_already_has_for_the_finding_is_not_posted_again(

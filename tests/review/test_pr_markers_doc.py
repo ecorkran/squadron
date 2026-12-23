@@ -55,7 +55,7 @@ def test_the_thread_example_parses(examples: dict[str, str]) -> None:
 def test_the_reviewed_example_parses(examples: dict[str, str]) -> None:
     parsed = parse_reviewed_marker(examples["marker-reviewed"])
     assert parsed is not None
-    assert (parsed.pr_key, parsed.sha) == (KEY, SHA)
+    assert (parsed.pr_key, parsed.sha, parsed.verdict) == (KEY, SHA, "CONCERNS")
 
 
 def test_the_unthreaded_example_is_a_prefix_line_a_json_array_and_a_close(

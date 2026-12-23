@@ -26,6 +26,7 @@ from tests.cli.pr_inline_support import (
     review_payload_of,
     review_write,
     summary_calls,
+    summary_update,
     summary_write,
 )
 from tests.cli.pr_post_support import (
@@ -107,7 +108,7 @@ def test_posting_a_saved_review_sends_what_the_direct_post_sent(
     tmp_path: Path,
 ) -> None:
     out = tmp_path / "saved"
-    arm(patched_host, *read_script(), *summary_write(), *review_write())
+    arm(patched_host, *read_script(), *summary_write(), *review_write(), *summary_update())
     direct = cli_runner.invoke(
         app,
         [*TARGET_ARGS, "--no-tools", "--json", "--reviews-dir", str(out), "--post", "--inline"],
@@ -115,11 +116,11 @@ def test_posting_a_saved_review_sends_what_the_direct_post_sent(
     # The fail finding is the exit code's business; the post is what is compared.
     assert direct.exit_code in (0, 1, 2), direct.output
     direct_stdins = write_stdins(patched_host)
-    assert len(direct_stdins) == 2
+    assert len(direct_stdins) == 3
     (saved,) = out.glob("pr-83-review.code*.json")
     before = saved.read_bytes()
 
-    arm_from(patched_host, *summary_write(), *review_write())
+    arm_from(patched_host, *summary_write(), *review_write(), *summary_update())
     posted = cli_runner.invoke(app, from_args(saved, "--inline"))
 
     assert posted.exit_code == 0, posted.output
@@ -141,7 +142,7 @@ def test_dropping_two_findings_leaves_them_out_everywhere(
     )
     ids = {f["summary"]: f["id"] for f in json.loads(saved.read_text())["structured_findings"]}
     drop = f"{ids['dropped on line']},{ids['dropped outside']}"
-    arm_from(patched_host, *summary_write(), *review_write())
+    arm_from(patched_host, *summary_write(), *review_write(), *summary_update())
 
     result = cli_runner.invoke(app, from_args(saved, "--inline", "--drop", drop))
 

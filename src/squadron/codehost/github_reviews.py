@@ -63,9 +63,16 @@ def to_review_threads(page: Mapping[str, Any]) -> list[ReviewThread]:
 
 
 def marked_threads(pages: Sequence[Mapping[str, Any]], marker: str) -> list[ReviewThread]:
-    """The threads whose first comment's raw body **starts with** ``marker``, any author."""
+    """The threads whose first comment's raw body **starts with** ``marker``, any author.
+
+    Letter case is ignored, as in ``find_marked_comments``.
+    """
+    wanted = marker.casefold()
     return [
-        thread for page in pages for thread in to_review_threads(page) if thread.body.startswith(marker)
+        thread
+        for page in pages
+        for thread in to_review_threads(page)
+        if thread.body.casefold().startswith(wanted)
     ]
 
 

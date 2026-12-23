@@ -305,7 +305,10 @@ class GitHubCli:
         )
 
     def find_marked_comments(self, record: PullRequestRecord, *, marker: str) -> list[HostComment]:
-        """Every comment carrying ``marker``, any author, oldest first.
+        """Every comment carrying ``marker`` in any letter case, any author, oldest first.
+
+        Case is ignored because the marker's key comes from the operator's remote URL,
+        and two clones can spell one repository differently.
 
         ``marker`` is supplied by the caller: its format is 384's to define,
         and inventing one here would fix a convention this slice has no
@@ -316,7 +319,8 @@ class GitHubCli:
         path = f"repos/{record.owner}/{record.repository}/issues/{record.number}/comments"
         comments = self._json_list(["api", "--paginate", path], host=record.host)
 
-        marked = [comment for comment in comments if marker in str(comment.get("body") or "")]
+        wanted = marker.casefold()
+        marked = [c for c in comments if wanted in str(c.get("body") or "").casefold()]
         # Oldest first: a missing created_at sorts first under an empty-string
         # key, matching how the prior min() treated it.
         marked.sort(key=lambda comment: str(comment.get("created_at") or ""))

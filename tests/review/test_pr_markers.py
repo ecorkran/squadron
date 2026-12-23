@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from squadron.review.models import Verdict
 from squadron.review.pr_comment import MARKER_PREFIX
 from squadron.review.pr_markers import (
     REVIEWED_MARKER_PREFIX,
@@ -26,9 +27,15 @@ def test_thread_marker_round_trip() -> None:
 
 
 def test_reviewed_marker_round_trip() -> None:
-    parsed = parse_reviewed_marker(reviewed_marker(KEY, SHA))
+    parsed = parse_reviewed_marker(reviewed_marker(KEY, SHA, Verdict.PASS))
     assert parsed is not None
-    assert (parsed.pr_key, parsed.sha) == (KEY, SHA)
+    assert (parsed.pr_key, parsed.sha, parsed.verdict) == (KEY, SHA, Verdict.PASS)
+
+
+def test_a_reviewed_marker_from_0_26_0_has_no_verdict() -> None:
+    parsed = parse_reviewed_marker(f"{REVIEWED_MARKER_PREFIX} {KEY} sha={SHA} -->")
+    assert parsed is not None
+    assert parsed.verdict is None
 
 
 def test_unknown_field_and_extra_spaces_parse_for_both_markers() -> None:

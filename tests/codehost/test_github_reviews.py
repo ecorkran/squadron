@@ -136,6 +136,11 @@ def test_a_marker_for_pr_42_is_not_returned_for_pr_4() -> None:
     assert cli.list_marked_threads(_record(), marker=KEY_PREFIX) == []
 
 
+def test_the_marker_match_ignores_letter_case() -> None:
+    cli = _cli(_page([_node(KEY_PREFIX.upper() + "sha=x id=y -->")]))
+    assert len(cli.list_marked_threads(_record(), marker=KEY_PREFIX)) == 1
+
+
 def test_resolved_and_outdated_threads_are_returned() -> None:
     body = KEY_PREFIX + "sha=x id=y -->"
     cli = _cli(_page([_node(body, resolved=True), _node(body, outdated=True)]))
