@@ -174,15 +174,26 @@ class PrTarget:
         # No slice key — this review is not about one. The nested mapping
         # renders as indented lines the way `criteria:` already does (D2).
         return {
-            "pr": {
-                "host": self._record.host,
-                "owner": self._record.owner,
-                "repository": self._record.repository,
-                "number": self._record.number,
-                "url": self._record.url,
-            },
+            "pr": self._pr_identity(),
             "targetKind": TargetKind.PR.value,
             "rulesSource": self._rules_source.value,
+        }
+
+    def json_fields(self) -> dict[str, object]:
+        """The keys a PR review's JSON adds to ``to_dict()``: who was reviewed, at which sha (D14).
+
+        ``--from`` reads these back, so a saved review can be posted without the PR
+        being named again.
+        """
+        return {"pr": self._pr_identity(), "reviewed_sha": self.reviewed_sha()}
+
+    def _pr_identity(self) -> dict[str, object]:
+        return {
+            "host": self._record.host,
+            "owner": self._record.owner,
+            "repository": self._record.repository,
+            "number": self._record.number,
+            "url": self._record.url,
         }
 
     def source_document(self) -> str | None:
@@ -359,6 +370,7 @@ def review_pr(
                 input_file=resolved.record.url,
                 target=target,
                 project_name=cf_project_name(),
+                json_fields=target.json_fields(),
             )
         except OSError as exc:
             # Never a fall-through to the next precedence rule: writing

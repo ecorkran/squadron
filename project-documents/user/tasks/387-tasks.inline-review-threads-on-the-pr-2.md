@@ -140,24 +140,24 @@ status: in_progress
 
 ## Task 15 — PR identity, reviewed sha and descriptions in the saved JSON (D14)
 
-- [ ] **15.1 Implement**
-  - [ ] `ReviewResult.to_dict()` adds `description` to each `structured_findings` entry. This is
+- [x] **15.1 Implement**
+  - [x] `ReviewResult.to_dict()` adds `description` to each `structured_findings` entry. This is
         the one serializer, so every review's JSON gains the key. It is additive, and
         `findings[]` already carries `description`
-  - [ ] `save_review_result` gains keyword `json_fields: Mapping[str, object] | None = None`,
+  - [x] `save_review_result` gains keyword `json_fields: Mapping[str, object] | None = None`,
         merged into the JSON payload only (the markdown branch ignores it). A key `to_dict()`
         already has raises `ValueError` rather than being overwritten. No other caller passes it,
         so slice, arch and step JSON is unchanged apart from `description`
-  - [ ] `PrTarget.json_fields()` returns `pr` (host, owner, repository, number, url, from the
+  - [x] `PrTarget.json_fields()` returns `pr` (host, owner, repository, number, url, from the
         same helper `frontmatter_fields` uses) and `reviewed_sha` (`self.reviewed_sha()`). The
         JSON key is exactly `reviewed_sha`. `_save_pr` passes it
-  - [ ] Effort: 2
-- [ ] **15.2 Tests**
-  - [ ] A `--json` PR review's file carries `pr`, `reviewed_sha` equal to the record's head,
+  - [x] Effort: 2
+- [x] **15.2 Tests**
+  - [x] A `--json` PR review's file carries `pr`, `reviewed_sha` equal to the record's head,
         and a `description` per structured finding (`tests/cli/test_review_pr_persistence.py`)
-  - [ ] A slice-target JSON save has no `pr`, `reviewed_sha`, `targetKind` or `slice` key
-  - [ ] A colliding `json_fields` key raises
-  - [ ] Existing JSON tests in `tests/review/test_models.py` and `tests/cli/test_review_save.py`
+  - [x] A slice-target JSON save has no `pr`, `reviewed_sha`, `targetKind` or `slice` key
+  - [x] A colliding `json_fields` key raises
+  - [x] Existing JSON tests in `tests/review/test_models.py` and `tests/cli/test_review_save.py`
         pass, or get mechanical updates only
 
 **Commit**: `feat: save PR identity, reviewed sha and descriptions in PR review JSON`

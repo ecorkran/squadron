@@ -474,6 +474,7 @@ class ReviewResult:
                     "category": sf.category,
                     "raw_category": sf.raw_category,
                     "summary": sf.summary,
+                    "description": sf.description,
                     "location": sf.location,
                     "location_verified": sf.location_verified,
                     "conflicts_with": sf.conflicts_with,
