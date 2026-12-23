@@ -1,0 +1,85 @@
+{
+ "case": "discourse-graphite-ai10",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A site with no `embed_category` row, such as a fresh install or any site still on the default, gets an empty result, so indexing `[0]['id']` raises and aborts the migration before the fallback can run. The `uncategorized_category_id` lookup is also unguarded."
+  ],
+  "1": [
+   "MENTION",
+   "`update` and `saveChanges` are no-op scaffolding, but no template calls `saveChanges`, so no user is affected."
+  ],
+  "2": [
+   "MENTION",
+   "The fabricator file contents are swapped, but all fabricators still load, so only readability suffers."
+  ],
+  "3": [
+   "FIX",
+   "Legacy entries like `http://eviltrout.com` or ones with a path, which the old matcher accepted, are inserted verbatim. They never match `uri.host`, so embedding silently stops after upgrade; normalize them during the migration."
+  ],
+  "4": [
+   "FIX",
+   "The admin-controlled setting value is interpolated straight into SQL, so a quote in an entry aborts the migration and a crafted value injects SQL. Quote the value."
+  ],
+  "5": [
+   "MENTION",
+   "A host with a port saves but never matches. The old matcher had the same failure, so this predates the change."
+  ],
+  "6": [
+   "MENTION",
+   "Duplicate hosts can be saved and `.first` then picks a category arbitrarily, but it takes an admin adding the same host twice, and both rows are visible and deletable."
+  ],
+  "7": [
+   "MENTION",
+   "The nil paths need a stale id or a hand-crafted admin request, and the only effect is a 500 instead of a 404 or validation error."
+  ],
+  "8": [
+   "MENTION",
+   "A failed delete shows no error, but the row stays visible and the admin can retry, with no data affected."
+  ],
+  "9": [
+   "MENTION",
+   "`has_many ... embed: :ids` sideloads every referenced host, so ids don't go unresolved here, and no other `rest_serializer` payload found carries `*_ids` keys. The `|| []` is just dead code."
+  ],
+  "10": [
+   "MENTION",
+   "The two spellings give separate identity-map entries, but both resolve to the same adapter path and payload keys, with no visible failure in this UI."
+  ],
+  "11": [
+   "DROP",
+   "The project's `computed` decorator passes the dependent values as arguments (`handle-descriptor.js.es6:48-54`), so `cantSave(host, isSaving)` works as written."
+  ],
+  "12": [
+   "FIX",
+   "A stored `MySite.com` with a hand-written `embed_url` of `http://MySite.com/...` matched before but now fails, because only the column is lowercased. Embed retrieval and category assignment silently fail; downcase the input too."
+  ],
+  "13": [
+   "MENTION",
+   "Only the first underscore is replaced, but no current admin model name has more than one, and `type` is always supplied."
+  ],
+  "14": [
+   "DROP",
+   "`pluralize` is defined on the store (`store.js.es6:41`), so nothing throws; the remaining dead-code and unresolved-id points have no effect here (see F10)."
+  ]
+ },
+ "cost_usd": 0.1868126,
+ "raw_output": "F1: FIX \u2014 A site with no `embed_category` row, such as a fresh install or any site still on the default, gets an empty result, so indexing `[0]['id']` raises and aborts the migration before the fallback can run. The `uncategorized_category_id` lookup is also unguarded.\nF2: MENTION \u2014 `update` and `saveChanges` are no-op scaffolding, but no template calls `saveChanges`, so no user is affected.\nF3: MENTION \u2014 The fabricator file contents are swapped, but all fabricators still load, so only readability suffers.\nF4: FIX \u2014 Legacy entries like `http://eviltrout.com` or ones with a path, which the old matcher accepted, are inserted verbatim. They never match `uri.host`, so embedding silently stops after upgrade; normalize them during the migration.\nF5: FIX \u2014 The admin-controlled setting value is interpolated straight into SQL, so a quote in an entry aborts the migration and a crafted value injects SQL. Quote the value.\nF6: MENTION \u2014 A host with a port saves but never matches. The old matcher had the same failure, so this predates the change.\nF7: MENTION \u2014 Duplicate hosts can be saved and `.first` then picks a category arbitrarily, but it takes an admin adding the same host twice, and both rows are visible and deletable.\nF8: MENTION \u2014 The nil paths need a stale id or a hand-crafted admin request, and the only effect is a 500 instead of a 404 or validation error.\nF9: MENTION \u2014 A failed delete shows no error, but the row stays visible and the admin can retry, with no data affected.\nF10: MENTION \u2014 `has_many ... embed: :ids` sideloads every referenced host, so ids don't go unresolved here, and no other `rest_serializer` payload found carries `*_ids` keys. The `|| []` is just dead code.\nF11: MENTION \u2014 The two spellings give separate identity-map entries, but both resolve to the same adapter path and payload keys, with no visible failure in this UI.\nF12: DROP \u2014 The project's `computed` decorator passes the dependent values as arguments (`handle-descriptor.js.es6:48-54`), so `cantSave(host, isSaving)` works as written.\nF13: FIX \u2014 A stored `MySite.com` with a hand-written `embed_url` of `http://MySite.com/...` matched before but now fails, because only the column is lowercased. Embed retrieval and category assignment silently fail; downcase the input too.\nF14: MENTION \u2014 Only the first underscore is replaced, but no current admin model name has more than one, and `type` is always supplied.\nF15: DROP \u2014 `pluralize` is defined on the store (`store.js.es6:41`), so nothing throws; the remaining dead-code and unresolved-id points have no effect here (see F10)."
+}

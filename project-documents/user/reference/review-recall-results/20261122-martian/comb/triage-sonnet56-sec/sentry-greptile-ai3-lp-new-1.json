@@ -1,0 +1,40 @@
+{
+ "case": "sentry-greptile-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A discover query containing `!event.type:error` (or `event.type:error OR event.type:transaction`) passes the substring test at `error_upsampling.py:137`. For allowlisted projects, `count()` then sums `sample_weight` over non-error rows and returns wrong numbers."
+  ],
+  "1": [
+   "FIX",
+   "`organization_events_stats.py:221` passes the outer `dataset`, which is a metrics dataset whenever the dashboard split path runs, so error-widget queries for allowlisted projects are never upsampled. Passing `scoped_dataset` alone isn't enough, because `_is_error_focused_query` reads the raw request query rather than the rewritten one."
+  ],
+  "2": [
+   "FIX",
+   "For allowlisted top-N requests sorted by `-count()`, groups are ranked by raw counts while the series plot upsampled counts, so differing sample rates give the wrong top N. Equations using `count()` also stay raw."
+  ],
+  "3": [
+   "FIX",
+   "The substance is confirmed and worse than stated: with `transformAliasToInputFormat=1`, `process_results` renames the `count` data key to `upsampled_count() as count` (the stored function field), while the serializer looks up `count()`. Allowlisted projects would get missing or zero values instead of counts."
+  ],
+  "4": [
+   "MENTION",
+   "`sample_weight` belongs to the external Snuba schema, which this repo doesn't hold, so it can't be confirmed or refuted here and there is no demonstrated code change to make."
+  ],
+  "5": [
+   "MENTION",
+   "The broad `except` blocks are real but sit only in a test factory, where the worst case is a confusing test failure."
+  ]
+ },
+ "cost_usd": 0.2989229,
+ "raw_output": "Checking the last details on the response keys and `sample_weight` before I write up the verdicts.\nF1: FIX \u2014 A discover query containing `!event.type:error` (or `event.type:error OR event.type:transaction`) passes the substring test at `error_upsampling.py:137`. For allowlisted projects, `count()` then sums `sample_weight` over non-error rows and returns wrong numbers.\nF2: FIX \u2014 `organization_events_stats.py:221` passes the outer `dataset`, which is a metrics dataset whenever the dashboard split path runs, so error-widget queries for allowlisted projects are never upsampled. Passing `scoped_dataset` alone isn't enough, because `_is_error_focused_query` reads the raw request query rather than the rewritten one.\nF3: FIX \u2014 For allowlisted top-N requests sorted by `-count()`, groups are ranked by raw counts while the series plot upsampled counts, so differing sample rates give the wrong top N. Equations using `count()` also stay raw.\nF4: FIX \u2014 The substance is confirmed and worse than stated: with `transformAliasToInputFormat=1`, `process_results` renames the `count` data key to `upsampled_count() as count` (the stored function field), while the serializer looks up `count()`. Allowlisted projects would get missing or zero values instead of counts.\nF5: MENTION \u2014 `sample_weight` belongs to the external Snuba schema, which this repo doesn't hold, so it can't be confirmed or refuted here and there is no demonstrated code change to make.\nF6: MENTION \u2014 The broad `except` blocks are real but sit only in a test factory, where the worst case is a confusing test failure."
+}

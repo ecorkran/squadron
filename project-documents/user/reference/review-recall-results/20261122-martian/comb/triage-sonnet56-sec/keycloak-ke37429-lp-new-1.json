@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke37429",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Lithuanian users on the TOTP setup page see Italian; the change wrote Italian into both `totpStep1` (account bundle) and `loginTotpStep1` (login bundle) in the `_lt` files. Replace both with Lithuanian."
+  ],
+  "1": [
+   "FIX",
+   "`zh_CN` account users see Traditional Chinese in the `totpStep1` string this change introduced. Replace it with Simplified Chinese."
+  ],
+  "2": [
+   "FIX",
+   "A translation with a duplicated closing tag, such as `x</p></p>` sanitized to `x</p>`, makes the prefix and suffix scans overlap, so `substring` throws. The verifier then crashes instead of reporting the illegal HTML."
+  ],
+  "3": [
+   "FIX",
+   "A multivalued-size validation error in account-ui or admin-ui goes through i18next, which only interpolates `{{n}}`, so users see literal `{0}` and `{2,choice,...}` text. Both English bundles had `{{n}}` before this change; restore it without the ChoiceFormat syntax, and leave the Java-rendered theme bundles as they are."
+  ],
+  "4": [
+   "FIX",
+   "Markup or a changed anchor inside a `{N,choice,...}` branch of a translation is replaced with `...` before both the HTML and anchor checks, so the new security check passes it. Runtime `kcSanitize` does not enforce that anchors match the English ones, so neutralize only the comparison `<`."
+  ],
+  "5": [
+   "MENTION",
+   "A missing or unreadable English file still fails the build with the file path in the exception message; only the exception type and presentation differ."
+  ],
+  "6": [
+   "MENTION",
+   "The stray `n` before the Danish and Lithuanian sentences is real visible text, but it was there before this change, which only edited other parts of those lines."
+  ]
+ },
+ "cost_usd": 0.2866183,
+ "raw_output": "F1: FIX \u2014 Lithuanian users on the TOTP setup page see Italian; the change wrote Italian into both `totpStep1` (account bundle) and `loginTotpStep1` (login bundle) in the `_lt` files. Replace both with Lithuanian.\nF2: FIX \u2014 `zh_CN` account users see Traditional Chinese in the `totpStep1` string this change introduced. Replace it with Simplified Chinese.\nF3: FIX \u2014 A translation with a duplicated closing tag, such as `x</p></p>` sanitized to `x</p>`, makes the prefix and suffix scans overlap, so `substring` throws. The verifier then crashes instead of reporting the illegal HTML.\nF4: FIX \u2014 A multivalued-size validation error in account-ui or admin-ui goes through i18next, which only interpolates `{{n}}`, so users see literal `{0}` and `{2,choice,...}` text. Both English bundles had `{{n}}` before this change; restore it without the ChoiceFormat syntax, and leave the Java-rendered theme bundles as they are.\nF5: FIX \u2014 Markup or a changed anchor inside a `{N,choice,...}` branch of a translation is replaced with `...` before both the HTML and anchor checks, so the new security check passes it. Runtime `kcSanitize` does not enforce that anchors match the English ones, so neutralize only the comparison `<`.\nF6: MENTION \u2014 A missing or unreadable English file still fails the build with the file path in the exception message; only the exception type and presentation differ.\nF7: MENTION \u2014 The stray `n` before the Danish and Lithuanian sentences is real visible text, but it was there before this change, which only edited other parts of those lines."
+}

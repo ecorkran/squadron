@@ -1,0 +1,15 @@
+{
+ "case": "sentry-ge80528",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "The claim is true: `incident_occurrence.py:168` returns the raw `monitor.config`, so the computed `schedule_type` display value is discarded. The diff shows the function was moved verbatim from `mark_failed.py`, so the problem predates this refactor, and `test_mark_failed.py:119` currently expects the raw value `2`."
+  ]
+ },
+ "cost_usd": 0.0529868,
+ "raw_output": "F1: MENTION \u2014 The claim is true: `incident_occurrence.py:168` returns the raw `monitor.config`, so the computed `schedule_type` display value is discarded. The diff shows the function was moved verbatim from `mark_failed.py`, so the problem predates this refactor, and `test_mark_failed.py:119` currently expects the raw value `2`."
+}

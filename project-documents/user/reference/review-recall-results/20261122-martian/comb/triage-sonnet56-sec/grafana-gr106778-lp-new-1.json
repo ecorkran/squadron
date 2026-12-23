@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr106778",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Opening a Grafana rule from the filtered list or group view now produces a link without `returnTo`, so the rule viewer's back button falls back to `/alerting/list` and loses the user's filters. The old loader passed `createReturnTo()`, and datasource rules still do."
+  ],
+  "1": [
+   "FIX",
+   "`useAllAlertRuleAbilities` now delegates to a function that hard-codes `isFederated = false`. Federated Mimir groups (`source_tenants`) that were read-only now show an Edit button in the `CombinedRule` rules table (`RuleActionsButtons.tsx:57`) whenever the ruler makes them editable."
+  ],
+  "2": [
+   "FIX",
+   "The Grafana branch in `FilterView` renders `GrafanaRuleListItem` without `key={key}`. This causes React key warnings, and per-item state such as an open silence drawer or delete modal is matched by position if the list changes."
+  ],
+  "3": [
+   "FIX",
+   "In the list and filter views only the Prometheus-rule ability path applies, so Grafana recording rules lose the Export menu item they had before, although `GrafanaModifyExport` accepts any Grafana rule."
+  ],
+  "4": [
+   "DROP",
+   "`UnknownRuleListItem.ruleDefinition` is typed `Rule | RulerRuleDTO` and is only JSON-stringified, so passing a `GrafanaPromRuleDTO` is valid."
+  ]
+ },
+ "cost_usd": 0.26501329999999995,
+ "raw_output": "F1: FIX \u2014 Opening a Grafana rule from the filtered list or group view now produces a link without `returnTo`, so the rule viewer's back button falls back to `/alerting/list` and loses the user's filters. The old loader passed `createReturnTo()`, and datasource rules still do.\nF2: FIX \u2014 `useAllAlertRuleAbilities` now delegates to a function that hard-codes `isFederated = false`. Federated Mimir groups (`source_tenants`) that were read-only now show an Edit button in the `CombinedRule` rules table (`RuleActionsButtons.tsx:57`) whenever the ruler makes them editable.\nF3: FIX \u2014 The Grafana branch in `FilterView` renders `GrafanaRuleListItem` without `key={key}`. This causes React key warnings, and per-item state such as an open silence drawer or delete modal is matched by position if the list changes.\nF4: FIX \u2014 In the list and filter views only the Prometheus-rule ability path applies, so Grafana recording rules lose the Export menu item they had before, although `GrafanaModifyExport` accepts any Grafana rule.\nF5: DROP \u2014 `UnknownRuleListItem.ruleDefinition` is typed `Rule | RulerRuleDTO` and is only JSON-stringified, so passing a `GrafanaPromRuleDTO` is valid."
+}

@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai9",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Sidekiq jobs and `with_locale` paths never call `I18n.fallbacks.ensure_loaded!` (the only caller is `set_locale`), so in a worker with a non-English locale, `:en` may be unloaded. A key missing from that locale then renders as \"translation missing\" in emails or notifications, and zero-argument lookups stay cached that way; load the fallback chain from `translate` or `load_locale`'s callers, taking care not to re-enter the non-reentrant mutex."
+  ],
+  "1": [
+   "DROP",
+   "`set_locale` is used only as a `before_filter` (`application_controller.rb:36`) and nothing reads its return value as a locale. The returned array is truthy, so it has no effect on the filter chain."
+  ],
+  "2": [
+   "DROP",
+   "`ensure_loaded!` is defined inside `class << self` of `module I18n` (`translate_accelerator.rb:34-80`), so `I18n.ensure_loaded!` exists and no `NoMethodError` is raised."
+  ]
+ },
+ "cost_usd": 0.0433564,
+ "raw_output": "F1: FIX \u2014 Sidekiq jobs and `with_locale` paths never call `I18n.fallbacks.ensure_loaded!` (the only caller is `set_locale`), so in a worker with a non-English locale, `:en` may be unloaded. A key missing from that locale then renders as \"translation missing\" in emails or notifications, and zero-argument lookups stay cached that way; load the fallback chain from `translate` or `load_locale`'s callers, taking care not to re-enter the non-reentrant mutex.\nF2: DROP \u2014 `set_locale` is used only as a `before_filter` (`application_controller.rb:36`) and nothing reads its return value as a locale. The returned array is truthy, so it has no effect on the filter chain.\nF3: DROP \u2014 `ensure_loaded!` is defined inside `class << self` of `module I18n` (`translate_accelerator.rb:34-80`), so `I18n.ensure_loaded!` exists and no `NoMethodError` is raised."
+}

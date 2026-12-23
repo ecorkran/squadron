@@ -1,0 +1,25 @@
+{
+ "case": "cal.com-ca8087",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`CalendarService` constructors can throw (e.g. `symmetricDecrypt`/`JSON.parse` on a bad credential), and inside `forEach(async \u2026)` that is now an unhandled rejection that skips the reschedule files' `catch` and lets `bookings.tsx` carry on to send the email. Await the work with `Promise.all`/`for\u2026of` in all three; the recurring branch at `handleCancelBooking.ts:458` was already un-awaited before this change but can be fixed the same way."
+  ],
+  "1": [
+   "FIX",
+   "`getCalendarCredentials` calls `getCalendar` before the variant filter, so for a `variant: \"other\"` credential with a bad or missing key format (e.g. closecom or sendgrid, whose constructors throw) the promise is discarded and its rejection is unhandled. Filter on variant before calling; the `calendar`-variant promises are already awaited inside `getConnectedCalendars`' `try`."
+  ],
+  "2": [
+   "DROP",
+   "A repo search shows every `appStore[...]` access is in the diff and awaited, and the type of `appStore` is inferred from the `import()` calls, so it correctly describes the values as Promises."
+  ]
+ },
+ "cost_usd": 0.1729616,
+ "raw_output": "F1: FIX \u2014 `CalendarService` constructors can throw (e.g. `symmetricDecrypt`/`JSON.parse` on a bad credential), and inside `forEach(async \u2026)` that is now an unhandled rejection that skips the reschedule files' `catch` and lets `bookings.tsx` carry on to send the email. Await the work with `Promise.all`/`for\u2026of` in all three; the recurring branch at `handleCancelBooking.ts:458` was already un-awaited before this change but can be fixed the same way.\nF2: FIX \u2014 `getCalendarCredentials` calls `getCalendar` before the variant filter, so for a `variant: \"other\"` credential with a bad or missing key format (e.g. closecom or sendgrid, whose constructors throw) the promise is discarded and its rejection is unhandled. Filter on variant before calling; the `calendar`-variant promises are already awaited inside `getConnectedCalendars`' `try`.\nF3: DROP \u2014 A repo search shows every `appStore[...]` access is in the diff and awaited, and the type of `appStore` is inferred from the `import()` calls, so it correctly describes the values as Promises."
+}

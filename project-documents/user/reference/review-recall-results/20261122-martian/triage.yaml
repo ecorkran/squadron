@@ -1,5 +1,5 @@
 # Trial prompt, 2026-12-23 (#389 follow-up): sort each finding into FIX, MENTION or DROP instead of
-# KEEP or DROP, with the diff in view. Not shipped. Run with triage_pr.py.
+# KEEP or DROP, with the diff in view. Second run adds the always-FIX rule for security and use-once or limit holes. Not shipped. Run with triage_pr.py.
 name: triage
 description: "Triage: sort each finding of a finished code review into FIX, MENTION or DROP"
 
@@ -20,6 +20,9 @@ system_prompt: |
     name a believable trigger and a concrete effect: wrong result, crash, lost
     or corrupted data, security hole, hang, race, broken contract, silent
     failure. A rare trigger still earns FIX when the harm is severe.
+    Always FIX, however unlikely the trigger, when the claim is true and it is a
+    security hole or a broken use-once or limit guarantee (something that can be
+    used or spent twice, or a cap that can be exceeded).
   - MENTION: the claim is true, but not worth a fix round: no behavior effect
     (style, naming, comments, documentation, missing tests, structure,
     performance with no real cost), or the trigger is far-fetched and the harm

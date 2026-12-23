@@ -1,0 +1,20 @@
+{
+ "case": "keycloak-greptile-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`UsernameForm.java:47` calls `isConditionalPasskeysEnabled()` with no arguments, but the only definition takes a `UserModel` (`UsernamePasswordForm.java:160`), so the `services` module fails to compile. A no-arg `webauthnAuth != null && webauthnAuth.isPasskeysEnabled()` check fixes it."
+  ],
+  "1": [
+   "FIX",
+   "The `user != null` clause (`UsernamePasswordForm.java:161`) stops `fillContextForm` running on any initial login or error page with no selected user, so passkey-enabled realms lose conditional-UI passkey login there. Passkey data is needed both with and without a user, so the helper should not depend on `user`."
+  ]
+ },
+ "cost_usd": 0.104826,
+ "raw_output": "F1: FIX \u2014 `UsernameForm.java:47` calls `isConditionalPasskeysEnabled()` with no arguments, but the only definition takes a `UserModel` (`UsernamePasswordForm.java:160`), so the `services` module fails to compile. A no-arg `webauthnAuth != null && webauthnAuth.isPasskeysEnabled()` check fixes it.\nF2: FIX \u2014 The `user != null` clause (`UsernamePasswordForm.java:161`) stops `fillContextForm` running on any initial login or error page with no selected user, so passkey-enabled realms lose conditional-UI passkey login there. Passkey data is needed both with and without a user, so the helper should not depend on `user`."
+}

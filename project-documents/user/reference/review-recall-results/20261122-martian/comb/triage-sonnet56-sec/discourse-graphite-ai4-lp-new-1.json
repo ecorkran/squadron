@@ -1,0 +1,65 @@
+{
+ "case": "discourse-graphite-ai4",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "`end if` is a real typo but not a syntax error: Ruby takes the next compiled statement (the text append for blank line 7, which is truthy) as the modifier condition, so both branches still render. It works by accident and is a one-word cleanup, with no current behavior effect."
+  ],
+  "1": [
+   "FIX",
+   "Feed content (`poll_feed.rb:35-36`) is HTML-unescaped, stored as `raw_html` and returned by `Post#cook` without sanitization. A malicious or compromised feed item gets stored XSS on the forum and embed views; sanitize imported HTML, including the remote-fetch path."
+  ],
+  "2": [
+   "FIX",
+   "`url` is interpolated unescaped into a single-quoted `href` and link text, and the result is stored as raw HTML. A crafted feed link, or an `embed_url` on the embeddable host that returns 200 and contains quotes or markup, injects attributes or elements; escape it and anchor the regex with `\\A`."
+  ],
+  "3": [
+   "FIX",
+   "Protocol-relative `//cdn\u2026` links and images, common in pages and feeds, are rewritten to `http://host/cdn\u2026` and break. Path-relative URLs stay relative and resolve against the forum, so use `URI.join`."
+  ],
+  "4": [
+   "FIX",
+   "An ordinary RSS item with only `description` has a nil `i.content`, so `.scrub` raises and aborts the poll. With `retry: false`, every hourly run fails at the same item and the later items are never imported."
+  ],
+  "5": [
+   "MENTION",
+   "The non-atomic `setnx`/`expire` is real, but a stuck key needs the process to die between two adjacent Redis calls. It affects only one URL for non-staff users."
+  ],
+  "6": [
+   "FIX",
+   "open-uri follows redirects and only the initial host is checked. An open redirect on the embeddable host lets an embed request make the server fetch another host and import its content as a trusted post, so validate every redirect target (default Net::HTTP timeouts do apply)."
+  ],
+  "7": [
+   "MENTION",
+   "HTML escaping prevents a breakout here, and the referer must already parse as a URI on the embeddable host. Using `to_json` would only be hardening."
+  ],
+  "8": [
+   "MENTION",
+   "The substring origin check and the unguarded DOM lookup are real, but a spoofed message can only change the iframe height. A missing container is an integration mistake on the host page."
+  ],
+  "9": [
+   "MENTION",
+   "`force: true` drops data only if the table already exists when its creating migration first runs, which normal fresh or partially migrated databases don't have. It is unnecessary but very unlikely to cause harm."
+  ],
+  "10": [
+   "FIX",
+   "Running the Disqus import now rejects or ignores `-c` and leaves topics without their category or original `created_at`. A single dead or nil thread link raises inside `import_remote` and aborts the whole import."
+  ]
+ },
+ "cost_usd": 0.1310782,
+ "raw_output": "F1: MENTION \u2014 `end if` is a real typo but not a syntax error: Ruby takes the next compiled statement (the text append for blank line 7, which is truthy) as the modifier condition, so both branches still render. It works by accident and is a one-word cleanup, with no current behavior effect.\nF2: FIX \u2014 Feed content (`poll_feed.rb:35-36`) is HTML-unescaped, stored as `raw_html` and returned by `Post#cook` without sanitization. A malicious or compromised feed item gets stored XSS on the forum and embed views; sanitize imported HTML, including the remote-fetch path.\nF3: FIX \u2014 `url` is interpolated unescaped into a single-quoted `href` and link text, and the result is stored as raw HTML. A crafted feed link, or an `embed_url` on the embeddable host that returns 200 and contains quotes or markup, injects attributes or elements; escape it and anchor the regex with `\\A`.\nF4: FIX \u2014 Protocol-relative `//cdn\u2026` links and images, common in pages and feeds, are rewritten to `http://host/cdn\u2026` and break. Path-relative URLs stay relative and resolve against the forum, so use `URI.join`.\nF5: FIX \u2014 An ordinary RSS item with only `description` has a nil `i.content`, so `.scrub` raises and aborts the poll. With `retry: false`, every hourly run fails at the same item and the later items are never imported.\nF6: MENTION \u2014 The non-atomic `setnx`/`expire` is real, but a stuck key needs the process to die between two adjacent Redis calls. It affects only one URL for non-staff users.\nF7: FIX \u2014 open-uri follows redirects and only the initial host is checked. An open redirect on the embeddable host lets an embed request make the server fetch another host and import its content as a trusted post, so validate every redirect target (default Net::HTTP timeouts do apply).\nF8: MENTION \u2014 HTML escaping prevents a breakout here, and the referer must already parse as a URI on the embeddable host. Using `to_json` would only be hardening.\nF9: MENTION \u2014 The substring origin check and the unguarded DOM lookup are real, but a spoofed message can only change the iframe height. A missing container is an integration mistake on the host page.\nF10: MENTION \u2014 `force: true` drops data only if the table already exists when its creating migration first runs, which normal fresh or partially migrated databases don't have. It is unnecessary but very unlikely to cause harm.\nF11: FIX \u2014 Running the Disqus import now rejects or ignores `-c` and leaves topics without their category or original `created_at`. A single dead or nil thread link raises inside `import_remote` and aborts the whole import."
+}

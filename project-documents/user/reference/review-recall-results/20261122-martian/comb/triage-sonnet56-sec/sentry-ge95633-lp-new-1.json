@@ -1,0 +1,40 @@
+{
+ "case": "sentry-ge95633",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Any rebalance makes Arroyo close the strategy, which shuts down the factory-owned pool. The next strategy's `put()` raises `queue.ShutDown` (Python \u22653.13), and the `except` path marks the offset complete, so messages are committed without being processed."
+  ],
+  "1": [
+   "FIX",
+   "On close or shutdown with a backlog, the `while not self.shutdown` check makes each worker exit after its current item, defeating the `shutdown(immediate=False)` drain. Queued results are skipped and left `outstanding`, to be redelivered at best; stopping the commit thread before draining also needs attention so drained offsets get committed."
+  ],
+  "2": [
+   "FIX",
+   "`get_committable_offsets` stops forever at any never-delivered offset, such as a compaction or transaction gap, or a partition reassigned back to a surviving tracker after another consumer advanced it (once F1 keeps the pool alive). Commits for that partition then stall and `all_offsets` grows without bound; the gap tests that expect blocking need updating."
+  ],
+  "3": [
+   "MENTION",
+   "Logging and skipping a bad message matches how this consumer already treats decode failures, and the severe dead-pool path is covered by F1. The missing failure metric is an observability improvement."
+  ],
+  "4": [
+   "MENTION",
+   "The thread-safety problem is unconfirmed: during normal operation only the commit thread calls `commit` in this strategy, and no concrete failing interleaving is shown. Moving commits into `poll()` would be a design preference."
+  ],
+  "5": [
+   "FIX",
+   "Both offsets complete even when the first raises, so offset 102 is committed on the 1 s tick. The test asserts no commit, passing only by beating that timer, so it is flaky and checks the opposite of its stated behavior; it should wait for the commit and assert 102."
+  ]
+ },
+ "cost_usd": 0.1791735,
+ "raw_output": "F1: FIX \u2014 Any rebalance makes Arroyo close the strategy, which shuts down the factory-owned pool. The next strategy's `put()` raises `queue.ShutDown` (Python \u22653.13), and the `except` path marks the offset complete, so messages are committed without being processed.\nF2: FIX \u2014 On close or shutdown with a backlog, the `while not self.shutdown` check makes each worker exit after its current item, defeating the `shutdown(immediate=False)` drain. Queued results are skipped and left `outstanding`, to be redelivered at best; stopping the commit thread before draining also needs attention so drained offsets get committed.\nF3: FIX \u2014 `get_committable_offsets` stops forever at any never-delivered offset, such as a compaction or transaction gap, or a partition reassigned back to a surviving tracker after another consumer advanced it (once F1 keeps the pool alive). Commits for that partition then stall and `all_offsets` grows without bound; the gap tests that expect blocking need updating.\nF4: MENTION \u2014 Logging and skipping a bad message matches how this consumer already treats decode failures, and the severe dead-pool path is covered by F1. The missing failure metric is an observability improvement.\nF5: MENTION \u2014 The thread-safety problem is unconfirmed: during normal operation only the commit thread calls `commit` in this strategy, and no concrete failing interleaving is shown. Moving commits into `poll()` would be a design preference.\nF6: FIX \u2014 Both offsets complete even when the first raises, so offset 102 is committed on the 1 s tick. The test asserts no commit, passing only by beating that timer, so it is flaky and checks the opposite of its stated behavior; it should wait for the commit and assert 102."
+}

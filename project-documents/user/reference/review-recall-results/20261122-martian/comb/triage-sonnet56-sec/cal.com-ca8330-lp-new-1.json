@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca8330",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "In a collective event, one host's ranges can generate a slot that starts exactly at another host's override end, and `isAfter` accepts it, booking that host outside their override. The `===` branch is also dead, so a zero-length \"unavailable\" override accepts a slot starting at that instant if another host's ranges generate it."
+  ],
+  "1": [
+   "FIX",
+   "`end` is computed from `slotStartTime`, so a slot that starts inside a host's working hours but runs past their end is accepted. This matters for loose hosts and collective members, whose slots can be generated from other people's ranges."
+  ],
+  "2": [
+   "FIX",
+   "Any weekday with split hours (e.g. 09\u201312 and 13\u201317), or any date with two override ranges, rejects every slot, because `find` returns true as soon as one range excludes the slot. The check needs some range to contain the full slot."
+  ],
+  "3": [
+   "FIX",
+   "Any slot on a date-override day returns true before `busy.every`, so times overlapping existing bookings or calendar events are offered to fixed hosts and can be double-booked."
+  ],
+  "4": [
+   "FIX",
+   "When the organizer/invitee shift crosses midnight (e.g. Tokyo organizer, New York invitee), `hour()`/`minute()` drops the date change and the override slots land 24 hours from the correct instant."
+  ],
+  "5": [
+   "MENTION",
+   "The `selectedSlots` path only needs to check reserved-slot busy times, since slots reaching it already passed the override and working-hours checks. The unused `organizerTimeZone` argument and the call-site drift have no behavior effect."
+  ],
+  "6": [
+   "MENTION",
+   "The production path always sets `timeZone` (`routers/viewer/slots.ts:413`), so the optional type and the duplicated inline type are only type-hygiene issues."
+  ],
+  "7": [
+   "DROP",
+   "`date.start` holds the organizer's wall-clock time encoded as UTC, so subtracting the organizer's offset (`utcOffset() * -1`) is the correct conversion to real UTC, which is then compared with the UTC slot times."
+  ]
+ },
+ "cost_usd": 0.1463097,
+ "raw_output": "F1: FIX \u2014 In a collective event, one host's ranges can generate a slot that starts exactly at another host's override end, and `isAfter` accepts it, booking that host outside their override. The `===` branch is also dead, so a zero-length \"unavailable\" override accepts a slot starting at that instant if another host's ranges generate it.\nF2: FIX \u2014 `end` is computed from `slotStartTime`, so a slot that starts inside a host's working hours but runs past their end is accepted. This matters for loose hosts and collective members, whose slots can be generated from other people's ranges.\nF3: FIX \u2014 Any weekday with split hours (e.g. 09\u201312 and 13\u201317), or any date with two override ranges, rejects every slot, because `find` returns true as soon as one range excludes the slot. The check needs some range to contain the full slot.\nF4: FIX \u2014 Any slot on a date-override day returns true before `busy.every`, so times overlapping existing bookings or calendar events are offered to fixed hosts and can be double-booked.\nF5: FIX \u2014 When the organizer/invitee shift crosses midnight (e.g. Tokyo organizer, New York invitee), `hour()`/`minute()` drops the date change and the override slots land 24 hours from the correct instant.\nF6: MENTION \u2014 The `selectedSlots` path only needs to check reserved-slot busy times, since slots reaching it already passed the override and working-hours checks. The unused `organizerTimeZone` argument and the call-site drift have no behavior effect.\nF7: MENTION \u2014 The production path always sets `timeZone` (`routers/viewer/slots.ts:413`), so the optional type and the duplicated inline type are only type-hygiene issues.\nF8: DROP \u2014 `date.start` holds the organizer's wall-clock time encoded as UTC, so subtracting the organizer's offset (`utcOffset() * -1`) is the correct conversion to real UTC, which is then compared with the UTC slot times."
+}

@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke38446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "Raw codes do reach `updateCredential` (the test provider stores them as-is), but that matches the SPI convention for passwords, where the user storage receives raw input and owns hashing. Hashing in the helper would break that contract; at most, document it in the javadoc."
+  ],
+  "1": [
+   "FIX",
+   "The test provider's `isValid` never removes a matched code, so any recovery code for a federated user can be replayed indefinitely, breaking the use-once guarantee. It should accept only the next code and consume it, as `RecoveryAuthnCodesCredentialProvider.isValid` does."
+  ],
+  "2": [
+   "FIX",
+   "A federated user with existing local codes who regenerates into user storage keeps the old local ones. `UserCredentialManager.isValid` falls through to the local validator when the federated one rejects, so revoked codes still authenticate; the federated branch must delete the stored recovery credential."
+  ],
+  "3": [
+   "FIX",
+   "`getCredentials` drops the ID, so once F2's consumption is fixed, using the last code leads the authenticator to call `removeStoredCredentialById(null)`, which likely throws during login. Copy the ID, and make sure an exhausted external credential is handled when fixing F2, since removal by ID only reaches Keycloak's own store."
+  ],
+  "4": [
+   "DROP",
+   "The import already exists at `RecoveryAuthnCodesFormAuthenticator.java:17`."
+  ],
+  "5": [
+   "MENTION",
+   "The typo is real, but it is only a config alias in a test and nothing was shown to look it up."
+  ],
+  "6": [
+   "MENTION",
+   "The literal matches `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID` and `CredentialProvider` is imported, so nothing fails. Using a literal is only a maintainability point."
+  ]
+ },
+ "cost_usd": 0.16854750000000002,
+ "raw_output": "F1: MENTION \u2014 Raw codes do reach `updateCredential` (the test provider stores them as-is), but that matches the SPI convention for passwords, where the user storage receives raw input and owns hashing. Hashing in the helper would break that contract; at most, document it in the javadoc.\nF2: FIX \u2014 The test provider's `isValid` never removes a matched code, so any recovery code for a federated user can be replayed indefinitely, breaking the use-once guarantee. It should accept only the next code and consume it, as `RecoveryAuthnCodesCredentialProvider.isValid` does.\nF3: FIX \u2014 A federated user with existing local codes who regenerates into user storage keeps the old local ones. `UserCredentialManager.isValid` falls through to the local validator when the federated one rejects, so revoked codes still authenticate; the federated branch must delete the stored recovery credential.\nF4: FIX \u2014 `getCredentials` drops the ID, so once F2's consumption is fixed, using the last code leads the authenticator to call `removeStoredCredentialById(null)`, which likely throws during login. Copy the ID, and make sure an exhausted external credential is handled when fixing F2, since removal by ID only reaches Keycloak's own store.\nF5: DROP \u2014 The import already exists at `RecoveryAuthnCodesFormAuthenticator.java:17`.\nF6: MENTION \u2014 The typo is real, but it is only a config alias in a test and nothing was shown to look it up.\nF7: MENTION \u2014 The literal matches `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID` and `CredentialProvider` is imported, so nothing fails. Using a literal is only a maintainability point."
+}

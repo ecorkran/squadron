@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr107534",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With query or shard splitting on, an ad hoc filter on a parsed label (e.g. `{app=\"x\"} | logfmt` with `level=error`) is applied again by `DataSourceWithBackend.query`, because `addFilterAsLabelFilter` doesn't dedupe. Loki gets the same stage twice (split path) or three times (shard path); rows are unchanged, but the change introduced this wrong outgoing query."
+  ],
+  "1": [
+   "MENTION",
+   "The filter does now run before interpolation, but it needs a whole expression that is a variable resolving to empty. On the plain split path `filterQuery` drops it harmlessly; the shard path could hit an empty-request `TypeError` in `runSplitGroupedQueries`, but only in a far-fetched setup."
+  ]
+ },
+ "cost_usd": 0.1888765,
+ "raw_output": "F1: FIX \u2014 With query or shard splitting on, an ad hoc filter on a parsed label (e.g. `{app=\"x\"} | logfmt` with `level=error`) is applied again by `DataSourceWithBackend.query`, because `addFilterAsLabelFilter` doesn't dedupe. Loki gets the same stage twice (split path) or three times (shard path); rows are unchanged, but the change introduced this wrong outgoing query.\nF2: MENTION \u2014 The filter does now run before interpolation, but it needs a whole expression that is a variable resolving to empty. On the plain split path `filterQuery` drops it harmlessly; the shard path could hit an empty-request `TypeError` in `runSplitGroupedQueries`, but only in a far-fetched setup."
+}

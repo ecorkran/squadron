@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr80329",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Every cleanup run that finds rows logs at Error level (`xorm_store.go:534-579`), including up to a full batch of IDs, and the ticker now fires every minute. This floods production logs with false errors and can trip error-rate alerting; remove these calls or demote them to Debug without the ID list."
+  ],
+  "1": [
+   "FIX",
+   "With `cleanupjob_batchsize` above 65,535 (uncapped) and enough matching rows on Postgres or MySQL, `deleteByIDs` exceeds the bind-parameter limit and cleanup fails on every cycle. The old `LIMIT` subquery accepted such settings, so chunk the DELETE or clamp the value."
+  ],
+  "2": [
+   "MENTION",
+   "True that `err` is always nil at lines 534, 554 and 576, but it only adds a useless log field with no behavior effect, and the F1 fix to these same log calls covers it."
+  ]
+ },
+ "cost_usd": 0.0784448,
+ "raw_output": "F1: FIX \u2014 Every cleanup run that finds rows logs at Error level (`xorm_store.go:534-579`), including up to a full batch of IDs, and the ticker now fires every minute. This floods production logs with false errors and can trip error-rate alerting; remove these calls or demote them to Debug without the ID list.\nF2: FIX \u2014 With `cleanupjob_batchsize` above 65,535 (uncapped) and enough matching rows on Postgres or MySQL, `deleteByIDs` exceeds the bind-parameter limit and cleanup fails on every cycle. The old `LIMIT` subquery accepted such settings, so chunk the DELETE or clamp the value.\nF3: MENTION \u2014 True that `err` is always nil at lines 534, 554 and 576, but it only adds a useless log field with no behavior effect, and the F1 fix to these same log calls covers it."
+}

@@ -1,0 +1,45 @@
+{
+ "case": "sentry-greptile-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "This triggers when any of a replay's error events is missing from nodestore (the Django backend omits it) or when only some are cached (`base.py:205` appends cache hits last). `zip(error_ids, events.values())` then gives titles, messages and timestamps the wrong error IDs and can drop entries, so look up each event by its node ID."
+  ],
+  "1": [
+   "MENTION",
+   "The branch does render hard-coded empty data, but `use-table-widget-visualization` appears nowhere else in the repo, so it isn't registered and can't be turned on. It is evidently unfinished scaffolding behind a flag."
+  ],
+  "2": [
+   "MENTION",
+   "Only a report with both `age: 0` and `timestamp: 0` gets through, because if either is non-zero the other field's validator rejects it. That is a far-fetched input, and its only effect is that a metric gets counted."
+  ],
+  "3": [
+   "MENTION",
+   "`useProjectFromId` can't tell \"still loading\" from \"missing\", so the error could flash if the replay record arrives before the project list. It clears itself once projects load."
+  ],
+  "4": [
+   "MENTION",
+   "The removal of the \"Type\" rows is evidently deliberate, and the only gap raised is test coverage."
+  ],
+  "5": [
+   "FIX",
+   "Anyone who can send events can put `](https://evil)` in a title, which now closes the link text early and turns the Sentry issue link in a GitHub or GitLab PR comment into an attacker's link. Unescaped titles predate this change, but moving them into link text exposes the issue link itself, so escape the Markdown characters."
+  ],
+  "6": [
+   "MENTION",
+   "The event is registered and works when the endpoint is imported, so this is only a matter of file placement and convention."
+  ]
+ },
+ "cost_usd": 0.5918275000000001,
+ "raw_output": "F1: FIX \u2014 This triggers when any of a replay's error events is missing from nodestore (the Django backend omits it) or when only some are cached (`base.py:205` appends cache hits last). `zip(error_ids, events.values())` then gives titles, messages and timestamps the wrong error IDs and can drop entries, so look up each event by its node ID.\nF2: MENTION \u2014 The branch does render hard-coded empty data, but `use-table-widget-visualization` appears nowhere else in the repo, so it isn't registered and can't be turned on. It is evidently unfinished scaffolding behind a flag.\nF3: MENTION \u2014 Only a report with both `age: 0` and `timestamp: 0` gets through, because if either is non-zero the other field's validator rejects it. That is a far-fetched input, and its only effect is that a metric gets counted.\nF4: MENTION \u2014 `useProjectFromId` can't tell \"still loading\" from \"missing\", so the error could flash if the replay record arrives before the project list. It clears itself once projects load.\nF5: MENTION \u2014 The removal of the \"Type\" rows is evidently deliberate, and the only gap raised is test coverage.\nF6: FIX \u2014 Anyone who can send events can put `](https://evil)` in a title, which now closes the link text early and turns the Sentry issue link in a GitHub or GitLab PR comment into an attacker's link. Unescaped titles predate this change, but moving them into link text exposes the issue link itself, so escape the Markdown characters.\nF7: MENTION \u2014 The event is registered and works when the endpoint is imported, so this is only a matter of file placement and convention."
+}

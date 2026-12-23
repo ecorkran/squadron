@@ -1,0 +1,35 @@
+{
+ "case": "sentry-ge77754",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "True: `queued: datetime = timezone.now()` is evaluated once, when the class is defined. Nothing reads `queued`, so there is no behavior effect today."
+  ],
+  "1": [
+   "MENTION",
+   "True that `from_dict` doesn't validate types and fails open without a log. The only payload producer found is `to_dict()` on a source built from a real integration, sent under pickle, so a malformed payload is far-fetched."
+  ],
+  "2": [
+   "MENTION",
+   "True that a second linked issue in the same integration no longer receives the inbound-originated assignment. The change's comment and code deliberately suppress per integration to prevent sync cycles, so this is the intended design."
+  ],
+  "3": [
+   "DROP",
+   "`CELERY_TASK_SERIALIZER = \"pickle\"` and `CELERY_ACCEPT_CONTENT = {\"pickle\"}` (`src/sentry/conf/server.py:739-741`), so the `datetime` in the task kwargs serializes fine."
+  ],
+  "4": [
+   "MENTION",
+   "The `inalid` typo in the test name is real but has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.0693336,
+ "raw_output": "F1: MENTION \u2014 True: `queued: datetime = timezone.now()` is evaluated once, when the class is defined. Nothing reads `queued`, so there is no behavior effect today.\nF2: MENTION \u2014 True that `from_dict` doesn't validate types and fails open without a log. The only payload producer found is `to_dict()` on a source built from a real integration, sent under pickle, so a malformed payload is far-fetched.\nF3: MENTION \u2014 True that a second linked issue in the same integration no longer receives the inbound-originated assignment. The change's comment and code deliberately suppress per integration to prevent sync cycles, so this is the intended design.\nF4: DROP \u2014 `CELERY_TASK_SERIALIZER = \"pickle\"` and `CELERY_ACCEPT_CONTENT = {\"pickle\"}` (`src/sentry/conf/server.py:739-741`), so the `datetime` in the task kwargs serializes fine.\nF5: MENTION \u2014 The `inalid` typo in the test name is real but has no behavior effect."
+}

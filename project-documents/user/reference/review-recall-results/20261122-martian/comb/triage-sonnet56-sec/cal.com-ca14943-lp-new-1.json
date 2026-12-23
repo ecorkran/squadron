@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca14943",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "DROP",
+   "The \"fails twice, then succeeds\" scenario can't happen in sequential runs: `deleteMany` removes rows with `retryCount > 1` before `findMany`, so a successful send leaves at most 1. Only the SMS cron increments the counter, so no non-SMS rows are affected; reaching a scheduled row with count 2 would need overlapping runs."
+  ],
+  "1": [
+   "FIX",
+   "If a booking cancellation deletes the row mid-run, or the DB fails briefly, the `update` in the `catch` throws (P2025 for a missing row) and escapes the loop. The remaining reminders are skipped, the request fails, and the original error is never logged; before this change the loop carried on."
+  ],
+  "2": [
+   "FIX",
+   "Overlapping cron runs can both read the same count and write the same `count + 1`, losing a failed attempt and allowing more retries than the cap. Use `retryCount: { increment: 1 }` in both places."
+  ],
+  "3": [
+   "MENTION",
+   "SMS-locked and Twilio config failures do use up retries and lead to deletion, but capping failed attempts is evidently what the change intends. The quota claim is wrong: `checkSMSRateLimit` changes the lock state rather than throwing on an exceeded limit."
+  ]
+ },
+ "cost_usd": 0.0921863,
+ "raw_output": "F1: DROP \u2014 The \"fails twice, then succeeds\" scenario can't happen in sequential runs: `deleteMany` removes rows with `retryCount > 1` before `findMany`, so a successful send leaves at most 1. Only the SMS cron increments the counter, so no non-SMS rows are affected; reaching a scheduled row with count 2 would need overlapping runs.\nF2: FIX \u2014 If a booking cancellation deletes the row mid-run, or the DB fails briefly, the `update` in the `catch` throws (P2025 for a missing row) and escapes the loop. The remaining reminders are skipped, the request fails, and the original error is never logged; before this change the loop carried on.\nF3: FIX \u2014 Overlapping cron runs can both read the same count and write the same `count + 1`, losing a failed attempt and allowing more retries than the cap. Use `retryCount: { increment: 1 }` in both places.\nF4: MENTION \u2014 SMS-locked and Twilio config failures do use up retries and lead to deletion, but capping failed attempts is evidently what the change intends. The quota claim is wrong: `checkSMSRateLimit` changes the lock state rather than throwing on an exceeded limit."
+}

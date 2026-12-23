@@ -1,0 +1,25 @@
+{
+ "case": "sentry-ge93824",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Spawn-context processes are `SpawnProcess`, a `BaseProcess` subclass and not an instance of `multiprocessing.Process`, so `kill()` at `flusher.py:254` never runs in production. A hung flusher survives while its replacement flushes the same shards, which risks duplicate segments; `join()` at line 346 likewise never terminates a flusher that outlives the deadline."
+  ],
+  "1": [
+   "MENTION",
+   "The claim holds (`0` falls back to one process per shard, and a negative value raises `KeyError` at startup), but it takes a deliberately nonsensical operator-supplied flag. A negative value fails loudly and `0` just uses the per-shard default."
+  ],
+  "2": [
+   "MENTION",
+   "The `shard` vs `shards` keys and the list vs single-integer values are inconsistent as described, but this only affects metric tag naming, not how the flusher behaves."
+  ]
+ },
+ "cost_usd": 0.07857890000000001,
+ "raw_output": "F1: FIX \u2014 Spawn-context processes are `SpawnProcess`, a `BaseProcess` subclass and not an instance of `multiprocessing.Process`, so `kill()` at `flusher.py:254` never runs in production. A hung flusher survives while its replacement flushes the same shards, which risks duplicate segments; `join()` at line 346 likewise never terminates a flusher that outlives the deadline.\nF2: MENTION \u2014 The claim holds (`0` falls back to one process per shard, and a negative value raises `KeyError` at startup), but it takes a deliberately nonsensical operator-supplied flag. A negative value fails loudly and `0` just uses the per-shard default.\nF3: MENTION \u2014 The `shard` vs `shards` keys and the list vs single-integer values are inconsistent as described, but this only affects metric tag naming, not how the flusher behaves."
+}

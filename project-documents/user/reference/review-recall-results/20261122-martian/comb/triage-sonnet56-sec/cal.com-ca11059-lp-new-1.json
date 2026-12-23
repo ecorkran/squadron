@@ -1,0 +1,110 @@
+{
+ "case": "cal.com-ca11059",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`salesforce/lib/CalendarService.ts` calls `prisma.credential.update` without importing `prisma`, so this is a type error and, at runtime, every Salesforce client init rejects after the token refresh."
+  ],
+  "1": [
+   "FIX",
+   "On any Google token refresh, the `{success, data}` wrapper is written to `credential.key`, so the next `googleCredentialSchema.parse` rejects it and that user's Google Calendar breaks. Persist `.data`."
+  ],
+  "2": [
+   "FIX",
+   "In sync mode, a Zoho Bigin refresh sends `credential.id` as `calcomUserId`, so the endpoint may return tokens for a different user, which are then saved on this credential. Pass `credential.userId`."
+  ],
+  "3": [
+   "FIX",
+   "A refresh response without `refresh_token` (optional for Office 365, and always stripped by the sync-mode schema) yields the literal `\"refresh_token\"`, which overwrites the real stored token. Sync mode also strips the expiry fields that callers need."
+  ],
+  "4": [
+   "FIX",
+   "With sync enabled, Google, HubSpot, Zoho CRM and Zoho Bigin get a raw fetch `Response` instead of their native token shape, so refreshes fail or HubSpot persists a `NaN` expiry."
+  ],
+  "5": [
+   "FIX",
+   "A sync webhook for `google-calendar`, `lark-calendar`, `office365-calendar`, `zoom` or `msteams` indexes the folder-keyed `appStoreMetadata` by DB slug and returns 404, so those credentials can never be synced."
+  ],
+  "6": [
+   "FIX",
+   "In sync mode, a Zoom refresh sends `appSlug: \"zoomvideo\"` while the app's slug is `\"zoom\"`, so the sync endpoint and webhook cannot resolve it."
+  ],
+  "7": [
+   "MENTION",
+   "`response.ok` would be more robust, but this server-side fetch to Salesforce is not expected to get an empty or different reason phrase on success. The dead `success` check has no behavior effect."
+  ],
+  "8": [
+   "MENTION",
+   "The explicit log is gone, but `handleErrorsJson` still logs the body for ordinary non-gzip HTTP errors and the parser still throws. This is mainly a loss of diagnostics."
+  ],
+  "9": [
+   "MENTION",
+   "The `!success` checks are unreachable because the helper throws, but failures still surface as the same error."
+  ],
+  "10": [
+   "FIX",
+   "The webhook secret, which guards credential writes, is compared with `!==`, a timing side channel open to any unauthenticated caller. Use a constant-time comparison; the empty-secret case is already blocked by the enable gate."
+  ],
+  "11": [
+   "MENTION",
+   "Malformed input returns 500 rather than 400 and the decrypted shape is unchecked, but only a trusted caller holding the webhook secret reaches this, and decrypt or parse failures store nothing."
+  ],
+  "12": [
+   "DROP",
+   "Both computed keys collapse to `\"[object Object]\"`, but the later `z.unknown().optional()` entry overwrites the numeric one, so no such property is required and real responses do not fail for this reason."
+  ],
+  "13": [
+   "FIX",
+   "Same defect as F4: a response lacking `refresh_token` makes callers persist the literal `\"refresh_token\"` over the real one, and later refreshes fail."
+  ],
+  "14": [
+   "FIX",
+   "Same defect as F5: the sync branch returns a `Response` where Google, HubSpot and both Zoho services read parsed token fields, so refresh breaks in sync mode."
+  ],
+  "15": [
+   "FIX",
+   "Same defect as F3: `credentialId` is `credential.id`, so the sync endpoint receives the wrong user ID."
+  ],
+  "16": [
+   "MENTION",
+   "Same as F8: using `statusText` is fragile but has no believable failure here, and `HttpError` is imported."
+  ],
+  "17": [
+   "MENTION",
+   "The failure branches are unreachable, but the thrown error still rejects the operation."
+  ],
+  "18": [
+   "MENTION",
+   "Same as F9: this is a diagnostics loss only, and HTTP error bodies are mostly still logged by `handleErrorsJson`."
+  ],
+  "19": [
+   "MENTION",
+   "The constant is a string or undefined rather than a boolean, but every use is a truthiness check."
+  ]
+ },
+ "cost_usd": 0.23666990000000002,
+ "raw_output": "F1: FIX \u2014 `salesforce/lib/CalendarService.ts` calls `prisma.credential.update` without importing `prisma`, so this is a type error and, at runtime, every Salesforce client init rejects after the token refresh.\nF2: FIX \u2014 On any Google token refresh, the `{success, data}` wrapper is written to `credential.key`, so the next `googleCredentialSchema.parse` rejects it and that user's Google Calendar breaks. Persist `.data`.\nF3: FIX \u2014 In sync mode, a Zoho Bigin refresh sends `credential.id` as `calcomUserId`, so the endpoint may return tokens for a different user, which are then saved on this credential. Pass `credential.userId`.\nF4: FIX \u2014 A refresh response without `refresh_token` (optional for Office 365, and always stripped by the sync-mode schema) yields the literal `\"refresh_token\"`, which overwrites the real stored token. Sync mode also strips the expiry fields that callers need.\nF5: FIX \u2014 With sync enabled, Google, HubSpot, Zoho CRM and Zoho Bigin get a raw fetch `Response` instead of their native token shape, so refreshes fail or HubSpot persists a `NaN` expiry.\nF6: FIX \u2014 A sync webhook for `google-calendar`, `lark-calendar`, `office365-calendar`, `zoom` or `msteams` indexes the folder-keyed `appStoreMetadata` by DB slug and returns 404, so those credentials can never be synced.\nF7: FIX \u2014 In sync mode, a Zoom refresh sends `appSlug: \"zoomvideo\"` while the app's slug is `\"zoom\"`, so the sync endpoint and webhook cannot resolve it.\nF8: MENTION \u2014 `response.ok` would be more robust, but this server-side fetch to Salesforce is not expected to get an empty or different reason phrase on success. The dead `success` check has no behavior effect.\nF9: MENTION \u2014 The explicit log is gone, but `handleErrorsJson` still logs the body for ordinary non-gzip HTTP errors and the parser still throws. This is mainly a loss of diagnostics.\nF10: MENTION \u2014 The `!success` checks are unreachable because the helper throws, but failures still surface as the same error.\nF11: FIX \u2014 The webhook secret, which guards credential writes, is compared with `!==`, a timing side channel open to any unauthenticated caller. Use a constant-time comparison; the empty-secret case is already blocked by the enable gate.\nF12: MENTION \u2014 Malformed input returns 500 rather than 400 and the decrypted shape is unchecked, but only a trusted caller holding the webhook secret reaches this, and decrypt or parse failures store nothing.\nF13: DROP \u2014 Both computed keys collapse to `\"[object Object]\"`, but the later `z.unknown().optional()` entry overwrites the numeric one, so no such property is required and real responses do not fail for this reason.\nF14: FIX \u2014 Same defect as F4: a response lacking `refresh_token` makes callers persist the literal `\"refresh_token\"` over the real one, and later refreshes fail.\nF15: FIX \u2014 Same defect as F5: the sync branch returns a `Response` where Google, HubSpot and both Zoho services read parsed token fields, so refresh breaks in sync mode.\nF16: FIX \u2014 Same defect as F3: `credentialId` is `credential.id`, so the sync endpoint receives the wrong user ID.\nF17: MENTION \u2014 Same as F8: using `statusText` is fragile but has no believable failure here, and `HttpError` is imported.\nF18: MENTION \u2014 The failure branches are unreachable, but the thrown error still rejects the operation.\nF19: MENTION \u2014 Same as F9: this is a diagnostics loss only, and HTTP error bodies are mostly still logged by `handleErrorsJson`.\nF20: MENTION \u2014 The constant is a string or undefined rather than a boolean, but every use is a truthiness check."
+}

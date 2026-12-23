@@ -652,3 +652,13 @@ The 389 judge answers KEEP or DROP and is told never to weigh likelihood or impa
 - FIX holds 60% of the known bugs (57 of 95). The other 35 in MENTION stay visible but would not be fixed.
 - The 17 critical or high ones in MENTION and the 2 in DROP had their reasons read, not checked against the code. Most are defensible (no effect today, older than the change, readability). Doubtful: unescaped SQL from an admin setting, non-atomic backup-code consumption, `request.referer` in a script, all discounted as far-fetched or hardening.
 - One run, one model, public PRs that the model may have seen in training. The CLI reported $7.60 for the 50 calls, on the subscription.
+
+Rerun the same day with one rule added to `triage.yaml`: a true security hole, or a broken use-once or limit guarantee, is always FIX however unlikely (PM). Outputs in `comb/triage-sonnet56-sec/`, $7.75.
+
+| Pile | Findings | With a known bug | Known bugs | Critical+high |
+|---|---|---|---|---|
+| FIX | 126 | 56 (44%) | 62 | 32 |
+| MENTION | 106 | 30 (28%) | 30 | 14 |
+| DROP | 32 | 3 (9%) | 3 | 2 |
+
+- 21 findings moved into FIX, among them the backup-code replay, the unescaped SQL, the non-atomic device limit and unlimited invitation emails. 4 moved from FIX to MENTION and 2 from MENTION to DROP, so some movement is run-to-run variation; one run cannot separate it from the rule.

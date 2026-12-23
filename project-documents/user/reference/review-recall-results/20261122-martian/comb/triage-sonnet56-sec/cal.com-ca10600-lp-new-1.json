@@ -1,0 +1,50 @@
+{
+ "case": "cal.com-ca10600",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A direct POST to the credentials callback with an email, a valid backup code and any non-empty `totpCode` skips the password check at `next-auth-options.ts:121` and logs in. The older guard already skipped the password, but this change lets a leaked backup-code file alone take over the account."
+  ],
+  "1": [
+   "FIX",
+   "Concurrent logins can spend the same code twice, because the read, check and whole-array write at `next-auth-options.ts:139-156` are not atomic. Concurrent logins with different codes can also restore an already used one, which breaks the single-use guarantee."
+  ],
+  "2": [
+   "FIX",
+   "Escape or an overlay click on the backup-code step only toggles `open` and never calls `onEnable`, so `viewer.me` stays stale and shows 2FA off while the server has it on. If the user then reloads or navigates away, the codes are gone for good."
+  ],
+  "3": [
+   "MENTION",
+   "The unawaited `writeText` can show a false success if the write is rejected, but that is rare for a click-initiated write, and the codes stay on screen with a download option. In an insecure context `navigator.clipboard` is undefined, so it throws before the toast."
+  ],
+  "4": [
+   "FIX",
+   "Codes are lowercase hex, but the placeholder is uppercase and mobile keyboards commonly auto-capitalize the first letter of a text input. The exact `indexOf` in both login and disable then rejects a valid code, when the user has already lost their authenticator."
+  ],
+  "5": [
+   "MENTION",
+   "Adding `backupCodes` to the type-level omit list in `createContext.ts` would be sensible hardening, but the finding shows no current leak or behavior effect."
+  ],
+  "6": [
+   "MENTION",
+   "The default export in `BackupCode.tsx` is misnamed `TwoFactor`; this is naming only, with no behavior effect."
+  ],
+  "7": [
+   "DROP",
+   "The full `EnableTwoFactorModal.tsx` has no remaining `TextField` reference, so removing the import cannot break compilation."
+  ]
+ },
+ "cost_usd": 0.1396141,
+ "raw_output": "F1: FIX \u2014 A direct POST to the credentials callback with an email, a valid backup code and any non-empty `totpCode` skips the password check at `next-auth-options.ts:121` and logs in. The older guard already skipped the password, but this change lets a leaked backup-code file alone take over the account.\nF2: FIX \u2014 Concurrent logins can spend the same code twice, because the read, check and whole-array write at `next-auth-options.ts:139-156` are not atomic. Concurrent logins with different codes can also restore an already used one, which breaks the single-use guarantee.\nF3: FIX \u2014 Escape or an overlay click on the backup-code step only toggles `open` and never calls `onEnable`, so `viewer.me` stays stale and shows 2FA off while the server has it on. If the user then reloads or navigates away, the codes are gone for good.\nF4: MENTION \u2014 The unawaited `writeText` can show a false success if the write is rejected, but that is rare for a click-initiated write, and the codes stay on screen with a download option. In an insecure context `navigator.clipboard` is undefined, so it throws before the toast.\nF5: FIX \u2014 Codes are lowercase hex, but the placeholder is uppercase and mobile keyboards commonly auto-capitalize the first letter of a text input. The exact `indexOf` in both login and disable then rejects a valid code, when the user has already lost their authenticator.\nF6: MENTION \u2014 Adding `backupCodes` to the type-level omit list in `createContext.ts` would be sensible hardening, but the finding shows no current leak or behavior effect.\nF7: MENTION \u2014 The default export in `BackupCode.tsx` is misnamed `TwoFactor`; this is naming only, with no behavior effect.\nF8: DROP \u2014 The full `EnableTwoFactorModal.tsx` has no remaining `TextField` reference, so removing the import cannot break compilation."
+}
