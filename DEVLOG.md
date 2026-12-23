@@ -16,7 +16,7 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 ### Slice 389: Judge PR Findings Before Posting — design complete
 
 - **Document:** `project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md`; `cf validate design` passes. No `pending-pm` decision.
-- **Decided:** the option is `--judge` on `sq review pr --post` (new review or `--from`); the judge is the shipped `comb` template and call, unchanged, in one call over the `concern` and `fail` findings, reading a scratch worktree at the reviewed commit; the model is the config key `review.pr_judge_model`, with no default; a judge that fails posts nothing and exits 1; verdicts, model and cost go to `pr-<n>-judge.code.json` beside the review; the judge is measured on the 50-PR benchmark (`sol-r` and `opus-high`, each alone) before the slice merges.
+- **Decided:** the option is `--judge` on `sq review pr --post` (new review or `--from`); the judge is the shipped `comb` template and call, unchanged, in one call over the `concern` and `fail` findings, reading a scratch worktree at the reviewed commit; the model is the config key `review.pr_judge_model`, with no default; a judge that fails posts nothing and exits 1; verdicts, model and cost go to a `-judge.` record file beside the review (`pr-<n>-judge.code.md.json`), which does not gate the post; conventions and config come from the operator's checkout, never the PR worktree; the judge is measured on the 50-PR benchmark with `sol-r` before the slice merges.
 - **Also edited:** the slice plan entry (the judge reads the changed-file list, not the diff) and the architecture's Anticipated Slices list.
 - **Next:** Phase 5, task breakdown for 389. The order stays 387 → 389 → 388.
 
