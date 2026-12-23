@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`UsersController#create` runs `user.valid?` (line 168) and then `user.save` (line 172), and both run `EmailValidator`, which calls the mutating `should_block?`. Every signup whose email matches a blocklist entry and passes the domain rules therefore adds 2 to `match_count`, which corrupts the blocklist statistics."
+  ],
+  "1": [
+   "FIX",
+   "`BlockedEmail.where(email: email)` is an exact match and nothing on the signup path normalizes case. Anyone on the blocklist can register by changing capitalization, for example `Bad@spamclub.com` or an upper-cased domain."
+  ],
+  "2": [
+   "MENTION",
+   "A taken address does get the generic inline \"invalid email\" reason, but the flash shows the server's actual error, and blocking a rejected address is evidently intended. The singleton controller makes the shared array harmless, and needing a reload only matters if the address becomes acceptable during the same page session."
+  ],
+  "3": [
+   "DROP",
+   "`be_within_one_second_of` is a custom matcher defined in `spec/support/time_matcher.rb` and already used by other specs."
+  ]
+ },
+ "cost_usd": 0.0739006,
+ "raw_output": "F1: FIX \u2014 `UsersController#create` runs `user.valid?` (line 168) and then `user.save` (line 172), and both run `EmailValidator`, which calls the mutating `should_block?`. Every signup whose email matches a blocklist entry and passes the domain rules therefore adds 2 to `match_count`, which corrupts the blocklist statistics.\nF2: FIX \u2014 `BlockedEmail.where(email: email)` is an exact match and nothing on the signup path normalizes case. Anyone on the blocklist can register by changing capitalization, for example `Bad@spamclub.com` or an upper-cased domain.\nF3: MENTION \u2014 A taken address does get the generic inline \"invalid email\" reason, but the flash shows the server's actual error, and blocking a rejected address is evidently intended. The singleton controller makes the shared array harmless, and needing a reload only matters if the address becomes acceptable during the same page session.\nF4: DROP \u2014 `be_within_one_second_of` is a custom matcher defined in `spec/support/time_matcher.rb` and already used by other specs."
+}

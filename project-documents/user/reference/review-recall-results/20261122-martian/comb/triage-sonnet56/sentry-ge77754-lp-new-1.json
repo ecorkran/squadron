@@ -1,0 +1,35 @@
+{
+ "case": "sentry-ge77754",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "True: `timezone.now()` is evaluated once, when the class is defined. Nothing in the code shown reads `queued` (it is only carried in the task payload), so it has no behavior effect today."
+  ],
+  "1": [
+   "MENTION",
+   "True that `from_dict` doesn't validate types and fails silently, but the only producer I found is `to_dict()` on a source built from a real integration's integer id. A malformed payload is far-fetched."
+  ],
+  "2": [
+   "MENTION",
+   "True that every linked issue in the originating integration is skipped. The code and its comment show that per-integration suppression is the intended loop guard."
+  ],
+  "3": [
+   "DROP",
+   "Celery uses the pickle serializer (`src/sentry/conf/server.py:739-741`), so a `datetime` in the task kwargs serializes without error."
+  ],
+  "4": [
+   "MENTION",
+   "The typo `inalid` in the test name is real but has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.0748295,
+ "raw_output": "F1: MENTION \u2014 True: `timezone.now()` is evaluated once, when the class is defined. Nothing in the code shown reads `queued` (it is only carried in the task payload), so it has no behavior effect today.\nF2: MENTION \u2014 True that `from_dict` doesn't validate types and fails silently, but the only producer I found is `to_dict()` on a source built from a real integration's integer id. A malformed payload is far-fetched.\nF3: MENTION \u2014 True that every linked issue in the originating integration is skipped. The code and its comment show that per-integration suppression is the intended loop guard.\nF4: DROP \u2014 Celery uses the pickle serializer (`src/sentry/conf/server.py:739-741`), so a `datetime` in the task kwargs serializes without error.\nF5: MENTION \u2014 The typo `inalid` in the test name is real but has no behavior effect."
+}

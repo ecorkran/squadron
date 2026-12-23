@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke38446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "The codes do reach `updateCredential` raw, but that matches how `CredentialInput` hands raw passwords to user storage, leaving hashing to the provider, and it is evidently the intent here. The only plaintext store shown is the test provider; documenting the contract in the javadoc would help."
+  ],
+  "1": [
+   "MENTION",
+   "The test provider's `isValid` never removes a used code. Single use for federated credentials is the provider's job, and this one is only a test fixture, so no production behaviour is affected."
+  ],
+  "2": [
+   "FIX",
+   "Trigger: a federated user who already has locally stored codes regenerates them after their provider starts accepting recovery-code updates. `createRecoveryCodesCredential` leaves the old local credential in place and the local validator in `UserCredentialManager.isValid` still accepts it, so codes the user meant to replace, possibly leaked ones, remain usable."
+  ],
+  "3": [
+   "MENTION",
+   "The rebuilt model has no ID, but only the test provider builds it that way, and it never consumes codes, so `removeStoredCredentialById(null)` is not reached through the normal flow."
+  ],
+  "4": [
+   "DROP",
+   "`import org.keycloak.models.utils.RecoveryAuthnCodesUtils;` is already at line 17 of `RecoveryAuthnCodesFormAuthenticator.java`."
+  ],
+  "5": [
+   "MENTION",
+   "The \"suthenticator\" typo is real, but it is only a config alias in a test, with no behaviour effect shown."
+  ],
+  "6": [
+   "MENTION",
+   "The literal matches `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID` (`\"keycloak-recovery-authn-codes\"`), so there is no NPE. Using a literal instead of a shared constant is only a maintainability point."
+  ]
+ },
+ "cost_usd": 0.1590365,
+ "raw_output": "F1: MENTION \u2014 The codes do reach `updateCredential` raw, but that matches how `CredentialInput` hands raw passwords to user storage, leaving hashing to the provider, and it is evidently the intent here. The only plaintext store shown is the test provider; documenting the contract in the javadoc would help.\nF2: MENTION \u2014 The test provider's `isValid` never removes a used code. Single use for federated credentials is the provider's job, and this one is only a test fixture, so no production behaviour is affected.\nF3: FIX \u2014 Trigger: a federated user who already has locally stored codes regenerates them after their provider starts accepting recovery-code updates. `createRecoveryCodesCredential` leaves the old local credential in place and the local validator in `UserCredentialManager.isValid` still accepts it, so codes the user meant to replace, possibly leaked ones, remain usable.\nF4: MENTION \u2014 The rebuilt model has no ID, but only the test provider builds it that way, and it never consumes codes, so `removeStoredCredentialById(null)` is not reached through the normal flow.\nF5: DROP \u2014 `import org.keycloak.models.utils.RecoveryAuthnCodesUtils;` is already at line 17 of `RecoveryAuthnCodesFormAuthenticator.java`.\nF6: MENTION \u2014 The \"suthenticator\" typo is real, but it is only a config alias in a test, with no behaviour effect shown.\nF7: MENTION \u2014 The literal matches `RecoveryAuthnCodesCredentialProviderFactory.PROVIDER_ID` (`\"keycloak-recovery-authn-codes\"`), so there is no NPE. Using a literal instead of a shared constant is only a maintainability point."
+}

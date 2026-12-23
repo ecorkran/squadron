@@ -1,0 +1,15 @@
+{
+ "case": "sentry-ge80168",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `MetricAlertDetectorHandler` implements none of the four abstract members, so evaluating any `metric_alert_fire` detector through `Detector.detector_handler` raises `TypeError` where it previously returned a no-op, aborting that `process_detectors` call. I found no production caller of `process_detectors` yet, so this is latent, but the change broke the registered handler's contract; restore a no-op (returning `{}`) or implement the members."
+  ]
+ },
+ "cost_usd": 0.0777549,
+ "raw_output": "F1: FIX \u2014 True: `MetricAlertDetectorHandler` implements none of the four abstract members, so evaluating any `metric_alert_fire` detector through `Detector.detector_handler` raises `TypeError` where it previously returned a no-op, aborting that `process_detectors` call. I found no production caller of `process_detectors` yet, so this is latent, but the change broke the registered handler's contract; restore a no-op (returning `{}`) or implement the members."
+}

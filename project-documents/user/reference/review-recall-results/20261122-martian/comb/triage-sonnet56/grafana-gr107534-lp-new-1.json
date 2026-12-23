@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr107534",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "True: `DataSourceWithBackend` re-applies `applyTemplateVariables` to the already-interpolated targets, so a parsed-label ad hoc filter is appended twice on the split path and three times on the shard path. The repeats are identical ANDed predicates and stream-selector filters are deduped, so results don't change; the cost is redundant query text, a stale docstring and no test for it."
+  ],
+  "1": [
+   "MENTION",
+   "True: the shard path now filters on the raw `expr`, so a variable-only query that resolves to empty gets through. With another shardable query this can reach `runSplitQuery` with no requests and throw, but it takes a query consisting solely of an empty-valued variable, which is far-fetched."
+  ]
+ },
+ "cost_usd": 0.18177089999999999,
+ "raw_output": "F1: MENTION \u2014 True: `DataSourceWithBackend` re-applies `applyTemplateVariables` to the already-interpolated targets, so a parsed-label ad hoc filter is appended twice on the split path and three times on the shard path. The repeats are identical ANDed predicates and stream-selector filters are deduped, so results don't change; the cost is redundant query text, a stale docstring and no test for it.\nF2: MENTION \u2014 True: the shard path now filters on the raw `expr`, so a variable-only query that resolves to empty gets through. With another shardable query this can reach `runSplitQuery` with no requests and throw, but it takes a query consisting solely of an empty-valued variable, which is far-fetched."
+}

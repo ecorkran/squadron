@@ -1,0 +1,25 @@
+{
+ "case": "sentry-ge93824",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`spawn` creates a `SpawnProcess`, a `BaseProcess` subclass that is not a `multiprocessing.Process`, so `kill()` at flusher.py:254 never runs in production. A hung flusher stays alive while its replacement flushes the same shards, risking duplicate segments; fix the same guard in `join()` (that one predates this change)."
+  ],
+  "1": [
+   "MENTION",
+   "True: `0` falls back to one process per shard, and a negative value raises `KeyError` during construction. It takes an operator deliberately passing a nonsensical value (the default is 1), and a negative one fails immediately at startup."
+  ],
+  "2": [
+   "MENTION",
+   "True: `wait_produce` is tagged `shards` while the other metrics use `shard`, and the values are a joined list in some places and a single integer in others. This affects only metric tagging and dashboard consistency, not processing."
+  ]
+ },
+ "cost_usd": 0.0772273,
+ "raw_output": "F1: FIX \u2014 `spawn` creates a `SpawnProcess`, a `BaseProcess` subclass that is not a `multiprocessing.Process`, so `kill()` at flusher.py:254 never runs in production. A hung flusher stays alive while its replacement flushes the same shards, risking duplicate segments; fix the same guard in `join()` (that one predates this change).\nF2: MENTION \u2014 True: `0` falls back to one process per shard, and a negative value raises `KeyError` during construction. It takes an operator deliberately passing a nonsensical value (the default is 1), and a negative one fails immediately at startup.\nF3: MENTION \u2014 True: `wait_produce` is tagged `shards` while the other metrics use `shard`, and the values are a joined list in some places and a single integer in others. This affects only metric tagging and dashboard consistency, not processing."
+}

@@ -1,0 +1,15 @@
+{
+ "case": "keycloak-ke32918",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With the org disabled, `update()` sees the wrapped original as ineligible, so setting `hideOnLogin` or `linkOnly`, or removing `BROKER_PUBLIC`, on an enabled org IdP invalidates no login cache. After the org is re-enabled (which doesn't clear these keys), the ORG_ONLY/ALL bean paths re-check only `isEnabled()` and can show a hidden or link-only IdP on the login page; take `original` from `idpDelegate.getById(...)`."
+  ]
+ },
+ "cost_usd": 0.1585727,
+ "raw_output": "F1: FIX \u2014 With the org disabled, `update()` sees the wrapped original as ineligible, so setting `hideOnLogin` or `linkOnly`, or removing `BROKER_PUBLIC`, on an enabled org IdP invalidates no login cache. After the org is re-enabled (which doesn't clear these keys), the ORG_ONLY/ALL bean paths re-check only `isEnabled()` and can show a hidden or link-only IdP on the login page; take `original` from `idpDelegate.getById(...)`."
+}

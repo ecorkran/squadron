@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr106778",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Opening a Grafana rule from a filtered list no longer passes `returnTo`, so the viewer's back button falls back to plain `/alerting/list` (`useReturnTo('/alerting/list')`) and the filters are lost. Restore `createReturnTo()`, as `DataSourceRuleListItem` still does."
+  ],
+  "1": [
+   "FIX",
+   "For a Mimir rule group with `source_tenants` and an available ruler, `RuleActionsButtons.tsx:57` now reports Update as allowed because `isFederated` is hard-coded to `false`. Edit therefore appears on rules that were previously read-only."
+  ],
+  "2": [
+   "FIX",
+   "The Grafana branch in `FilterView` renders `GrafanaRuleListItem` without `key={key}`, unlike its sibling branches. This causes React key warnings and index-based reconciliation, so row state such as an open silence drawer or delete modal can attach to the wrong rule if rows shift."
+  ],
+  "3": [
+   "FIX",
+   "Grafana recording rules in the list view now lose Export, because `ModifyExport` is gated on `isAlertingRule` and no ruler rule is available to grant it. The Pause, Delete and other permanent-delete abilities need care too: `AlertRuleMenu.tsx:123` and `:165` still require `rulerRule` for Pause and Delete, so those items never appear in the list view for any Grafana rule."
+  ],
+  "4": [
+   "DROP",
+   "`UnknownRuleListItem.ruleDefinition` is typed `Rule | RulerRuleDTO` and is only JSON-stringified for display, so passing a Prometheus rule is valid."
+  ]
+ },
+ "cost_usd": 0.2403051,
+ "raw_output": "F1: FIX \u2014 Opening a Grafana rule from a filtered list no longer passes `returnTo`, so the viewer's back button falls back to plain `/alerting/list` (`useReturnTo('/alerting/list')`) and the filters are lost. Restore `createReturnTo()`, as `DataSourceRuleListItem` still does.\nF2: FIX \u2014 For a Mimir rule group with `source_tenants` and an available ruler, `RuleActionsButtons.tsx:57` now reports Update as allowed because `isFederated` is hard-coded to `false`. Edit therefore appears on rules that were previously read-only.\nF3: FIX \u2014 The Grafana branch in `FilterView` renders `GrafanaRuleListItem` without `key={key}`, unlike its sibling branches. This causes React key warnings and index-based reconciliation, so row state such as an open silence drawer or delete modal can attach to the wrong rule if rows shift.\nF4: FIX \u2014 Grafana recording rules in the list view now lose Export, because `ModifyExport` is gated on `isAlertingRule` and no ruler rule is available to grant it. The Pause, Delete and other permanent-delete abilities need care too: `AlertRuleMenu.tsx:123` and `:165` still require `rulerRule` for Pause and Delete, so those items never appear in the list view for any Grafana rule.\nF5: DROP \u2014 `UnknownRuleListItem.ruleDefinition` is typed `Rule | RulerRuleDTO` and is only JSON-stringified for display, so passing a Prometheus rule is valid."
+}

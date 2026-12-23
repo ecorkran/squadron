@@ -1,0 +1,40 @@
+{
+ "case": "keycloak-ke37038",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A caller holding only an all-groups VIEW grant passes `requireManage()` in `GroupsResource.addTopLevelGroup`, so they can create top-level groups or move any subgroup to the top level. This is a privilege escalation even though the javadoc describes it; drop `VIEW` from the global `canManage()` check."
+  ],
+  "1": [
+   "FIX",
+   "With an all-groups VIEW_MEMBERS or MANAGE_MEMBERS grant, the method returns the type resource's UUID, so user search is restricted to a nonexistent group and returns nothing. Per-group grants are never found because those resources have no type, so restricted user counts return 0; fix together with F3, using group IDs (resource names)."
+  ],
+  "2": [
+   "FIX",
+   "`groupsWithPermissionsSubquery` requires a resource named `group.resource.<id>`, but V2 names resources with the bare group ID. Once F2 returns real IDs, a group-restricted admin's search and count would still return nothing."
+  ],
+  "3": [
+   "MENTION",
+   "True that a group with its own resource ignores all-groups grants, but `UserPermissionsV2` uses the same specific-over-type fallback, so it looks like the intended design. The difference between flat and hierarchy listing is a minor inconsistency."
+  ],
+  "4": [
+   "MENTION",
+   "The missing re-initialization for realms already on V2 is real, but it only affects upgrades of an EXPERIMENTAL feature, and migration is outside this change."
+  ],
+  "5": [
+   "DROP",
+   "`hasOneAdminRole` checks client roles on the realm-management or master-realm client, and `admin` is a realm role, not one of those client roles. Admins get access through the composite `MANAGE_USERS` and `VIEW_USERS` roles, so removing it changes nothing."
+  ]
+ },
+ "cost_usd": 0.3219724,
+ "raw_output": "F1: FIX \u2014 A caller holding only an all-groups VIEW grant passes `requireManage()` in `GroupsResource.addTopLevelGroup`, so they can create top-level groups or move any subgroup to the top level. This is a privilege escalation even though the javadoc describes it; drop `VIEW` from the global `canManage()` check.\nF2: FIX \u2014 With an all-groups VIEW_MEMBERS or MANAGE_MEMBERS grant, the method returns the type resource's UUID, so user search is restricted to a nonexistent group and returns nothing. Per-group grants are never found because those resources have no type, so restricted user counts return 0; fix together with F3, using group IDs (resource names).\nF3: FIX \u2014 `groupsWithPermissionsSubquery` requires a resource named `group.resource.<id>`, but V2 names resources with the bare group ID. Once F2 returns real IDs, a group-restricted admin's search and count would still return nothing.\nF4: MENTION \u2014 True that a group with its own resource ignores all-groups grants, but `UserPermissionsV2` uses the same specific-over-type fallback, so it looks like the intended design. The difference between flat and hierarchy listing is a minor inconsistency.\nF5: MENTION \u2014 The missing re-initialization for realms already on V2 is real, but it only affects upgrades of an EXPERIMENTAL feature, and migration is outside this change.\nF6: DROP \u2014 `hasOneAdminRole` checks client roles on the realm-management or master-realm client, and `admin` is a realm role, not one of those client roles. Admins get access through the composite `MANAGE_USERS` and `VIEW_USERS` roles, so removing it changes nothing."
+}

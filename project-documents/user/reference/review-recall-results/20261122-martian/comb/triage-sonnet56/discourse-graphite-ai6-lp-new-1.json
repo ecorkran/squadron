@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai6",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Anonymous viewers of a TL0 user with a website get `website_name` (host, sometimes plus path) although `website` is withheld, and `user.hbs:66-71` displays it, exposing the hidden (possibly spam) link. Gate it in a correctly named `include_website_name?` with `!scope.restrict_user_fields?(object)`, because the current method lacks the `?` and adding the check there would not take effect."
+  ],
+  "1": [
+   "MENTION",
+   "The missing `?` does leave the `website.present?` gate unused under AMS 0.8's `include_<name>?` convention, but on its own it only adds `\"website_name\": null`, which the template hides. The rename is needed anyway as part of the F1 fix."
+  ],
+  "2": [
+   "MENTION",
+   "The broad `rescue nil` is real, but it wraps only `URI(website.to_s).host`, where returning no name for an unparseable website is evidently intended. Narrowing it is a style improvement."
+  ]
+ },
+ "cost_usd": 0.045777700000000004,
+ "raw_output": "F1: FIX \u2014 Anonymous viewers of a TL0 user with a website get `website_name` (host, sometimes plus path) although `website` is withheld, and `user.hbs:66-71` displays it, exposing the hidden (possibly spam) link. Gate it in a correctly named `include_website_name?` with `!scope.restrict_user_fields?(object)`, because the current method lacks the `?` and adding the check there would not take effect.\nF2: MENTION \u2014 The missing `?` does leave the `website.present?` gate unused under AMS 0.8's `include_<name>?` convention, but on its own it only adds `\"website_name\": null`, which the template hides. The rename is needed anyway as part of the F1 fix.\nF3: MENTION \u2014 The broad `rescue nil` is real, but it wraps only `URI(website.to_s).host`, where returning no name for an unparseable website is evidently intended. Narrowing it is a style improvement."
+}

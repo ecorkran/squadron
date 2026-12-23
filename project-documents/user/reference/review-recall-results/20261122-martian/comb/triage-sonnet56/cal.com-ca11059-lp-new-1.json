@@ -1,0 +1,110 @@
+{
+ "case": "cal.com-ca11059",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Any Salesforce calendar use reaches `prisma.credential.update` at `salesforce/lib/CalendarService.ts:96` with no `prisma` import. This fails type-checking, and at runtime the `conn` promise rejects, so every Salesforce operation fails."
+  ],
+  "1": [
+   "FIX",
+   "Every Google token refresh writes the `{success, data}` wrapper to `credential.key`, so the next `googleCredentialSchema.parse` fails and the integration breaks. In sync mode, `res?.data` is also undefined and the refresh silently fails."
+  ],
+  "2": [
+   "FIX",
+   "In sync mode, a Bigin refresh sends the credential row id as `calcomUserId`. The sync endpoint is asked for the wrong user's token, which could then be stored on this credential."
+  ],
+  "3": [
+   "FIX",
+   "A response without `refresh_token` (optional for Office 365, or stripped by the sync-mode schema) causes the literal `\"refresh_token\"` to overwrite the real token, so later refreshes fail. Sync mode also strips expiry fields, giving Zoom a NaN `expiry_date`."
+  ],
+  "4": [
+   "FIX",
+   "In sync mode, Google, HubSpot, Zoho CRM and Bigin read parsed token fields from a raw fetch `Response`. Refreshes fail, and HubSpot can persist a NaN expiry."
+  ],
+  "5": [
+   "FIX",
+   "A webhook call for `google-calendar`, `zoom`, `msteams`, `office365-calendar` or `lark-calendar` looks up a folder-keyed metadata map by slug. It returns 404, so credentials for those apps cannot be synced."
+  ],
+  "6": [
+   "FIX",
+   "A Zoom refresh in sync mode sends `appSlug: \"zoomvideo\"` although the app's slug is `zoom`, so the sync endpoint cannot identify the app."
+  ],
+  "7": [
+   "MENTION",
+   "Using `response.ok` would be more robust, but this HTTP/1.1 fetch to Salesforce returns \"OK\" on success, so an HTTP/2 empty reason phrase is unlikely. The dead `success` check has no effect."
+  ],
+  "8": [
+   "MENTION",
+   "`handleErrorsJson` still logs the body of non-2xx Microsoft responses (`packages/lib/errors.ts:25`). Only the diagnostics for a malformed successful response are lost."
+  ],
+  "9": [
+   "MENTION",
+   "The helper throws, so the callers' `success` checks are dead code, but a failed validation still surfaces as an error."
+  ],
+  "10": [
+   "MENTION",
+   "Timing attacks on this secret over the network are far-fetched, and an unset secret is already blocked by the enablement gate. The missing method check and ciphertext MAC are hardening."
+  ],
+  "11": [
+   "MENTION",
+   "Malformed input from the secret-holding caller gets a 500 instead of a 400, and nothing is written when parsing or decryption throws. Validating the decrypted shape is hardening against a trusted sender."
+  ],
+  "12": [
+   "DROP",
+   "The computed keys do collide, but the later `z.unknown().optional()` entry overwrites the numeric one, so no numeric property is required and sync refreshes don't all fail. The real consequence, stripped fields, is covered by F4."
+  ],
+  "13": [
+   "FIX",
+   "A refresh response that omits `refresh_token` makes callers such as Office 365 persist the literal `\"refresh_token\"` over the real one, so the next refresh fails."
+  ],
+  "14": [
+   "FIX",
+   "With sync enabled, the Zoho CRM, Bigin, Google and HubSpot callers receive a raw `Response` instead of parsed tokens, so their refreshes fail (same defect as F5)."
+  ],
+  "15": [
+   "FIX",
+   "`credentialId` is `credential.id` (`zoho-bigin/lib/CalendarService.ts:53`), so sync mode requests tokens for the wrong user (same defect as F3)."
+  ],
+  "16": [
+   "MENTION",
+   "`response.ok` is preferable, but Salesforce's token endpoint returns 200 \"OK\" on success over this client, and `HttpError` is imported."
+  ],
+  "17": [
+   "MENTION",
+   "The unreachable branch and always-true guard are dead code, and failures still surface as thrown errors."
+  ],
+  "18": [
+   "MENTION",
+   "Only logging detail for a malformed successful response is lost, since non-2xx bodies are still logged by `handleErrorsJson`."
+  ],
+  "19": [
+   "MENTION",
+   "The flag is a string or undefined, but every use is a truthiness check, so behaviour is unaffected."
+  ]
+ },
+ "cost_usd": 0.24338510000000002,
+ "raw_output": "F1: FIX \u2014 Any Salesforce calendar use reaches `prisma.credential.update` at `salesforce/lib/CalendarService.ts:96` with no `prisma` import. This fails type-checking, and at runtime the `conn` promise rejects, so every Salesforce operation fails.\nF2: FIX \u2014 Every Google token refresh writes the `{success, data}` wrapper to `credential.key`, so the next `googleCredentialSchema.parse` fails and the integration breaks. In sync mode, `res?.data` is also undefined and the refresh silently fails.\nF3: FIX \u2014 In sync mode, a Bigin refresh sends the credential row id as `calcomUserId`. The sync endpoint is asked for the wrong user's token, which could then be stored on this credential.\nF4: FIX \u2014 A response without `refresh_token` (optional for Office 365, or stripped by the sync-mode schema) causes the literal `\"refresh_token\"` to overwrite the real token, so later refreshes fail. Sync mode also strips expiry fields, giving Zoom a NaN `expiry_date`.\nF5: FIX \u2014 In sync mode, Google, HubSpot, Zoho CRM and Bigin read parsed token fields from a raw fetch `Response`. Refreshes fail, and HubSpot can persist a NaN expiry.\nF6: FIX \u2014 A webhook call for `google-calendar`, `zoom`, `msteams`, `office365-calendar` or `lark-calendar` looks up a folder-keyed metadata map by slug. It returns 404, so credentials for those apps cannot be synced.\nF7: FIX \u2014 A Zoom refresh in sync mode sends `appSlug: \"zoomvideo\"` although the app's slug is `zoom`, so the sync endpoint cannot identify the app.\nF8: MENTION \u2014 Using `response.ok` would be more robust, but this HTTP/1.1 fetch to Salesforce returns \"OK\" on success, so an HTTP/2 empty reason phrase is unlikely. The dead `success` check has no effect.\nF9: MENTION \u2014 `handleErrorsJson` still logs the body of non-2xx Microsoft responses (`packages/lib/errors.ts:25`). Only the diagnostics for a malformed successful response are lost.\nF10: MENTION \u2014 The helper throws, so the callers' `success` checks are dead code, but a failed validation still surfaces as an error.\nF11: MENTION \u2014 Timing attacks on this secret over the network are far-fetched, and an unset secret is already blocked by the enablement gate. The missing method check and ciphertext MAC are hardening.\nF12: MENTION \u2014 Malformed input from the secret-holding caller gets a 500 instead of a 400, and nothing is written when parsing or decryption throws. Validating the decrypted shape is hardening against a trusted sender.\nF13: DROP \u2014 The computed keys do collide, but the later `z.unknown().optional()` entry overwrites the numeric one, so no numeric property is required and sync refreshes don't all fail. The real consequence, stripped fields, is covered by F4.\nF14: FIX \u2014 A refresh response that omits `refresh_token` makes callers such as Office 365 persist the literal `\"refresh_token\"` over the real one, so the next refresh fails.\nF15: FIX \u2014 With sync enabled, the Zoho CRM, Bigin, Google and HubSpot callers receive a raw `Response` instead of parsed tokens, so their refreshes fail (same defect as F5).\nF16: FIX \u2014 `credentialId` is `credential.id` (`zoho-bigin/lib/CalendarService.ts:53`), so sync mode requests tokens for the wrong user (same defect as F3).\nF17: MENTION \u2014 `response.ok` is preferable, but Salesforce's token endpoint returns 200 \"OK\" on success over this client, and `HttpError` is imported.\nF18: MENTION \u2014 The unreachable branch and always-true guard are dead code, and failures still surface as thrown errors.\nF19: MENTION \u2014 Only logging detail for a malformed successful response is lost, since non-2xx bodies are still logged by `handleErrorsJson`.\nF20: MENTION \u2014 The flag is a string or undefined, but every use is a truthiness check, so behaviour is unaffected."
+}

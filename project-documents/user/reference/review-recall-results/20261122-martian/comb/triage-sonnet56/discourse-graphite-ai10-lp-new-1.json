@@ -1,0 +1,85 @@
+{
+ "case": "discourse-graphite-ai10",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`embed_category` defaults to `''`, so on a fresh install or any site that never set it, or whose name no longer matches a category, the query returns no rows. Indexing `[0]` then raises and aborts the migration, and the uncategorized fallback is never reached."
+  ],
+  "1": [
+   "MENTION",
+   "`update` does change nothing, but no template calls `saveChanges`, and hosts are saved through `embeddable_hosts`. This is unused scaffolding with no user-visible effect."
+  ],
+  "2": [
+   "MENTION",
+   "The two fabricator files' contents are swapped, but all definitions still load, so only readability suffers."
+  ],
+  "3": [
+   "FIX",
+   "A legacy entry such as `http://eviltrout.com` or one with a path, which the old matcher accepted, is inserted verbatim. It never matches `uri.host`, so embedding on that site silently stops working after the upgrade."
+  ],
+  "4": [
+   "MENTION",
+   "The interpolation is unescaped, but the value is an admin-set hostname list, where a quote or crafted SQL is far-fetched."
+  ],
+  "5": [
+   "MENTION",
+   "A host saved with a port never matches because `uri.host` drops the port. The old matcher failed to match such entries too, so this predates the change."
+  ],
+  "6": [
+   "MENTION",
+   "Duplicate hosts are accepted and the category picked is then arbitrary, but it takes an admin adding the same host twice, and deleting one row fixes it."
+  ],
+  "7": [
+   "MENTION",
+   "The nil paths are real, but they need a stale admin tab or a hand-crafted admin request, since the UI blocks an empty host. The only harm is a 500 instead of a 404 or validation error."
+  ],
+  "8": [
+   "FIX",
+   "If the DELETE fails (server error, expired session, or a host already removed in another tab), the rejection is unhandled. The row stays and the admin gets no message."
+  ],
+  "9": [
+   "MENTION",
+   "Unresolved ids would become `undefined` entries, but the embedding payload sideloads every listed host. No other current `__rest_serializer` payload appears to have a top-level `*_ids` key that this would affect."
+  ],
+  "10": [
+   "MENTION",
+   "The two spellings create separate identity-map entries, but paths, payload keys and admin routing resolve correctly for both, so nothing visibly breaks."
+  ],
+  "11": [
+   "DROP",
+   "This codebase's `@computed` decorator passes the dependent keys' values to the function (`utils/handle-descriptor.js.es6`), so `cantSave(host, isSaving)` works as written."
+  ],
+  "12": [
+   "MENTION",
+   "The input host is not downcased, but browsers send lowercase hosts in referers and page URLs, and the old comparison was also case-sensitive."
+  ],
+  "13": [
+   "MENTION",
+   "Only the first underscore is replaced, but every entry in `ADMIN_MODELS` has at most one separator and `type` is always a string."
+  ],
+  "14": [
+   "MENTION",
+   "`pluralize` does exist on the store (`store.js.es6:41`), so nothing throws. The dead `|| []` and the possible `undefined` entries are accurate but have no current effect."
+  ]
+ },
+ "cost_usd": 0.24374949999999998,
+ "raw_output": "F1: FIX \u2014 `embed_category` defaults to `''`, so on a fresh install or any site that never set it, or whose name no longer matches a category, the query returns no rows. Indexing `[0]` then raises and aborts the migration, and the uncategorized fallback is never reached.\nF2: MENTION \u2014 `update` does change nothing, but no template calls `saveChanges`, and hosts are saved through `embeddable_hosts`. This is unused scaffolding with no user-visible effect.\nF3: MENTION \u2014 The two fabricator files' contents are swapped, but all definitions still load, so only readability suffers.\nF4: FIX \u2014 A legacy entry such as `http://eviltrout.com` or one with a path, which the old matcher accepted, is inserted verbatim. It never matches `uri.host`, so embedding on that site silently stops working after the upgrade.\nF5: MENTION \u2014 The interpolation is unescaped, but the value is an admin-set hostname list, where a quote or crafted SQL is far-fetched.\nF6: MENTION \u2014 A host saved with a port never matches because `uri.host` drops the port. The old matcher failed to match such entries too, so this predates the change.\nF7: MENTION \u2014 Duplicate hosts are accepted and the category picked is then arbitrary, but it takes an admin adding the same host twice, and deleting one row fixes it.\nF8: MENTION \u2014 The nil paths are real, but they need a stale admin tab or a hand-crafted admin request, since the UI blocks an empty host. The only harm is a 500 instead of a 404 or validation error.\nF9: FIX \u2014 If the DELETE fails (server error, expired session, or a host already removed in another tab), the rejection is unhandled. The row stays and the admin gets no message.\nF10: MENTION \u2014 Unresolved ids would become `undefined` entries, but the embedding payload sideloads every listed host. No other current `__rest_serializer` payload appears to have a top-level `*_ids` key that this would affect.\nF11: MENTION \u2014 The two spellings create separate identity-map entries, but paths, payload keys and admin routing resolve correctly for both, so nothing visibly breaks.\nF12: DROP \u2014 This codebase's `@computed` decorator passes the dependent keys' values to the function (`utils/handle-descriptor.js.es6`), so `cantSave(host, isSaving)` works as written.\nF13: MENTION \u2014 The input host is not downcased, but browsers send lowercase hosts in referers and page URLs, and the old comparison was also case-sensitive.\nF14: MENTION \u2014 Only the first underscore is replaced, but every entry in `ADMIN_MODELS` has at most one separator and `type` is always a string.\nF15: MENTION \u2014 `pluralize` does exist on the store (`store.js.es6:41`), so nothing throws. The dead `|| []` and the possible `undefined` entries are accurate but have no current effect."
+}

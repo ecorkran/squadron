@@ -1,0 +1,15 @@
+{
+ "case": "grafana-gr76186",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "The fake does return a fresh logger, but `TestLogger.New` already behaves this way, and the only `FromContext` call on a plugin logger is in `logger_middleware.go`. My search found no test that constructs `LoggerMiddleware` or asserts on its log through this fake, so this only limits future test assertions and has no current effect."
+  ]
+ },
+ "cost_usd": 0.07257050000000001,
+ "raw_output": "F1: MENTION \u2014 The fake does return a fresh logger, but `TestLogger.New` already behaves this way, and the only `FromContext` call on a plugin logger is in `logger_middleware.go`. My search found no test that constructs `LoggerMiddleware` or asserts on its log through this fake, so this only limits future test assertions and has no current effect."
+}

@@ -1,0 +1,30 @@
+{
+ "case": "sentry-ge67876",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`pipeline.signature` is an md5 of the view class names, so it is the same for everyone, and `OAuthLoginView` checks only that. A forged callback link with the attacker's `code` and `installation_id` can, when the victim has a pipeline open, pass the sender check and link the attacker's installation to the victim's org; the query `installation_id` also overrides the bound one after OAuth."
+  ],
+  "1": [
+   "FIX",
+   "The `DoesNotExist` branch calls `next_step()` without any identity check, so someone supplying another account's `installation_id` while no row exists (webhook delayed or failed, or row removed while the app stays installed) can link it to their own org. The fix must still handle the legitimate case where the browser returns before the webhook."
+  ],
+  "2": [
+   "FIX",
+   "An active Integration with no OrganizationIntegration and no `sender` is possible, for example one created by the browser flow before the webhook arrived and later unlinked. Setting it up again raises `KeyError` and returns a 500; the fix must also reject a missing authenticated user rather than let `None == None` pass."
+  ],
+  "3": [
+   "MENTION",
+   "The uncaught network and HTTP errors and the unlogged parse `except` are real, but they need a GitHub or network failure. The flow still fails closed (a 500 or the error page) and the user can retry."
+  ]
+ },
+ "cost_usd": 0.10657440000000001,
+ "raw_output": "F1: FIX \u2014 `pipeline.signature` is an md5 of the view class names, so it is the same for everyone, and `OAuthLoginView` checks only that. A forged callback link with the attacker's `code` and `installation_id` can, when the victim has a pipeline open, pass the sender check and link the attacker's installation to the victim's org; the query `installation_id` also overrides the bound one after OAuth.\nF2: FIX \u2014 The `DoesNotExist` branch calls `next_step()` without any identity check, so someone supplying another account's `installation_id` while no row exists (webhook delayed or failed, or row removed while the app stays installed) can link it to their own org. The fix must still handle the legitimate case where the browser returns before the webhook.\nF3: FIX \u2014 An active Integration with no OrganizationIntegration and no `sender` is possible, for example one created by the browser flow before the webhook arrived and later unlinked. Setting it up again raises `KeyError` and returns a 500; the fix must also reject a missing authenticated user rather than let `None == None` pass.\nF4: MENTION \u2014 The uncaught network and HTTP errors and the unlogged parse `except` are real, but they need a GitHub or network failure. The flow still fails closed (a 500 or the error page) and the user can retry."
+}

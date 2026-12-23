@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke37634",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "True: `AccessTokenContext` checks `grantType` twice and never checks `rawTokenId`. It has no behaviour effect today, because every caller passes a generated ID or a substring of a parsed one."
+  ],
+  "1": [
+   "MENTION",
+   "The encoder does read the context client, but the claimed NPE isn't supported: admin bearer auth sets that client (`AuthenticationManager.java:1576`), covering `PolicyEvaluationService`, and the `KeycloakIdentity` path runs within authenticated requests. Using the context client for the lightweight decision matches what the existing mappers already do."
+  ],
+  "2": [
+   "FIX",
+   "The condition in `isAccessTokenId` is inverted, so every integration test expectation using it would reject a correct grant once the offset is fixed. It doesn't fail today only because the wrong offset never matches, so fix it together with F4 by negating the comparison."
+  ],
+  "3": [
+   "FIX",
+   "`substring(3, 5)` reads across the token-type and grant fields instead of `substring(4, 6)`, so the matcher accepts token IDs with any grant and the tests silently miss wrong grant encoding. Fix it together with F3, because changing only the offset would make correct tokens fail."
+  ]
+ },
+ "cost_usd": 0.2225662,
+ "raw_output": "F1: MENTION \u2014 True: `AccessTokenContext` checks `grantType` twice and never checks `rawTokenId`. It has no behaviour effect today, because every caller passes a generated ID or a substring of a parsed one.\nF2: MENTION \u2014 The encoder does read the context client, but the claimed NPE isn't supported: admin bearer auth sets that client (`AuthenticationManager.java:1576`), covering `PolicyEvaluationService`, and the `KeycloakIdentity` path runs within authenticated requests. Using the context client for the lightweight decision matches what the existing mappers already do.\nF3: FIX \u2014 The condition in `isAccessTokenId` is inverted, so every integration test expectation using it would reject a correct grant once the offset is fixed. It doesn't fail today only because the wrong offset never matches, so fix it together with F4 by negating the comparison.\nF4: FIX \u2014 `substring(3, 5)` reads across the token-type and grant fields instead of `substring(4, 6)`, so the matcher accepts token IDs with any grant and the tests silently miss wrong grant encoding. Fix it together with F3, because changing only the offset would make correct tokens fail."
+}

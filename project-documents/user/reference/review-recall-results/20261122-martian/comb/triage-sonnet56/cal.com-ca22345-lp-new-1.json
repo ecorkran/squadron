@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca22345",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With org or team scope and no filters, `getBaseConditions()` returns a top-level `A OR B` with no outer parentheses, so a caller writing `WHERE x AND ${base}` gets `(x AND A) OR B` and pulls non-team bookings outside its own predicate. No in-repo caller does this yet, but it is a new public fragment contract and the leak would cross authorization scope; parenthesize the returned fragments and update the expected strings in the tests."
+  ],
+  "1": [
+   "MENTION",
+   "True that raw column names lose compile-time checking, but this comes with the intended move to raw SQL and the names currently match the view."
+  ],
+  "2": [
+   "MENTION",
+   "The type is looser and team scope without `teamId` now compiles, but zod rejects it and the service fails closed to `1=0`. There are no production callers."
+  ],
+  "3": [
+   "MENTION",
+   "This is an API consistency and structure point with no behavior effect. Replacing `findMany` with a SQL fragment is evidently the intent of the change, and the removed method had no callers."
+  ]
+ },
+ "cost_usd": 0.069823,
+ "raw_output": "F1: FIX \u2014 With org or team scope and no filters, `getBaseConditions()` returns a top-level `A OR B` with no outer parentheses, so a caller writing `WHERE x AND ${base}` gets `(x AND A) OR B` and pulls non-team bookings outside its own predicate. No in-repo caller does this yet, but it is a new public fragment contract and the leak would cross authorization scope; parenthesize the returned fragments and update the expected strings in the tests.\nF2: MENTION \u2014 True that raw column names lose compile-time checking, but this comes with the intended move to raw SQL and the names currently match the view.\nF3: MENTION \u2014 The type is looser and team scope without `teamId` now compiles, but zod rejects it and the service fails closed to `1=0`. There are no production callers.\nF4: MENTION \u2014 This is an API consistency and structure point with no behavior effect. Replacing `findMany` with a SQL fragment is evidently the intent of the change, and the removed method had no callers."
+}

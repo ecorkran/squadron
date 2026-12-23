@@ -1,0 +1,15 @@
+{
+ "case": "sentry-ge80528",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "True: line 168 returns `monitor.config` instead of the modified `config`, so `schedule_type` stays a raw integer in the occurrence context. The behavior was moved verbatim from `mark_failed.py`, so this refactor didn't introduce it, and `test_mark_failed.py:119` already expects the integer."
+  ]
+ },
+ "cost_usd": 0.0710842,
+ "raw_output": "F1: MENTION \u2014 True: line 168 returns `monitor.config` instead of the modified `config`, so `schedule_type` stays a raw integer in the occurrence context. The behavior was moved verbatim from `mark_failed.py`, so this refactor didn't introduce it, and `test_mark_failed.py:119` already expects the integer."
+}

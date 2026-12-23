@@ -637,3 +637,18 @@ Harness judge Sonnet 5.5 through `judge_sdk_proxy.py`, strict profile, titles on
 | 2 | discourse-graphite-ai4 | CONCERN | Medium, security | `X-Frame-Options` is set to a non-standard value | `ALLOWALL` is nonstandard, but browsers that ignore it still permit the intended framing, so the finding establishes no behavior defect. | no |
 | 2 | cal.com-ca7232 | CONCERN | High, data | Immediate-delete branch skips the database cleanup that the other branches perform | Cron deletes expired email reminders regardless of `cancelled`, and workflow or step deletion removes their reminders by cascade. | no |
 | 2 | cal.com-ca10600 | CONCERN | Low, style | New BackupCode component is named `TwoFactor`, not `BackupCode` | The default export’s internal name is misleading, but it does not change how consumers import or render the component. | no |
+
+## Added 2026-12-23: a three-way judge, trial (not shipped)
+
+The 389 judge answers KEEP or DROP and is told never to weigh likelihood or impact. This trial asks for FIX (true, with a believable trigger and a concrete effect), MENTION (true, not worth a fix round) or DROP (wrong), and shows the judge the diff. `triage_pr.py` with `triage.yaml`, alias `sonnet` (Claude Sonnet 5.6), run 1 of the `haiku-line-pass` reviews, the same 264 findings the 389 judge was sent. `e17.py` matches them to the golden comments already hit by `sq-lpnew1-gate-t`; no new scoring calls. Outputs in `comb/triage-sonnet56/`, a sample for reading in [triage-sample.md](triage-sample.md).
+
+| Pile | Findings | With a known bug | Known bugs | Critical+high |
+|---|---|---|---|---|
+| FIX | 109 | 51 (47%) | 57 | 29 |
+| MENTION | 124 | 35 (28%) | 35 | 17 |
+| DROP | 31 | 3 (10%) | 3 | 2 |
+
+- The 389 judge (`sol-r`) dropped 64 of these findings and lost 12 golden comments. Model and prompt both differ here, so the gain in DROP cannot be assigned to either.
+- FIX holds 60% of the known bugs (57 of 95). The other 35 in MENTION stay visible but would not be fixed.
+- The 17 critical or high ones in MENTION and the 2 in DROP had their reasons read, not checked against the code. Most are defensible (no effect today, older than the change, readability). Doubtful: unescaped SQL from an admin setting, non-atomic backup-code consumption, `request.referer` in a script, all discounted as far-fetched or hardening.
+- One run, one model, public PRs that the model may have seen in training. The CLI reported $7.60 for the 50 calls, on the subscription.

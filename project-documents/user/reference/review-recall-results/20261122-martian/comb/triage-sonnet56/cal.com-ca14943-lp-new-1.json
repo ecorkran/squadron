@@ -1,0 +1,30 @@
+{
+ "case": "cal.com-ca14943",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "DROP",
+   "A row with `retryCount = 2` is deleted by the next run's `deleteMany` before `findMany` can retry it, so \"fails twice, then succeeds\" cannot happen in sequential runs; only overlapping runs could produce it, which is far-fetched. The missing method filter has no effect today, because only this SMS cron increments the counter on `WorkflowReminder`."
+  ],
+  "1": [
+   "FIX",
+   "A booking cancellation mid-run deletes an unscheduled row (no `referenceId`), so the update throws P2025, and the new unguarded update in the catch throws again (a transient DB error can do the same). The exception escapes the loop, the request fails and every remaining reminder is skipped for that run."
+  ],
+  "2": [
+   "MENTION",
+   "The read-modify-write is real, but it only matters if cron runs overlap, and the usual result is one lost increment, meaning one extra retry. `{ increment: 1 }` would be a tidy-up."
+  ],
+  "3": [
+   "MENTION",
+   "This is true: lock, rate-limit, config and Twilio errors all count, and after two failures the row is deleted even if it is not yet due. Dropping reminders after repeated failures is evidently what the retry cap intends, and which errors should count is a design choice."
+  ]
+ },
+ "cost_usd": 0.0856871,
+ "raw_output": "F1: DROP \u2014 A row with `retryCount = 2` is deleted by the next run's `deleteMany` before `findMany` can retry it, so \"fails twice, then succeeds\" cannot happen in sequential runs; only overlapping runs could produce it, which is far-fetched. The missing method filter has no effect today, because only this SMS cron increments the counter on `WorkflowReminder`.\nF2: FIX \u2014 A booking cancellation mid-run deletes an unscheduled row (no `referenceId`), so the update throws P2025, and the new unguarded update in the catch throws again (a transient DB error can do the same). The exception escapes the loop, the request fails and every remaining reminder is skipped for that run.\nF3: MENTION \u2014 The read-modify-write is real, but it only matters if cron runs overlap, and the usual result is one lost increment, meaning one extra retry. `{ increment: 1 }` would be a tidy-up.\nF4: MENTION \u2014 This is true: lock, rate-limit, config and Twilio errors all count, and after two failures the row is deleted even if it is not yet due. Dropping reminders after repeated failures is evidently what the retry cap intends, and which errors should count is a design choice."
+}

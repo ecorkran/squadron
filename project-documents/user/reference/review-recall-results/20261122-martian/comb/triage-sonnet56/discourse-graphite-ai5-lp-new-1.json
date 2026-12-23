@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "No-JS visitors and `no_ember` pages render `.contents > .row > (.title, .panel)`, so `.row` becomes a shrink-to-fit flex item and `.panel` loses its float without getting `margin-left: auto` or `order`. The login button moves from the right edge to beside the logo, or below it where `.span13` doesn't float the title."
+  ],
+  "1": [
+   "FIX",
+   "On mobile, a small action with a custom message keeps `margin-left: -40px` (mobile/topic-post.scss:520-522) but no longer has the 4em gutter it offset. The message is pulled about 35px left of the description and into the avatar icon column."
+  ],
+  "2": [
+   "MENTION",
+   "`-ms-align-items` is not a real property, but browsers ignore it and `-ms-flex-align` already covers IE10, so it is only a dead line."
+  ],
+  "3": [
+   "DROP",
+   "`-webkit-order` is a real property, the prefixed form of `order` used by older WebKit and Blink (Safari 6.1\u20138, Chrome 21\u201328)."
+  ]
+ },
+ "cost_usd": 0.10788,
+ "raw_output": "F1: FIX \u2014 No-JS visitors and `no_ember` pages render `.contents > .row > (.title, .panel)`, so `.row` becomes a shrink-to-fit flex item and `.panel` loses its float without getting `margin-left: auto` or `order`. The login button moves from the right edge to beside the logo, or below it where `.span13` doesn't float the title.\nF2: FIX \u2014 On mobile, a small action with a custom message keeps `margin-left: -40px` (mobile/topic-post.scss:520-522) but no longer has the 4em gutter it offset. The message is pulled about 35px left of the description and into the avatar icon column.\nF3: MENTION \u2014 `-ms-align-items` is not a real property, but browsers ignore it and `-ms-flex-align` already covers IE10, so it is only a dead line.\nF4: DROP \u2014 `-webkit-order` is a real property, the prefixed form of `order` used by older WebKit and Blink (Safari 6.1\u20138, Chrome 21\u201328)."
+}

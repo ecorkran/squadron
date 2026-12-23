@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke33832",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "MENTION",
+   "The tie between the 200-order providers is real and silent, but the cited CLI path can't trigger it: `ClassLoaderUtil.resolveClassLoader` loads either the default or the FIPS jars, never both, and Quarkus calls `setProvider` explicitly. Allowing multiple providers is the intent of the change, so only an unusual hand-built classpath would hit the tie."
+  ],
+  "1": [
+   "MENTION",
+   "The provider is deliberately minimal, covering the ECDSA conversion at lowest priority. Without another provider these operations already failed before the change, because `CryptoIntegration` had nothing to load, so only the exception differs."
+  ],
+  "2": [
+   "MENTION",
+   "The unchecked exceptions on malformed DER are real, but the only production caller of `asn1derToConcatenatedRS` is the signer, which passes JCA-produced signatures."
+  ],
+  "3": [
+   "MENTION",
+   "Truncation needs a mismatched key and algorithm, and the result is a signature that fails verification, not one that is wrongly accepted. The default provider's `X9IntegerConverter.integerToBytes` conversion truncates the same way."
+  ],
+  "4": [
+   "MENTION",
+   "The method does return the default KeyStore's provider, but this provider has no BouncyCastle to offer and `BouncyIntegration` only needs a provider name. No authz-client path that depends on it being BouncyCastle was found."
+  ],
+  "5": [
+   "MENTION",
+   "Java class names cannot contain `%`, so the format string cannot be misread. The trailing comma in a debug message is cosmetic."
+  ],
+  "6": [
+   "DROP",
+   "`KeystoreFormat` (`KeystoreUtil.java:40-58`) does not override `toString()`, so it returns the same value as `name()`."
+  ]
+ },
+ "cost_usd": 0.2030682,
+ "raw_output": "F1: MENTION \u2014 The tie between the 200-order providers is real and silent, but the cited CLI path can't trigger it: `ClassLoaderUtil.resolveClassLoader` loads either the default or the FIPS jars, never both, and Quarkus calls `setProvider` explicitly. Allowing multiple providers is the intent of the change, so only an unusual hand-built classpath would hit the tie.\nF2: MENTION \u2014 The provider is deliberately minimal, covering the ECDSA conversion at lowest priority. Without another provider these operations already failed before the change, because `CryptoIntegration` had nothing to load, so only the exception differs.\nF3: MENTION \u2014 The unchecked exceptions on malformed DER are real, but the only production caller of `asn1derToConcatenatedRS` is the signer, which passes JCA-produced signatures.\nF4: MENTION \u2014 Truncation needs a mismatched key and algorithm, and the result is a signature that fails verification, not one that is wrongly accepted. The default provider's `X9IntegerConverter.integerToBytes` conversion truncates the same way.\nF5: MENTION \u2014 The method does return the default KeyStore's provider, but this provider has no BouncyCastle to offer and `BouncyIntegration` only needs a provider name. No authz-client path that depends on it being BouncyCastle was found.\nF6: MENTION \u2014 Java class names cannot contain `%`, so the format string cannot be misread. The trailing comma in a debug message is cosmetic.\nF7: DROP \u2014 `KeystoreFormat` (`KeystoreUtil.java:40-58`) does not override `toString()`, so it returns the same value as `name()`."
+}

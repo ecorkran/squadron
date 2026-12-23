@@ -1,0 +1,45 @@
+{
+ "case": "keycloak-ke36880",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "DROP",
+   "The two flags are versions of one feature (both have the unversioned key `admin-fine-grained-authz`), so `Profile.configure` never enables both. With V2 only, the listener is skipped and the management endpoints are blocked by `requireFeature(ADMIN_FINE_GRAINED_AUTHZ)`."
+  ],
+  "1": [
+   "MENTION",
+   "The role and group cleanup is now skipped under V2, but it only removed V1-style permissions on the realm-management client. V2 does not use those, so there is no meaningful effect."
+  ],
+  "2": [
+   "FIX",
+   "With preview `token-exchange` plus FGAP V2, a token exchange targeting another client reaches `ClientPermissionsV2.canExchangeTo` through the ungated call at `AbstractTokenExchangeProvider.java:276`. It now throws `UnsupportedOperationException` (500, no error event) instead of returning 403 `ACCESS_DENIED`; return false."
+  ],
+  "3": [
+   "MENTION",
+   "The method is wrong as described: per-client resources have no type, so only the \"Clients\" resource matches. Its only caller reaches it only with V1 enabled, which excludes V2, so the claimed crash cannot happen today."
+  ],
+  "4": [
+   "FIX",
+   "Disabling admin permissions on a realm keeps the admin-permissions client but makes `getResourceTypeResource` return null. A delegated admin without the needed client role, checking a client with no per-client resource, then gets an NPE in `findByResource` (500 instead of 403); realms initialised before this change that lack the \"Clients\" resource hit the same path, so return false on null."
+  ],
+  "5": [
+   "MENTION",
+   "JUnit 4 `fail` is already used in this test module (`FlowTest.java`), so it compiles. This is only a consistency issue."
+  ],
+  "6": [
+   "DROP",
+   "`org.keycloak.common.Profile` is already imported at `AdminPermissions.java:19`."
+  ]
+ },
+ "cost_usd": 0.5313834,
+ "raw_output": "Checking how disabling admin permissions on a realm affects the null-resource path in F5 before I give the verdicts.\nF1: DROP \u2014 The two flags are versions of one feature (both have the unversioned key `admin-fine-grained-authz`), so `Profile.configure` never enables both. With V2 only, the listener is skipped and the management endpoints are blocked by `requireFeature(ADMIN_FINE_GRAINED_AUTHZ)`.\nF2: MENTION \u2014 The role and group cleanup is now skipped under V2, but it only removed V1-style permissions on the realm-management client. V2 does not use those, so there is no meaningful effect.\nF3: FIX \u2014 With preview `token-exchange` plus FGAP V2, a token exchange targeting another client reaches `ClientPermissionsV2.canExchangeTo` through the ungated call at `AbstractTokenExchangeProvider.java:276`. It now throws `UnsupportedOperationException` (500, no error event) instead of returning 403 `ACCESS_DENIED`; return false.\nF4: MENTION \u2014 The method is wrong as described: per-client resources have no type, so only the \"Clients\" resource matches. Its only caller reaches it only with V1 enabled, which excludes V2, so the claimed crash cannot happen today.\nF5: FIX \u2014 Disabling admin permissions on a realm keeps the admin-permissions client but makes `getResourceTypeResource` return null. A delegated admin without the needed client role, checking a client with no per-client resource, then gets an NPE in `findByResource` (500 instead of 403); realms initialised before this change that lack the \"Clients\" resource hit the same path, so return false on null.\nF6: MENTION \u2014 JUnit 4 `fail` is already used in this test module (`FlowTest.java`), so it compiles. This is only a consistency issue.\nF7: DROP \u2014 `org.keycloak.common.Profile` is already imported at `AdminPermissions.java:19`."
+}
