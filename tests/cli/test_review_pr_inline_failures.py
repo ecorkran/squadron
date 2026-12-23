@@ -99,7 +99,7 @@ def test_a_rejected_review_keeps_the_summary_and_reports_the_host_message_and_hi
 
 
 _REVIEW_FAILURES: dict[str, ProcessResult | Exception] = {
-    "timeout": ProcessTimedOutError(REVIEW_POST, float(HOST_COMMAND_TIMEOUT_SECONDS)),
+    "timeout": ProcessTimedOutError(tuple(REVIEW_POST), float(HOST_COMMAND_TIMEOUT_SECONDS)),
     "unreachable": fail(1, stderr="dial tcp: no route to host"),
     "server-error": fail(1, '{"status":"502","message":"Bad Gateway"}'),
     "rate-limit": fail(1, '{"status":"429","message":"API rate limit exceeded"}'),

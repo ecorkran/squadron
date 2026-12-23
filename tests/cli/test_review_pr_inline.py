@@ -126,6 +126,24 @@ def test_visible_text_too_long_for_the_empty_block_refuses_with_no_write(
     assert any("unthreaded" in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
 
 
+def test_summary_over_the_host_limit_with_no_hidden_list_refuses_with_no_write(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    set_result: SetResult,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    set_result(finding("on an added line", "src/a.py:1"))
+    arm_reads(patched_host, *write_script())
+    with (
+        patch("squadron.cli.commands.review_pr_inline.HOST_COMMENT_MAX_CHARS", 300),
+        caplog.at_level(logging.WARNING),
+    ):
+        result = cli_runner.invoke(app, INLINE_ARGS)
+    assert result.exit_code == 1
+    assert runner_of(patched_host).write_calls() == []
+    assert any("host takes" in r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING)
+
+
 def test_dry_run_writes_nothing_and_prints_the_summary_then_the_counts(
     cli_runner: CliRunner, patched_host: dict[str, object], set_result: SetResult
 ) -> None:

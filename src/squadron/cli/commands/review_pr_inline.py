@@ -64,8 +64,13 @@ def _summary_body(
         block = unthreaded_block(record.key, fetched.head_sha, plan, budget)
     except UnthreadedBudgetError as exc:
         raise _fail(f"cannot post the summary: {exc}") from exc
-    parts = [visible, *([block] if block else []), marker]
-    return _PART_JOIN.join(parts)
+    body = _PART_JOIN.join([visible, *([block] if block else []), marker])
+    if len(body) > HOST_COMMENT_MAX_CHARS:  # the block's budget check does not run without one
+        raise _fail(
+            f"cannot post the summary: it is {len(body)} characters and the host takes "
+            f"{HOST_COMMENT_MAX_CHARS}"
+        )
+    return body
 
 
 def build_inline_plan(
