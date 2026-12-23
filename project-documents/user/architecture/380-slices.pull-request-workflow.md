@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20261221
+dateUpdated: 20261222
 status: in_progress
 ---
 
@@ -294,19 +294,50 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      - A review that fails is reported with its PR and error, and the pass continues with the next.
      - `SIGINT` and `SIGTERM` stop the loop between reviews and leave no scratch worktree behind.
      - The example workflow runs as written on a real repository; one recorded live pass.
-   - **Dependencies:** 387; 382 (review a PR). A judge pass that squadron runs itself, deciding
-     which findings are posted, has no slice yet and must exist before this posts unattended;
-     387's `--from` and `--drop` are where it plugs in (387 D14).
+   - **Dependencies:** 387; 382 (review a PR); 389 (the judge pass), which must exist before this
+     posts unattended.
    - **Interfaces:** Adds `watch` to the `sq pr` group. Consumes 387's markers to know what is
      already reviewed.
    - **Risk:** Medium — unattended model spend, and host rate limits when polling.
+   - **Relative Effort:** 3/5
+
+8. [ ] **(389) Judge PR Findings Before Posting** — Built before 388. A judge pass squadron runs itself
+   between a PR review and its post: a second model call reads each `concern` and `fail` finding
+   against the diff and the code at the reviewed sha, and returns keep or drop with a reason for
+   each. Dropped findings are left out of everything posted, through the same path as 387's
+   `--drop` (387 D14), so an operator no longer has to judge the saved file by hand. A finding the
+   judge does not mention is kept. The saved review is never rewritten; the judge's verdicts,
+   reasons, model and cost are saved beside it, so what was dropped and why can be read later.
+   Opt-in on `sq review pr --post`, and it also works on a saved review with `--from`. The judge
+   model is configured, not hard-coded. The design decides the option's name, whether findings are
+   judged in one call or one each, and what is posted when the judge fails.
+   - **Value:** User value — a reviewer told to find problems reports many that are not real, and
+     each one posted costs the author an answer. This is what makes it reasonable for 388 to post
+     with nobody looking first.
+   - **Success Criteria:**
+     - With the judge on, a finding it drops appears in no thread, not in the summary and not in the
+       hidden list of unthreaded concerns; the summary gives the kept and total counts.
+     - Every dropped finding can be read afterwards with the judge's reason, and the saved review
+       still holds all of them.
+     - A judge that fails, times out or returns an unreadable answer is reported and never drops a
+       finding silently.
+     - Without the option, `--post`, `--inline`, `--from` and `--drop` behave exactly as 387 left
+       them.
+     - `--dry-run` prints the verdicts and what would be posted, and writes nothing to the host.
+     - Recall and precision with and without the judge are measured on the 50-PR code review
+       benchmark, and the result decides whether 388 turns the judge on by default.
+   - **Dependencies:** 387 (the saved review, `--from` and `--drop`), 382.
+   - **Interfaces:** Provides the judge pass 388 runs before it posts. Consumes 387's saved-review
+     and post steps.
+   - **Risk:** Medium — a judge that drops real findings is worse than none, and those losses are
+     not visible on the PR.
    - **Relative Effort:** 3/5
 
 ---
 
 ## Integration Work
 
-8. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
+9. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
    `/sq:pr` transports producing the same artifacts as the CLI; README and quickstart coverage for
    review, post, and create, including the unplanned-repository path and the `--reviews-dir`
    and `review.external_reviews_dir` surface; `sq doctor` output documented; and a recorded
@@ -352,6 +383,9 @@ capabilities.
 
 387 and 388 were added on 20261221, after 386 shipped. 387 comes first because 388 posts through
 it and reads its markers to know which PRs are already reviewed.
+
+389 was added on 20261222 and is built before 388, despite its index: 388 posts with nobody
+looking first, so the judge has to exist by then. The order is 387 → 389 → 388.
 
 ---
 
