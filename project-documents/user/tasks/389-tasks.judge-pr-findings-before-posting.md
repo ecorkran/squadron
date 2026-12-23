@@ -472,26 +472,26 @@ Run its scripts with the slice branch's Python (`uv run python`), from the squad
 
 ## Task 17 — Record the measurement (D10)
 
-- [ ] **17.1 `RESULTS.md`** of the folder: a dated section at the end
-  - [ ] The four entries (recall, precision, hits, false flags, critical and high, PRs), Task 16's
+- [x] **17.1 `RESULTS.md`** of the folder: a dated section at the end
+  - [x] The four entries (recall, precision, hits, false flags, critical and high, PRs), Task 16's
         counts and cost, and every dropped real finding with its reason
-  - [ ] Name the judge as `openai/gpt-6.2-sol` through `sol-r`, and say the earlier sol-r numbers are
+  - [x] Name the judge as `openai/gpt-6.2-sol` through `sol-r`, and say the earlier sol-r numbers are
         GPT-6.1 Sol. State no default for 388; its design decides that
-- [ ] **17.2 `../ANSWERS.yaml`**: one answer with the same numbers, confidence, caveats and evidence,
+- [x] **17.2 `../ANSWERS.yaml`**: one answer with the same numbers, confidence, caveats and evidence,
       and `meta.updated`. `other_models` maps `sol-r` to GPT-6.1 Sol, so the answer uses the model id
-  - [ ] The file parses as YAML
-- [ ] **17.3 The folder's `README.md`** lists `judge_pr.py` and `e16.py`
+  - [x] The file parses as YAML
+- [x] **17.3 The folder's `README.md`** lists `judge_pr.py` and `e16.py`
 
 ## Task 18 — Documentation
 
-- [ ] `docs/COMMANDS.md`, `sq review pr`: the `--judge` row, one example, and a paragraph on what is
+- [x] `docs/COMMANDS.md`, `sq review pr`: the `--judge` row, one example, and a paragraph on what is
       judged, what is printed, the record file, failures and the retry, and the exit code
-- [ ] `docs/COMMANDS.md`, Review keys: the `review.pr_judge_model` row, naming `sol-r` as the measured
+- [x] `docs/COMMANDS.md`, Review keys: the `review.pr_judge_model` row, naming `sol-r` as the measured
       alias with Task 17's numbers
-- [ ] `README.md`, pull requests: one `--judge` line and the `sq config set` line it needs
-- [ ] `CHANGELOG.md`, `[Unreleased]`, in a new `### Added`: one entry for `--judge` and the key
-- [ ] The two command files (Task 12) agree with the final behavior and say the same thing
-- [ ] Every number quoted is in the `RESULTS.md` section
+- [x] `README.md`, pull requests: one `--judge` line and the `sq config set` line it needs
+- [x] `CHANGELOG.md`, `[Unreleased]`, in a new `### Added`: one entry for `--judge` and the key
+- [x] The two command files (Task 12) agree with the final behavior and say the same thing
+- [x] Every number quoted is in the `RESULTS.md` section
 
 **Commit**: `docs: record the PR judge's result and document --judge`
 

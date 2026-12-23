@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261217
+dateUpdated: 20261223
 status: draft
 ---
 
@@ -27,6 +27,8 @@ Squadron's code reviewers run on the 50 public PRs of [Code Review Bench](https:
 - `e14.py`: recall, precision and pairwise unions of any judged entries, from an `evaluations.json` (2026-12-16). `harness-results/claude-sonnet-5-5/` holds the entries judged through `judge_sdk_proxy.py`.
 - `label_ten_cases.py`: blind hit labels for the ten original cases by Sonnet 5.5, one call per case, into `ten-cases-labels-<label>-blind.json` for `ten_case_hits.py` (2026-12-17).
 - `e15.py`: how much the stored reviewers overlap, and the golden comments none of them found (2026-12-17).
+- `judge_pr.py`: runs the PR judge (`sq review pr --judge`, slice 389) over the stored `haiku-line-pass` reviews and writes `comb/<label>/`, which `../20261222-models56/judge.sh` scores through `ENTRY=LABEL:RUN@COMB` (2026-12-23).
+- `e16.py`: the judge's dropped and undecided counts and cost per run, and every dropped finding that matched a golden comment. Argument: the harness's `evaluations.json` (2026-12-23).
 - `judge_sdk_proxy.py`: a local OpenAI-style endpoint that answers the harness's extract, dedup and judge steps with a Claude model through the Agent SDK, for when OpenRouter credits are short. Run it with squadron's python, with `MARTIAN_API_KEY` set (it answers only requests that send that token), and point `MARTIAN_BASE_URL` at it.
 - `recipe_sections.py`: reads the "Disputed" table and the verify rows of a saved Recipe section, for `convert.py`, `e11.py` and `e12.py`.
 
