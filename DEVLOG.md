@@ -21,6 +21,20 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 - **Contents:** Windows file locking for the run and worktree locks (#270) and npm `.cmd` shim resolution for `cf` and `npm` (#269); worktree creation errors wrapped (#363, #418); tech-debt fixes: provider import errors reported, audit git calls bounded, `gather_cf_params` no longer changes the process directory, shared `is_ancestor` helper (#312, #313); `/sq:onboard` documented as the one setup entry point. No slice. Planning docs for slice 387 (design, tasks) and the 388 plan entry ride along.
 
+### Slice 387: Inline Review Threads on the PR — Complete
+
+- **Commits** (branch `387-slice.inline-review-threads-on-the-pr`, 16 since `main`, `9adbdbdd`..`3ff5e869` plus the closing commit): post step moved to `review_pr_post`; `compute_changed_lines` drops deletion-only hunks; `pr_markers`, `pr_thread_placement`, `pr_threads`, `pr_unthreaded`; one postable shape for the summary; `list_marked_threads` and `post_review` over gh with captured fixtures; `--inline` and its `--dry-run` preview; squadron's own threads left out of the review prompt; saved JSON carries `pr`, `reviewed_sha`, finding descriptions; `saved_pr_review` with `--from`/`--drop`; `docs/PR-MARKERS.md`.
+- **Validation:** `ruff format`, `ruff check`, `pyright` clean; full `pytest` 13183 passed, 8 skipped. `tests/codehost/test_import_boundaries.py` passes unedited; the five review-side modules import neither `codehost` nor `pr_comment`. 384's post tests keep their assertions (helpers moved to `pr_post_support.py`).
+- **Live run** on scratch draft PR `ecorkran/squadron#420` (now closed, branch deleted, never merged), head `063e5f0c`:
+  - Dry run: 4 threads planned, nothing new on the PR. Post: summary `#issuecomment-7979779702`, review `#pullrequestreview-6473374789`, `Threads: 5 posted, 0 already on the pull request, 0 in the summary only`; two threads on line 83, one each on 81, 46 and 43.
+  - Second post: same summary URL, no review created, `Threads: 0 posted, 5 already on the pull request, 1 in the summary only (1 note)`.
+  - No finding was outside the diff, so the hidden list was empty; the summary carried only the reviewed marker. Plain `--post` rewrote the summary without it and created no review. `--inline` alone exited 1 with `--inline requires --post`.
+  - `--json` then `--from … --inline --drop F002,F003`: dry run and post carry the same summary (`Posted 3 of 5 findings.`), exit 0, `Threads: 0 posted, 2 already on the pull request, 1 in the summary only`; the saved file's checksum was unchanged.
+  - Deviations from the draft walkthrough, now fixed in the design: `--json` prints the JSON on stdout (the path is on stderr); `--drop` takes the `F00n` ids; review commands exit with the verdict code (2 for FAIL) even after a successful post; step 8 ran on the same PR. The live review run also logs `dedupe review … produced no usable '## Summary' verdict` on stderr; pre-existing, not from this slice.
+- **Not run live:** the post-after-push step (needs a push); Task 13's CLI test and Task 5's unit test cover it.
+- **Decisions:** `--from` exits 0 after a successful post; `--inline` writes the summary first, then one review post, and a failed review post leaves the summary and exits 1; a plain `--post` clears the reviewed marker and hidden list (D12, `docs/PR-MARKERS.md`).
+- **Pending:** Phase 7 merge. 388 builds on `list_marked_threads`, `parse_thread_marker` and the reviewed marker.
+
 ### Slice 387: Inline Review Threads on the PR — Task Breakdown Complete
 
 - Tasks written in two files (601 lines in one would have been 151 over the target): `387-tasks.inline-review-threads-on-the-pr-1.md` (Tasks 1-12: post-step move, added-lines diff, `pr_threads.py`, postable shape, adapter operations and fixtures) and `-2.md` (Tasks 13-20: `--inline`, prompt filter, saved JSON, `--from`/`--drop`, docs, validation, live run). `cf validate frontmatter` passes. Not committed by this step.

@@ -3,8 +3,8 @@ docType: architecture
 project: squadron
 initiative: 380
 dateCreated: 20260912
-dateUpdated: 20261221
-status: complete
+dateUpdated: 20261222
+status: in_progress
 archIndex: 380
 component: pull-request-workflow
 ---

@@ -7,7 +7,7 @@ dependencies: [381, 384, 904, 954]
 projectState: "381-386 shipped on main: the code-host adapter, `sq review pr` with `--post` (one summary comment), PR-keyed persistence, `sq pr create`. 954's `compute_changed_lines` and 904's structured locations are in place. Design 387 is committed (D1-D15, all decided). The architecture and the 380 slice plan already carry D1's edits (commits c6680c94, fd439584)."
 dateCreated: 20261222
 dateUpdated: 20261222
-status: in_progress
+status: complete
 ---
 
 ## Context Summary
@@ -285,11 +285,11 @@ status: in_progress
 
 ## Task 19 — Full validation
 
-- [ ] `ruff format`, `ruff check`, `pyright` across the repo: zero errors
-- [ ] Full `pytest`. `tests/codehost/test_import_boundaries.py` passes with no edit
-- [ ] `pr_markers.py`, `pr_thread_placement.py`, `pr_threads.py`, `pr_unthreaded.py` and
+- [x] `ruff format`, `ruff check`, `pyright` across the repo: zero errors
+- [x] Full `pytest`. `tests/codehost/test_import_boundaries.py` passes with no edit
+- [x] `pr_markers.py`, `pr_thread_placement.py`, `pr_threads.py`, `pr_unthreaded.py` and
       `saved_pr_review.py` import neither `codehost` nor `pr_comment`
-- [ ] No source file this slice created passes ~300 lines without the split noted under its task
+- [x] No source file this slice created passes ~300 lines without the split noted under its task
 
 Nothing to commit unless this task changed a file. If it did, commit that change alone, typed by
 what it is (`style:` for formatting, `test:` for a test).
@@ -299,28 +299,30 @@ what it is (`style:` for formatting, `test:` for a test).
 Needs the Precondition PR. Writes only to it. Steps run in the order below: step 9 reads the
 hidden list before step 6's plain `--post` rewrites the summary without it.
 
-- [ ] **20.1 Run the walkthrough** on the scratch PR, recording each command's output
-  - [ ] Step 1: `--post --inline --dry-run` → zero new comments or reviews (`gh pr view
+- [x] **20.1 Run the walkthrough** on the scratch PR, recording each command's output
+  - [x] Step 1: `--post --inline --dry-run` → zero new comments or reviews (`gh pr view
         --json comments,reviews`)
-  - [ ] Step 2: `--post --inline` → summary URL, review URL, counts. Threads sit on their lines
-  - [ ] Step 3: the first thread's first line parses as the marker
-  - [ ] Step 4: post again → same summary URL; no thread duplicates one from step 2
-  - [ ] Step 9: read the hidden list when the review had a concern outside the diff. When it
+  - [x] Step 2: `--post --inline` → summary URL, review URL, counts. Threads sit on their lines
+  - [x] Step 3: the first thread's first line parses as the marker
+  - [x] Step 4: post again → same summary URL; no thread duplicates one from step 2
+  - [x] Step 9: read the hidden list when the review had a concern outside the diff. When it
         had none, write that under this task
-  - [ ] Step 6: `--post` alone → summary updated, no new review, and the summary no longer has
+        — The review had no concern outside the diff (its one summary-only finding was a `note`),
+        so there was no hidden list; the summary carried only the reviewed marker.
+  - [x] Step 6: `--post` alone → summary updated, no new review, and the summary no longer has
         the hidden list or the reviewed marker
-  - [ ] Step 7: `--inline` alone → exit 1
-  - [ ] Step 8, on the same scratch PR: `--json`, then `--from … --inline --drop …` dry run and
+  - [x] Step 7: `--inline` alone → exit 1
+  - [x] Step 8, on the same scratch PR: `--json`, then `--from … --inline --drop …` dry run and
         post → same summary in both, without the two findings and with the count line; the
         file's checksum unchanged. The summary is updated in place, so the PR need not be empty
-  - [ ] Step 5 needs a push and is not run live. Task 13's CLI test (an open thread moved within
+  - [x] Step 5 needs a push and is not run live. Task 13's CLI test (an open thread moved within
         the margin) and Task 5's unit test cover posting after a push
-  - [ ] In the LLD's walkthrough: replace step 5 with that note, move step 9 before step 6, run
+  - [x] In the LLD's walkthrough: replace step 5 with that note, move step 9 before step 6, run
         step 8 on the same PR, and refine the other steps to what was run
-  - [ ] Effort: 3
-- [ ] **20.2 Record**
-  - [ ] DEVLOG entry: the PR, the summary and review URLs, the counts of both posts, any
+  - [x] Effort: 3
+- [x] **20.2 Record**
+  - [x] DEVLOG entry: the PR, the summary and review URLs, the counts of both posts, any
         deviation found
-  - [ ] Check the LLD's success criteria that the tests and the live run proved
+  - [x] Check the LLD's success criteria that the tests and the live run proved
 
 **Commit**: `docs: record slice 387 live run and refine its walkthrough`
