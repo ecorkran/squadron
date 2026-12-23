@@ -77,7 +77,7 @@ def test_pool_prefix_at_action_level() -> None:
 def test_resolves_known_alias() -> None:
     resolver = ModelResolver(pipeline_model="sonnet")
     model_id, profile = resolver.resolve()
-    assert model_id == "claude-sonnet-5-5"
+    assert model_id == "claude-sonnet-5-6"
     assert profile == "sdk"
 
 
@@ -143,7 +143,7 @@ def test_profile_source_lets_a_literal_model_through() -> None:
 def test_valid_alias_still_resolves_without_profile_source() -> None:
     resolver = ModelResolver(pipeline_model="sonnet")
     model_id, _ = resolver.resolve()
-    assert model_id == "claude-sonnet-5-5"
+    assert model_id == "claude-sonnet-5-6"
 
 
 def test_per_call_profile_source_true_accepts_a_literal_id_the_run_rejects() -> None:

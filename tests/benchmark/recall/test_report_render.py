@@ -68,8 +68,10 @@ def test_text_layout_header_table_footer() -> None:
 
 
 def test_effort_sent_null_prints_not_recorded() -> None:
-    assert "a effort sent not recorded" in render_text(_data(review("a", (HIT,)), _labels()))
-    assert "a effort sent high" in render_text(
+    assert "(default effort), effort sent not recorded" in render_text(
+        _data(review("a", (HIT,)), _labels())
+    )
+    assert "(default effort), effort sent high" in render_text(
         _data(review("a", (HIT,), effort_sent=Effort.high), _labels())
     )
 

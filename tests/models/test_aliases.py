@@ -25,9 +25,9 @@ from squadron.models.aliases import (
 
 
 def test_resolve_opus() -> None:
-    """opus resolves to claude-opus-5-5 on sdk profile."""
+    """opus resolves to claude-opus-5-6 on sdk profile."""
     model, profile = resolve_model_alias("opus")
-    assert model == "claude-opus-5-5"
+    assert model == "claude-opus-5-6"
     assert profile == "sdk"
 
 
@@ -46,10 +46,18 @@ def test_resolve_unknown_passthrough() -> None:
 
 
 def test_resolve_sonnet() -> None:
-    """sonnet resolves to claude-sonnet-5-5 on sdk profile."""
+    """sonnet resolves to claude-sonnet-5-6 on sdk profile."""
     model, profile = resolve_model_alias("sonnet")
-    assert model == "claude-sonnet-5-5"
+    assert model == "claude-sonnet-5-6"
     assert profile == "sdk"
+
+
+@pytest.mark.parametrize("family", ["opus", "sonnet"])
+def test_effort_variant_is_the_same_model_as_its_family(family: str) -> None:
+    """Moving one and not the other would compare two models as if only effort differed."""
+    for name in (family, f"{family}5"):
+        assert resolve_model_alias(f"{name}-high") == resolve_model_alias(name)
+    assert resolve_model_alias(f"{family}5")[0] == f"claude-{family}-5-5"
 
 
 def test_resolve_codex() -> None:
@@ -318,7 +326,9 @@ def test_effort_is_none_when_unset_or_unknown(tmp_path: Path) -> None:
 FIXED_EFFORT_BUILTINS = {
     "haiku-xhigh": "xhigh",
     "sonnet-high": "high",
+    "sonnet5-high": "high",
     "opus-high": "high",
+    "opus5-high": "high",
     "fable-medium": "medium",
     "neon-medium": "medium",
 }

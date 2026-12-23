@@ -117,6 +117,7 @@ def _footer(report: H2HReport) -> list[str]:
     )
     lines = [
         f"footer · judge {footer.judge_alias or NO_VALUE}",
+        f"  models: {'; '.join(footer.models) or NO_VALUE}",
         f"  pairs: judged {pairs.judged}, forfeit {pairs.forfeit}, skipped {pairs.skipped}, "
         f"unchanged {pairs.unchanged}, unknown {pairs.unknown}, over size {pairs.over_size}{limit}, "
         f"invalid {pairs.invalid}, pending {pairs.pending}",

@@ -1,9 +1,9 @@
 """Text and JSON rendering of the recall report (slice 430 API Contracts).
 
 The text layout follows the design's ``report`` example: header, one table row per recipe
-and stage identity, stage efforts, paired lines and a footer. Recall prints as one number,
-or ``low–high`` when anything is undecided. An unrecorded ``effort_sent`` prints as "not
-recorded", never as the alias's configured effort.
+and stage identity, each stage's model and effort, paired lines and a footer. Recall prints
+as one number, or ``low–high`` when anything is undecided. An unrecorded ``effort_sent``
+prints as "not recorded", never as the alias's configured effort.
 """
 
 from __future__ import annotations
@@ -16,9 +16,11 @@ from datetime import datetime
 from squadron.benchmark.recall.scoring import RowOutputs
 from squadron.benchmark.recall.scoring_metrics import Bounds, RowMetrics
 from squadron.benchmark.recall.scoring_paired import PairedLine
+from squadron.benchmark.recall.scoring_select import recorded_call
 from squadron.core.models import Effort
 from squadron.metrology.grade_models import PairVerdict
 from squadron.metrology.recall_case_models import RecallCaseSet
+from squadron.metrology.recall_run_models import StageEntry
 
 NOT_RECORDED = "not recorded"
 RANGE_DASH = "–"
@@ -145,14 +147,20 @@ def _leaks(leaks: Counter[str]) -> str:
 
 
 def _stage_line(row: RowOutputs) -> str:
-    """Each reviewer's stages with the effort actually sent."""
+    return f"Stages {row.label}: " + ("; ".join(stage_texts(row)) or "none stored")
+
+
+def stage_texts(row: RowOutputs) -> list[str]:
+    """One text per reviewer: its stages with the model and effort each was run with."""
     if not row.pairs:
-        return f"Stages {row.label}: none stored"
-    parts: list[str] = []
-    for reviewer in row.pairs[0].reviewers:
-        efforts = [f"{e.alias} effort sent {_effort_text(e.effort_sent)}" for e in reviewer.entries]
-        parts.append(" > ".join(efforts))
-    return f"Stages {row.label}: " + "; ".join(parts)
+        return []
+    return [" > ".join(_stage_text(e) for e in r.entries) for r in row.pairs[0].reviewers]
+
+
+def _stage_text(entry: StageEntry) -> str:
+    call = recorded_call(entry)
+    model = "model not recorded" if call is None else call.label
+    return f"{entry.alias} = {model}, effort sent {_effort_text(entry.effort_sent)}"
 
 
 def _effort_text(effort: Effort | None) -> str:

@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `opus5`, `opus5-high`, `sonnet5` and `sonnet5-high` keep the Claude 5.5 models available for comparison.
+
+### Changed
+- `opus`, `opus-high`, `sonnet` and `sonnet-high` now resolve to Claude Opus 5.6 and Sonnet 5.6.
+- `sq benchmark recall report` and the slice-case `sq benchmark report` print the model and effort each alias was run as, in text and in `--json`.
+
+### Fixed
+- `sq benchmark recall report` no longer counts imported results for an alias that has since moved to another model. They are matched by the model, profile and effort they were run with.
+
 ## [0.25.20] - 20261222
 
 ### Added

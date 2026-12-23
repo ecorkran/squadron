@@ -80,10 +80,10 @@ $ sq models list
 ┏━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Alias           ┃ Profile      ┃ Model ID                           ┃
 ┡━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
-│ fable           │ sdk          │ claude-fable-5-1                   │
-│ opus            │ sdk          │ claude-opus-5-5                    │
-│ sonnet          │ sdk          │ claude-sonnet-5-5                  │
-│ haiku           │ sdk          │ claude-haiku-4-5-20251001          │
+│ fable           │ sdk          │ claude-fable-5-2                   │
+│ opus            │ sdk          │ claude-opus-5-6                    │
+│ sonnet          │ sdk          │ claude-sonnet-5-6                  │
+│ haiku           │ sdk          │ claude-haiku-5-5                   │
 │ sol             │ openai-oauth │ gpt-6.2-sol                        │
 │ luna            │ openai-oauth │ gpt-6-luna                         │
 │ gpt54           │ openai       │ gpt-5.4                            │

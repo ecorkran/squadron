@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.core.models import Effort
 from squadron.models import aliases
 from squadron.recipes.recipe import Recipe, load_recipe
 from squadron.recipes.recipe_record import recipe_hash
@@ -159,6 +160,9 @@ SHIPPED_LINE_PASS_KEYS = [
 PINNED_MODELS: dict[str, aliases.ModelAlias] = {
     "sol": {"profile": "openai-oauth", "model": "gpt-6.1-sol"},
     "sol-r": {"profile": "openrouter", "model": "openai/gpt-6.1-sol"},
+    "sonnet": {"profile": "sdk", "model": "claude-sonnet-5-5"},
+    "sonnet-high": {"profile": "sdk", "model": "claude-sonnet-5-5", "effort": Effort.high},
+    "opus-high": {"profile": "sdk", "model": "claude-opus-5-5", "effort": Effort.high},
 }
 
 

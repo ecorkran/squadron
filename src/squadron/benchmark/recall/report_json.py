@@ -6,7 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from squadron.benchmark.recall.report_render import ReportData, ReportRow
+from squadron.benchmark.recall.report_render import ReportData, ReportRow, stage_texts
 from squadron.benchmark.recall.scoring import RowOutputs
 from squadron.benchmark.recall.scoring_metrics import Bounds
 from squadron.benchmark.recall.scoring_paired import PairedLine
@@ -60,6 +60,8 @@ class RowJson(BaseModel):
     findings_per_run_unfiltered: float | None = None
     recall_unfiltered: BoundsJson | None = None
     not_gating: list[str] | None = None
+    #: Per reviewer, the model and effort each stage was run with; empty when none is stored.
+    stages: list[str] = []
 
 
 class PairedJson(BaseModel):
@@ -129,6 +131,7 @@ def _row(row: ReportRow) -> RowJson:
         findings_per_run_unfiltered=None if u is None else u.findings_per_run,
         recall_unfiltered=None if u is None else _bounds(u.recall),
         not_gating=None if u is None else _not_gating(o),
+        stages=stage_texts(o),
     )
 
 

@@ -156,6 +156,8 @@ class PmCheck(_Frozen):
 
 class Footer(_Frozen):
     judge_alias: str | None
+    #: What each writer and judge alias ran as, ``opus = claude-opus-5-5 (high)``; aliases move.
+    models: tuple[str, ...]
     pairs: PairCounts
     noise_pairs: int
     noise_inconsistent: int

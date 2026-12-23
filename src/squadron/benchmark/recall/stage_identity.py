@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 
 from squadron.benchmark.auth_check import UnresolvedProfileError, resolve_alias_profile
-from squadron.benchmark.recall.scoring_select import StageIdentity
+from squadron.benchmark.recall.scoring_select import StageCall, StageIdentity
 from squadron.core.models import Effort
 from squadron.metrology.recall_run_models import StageConfig, StageKind
 from squadron.models.aliases import get_all_aliases, model_effort
@@ -79,4 +79,4 @@ class LiveStageResolver:
             _logger.warning("recall report: no live identity for %s: %s", alias, exc)
             return None
         sent = effort_sent_by_profile(str(config.profile), effort)
-        return StageIdentity(config.config_key, sent)
+        return StageIdentity(config.config_key, sent, StageCall(config.model, config.profile, effort))

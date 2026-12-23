@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from squadron.benchmark.recall.scoring import recipe_outputs, unfiltered
-from squadron.benchmark.recall.scoring_select import ImportOnlyResolver, StageIdentity, identity_of
+from squadron.benchmark.recall.scoring_select import (
+    ImportOnlyResolver,
+    StageCall,
+    StageIdentity,
+    identity_of,
+)
 from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.recall_run_models import (
     LIVE_SOURCE,
@@ -219,3 +226,22 @@ def test_reviewer_options_that_change_nothing_still_match_stored_entries() -> No
     resolver = StubResolver({"haiku": identity_of(live)})
     (row,) = recipe_outputs(recipe, [CASE], _runs(run), [1], resolver)
     assert row.pairs
+
+
+def test_an_import_scores_for_the_model_it_ran_not_for_its_moved_alias() -> None:
+    """``opus-high`` moved to a new model: its old run is ``opus5-high`` now."""
+    imported = review("opus-high", (finding(1, "src/a.py"),), model="claude-opus-5-5")
+    call = StageCall("claude-opus-5-5", imported.config.profile, imported.effort_configured)
+    resolver = StubResolver(
+        {
+            "opus-high": StageIdentity("new", None, replace(call, model="claude-opus-5-6")),
+            "opus5-high": StageIdentity("old", None, call),
+        }
+    )
+    runs = _runs(make_run(CASE, 1, imported))
+
+    def scored(alias: str) -> int:
+        rows = recipe_outputs(Recipe(name="r", reviewers=(alias,)), [CASE], runs, [1], resolver)
+        return sum(len(row.pairs) for row in rows)
+
+    assert (scored("opus-high"), scored("opus5-high")) == (0, 1)

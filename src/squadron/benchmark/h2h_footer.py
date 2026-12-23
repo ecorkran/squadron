@@ -74,6 +74,20 @@ def _quotes(judgments: Sequence[DiffJudgment]) -> tuple[int, int]:
     return made, found
 
 
+def _models(comparable: Comparable) -> tuple[str, ...]:
+    """``alias = model (effort sent)`` for every writer and judge with a comparable record."""
+    refs = [replay.config for _, replay in comparable.replays]
+    judges = [record.judge for record in (*comparable.judgments, *comparable.over_size)]
+    return tuple(
+        sorted(
+            {
+                f"{ref.alias} = {ref.model} ({ref.effort_sent or 'default effort'})"
+                for ref in (*refs, *judges)
+            }
+        )
+    )
+
+
 def build_footer(
     *,
     judge_alias: str | None,
@@ -89,6 +103,7 @@ def build_footer(
     newest_limit = max(limits)[1] if limits else None
     return Footer(
         judge_alias=judge_alias,
+        models=_models(comparable),
         pairs=pair_counts(complete, newest_limit),
         noise_pairs=len(valid),
         noise_inconsistent=sum(j.outcome is PairOutcome.INCONSISTENT for j in valid),
