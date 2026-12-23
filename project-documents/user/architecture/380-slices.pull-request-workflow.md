@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20261222
+dateUpdated: 20261223
 status: in_progress
 ---
 
@@ -301,7 +301,7 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    - **Risk:** Medium — unattended model spend, and host rate limits when polling.
    - **Relative Effort:** 3/5
 
-8. [ ] **(389) Judge PR Findings Before Posting** — Designed: `389-slice.judge-pr-findings-before-posting.md`. Built before 388. A judge pass squadron runs itself
+8. [x] **(389) Judge PR Findings Before Posting** — Designed: `389-slice.judge-pr-findings-before-posting.md`. Built before 388. A judge pass squadron runs itself
    between a PR review and its post: a second model call reads each `concern` and `fail` finding
    against the changed-file list and the code at the reviewed sha (the shipped `comb` template,
    unchanged, which is not shown the diff; 389 D2), and returns keep or drop with a reason for

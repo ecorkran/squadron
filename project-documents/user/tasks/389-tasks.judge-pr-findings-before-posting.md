@@ -13,7 +13,7 @@ projectState: 0.26.1 released on main. 387 shipped `--post --inline`, `--from` a
   verifier alias checks. Design 389 is committed, all decisions decided.
 dateCreated: 20261223
 dateUpdated: 20261223
-status: not_started
+status: complete
 turns: 38
 promptTokens: 2803264
 cachedTokens: 2526158
@@ -497,36 +497,43 @@ Run its scripts with the slice branch's Python (`uv run python`), from the squad
 
 ## Task 19 — Full validation
 
-- [ ] `ruff format`, `ruff check` and `pyright` across the repo: zero errors. Full `pytest` passes
-- [ ] `git diff main --stat` shows none of 387's `test_review_pr_post*.py`, `test_review_pr_inline*.py`
+- [x] `ruff format`, `ruff check` and `pyright` across the repo: zero errors. Full `pytest` passes
+- [x] `git diff main --stat` shows none of 387's `test_review_pr_post*.py`, `test_review_pr_inline*.py`
       or `test_review_pr_from.py`
-- [ ] The three functions 388 calls and `JudgeError` have the LLD's signatures
+- [x] The three functions 388 calls and `JudgeError` have the LLD's signatures
+
+Decided: the full suite ran in two parts (13,303 passed, 8 skipped). Two timing tests in `tests/benchmark/test_testbed_relay.py`, which this slice does not touch, failed once on a loaded machine and passed on rerun (19 of 19).
 
 Nothing to commit unless this task changed a file. If it did, commit that change alone, typed by
 what it is.
 
 ## Task 20 — Live run and DEVLOG (Verification Walkthrough)
 
-- [ ] **20.1 Scratch pull request**
-  - [ ] Note what `sq config get review.pr_judge_model` says now, to restore it later
-  - [ ] In a separate git worktree, make a branch `scratch/389-judge` from `origin/main`, not from the
+- [x] **20.1 Scratch pull request**
+  - [x] Note what `sq config get review.pr_judge_model` says now, to restore it later
+  - [x] In a separate git worktree, make a branch `scratch/389-judge` from `origin/main`, not from the
         slice branch, so no slice commit is pushed. Change one `.py` file, with at least one planted
-        fault. Push it and run `gh pr create --draft`. Record its number here
-- [ ] **20.2 Run the LLD's walkthrough steps 1 to 9** on it with `uv run sq`, and check step 10
+        fault. Push it and run `gh pr create --draft`. Record its number here: PR #426
+- [x] **20.2 Run the LLD's walkthrough steps 1 to 9** on it with `uv run sq`, and check step 10
       against `RESULTS.md`
-  - [ ] Each step gives what the LLD says; record the counts here. When the judge drops nothing, step 7
+  - [x] Each step gives what the LLD says; record the counts here. When the judge drops nothing, step 7
         has nothing to check: write that. The CLI tests cover it
-  - [ ] When a step finds a bug in the slice's code, fix it with a test and run that step again
-- [ ] **20.3 Clean up**
-  - [ ] Close the PR, delete the scratch branch local and remote, remove its worktree, and restore the
+  - [x] When a step finds a bug in the slice's code, fix it with a test and run that step again
+  - Run on PR #426: review 7 findings (FAIL), 6 sent; preview and post judged 6, dropped 0, so step 7
+    had nothing to check; one-command run judged 4, dropped 0. Extra check: one false finding added to
+    a copy of the saved review was dropped (7 judged, 1 dropped, `_Posted 7 of 8 findings._`, absent
+    from the PR). Steps 1, 8, 9 and 10 as the LLD says. No slice bug found. `review.pr_judge_model`
+    was unset before the run and is unset again.
+- [x] **20.3 Clean up**
+  - [x] Close the PR, delete the scratch branch local and remote, remove its worktree, and restore the
         config key
-  - [ ] Delete the run's `pr-<n>-review.*` and `pr-<n>-judge.*` files from
+  - [x] Delete the run's `pr-<n>-review.*` and `pr-<n>-judge.*` files from
         `project-documents/user/reviews/` and its `archive/`. `git status` shows none of them
-- [ ] **20.4 Record**
-  - [ ] Refine the LLD's walkthrough to what was run, and check the success criteria the tests and the
+- [x] **20.4 Record**
+  - [x] Refine the LLD's walkthrough to what was run, and check the success criteria the tests and the
         live run proved
-  - [ ] DEVLOG entry: the PR, the judged post's URLs and counts, the benchmark result in one line, and
+  - [x] DEVLOG entry: the PR, the judged post's URLs and counts, the benchmark result in one line, and
         any deviation
-  - [ ] Effort: 3
+  - [x] Effort: 3
 
 **Commit**: `docs: record slice 389 live run and refine its walkthrough`

@@ -12,7 +12,7 @@ interfaces:
 - 388
 dateCreated: 20261222
 dateUpdated: 20261223
-status: not_started
+status: complete
 turns: 54
 promptTokens: 4855174
 cachedTokens: 4577038
@@ -499,69 +499,73 @@ run their calls. A caller that already has a running event loop calls it through
 
 ### Functional Requirements
 
-- [ ] With `--judge`, a finding answered `DROP` gets no new thread and is not in the summary
+- [x] With `--judge`, a finding answered `DROP` gets no new thread and is not in the summary
       body or the hidden unthreaded list; the summary carries `_Posted {kept} of {total} findings._`
       and the verdict the remaining severities give.
-- [ ] Notes and squadron's coverage finding are not sent to the judge and are posted as before.
-- [ ] After a judged post the record file exists beside the review with every sent finding's id,
+- [x] Notes and squadron's coverage finding are not sent to the judge and are posted as before.
+- [x] After a judged post the record file exists beside the review with every sent finding's id,
       verdict and reason, the alias, model and cost; the saved review is byte-identical.
-- [ ] `--from FILE --judge` posts with one model call (the judge) and leaves FILE byte-identical.
-- [ ] `--from FILE --drop F007 --judge`: F007 is not sent to the judge, and the count line covers
+- [x] `--from FILE --judge` posts with one model call (the judge) and leaves FILE byte-identical.
+- [x] `--from FILE --drop F007 --judge`: F007 is not sent to the judge, and the count line covers
       both kinds of drop.
-- [ ] A judged post of an incomplete review never shows PASS.
-- [ ] Each row of D6's first table: exit 1, zero host calls, zero model calls (on a new review
+- [x] A judged post of an incomplete review never shows PASS.
+- [x] Each row of D6's first table: exit 1, zero host calls, zero model calls (on a new review
       the review model is not called either).
-- [ ] Each row of D6's second table: `JudgeError` from the judge functions (the two `--from` file
+- [x] Each row of D6's second table: `JudgeError` from the judge functions (the two `--from` file
       checks are refused by the command itself, with no judge call); from the command,
       exit 1, zero host writes and the WARNING log line. On a new review, tools on or off, the
       review file exists before the judge's review call is made.
-- [ ] On a new review the exit code is the judged verdict's, equal to the verdict in the posted
+- [x] On a new review the exit code is the judged verdict's, equal to the verdict in the posted
       summary.
-- [ ] The judge's review call carries `convention_root` equal to the checkout and
+- [x] The judge's review call carries `convention_root` equal to the checkout and
       `setting_sources_override=[]`, and its `cwd` input is the worktree.
-- [ ] A tool-enabled new review with `--judge` creates one scratch worktree; the worktree the
+- [x] A tool-enabled new review with `--judge` creates one scratch worktree; the worktree the
       judge used is removed after success, after a provider error and after an unparseable
       answer.
-- [ ] `--dry-run --judge` records zero host writes and writes no record file; stderr has the
+- [x] `--dry-run --judge` records zero host writes and writes no record file; stderr has the
       verdict lines; stdout equals what 387's dry run prints for the same review after
       `--drop` of the same ids.
-- [ ] Without `--judge`, the calls recorded and the bodies posted by `--post`, `--inline`,
+- [x] Without `--judge`, the calls recorded and the bodies posted by `--post`, `--inline`,
       `--from` and `--drop` are what 387's tests assert; those test files pass unchanged.
-- [ ] `sq config set`, `get` and `unset` accept `review.pr_judge_model`.
-- [ ] D10's section is in RESULTS.md and `ANSWERS.yaml`, with all 50 PRs in each of the four
+- [x] `sq config set`, `get` and `unset` accept `review.pr_judge_model`.
+- [x] D10's section is in RESULTS.md and `ANSWERS.yaml`, with all 50 PRs in each of the four
       entries, the judged entries produced by `judge_review` through `judge_pr.py`.
-- [ ] One recorded live `--post --inline --judge` on the scratch draft PR of the walkthrough.
+- [x] One recorded live `--post --inline --judge` on the scratch draft PR of the walkthrough.
 
 ### Technical Requirements
 
-- [ ] `ruff format`, `ruff check`, `pyright` clean.
-- [ ] `tests/codehost/test_import_boundaries.py` gains one case asserting that
+- [x] `ruff format`, `ruff check`, `pyright` clean.
+- [x] `tests/codehost/test_import_boundaries.py` gains one case asserting that
       `recipes/pr_judge.py` imports nothing from `squadron.codehost` or `squadron.cli`; its
       existing cases pass unchanged.
-- [ ] No test calls a model, `gh` or the network: the review call is passed in and faked.
-- [ ] 953's verifier refusal tests pass unchanged after the alias check is shared.
-- [ ] The record file is read back by a test through `JudgeRecord` from the exact bytes written.
+- [x] No test calls a model, `gh` or the network: the review call is passed in and faked.
+- [x] 953's verifier refusal tests pass unchanged after the alias check is shared.
+- [x] The record file is read back by a test through `JudgeRecord` from the exact bytes written.
 
 ### Integration Requirements
 
-- [ ] 388 can call `check_judge_options`, `run_judge` and `apply_judgement`, and catch
+- [x] 388 can call `check_judge_options`, `run_judge` and `apply_judgement`, and catch
       `JudgeError`, without another change here.
 
 ### Verification Walkthrough
 
-The implementing agent opens a scratch draft PR on this repository for these steps, as 387 did
-(its PR #420 is closed): a scratch branch with a small change to one `.py` file, pushed and opened
-with `gh pr create --draft`. `<n>` is that PR's number. When the steps are done the agent closes
-the PR, deletes the branch, and puts `review.pr_judge_model` back to what it was before step 1.
-`sq` below is the slice branch's (`uv run sq`), not the installed one. `OPENROUTER_API_KEY` must be
-set for `sol-r`. A review run is not deterministic, so ids and counts differ between runs.
+Run on 2026-12-23 against a scratch draft PR on this repository, #426 (closed afterwards, branch
+deleted): a branch from `origin/main` that added two faulty functions, `append_lines` and
+`last_lines`, to `src/squadron/core/file_write.py`. `<n>` is the PR's number, and `sq` is this
+slice's build (`uv run sq`). `OPENROUTER_API_KEY` must be set for `sol-r`. A review run is not
+deterministic, so ids and counts differ between runs; the outputs quoted are that run's. Put
+`review.pr_judge_model` back to what it was when done.
 
 1. The refusal with no model configured:
    ```
    sq config unset review.pr_judge_model
    sq review pr <n> --post --judge
    ```
-   Exits 1 naming `review.pr_judge_model`; no review runs and nothing is posted.
+   Exits 1; no review runs and nothing is posted. The message appears twice, once as the WARNING
+   log line and once in red:
+   ```
+   --judge needs a model: review.pr_judge_model is unset. Set it with `sq config set review.pr_judge_model ALIAS`.
+   ```
 2. Configure the judge:
    ```
    sq config set review.pr_judge_model sol-r
@@ -571,55 +575,80 @@ set for `sol-r`. A review run is not deterministic, so ids and counts differ bet
    sq review pr <n> --json
    ```
    Stderr names the saved file, `…/pr-<n>-review.code.json` (with an owner and repository
-   segment when the reviews directory is shared between repositories). The record's name below
-   follows it: `-review.` becomes `-judge.` and `.json` is added.
+   segment when the reviews directory is shared between repositories). The exit code is the
+   review's verdict: 2 in the run, a FAIL with 7 findings (4 `fail`, 2 `concern`, 1 note).
 4. Preview a judged post:
    ```
    shasum <saved file>
    sq review pr <n> --post --inline --from <saved file> --judge --dry-run
    ```
-   Exits 0. Stderr shows `Judge (sol-r): N judged, D dropped, U undecided; cost …`, one line per
-   dropped finding with its reason, and the `Threads:` counts. Stdout is the summary and thread
-   bodies without the dropped findings. `ls` shows no `pr-<n>-judge.code.json.json`, and
+   Exits 0. Stderr:
+   ```
+   Judge (sol-r): 6 judged, 0 dropped, 0 undecided; cost $0.0096 (alias_pricing)
+   would create
+   Threads: 6 would be posted, 0 already on the pull request, 1 in the summary only
+     (1 note)
+   ```
+   with one line per dropped or undecided finding when there is one. Stdout is the summary and
+   thread bodies. `ls` shows no `pr-<n>-judge.code.json.json`, and
    `gh pr view <n> --json comments,reviews` shows nothing new.
 5. Post it:
    ```
    sq review pr <n> --post --inline --from <saved file> --judge
    ```
-   Exits 0. Stderr shows the judge lines, then `Saved judge verdicts to
+   Exits 0. Stderr shows the judge line, then `Saved judge verdicts to
    …/pr-<n>-judge.code.json.json`, then the summary URL, the review URL when a thread was posted,
-   and the `Threads:` counts. When D > 0 the summary on the PR has the
+   and the `Threads:` counts (6 posted). When a finding was dropped the summary on the PR has the
    `_Posted … of … findings._` line.
 6. Read the record and check the review is untouched:
    ```
    jq '[.decisions[] | select(.verdict == "DROP")]' <judge file>
+   jq -r .review_sha256 <judge file>
+   shasum -a 256 <saved file>
    shasum <saved file>
    ```
-   Every dropped finding has a reason, their number is step 5's D, and the checksum equals
-   step 4's.
+   Every dropped finding has a reason and their number is step 5's D. The two SHA-256 values are
+   equal, and the last checksum equals step 4's.
 7. Check a dropped finding is nowhere on the PR, when D > 0. Take one dropped id from the record
    and its `summary` from the saved review:
    ```
    gh api repos/<owner>/<repo>/issues/<n>/comments --jq '.[].body' | grep -c -F "<summary>"
    gh api repos/<owner>/<repo>/pulls/<n>/comments --jq '.[].body' | grep -c -F "<summary>"
    ```
-   Both print 0.
+   Both print 0. In the run D was 0, since the planted faults are real. To give the judge
+   something to drop, copy the saved file into an empty directory, append one false finding to
+   both its `findings` and `structured_findings` (a new id, severity `concern`), and post the
+   copy with `--post --from <copy> --judge`. The run's false claim, that `write_new_file` ignores
+   `force`, was dropped with
+   `F008 DROP — `force=False` uses exclusive creation mode and raises `FileExistsError` rather than overwriting the target.`;
+   the summary then read `_Posted 7 of 8 findings._`, both `grep` counts were 0, and the record
+   was written beside the copy.
 8. Review, judge and post in one command:
    ```
    sq review pr <n> --post --inline --judge
    ```
-   Exits with the code of the verdict the posted summary shows. The record file is
-   `pr-<n>-judge.code.md.json` beside the markdown review.
+   Exits with the code of the verdict the posted summary shows (2, FAIL, in the run). The record
+   is `pr-<n>-judge.code.md.json` beside the markdown review. After step 5 the threads are
+   already on the PR, so the run printed `0 posted, 4 already on the pull request`.
 9. A judge that cannot run posts nothing:
    ```
    sq config set review.pr_judge_model no-such-alias
    sq review pr <n> --post --from <saved file> --judge
    ```
-   Exits 1 naming the alias. The summary comment's `updated_at` is unchanged. Set the key back
-   to `sol-r`.
-10. The benchmark result: the dated section of
+   Exits 1 with `judge 'no-such-alias' has no provider profile`. The summary comment's
+   `updated_at` is unchanged. Set the key back to `sol-r`.
+10. The benchmark result: the section "Added 2026-12-23: the PR judge on the 50 public PRs" of
     `project-documents/user/reference/review-recall-results/20261122-martian/RESULTS.md` shows
     the four entries with 50 PRs each and the lost real findings listed.
+
+**Caveats found in the run**
+
+- A judge call also prints `comb review (model=…) produced no usable '## Summary' verdict and no
+  parseable findings; verdict left UNKNOWN` on stderr. The comb template has no verdict section,
+  so every caller of it gets this parser WARNING; the judge's KEEP and DROP lines are read
+  normally.
+- The default review recipe prints the same kind of WARNING for its `dedupe` stage, and the
+  Claude Agent SDK prints a `CanUseToolShadowedWarning`. Neither comes from this slice.
 
 ### Test Cases
 
