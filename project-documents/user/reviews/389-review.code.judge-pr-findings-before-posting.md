@@ -3,7 +3,7 @@ docType: review
 layer: project
 reviewType: code
 slice: judge-pr-findings-before-posting
-projectRules: [general.md, python.md]
+projectRules: [general.md, python.md, sql.md, testing.md]
 project: squadron
 verdict: CONCERNS
 verdictSource: derived
@@ -14,37 +14,42 @@ recipeComplete: true
 status: complete
 dateCreated: 20261223
 dateUpdated: 20261223
-reviewedSha: 0c43227395cd59a5956b519bedaaaafda9a074c9
+reviewedSha: 5edd0d45310ae9027db622c8a11d03c93c84964d
 reviewedBlob: f00bb7ad8da058bc01bb4d0d9950ebca973b58aa
 reviewedBlobCurrent: true
-revision_number: 1
+revision_number: 2
 injected: []
 filesRead:
-  - "src/squadron/review/postable_review.py"
-  - "src/squadron/cli/commands/review_pr_judge.py"
-  - "src/squadron/cli/commands/review_pr_from.py"
-  - "src/squadron/review/parsers.py"
-  - "src/squadron/cli/commands/review_pr_post.py"
-  - "src/squadron/review/saved_pr_review.py"
-  - "project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md"
-  - "src/squadron/cli/commands/review_pr.py"
-  - "src/squadron/recipes/recipe_outcome.py"
+  - "project-documents/user/reference/review-recall-results/20261122-martian/judge_pr.py"
+  - "src/squadron/cli/commands/refusal.py"
+  - "tests/cli/test_refusal.py"
+  - "src/squadron/core/file_write.py"
+  - "project-documents/user/tasks/389-tasks.judge-pr-findings-before-posting.md"
+  - "tests/_hermetic.py"
+  - "tests/conftest.py"
+  - "tests/core/test_file_write.py"
+  - "pyproject.toml"
 searches:
-  - "grep \\.complete\\b|complete=|complete:|is_complete|\\bcomplete\\b.*PASS|PASS.*\\bcomplete\\b in /Users/manta/source/repos/manta/squadron/src"
-  - "grep 389 D5|D5 in /Users/manta/source/repos/manta/squadron/project-documents"
-  - "list_files project-documents/user/**/389-* in /Users/manta/source/repos/manta/squadron"
-  - "grep D5|never (shown as |posted as )?PASS|never PASS in /Users/manta/source/repos/manta/squadron/project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md"
-  - "grep never.*PASS|PASS.*never|complete in /Users/manta/source/repos/manta/squadron/project-documents/user/reviews/389-review.code.judge-pr-findings-before-posting.md"
-  - "grep apply_judgement|run_judge|review\\.verdict|\\.verdict\\b|complete in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep line-length|E501|\\[tool\\.ruff|extend-select|ignore in /Users/manta/source/repos/manta/squadron"
-  - "grep .{89,} in /Users/manta/source/repos/manta/squadron/src/squadron/review/postable_review.py"
-turns: 19
-promptTokens: 350015
-cachedTokens: 310283
-cacheWriteTokens: 39712
-completionTokens: 13174
-durationSeconds: 57.4
-costUsd: 0.018097
+  - "grep def write_new_file|force in /Users/manta/source/repos/manta/squadron/src/squadron/core/file_write.py"
+  - "grep \\bos\\.|import os|\\.part\\b in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian"
+  - "grep \\.part\\b|\\*\\.part|with_name\\(.*part in /Users/manta/source/repos/manta/squadron"
+  - "grep FORCE_COLOR|NO_COLOR|COLUMNS|TERM\\b in /Users/manta/source/repos/manta/squadron"
+  - "grep write_new_file|file_write in /Users/manta/source/repos/manta/squadron"
+  - "list_files **/test_refusal.py in /Users/manta/source/repos/manta/squadron"
+  - "grep \\.part|judge_pr in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian"
+  - "grep def file\\(self\\)|_file\\b.*stderr|sys\\.stderr if self\\.stderr in /Users/manta/source/repos/manta/squadron"
+  - "list_files **/rich/console.py in /Users/manta/source/repos/manta/squadron/.venv/lib"
+  - "grep .{0,100}\\.part.{0,60} in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261122-martian/RESULTS.md"
+  - "grep def file\\(self\\)|sys\\.stderr|self\\._file in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/rich/console.py"
+  - "grep RE_TAGS|_escape|re\\.compile in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/rich/markup.py"
+  - "grep line-length|\\[tool\\.ruff|extend-exclude|exclude\\s*= in /Users/manta/source/repos/manta/squadron"
+turns: 25
+promptTokens: 514986
+cachedTokens: 434629
+cacheWriteTokens: 80335
+completionTokens: 27819
+durationSeconds: 120.8
+costUsd: 0.034967
 runId: run-20261223-p6-b759cb78
 squadronVersion: 0.26.1
 findings:
@@ -60,41 +65,41 @@ findings:
     location: "project-documents/user/reference/review-recall-results/20261122-martian/e16.py"
   - id: F003
     severity: concern
-    category: error-handling-observability
-    summary: "`judge_pr.py` does not catch errors per case, so a failure can leave a partial `.part` file behind"
-    location: "project-documents/user/reference/review-recall-results/20261122-martian/judge_pr.py#judge_one"
-  - id: F004
-    severity: concern
     category: correctness
     summary: "`review_pr.py` runs the judge's `_judge` before checking for `--post` in the non-judge path, and `verdict` is taken from the wrong result when judging"
     location: "src/squadron/cli/commands/review_pr.py:530"
-  - id: F005
+  - id: F004
     severity: concern
     category: consistency-rot
     summary: "`review_pr_judge.py` builds an `ExitStack` around a single context manager"
     location: "src/squadron/cli/commands/review_pr_judge.py#run_judge"
+  - id: F005
+    severity: note
+    category: documentation-drift
+    summary: "Task 14.1 still describes the `.part` write that the code no longer does"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/judge_pr.py:97"
   - id: F006
-    severity: concern
-    category: consistency-rot
-    summary: "`refusal.py` changes the `refuse` output by adding `soft_wrap=True` and `escape` is applied only to the message"
-    location: "src/squadron/cli/commands/refusal.py:17"
+    severity: note
+    category: correctness
+    summary: "Removed `os` import may break other uses in judge_pr.py"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/judge_pr.py:12"
   - id: F007
     severity: note
-    category: documentation-drift
-    summary: "Docstring scopes the never-PASS rule to judged posts; the unjudged gap is not named"
-    location: "src/squadron/review/postable_review.py:27-28"
+    category: correctness
+    summary: "write_new_file import and force=True semantics are unverified"
+    location: "project-documents/user/reference/review-recall-results/20261122-martian/judge_pr.py:97"
   - id: F008
     severity: note
-    category: documentation-drift
-    summary: "Guarantee narrowed from all posts to judged posts"
-    location: "src/squadron/review/postable_review.py:27"
+    category: test-debt
+    summary: "Test does not exercise markup escaping"
+    location: "tests/cli/test_refusal.py:7"
 ---
 
 # Review: code — slice 389
 
 **Verdict:** CONCERNS
 **Model:** haiku-line-pass
-**Earlier findings:** carried 6, new 2, closed 0
+**Earlier findings:** carried 4, new 4, closed 2
 
 ## Recipe
 
@@ -102,28 +107,28 @@ Recipe `haiku-line-pass`; complete: yes.
 
 | Stage | Kind | Alias | Answering model | Outcome | Findings | Cost |
 |---|---|---|---|---|---|---|
-| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 1 findings | $0.0167 |
-| review haiku | review | haiku | claude-haiku-5-5 | ok | 2 findings | $0.0014 |
+| review haiku-xhigh | review | haiku-xhigh | claude-haiku-5-5 | ok | 2 findings | $0.0302 |
+| review haiku | review | haiku | claude-haiku-5-5 | ok | 3 findings | $0.0048 |
 | dedupe haiku | dedupe | haiku | — | ok | no call | — |
 
 ### Not gating
 
 | Reviewer | Category | Severity | Location | Title |
 |---|---|---|---|---|
-| haiku | other | CONCERN | src/squadron/review/postable_review.py:27 | Docstring line exceeds the 88-character limit |
+| haiku-xhigh | test-debt | CONCERN | tests/cli/test_refusal.py:8-16 | The "brackets kept" test never reaches the escape path |
 
 ## Earlier findings
 
-Round diff: ec3433408a5f923a576fb9c636ac807c3aafc0f5..0c43227395cd59a5956b519bedaaaafda9a074c9.
+Round diff: 0c43227395cd59a5956b519bedaaaafda9a074c9..5edd0d45310ae9027db622c8a11d03c93c84964d.
 
 | Id | Severity | Location | Title | Result | Decided by | Note |
 |---|---|---|---|---|---|---|
 | F001 | CONCERN | project-documents/user/reference/review-recall-results/20261122-martian/e16.py | `e16.py` pairs a judged finding with the wrong `matched_candidate` when the title is reworded | open | judge | — |
 | F002 | CONCERN | project-documents/user/reference/review-recall-results/20261122-martian/e16.py | `e16.py` counts `reworded` from the wrong comparison | open | judge | — |
-| F003 | CONCERN | project-documents/user/reference/review-recall-results/20261122-martian/judge_pr.py\#judge_one | `judge_pr.py` does not catch errors per case, so a failure can leave a partial `.part` file behind | open | judge | — |
+| F003 | CONCERN | project-documents/user/reference/review-recall-results/20261122-martian/judge_pr.py\#judge_one | `judge_pr.py` does not catch errors per case, so a failure can leave a partial `.part` file behind | closed | judge | — |
 | F004 | CONCERN | src/squadron/cli/commands/review_pr.py:530 | `review_pr.py` runs the judge's `_judge` before checking for `--post` in the non-judge path, and `verdict` is taken from the wrong result when judging | open | judge | — |
 | F005 | CONCERN | src/squadron/cli/commands/review_pr_judge.py\#run_judge | `review_pr_judge.py` builds an `ExitStack` around a single context manager | open | judge | — |
-| F006 | CONCERN | src/squadron/cli/commands/refusal.py:17 | `refusal.py` changes the `refuse` output by adding `soft_wrap=True` and `escape` is applied only to the message | open | judge | — |
+| F006 | CONCERN | src/squadron/cli/commands/refusal.py:17 | `refusal.py` changes the `refuse` output by adding `soft_wrap=True` and `escape` is applied only to the message | closed | judge | — |
 
 ## Findings
 
@@ -141,13 +146,6 @@ carried-from: 0
 
 Reviewer: haiku
 
-### [CONCERN] `judge_pr.py` does not catch errors per case, so a failure can leave a partial `.part` file behind
-carried-from: 0
-
-`judge_one` writes `target.with_name(target.name + ".part")` and then calls `os.replace`. If `write_text` fails after creating the `.part` file, that file stays on disk. Nothing removes it, and the next run skips the case only when the final file exists, so a stale `.part` is never read. This is minor, but it is a leftover on a failure path. The `gather(..., return_exceptions=True)` collection is correct.
-
-Reviewer: haiku
-
 ### [CONCERN] `review_pr.py` runs the judge's `_judge` before checking for `--post` in the non-judge path, and `verdict` is taken from the wrong result when judging
 carried-from: 0
 
@@ -162,30 +160,33 @@ carried-from: 0
 
 Reviewer: haiku
 
-### [CONCERN] `refusal.py` changes the `refuse` output by adding `soft_wrap=True` and `escape` is applied only to the message
-carried-from: 0
+### [NOTE] Task 14.1 still describes the `.part` write that the code no longer does
 
-The `refuse` helper now sets `soft_wrap=True`, which the previous `_refuse` did not. This changes how long refusal messages print for every existing caller, including `--from` refusals. The change is not explained in the diff and no test in the shown diff covers it.
-
-Reviewer: haiku
-
-### [NOTE] Docstring scopes the never-PASS rule to judged posts; the unjudged gap is not named
-
-The new wording is accurate. `apply_judgement` sets the verdict to UNKNOWN or FAIL when `review.complete is False` (`src/squadron/cli/commands/review_pr_judge.py:149-152`). Both judged paths post that verdict: the new-review path reads `review.verdict` after `apply_judgement` (`src/squadron/cli/commands/review_pr.py:546-552`), and the `--from` path calls `apply_judgement` before `post_review` (`src/squadron/cli/commands/review_pr_from.py:131-142`). The summary and the reviewed marker both read `review.verdict` (`src/squadron/review/pr_comment.py:62`, `src/squadron/cli/commands/review_pr_inline.py:67`).
-
-The rule does not hold for an unjudged post. `drop_findings` recomputes the verdict with most-severe-wins and never checks `complete` (`src/squadron/review/saved_pr_review.py:142-160`). So `--from --drop` without `--judge` can post PASS for an incomplete review. The 389 design says so in D5 ("the same gap there is issue #424"). The class docstring now implies the rule is scoped to judged posts, but it does not say the unjudged path breaks it. A reader of the class would not learn the gap from it. Citing #424 in the docstring would close that.
+The change replaces the `.part` plus `os.replace` sequence with `write_new_file(..., force=True)`, which writes a temp sibling and replaces the target. The checked task at `project-documents/user/tasks/389-tasks.judge-pr-findings-before-posting.md:425` still says "Write to a `.part` file and move it". Update that line to name the helper so the record matches the code.
 
 Reviewer: haiku-xhigh
 
-### [NOTE] Guarantee narrowed from all posts to judged posts
+### [NOTE] Removed `os` import may break other uses in judge_pr.py
 
-The original text said a failed-stage recipe review "must never be posted as PASS". The new text says only that a judged post "never shows as PASS". If an unjudged post can also show PASS for a failed-stage review, the docstring no longer describes the contract. I could not read the surrounding code to check this, so the author should confirm the intended scope.
+The diff drops `import os` because the `.part` and `os.replace` lines were replaced by `write_new_file(...)`. This is safe only if nothing else in the file calls `os.*`. I could not confirm that without reading the file. If any remaining `os.` reference exists, the script fails with `NameError` at runtime.
+
+Reviewer: haiku
+
+### [NOTE] write_new_file import and force=True semantics are unverified
+
+The new call `write_new_file(target, json.dumps(output, indent=1).encode(), force=True)` relies on `squadron.core.file_write.write_new_file` existing with that signature. I could not confirm that. The change also drops the explicit `.part` plus `os.replace` atomic write. Whether the replacement is still atomic depends on `write_new_file`'s implementation, which I did not read. Confirm both before relying on this in the recall run.
+
+Reviewer: haiku
+
+### [NOTE] Test does not exercise markup escaping
+
+The new test checks that a long message prints on one line with brackets kept. The `[--judge]` bracket is not a Rich markup tag, so the test does not confirm that `escape()` protects real markup-like text such as `[bold]`. This is a coverage gap, not a defect in the diff.
 
 Reviewer: haiku
 
 ### Run Digest
 
-- Response length: 2353 chars
+- Response length: 2379 chars
 - Response is newline-free: no
 - Tool calls made: not offered
 - Tool calls failed: not computed
@@ -195,10 +196,10 @@ Reviewer: haiku
 - Settings sources: not computed
 - Reasoning characters: not computed
 - Effort: backend default
-- Turns: 19
-- Tokens — prompt / cached / cache write / completion / reasoning: 350015 / 310283 / 39712 / 13174 / not computed
-- Duration: 57.4 s
-- Cost: $0.02
+- Turns: 25
+- Tokens — prompt / cached / cache write / completion / reasoning: 514986 / 434629 / 80335 / 27819 / not computed
+- Duration: 120.8 s
+- Cost: $0.03
 - `## Summary` located: not computed
 - `## Findings` located: not computed
 - Finding-shaped matches — whole response: not computed
