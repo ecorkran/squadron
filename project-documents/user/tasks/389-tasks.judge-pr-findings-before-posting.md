@@ -95,17 +95,17 @@ usageByModel:
 
 ## Task 1 — Share the real-worktree test scaffolding
 
-- [ ] **1.1 Move, no behavior change**
-  - [ ] Create `tests/cli/pr_worktree_support.py`. Move into it from
+- [x] **1.1 Move, no behavior change**
+  - [x] Create `tests/cli/pr_worktree_support.py`. Move into it from
         `tests/cli/test_review_pr_worktree.py`: `_HybridRunner`, `_run_git`, `_rev_parse`, `_ok`, the
         two payload builders and `_patch_host_with_hybrid_runner`, with public names
-  - [ ] The patch helper takes extra scripted `gh` answers, appended after the two it has, so a
+  - [x] The patch helper takes extra scripted `gh` answers, appended after the two it has, so a
         test can script the reads and writes of a post
-  - [ ] Move the `real_checkout` fixture to `tests/cli/conftest.py`
+  - [x] Move the `real_checkout` fixture to `tests/cli/conftest.py`
         (`tests/load/test_worktree_concurrency.py` has its own fixture of that name; leave it)
-  - [ ] Effort: 1
-- [ ] **1.2 Verify**
-  - [ ] `tests/cli/test_review_pr_worktree.py` passes; only its imports and helper names changed
+  - [x] Effort: 1
+- [x] **1.2 Verify**
+  - [x] `tests/cli/test_review_pr_worktree.py` passes; only its imports and helper names changed
 
 **Commit**: `test: share the real-worktree helpers of the PR review tests`
 
