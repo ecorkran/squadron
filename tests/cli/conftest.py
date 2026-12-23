@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 if TYPE_CHECKING:
+    from squadron.review.models import ReviewFinding, ReviewResult
     from tests.cli.pr_create_support import HostHarness
 
 #: The pull request the `sq review pr` tests resolve. Their fixtures, their
@@ -226,3 +227,25 @@ def fake_result(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def
 
     monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake)
     return _fake
+
+
+SetResult = Callable[..., "ReviewResult"]
+
+
+@pytest.fixture
+def set_result(monkeypatch: pytest.MonkeyPatch) -> SetResult:
+    """Replace the review call with a result carrying the given findings (387)."""
+    from squadron.review.models import Verdict
+    from tests.cli.pr_post_support import stub_review_result
+
+    def _set(*findings: ReviewFinding) -> ReviewResult:
+        verdict = Verdict.CONCERNS if findings else Verdict.PASS
+        result = stub_review_result(verdict=verdict, findings=list(findings))
+
+        def _fake(*_args: object, **_kwargs: object) -> ReviewResult:
+            return result
+
+        monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake)
+        return result
+
+    return _set

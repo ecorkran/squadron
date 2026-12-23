@@ -1,7 +1,7 @@
 """The code-host error hierarchy.
 
-Twenty classes across the design's fifteen error-table rows — three rows group
-more than one class. Every failure path raises one of these, logs once at
+The classes cover the design's error-table rows (some rows group more than one
+class; tests/cli/test_pr_show.py counts them). Every failure path raises one of these, logs once at
 WARNING or ERROR with structured fields before raising, and exits 1 through the
 CLI. There is no silent path.
 

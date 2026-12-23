@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,27 +14,21 @@ import pytest
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
-from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
+from squadron.review.models import Severity
 from squadron.review.postable_review import PostableReview
 from squadron.review.pr_comment import HOST_COMMENT_MAX_CHARS, compose_summary
 from squadron.review.pr_markers import REVIEWED_MARKER_PREFIX, parse_reviewed_marker
 from squadron.review.pr_unthreaded import UNTHREADED_MARKER_PREFIX
-from tests.cli.pr_post_support import (
-    HEAD_SHA,
-    PARITY_BASE,
-    RECORD,
-    arm,
-    comments_page,
-    fail,
-    fixture,
-    ok,
-    post_result,
-    pr_resolve_payload,
-    runner_of,
-    stub_review_result,
+from tests.cli.conftest import SetResult
+from tests.cli.pr_inline_support import (
+    arm_reads,
+    finding,
+    posted_summary,
+    read_script,
+    write_script,
 )
+from tests.cli.pr_post_support import HEAD_SHA, PARITY_BASE, RECORD, arm, fail, ok, runner_of
 
-SetResult = Callable[..., ReviewResult]
 INLINE_ARGS = [*PARITY_BASE, "--post", "--inline"]
 CHANGED_LINES = "squadron.cli.commands.review_pr_inline.compute_changed_lines"
 
@@ -43,66 +36,6 @@ CHANGED_LINES = "squadron.cli.commands.review_pr_inline.compute_changed_lines"
 @pytest.fixture(autouse=True)
 def _hermetic_pr_repo(pr_review_repo: Path) -> None:
     """Range resolution is real git; never read the surrounding checkout's refs."""
-
-
-@pytest.fixture
-def set_result(monkeypatch: pytest.MonkeyPatch) -> SetResult:
-    """Replace the review call with a result carrying the given findings."""
-
-    def _set(*findings: ReviewFinding) -> ReviewResult:
-        verdict = Verdict.CONCERNS if findings else Verdict.PASS
-        result = stub_review_result(verdict=verdict, findings=list(findings))
-
-        def _fake(*_args: object, **_kwargs: object) -> ReviewResult:
-            return result
-
-        monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake)
-        return result
-
-    return _set
-
-
-def finding(
-    title: str,
-    location: str | None,
-    severity: Severity = Severity.CONCERN,
-    description: str = "Because.",
-) -> ReviewFinding:
-    return ReviewFinding(
-        severity=severity,
-        title=title,
-        description=description,
-        category="logic",
-        location=location,
-    )
-
-
-def read_script() -> list[tuple[list[str], object]]:
-    """The four reads after resolution; the second graphql is the live head, the third threads."""
-    return [
-        (["gh", "api", "user"], ok(fixture("user.json"))),
-        (["gh", "api", "--paginate"], ok(comments_page())),
-        (["gh", "api", "graphql"], ok(pr_resolve_payload())),
-        (["gh", "api", "graphql"], ok(fixture("pr83-reviewthreads.json"))),
-    ]
-
-
-def write_script() -> list[tuple[list[str], object]]:
-    return [
-        (["gh", "api", "-X", "POST"], ok(post_result({"id": 1, "html_url": "https://example/c1"}))),
-    ]
-
-
-def arm_reads(patched_host: dict[str, object], *tail: tuple[list[str], object]) -> None:
-    arm(patched_host, *read_script(), *tail)  # type: ignore[arg-type]
-
-
-def posted_summary(patched_host: dict[str, object]) -> str:
-    calls = [
-        c for c in runner_of(patched_host).write_calls() if "issues/83/comments" in " ".join(c.argv)
-    ]
-    assert calls, "no summary write recorded"
-    return json.loads(calls[0].stdin or "{}")["body"]
 
 
 def test_summary_only_findings_post_one_summary_and_count_their_reasons(

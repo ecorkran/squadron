@@ -86,42 +86,43 @@ status: in_progress
 
 **Commit**: `feat: plan inline review threads and preview them with --dry-run`
 
-- [ ] **13.5 Writes and counts**
-  - [ ] Write 1: update or create the summary. Write 2, after write 1 returns, since its body
+- [x] **13.5 Writes and counts**
+  - [x] Write 1: update or create the summary. Write 2, after write 1 returns, since its body
         links write 1's URL: `post_review_threads(commit_sha=fetched.head_sha, body=one line
         naming the sha and linking the summary URL, threads=…)`, only when the plan has a thread
-  - [ ] Print the summary URL, the review URL, and the counts in the API Contracts format
+  - [x] Print the summary URL, the review URL, and the counts in the API Contracts format
         (reasons in `SummaryOnlyReason` order, zero counts left out)
-  - [ ] Failures per D9's table, each through `render_code_host_error` and exit 1
-  - [ ] Effort: 2
-- [ ] **13.6 Tests** (`test_review_pr_inline.py` and new `test_review_pr_inline_failures.py`)
-  - [ ] A concern at `src/a.py:1` → one review post. Its payload's `commit_id` is the fetched
+  - [x] Failures per D9's table, each through `render_code_host_error` and exit 1
+  - [x] Effort: 2
+- [x] **13.6 Tests** (`test_review_pr_inline.py` and new `test_review_pr_inline_failures.py`)
+  - [x] A concern at `src/a.py:1` → one review post. Its payload's `commit_id` is the fetched
         head and `event` is `COMMENT`. Its comment body's marker parses back to the PR key, full
         sha and id
-  - [ ] `commit_id` cases (design criterion): the operator is the PR author (the scripted
+  - [x] `commit_id` cases (design criterion): the operator is the PR author (the scripted
         `gh api user` login equals the PR's author); the live head read returns a different sha
         (still the fetched head, and the summary has the staleness line). The record-differs
         case cannot arise through the command (Part 1 Facts), so call `post_review` directly
         with a `FetchedRange` whose `head_sha` differs from `record.head_sha`
-  - [ ] Summary's last line is the reviewed marker. A second run finds and updates that comment
-  - [ ] An existing operator thread with the same id → one write (the summary), no review post.
+  - [x] Summary's last line is the reviewed marker. A second run finds and updates that comment
+  - [x] An existing operator thread with the same id → one write (the summary), no review post.
         A resolved one → same, and no call edits a thread. A person's unmarked thread on that
         line → a new thread. A marked thread by another login → a new thread and the count line
-  - [ ] Partial match: two concerns on `src/a.py:1`, one matching an existing thread by id only.
+  - [x] Partial match: two concerns on `src/a.py:1`, one matching an existing thread by id only.
         The existing thread is outdated (`line` null), so D6's same-path rule cannot also match
         the other concern → the review holds exactly the other
-  - [ ] The successful post and the 422 case read Task 12's captures (`review-post.json`,
+  - [x] The successful post and the 422 case read Task 12's captures (`review-post.json`,
         `review-post-422-pending.json`); these tests cannot pass before Task 12 is done
-  - [ ] After a push: an open operator thread with a different id, host-reported at
+  - [x] After a push: an open operator thread with a different id, host-reported at
         `src/a.py:2` → no thread for a concern at `src/a.py:1`
-  - [ ] Every finding summary-only, and no findings at all → one write, no review post. The
+  - [x] Every finding summary-only, and no findings at all → one write, no review post. The
         reviewed marker is present
-  - [ ] `--dry-run` stdout summary and thread body equal the stdin of a real run over the same
+  - [x] `--dry-run` stdout summary and thread body equal the stdin of a real run over the same
         `ReviewResult`
-  - [ ] D9 rows 3-5: summary write fails → 0 writes; 422 pending → 1 write, the host's message
+  - [x] D9 rows 3-5: summary write fails → 0 writes; 422 pending → 1 write, the host's message
         and errors, the hint; the review post failing by timeout, unreachable host, a 5xx, a
         rate limit and lost auth (parametrized) → 1 write. Each asserts exit 1 and its WARNING
-  - [ ] Without `--inline`: 384's two post test files pass, and no reviewed marker is written
+  - [x] Without `--inline`: 384's two post test files pass, and no reviewed marker is written
+  - Decided: the review-post and matching tests live in `test_review_pr_inline_threads.py` (the inline file passed 250 lines); shared builders are in `pr_inline_support.py`, the `set_result` fixture in `tests/cli/conftest.py`. "1 write" in the D9 rows counts the summary write that succeeded; the failing write is attempted once and never retried.
 
 **Commit**: `feat: post review findings as inline threads with --inline`
 
