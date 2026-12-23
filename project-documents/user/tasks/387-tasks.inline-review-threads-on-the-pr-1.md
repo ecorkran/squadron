@@ -133,23 +133,23 @@ After Task 20 passes, close the scratch PR and delete its branch, local and remo
 
 ## Task 2 — Added lines only in `compute_changed_lines` (D3)
 
-- [ ] **2.1 Implement**
-  - [ ] `parse_hunk_headers` gains keyword `added_only: bool = False`. When true, a hunk with new
+- [x] **2.1 Implement**
+  - [x] `parse_hunk_headers` gains keyword `added_only: bool = False`. When true, a hunk with new
         count 0 adds no range. When false, output is byte-for-byte what it is today
-  - [ ] `compute_changed_lines` gains the same keyword and passes it through. `paths` is
+  - [x] `compute_changed_lines` gains the same keyword and passes it through. `paths` is
         unaffected: a file whose only hunks are deletions stays listed, with no ranges
-  - [ ] Rewrite the `ChangedLines` docstring to name both modes: by default a listed path with
+  - [x] Rewrite the `ChangedLines` docstring to name both modes: by default a listed path with
         no ranges has no hunk and is wholly changed; with `added_only` it may also be a path
         whose hunks only delete, which has no added line
-  - [ ] `gating_scope.py` is not edited
-  - [ ] Effort: 1
-- [ ] **2.2 Tests** (`tests/review/rounds/test_changed_lines.py`, added beside the existing ones)
-  - [ ] A deletion-only hunk with `added_only=True` gives no range. The same diff with the
+  - [x] `gating_scope.py` is not edited
+  - [x] Effort: 1
+- [x] **2.2 Tests** (`tests/review/rounds/test_changed_lines.py`, added beside the existing ones)
+  - [x] A deletion-only hunk with `added_only=True` gives no range. The same diff with the
         default still gives `(c, c + 1)`
-  - [ ] A file with one deletion-only hunk and one added hunk keeps only the added range
-  - [ ] `compute_changed_lines(..., added_only=True)` on the existing git fixture lists
+  - [x] A file with one deletion-only hunk and one added hunk keeps only the added range
+  - [x] `compute_changed_lines(..., added_only=True)` on the existing git fixture lists
         `DELETION_PATH` in `paths`, with no ranges for its deletion-only hunk
-  - [ ] Every existing test in the file and in `test_gating_scope.py` passes unchanged
+  - [x] Every existing test in the file and in `test_gating_scope.py` passes unchanged
 
 **Commit**: `feat: let compute_changed_lines leave deletion-only hunks out`
 

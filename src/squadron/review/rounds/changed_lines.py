@@ -42,20 +42,24 @@ type LineRange = tuple[int, int]
 class ChangedLines:
     """What a diff range changed: every path it lists, and the new-side ranges per path.
 
-    ``ranges`` holds inclusive ``(first, last)`` line ranges. A path in ``paths`` with no
-    entry in ``ranges`` has no hunk (a binary file, a mode change): it is wholly changed.
+    ``ranges`` holds inclusive ``(first, last)`` line ranges. By default a path in
+    ``paths`` with no entry in ``ranges`` has no hunk (a binary file, a mode change): it
+    is wholly changed. Computed with ``added_only``, a listed path with no ranges may
+    also be one whose hunks only delete, which has no added line.
     """
 
     paths: frozenset[str]
     ranges: dict[str, list[LineRange]] = field(default_factory=dict[str, list[LineRange]])
 
 
-def parse_hunk_headers(diff_text: str) -> dict[str, list[LineRange]]:
+def parse_hunk_headers(diff_text: str, *, added_only: bool = False) -> dict[str, list[LineRange]]:
     """Read ``git diff -U0`` output into new-side inclusive ranges per path.
 
     A hunk that only deletes lines (count 0) gives ``(c, c + 1)``: the line before the
-    deletion point and the one after. Parsing is lenient: a missing count means 1, a
-    ``\\ No newline`` line and the text after a header's closing ``@@`` are ignored.
+    deletion point and the one after. With ``added_only`` such a hunk adds no range, so
+    the ranges are lines the diff added or changed and nothing else. Parsing is lenient:
+    a missing count means 1, a ``\\ No newline`` line and the text after a header's
+    closing ``@@`` are ignored.
     """
     ranges: dict[str, list[LineRange]] = {}
     current: str | None = None
@@ -81,6 +85,8 @@ def parse_hunk_headers(diff_text: str) -> dict[str, list[LineRange]]:
         count = 1 if hunk.group("count") is None else int(hunk.group("count"))
         old_count = 1 if hunk.group("old_count") is None else int(hunk.group("old_count"))
         body_left = count + old_count
+        if count == 0 and added_only:
+            continue
         span = (start, start + 1) if count == 0 else (start, start + count - 1)
         ranges.setdefault(current, []).append(span)
     return ranges
@@ -94,13 +100,14 @@ def _answered(
 
 
 def compute_changed_lines(
-    diff_range: str, cwd: str, exclude: Sequence[str] = ()
+    diff_range: str, cwd: str, exclude: Sequence[str] = (), *, added_only: bool = False
 ) -> ChangedLines | None:
     """The changed lines of ``diff_range``, or ``None`` when git could not answer.
 
     ``exclude`` adds ``-- . :!<path>`` pathspecs. The whole range passes none (D1: a
     changed file the template hides from the reviewer is still changed); a round range
-    passes the reviews directory (D5).
+    passes the reviews directory (D5). ``added_only`` leaves deletion-only hunks out of
+    the ranges (387 D3); ``paths`` still lists their files.
     """
     pathspec = ["--", ".", *(f":!{path}" for path in exclude)] if exclude else []
     hunks = run_git([*_PLAIN_PATHS, "diff", "-U0", *_FORMAT_FLAGS, diff_range, *pathspec], cwd=cwd)
@@ -112,7 +119,7 @@ def compute_changed_lines(
         _logger.debug("git diff of %r could not be read for changed lines", diff_range)
         return None
     listed = frozenset(line.strip() for line in names.stdout.splitlines() if line.strip())
-    return ChangedLines(paths=listed, ranges=parse_hunk_headers(hunks.stdout))
+    return ChangedLines(paths=listed, ranges=parse_hunk_headers(hunks.stdout, added_only=added_only))
 
 
 def round_exclusions() -> tuple[str, ...]:
