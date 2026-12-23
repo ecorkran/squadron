@@ -31,6 +31,9 @@ REVIEW_RECIPE_STAGE_SLOW_KEY = "review.recipe_stage_slow_s"
 # #354: wall-clock cap on one review provider call (each turn); past it the call ends as
 # ProviderTimeoutError. Read with get_positive_int_config.
 REVIEW_CALL_TIMEOUT_KEY = "review.call_timeout_s"
+# Slice 389 D9: the model alias `sq review pr --judge` calls. No default: it reads as
+# unset (None) until configured, and --judge refuses naming it.
+REVIEW_PR_JUDGE_MODEL_KEY = "review.pr_judge_model"
 BENCHMARK_PLANNED_SAMPLES_KEY = "benchmark.planned_samples"
 # Slice 425 D7, D8: the benchmark grading review. The first two have no default and
 # read as unset (None) until configured; `grade` refuses naming each one.
@@ -753,6 +756,16 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
             "How many times each case's reference diff is reviewed to measure the "
             "grading review's noise floor. At least 2: a floor never comes from "
             "fewer runs."
+        ),
+    ),
+    REVIEW_PR_JUDGE_MODEL_KEY: ConfigKey(
+        name=REVIEW_PR_JUDGE_MODEL_KEY,
+        type_=str,
+        default=None,
+        description=(
+            "Model alias that 'sq review pr --judge' calls to check each concern and fail "
+            "finding against the code before posting. No default: --judge refuses until "
+            "an alias is set here."
         ),
     ),
     BENCHMARK_JUDGE_MODEL_KEY: ConfigKey(

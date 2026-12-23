@@ -189,3 +189,14 @@ class TestBoolConfigCli:
         result = cli_runner.invoke(app, ["config", "set", "pipeline.auto_memory", "maybe"])
         assert result.exit_code == 1
         assert "must be a boolean" in result.output
+
+
+def test_the_pr_judge_model_is_set_read_and_unset(
+    cli_runner: CliRunner, patch_config_paths: dict[str, Path]
+) -> None:
+    key = "review.pr_judge_model"
+
+    assert cli_runner.invoke(app, ["config", "set", key, "sol-r"]).exit_code == 0
+    assert f"{key} = sol-r" in cli_runner.invoke(app, ["config", "get", key]).output
+    assert cli_runner.invoke(app, ["config", "unset", key]).exit_code == 0
+    assert "(default)" in cli_runner.invoke(app, ["config", "get", key]).output

@@ -134,38 +134,38 @@ usageByModel:
 
 ## Task 3 — One alias check for verifiers and the judge (D6)
 
-- [ ] **3.1 Implement** in `recipes/model_ref.py`
-  - [ ] A public function takes a role name and an alias and returns the reason it cannot work, or
+- [x] **3.1 Implement** in `recipes/model_ref.py`
+  - [x] A public function takes a role name and an alias and returns the reason it cannot work, or
         `None`: `tool_use` false; no provider profile; unknown profile; the profile's own key variable
         unset or empty. The texts are today's, with the role in place of the word `verifier`
-  - [ ] `_refuse_verifiers` calls it with the role `verifier` and wraps the reason with
+  - [x] `_refuse_verifiers` calls it with the role `verifier` and wraps the reason with
         `_refuse(recipe, reason)`. `_refuse_unusable_profile` goes away
-  - [ ] Effort: 1
-- [ ] **3.2 Tests** (`tests/recipes/test_model_ref.py`)
-  - [ ] 953's verifier refusal tests pass unchanged
-  - [ ] The function with the role `judge`: one case per reason, each naming the alias (and the
+  - [x] Effort: 1
+- [x] **3.2 Tests** (`tests/recipes/test_model_ref.py`)
+  - [x] 953's verifier refusal tests pass unchanged
+  - [x] The function with the role `judge`: one case per reason, each naming the alias (and the
         variable, for a missing key); `None` for a usable alias and for a profile with no key variable
 
 ## Task 4 — Config key `review.pr_judge_model` (D9)
 
-- [ ] **4.1 Implement** in `config/keys.py`
-  - [ ] `REVIEW_PR_JUDGE_MODEL_KEY = "review.pr_judge_model"` and its `CONFIG_KEYS` entry: type `str`,
+- [x] **4.1 Implement** in `config/keys.py`
+  - [x] `REVIEW_PR_JUDGE_MODEL_KEY = "review.pr_judge_model"` and its `CONFIG_KEYS` entry: type `str`,
         default `None`, a description that says `sq review pr --judge` refuses until it is set
-  - [ ] Effort: 1
-- [ ] **4.2 Tests** (`tests/config/`)
-  - [ ] Registered as a string with no default; unset reads as `None`
-  - [ ] `sq config set`, `get` and `unset` accept the key
+  - [x] Effort: 1
+- [x] **4.2 Tests** (`tests/config/`)
+  - [x] Registered as a string with no default; unset reads as `None`
+  - [x] `sq config set`, `get` and `unset` accept the key
 
 ## Task 5 — Recall findings from structured findings
 
-- [ ] **5.1 Implement** in `recipes/recipe_outcome.py`
-  - [ ] A second public function takes a sequence of `StructuredFinding` and returns recall findings
+- [x] **5.1 Implement** in `recipes/recipe_outcome.py`
+  - [x] A second public function takes a sequence of `StructuredFinding` and returns recall findings
         that keep the review's own ids: summary as the title, severity upper case (`.level.value`)
-  - [ ] It and `recall_findings` share the field building in `_recall_finding`; no field logic is
+  - [x] It and `recall_findings` share the field building in `_recall_finding`; no field logic is
         written twice. `recall_findings` keeps its signature and output
-  - [ ] Effort: 1
-- [ ] **5.2 Tests** (`tests/recipes/test_recipe_outcome.py`)
-  - [ ] For one `ReviewResult` with a located `fail`, a `concern` with a historical category and a
+  - [x] Effort: 1
+- [x] **5.2 Tests** (`tests/recipes/test_recipe_outcome.py`)
+  - [x] For one `ReviewResult` with a located `fail`, a `concern` with a historical category and a
         `concern` with none, the new function over `result.structured_findings` returns the same
         recall findings as `recall_findings(result.findings)`, apart from the ids
 

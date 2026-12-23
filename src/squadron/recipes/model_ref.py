@@ -143,32 +143,30 @@ def _refuse_verifiers(recipe: Recipe, template: ReviewTemplate, has_diff: bool) 
             f"template '{template.name}' has no diff input here",
         )
     for alias in verifiers:
-        if not model_allows_tools(alias):
-            raise _refuse(
-                recipe,
-                f"verifier '{alias}' has tool_use = false and could not read the code to check a claim",
-            )
-        _refuse_unusable_profile(recipe, alias)
+        reason = unusable_alias_reason("verifier", alias)
+        if reason is not None:
+            raise _refuse(recipe, reason)
 
 
-def _refuse_unusable_profile(recipe: Recipe, alias: str) -> None:
-    """Refuse a verifier with no profile, or whose profile's own key variable is unset.
+def unusable_alias_reason(role: str, alias: str) -> str | None:
+    """Why *alias* cannot check claims against code as *role*, or ``None`` when it can.
 
+    It must be allowed tools, and have a provider profile whose own key variable is set.
     Only that variable is read: the auth strategy would also accept ``OPENAI_API_KEY``
     for any profile. A profile with no key variable has nothing to check.
     """
+    if not model_allows_tools(alias):
+        return f"{role} '{alias}' has tool_use = false and could not read the code to check a claim"
     _, profile_name = resolve_model_alias(alias)
     if profile_name is None:
-        raise _refuse(recipe, f"verifier '{alias}' has no provider profile")
+        return f"{role} '{alias}' has no provider profile"
     try:
         profile = get_profile(profile_name)
     except KeyError as exc:
-        raise _refuse(recipe, f"verifier '{alias}': {exc.args[0]}") from exc
+        return f"{role} '{alias}': {exc.args[0]}"
     if profile.api_key_env is not None and not os.environ.get(profile.api_key_env):
-        raise _refuse(
-            recipe,
-            f"verifier '{alias}' needs {profile.api_key_env}, which is unset or empty",
-        )
+        return f"{role} '{alias}' needs {profile.api_key_env}, which is unset or empty"
+    return None
 
 
 def validate_recipe_review(

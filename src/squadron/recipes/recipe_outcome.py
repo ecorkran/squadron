@@ -24,7 +24,7 @@ from squadron.metrology.recipe_review_models import DedupeMember
 from squadron.metrology.review_category_map import map_historical_category
 from squadron.providers.errors import ProviderError
 from squadron.recipes.comb_call import finding_id_at
-from squadron.review.models import ReviewFinding, ReviewResult
+from squadron.review.models import ReviewFinding, ReviewResult, Severity, StructuredFinding
 
 
 def stage_label(
@@ -211,18 +211,56 @@ def stage_usage(result: ReviewResult) -> StageUsage:
 
 def recall_findings(findings: Sequence[ReviewFinding]) -> tuple[RecallFinding, ...]:
     """A review's findings as recall findings, ids positional (``F1`` is index 0)."""
-    return tuple(_recall_finding(index, finding) for index, finding in enumerate(findings))
+    return tuple(
+        _recall_finding(
+            finding_id_at(index),
+            title=finding.title,
+            description=finding.description,
+            severity=finding.severity,
+            category=finding.category,
+            raw_category=finding.raw_category,
+            location=finding.location,
+        )
+        for index, finding in enumerate(findings)
+    )
 
 
-def _recall_finding(index: int, finding: ReviewFinding) -> RecallFinding:
-    normalized = map_historical_category(finding.category)
+def recall_findings_from_structured(
+    findings: Sequence[StructuredFinding],
+) -> tuple[RecallFinding, ...]:
+    """Structured findings as recall findings that keep the review's own ids (389)."""
+    return tuple(
+        _recall_finding(
+            finding.id,
+            title=finding.summary,
+            description=finding.description,
+            severity=finding.level,
+            category=finding.category,
+            raw_category=finding.raw_category,
+            location=finding.location,
+        )
+        for finding in findings
+    )
+
+
+def _recall_finding(
+    finding_id: str,
+    *,
+    title: str,
+    description: str,
+    severity: Severity,
+    category: str | None,
+    raw_category: str | None,
+    location: str | None,
+) -> RecallFinding:
+    normalized = map_historical_category(category)
     return RecallFinding(
-        finding_id=finding_id_at(index),
-        content_key=content_key(finding.location, finding.title, finding.description),
-        severity=finding.severity.value,
+        finding_id=finding_id,
+        content_key=content_key(location, title, description),
+        severity=severity.value,
         category=normalized.category,
-        raw_category=finding.raw_category or normalized.raw_category,
-        location=finding.location,
-        title=finding.title,
-        description=finding.description,
+        raw_category=raw_category or normalized.raw_category,
+        location=location,
+        title=title,
+        description=description,
     )
