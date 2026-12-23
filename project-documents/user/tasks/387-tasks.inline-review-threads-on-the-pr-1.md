@@ -228,78 +228,78 @@ Commits with Task 4.
 
 ## Task 5 — `pr_threads.py`: thread body, already-posted, `plan_threads` (D6, D10)
 
-- [ ] **5.1 Thread body** in new `src/squadron/review/pr_threads.py`
-  - [ ] `thread_body(...)` renders D10's layout exactly: the marker, the severity/category/summary
+- [x] **5.1 Thread body** in new `src/squadron/review/pr_threads.py`
+  - [x] `thread_body(...)` renders D10's layout exactly: the marker, the severity/category/summary
         line, the description, the `Cited:` line only when the cited location is a range or
         differs from the thread's line, and the footer naming the model. Summary, description
         and location go through `neutralize_marker`
-  - [ ] Effort: 2
-- [ ] **5.2 Already-posted and the plan**
-  - [ ] `ExistingThread`: a structural `Protocol` with `path`, `line: int | None`, `resolved`,
+  - [x] Effort: 2
+- [x] **5.2 Already-posted and the plan**
+  - [x] `ExistingThread`: a structural `Protocol` with `path`, `line: int | None`, `resolved`,
         `outdated`, `body`, `url`, each declared as a read-only `@property` so the frozen
         `ReviewThread` dataclass satisfies it under pyright. `plan_threads` takes
         `Sequence[ExistingThread]`, not `list`, so a `list[ReviewThread]` is accepted
-  - [ ] A thread matches a planned one under D6's two rules: same finding id from its parsed
+  - [x] A thread matches a planned one under D6's two rules: same finding id from its parsed
         marker (any state); or same path, not outdated, `line` not `None`, within
         `CHANGED_LINES_MARGIN` of the planned line. Resolved threads match
-  - [ ] `ThreadPlan` (frozen dataclass): `planned` (path, line, body, finding id, finding),
+  - [x] `ThreadPlan` (frozen dataclass): `planned` (path, line, body, finding id, finding),
         `already_posted` (finding plus the URLs of its matching threads), `summary_only` (finding,
         reason, finding id)
-  - [ ] A summary-only finding's id (D15): over the diff path when exactly one diff path matches
+  - [x] A summary-only finding's id (D15): over the diff path when exactly one diff path matches
         the cited path, otherwise over the cited path, and over `""` when there is no location.
         A finding thus has the same id in the hidden list as it would have on a thread
-  - [ ] `plan_threads(findings, added_lines, existing, pr_key, sha, model) -> ThreadPlan`.
+  - [x] `plan_threads(findings, added_lines, existing, pr_key, sha, model) -> ThreadPlan`.
         `existing` is the operator's threads only; the caller filters by author. Two findings
         on one line give two planned threads
-  - [ ] Effort: 3
-- [ ] **5.3 Tests** (new `tests/review/test_pr_threads.py`)
-  - [ ] D10 body for a range citation, for a single line equal to the thread's line (no
+  - [x] Effort: 3
+- [x] **5.3 Tests** (new `tests/review/test_pr_threads.py`)
+  - [x] D10 body for a range citation, for a single line equal to the thread's line (no
         `Cited:`), and for a nearest-line placement (`Cited:` present)
-  - [ ] A description containing `<!-- squadron-finding:` → the body holds exactly one marker,
+  - [x] A description containing `<!-- squadron-finding:` → the body holds exactly one marker,
         and it parses
-  - [ ] Design test cases: outdated thread with the same id → no new thread; outdated, different
+  - [x] Design test cases: outdated thread with the same id → no new thread; outdated, different
         id, same path → new thread; same path and summary, different category → same id, no new
         thread; two existing threads matching one finding → already posted, both URLs kept;
         resolved thread within the margin → no new thread; two findings on one line → two
         threads
-  - [ ] After a push: an **open** thread with a **different** id whose host-reported line moved
+  - [x] After a push: an **open** thread with a **different** id whose host-reported line moved
         to within the margin of the planned line → no new thread (design criterion 3)
-  - [ ] Partial match: two placeable findings, one matching an existing thread → `planned`
+  - [x] Partial match: two placeable findings, one matching an existing thread → `planned`
         holds only the other
-  - [ ] Summary-only id: a `no-line` finding cited as `foo.py` on a diff that changes only
+  - [x] Summary-only id: a `no-line` finding cited as `foo.py` on a diff that changes only
         `src/foo.py` gets the id over `src/foo.py`
 
 Commits with Task 6.
 
 ## Task 6 — `pr_unthreaded.py`: the unthreaded block (D15)
 
-- [ ] **6.1 Implement** in new `src/squadron/review/pr_unthreaded.py`
-  - [ ] Name the host's limit once: `HOST_COMMENT_MAX_CHARS = 65536` in `pr_comment.py`,
+- [x] **6.1 Implement** in new `src/squadron/review/pr_unthreaded.py`
+  - [x] Name the host's limit once: `HOST_COMMENT_MAX_CHARS = 65536` in `pr_comment.py`,
         replacing the number in the `_MAX_RENDERED_FINDINGS` comment.
         `UNTHREADED_DESCRIPTION_MAX_CHARS = 600` in `pr_unthreaded.py`
-  - [ ] `unthreaded_block(pr_key, sha, plan, budget) -> str | None`. Entries are the summary-only
+  - [x] `unthreaded_block(pr_key, sha, plan, budget) -> str | None`. Entries are the summary-only
         findings whose `level` is CONCERN or FAIL and whose reason is `no-location`, `no-line`
         or `outside-diff`. `None` when there are none
-  - [ ] Layout per D15: first line `<!-- squadron-unthreaded: {key} sha={sha}`, then one JSON
+  - [x] Layout per D15: first line `<!-- squadron-unthreaded: {key} sha={sha}`, then one JSON
         array on one line, then `-->`. Entry keys and order as D15's example. `location` is
         `null` when absent. The description is cut to the max, with `description_truncated`
-  - [ ] Serialize with `json.dumps`, then replace every `<` with `\u003c` and `>` with `\u003e`
-  - [ ] Budget: fails first, then concerns, in plan order within each. Add entries until the next
+  - [x] Serialize with `json.dumps`, then replace every `<` with `\u003c` and `>` with `\u003e`
+  - [x] Budget: fails first, then concerns, in plan order within each. Add entries until the next
         one would not fit. When any are left out, the first line ends ` omitted={count}`. The
         block (with that suffix) never exceeds `budget`
-  - [ ] When even the block with no entries (`[]` and ` omitted={count}`) exceeds `budget`, raise
+  - [x] When even the block with no entries (`[]` and ` omitted={count}`) exceeds `budget`, raise
         `UnthreadedBudgetError(ValueError)` naming the budget. No silent drop. Task 13 refuses
         the post on it
-  - [ ] Effort: 3
-- [ ] **6.2 Tests** (new `tests/review/test_pr_unthreaded.py`)
-  - [ ] A concern outside the diff is listed with id, location and reason. A note outside the
+  - [x] Effort: 3
+- [x] **6.2 Tests** (new `tests/review/test_pr_unthreaded.py`)
+  - [x] A concern outside the diff is listed with id, location and reason. A note outside the
         diff is not. No such finding → `None`
-  - [ ] A summary containing `-->` and `<!-- squadron-finding:`: the block parses back with
+  - [x] A summary containing `-->` and `<!-- squadron-finding:`: the block parses back with
         `json.loads` and holds one `squadron-unthreaded` opener and one `-->`
-  - [ ] A 2,000-character description → 600 characters, `description_truncated: true`
-  - [ ] A budget that fits every fail but not the concerns → all fails listed, no concern,
+  - [x] A 2,000-character description → 600 characters, `description_truncated: true`
+  - [x] A budget that fits every fail but not the concerns → all fails listed, no concern,
         `omitted=` equals the concern count, length ≤ budget
-  - [ ] A budget too small for the empty block → `UnthreadedBudgetError`
+  - [x] A budget too small for the empty block → `UnthreadedBudgetError`
 
 **Commit**: `feat: plan PR review threads and list unthreaded concerns`
 

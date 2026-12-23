@@ -16,9 +16,11 @@ from squadron.review.pr_markers import neutralize_marker
 #: The only place the marker's shape is written.
 MARKER_PREFIX = "<!-- squadron-review:"
 
-#: GitHub rejects an issue comment body over 65536 characters. Findings are
-#: truncated well under that so the omission line and the rest of the body
-#: always fit alongside them.
+#: GitHub rejects an issue comment body over this many characters.
+HOST_COMMENT_MAX_CHARS = 65536
+
+#: Findings are truncated well under ``HOST_COMMENT_MAX_CHARS`` so the omission line and
+#: the rest of the body always fit alongside them.
 _MAX_RENDERED_FINDINGS = 200
 
 #: Severity display order: blocking findings first, so a PR reader meets them
