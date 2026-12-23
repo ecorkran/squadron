@@ -135,6 +135,9 @@ sq review pr [OPTIONS] [TARGET]
 | `--no-save` | flag | no | off | Do not write a review file |
 | `--post` | flag | no | off | Post the review to the pull request as one comment |
 | `--dry-run` | flag | no | off | Print the comment that `--post` would write, without writing it. Requires `--post`. |
+| `--inline` | flag | no | off | With `--post`: also open each `concern` or `fail` finding that sits on a line the pull request added as its own review thread. Requires `--post`. |
+| `--from` | path | no | — | With `--post`: post the review saved by `sq review pr --json` instead of running one. Nothing is reviewed or saved. Requires `--post`. |
+| `--drop` | string | no | — | With `--from`: finding ids to leave out of the post (`F002,F007`, or repeated). Requires `--from`. |
 
 ```bash
 # Review the current branch's pull request
@@ -145,6 +148,13 @@ sq review pr 116 --post
 
 # Preview the comment without posting
 sq review pr 116 --post --dry-run
+
+# Post the summary and open each placeable concern as a review thread
+sq review pr 116 --post --inline
+
+# Review and save only, then post the saved review without two findings
+sq review pr 116 --json
+sq review pr 116 --post --inline --from pr-116-review.code.json --drop F002,F007
 ```
 
 The CLI prints the chosen reviews-directory location and its source (`--reviews-dir`, `review.external_reviews_dir`, or the project default).
@@ -152,6 +162,17 @@ The CLI prints the chosen reviews-directory location and its source (`--reviews-
 The artifact is named `pr-{number}-review.{type}.md` in the project's `project-documents/user/reviews/` or the built-in `~/.config/squadron/reviews/<host>/<owner>/<repo>/`, since both belong to one repository. When the directory comes from `--reviews-dir` or `review.external_reviews_dir`, it can hold reviews from several repositories, so the name gains the repository: `pr-{number}-review.{type}.{owner}-{repo}.md`. `--json` uses the same names with `.json`.
 
 `--post` writes to the host; a second `--post` on the same pull request updates the existing squadron comment rather than adding a new one.
+
+`--inline` writes the summary first, then one review holding a thread per finding it can place: a `concern` or `fail` whose cited line the pull request added. Findings that cannot be placed stay in the summary, and the concerns among them are also listed in a hidden block there. A finding that already has a thread of yours (open or resolved) is not posted again, and no thread is ever edited or resolved. It prints the summary's URL, the review's URL and a count line:
+
+```
+Threads: 2 posted, 1 already on the pull request, 3 in the summary only
+  (2 outside-diff, 1 note)
+```
+
+With `--dry-run` the same plan is printed (`would be posted`) and nothing is written. If the review post fails after the summary was written, the summary stays and the command exits 1; a pending review of yours on the pull request must be submitted or discarded on the host first. The hidden markers are specified in [PR-MARKERS.md](PR-MARKERS.md).
+
+`--from FILE` takes the JSON that `sq review pr --json` saved, which names the pull request and the reviewed sha. It runs no review, calls no model and saves nothing, and exits 0 when the post goes through. It refuses (exit 1, nothing written) `--model`, `--profile`, `--rules`, `--rules-dir`, `--no-rules`, `--no-tools`, `--output`, `--output-path`, `--reviews-dir`, `--json` and `--no-save`; a file that is not a saved PR review; a file for another pull request than TARGET; and, with `--inline`, a pull request that has moved past the file's `reviewed_sha`. `--drop` takes ids as the file gives them; the summary then says how many findings it posts and its verdict follows what is left.
 
 ### review list
 

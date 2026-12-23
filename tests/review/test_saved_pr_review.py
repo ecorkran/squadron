@@ -1,0 +1,193 @@
+"""Loading a saved PR review and dropping findings from it (387 D14).
+
+Fixtures are written by ``save_review_result`` with a PR target, never by hand, so the
+loader is tested against what the saver writes.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from squadron.cli.commands.review_pr import PrTarget
+from squadron.codehost.models import PullRequestRecord
+from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
+from squadron.review.persistence import save_review_result
+from squadron.review.postable_review import PostableReview
+from squadron.review.rules import RulesSource
+from squadron.review.saved_pr_review import SAVE_HINT, SavedReviewError, drop_findings, load
+from tests.cli.pr_post_support import stub_review_result
+
+HEAD = "b" * 40
+
+
+def _record() -> PullRequestRecord:
+    return PullRequestRecord(
+        host="github.com",
+        owner="ecorkran",
+        repository="squadron",
+        number=83,
+        base_ref="main",
+        head_ref="feature",
+        head_sha=HEAD,
+        url="https://github.com/ecorkran/squadron/pull/83",
+    )
+
+
+def _finding(title: str, severity: Severity) -> ReviewFinding:
+    return ReviewFinding(
+        severity=severity,
+        title=title,
+        description=f"{title} in detail",
+        category="logic",
+        location="src/a.py:1",
+    )
+
+
+def _result(*findings: ReviewFinding) -> ReviewResult:
+    verdict = Verdict.FAIL if any(f.severity is Severity.FAIL for f in findings) else Verdict.CONCERNS
+    return stub_review_result(verdict=verdict, findings=list(findings))
+
+
+def _saved(tmp_path: Path, result: ReviewResult) -> Path:
+    target = PrTarget(_record(), RulesSource.PROJECT, qualify=False)
+    return save_review_result(
+        result,
+        "code",
+        as_json=True,
+        reviews_dir=tmp_path,
+        target=target,
+        json_fields=target.json_fields(),
+    )
+
+
+def test_a_saved_review_loads_to_the_same_findings_model_verdict_and_sha(tmp_path: Path) -> None:
+    result = _result(_finding("one", Severity.CONCERN), _finding("two", Severity.NOTE))
+    saved = load(_saved(tmp_path, result))
+
+    assert (saved.host, saved.owner, saved.repository, saved.number) == (
+        "github.com",
+        "ecorkran",
+        "squadron",
+        83,
+    )
+    assert saved.url == _record().url
+    review = saved.review
+    assert review.reviewed_sha == HEAD
+    assert review.model == result.model
+    assert review.verdict is result.verdict
+    assert review.findings == result.structured_findings
+    assert review.total_findings == 2
+    assert [f.description for f in review.findings] == ["one in detail", "two in detail"]
+
+
+def test_a_file_saved_before_this_slice_names_both_missing_keys(tmp_path: Path) -> None:
+    old = tmp_path / "old.json"
+    old.write_text(json.dumps(_result(_finding("one", Severity.CONCERN)).to_dict()))
+
+    with pytest.raises(SavedReviewError) as raised:
+        load(old)
+
+    message = str(raised.value)
+    assert "pr, reviewed_sha" in message
+    assert SAVE_HINT in message
+
+
+def test_a_non_numeric_number_names_the_key(tmp_path: Path) -> None:
+    path = _saved(tmp_path, _result(_finding("one", Severity.CONCERN)))
+    data = json.loads(path.read_text())
+    data["pr"]["number"] = "eighty-three"
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(SavedReviewError, match=r"pr\.number"):
+        load(path)
+
+
+@pytest.mark.parametrize("content", ["not json {", "[1, 2]", ""], ids=["garbage", "list", "empty"])
+def test_a_file_that_is_not_a_saved_review_is_an_error_not_a_crash(
+    tmp_path: Path, content: str
+) -> None:
+    path = tmp_path / "bad.json"
+    path.write_text(content)
+
+    with pytest.raises(SavedReviewError):
+        load(path)
+
+
+def test_a_missing_file_is_an_error_naming_it(tmp_path: Path) -> None:
+    with pytest.raises(SavedReviewError, match="nope.json"):
+        load(tmp_path / "nope.json")
+
+
+def test_an_unrankable_severity_is_refused_at_load(tmp_path: Path) -> None:
+    path = _saved(tmp_path, _result(_finding("one", Severity.CONCERN)))
+    data = json.loads(path.read_text())
+    data["structured_findings"][0]["severity"] = "catastrophic"
+    path.write_text(json.dumps(data))
+
+    with pytest.raises(SavedReviewError, match="severity"):
+        load(path)
+
+
+def _loaded(tmp_path: Path) -> PostableReview:
+    result = _result(
+        _finding("a fail", Severity.FAIL),
+        _finding("first concern", Severity.CONCERN),
+        _finding("second concern", Severity.CONCERN),
+        _finding("an aside", Severity.NOTE),
+    )
+    return load(_saved(tmp_path, result)).review
+
+
+def test_dropping_two_findings_removes_them_and_keeps_the_others_ids(tmp_path: Path) -> None:
+    review = _loaded(tmp_path)
+    ids = [f.id for f in review.findings]
+
+    dropped = drop_findings(review, [ids[1], ids[3]])
+
+    assert [f.id for f in dropped.findings] == [ids[0], ids[2]]
+    assert dropped.total_findings == 4
+    assert dropped.verdict is Verdict.FAIL
+
+
+def test_dropping_every_concern_and_fail_gives_pass(tmp_path: Path) -> None:
+    review = _loaded(tmp_path)
+    ids = [f.id for f in review.findings]
+
+    dropped = drop_findings(review, ids[:3])
+
+    assert dropped.verdict is Verdict.PASS
+    assert [f.id for f in dropped.findings] == [ids[3]]
+
+
+def test_dropping_everything_leaves_no_findings_and_the_total_unchanged(tmp_path: Path) -> None:
+    review = _loaded(tmp_path)
+    ids = [f.id for f in review.findings]
+
+    dropped = drop_findings(review, ids)
+
+    assert dropped.findings == []
+    assert dropped.total_findings == 4
+    assert dropped.verdict is Verdict.PASS
+
+
+def test_dropping_nothing_keeps_the_saved_verdict(tmp_path: Path) -> None:
+    review = _loaded(tmp_path)
+
+    assert drop_findings(review, []) is review
+
+
+def test_an_unknown_id_is_named(tmp_path: Path) -> None:
+    with pytest.raises(SavedReviewError, match="F099"):
+        drop_findings(_loaded(tmp_path), ["F099"])
+
+
+def test_the_file_is_not_rewritten(tmp_path: Path) -> None:
+    path = _saved(tmp_path, _result(_finding("one", Severity.CONCERN)))
+    before = path.read_bytes()
+
+    drop_findings(load(path).review, [load(path).review.findings[0].id])
+
+    assert path.read_bytes() == before

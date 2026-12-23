@@ -1015,7 +1015,7 @@ wheels = [
 
 [[package]]
 name = "squadron-ai"
-version = "0.25.20"
+version = "0.26.0"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },

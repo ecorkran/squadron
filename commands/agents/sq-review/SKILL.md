@@ -282,14 +282,24 @@ Optional flags:
 - `--json`: output and save as JSON instead of markdown
 - `--no-save`: suppress review file save
 - `--post`: post the review to the pull request as one comment
+- `--inline`: with `--post`, also open each placeable `concern`/`fail` finding as a review thread
+  on its line (requires `--post`)
 - `--dry-run`: print the comment that `--post` would write, without writing it (requires
   `--post`)
+- `--from FILE`: with `--post`, post the review saved by `sq review pr --json` instead of
+  running one (requires `--post`; no review runs and nothing is saved)
+- `--drop IDS`: with `--from`, finding ids to leave out of the post, comma-separated or
+  repeated (requires `--from`)
 
 `--post` writes to the host. Rules for running it from a session:
 - **Pass `--post` only when the operator typed it.** Never suggest adding it after a review, and
   never re-run a finished review with it.
 - **On a non-zero exit from `--post`, show the output.** Do not re-run the review to retry the
   post: a re-run is a second paid review.
+- **Pass `--inline`, `--from` and `--drop` only when the operator typed them.** `--inline`
+  writes review threads to the pull request. A post that failed after the summary was written
+  leaves the summary there: show the output, and do not retry it.
+- **`--from` posts a review already saved by `--json`.** It runs no review and saves nothing.
 
 Example: `sq review pr 116 --model glm53 --post`
 

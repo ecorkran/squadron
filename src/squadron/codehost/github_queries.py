@@ -42,7 +42,7 @@ query($owner:String!,$name:String!,$number:Int!,$cursor:String){
     pullRequest(number:$number){
       reviewThreads(first:100,after:$cursor){
         pageInfo{hasNextPage endCursor}
-        nodes{isResolved comments(first:1){nodes{path line author{login} body url}}}
+        nodes{id isResolved isOutdated comments(first:1){nodes{path line author{login} body url}}}
       }
     }
   }

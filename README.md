@@ -330,6 +330,8 @@ What it allows: those commands run **outside Codex's sandbox without a prompt**,
 sq review pr 42 -v --model {model-alias}          # review a PR (number, owner/repo#n, URL, or branch)
 sq review pr 42 --post --dry-run                  # preview the review comment
 sq review pr 42 --post                            # post it; re-posting updates the same comment
+sq review pr 42 --post --inline                   # also open each placeable concern as a review thread
+sq review pr 42 --post --from pr-42-review.code.json --drop F002   # post a saved --json review, minus F002
 sq pr create --dry-run                            # open a PR from this branch, built from its slice, tasks, and commits
 ```
 

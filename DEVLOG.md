@@ -13,6 +13,36 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261222
 
+### Slice 389: Judge PR Findings Before Posting — design complete
+
+- **Document:** `project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md`; `cf validate design` passes. No `pending-pm` decision.
+- **Decided:** the option is `--judge` on `sq review pr --post` (new review or `--from`); the judge is the shipped `comb` template and call, unchanged, in one call over the `concern` and `fail` findings, reading a scratch worktree at the reviewed commit; the model is the config key `review.pr_judge_model`, with no default; a judge that fails posts nothing and exits 1; verdicts, model and cost go to a `-judge.` record file beside the review (`pr-<n>-judge.code.md.json`), which does not gate the post; conventions and config come from the operator's checkout, never the PR worktree; the judge is measured on the 50-PR benchmark with `sol-r` before the slice merges.
+- **Also edited:** the slice plan entry (the judge reads the changed-file list, not the diff) and the architecture's Anticipated Slices list.
+- **Next:** Phase 5, task breakdown for 389. The order stays 387 → 389 → 388.
+
+### Release 0.26.0
+
+- **Contents:** slice 387 (inline review threads on the PR), Opus and Sonnet aliases on 5.6 with 5.5 kept as `opus5` and `sonnet5`, `claude-agent-sdk` 0.2.204 minimum, benchmark reports that match and print model and effort.
+
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
 ### Release 0.25.20
 
 - **Contents:** the 2026-12-22 gate audit (standing fixes 990, audit group). Pauses narrowed to the guide's five `BLOCKED` reasons in the `BLOCKED:` classifier, the step notice, the merge gate and the reviewer rule; review templates raise a hand-off to the Project Manager as a finding; `/sq:monitor` and `/sq:run` clear pauses themselves; a parent conflict pauses only when it repeats after a revise round; `sq pr create` pushes the head branch; `sq runs wait --after` and `liveness`. Guide updated to v0.22.31 and rule files regenerated.
@@ -20,6 +50,20 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 ### Release 0.25.19
 
 - **Contents:** Windows file locking for the run and worktree locks (#270) and npm `.cmd` shim resolution for `cf` and `npm` (#269); worktree creation errors wrapped (#363, #418); tech-debt fixes: provider import errors reported, audit git calls bounded, `gather_cf_params` no longer changes the process directory, shared `is_ancestor` helper (#312, #313); `/sq:onboard` documented as the one setup entry point. No slice. Planning docs for slice 387 (design, tasks) and the 388 plan entry ride along.
+
+### Slice 387: Inline Review Threads on the PR — Complete
+
+- **Commits** (branch `387-slice.inline-review-threads-on-the-pr`, 16 since `main`, `9adbdbdd`..`3ff5e869` plus the closing commit): post step moved to `review_pr_post`; `compute_changed_lines` drops deletion-only hunks; `pr_markers`, `pr_thread_placement`, `pr_threads`, `pr_unthreaded`; one postable shape for the summary; `list_marked_threads` and `post_review` over gh with captured fixtures; `--inline` and its `--dry-run` preview; squadron's own threads left out of the review prompt; saved JSON carries `pr`, `reviewed_sha`, finding descriptions; `saved_pr_review` with `--from`/`--drop`; `docs/PR-MARKERS.md`.
+- **Validation:** `ruff format`, `ruff check`, `pyright` clean; full `pytest` 13183 passed, 8 skipped. `tests/codehost/test_import_boundaries.py` passes unedited; the five review-side modules import neither `codehost` nor `pr_comment`. 384's post tests keep their assertions (helpers moved to `pr_post_support.py`).
+- **Live run** on scratch draft PR `ecorkran/squadron#420` (now closed, branch deleted, never merged), head `063e5f0c`:
+  - Dry run: 4 threads planned, nothing new on the PR. Post: summary `#issuecomment-7979779702`, review `#pullrequestreview-6473374789`, `Threads: 5 posted, 0 already on the pull request, 0 in the summary only`; two threads on line 83, one each on 81, 46 and 43.
+  - Second post: same summary URL, no review created, `Threads: 0 posted, 5 already on the pull request, 1 in the summary only (1 note)`.
+  - No finding was outside the diff, so the hidden list was empty; the summary carried only the reviewed marker. Plain `--post` rewrote the summary without it and created no review. `--inline` alone exited 1 with `--inline requires --post`.
+  - `--json` then `--from … --inline --drop F002,F003`: dry run and post carry the same summary (`Posted 3 of 5 findings.`), exit 0, `Threads: 0 posted, 2 already on the pull request, 1 in the summary only`; the saved file's checksum was unchanged.
+  - Deviations from the draft walkthrough, now fixed in the design: `--json` prints the JSON on stdout (the path is on stderr); `--drop` takes the `F00n` ids; review commands exit with the verdict code (2 for FAIL) even after a successful post; step 8 ran on the same PR. The live review run also logs `dedupe review … produced no usable '## Summary' verdict` on stderr; pre-existing, not from this slice.
+- **Not run live:** the post-after-push step (needs a push); Task 13's CLI test and Task 5's unit test cover it.
+- **Decisions:** `--from` exits 0 after a successful post; `--inline` writes the summary first, then one review post, and a failed review post leaves the summary and exits 1; a plain `--post` clears the reviewed marker and hidden list (D12, `docs/PR-MARKERS.md`).
+- **Pending:** Phase 7 merge. 388 builds on `list_marked_threads`, `parse_thread_marker` and the reviewed marker.
 
 ### Slice 387: Inline Review Threads on the PR — Task Breakdown Complete
 
