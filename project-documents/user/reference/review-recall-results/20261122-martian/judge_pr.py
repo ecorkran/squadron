@@ -9,12 +9,12 @@ Run from the squadron checkout with the provider key exported: `set -a; . ./.env
 """
 import asyncio
 import json
-import os
 import pathlib
 import subprocess
 import sys
 from functools import partial
 
+from squadron.core.file_write import write_new_file
 from squadron.recipes.comb_call import StageModel
 from squadron.recipes.model_ref import unusable_alias_reason
 from squadron.recipes.pr_judge import judge_review, judged_findings
@@ -94,9 +94,7 @@ async def judge_one(case: dict[str, str], source: pathlib.Path, target: pathlib.
         # No finding to send means no call: nothing was spent. Otherwise what the provider reported, or null.
         "cost_usd": judgement.cost.cost_usd if refs else 0.0,
     }
-    partial_file = target.with_name(target.name + ".part")
-    partial_file.write_text(json.dumps(output, indent=1))
-    os.replace(partial_file, target)
+    write_new_file(target, json.dumps(output, indent=1).encode(), force=True)
     print(f"{source.name}: sent {len(refs)}, dropped {len(dropped)}, undecided {len(output['unjudged'])}", flush=True)
 
 

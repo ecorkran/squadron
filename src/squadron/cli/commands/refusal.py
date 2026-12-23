@@ -12,7 +12,10 @@ _logger = logging.getLogger(__name__)
 
 
 def refuse(message: str) -> typer.Exit:
-    """Log ``message`` at WARNING, print it in red on stderr, and return the exit to raise."""
+    """Log ``message`` at WARNING, print it in red on stderr, and return the exit to raise.
+
+    Printed unwrapped, so a path or a retry command in the message can be copied whole.
+    """
     _logger.warning(message)
     Console(stderr=True).print(f"[red]{escape(message)}[/red]", soft_wrap=True)
     return typer.Exit(code=1)
