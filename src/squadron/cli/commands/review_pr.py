@@ -44,6 +44,7 @@ from squadron.integrations.context_forge import cf_project_name
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
+from squadron.review.postable_review import PostableReview
 from squadron.review.reviews_dir import resolve_reviews_dir
 from squadron.review.rules import ReviewRules, RulesSource, resolve_rules_dir
 from squadron.review.save_target import TargetKind
@@ -431,6 +432,12 @@ def review_pr(
         # Independent of the save outcome, and after it (D6): the review
         # exists in memory and the operator asked for it on the PR regardless
         # of whether the artifact write succeeded.
-        post_review(host, resolved.record, result, dry_run=dry_run, cwd=checkout_cwd)
+        post_review(
+            host,
+            resolved.record,
+            PostableReview.from_result(result, fetched.head_sha),
+            dry_run=dry_run,
+            cwd=checkout_cwd,
+        )
 
     _exit_on(result.verdict, outcome)

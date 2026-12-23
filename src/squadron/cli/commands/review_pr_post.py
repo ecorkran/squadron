@@ -13,8 +13,8 @@ from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import PullRequestRecord, RepositoryLocator
 from squadron.codehost.protocol import CodeHost
 from squadron.codehost.targets import PullRequestTarget, TargetForm
-from squadron.review.models import ReviewResult
-from squadron.review.pr_comment import compose_comment, marker_for
+from squadron.review.postable_review import PostableReview
+from squadron.review.pr_comment import compose_summary, marker_for
 
 _logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ def _resolve_live_head(host: CodeHost, record: PullRequestRecord, *, cwd: str) -
 def post_review(
     host: CodeHost,
     record: PullRequestRecord,
-    result: ReviewResult,
+    review: PostableReview,
     *,
     dry_run: bool,
     cwd: str,
@@ -99,7 +99,7 @@ def post_review(
         render_code_host_error(exc)
         raise typer.Exit(code=1) from exc
 
-    body = compose_comment(result, record, live_head_sha=live_head_sha)
+    body = compose_summary(review, record, live_head_sha=live_head_sha)
 
     if dry_run:
         action = "would update" if mine else "would create"

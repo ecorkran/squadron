@@ -6,11 +6,19 @@ No host, no fake runner: ``compose_comment`` takes a ``ReviewResult`` and a
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 
 from squadron.codehost.models import PullRequestRecord
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
-from squadron.review.pr_comment import MARKER_PREFIX, compose_comment, marker_for
+from squadron.review.parsers import verdict_from_severities
+from squadron.review.postable_review import PostableReview
+from squadron.review.pr_comment import (
+    MARKER_PREFIX,
+    compose_comment,
+    compose_summary,
+    marker_for,
+)
 
 _HEAD = "1111111111111111111111111111111111111111"
 
@@ -152,3 +160,26 @@ class TestStaleness:
         body = compose_comment(_result(), record, live_head_sha=_HEAD)
 
         assert "Stale" not in body
+
+
+def test_verdict_from_severities_most_severe_wins() -> None:
+    assert verdict_from_severities([Severity.CONCERN, Severity.FAIL]) is Verdict.FAIL
+    assert verdict_from_severities([Severity.NOTE, Severity.CONCERN]) is Verdict.CONCERNS
+    assert verdict_from_severities([Severity.NOTE, Severity.PASS]) is Verdict.PASS
+    assert verdict_from_severities([]) is Verdict.PASS
+
+
+def test_compose_summary_equals_compose_comment_for_a_result() -> None:
+    for result in (_result(), _result(Verdict.PASS, findings=[])):
+        review = PostableReview.from_result(result, _HEAD)
+        assert compose_summary(review, _record(), live_head_sha=_HEAD) == compose_comment(
+            result, _record(), live_head_sha=_HEAD
+        )
+
+
+def test_count_line_appears_only_when_findings_were_left_out() -> None:
+    review = PostableReview.from_result(_result(findings=[_finding(), _finding()]), _HEAD)
+    assert "_Posted" not in compose_summary(review, _record(), live_head_sha=_HEAD)
+    kept = replace(review, findings=review.findings[:1])
+    body = compose_summary(kept, _record(), live_head_sha=_HEAD)
+    assert "_Posted 1 of 2 findings._" in body

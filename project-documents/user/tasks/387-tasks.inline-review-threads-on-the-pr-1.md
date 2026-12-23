@@ -305,30 +305,30 @@ Commits with Task 6.
 
 ## Task 7 — One shape for the post step (D14)
 
-- [ ] **7.1 Shared verdict rule**
-  - [ ] Extract `verdict_from_severities(severities)` in `review/parsers.py`, taking `Severity`
+- [x] **7.1 Shared verdict rule**
+  - [x] Extract `verdict_from_severities(severities)` in `review/parsers.py`, taking `Severity`
         values. `verdict_from_findings` delegates to it. Its docstring and behavior stay
-  - [ ] Effort: 1
-- [ ] **7.2 `PostableReview`** in `review/postable_review.py` (no `codehost` import) **and
+  - [x] Effort: 1
+- [x] **7.2 `PostableReview`** in `review/postable_review.py` (no `codehost` import) **and
       `compose_summary`** in `review/pr_comment.py`, which imports the shape from there
-  - [ ] `PostableReview` (frozen dataclass): `reviewed_sha`, `model`, `verdict: Verdict`,
+  - [x] `PostableReview` (frozen dataclass): `reviewed_sha`, `model`, `verdict: Verdict`,
         `findings: list[StructuredFinding]`, `total_findings: int`. A constructor from a
         `ReviewResult` and a reviewed sha
-  - [ ] `compose_summary(review, record, *, live_head_sha)` renders today's body from the shape.
+  - [x] `compose_summary(review, record, *, live_head_sha)` renders today's body from the shape.
         The model and staleness lines use `review.reviewed_sha`. When `len(findings) <
         total_findings` it adds one line, `_Posted {kept} of {total} findings._`, after the
         model/staleness lines
-  - [ ] `compose_comment(result, record, *, live_head_sha)` stays, as a wrapper with
+  - [x] `compose_comment(result, record, *, live_head_sha)` stays, as a wrapper with
         `reviewed_sha = record.head_sha`. Its output is unchanged
-  - [ ] `post_review` takes a `PostableReview`. `review_pr` builds it from the `ReviewResult`
+  - [x] `post_review` takes a `PostableReview`. `review_pr` builds it from the `ReviewResult`
         with `fetched.head_sha` (equal to the record's; see Facts)
-  - [ ] Effort: 2
-- [ ] **7.3 Tests**
-  - [ ] `verdict_from_severities`: FAIL beats CONCERN beats PASS; notes and passes alone → PASS
-  - [ ] `compose_summary` over `PostableReview.from_result(...)` equals `compose_comment(...)`
+  - [x] Effort: 2
+- [x] **7.3 Tests**
+  - [x] `verdict_from_severities`: FAIL beats CONCERN beats PASS; notes and passes alone → PASS
+  - [x] `compose_summary` over `PostableReview.from_result(...)` equals `compose_comment(...)`
         for a result with findings and one with none. The count line appears only when findings
         were left out
-  - [ ] 384's post tests and `pr_comment` tests pass unchanged
+  - [x] 384's post tests and `pr_comment` tests pass unchanged
 
 **Commit**: `refactor: compose the PR summary from one postable shape`
 
