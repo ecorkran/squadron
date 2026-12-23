@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261222
 
+### Slice 389: Judge PR Findings Before Posting — design complete
+
+- **Document:** `project-documents/user/slices/389-slice.judge-pr-findings-before-posting.md`; `cf validate design` passes. No `pending-pm` decision.
+- **Decided:** the option is `--judge` on `sq review pr --post` (new review or `--from`); the judge is the shipped `comb` template and call, unchanged, in one call over the `concern` and `fail` findings, reading a scratch worktree at the reviewed commit; the model is the config key `review.pr_judge_model`, with no default; a judge that fails posts nothing and exits 1; verdicts, model and cost go to `pr-<n>-judge.code.json` beside the review; the judge is measured on the 50-PR benchmark (`sol-r` and `opus-high`, each alone) before the slice merges.
+- **Also edited:** the slice plan entry (the judge reads the changed-file list, not the diff) and the architecture's Anticipated Slices list.
+- **Next:** Phase 5, task breakdown for 389. The order stays 387 → 389 → 388.
+
 ### Release 0.26.0
 
 - **Contents:** slice 387 (inline review threads on the PR), Opus and Sonnet aliases on 5.6 with 5.5 kept as `opus5` and `sonnet5`, `claude-agent-sdk` 0.2.204 minimum, benchmark reports that match and print model and effort.

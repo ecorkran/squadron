@@ -301,16 +301,18 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
    - **Risk:** Medium — unattended model spend, and host rate limits when polling.
    - **Relative Effort:** 3/5
 
-8. [ ] **(389) Judge PR Findings Before Posting** — Built before 388. A judge pass squadron runs itself
+8. [ ] **(389) Judge PR Findings Before Posting** — Designed: `389-slice.judge-pr-findings-before-posting.md`. Built before 388. A judge pass squadron runs itself
    between a PR review and its post: a second model call reads each `concern` and `fail` finding
-   against the diff and the code at the reviewed sha, and returns keep or drop with a reason for
+   against the changed-file list and the code at the reviewed sha (the shipped `comb` template,
+   unchanged, which is not shown the diff; 389 D2), and returns keep or drop with a reason for
    each. Dropped findings are left out of everything posted, through the same path as 387's
    `--drop` (387 D14), so an operator no longer has to judge the saved file by hand. A finding the
    judge does not mention is kept. The saved review is never rewritten; the judge's verdicts,
    reasons, model and cost are saved beside it, so what was dropped and why can be read later.
    Opt-in on `sq review pr --post`, and it also works on a saved review with `--from`. The judge
-   model is configured, not hard-coded. The design decides the option's name, whether findings are
-   judged in one call or one each, and what is posted when the judge fails.
+   model is configured, not hard-coded. The design decided: the option is `--judge` and the model
+   is the config key `review.pr_judge_model` (389 D1, D9); all findings are judged in one call
+   (389 D3); and a judge that fails posts nothing and exits 1 (389 D6).
    - **Value:** User value — a reviewer told to find problems reports many that are not real, and
      each one posted costs the author an answer. This is what makes it reasonable for 388 to post
      with nobody looking first.
