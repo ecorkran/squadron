@@ -1,10 +1,46 @@
-"""Builders shared by the PR judge's CLI tests (slice 389). No model is called."""
+"""Builders and fakes shared by the PR judge's CLI tests (slice 389). No model is called.
+
+The ``judge_harness`` fixture that installs them lives in ``tests/cli/conftest.py``.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from squadron.cli.commands.review_pr import PrTarget
+from squadron.codehost.models import PullRequestRecord
+from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
+from squadron.config.manager import set_config
+from squadron.core.models import Effort
+from squadron.models import aliases
+from squadron.models.aliases import ModelAlias
 from squadron.recipes.comb_call import StageModel
-from squadron.review.models import StructuredFinding, Verdict
+from squadron.review.models import ReviewFinding, ReviewResult, StructuredFinding, Verdict
+from squadron.review.parsers import verdict_from_severities
+from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview
+from squadron.review.rules import RulesSource
+from squadron.review.templates import ReviewTemplate
+from tests.cli.pr_post_support import RECORD, stub_review_result
+from tests.recipes.support import Scripted, ScriptedReviewCall, decisions_text, review_result
+
+KEY_VARIABLE = "OPENROUTER_API_KEY"
+JUDGE_ALIAS = "judge-ok"
+JUDGE_ALIASES: dict[str, ModelAlias] = {
+    JUDGE_ALIAS: {
+        "profile": "openrouter",
+        "model": "vendor/judge",
+        "effort": Effort.high,
+        "max_output_tokens": 9000,
+    },
+    "judge-blind": {"profile": "openrouter", "model": "vendor/blind", "tool_use": False},
+    "judge-lost": {"profile": "no-such-profile", "model": "vendor/lost"},
+}
 
 JUDGE_MODEL = StageModel(
     alias="judge-1",
@@ -44,4 +80,111 @@ def postable(
         findings=list(findings),
         total_findings=len(findings),
         complete=complete,
+    )
+
+
+def use_judge_aliases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Test aliases, a dummy key, and no user config of this machine's."""
+    monkeypatch.setattr(aliases, "load_user_aliases", lambda: dict(JUDGE_ALIASES))
+    monkeypatch.setenv(KEY_VARIABLE, "dummy")
+    user_file = tmp_path / "user-config.toml"
+    monkeypatch.setattr("squadron.config.manager.user_config_path", lambda: user_file)
+
+
+def configure_judge(checkout: Path, alias: str = JUDGE_ALIAS) -> None:
+    set_config(REVIEW_PR_JUDGE_MODEL_KEY, alias, project=True, cwd=str(checkout))
+
+
+class JudgeCall(ScriptedReviewCall):
+    """The scripted judge call; ``on_call`` runs while the call is being made."""
+
+    def __init__(self) -> None:
+        super().__init__({JUDGE_ALIAS: []})
+        self.kwargs: list[dict[str, Any]] = []
+        self.on_call: Callable[[], None] = lambda: None
+
+    async def __call__(
+        self, template: ReviewTemplate, inputs: dict[str, str], **kwargs: Any
+    ) -> ReviewResult:
+        self.kwargs.append(kwargs)
+        self.on_call()
+        return await super().__call__(template, inputs, **kwargs)
+
+
+@dataclass
+class JudgeHarness:
+    """The fake judge and the fake scratch worktree ``run_judge`` makes for it."""
+
+    root: Path
+    call: JudgeCall = field(default_factory=JudgeCall)
+    created: list[Path] = field(default_factory=list[Path])
+    removed: list[Path] = field(default_factory=list[Path])
+    #: Raised on entering the worktree, to stand in for a failed ``git worktree add``.
+    worktree_error: Exception | None = None
+
+    def answers(self, *verdicts: str) -> None:
+        """The judge's verdict on each finding sent, in order."""
+        pairs = [(f"F{index}", verdict) for index, verdict in enumerate(verdicts, 1)]
+        self.returns(review_result([], raw=decisions_text(*pairs), cost=0.04))
+
+    def returns(self, outcome: Scripted) -> None:
+        self.call.script[JUDGE_ALIAS] = [outcome]
+
+    def sent(self) -> str:
+        """The findings text of the one judge call made."""
+        (record,) = self.call.calls
+        return record.inputs["findings"]
+
+    def worktree(
+        self,
+        _runner: object,
+        _record: object,
+        _head_ref: str,
+        run_id: str,
+        _checkout_cwd: str,
+    ) -> FakeScratchWorktree:
+        """Stands in for ``ScratchWorktree``'s constructor."""
+        return FakeScratchWorktree(self, self.root / f"judge-{run_id}")
+
+
+class FakeScratchWorktree:
+    """A directory in place of a git worktree, recording its creation and removal."""
+
+    def __init__(self, harness: JudgeHarness, path: Path) -> None:
+        self._harness = harness
+        self.path = path
+
+    def __enter__(self) -> FakeScratchWorktree:
+        if self._harness.worktree_error is not None:
+            raise self._harness.worktree_error
+        self.path.mkdir(parents=True)
+        self._harness.created.append(self.path)
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self._harness.removed.append(self.path)
+
+
+def save_judged_review(
+    directory: Path,
+    *findings: ReviewFinding,
+    complete: bool | None = True,
+    record: PullRequestRecord = RECORD,
+) -> Path:
+    """A saved review, written by the saver as ``--json`` writes it.
+
+    ``complete=None`` leaves the key out, as a file saved before 389 does.
+    """
+    target = PrTarget(record, RulesSource.PROJECT, qualify=False)
+    json_fields = target.json_fields()
+    if complete is not None:
+        json_fields["complete"] = complete
+    verdict = verdict_from_severities(finding.severity for finding in findings)
+    return save_review_result(
+        stub_review_result(verdict=verdict, findings=list(findings)),
+        "code",
+        as_json=True,
+        reviews_dir=directory,
+        target=target,
+        json_fields=json_fields,
     )

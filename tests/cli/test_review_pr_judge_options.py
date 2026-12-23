@@ -10,31 +10,13 @@ import typer
 
 from squadron.cli.commands.review_pr_judge import check_judge_options
 from squadron.config.keys import REVIEW_PR_JUDGE_MODEL_KEY
-from squadron.config.manager import set_config
 from squadron.core.models import Effort
-from squadron.models import aliases
-from squadron.models.aliases import ModelAlias
-
-KEY_VARIABLE = "OPENROUTER_API_KEY"
-JUDGE_ALIASES: dict[str, ModelAlias] = {
-    "judge-ok": {
-        "profile": "openrouter",
-        "model": "vendor/judge",
-        "effort": Effort.high,
-        "max_output_tokens": 9000,
-    },
-    "judge-blind": {"profile": "openrouter", "model": "vendor/blind", "tool_use": False},
-    "judge-lost": {"profile": "no-such-profile", "model": "vendor/lost"},
-}
+from tests.cli.pr_judge_support import KEY_VARIABLE, configure_judge, use_judge_aliases
 
 
 @pytest.fixture(autouse=True)
 def judge_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test aliases, a key, and no user config of this machine's."""
-    monkeypatch.setattr(aliases, "load_user_aliases", lambda: dict(JUDGE_ALIASES))
-    monkeypatch.setenv(KEY_VARIABLE, "dummy")
-    user_file = tmp_path / "user-config.toml"
-    monkeypatch.setattr("squadron.config.manager.user_config_path", lambda: user_file)
+    use_judge_aliases(monkeypatch, tmp_path)
 
 
 @pytest.fixture
@@ -42,10 +24,6 @@ def checkout(tmp_path: Path) -> Path:
     directory = tmp_path / "checkout"
     directory.mkdir()
     return directory
-
-
-def _configure(checkout: Path, alias: str) -> None:
-    set_config(REVIEW_PR_JUDGE_MODEL_KEY, alias, project=True, cwd=str(checkout))
 
 
 def _refused(
@@ -63,7 +41,7 @@ def _refused(
 def test_judge_without_post_is_refused(
     caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str], checkout: Path
 ) -> None:
-    _configure(checkout, "judge-ok")
+    configure_judge(checkout, "judge-ok")
 
     assert "--judge requires --post" in _refused(caplog, capsys, checkout, post=False)
 
@@ -76,7 +54,7 @@ def test_an_unset_model_names_the_key_and_how_to_set_it(
     alias: str | None,
 ) -> None:
     if alias is not None:
-        _configure(checkout, alias)
+        configure_judge(checkout, alias)
 
     message = _refused(caplog, capsys, checkout, post=True)
 
@@ -99,7 +77,7 @@ def test_an_alias_that_cannot_judge_is_named(
     alias: str,
     named: str,
 ) -> None:
-    _configure(checkout, alias)
+    configure_judge(checkout, alias)
 
     assert named in _refused(caplog, capsys, checkout, post=True)
 
@@ -110,7 +88,7 @@ def test_an_empty_key_variable_is_named(
     checkout: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _configure(checkout, "judge-ok")
+    configure_judge(checkout, "judge-ok")
     monkeypatch.setenv(KEY_VARIABLE, "")
 
     assert KEY_VARIABLE in _refused(caplog, capsys, checkout, post=True)
@@ -121,7 +99,7 @@ def test_without_judge_nothing_is_checked(checkout: Path) -> None:
 
 
 def test_a_usable_alias_gives_its_stage_model(checkout: Path) -> None:
-    _configure(checkout, "judge-ok")
+    configure_judge(checkout, "judge-ok")
 
     model = check_judge_options(judge=True, post=True, checkout_cwd=str(checkout))
 
@@ -135,8 +113,8 @@ def test_the_checkouts_config_decides_not_the_process_directorys(
 ) -> None:
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    _configure(elsewhere, "judge-blind")
-    _configure(checkout, "judge-ok")
+    configure_judge(elsewhere, "judge-blind")
+    configure_judge(checkout, "judge-ok")
     monkeypatch.chdir(elsewhere)
 
     model = check_judge_options(judge=True, post=True, checkout_cwd=str(checkout))

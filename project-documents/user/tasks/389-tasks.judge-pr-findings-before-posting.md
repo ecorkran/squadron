@@ -330,79 +330,79 @@ usageByModel:
 Tasks 12 and 13 share one commit: between them the option would exist and do nothing on a new
 review.
 
-- [ ] **12.1 Implement**
-  - [ ] `review_pr` gains `--judge` (a flag). Call `check_judge_options` after `check_from_options` and
+- [x] **12.1 Implement**
+  - [x] `review_pr` gains `--judge` (a flag). Call `check_judge_options` after `check_from_options` and
         `resolve_repo_cwd`, before the `--from` branch, and pass the `StageModel` to `post_saved_review`
-  - [ ] `post_saved_review` gains `judge_model: StageModel | None`. With it, in this order: load; apply
+  - [x] `post_saved_review` gains `judge_model: StageModel | None`. With it, in this order: load; apply
         `--drop`; refuse a file whose `complete` is `None` (say to save the review again), with no host
         call; fetch; the PR check; refuse when `fetched.head_sha` is not `reviewed_sha`, with or without
         `--inline`, naming both and saying to run a new review; `run_judge`; `apply_judgement` with
         `from_file`; `post_review`. The existing `--inline` refusal keeps its text when `--judge` is absent
-  - [ ] `JudgeError` from either call → `raise judge_failure(...) from exc`
-  - [ ] Add `--judge` to `## Subcommand: pr` in `commands/sq/review.md` and
+  - [x] `JudgeError` from either call → `raise judge_failure(...) from exc`
+  - [x] Add `--judge` to `## Subcommand: pr` in `commands/sq/review.md` and
         `commands/agents/sq-review/SKILL.md`: the option line; `--judge` among the flags passed only when
         the operator typed them; and D6's retry rule (a `--json` review is retried with `--post --from
         FILE --judge`, a markdown one only by a new review). The sentence "Do not re-run the review to
         retry the post" stays word for word (`test_command_gate_text.py` pins it). Beside it: after a
         failed judge, run either retry only when the operator asks for it
-  - [ ] Effort: 3
-- [ ] **12.2 Test support** (new `tests/cli/pr_judge_support.py`, fixtures in `tests/cli/conftest.py`)
-  - [ ] A configured judge: a test alias on a profile whose key variable is set to a dummy, and the
+  - [x] Effort: 3
+- [x] **12.2 Test support** (new `tests/cli/pr_judge_support.py`, fixtures in `tests/cli/conftest.py`)
+  - [x] A configured judge: a test alias on a profile whose key variable is set to a dummy, and the
         config key written to the project config of `pr_review_repo`
-  - [ ] A scripted judge call patched into `review_pr_judge`, recording its arguments, and a fake
+  - [x] A scripted judge call patched into `review_pr_judge`, recording its arguments, and a fake
         `ScratchWorktree` patched in beside it that records each creation and removal
-  - [ ] A helper that saves a review with `complete`, through `save_review_result`
-- [ ] **12.3 Tests** (new `tests/cli/test_review_pr_judge_from.py`)
-  - [ ] `--inline --judge`: the dropped finding is in no thread, summary body or hidden list; the count
+  - [x] A helper that saves a review with `complete`, through `save_review_result`
+- [x] **12.3 Tests** (new `tests/cli/test_review_pr_judge_from.py`)
+  - [x] `--inline --judge`: the dropped finding is in no thread, summary body or hidden list; the count
         line and verdict follow what is left; notes and the coverage finding are posted; one model
         call; FILE is byte-identical; the record is beside it; exit 0
-  - [ ] With `--drop F007` too: F007 is not in the text sent, and the count line covers both
-  - [ ] Every sent finding dropped, notes left → PASS, no inline threads; the summary is posted and
+  - [x] With `--drop F007` too: F007 is not in the text sent, and the count line covers both
+  - [x] Every sent finding dropped, notes left → PASS, no inline threads; the summary is posted and
         lists the notes
-  - [ ] Only the coverage finding gating → no model call, verdict `CONCERNS`, posted, no record
-  - [ ] No `concern` or `fail` → the same writes as without `--judge`, no record
-  - [ ] Dry run: zero writes, no record, and stdout equal to a dry run with `--drop` of the same ids
-  - [ ] No `complete` key → exit 1 with no host built; without `--judge` the same file posts. Head
+  - [x] Only the coverage finding gating → no model call, verdict `CONCERNS`, posted, no record
+  - [x] No `concern` or `fail` → the same writes as without `--judge`, no record
+  - [x] Dry run: zero writes, no record, and stdout equal to a dry run with `--drop` of the same ids
+  - [x] No `complete` key → exit 1 with no host built; without `--judge` the same file posts. Head
         moved → exit 1 naming both shas, no judge call, no write
-  - [ ] Worktree failure, worktree timeout, provider error, `F9: KEEP` only, and an unwritable
+  - [x] Worktree failure, worktree timeout, provider error, `F9: KEEP` only, and an unwritable
         record: each exit 1, zero writes, a WARNING, and FILE named
-  - [ ] The summary write fails → exit 1, and the record exists with the decisions
-  - [ ] A finding with an open thread from an earlier post is dropped → no call touches the thread and
+  - [x] The summary write fails → exit 1, and the record exists with the decisions
+  - [x] A finding with an open thread from an earlier post is dropped → no call touches the thread and
         the finding is not in the new summary
-  - [ ] Each row of D6's first table with `--from` → exit 1, no host built, no judge call
+  - [x] Each row of D6's first table with `--from` → exit 1, no host built, no judge call
 
 ## Task 13 — `--judge` on a new review
 
-- [ ] **13.1 Implement** in `cli/commands/review_pr.py`
-  - [ ] With a judge model, after `_run` returns and still inside the worktree block: `persist.run(result)`,
+- [x] **13.1 Implement** in `cli/commands/review_pr.py`
+  - [x] With a judge model, after `_run` returns and still inside the worktree block: `persist.run(result)`,
         build the `PostableReview`, and call `run_judge` with `worktree=worktree.path`. On the
         `--no-tools` path do the same with no worktree. One local helper serves both
-  - [ ] After the existing `outcome = persist.run(result)`: `apply_judgement` with the first of
+  - [x] After the existing `outcome = persist.run(result)`: `apply_judgement` with the first of
         `persist.paths` or `None` and the command's `dry_run`, then `post_review` with the review it
         returns
-  - [ ] `JudgeError` from either call → `raise judge_failure(...) from exc`
-  - [ ] `_exit_on` gets the judged review's verdict when there was a judge, else `result.verdict`
-  - [ ] Nothing else in the file changes, and the judge logic stays in its own module
-  - [ ] Effort: 3
-- [ ] **13.2 Tests** (new `tests/cli/test_review_pr_judge_new.py`: Task 12's support for
+  - [x] `JudgeError` from either call → `raise judge_failure(...) from exc`
+  - [x] `_exit_on` gets the judged review's verdict when there was a judge, else `result.verdict`
+  - [x] Nothing else in the file changes, and the judge logic stays in its own module
+  - [x] Effort: 3
+- [x] **13.2 Tests** (new `tests/cli/test_review_pr_judge_new.py`: Task 12's support for
       `--no-tools`, Task 1's real checkout for the tools path)
-  - [ ] Tools path: one `git worktree add` for the command; the judge's `cwd` is the review's
+  - [x] Tools path: one `git worktree add` for the command; the judge's `cwd` is the review's
         worktree; the review file exists when the judge's call is made. The worktree is gone after
         success, after a provider error and after an answer with no decision
-  - [ ] `--dry-run`: the review is saved, zero writes, no record, the verdict lines on stderr, and the
+  - [x] `--dry-run`: the review is saved, zero writes, no record, the verdict lines on stderr, and the
         summary and thread bodies are those of a `--from` dry run with `--drop` of the same ids
-  - [ ] `--no-tools`: the review file exists when the judge's call is made; one worktree, for the judge
-  - [ ] The exit code follows the judged verdict, equal to the posted summary's: a FAIL review whose
+  - [x] `--no-tools`: the review file exists when the judge's call is made; one worktree, for the judge
+  - [x] The exit code follows the judged verdict, equal to the posted summary's: a FAIL review whose
         `fail` is dropped exits 0; an incomplete one with everything dropped exits 1 with `UNKNOWN`. The
         saved file keeps the reviewer's verdict
-  - [ ] Judge failure → exit 1 whatever the verdict, zero writes, the review on disk; the message names
+  - [x] Judge failure → exit 1 whatever the verdict, zero writes, the review on disk; the message names
         `--from` for `--json`, and a new review for markdown
-  - [ ] A `RuntimeError` from the judge on the tools path → the review is on disk, nothing is
+  - [x] A `RuntimeError` from the judge on the tools path → the review is on disk, nothing is
         posted, the worktree is removed
-  - [ ] `--no-save --judge` → judged and posted, no record, a WARNING. A failed save → the same, and
+  - [x] `--no-save --judge` → judged and posted, no record, a WARNING. A failed save → the same, and
         the exit code a failed save has today
-  - [ ] Each row of D6's first table → exit 1, no host built, and the review call is not made
-  - [ ] Without `--judge`, 387's post, inline and from test files pass unchanged, and so does
+  - [x] Each row of D6's first table → exit 1, no host built, and the review call is not made
+  - [x] Without `--judge`, 387's post, inline and from test files pass unchanged, and so does
         `test_command_surface.py`
 
 **Commit**: `feat: judge PR findings before posting with --judge`

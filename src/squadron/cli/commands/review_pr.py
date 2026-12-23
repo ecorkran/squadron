@@ -34,6 +34,13 @@ from squadron.cli.commands.review import (
     review_app,
 )
 from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
+from squadron.cli.commands.review_pr_judge import (
+    apply_judgement,
+    check_judge_options,
+    judge_failure,
+    new_review_retry,
+    run_judge,
+)
 from squadron.cli.commands.review_pr_post import post_review
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.errors import CodeHostError
@@ -42,6 +49,7 @@ from squadron.codehost.protocol import CodeHost
 from squadron.codehost.worktree import ScratchWorktree, WorktreeError
 from squadron.config.manager import get_config
 from squadron.integrations.context_forge import cf_project_name
+from squadron.recipes.pr_judge import JudgeError, Judgement
 from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
@@ -274,6 +282,14 @@ def review_pr(
             "pull request added as its own review thread."
         ),
     ),
+    judge: bool = typer.Option(
+        False,
+        "--judge",
+        help=(
+            "With --post: have the model in review.pr_judge_model check each concern or fail "
+            "finding against the code first, and post only what it does not drop."
+        ),
+    ),
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
@@ -310,6 +326,8 @@ def review_pr(
     check_from_options(ctx, post=post, from_file=from_file, drop=drop)
 
     checkout_cwd = resolve_repo_cwd(cwd)
+    # Before any host or model call, so a review is never paid for and left unposted.
+    judge_model = check_judge_options(judge=judge, post=post, checkout_cwd=checkout_cwd)
 
     verbosity = _resolve_verbosity(verbose)
     # Print each code host failure once (#186). Entered through the click context so
@@ -327,6 +345,7 @@ def review_pr(
             drop=drop,
             dry_run=dry_run,
             inline=inline,
+            judge_model=judge_model,
         )
         return
 
@@ -461,10 +480,36 @@ def review_pr(
             changed_files=tuple(fetched.changed_paths),
         )
 
+    def _saved_path() -> Path | None:
+        return persist.paths[0] if persist.paths else None
+
+    def _judge_failed(error: JudgeError) -> typer.Exit:
+        retry = new_review_retry(_saved_path(), url=resolved.record.url, inline=inline, dry_run=dry_run)
+        return judge_failure(error, retry=retry)
+
+    def _judge(result: ReviewResult, worktree: Path | None) -> Judgement | None:
+        if judge_model is None:
+            return None
+        # Saved before the judge is asked: a judge that fails leaves a review to retry from.
+        persist.run(result)
+        try:
+            return run_judge(
+                PostableReview.from_result(result, fetched.head_sha),
+                model=judge_model,
+                runner=host.runner,
+                record=resolved.record,
+                fetched=fetched,
+                checkout_cwd=checkout_cwd,
+                worktree=worktree,
+            )
+        except JudgeError as exc:
+            raise _judge_failed(exc) from exc
+
     if no_tools:
         # D5: tools disabled → no worktree. Single root, so convention_root is
         # omitted (None resolves to the same cwd — no split needed).
         result = _run(checkout_cwd, None)
+        judgement = _judge(result, None)
     else:
         # ScratchWorktree.__enter__ sweeps orphans itself before creating this one
         # (design D3) — no separate sweep_orphans() call needed here.
@@ -480,6 +525,7 @@ def review_pr(
                 raise typer.Exit(code=1) from exc
             worktree_path = worktree.path
             result = _run(str(worktree.path), checkout_cwd)
+            judgement = _judge(result, worktree.path)
 
     # Both roots are reported alongside the result (design criterion) — a
     # display-layer addition, not a new ReviewResult field: 383 has not yet
@@ -491,19 +537,27 @@ def review_pr(
     Console(stderr=True).print(roots)
 
     outcome = persist.run(result)
+    verdict = result.verdict
 
     if post:
         # Independent of the save outcome, and after it (D6): the review
         # exists in memory and the operator asked for it on the PR regardless
         # of whether the artifact write succeeded.
+        review = PostableReview.from_result(result, fetched.head_sha)
+        if judgement is not None:
+            try:
+                review = apply_judgement(review, judgement, review_file=_saved_path(), dry_run=dry_run)
+            except JudgeError as exc:
+                raise _judge_failed(exc) from exc
+            verdict = review.verdict
         post_review(
             host,
             resolved.record,
-            PostableReview.from_result(result, fetched.head_sha),
+            review,
             dry_run=dry_run,
             cwd=checkout_cwd,
             inline=inline,
             fetched=fetched,
         )
 
-    _exit_on(result.verdict, outcome)
+    _exit_on(verdict, outcome)

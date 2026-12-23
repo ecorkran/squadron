@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 if TYPE_CHECKING:
     from squadron.review.models import ReviewFinding, ReviewResult
     from tests.cli.pr_create_support import HostHarness
+    from tests.cli.pr_judge_support import JudgeHarness
 
 #: The pull request the `sq review pr` tests resolve. Their fixtures, their
 #: scripted host responses, and `pr_review_repo`'s refs all key off this one value.
@@ -297,3 +298,22 @@ def set_result(monkeypatch: pytest.MonkeyPatch) -> SetResult:
         return result
 
     return _set
+
+
+# --- ``sq review pr --judge`` fixtures (389); helpers live in pr_judge_support ----
+
+
+@pytest.fixture
+def judge_harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JudgeHarness:
+    """A usable judge alias, a scripted judge call and a fake scratch worktree.
+
+    The test still says which checkout names the judge, with ``configure_judge``.
+    """
+    from squadron.cli.commands import review_pr_judge
+    from tests.cli.pr_judge_support import JudgeHarness, use_judge_aliases
+
+    use_judge_aliases(monkeypatch, tmp_path)
+    harness = JudgeHarness(tmp_path / "judge-worktrees")
+    monkeypatch.setattr(review_pr_judge, "run_review_with_profile", harness.call)
+    monkeypatch.setattr(review_pr_judge, "ScratchWorktree", harness.worktree)
+    return harness
