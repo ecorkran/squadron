@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pytest
+from click.testing import Result
 from typer.testing import CliRunner
 
 from squadron.cli.app import app
@@ -207,10 +208,10 @@ def test_a_saved_fail_posts_and_exits_zero(
 
 
 def _assert_refused_before_any_call(
-    result: object, patched_host: dict[str, object], needle: str
+    result: Result, patched_host: dict[str, object], needle: str
 ) -> None:
-    assert result.exit_code == 1, result.output  # type: ignore[attr-defined]
-    assert needle in " ".join(result.output.split()), result.output  # type: ignore[attr-defined]
+    assert result.exit_code == 1, result.output
+    assert needle in " ".join(result.output.split()), result.output
     assert patched_host["runner"] is None, "the host was built, so a call could have been made"
 
 

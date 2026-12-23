@@ -19,7 +19,7 @@ from squadron.cli.app import app
 from squadron.cli.commands.review_pr import assemble_pr_metadata
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.github_cli import GitHubCli
-from squadron.codehost.models import PullRequestState, ResolvedPullRequest
+from squadron.codehost.models import PullRequestState, ResolvedPullRequest, ReviewDiscussion
 from squadron.codehost.worktree import ScratchWorktree, WorktreeCreationError
 from squadron.core.process_runner import ProcessResult
 from squadron.review.persistence import REVIEWS_DIR
@@ -218,9 +218,7 @@ def test_worktree_creation_failure_renders_as_an_error_panel_not_a_traceback(
     assert "boom" in result.stderr
 
 
-def _discussion(body: str, *, author: str = "someone") -> object:
-    from squadron.codehost.models import ReviewDiscussion
-
+def _discussion(body: str, *, author: str = "someone") -> ReviewDiscussion:
     return ReviewDiscussion(
         path="src/x.py", line=12, author_login=author, body=body, url="https://example/1"
     )
