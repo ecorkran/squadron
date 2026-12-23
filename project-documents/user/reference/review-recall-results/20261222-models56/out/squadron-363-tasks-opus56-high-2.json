@@ -1,0 +1,356 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Preflight's staleness question breaks the \"nothing else asked\" checks",
+      "description": "- **What preflight does:** Task 1.1 runs preflight \"in full \u2026 unchanged\". On any drift, preflight must ask the Project Manager whether to proceed or stop (`commands/analysis/understand.md:180-182`).\n- **Why it will fire:** `meta.json` records `gitCommitHash` `1bfbca1`. The plan starts from `dfce803` and makes seven more commits before 8.1, so drift is expected on that run.\n- **What fails:** Task 8.1 requires \"nothing else asked\". Task 5.3 (lines 217-220) requires an inventory of exactly two questions plus one confirmation. The PM interaction notice (lines 50-53) also omits the staleness question. An implementer must either fail these checks or suppress a contract that has to stay unchanged.\n- **Related gap:** the augment-or-stop offer from Task 6.2 is also missing from the inventory.\n- **Fix:** state that the inventory covers the concept flow's own content questions. List the preflight staleness decision and the re-run offer as the two permitted extra interactions, in 5.1, 5.3, 8.1 and the notice.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:309-310",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The decline path cannot run on a plain copy of the tree",
+      "description": "- **Existing document:** Task 8.2 runs after 8.1 has written `000-concept.squadron.md`. A copy of the tree includes that file, so the re-run rule from 6.2 reports it and stops by default. The decline path never writes a new document.\n- **Guide missing from some copies:** the ai-project-guide is a submodule (`.gitmodules:1-3`). A copy made with `git clone` or `git worktree` lacks it unless initialized, which triggers precondition 2's terminal stop.\n- **Project name:** the copy may also need its own cf registration to pass precondition 3. The repo's hook text names an unregistered repo as a common failure (`src/squadron/cli/commands/setup_install.py:85`).\n- **Fix:** have 8.2 delete `000-concept.*` from the copy, confirm the guide file is present, and confirm `cf get` resolves `squadron` there (running `cf init` if not).",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-324",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The byte-identity check in 8.4 passes without checking anything",
+      "description": "- Task 8.4 uses `git diff` to prove that populated sections survive augment. The concept document is new in 8.1 and is not committed until the end of 8.6.\n- `git diff` shows nothing for an untracked file, so it is empty even if augment rewrites every section. This is the only live check on Success Criteria 6 and 8.\n- **Fix:** commit the 8.1 document before 8.4 and diff against that commit.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Live flow selection creates files that the 8.6 scope check forbids",
+      "description": "- **Extra documents:** Task 8.5 runs the comprehension flow twice, with no argument and with `comprehension`. Each run takes a new index and never overwrites (`commands/analysis/understand.md:353-356`). With 943 and 944 present, it would write 945 and 946 under `project-documents/user/analysis/`.\n- **Conflict:** Task 8.6 allows only the skill file, the generated concept, this slice's documents and the DEVLOG. No step removes the new analysis files.\n- **The check misses them:** `git diff --name-only main` does not list untracked files, so it shows neither these files nor the uncommitted concept document.\n- **Fix:** run 8.5 in the scratch copy, or stop each run once routing is observed. In 8.6, use `git status --porcelain` with the diff, or run the diff after the commit.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:338-347",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 7.4 forbids edits that the new flow makes necessary",
+      "description": "- **False statement left in place:** line 389 says the comprehension flow is \"the default flow and the only one this skill implements\". That becomes false when the concept flow lands. No task names the sentence, and Task 7.4 requires \"no other comprehension-flow text changed\".\n- **Conflict with 1.1:** the argument rule at lines 392-393 sits inside the comprehension section and rejects every non-default argument. Task 1.1 must change it, which 7.4's criterion also rules out. Task 1.1 does not say whether the selector stays there or moves above both flows.\n- **Other stale text:** the frontmatter `description` (line 3) mentions only comprehension analysis. Lines 628-629 still describe concept generation as a slice that is not written here.\n- **Fix:** have 1.1 move the selector to its own section above both flows. List these sentences in 7.4, and reword its criterion to \"extraction mapping and section rules unchanged\".",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "commands/analysis/understand.md:387-393",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 8.1 hands the interaction to the Project Manager",
+      "description": "- Task 8.1 needs the PM live to answer two questions and correct the description. The design's walkthrough step 3 says only to answer and correct, not that the PM must do it. Task 8.4's augment run also needs new answers and does not say who supplies them.\n- None of this needs credentials, new spending, a release or an irreversible action.\n- **Fix:** have the agent drive the flow with scripted replies in a scratch copy. For example, run `claude -p \"Follow commands/analysis/understand.md with argument concept\"`, then `claude --continue -p \"<scripted answers>\"`, then the same command with the scripted correction.\n- Scripted replies also give the \"verbatim\" diff a fixed expected text. Label them as test answers so they are not presented as the PM's words in a committed concept.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304-307",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The task file is overweight for one markdown section",
+      "description": "- The plan has 31 numbered tasks to add one sibling section to one file, in a slice rated 3/5.\n- Tasks 1.2, 4.2 and 5.3 only re-read text that the task before them copied from the design. Task 2.2 mostly repeats checks from 0.2, and 6.3 repeats 0.2's guide check.\n- **Merge or cut:**\n  - Fold 1.2, 4.2 and 5.3 into the success lines of 1.1, 4.1 and 5.1/5.2.\n  - Fold 2.2 and 6.3 into 0.2, adding the `cf get` name check there.\n  - Merge 3.1-3.3 into one authoring task and keep 3.4 as its check.\n  - Merge 7.1-7.3 into one task.\n  - Merge 9.1-9.3 into one closing task.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:57-375",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commit markers are checkboxes and fall after every authoring task",
+      "description": "- All eight markers are written as `- [ ] Commit:` (lines 99, 125, 164, 185, 221, 254, 296, 351). They should be plain `**Commit**:` lines.\n- Tasks 1 to 7 each end in a commit, so most commits hold a partial flow. The first one makes `concept` a recognized argument that routes to an empty section, which is not a working state.\n- **Fix:** use about three markers: after the flow text is complete (Task 7), after the 8.1 document is written, and after walkthrough fixes.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:99",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Some success criteria have no check on the generated document",
+      "description": "- **Criterion 4:** 8.1 does not check that why-now, audience evolution and methodology preference are absent from the written document.\n- **Criterion 10:** 8.1 checks that the inferred-claims line exists, but not that each `[INFERRED]` sentence meets the rule or appears in provenance.\n- **Criterion 12:** no step asks whether the result is a draft worth editing rather than discarding.\n- The first two can be added as lines in 8.1.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Several authored stop and confirmation paths are never exercised",
+      "description": "- Task 8.3 exercises only the renamed heading. Criterion 7 also covers an absent or unreadable guide, and precondition 3 adds a stop for an unresolved project name.\n- Of the three confirmation outcomes in 5.2, only \"corrected\" is run.\n- The design's walkthrough has the same limits, so this is not a gap against it. 8.2 could cheaply cover \"refused\" by declining the confirmation too.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:326-330",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Success criteria trace to tasks without scope creep",
+      "description": "- Criterion 1 maps to Task 1, and criterion 2 to Task 5.\n- Criteria 3 and 4 map to Tasks 3 and 4.\n- Criteria 5 and 6 map to Tasks 5 and 6, and criteria 7 and 8 to Tasks 2 and 6.\n- Criteria 9 and 10 map to Task 7, and criterion 11 to Tasks 3.1 and 8.6. Criterion 12 has no explicit check, as noted above.\n- Every task traces to the design. The design has no load NFR and no Test Cases section, so no load test or CI task is needed.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:77-296",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Stated anchors and test impact match the repo",
+      "description": "- The skill file has 669 lines, and the sentence 7.4 edits is at line 393. The `[INFERRED]` pointer that 7.1 updates is at lines 307-309.\n- `meta.json` carries `1bfbca1`, and the graph's `project.name` is `squadron-ai`. The ruff and pytest tables, `ci.yml` and the root README are present. `project-guides/` holds only the initiative plan.\n- My search found no test that references `understand.md` or pins its content, so the edits should not break existing tests. The `.gitignore` already covers the trash directories, so hygiene should write nothing.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "commands/analysis/understand.md",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Preflight's staleness question breaks the \"nothing else asked\" checks",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:309-310",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "The decline path cannot run on a plain copy of the tree",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-324",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The byte-identity check in 8.4 passes without checking anything",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Live flow selection creates files that the 8.6 scope check forbids",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:338-347",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Task 7.4 forbids edits that the new flow makes necessary",
+      "location": "commands/analysis/understand.md:387-393",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 8.1 hands the interaction to the Project Manager",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304-307",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "The task file is overweight for one markdown section",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:57-375",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Commit markers are checkboxes and fall after every authoring task",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:99",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Some success criteria have no check on the generated document",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Several authored stop and confirmation paths are never exercised",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:326-330",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "pass",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Success criteria trace to tasks without scope creep",
+      "location": "project-documents/user/tasks/363-tasks.concept-generation.md:77-296",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "pass",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Stated anchors and test impact match the repo",
+      "location": "commands/analysis/understand.md",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/363-tasks.concept-generation.md",
+    "against": "project-documents/user/slices/363-slice.concept-generation.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks"
+  },
+  "timestamp": "2026-12-22T23:59:27.754472",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 28,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/363-tasks.concept-generation.md",
+      "chars": 24055,
+      "sha256": "52ed0497db7a8fdb24105a831a84217e994c4e808f1190a93d699586bc6a8bfb",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/363-slice.concept-generation.md",
+      "chars": 25321,
+      "sha256": "8af83c5db83c5657c355ac5beaa315a18e95f09d0374cb889b9df9cc646df0a6",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "commands/analysis/understand.md",
+    ".understand-anything/meta.json",
+    "README.md",
+    "project-documents/user/architecture/360-slices.document-intelligence.md",
+    ".context-forge.toml",
+    "src/squadron/integrations/context_forge.py"
+  ],
+  "searches": [
+    "grep understand|analysis in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/tests",
+    "list_files .understand-anything/** in .",
+    "list_files project-documents/user/project-guides/** in .",
+    "list_files **/guide.ai-project.000-concept.md in .",
+    "list_files tests/skills/** in .",
+    "grep ^\\[tool\\.|^name|testpaths in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/pyproject.toml",
+    "grep 363|concept in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/project-documents/user/architecture/360-slices.document-intelligence.md",
+    "list_files project-documents/* in .",
+    "list_files project-documents/ai-project-guide/**/*concept* in .",
+    "grep . in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/.gitignore",
+    "list_files project-documents/user/analysis/* in .",
+    "list_files .github/** in .",
+    "grep ai-project-guide in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks",
+    "grep stale|proceed|behind HEAD|cf get|scratch in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/project-documents/user",
+    "grep \"(name|description|analyzedAt|gitCommitHash)\": \" in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/.understand-anything/knowledge-graph.json",
+    "grep \"cf\"|cf get|cf project|cf list in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/src",
+    "grep Commit\\*{0,2}:|Commit: in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/project-documents/user/tasks",
+    "grep cf (get|validate|init|list|project|set) in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks",
+    "grep scratch|worktree|registered|cwd|submodule in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md",
+    "list_files .context-forge* in .",
+    "grep \\.understand-anything|understand\\.md|commands/analysis in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks",
+    "grep not a registered cf project|bypass|SQUADRON_|no-verify in /Users/manta/.config/squadron/reading-20261122/wt/squadron-363-tasks/src/squadron/cli/commands/setup_install.py"
+  ],
+  "sections_in_document": 13,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 12,
+    "in_fences": 0,
+    "in_section": 12,
+    "surviving": 12
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 29,
+  "prompt_tokens": 279787,
+  "cached_tokens": 215800,
+  "cache_write_tokens": 63977,
+  "completion_tokens": 13809,
+  "reasoning_tokens": null,
+  "duration_seconds": 107.29783741710708,
+  "cost_usd": 0.8332594999999999,
+  "cost_basis": "provider"
+}

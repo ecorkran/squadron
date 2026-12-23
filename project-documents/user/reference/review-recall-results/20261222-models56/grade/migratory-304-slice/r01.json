@@ -1,0 +1,103 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Required `SimulationConfig.environment` field breaks three existing test fixtures",
+   "description": "The design adds `environment: EnvironmentConfig` to `SimulationConfig` with no default (line 244). The tests build `SimulationConfig(...)` directly, without that argument, in `tests/test_server.py:44` (fixture `server_config`), `tests/test_server.py:209` (`server_config_with_populations`) and `tests/test_server.py:328` (`_ws_server_config`). All three would raise `TypeError: missing 1 required positional argument`, which fails every test in `test_server.py`. The design never mentions these call sites. Line 410 promises backward compatibility, but only for the `SimulationManager` parameter.\n\nFix: declare `environment: EnvironmentConfig = EnvironmentConfig()`. A frozen dataclass instance is hashable, so it is an allowed default. Then the field matches the YAML \"optional\" semantics and the fixtures need no change.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:236-245"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The two `step()` listings contradict each other on zero entities",
+   "description": "- **First listing (lines 176-191):** wraps only `tick()` in `if self._entity_manager.count > 0`, so `post_tick()` always runs.\n- **Implementation Details listing (lines 276-277):** keeps `if self._entity_manager.count == 0: return` before `tick()`. That return skips `post_tick()`.\n- **The note right below (line 291) and line 408:** say \"post_tick() is called even when there are no entities \u2026 The early return is moved to wrap only engine.tick()\". The code directly above the note does the opposite.\n\nAn implementer copying the Implementation Details block ships the behavior the design says is wrong. Fix: make lines 272-289 match lines 176-191, and add a Test Cases line: \"zero entities \u2192 `pre_tick` and `post_tick` each called once per `step()`\".",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:272-291"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "`post_tick()` without arguments does nothing, and the plan's \"post-tick environment writes\" are not delivered",
+   "description": "The slice plan (300-slices line 27) assigns \"Handle post-tick environment writes (e.g., stigmergic trail deposits)\" to this slice. The design calls `self._environment.post_tick()` with no arguments. In `src/migratory/environment/container.py:88-101`, `post_tick` only dispatches when `trail_deposits` or `threat_mutations` is not `None`. With no arguments it is a no-op whatever layers are registered. Nothing in the design collects deposits or mutations from the tick, or names who will produce them (an engine return value? a force-side buffer?).\n\nThe rationale at lines 291 and 408, \"trail decay should still advance\", is also wrong. Per `src/migratory/environment/layer.py:18,35-44`, time-varying state such as decay advances in `pre_tick`. `post_tick` is not part of the layer protocol.\n\nFix:\n- Name the data path for `trail_deposits` and `threat_mutations`, even if it is empty now. For example, a `SimulationManager` buffer passed as `post_tick(trail_deposits=..., threat_mutations=...)`.\n- Correct the decay rationale.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:189-196"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Grid resolution and layer selection config dropped from assigned scope",
+   "description": "The slice plan entry (line 27) assigns \"Server-side environment configuration (seed, grid resolution, layer selection) in YAML\". The design delivers only `seed`. It excludes grid resolution at line 48 and defers both items at line 153 to \"likely under `simulation.environment.layers.*` or \u2026 slice 507\". The parent architecture (300-arch line 86) also lists \"terrain seed, biome layout, seasonal cycle length\" as part of the config surface.\n\nEither add `grid_resolution` and `layers: []` fields now (both validated, both unused until 501), or get the slice plan updated to move them to 501 or 507.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:148-153"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Environment context is not passed to `engine.tick()`, unlike the plan and the 500 contract",
+   "description": "- **Slice plan (line 27):** \"Pass environment context to `SimulationManager` and `engine.tick()`.\"\n- **Architecture tick step 3 (300-arch line 63):** \"Pass current entity state and environment context to the behavior engine.\"\n- **Slice 500 (`500-slice\u2026md:410,422`):** says the `Environment` \"is passed to `engine.tick()` as environmental context\".\n\nThe design instead uses constructor injection into forces and leaves `tick()` (`src/migratory/engine/tick.py:13-20`) unchanged. That is a reasonable choice: it avoids changing initiative 100's `tick()` signature. But it is a contract departure that the design never acknowledges. Line 23 claims the tick cycle \"matches the architecture\" after this slice, and step 3's environment context is still missing. Record the decision and get 500's integration note and the slice plan updated to match.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:200-216"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Terrain summary in snapshots, deferred to 304 by 305, is dropped",
+   "description": "Slice plan line 29 (305) says \"Terrain summary in snapshots deferred to (304) Environment Layer Integration.\" The design's Excluded list puts \"Environment data in client snapshots/broadcasts\" into \"future work\" without naming an owner. That leaves the item with no slice. `make_snapshot_builder` (`src/migratory_server/server.py:99-101`) is the integration point.\n\nEither add an environment field to the snapshot now (bounds plus an empty layer list), or name the slice that takes it over and have the plan updated.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:47"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Tick-budget NFR not restated",
+   "description": "This slice adds work inside the tick body. The parent architecture sets the tick budget at \"target rates (20\u201360Hz)\" (300-arch line 78). Its overrun policy is warn, continue and yield (line 90), as implemented in `src/migratory_server/tick.py:81-95`. The design states no per-tick cost target for the environment calls.\n\nFix: add a criterion such as \"with the empty environment, `pre_tick` + `post_tick` add < 0.1 ms per tick; full tick stays within 50 ms at 20 Hz with 100 entities (no new overrun warnings)\".",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md#success-criteria"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Verification walkthrough steps that can't run as written or show nothing",
+   "description": "- **Step 2 (lines 368-373):** runs `--config config/default.yaml` to show the section is optional. But this slice adds an `environment` section to `default.yaml` (lines 80, 399), so the omitted-section path is never exercised. Use `config/no-populations.yaml`, which exists and has no `environment` key, or a temporary YAML file.\n- **Step 3 (lines 375-382):** expects \"Server loads environment config with seed 12345\". Nothing logs the seed: `__main__.py:34-43` logs only tick_rate, world, capacity and bind. The YAML fragment also lacks the required `tick_rate`, `world_bounds`, `entity_capacity`, `server` and `logging` keys, so `load()` would raise `ConfigError`. Either add `seed=%d` to the \"Configuration loaded\" log line, or replace this step with a `test_config.py` case.\n- **Step 1 (line 364):** \"Then Ctrl+C after a moment\" hands the shutdown to a person. The agent can run the server in the background and send it SIGINT, e.g. `uv run python -m migratory_server & PID=$!; sleep 2; kill -INT $PID; wait $PID; echo $?`. `TestSignalHandling` in `tests/test_server.py:127` already covers this path.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:361-382"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Existing movement tests do not pass \"unchanged\"",
+   "description": "Step 4 says \"entity movement tests pass unchanged\". But `tick_number` becomes a required parameter (lines 37 and 407). All ten `sm.step()` calls in `tests/test_simulation.py` (lines 137, 156, 174, 196, 214, 234, 237, 267, 303, 339) must change to `sm.step(n)`. Line 354 already says so.\n\nReword step 4 as \"pass with only the `step(tick_number)` call updated\". Alternatively, give `tick_number` a default, but the design rightly avoids that.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:384-385"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Unused mechanisms and a contradictory \"always present\" rationale",
+   "description": "- **`_seasonal_parameter` field (line 119):** nothing reads it. `step()` takes `seasonal_parameter` as an argument with a 0.0 default (lines 176 and 272), so this is a second mechanism for the same value. Cut it.\n- **\"Environment is Always Present\" (lines 218-220):** says it avoids `if environment is not None:` checks. The design then keeps `Environment | None` and adds two such checks to `step()`. Since `environment` is keyword-only with a default, existing tests would also work with a default empty `Environment` built from the entity manager's bounds. Pick one approach and drop the other's rationale.\n- **`environment` property's stated purpose (lines 216 and 329):** \"force construction code in `server.py`\" cannot use it. Forces are constructor arguments of `SimulationManager` (`server.py:86-92`), so they must exist before `sim.environment` does. Force construction would use the local `environment` variable. Keep the property for tests, but correct the stated purpose.\n- **Illustrative `TerrainResistance` code (lines 204-214):** belongs to a future slice. A one-line statement of the injection pattern would do.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:117-121"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "\"Layers plug in without server changes\" misses the out-of-bounds query failure",
+   "description": "`Environment.query()` raises `ValueError` for the whole batch if any position is outside bounds (`container.py:54-56`, `bounds.py:46-59`). Nothing keeps entities inside the world:\n- `integrate()` (`src/migratory/engine/integration.py:42-44`) neither clamps nor wraps positions.\n- `EntityManager` only checks bounds at spawn time (`config.py:180-189`).\n\nSo the first environment-aware force following the pattern at line 211 (`self._environment.query(state.positions)`) raises inside the tick body. Nothing catches that: `TickLoop.run` (`tick.py:64`) has no try/except, so `Server.run` exits without `close_all()` or the shutdown hooks. The design should name boundary handling as a prerequisite for environment-aware forces and give it an owner (the architecture's \"boundary-driven\" lifecycle events, 300-arch line 88). Otherwise line 19's claim doesn't hold.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:19"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "No Test Cases section for the edge cases the design already decides",
+   "description": "The design decides these behaviors in prose, with no Test Cases list. Each should be one line with its expected result:\n- `environment` omitted \u2192 `EnvironmentConfig(seed=42)`\n- `environment: {seed: \"x\"}` \u2192 `ConfigError` naming `simulation.environment.seed`\n- `seed: true` \u2192 `ConfigError` (`_require_type` rejects bool)\n- `environment: [1]` \u2192 `ConfigError` \"expected mapping\"\n- zero entities \u2192 `pre_tick` and `post_tick` still called\n- call order `pre_tick` \u2192 `tick` \u2192 `post_tick`\n\nOne case is likely in normal use: a bare `environment:` key, which YAML parses as `None`. Under lines 248-250 that is a `ConfigError`. Decide whether it means \"defaults\" and add the line.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:247-250"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Inaccurate descriptive claims",
+   "description": "- **Line 113:** says `WorldBounds` is \"shared with entity manager\". `EntityManager` takes `WorldBoundsConfig` (`src/migratory_server/entities.py:23`) and never sees `WorldBounds`.\n- **Line 198:** calls `seasonal_parameter = 0.0` a \"mid-season\" environment. 0.0 is the start of the [0, 1] cycle (`container.py:77`); mid-season would be 0.5.\n- **Line 23:** says slices 300-303 and 305 delivered steps 1 and 3-6. But step 3's environment context and step 5's event log (slice 307) are not delivered.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:113"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Exceptions from `pre_tick` are unhandled in the tick body",
+   "description": "`Environment.pre_tick` raises `ValueError` when `seasonal_parameter` is outside [0, 1] (`container.py:81-84`). It also passes through any exception a layer raises. Nothing in the tick body catches these. With a fixed 0.0 and no layers this can't happen in this slice, but slice 308 will supply real values. Add a line saying such errors propagate and stop the server, or say they are caught and logged.",
+   "location": "project-documents/user/slices/304-slice.environment-layer-integration.md:100-107"
+  }
+ ]
+}

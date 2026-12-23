@@ -1,0 +1,545 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`build_profiles()` raises TypeError after task 2.1, breaking server startup and untracked tests",
+      "description": "`build_profiles()` builds each `BehavioralProfile` from six explicit keyword arguments. Task 2.1 (lines 57-59) makes `leadership_weight` and `momentum_weight` required, so every call fails. `server.py:71` calls it on every `run()`, before the tick loop and before `_shutdown()` at `server.py:107`. The server therefore cannot start with any profile configured.\n\nThe affected tests are not named in the file. The catch-all at line 70 searches `tests/` only for literal `BehavioralProfile(` text, and these tests call `build_profiles` or run the server instead:\n- `tests/test_simulation.py:27-42` (`TestBuildProfiles`, two tests)\n- `tests/test_server.py:231-238`, `246-262`, `277-285`\n- `tests/test_main.py:69-74` (runs `config/default.yaml`, asserts \"Shutdown complete\", which is never logged)\n\nThe verify step in 2.2 (line 71) therefore fails, and 2.3 would commit a tree where the server does not start. Fix: add a step to 2.2 that passes `leadership_weight=0.0, momentum_weight=0.0` in `build_profiles`. `ProfileConfig` has no herding fields and the slice puts no config change in scope. If you extend `ProfileConfig` instead, name that choice in the task.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "src/migratory_server/simulation.py:18-25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`spawn_population` never extends `leadership`, so the array desyncs on startup and `remove_entity` crashes",
+      "description": "`spawn_population` concatenates positions, velocities, accelerations, and profile_indices by hand. It does not merge `batch.leadership`, which task 1.1 does not mention. `server.py:77-78` calls `spawn_population` for every configured population at startup, and `config/default.yaml:21-28` has one population of 100. After startup, `state.leadership` has length 0 while `positions` has 100 rows.\n\nTwo failures follow:\n- `remove_entity` (`entities.py:157-165`) calls `remove_agent`, which runs `np.delete(leadership, index)` on an empty array. numpy raises `IndexError`. Depending on where that delete sits in `remove_agent`, positions, velocities, accelerations, and profile_indices have already shrunk, and the ID maps are never updated.\n- `spawn_entity` \u2192 `add_agent` (`entities.py:73`) appends to the wrong-length array, so the mismatch persists.\n\nNo existing test catches this. `tests/test_entities.py:110-141` checks counts and positions only. Fix: add a step to 1.1 that merges `batch.leadership` in `spawn_population`. Specify that `remove_agent` computes all deletions before assigning. Add a test to 1.2: `spawn_population` followed by `remove_entity` leaves `leadership.shape[0] == positions.shape[0]`.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "src/migratory_server/entities.py:135-147",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No task creates the slice branch, so commits 1.3 through 6.3 land on `main`",
+      "description": "The projectState says \"Branch to be created from main\", but no task creates it. `.git/HEAD` in this checkout reads `ref: refs/heads/main`. Every commit task (1.3, 2.3, 3.3, 4.3, 5.4, 6.3) would therefore commit to `main`. Fix: add a first step before 1.1 that runs `git switch -c <slice branch> main` and confirms `git branch --show-current` before any commit. The file contains no merge or push, which is correct.",
+      "file_ref": null,
+      "category": "git-workflow",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:7",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The \"80 tests\" baseline does not match the suite",
+      "description": "Line 173 says \"existing 80\", and projectState (line 7) says \"80 tests passing\". A grep of `tests/` finds at least 201 `def test_` functions, and `pyproject.toml` sets `testpaths = [\"tests\"]`. I could not run pytest for the collected count. Replace the hard-coded number with a step that records the collected count and pass/fail state before 1.1, then requires no regressions and an increase equal to the herding tests added.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The MomentumForce formula is parallel to velocity and does not resist turning",
+      "description": "Step 3.1 implements `force = heading * speed * momentum_weight`, which equals `momentum_weight * velocity`. The force is parallel to velocity, so it never changes direction on its own. `integrate()` (`integration.py:36-44`) turns it into `v \u2190 v(1 + w\u00b7dt)` per tick, and the clamp (`integration.py:62-73`) caps speed at `max_speed`. With the slice's herding weight 0.03 and dt 0.05, speed grows about 0.15% per tick, roughly \u00d71.57 over 300 ticks before clamping.\n\nThe slice's claim that the force \"resists any heading change regardless of source\" (slice lines 151-154) and its corridor claim (lines 161-165) do not follow from this formula. Any turning effect is indirect: higher speed reduces the heading change from a given perpendicular push, and the clamp removes that effect at max speed. Test 3.2 checks only the formula (expected `[3.0, 0.0]`), so every test can pass while the stated behavior is absent. This is a design question for the slice owner. The options are a different force law or a corrected rationale, plus a test that measures heading change under a perpendicular push with and without momentum.",
+      "file_ref": null,
+      "category": "design",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Corridor movement is in scope but never asserted",
+      "description": "Slice Technical Scope (slice line 54) says the integration test shows \"directional bias and corridor movement\". No task asserts corridor movement. Task 5.2 asserts only that the mean heading has a positive x-component. Either add an assertion for the momentum effect (for example, heading persistence over a window) or remove \"corridor movement\" from the scope line.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:147-154",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The 5.2 assertion is sign-only, its metric is undefined, and it has no baseline",
+      "description": "\"Mean heading\" is not defined. If it is the mean of unit velocity vectors, the five leaders contribute `5\u00b7[1,0]/50 = 0.1` to the x-mean at t=0. The 45 random followers contribute noise with standard deviation about `sqrt(45\u00b70.5)/50 \u2248 0.095`. By this estimate, `x > 0` would pass about 85% of the time with no leadership at all. This is an initial-state calculation and the dynamics over 300 ticks may change it. I did not run the test.\n\nThe success criterion (slice lines 389-391) asks that the mean heading \"converges toward the leaders' initial heading\", which a sign test does not check. Fix: define the metric (for example, the direction of the mean velocity vector). Run the same seed with `leadership_weight=0` and `momentum_weight=0` as the baseline. Assert that the herding run exceeds the baseline by a threshold fixed in advance.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:152-153",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The 5.3 differentiation test uses an OR assertion on one seed and is not statistical",
+      "description": "The assertion is a disjunction: heading variance lower, or eastward mean higher. Either branch passing satisfies it, so the test can pass for the wrong reason. The slice (lines 403-405) asks for \"statistically different\" patterns, but this is one seed and one run per arm with no spread estimate. The walkthrough (slice lines 474-476) also says the flocking-only run should show \"no directional preference\", and 5.3 does not check that.\n\nFix: choose one metric and define it. Run several seeds (for example 5 to 10), using the same seeds on both arms. Assert on the mean difference with a stated threshold, and add the flocking-only \"no preference\" check.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:161",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "LeadershipForce's known-geometry and uniform-leadership tests assert direction, not exact output",
+      "description": "The success criteria (slice line 384) require each force to \"produce the correct output for hand-constructed inputs\". Step 4.2 asserts only that agent 2 \"biases toward\" agent 1's heading. The uniform-leadership case asserts \"similar to\" AlignmentForce. Both can be exact.\n\nThe slice walkthrough inputs (slice lines 436-444) give `[0.9, 0.1]` for agent 2, using its own formula: `(0.1\u00b7[0,1] + 0.9\u00b7[1,0]) / 1.0`, with agent 2's velocity at zero and `leadership_weight = 1.0`. With uniform leadership and `leadership_weight == alignment_weight`, LeadershipForce equals AlignmentForce exactly, so the test can use `assert_allclose`. Fix: state the expected vectors in 4.2.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:126-127",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`neighbor_lists` alignment with `active_indices` is not stated",
+      "description": "`neighbor_lists` is aligned with evaluation order, not agent index. `tick.py:48-52` builds one entry per element of `eval_indices`, and `flocking.py:30-31` reads `neighbor_lists[list_idx]` while iterating `enumerate(eval_indices)`. Step 4.1 says \"for each active agent\" and \"filter self from neighbors\" and does not say this.\n\nA junior who writes `neighbor_lists[agent_idx]` gets the wrong neighbors whenever `active_indices` is a strict subset. The active-isolation test in 4.2 checks only inactive rows, so it still passes. Fix: add \"`neighbor_lists[k]` belongs to the k-th entry of `active_indices` (or agent k when None), as in `flocking.py:30-31`\". Add a 4.2 check that an active agent's force with a subset equals its force with all agents active.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:113-121",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`remove_agent`'s behavior after a partial failure is not specified",
+      "description": "Task 1.1 (line 37) says to delete from the leadership array in `remove_agent()` but gives no order. Existing `remove_agent` deletes four arrays one after another. If the leadership delete raises (see the FAIL on `spawn_population`), the other arrays have already shrunk. Making `remove_agent` compute all deletions before assigning removes that window. Add this requirement to 1.1.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "src/migratory/engine/state.py:93-98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The vectorization requirement has no step or check",
+      "description": "Slice lines 395-396 require forces \"vectorized within each agent's neighborhood \u2014 no nested Python loops\". No step says this. The per-agent loop in 4.1 (line 113) is allowed by the criterion, since flocking.py uses the same pattern. One sentence in 4.1 and 3.1 would close the gap.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:108-122",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The steps do not say how to look up each agent's profile",
+      "description": "Steps 3.1 (line 88) and 4.1 (line 119) use `profile.momentum_weight` and `profile.leadership_weight` without saying how to get the agent's profile. `flocking.py:37` uses `profiles[state.profile_indices[agent_idx]]`. Add that expression, since a single-profile test would not catch a wrong lookup.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Whether `AgentState.__init__` requires `leadership` is not stated",
+      "description": "Task 1.1 says to \"accept and store\" the parameter but not whether it is required or defaulted. If it is required, the `cls(positions, velocities, accelerations, p_indices)` call in `create()` (`state.py:68`) fails until it is updated. No direct `AgentState(` construction exists in `src/` or `tests/`, so the signature change breaks no test on its own. State the choice in 1.1.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "src/migratory/engine/state.py:22-28",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Existing test `test_missing_new_field_raises_type_error` does not test the new fields",
+      "description": "The test omits `max_speed` and `query_radius`, not the herding fields, so it passes already. The \"add test for missing new field\" step in 2.2 (line 65) would duplicate its name. Change the test to omit only `leadership_weight`, and separately only `momentum_weight`, and remove or rename the current one.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "tests/test_profile.py:47-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 5.1 has no assertion and overlaps 5.2",
+      "description": "The only check in 5.1 is that the run completes without error. \"Confirm forces interact correctly\" has no assertion. Merge 5.1 into 5.2, or give it a concrete check, for example finite positions and velocities after 10 steps, and that each herding force changes the output when its weight is non-zero.",
+      "file_ref": null,
+      "category": "granularity",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:141-145",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "6.2 repeats earlier checks, and 6.3 has an unscoped `git add`",
+      "description": "6.2 repeats the `isinstance` checks already in 3.1 and 4.1. 6.3 says \"git add any remaining changes\", which can sweep unrelated files. It also names a `docs:` commit, but the plan defines no docs change. Name the files to stage, or drop the commit.",
+      "file_ref": null,
+      "category": "granularity",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:176-182",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Leadership values in [0, 1] are not validated",
+      "description": "Slice line 283 says leadership values are in [0, 1]. Nothing enforces that. A negative value flips the force and a value above 1 amplifies it. The slice requires no validation and this is not a normal-use path, so this is informational only.",
+      "file_ref": null,
+      "category": "design",
+      "raw_category": null,
+      "location": "src/migratory/engine/state.py:75-79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The slice has no Test Cases section",
+      "description": "The review's Test Cases check does not apply. I checked coverage against the Functional and Technical Requirements sections instead.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/slices/102-slice.herding-and-leadership.md:379",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Named files and constructions match the code",
+      "description": "Every file named in 2.2 exists and contains the constructions it describes: `conftest.py:18` (sample_profile), `test_state.py:13,63,68`, `test_forces.py:18`, `test_tick.py:14,78,136`, `test_flocking.py:15,314`, and the `test_profile.py` helper at lines 8-19. The helpers in `test_entities.py:20-27` and `test_simulation.py:57-65` are caught by the catch-all. The claim in 1.2 that `conftest.py`, `test_forces.py`, and `test_tick.py` use only `create()` holds. The projectState's description of `BehavioralProfile` (six fields) and `AgentState` (four arrays) matches the code.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:64-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "No scope creep, no merge or push, no manual hand-offs, sound sequencing",
+      "description": "Each task traces to an Included item, and the Excluded items (slice lines 58-65) are absent. Section 1 precedes Section 2, which Sections 3 and 4 need. Sections 3 and 4 precede Section 5. Tests follow their implementation tasks (1.2, 2.2, 3.2, 4.2). There are no cycles and no step hands work to a person. The one commit placed on a non-working tree is 2.3, covered in the FAIL above.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:29-182",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "`build_profiles()` raises TypeError after task 2.1, breaking server startup and untracked tests",
+      "location": "src/migratory_server/simulation.py:18-25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "`spawn_population` never extends `leadership`, so the array desyncs on startup and `remove_entity` crashes",
+      "location": "src/migratory_server/entities.py:135-147",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "git-workflow",
+      "raw_category": null,
+      "summary": "No task creates the slice branch, so commits 1.3 through 6.3 land on `main`",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:7",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The \"80 tests\" baseline does not match the suite",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:173",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "design",
+      "raw_category": null,
+      "summary": "The MomentumForce formula is parallel to velocity and does not resist turning",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Corridor movement is in scope but never asserted",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:147-154",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The 5.2 assertion is sign-only, its metric is undefined, and it has no baseline",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:152-153",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The 5.3 differentiation test uses an OR assertion on one seed and is not statistical",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:161",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "LeadershipForce's known-geometry and uniform-leadership tests assert direction, not exact output",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:126-127",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "`neighbor_lists` alignment with `active_indices` is not stated",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:113-121",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "`remove_agent`'s behavior after a partial failure is not specified",
+      "location": "src/migratory/engine/state.py:93-98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "The vectorization requirement has no step or check",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:108-122",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "The steps do not say how to look up each agent's profile",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "Whether `AgentState.__init__` requires `leadership` is not stated",
+      "location": "src/migratory/engine/state.py:22-28",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Existing test `test_missing_new_field_raises_type_error` does not test the new fields",
+      "location": "tests/test_profile.py:47-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "granularity",
+      "raw_category": null,
+      "summary": "Task 5.1 has no assertion and overlaps 5.2",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:141-145",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "granularity",
+      "raw_category": null,
+      "summary": "6.2 repeats earlier checks, and 6.3 has an unscoped `git add`",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:176-182",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "design",
+      "raw_category": null,
+      "summary": "Leadership values in [0, 1] are not validated",
+      "location": "src/migratory/engine/state.py:75-79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "The slice has no Test Cases section",
+      "location": "project-documents/user/slices/102-slice.herding-and-leadership.md:379",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "pass",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "Named files and constructions match the code",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:64-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "pass",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "No scope creep, no merge or push, no manual hand-offs, sound sequencing",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:29-182",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/102-tasks.herding-and-leadership.md",
+    "against": "project-documents/user/slices/102-slice.herding-and-leadership.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks"
+  },
+  "timestamp": "2026-12-22T23:27:40.998557",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 43,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/102-tasks.herding-and-leadership.md",
+      "chars": 10497,
+      "sha256": "bbc6c04bb2ba5d04c8dbe1f0701aefed858950dbbe41e8c57fed80042048c150",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/102-slice.herding-and-leadership.md",
+      "chars": 21687,
+      "sha256": "b1962640b96e7f773e59b50f99e8438e221d4b5ab5de3ff665754cb801616ef4",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/engine/state.py",
+    "src/migratory/engine/profile.py",
+    "src/migratory/engine/forces.py",
+    "src/migratory/engine/flocking.py",
+    "src/migratory/engine/tick.py",
+    "src/migratory/engine/integration.py",
+    "tests/conftest.py",
+    "tests/test_state.py",
+    "tests/test_profile.py",
+    "tests/test_forces.py",
+    "tests/test_tick.py",
+    "src/migratory_server/simulation.py",
+    "src/migratory_server/entities.py",
+    "src/migratory_server/server.py",
+    "tests/test_simulation.py",
+    "tests/test_entities.py",
+    "tests/test_server.py",
+    "config/default.yaml",
+    "tests/test_flocking.py",
+    ".git/HEAD",
+    "src/migratory/engine/__init__.py",
+    "src/migratory/__init__.py",
+    "tests/test_main.py",
+    "src/migratory_server/config.py"
+  ],
+  "searches": [
+    "list_files src/migratory/**/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks",
+    "list_files tests/**/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks",
+    "grep BehavioralProfile\\(|AgentState\\(|AgentState\\.create|add_agent|remove_agent in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks",
+    "grep build_profiles|ProfileConfig|cohesion_weight|leadership|momentum in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks",
+    "list_files **/*.{yaml,yml,toml,json} in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks",
+    "list_files .git* in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks",
+    "grep populations|profiles:|cohesion_weight|name: in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/config",
+    "grep Server\\(|spawn_population|build_profiles|BehavioralProfile|AgentState in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests",
+    "grep ^\\s*def test_ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests",
+    "grep @pytest\\.mark\\.parametrize in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests",
+    "grep pytest|testpaths|addopts|python_requires|requires-python|filterwarnings|markers in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/pyproject.toml",
+    "grep default\\.yaml|no-populations|invalid-population|main\\(|Server\\(|run\\(|load_config|build_profiles|spawn_population in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests",
+    "grep import|def test_|Server|subprocess|main in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests/test_integration.py"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 2,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 21,
+    "in_fences": 0,
+    "in_section": 21,
+    "surviving": 21
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 44,
+  "prompt_tokens": 875128,
+  "cached_tokens": 768020,
+  "cache_write_tokens": 107084,
+  "completion_tokens": 82218,
+  "reasoning_tokens": null,
+  "duration_seconds": 337.979621166829,
+  "cost_usd": 0.20121196,
+  "cost_basis": "provider"
+}

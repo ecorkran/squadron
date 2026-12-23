@@ -1,0 +1,421 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Zero-neighbor agents get a spurious force, contrary to the design's claim",
+      "description": "The design says the masked reduction \"produces zero force\" when `counts[i] == 0`. The template at lines 113-118 does not do that:\n- **Cohesion:** the masked sum is 0 and the divisor is `max(0, 1) = 1`, so `center_of_mass = [0, 0]`. The force becomes `(0 - self_position) * weight`, a pull toward the world origin.\n- **Alignment:** described as \"structurally identical\", it would yield `-velocity * weight`, a spurious drag.\n- **Leadership:** the same error occurs unless the `leadership_sum < 1e-10` skip (`herding.py:80`) is carried over. The design never mentions that skip.\n\nCurrent code skips these agents (`flocking.py:34-35`, `117-118`). Lone agents are normal: the default config spreads 100 agents over 1000\u00d71000 with radius 50, which averages under one neighbor each. The existing `test_zero_force_no_neighbors` tests for cohesion and alignment would fail.\n\nFix: zero the result where `counts == 0` (for leadership, where the leadership sum is below 1e-10), and correct both the template and this section.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:170-172",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The weight-lookup pattern is a per-agent Python loop and fails the design's own checks",
+      "description": "`[profiles[pi].cohesion_weight for pi in state.profile_indices[eval_indices]]` iterates over every active agent inside `__call__`. This conflicts with three things:\n- Line 198, \"No Python-level per-agent loops in any `BulkForce.__call__`\", called \"the defining constraint\".\n- The slice plan's \"O(1) Python overhead regardless of agent count\".\n- Verification step 4 (lines 220-225). Its `for.*eval_indices` pattern matches this line, so the grep cannot \"return no matches\".\n\nFix: loop over profiles, then index: `np.array([p.cohesion_weight for p in profiles])[state.profile_indices[eval_indices]]`. Apply the same to `separation_radius`, which `SeparationForce` also needs per agent.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:127-136",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Padded memory is quadratic when agents cluster, and the scaling claims are wrong",
+      "description": "The design says memory matters only at \"100K+\" and that CSR brings \"no benefit at n <= 10K\". `max_neighbors` is a global maximum, so one dense cluster widens every row. The slice exists for the case where k approaches n.\n- At n = 10,000 fully clustered, `indices` alone is about 800 MB. Each gathered `(n, k, 2)` float64 array is about 1.6 GB, and separation needs several.\n- The default config sets `entity_capacity: 10000`, and the architecture targets \"tens of thousands of agents\" on one CPU process.\n\nTwo supporting claims also fail:\n- COO/CSR is rejected because grouped sums supposedly need `np.add.at`. `np.bincount(..., weights=...)` and `np.add.reduceat` do grouped sums in pure NumPy.\n- A later CSR version would not \"sit behind the same `NeighborData` interface\", because forces read the padded `indices` and `mask` directly.\n\nFix: use a flat index plus offsets with `bincount`/`reduceat` (the plan allows \"padded 2D array or equivalent\"), or process rows in bounded chunks. Otherwise, state the real supported limit and correct the rationale.",
+      "file_ref": null,
+      "category": "scalability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:140-148",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Padding of -1 is dereferenced, and separation's masked division is unspecified",
+      "description": "Line 80 says padded entries are \"never dereferenced thanks to `mask`\". Line 111 gathers `state.positions[neighbor_data.indices]` before masking, so every -1 reads the last agent.\n\nThis matters for `SeparationForce`. In the last agent's own padded slots, the difference and distance are both 0, so `diff / dist\u00b2` is 0/0 = NaN. Multiplying by a False mask leaves NaN, which then reaches the summed force. Line 123 mentions only \"an additional distance mask\".\n\nFix: correct line 80. Specify that masked slots are excluded before dividing, for example `np.divide(..., where=valid)` with a zero-filled output.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The suggested implementation order breaks `tick()` in either sequence",
+      "description": "Both orders leave the engine broken between steps:\n- **Listed order:** steps 2-6 rewrite forces to take `NeighborData` while `tick.py` still passes a list until step 7. Every `tick()` integration test using a rewritten force fails, so step 2 cannot \"validate the approach end-to-end\".\n- **Alternative order (line 254):** if `tick.py` changes first, unconverted forces still run `neighbor_lists[list_idx]` on a `NeighborData`, which is not subscriptable.\n\nFix: make the interface change one step. Update the protocol, `tick.py`, all implementations and tests together, with loop bodies temporarily reading `neighbors.indices[i, :neighbors.counts[i]]`. Then vectorize one force at a time with the suite passing.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:240-254",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The tick-budget goal has no measurable criterion, and its cause is not measured",
+      "description": "Fixing overruns is the slice's main value (line 23), but no Functional or Technical Requirement covers it. It appears only as a step to let the server run \"for 5+ minutes\" and watch.\n- The server runs until signalled, and the step gives no stop command or pass/fail check.\n- `--config default` checks `$XDG_CONFIG_HOME/migratory/` and `~/.migratory/` before `config/`, so it may load a different file.\n\nThe design also gives only whole-tick times (~58-60ms), with no breakdown. The current inner work is already NumPy (`flocking.py:38`, `73-91`), so per-agent call overhead does not grow in proportion to k at k \u2264 100. The tick body also runs per-agent spatial queries, state serialization for logging, and broadcast.\n\nFix: add a criterion backed by a scripted benchmark. Use 100 clustered agents, time the query, `build_neighbor_data` and force phases before and after, and assert the tick stays under 50ms. For the live check, use `timeout 300 python -m migratory_server --config config/default.yaml` and count \"overran budget\" lines.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:211-215",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The impact on slice 103's design is not addressed",
+      "description": "The design lists 103 as an interface and says predator-prey forces will \"consume this instead of raw lists\". The existing 103 design assumes the opposite:\n- Its sketches take `neighbor_lists`, index it per agent and self-exclude inline (`103-slice.predator-prey-dynamics.md:444-455`, `507-518`).\n- It states that forces receive `(state, neighbor_lists, profiles, active_indices)` (lines 398-400).\n- It requires \"one Python loop over active agents\" (lines 644-645), which this slice forbids in any `BulkForce`.\n\nIf 103 is built as designed after this slice, its forces fail at the first `neighbor_lists[list_idx]`.\n\nFix: name this conflict under Integration Points, and state that 103's signature, self-exclusion and loop requirement are superseded.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:174-180",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Existing loop-count tests still permit the loop this slice removes",
+      "description": "`TestMomentumForceVectorization` and `TestLeadershipForceVectorization` (lines 252-260) assert `source.count(\"for \") <= 1`, explicitly allowing one loop over active agents. They would pass on unvectorized code. They also count \"for \" inside comments, so a commented vectorized version could fail.\n\nThe design's \"update all tests\" covers only the interface change and equivalence assertions. The no-loop constraint is otherwise checked only by a manual grep.\n\nFix: list these tests as changed. Replace them with one check over all five forces that no loop iterates over agents, for example by inspecting the AST for `For` nodes and comprehensions.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/test_herding.py:118-126",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The force template omits the scatter back to full population shape",
+      "description": "`BulkForce` must return an N\u00d72 array with zeros for inactive agents (`forces.py:31-34`). The template ends with an `(n_active, 2)` array and never writes `result[eval_indices] = cohesion`. The shapes match when `active_indices` is None, so the omission only shows for subsets. Existing subset tests would catch it, but the template for the other forces should show it.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:107-119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "An empty `active_indices` array is not covered",
+      "description": "`tick()` currently handles an empty active set without error. Taking `max_neighbors` as a plain maximum over zero counts raises `ValueError` in NumPy. No current server caller passes a subset. Add one edge-case line: \"empty `active_indices` \u2192 `(0, 0)` arrays, zero forces, no exception\".",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:259",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Coincident agents are not covered in the equivalence cases",
+      "description": "Two agents at the same position give 0/0 = NaN in the current `SeparationForce` (`flocking.py:88-89`). `np.allclose` treats NaN as unequal by default, so preserving that behavior would fail an equivalence check on such input. Add an edge-case line with the expected result, preferably zero contribution from the coincident pair.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:256-260",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The N-tick equivalence test needs an old tick path the design does not retain",
+      "description": "The integration test compares N ticks \"between old and new implementations\". The design retains only the old force loops in tests, and those take raw lists that the new `tick()` no longer supplies. State that the test module also keeps a small reference tick, or an adapter from `NeighborData` to lists.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:260",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`MomentumForce` is called neighbor-dependent and also neighbor-free",
+      "description": "Lines 35, 105 and 190 count it among \"five neighbor-dependent forces\" that all follow gather-mask-reduce. Line 125 correctly says it \"does not use neighbors at all\". Say \"four neighbor-dependent forces plus `MomentumForce`\".",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The repulsor extension guide shows the old signature",
+      "description": "The module docstring teaches new repulsor authors to write `__call__(self, state, neighbor_lists, profiles, active_indices)`. Include it in the signature update.",
+      "file_ref": null,
+      "category": "documentation",
+      "raw_category": null,
+      "location": "src/migratory/engine/repulsor.py:16-23",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Goal alignment, scope and boundaries are sound",
+      "description": "- The architecture quotation at line 25 is accurate, and the slice serves that goal.\n- The listed forces, the protocol change and the caller updates match the slice plan entry.\n- Spatial query work stays with slice 105, and `SpatialQuery` stays unaware of padding.\n- `NeighborData` in `engine/neighbors.py` keeps dependencies pointing the right way.\n- The descriptions of the current signature, inline self-exclusion and the already vectorized forces match the code.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:29-47",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Zero-neighbor agents get a spurious force, contrary to the design's claim",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:170-172",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The weight-lookup pattern is a per-agent Python loop and fails the design's own checks",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:127-136",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "scalability",
+      "raw_category": null,
+      "summary": "Padded memory is quadratic when agents cluster, and the scaling claims are wrong",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:140-148",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Padding of -1 is dereferenced, and separation's masked division is unspecified",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "The suggested implementation order breaks `tick()` in either sequence",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:240-254",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The tick-budget goal has no measurable criterion, and its cause is not measured",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:211-215",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The impact on slice 103's design is not addressed",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:174-180",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Existing loop-count tests still permit the loop this slice removes",
+      "location": "tests/test_herding.py:118-126",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "The force template omits the scatter back to full population shape",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:107-119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "An empty `active_indices` array is not covered",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:259",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Coincident agents are not covered in the equivalence cases",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:256-260",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The N-tick equivalence test needs an old tick path the design does not retain",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:260",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "`MomentumForce` is called neighbor-dependent and also neighbor-free",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "documentation",
+      "raw_category": null,
+      "summary": "The repulsor extension guide shows the old signature",
+      "location": "src/migratory/engine/repulsor.py:16-23",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "pass",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "Goal alignment, scope and boundaries are sound",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:29-47",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/109-slice.force-computation-vectorization.md",
+    "against": "project-documents/user/architecture/100-slices.behavior-engine.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice"
+  },
+  "timestamp": "2026-12-22T21:33:45.553215",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 33,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/109-slice.force-computation-vectorization.md",
+      "chars": 15143,
+      "sha256": "c373e14f5e8b4b84caeff32c472caae2ff7d1a00a45f7bbab31b53963381a7bf",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/100-slices.behavior-engine.md",
+      "chars": 8054,
+      "sha256": "9282bdb49b1010e714d9fa3524a066131fa8ea60d54f4ebe0680661361218464",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/engine/flocking.py",
+    "src/migratory/engine/herding.py",
+    "src/migratory/engine/forces.py",
+    "src/migratory/engine/tick.py",
+    "src/migratory/engine/repulsor.py",
+    "src/migratory/spatial/brute_force.py",
+    "src/migratory/engine/__init__.py",
+    "src/migratory/__init__.py",
+    "src/migratory/engine/state.py",
+    "tests/test_flocking.py",
+    "tests/test_herding.py",
+    "tests/test_forces.py",
+    "tests/test_repulsor.py",
+    "config/default.yaml",
+    "src/migratory_server/__main__.py",
+    "src/migratory_server/tick.py",
+    "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "project-documents/user/slices/103-slice.predator-prey-dynamics.md",
+    "pyproject.toml",
+    "src/migratory_server/simulation.py",
+    "src/migratory/engine/profile.py",
+    "src/migratory/engine/integration.py",
+    "src/migratory_server/server.py",
+    "src/migratory_server/logging_sim.py",
+    "tests/test_tick.py",
+    "src/migratory_server/force_builder.py"
+  ],
+  "searches": [
+    "list_files **/*.{py,toml,md,yaml,yml,json} in .",
+    "grep neighbor_lists|BulkForce|query_radius|neighbor_list in .",
+    "grep overrun|50ms|50 ms|budget|vectoriz|10K|60fps|per tick in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/project-documents/user/architecture",
+    "grep Force\\(\\)\\(|\\(state, \\[|, \\[\\], |Repulsor\\(|force_fn|def __call__|\\.forces in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/tests",
+    "grep def resolve_config_path in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/src/migratory_server/config.py",
+    "grep overrun|neighbor_lists|vectoriz in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice",
+    "grep 10K|tens of thousands|entity scaling|tier in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/project-documents/user/architecture/300-arch.worldserver-foundation.md"
+  ],
+  "sections_in_document": 32,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 15,
+    "in_fences": 0,
+    "in_section": 15,
+    "surviving": 15
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 34,
+  "prompt_tokens": 248082,
+  "cached_tokens": 144281,
+  "cache_write_tokens": 103793,
+  "completion_tokens": 13593,
+  "reasoning_tokens": null,
+  "duration_seconds": 104.79319324996322,
+  "cost_usd": 1.1321671,
+  "cost_basis": "provider"
+}

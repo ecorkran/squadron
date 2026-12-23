@@ -1,0 +1,363 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Heartbeat and owner wiring is placed in `_run_pipeline_sdk`, but `init_run`, the executor call and `finalize` are in `_run_pipeline`",
+      "description": "Task 13 builds the owner before `init_run(owner=...)` and wraps \"the executor call\" inside `_run_pipeline_sdk`. In the code, `init_run` (`:227`), `execute_pipeline` (`:241`) and both `finalize` calls (`:264`, `:267`) are all in `_run_pipeline`. `_run_pipeline_sdk` only builds the session and calls `_run_pipeline`. The design's claim that `_run_pipeline_sdk` is \"the single `execute_pipeline` call site\" is wrong, and Task 13 inherits it. Four things follow:\n- The owner cannot reach `init_run` from `_run_pipeline_sdk` unless a new `owner` parameter is threaded through `_run_pipeline`. The task does not say so.\n- If `RunHeartbeat` wraps `_run_pipeline` from outside, `finalize` runs while the heartbeat is still alive. The design's exit order is \"cancel the task, then finalize\".\n- `_run_pipeline_sdk` has no `StateManager`. Tests in `tests/cli/commands/test_run_pipeline_sdk.py` patch `_run_pipeline` (`:161`, `:214`) and call `_run_pipeline_sdk`. A `StateManager()` or `claim` added there would hit the real runs directory, or call `claim` on a nonexistent run-id. That contradicts Task 14's \"existing tests unchanged\" and the hermetic rule.\n- Tests that call `_run_pipeline` directly (`test_run_pipeline.py`, `test_run_pipeline_sdk.py:106`) would run without owner or heartbeat.\n\nFix: place the heartbeat and `claim` inside `_run_pipeline`, around `execute_pipeline` and before `finalize`. Add an `owner` or `claim` parameter to it. Prompt-only runs call `init_run` directly at `run.py:653` and are unaffected. Also correct the design's \"single call site\" wording.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/run.py:225-268",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Import cycles in Tasks 4, 5, 9 and 11 are not handled",
+      "description": "`state.py` imports `ExecutionStatus`, `PipelineResult` and `StepResult` from `executor` at module level. `executor.py` therefore imports `StateManager` only function-locally (`executor.py:661`, `:1456`).\n- Task 4 defines `ActiveItem` in `state.py` and has `run_observer.py` import it. It also adds `StateManager.observer()` returning `RunStateRecorder`, which makes `state` and `run_observer` import each other.\n- Task 5 has `executor.py` construct `ActiveItem(...)` and import `RunObserver`, giving the cycle executor \u2192 run_observer/state \u2192 executor.\n- Task 4's success criterion says `run_observer` has no import of `executor`. But `step_completed(result: StepResult)` needs `StepResult`, which lives in `executor.py:178`. Only a `TYPE_CHECKING` import satisfies both.\n- Task 9's `run_liveness` needs `RunState` and `RUNNING_STATUS` from `state`. Task 11's `claim` needs `assess_liveness`, so `state` and `run_liveness` import each other.\n\nName where `ActiveItem` and `RunOwner` live (a leaf module, or function-local and `TYPE_CHECKING` imports). Say how each cycle is broken. Otherwise a junior implementer will hit `ImportError` at Task 4.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/state.py:25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 21 changes the return type of `list_run_summaries`, but its callers and tests are updated only later",
+      "description": "Task 21 changes `list_run_summaries` to return `RunListing`. The caller at `cli/commands/runs.py:27` passes the result to `render_run_listing(summaries, ...)`, which iterates a list. That caller is not updated until Task 25. Task 22 commits \"feat: show running runs and liveness in run listings\" with `sq runs list` broken.\nOther breakage the task does not name:\n- `tests/pipeline/test_run_listing.py:74` returns the result of `list_run_summaries(...)` from its helper, and the tests treat it as a list. Task 22 names only \"tests that assert running runs are hidden\".\n- `RunSummary` is built positionally in `test_run_listing.py:100` and in `tests/cli/test_run_views.py:79`. Task 21 adds three fields and does not say they default to `None`, so those constructors fail.\n\nFix: move the `runs.py` and `run_views` call-site adaptation into Task 21/22, or move the commit marker to Task 26. State that the new fields have defaults.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/runs.py:27",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 15 does not say how `_read_turn` raises `_ForegroundIdleTimeout` or tolerates an error result during the drain",
+      "description": "`_read_turn` raises `_BackgroundIdleTimeout` on any idle expiry (`:306`). It raises `ProviderAPIError` on every `ResultMessage` with `is_error` (`:315-319`). Task 15 only adds the class and changes the `idle_s` argument. Task 16 says an `is_error` result is \"not re-raised\". Neither names the `_read_turn` change that makes both work: a parameter selecting the timeout class, and a flag that tolerates the error result.\nWithout that change:\n- a foreground expiry surfaces as `_BackgroundIdleTimeout` and is caught by the wrong branch;\n- the drain's own expiry is indistinguishable from a foreground expiry;\n- the drain re-raises the interrupted turn's error result.\n\nAlso, `_collect_turns` currently reads the background-idle config only when `turns.waiting`. The foreground read will now call `get_typed_config` on every dispatch. Existing fakes build `base_options` through helpers (`tests/pipeline/conftest.py:211`, `test_sdk_session.py:43`). Task 17 should note that existing tests still resolve the default.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/sdk_session.py:288-319",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 5 does not thread the observer through `_execute_step` to `_execute_each_step`",
+      "description": "`_execute_each_step` (`:1511`) is a module-level function called from `_execute_step` (`:751`). Item starts occur at `:1554-1577`. Task 5 says to call `observer.item_started` \"at each `each` item start\" but does not mention passing `observer` through `_execute_step` and `_execute_each_step`. It does not say the new parameter must default to `None`, so tests that call these helpers directly are not broken. It also does not say whether pre-flagged items (`_pre_flag`, `:1560`, body never run) emit `item_started`. The design's \"each item start\" is ambiguous here. Task 7's test expects three `item_started` calls for three items and would not catch the ambiguity.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/executor.py:751",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Spike and D5 check hand a stop-and-ask to the Project Manager although the design already gives the fallback",
+      "description": "Task 2 says to \"stop and ask the Project Manager\" if no `ResultMessage` arrives after an interrupt. It says the same if any `StateManager` write runs off the loop thread. The design already specifies both outcomes:\n- D7 and the Risk section say to always mark the session unusable and fail the step.\n- D5 says to add a per-run `threading.Lock`.\n\nNeither is a change of scope, so neither needs a person. The task should instead apply the fallback and record it (Task 16 already says \"adjust to the spike findings\"). The spike also needs model credentials. The task gives no path if credentials are unavailable, although Task 42 handles that case for the walkthrough.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:55-60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`claim` does not set `schema_version`, so the \"passive migration to v5\" never happens",
+      "description": "`RunState.schema_version` defaults to `_SCHEMA_VERSION` only when absent. A loaded v3 or v4 file keeps its stored `4` through `model_validate`. Every write goes through `model_dump`. The design says v3/v4 files are \"rewritten as v5 the next time a run writes them (claim on resume)\". Tasks 8 and 11 never set `state.schema_version = _SCHEMA_VERSION` in `claim`, `heartbeat` or the recorder writes. A claimed resumed run would carry v5 fields under a `schema_version: 4` label, which older builds would accept. The Task 12 tests would not catch this. Add the assignment in `claim` and a test for it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/state.py:158",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`apply_prune` leaves orphaned `{run_id}.tmp` files that no command removes",
+      "description": "`_write_atomic` writes to `{run_id}.tmp` and then renames. This slice adds a state write every 30 s plus writes at every step and item start. A `kill -9`, which the design treats as the normal crash, can therefore leave `{run_id}.tmp` behind. `list_runs` and `scan_runs` glob `*.json`, so the file is invisible to listing. Task 36 deletes only `{run_id}.json` and the report siblings, so `prune --yes` never removes it. Add the `.tmp` sibling to the deletion set, or state why it is out of scope.",
+      "file_ref": null,
+      "category": "data-integrity",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/state.py:218-222",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Proportionality: 43 tasks and many micro-tasks for a 3/5 slice",
+      "description": "Tasks 1 and 3 are single-command steps. Tasks 33 and 34 (selection and protection rules in one module and one function) can be one task. Tasks 36 and 37 are small and can merge into Task 35's commit. Task 29 can merge into Task 30. Cut or merge those to reduce overhead. This is secondary to the correctness findings above.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:38-68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 11 and Task 14 do not name the implicit-resume path",
+      "description": "There are four callers of `_run_pipeline_sdk`: new, `--resume`, `--item`, and the implicit resume via `find_matching_run`. Task 14 parametrizes three. If the discriminator is `run_id is not None`, the implicit path is covered. Say so explicitly, or add a case.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/run.py:1230-1270",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 22a's timing assertion conflicts with a design sentence",
+      "description": "The design says \"There is still no assertion on time in tests\". Task 22a adds a wall-clock bound. This is correct given the load-test rule, and CI runs `uv run pytest` over `tests/` (`.github/workflows/ci.yml:38`), so the \"no new CI wiring\" claim holds. Update the design sentence so the two agree.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/174-slice.run-liveness-stall-bounds-pruning-and-readable-listings.md:648",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Tasks 5 and 6 leave tests red between steps",
+      "description": "Task 5 deletes `make_step_callback`. About 30 call sites in tests and in `run_listing_support.py` break until Task 6. The commit is at Task 7, so this is acceptable. The Task 6 rule \"every test that passed `on_step_complete` or `make_step_callback`\" does cover the files (`test_state.py`, `test_summary_integration.py`, `test_executor_loop_body.py`, `run_listing_support.py` and others). Line `:576` for the call is really `:577`.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:94-103",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Heartbeat and owner wiring is placed in `_run_pipeline_sdk`, but `init_run`, the executor call and `finalize` are in `_run_pipeline`",
+      "location": "src/squadron/cli/commands/run.py:225-268",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "Import cycles in Tasks 4, 5, 9 and 11 are not handled",
+      "location": "src/squadron/pipeline/state.py:25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Task 21 changes the return type of `list_run_summaries`, but its callers and tests are updated only later",
+      "location": "src/squadron/cli/commands/runs.py:27",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Task 15 does not say how `_read_turn` raises `_ForegroundIdleTimeout` or tolerates an error result during the drain",
+      "location": "src/squadron/pipeline/sdk_session.py:288-319",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Task 5 does not thread the observer through `_execute_step` to `_execute_each_step`",
+      "location": "src/squadron/pipeline/executor.py:751",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Spike and D5 check hand a stop-and-ask to the Project Manager although the design already gives the fallback",
+      "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:55-60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`claim` does not set `schema_version`, so the \"passive migration to v5\" never happens",
+      "location": "src/squadron/pipeline/state.py:158",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "data-integrity",
+      "raw_category": null,
+      "summary": "`apply_prune` leaves orphaned `{run_id}.tmp` files that no command removes",
+      "location": "src/squadron/pipeline/state.py:218-222",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "Proportionality: 43 tasks and many micro-tasks for a 3/5 slice",
+      "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:38-68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Task 11 and Task 14 do not name the implicit-resume path",
+      "location": "src/squadron/cli/commands/run.py:1230-1270",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Task 22a's timing assertion conflicts with a design sentence",
+      "location": "project-documents/user/slices/174-slice.run-liveness-stall-bounds-pruning-and-readable-listings.md:648",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Tasks 5 and 6 leave tests red between steps",
+      "location": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md:94-103",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md",
+    "against": "project-documents/user/slices/174-slice.run-liveness-stall-bounds-pruning-and-readable-listings.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks"
+  },
+  "timestamp": "2026-12-22T21:42:16.289357",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 38,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/174-tasks.run-liveness-stall-bounds-pruning-and-readable-listings.md",
+      "chars": 29479,
+      "sha256": "4ed714a1b6693b7f4f2b587f8def1a83b5a8e7e0d6ff7627c49e30542bfc3fd6",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/174-slice.run-liveness-stall-bounds-pruning-and-readable-listings.md",
+      "chars": 52821,
+      "sha256": "061553b264f86433ab7ec2602e6ea27e06f35586c7ad983b1c36e945fd61fb69",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/pipeline/state.py",
+    "src/squadron/cli/commands/run.py",
+    "src/squadron/pipeline/sdk_session.py",
+    "tests/load/test_usage_reader_loop.py",
+    "src/squadron/pipeline/run_listing.py",
+    "src/squadron/pipeline/run_wait.py",
+    "src/squadron/pipeline/executor.py"
+  ],
+  "searches": [
+    "grep on_step_complete|make_step_callback in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks",
+    "list_files tests/load/*.py in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks",
+    "grep _SCHEMA_VERSION|_SUPPORTED_SCHEMA_VERSIONS|RUNNING_STATUS|STATE_READ_ERRORS|def init_run|def finalize|def list_runs|def prune|def _write_atomic|def make_step_callback in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline/state.py",
+    "grep schema_version|SchemaVersion|\\\"schema_version\\\"|: 5|== 4 in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/tests",
+    "grep init_run|finalize|resume|_run_pipeline_sdk|item_resume|state_mgr|execute_pipeline in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/cli/commands/run.py",
+    "grep idle_s|_IdleTimer|_BackgroundIdleTimeout|def _collect_turns|def _read_turn|unusable_reason|_require_usable|ProviderAPIError|interrupt in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline/sdk_session.py",
+    "grep _run_pipeline\\(|_run_pipeline_sdk|\\.init_run\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks",
+    "grep base_options|get_typed_config|idle_s|background_idle in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/tests",
+    "grep SDKExecutionSession\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks",
+    "grep except|ProviderError|def execute|ActionResult\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline/actions/dispatch.py",
+    "grep class WaitOutcome|WAIT_EXIT_CODES|def wait_for_run|RUNNING|class _Definitions|def list_run_summaries|include_all|class RunSummary|_logger\\.warning in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline",
+    "grep def report_json_paths|REPORT_JSON_SUFFIX|report\\.md|REPORT_MD in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src",
+    "grep def discover_pipelines|def load_pipeline|def _search_dirs|def _find_by_identity|class PipelineInfo|params in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline/loader.py",
+    "grep testpaths|markers|addopts|load in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/pyproject.toml",
+    "grep tests/load|pytest in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/.github",
+    "grep RunSummary\\(|list_run_summaries\\(|wait_for_run\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks",
+    "grep Table|def |import in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/cli/run_views.py",
+    "grep to_thread|run_in_executor|on_step_complete|async def _execute_each|for .* in .*items|index in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline/executor.py",
+    "grep _execute_each_step\\(|_execute_each_step in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src",
+    "grep _logger\\.|logger in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/tests/pipeline/actions/test_dispatch_session.py",
+    "grep background_idle_timeout_s|foreground in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/config/keys.py",
+    "grep ^from squadron\\.pipeline\\.state|^    from squadron\\.pipeline\\.state|import state in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline",
+    "grep class StepResult|class PipelineResult|class ExecutionStatus in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src/squadron/pipeline",
+    "grep len\\(CONFIG_KEYS\\)|CONFIG_KEYS\\) ==|set\\(CONFIG_KEYS|sorted\\(CONFIG_KEYS in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/tests",
+    "grep Table|box|render_pipeline_listing|render_run_listing|Resume at|running in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/tests/cli",
+    "grep def test_|def _poll|_poll\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/tests/pipeline/test_run_wait.py",
+    "grep run_id=|_run_pipeline\\b|runs_dir|patch\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/tests/cli/commands/test_run_pipeline_sdk.py",
+    "grep sdk_session\\.dispatch\\(|session\\.dispatch\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-174-tasks/src"
+  ],
+  "sections_in_document": 51,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 188,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 12,
+    "in_fences": 0,
+    "in_section": 12,
+    "surviving": 12
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 39,
+  "prompt_tokens": 1338360,
+  "cached_tokens": 1239397,
+  "cache_write_tokens": 98929,
+  "completion_tokens": 23601,
+  "reasoning_tokens": null,
+  "duration_seconds": 160.60268054204062,
+  "cost_usd": 0.7593913999999999,
+  "cost_basis": "provider"
+}

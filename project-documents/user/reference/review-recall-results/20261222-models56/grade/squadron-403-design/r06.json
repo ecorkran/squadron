@@ -1,0 +1,194 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Fast-forward landings are skipped whenever a merge landing exists",
+   "description": "The data flow runs the fast-forward path only when the merge search finds nothing (L114, \"none found \u2192 fast-forward landing\"). D1 says a slice can land more than once and that a later follow-up must be reachable (L180-186). A slice with a merge landing and a later fast-forward follow-up therefore gets only the merge landing. The fast-forward landing is never resolved or stored, and its reflog can expire first. `report slice` then shows a partial effect with no warning. Run both paths for every slice (merge landings from the search, plus the fast-forward check, deduplicated on `after_sha`), and add a merge-then-fast-forward test.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:112-125"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "A corrupt slice-ranges record reads as \"no ranges\" and is then overwritten",
+   "description": "L110 calls `store.get_slice_ranges`, but the design never says how it reads. The existing list methods use `_iter_records`, which skips an unreadable or unknown-version file with a WARNING (`src/squadron/metrology/store.py:186-199`). A skipped `sliceranges-*.json` reads as no stored landings. The next `write_slice_ranges` then replaces it with only the new landings, and fast-forward landings whose reflog has expired are lost for good. Also, `_write_atomic` uses one tmp name per record path (`store.py:168`), so two writers can interleave in that file, and \"last write wins\" (L166) is not accurate. Read this record by id with a strict read (`load_record`, `store.py:467-481`), refuse to write over an unreadable record with a message that names the path, and give this record a per-writer tmp name.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:166"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "A wrong landing can only be removed by hand-deleting the store file",
+   "description": "L376 says \"A wrong landing stays in the store.\" The only remedy in L381 is to delete the project's record by hand, which the design itself says also drops fast-forward landings whose reflog has expired. Nothing in the design removes or corrects a landing, so a state can be ended only by editing a store file. Add `sq metrology slice-ranges INDEX --reset` (removes that slice's landings and prints what it dropped) to D4 and API Contracts.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:376"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The export path cannot run `_measure_all` as written",
+   "description": "`_measure_all(repo_root, ...)` calls `resolve_files(repo_root, exclusions)` (`src/squadron/metrology/snapshot/take.py:100`). That runs `git ls-files` in the directory and raises `SnapshotIntegrityError` on a non-zero result (`files.py:43-50`). The export tree has no `.git`, so the call fails. `_measure_all` also builds `AdapterContext(repo_root=...)` with no environment root (`take.py:101-106`). The design calls `_measure_all` \"shared\" (L92) and says the file list comes from the archive (L135), but it does not say `_measure_all` takes a file list and an environment root, or that `take_snapshot` keeps calling `resolve_files`. Identity is also unspecified: `derive_project_id(str(repo_root))` (`take.py:127`) run on the export directory finds no remote and no recorded id, and raises `MetrologyIdentityError` (`identity.py:151`). State the new `_measure_all` signature and that identity comes from the live checkout.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:130-138"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Criterion 5 (export equals in place) fails once 401 lands with a coverage report",
+   "description": "Criterion 5 (L336), the equality test (L216) and walkthrough step 3 (L365) require identical JSON. 401's reader reads `metrology.coverage_report` through `get_config(key, cwd=repo_root)` and reads the report file from the repository root (401 slice doc L97-101, L216). In squadron that key is set in the gitignored `.squadron.toml` (401 slice doc L299). An export root has no such file, so the export reports `coverage_not_configured`, while the in-place snapshot measures coverage. The two JSONs differ whenever the live checkout has a coverage report, which is the normal state after 401's walkthrough. L224 accepts absent coverage at export, but the equality criterion does not allow for it. Define criterion 5 and the test over the metrics both paths measure, or have coverage read its config and report from `environment_root`, and say which.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:216"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "D5 does not cover 401's other repository reads, so the inheritance claim is incomplete",
+   "description": "L74 says that if 401 lands after 403 it \"inherits the environment_root rule (D5).\" D5 covers tools, the venv and `uv` (L211-215) and the snapshot settings (L214). 401's reader also reads its own config key from `repo_root` (401 slice doc L216) and runs `git ls-files` in `repo_root` for its freshness check (401 slice doc L115). The git call runs once a report exists (L99-101), so a commit that tracks a report would reach a directory that is not a repository. Extend D5 to name these reads and where each one comes from.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:74"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The editable-install mitigation cannot detect the risk it names",
+   "description": "L380 says the in-place-equals-export test \"catches a mismatch at HEAD.\" It cannot. At HEAD the live `src/squadron` and the exported one are identical, so the counts agree whichever tree pyright imports from. The mismatch appears only at a commit whose squadron source differs from the live checkout. Walkthrough step 4 (L366) checks a lockfile mismatch, not a source mismatch, and no runtime check turns a wrong count into an absent one. Add a test that exports a commit whose `src/squadron` differs from the live tree and asserts the count reflects the exported file. Do not cite the HEAD equality test as the guard.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:380"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The export writes `code_snapshot` records, and the design hands that function to 420",
+   "description": "The architecture says \"420 reads snapshots \u2026 Neither writes these record types. This component is the only writer\" (400-arch line 84). The design gives 420 `take_snapshot_at(commit)` (L320), and that function ends with `store.write_snapshot` (L138; `take.py:141` in the in-place path). Each 420 call would therefore write a `code_snapshot` record. Have `take_snapshot_at` return the measured snapshot and let this component's caller write it, or give 420 a measure-only entry point.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:320"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Coverage's absence reason at an export differs from the architecture's rule",
+   "description": "D6 makes coverage absent \"because no coverage report exists in a fresh export\" (L224). The architecture says that for an exported commit whose lockfile does not match, \"both metrics are absent with that reason\" (400-arch line 92). The design gives coverage `report_missing` or `coverage_not_configured` there, not `environment_unresolved`. Make coverage absent with `environment_unresolved` when the lockfile differs, and keep the report reason when it matches. This changes 401's reader contract, which is why this is tagged.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:224"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The rename breaks existing tests that the design says pass unchanged",
+   "description": "L77 renames `_find_slice_branch`, `_resolve_fork_point` and `_search_merge_commit` to public names, and L351 says the `sq review code` resolver tests \"pass unchanged.\" `tests/review/test_git_utils.py:26-28` imports three of the helpers, and the module patches them by path about two dozen times (for example lines 217, 252, 474). `tests/pipeline/test_code_pipelines_branching.py:17` imports `_find_slice_branch` and calls it at line 123. After the rename the imports fail, so the whole module fails to collect, and the patch targets no longer exist. Development step 1 (L386) cannot pass as written. Either keep the private names and add public wrappers for the new code, or update these imports and patch targets in the same change and remove \"pass unchanged\" from L351.",
+   "location": "tests/review/test_git_utils.py:26"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "`_search_merge_commit` returns one abbreviated hash, not the list the resolver needs",
+   "description": "L195 says `_search_merge_commit` \"gains `first_parent: bool`,\" but the resolver query at L112 uses `--format=%H` with no `-1` and needs every merge. The existing helper runs `log --merges --oneline \u2026 -1` (`git_utils.py:236`) and returns `split()[0]` (`:242`). `--oneline` abbreviates the hash. Reusing it would store an abbreviated `after_sha`, and `snapshot_record_id` truncates to 12 characters (`store.py:115-118`), so the same commit would get a different record id from the in-place snapshot. Add a separate list-returning function for the store path (full hashes, `--first-parent`, no `-1`) and leave `_search_merge_commit` unchanged for `sq review code`.",
+   "location": "src/squadron/review/git_utils.py:236"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The 400 tests do not pass unchanged after the `environment_root` change",
+   "description": "L389 says the 400 tests \"pass unchanged\" once `environment_root == repo_root`, and L80 says the field is required with no default. Both cannot hold. `builders.py:80-89` (`make_context`) and `test_python_length.py:25` construct `AdapterContext` without the field and would raise `TypeError`. `test_python_types.py:119` asserts the argv `(\"--outputjson\", \"--pythonpath\", \".venv/bin/python\", \"mod.py\")`, and D6 (L223) changes that path to an absolute `<live>/.venv/bin/python`. Line 188 asserts the detail \"can't read the .venv/bin/python\", which changes with the path. Add these updates to step 4, or keep the in-place argv identical and say so.",
+   "location": "tests/metrology/snapshot/builders.py:80"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The target is resolved from the invoking directory, not `repo_root`",
+   "description": "L109 says `target = resolve_diff_base(repo_root)`, which reads `git.integration_branch` for that repository. `resolve_diff_base(cwd)` never uses `cwd` (`git_utils.py:340-383`). It calls `ContextForgeClient()` with no directory, and `ContextForgeClient._run` runs `cf` with no `cwd=` (`src/squadron/integrations/context_forge.py:124-131`). So `slice-ranges --cwd DIR` and each `report \u2026 --cwd DIR` take the target from the invoking directory's config. The target decides which merges are searched (L112), so a wrong target gives wrong landings. Thread the repository directory through `cf config get` (this is also a fix for `sq review code`, so name it as a shared change), or state in D2 that the target always comes from the invoking directory.",
+   "location": "src/squadron/review/git_utils.py:340"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 2 cannot show what it claims",
+   "description": "`git clone .` records the source's absolute path as the clone's origin. `derive_project_id` then yields a different ProjectId (`identity.py:131-145`), so the clone cannot read the record stored in step 1. A recorded `metrology.project_id` lives in the gitignored `.squadron.toml` (`.gitignore:174`) and is not cloned, so the clone raises `MetrologyIdentityError` (`identity.py:151`) instead. The expected `merge_commit` output comes from topology and appears whether or not the store works. `git clone` also checks out only HEAD's branch, so `main` may not exist in the clone, and `resolve_diff_base` then names a ref that does not resolve. Clone by the original origin URL (or set the clone's origin to it), and add a fast-forward durability run in a throwaway repo.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:364"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "The test list omits the durability cases in criteria 2 and 3",
+   "description": "Criterion 2 (L333) requires that a fast-forward landing, persisted, still resolves after the branch is deleted and the reflog expired. Criterion 3 (L334) requires that a later merge adds a landing to a stored range and leaves the stored one unchanged. The test list (L347-352) covers one-run resolution only, so neither the stored-record read nor the merge of new landings into a stored range is exercised. Add one case for each, using throwaway repos where reflogs are expired, plus the merge-then-fast-forward case from the first finding.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:347"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "The CLI does not catch the new export or identity errors",
+   "description": "`_FAILURES` (`metrology_snapshot.py:29-34`) names four classes. `SnapshotExportError` (L259) subclasses `MetrologyError`, which the tuple does not name, so an export failure reaches the user as a traceback rather than the \"ERROR, exit 1\" that L157-161 specify. The new commands also call `derive_project_id`, which raises `MetrologyIdentityError` (`identity.py:151`), and L275 covers only git and store errors. Add `SnapshotExportError` to the tuple, and give the new commands an explicit exit mapping for identity, target and export errors.",
+   "location": "src/squadron/cli/commands/metrology_snapshot.py:29"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The failure rows assume a `None` from git can be named, and two git calls have no row",
+   "description": "`run_git` returns `None` for a timeout (after a WARNING, `git_utils.py:50-60`) and for a missing or unrunnable git (`:61-67`). So the row promising \"the message naming the timeout\" (L158) cannot be built as written. `_search_merge_commit` returns `None` both for a failed call and for no matching merge (`:239-240`), so L164 cannot tell a failed search from no landing, and a git failure surfaces as `no_landing`. There is also no row for `merge-base(M^1, M^2)` (L192) or for the first-parent listing in `report history` (L298). Have the git call sites return a reason, add rows for the merge-base and history listings, and state the reason each row reports.",
+   "location": "src/squadron/review/git_utils.py:50"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "The history report needs git, but the design says the report modules make no git calls",
+   "description": "`history_report.py` must know which commits are on the target's first-parent line, to order rows and to leave out snapshots \"off that line\" (L298). The component table says the report modules have \"No git\" (L99), and L103 lists only the store, the resolver and `ensure_snapshot` as arguments. The first-parent list has no source. Pass a `first_parent_commits(target)` provider in with the other arguments, as the resolver is passed, or name the one git call this module makes and give it a failure row.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:99"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "`report slice` skips the 402 rule that commit-less reviews roll up at project level",
+   "description": "L150 and L325 say `report slice` lists reviews where `slice_index == N`, and cite the 402 contract as \"records without a slice_index are project-level only.\" The 402 slice doc says more: \"`commit_sha is None` or `slice_index is None` records roll up at project level only\" (402 slice doc L279). The design drops the commit rule, so a review with no commit SHA would appear under a slice. Add the `commit_sha` condition to the query at L150 and to the contract at L325.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:325"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "Overweight prose that restates other documents or handles cases the slice does not have",
+   "description": "Cut or shorten these, which frees room for the missing test cases:\n- L74 restates 401's reader and coverage design in six sentences. One sentence (401 adds no tool resolution, and D5 applies if it lands later) carries the decision.\n- L217 covers `export-ignore`, which squadron and context-forge do not set. One test line covers it: the file set is the archive's members.\n- L255 records a one-off check result. Keep the pathspec form in a test instead.\n- L41-45 (Value) repeats the Overview bullets at L35-39. Keep only the three value statements.\n- L49-57 (Included) repeats the Component Structure table at L85-101. Keep one of them.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:74"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "Some claims are unverified in this environment",
+   "description": "I had no shell, so I could not run git. The squadron history claims (L182 on slices 172, 305 and 940; L194 and L363 on the brownfield branch), the 2,127-file count (L255), the `git archive` pathspec check (L255), and the editable-install claim (L375) are unverified. This repo copy has no origin remote and a short `main` reflog, so it cannot confirm them. Check them against squadron's own history before relying on them.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:182"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "L200 misquotes the architecture",
+   "description": "D3 says it \"refines the architecture's 'fork commit against merge commit'.\" The architecture says \"the merge commit's first parent against the merge commit, or the fork against the tip for a fast-forward (refined in slice 403, D3\u2026)\" (400-arch line 80). The quoted phrase is not in it. Quote it accurately.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:200"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Cross-language rows are excluded without saying the architecture allows them labelled",
+   "description": "D7 never compares rows across languages. The architecture says cross-language comparisons in a report are \"labelled as such\" (400-arch line 88). The stricter rule follows the identity rule (400-arch line 57, and the slice plan's \"full identity match\"), which includes language. State that the design chose this over the labelled option, so the choice does not look like an oversight.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:231"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "Some reason labels are misleading, and one check is unspecified",
+   "description": "L118-119 map a fresh clone, or a fast-forward not yet persisted there, to `no_landing`, which reads as \"never landed.\" L117 maps a normal `--no-ff` merge whose message lacks the slice number to `landed_elsewhere`, which reads as \"another branch.\" L117 also asks \"tip on target's first-parent line?\" without naming the check. Give the reasons precise text, and name the check (for example, a first-parent walk).",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:117"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "Batch merges that name several slices are not addressed",
+   "description": "D1 rejects spanning ranges (L187), and D2 rejects the main fallback because it can span a batch (L193). A first-parent merge whose message names several slices, such as a batch promotion, would give each named slice the whole batch as its before and after, and the design does not address that case. I could not check squadron's history (see the unverified note). If such merges exist, require that the slice number be the merged slice's own, or document the batch case.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:191"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "Tracked symlinks change the file set between in-place and export",
+   "description": "`resolve_files` lists tracked files with `ls-files` (`src/squadron/metrology/snapshot/files.py:42`), and that list includes symlinks. The export keeps regular files only (L135). A tracked symlink named `*.py` or `*.ts` would count in place and not in the export, which breaks criterion 5. State the rule in D5, or test that squadron has no such symlinks.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:134"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "A killed export leaves a full copy of the tree in the temp directory",
+   "description": "L139 says the temp directory is removed \"also on error.\" A context manager covers exceptions and Ctrl-C, not SIGKILL. A killed export leaves a full copy of the tree in `$TMPDIR`. Nothing in the store is affected. State that OS temp cleanup is the remedy, or use a dedicated directory that the next run sweeps.",
+   "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:139"
+  }
+ ]
+}

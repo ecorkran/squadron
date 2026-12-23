@@ -1,0 +1,329 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Source-file layout in the design doesn't match what the existing Claude path produces",
+      "description": "The file-layout block says skills come from `.claude/skills/commit.md` and `review-pr.md`. In this repo, skills are directories with a `SKILL.md` inside, for example `.claude/skills/analyze/SKILL.md`. Their frontmatter is `name`, `description` and `disable-model-invocation`. The design never says how to derive the prompt filename (`analyze.prompt.md`) from the directory name. It also doesn't say what happens to `disable-model-invocation`, which has no prompt-file equivalent. It doesn't say which prompt fields (`agent`, `model`, `tools`) to emit or default either. The skills\u2192prompts translation is therefore under-specified, and the slice plan calls for it. The rules half is described more accurately but is still incomplete (see the `applyTo` finding below).",
+      "file_ref": null,
+      "category": "code-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:36-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `applyTo` translation is specified for one input form, but the rule files use several",
+      "description": "The design only shows block-list `paths:` with a two-space indent. The existing rule files vary:\n- `.claude/rules/python.md:3-6` uses a one-space indent.\n- `.claude/rules/react.md:3` has a trailing space after `paths:`.\n- The slice plan (line 200) says the translator \"must handle both forms\", meaning array and string. The design drops that requirement.\n\nThe translator is planned as bash/awk in the guide script, the same style as the existing awk frontmatter parsing. That approach is brittle for YAML. The design should name the forms it accepts (block list, inline `[...]`, scalar, missing) and what happens to the `description` and `name` fields. These fields matter because `description` is what Copilot uses for on-demand matching.\n\nAdd a Test Cases line for each form. For example: a one-space-indented list, an inline array, an absent `paths`, and a pattern containing a comma.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:32,71-83",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Which rules count as \"alwaysApply\" is never defined, and the guide-side contract can't be checked",
+      "description": "The design splits rules into \"alwaysApply\" (compiled into one file) and \"scoped\" (split files). None of the rule files in `.claude/rules/` has an `alwaysApply` key. The copy of the script at `project-documents/scripts/setup-ide` compiles every rule into CLAUDE.md and has no scoped/always-on branch. The design says \"the guide script handles this distinction\" without saying how it is detected (`paths` absent? `alwaysApply: true`?).\n\nIts own `applyTo: \"**\"` default (line 83) contradicts the split, because a rule with no `paths` would then be emitted twice. The design should state the classification rule once.\n\nThe submodule isn't checked out here. `project-documents/ai-project-guide/` is empty, so the guide-script half, which is most of the slice's real work, can't be verified against code.",
+      "file_ref": null,
+      "category": "hidden-dependency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:19,61,83,114",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Guides are not always a submodule, and the cross-repo change has no ordering or version gate",
+      "description": "The design calls the guides dependency a \"submodule\" throughout. The code supports submodule and clone installs: `CloneStrategy.ts` and `SubmoduleStrategy.ts` under `packages/core/src/guides`. The `GuideDetector` also distinguishes them.\n\nFor users on an older guide checkout, `cf setup-ide copilot` passes validation in CF. The old script's `show_usage` and case statement then exit 1 with \"Unsupported IDE\". CF reports that as `setup-ide exited with code 1` (`setup-ide.ts:99-103`), which the design calls a \"clear error\" (line 133). Before that failure, the pre-script safety step (step 4) may already have created `.bak` files. The design should order the steps so the backup only happens once the script is known to support `copilot`. It could also add a Test Cases line for \"old guide script, copilot target\".\n\nThe slice says the guide change \"must be updated and released in sync\" but has no task for it. Because `dependencies: []`, there is no way to tell which guide version is needed.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:31,113,133",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The managed-file safety check covers only two of the files the Copilot target writes",
+      "description": "The script writes `.github/instructions/*.instructions.md` and `.github/prompts/*.prompt.md` as well. Users commonly have their own files there, so the script can overwrite same-named files with no prompt and no backup. The design checks only `copilot-instructions.md` and `AGENTS.md`.\n\n`AGENTS.md` is also commonly hand-written and shared with other tools. The design should either extend the check to the generated per-file outputs or state that they are always overwritten.\n\nThe Claude path does something different, and the design says \"parallel to claude's block\" without describing it:\n- Backup is skipped if a `.bak` already exists.\n- It prints \"existing backup preserved\".\n- One file, one prompt.\n\nFor two files the design doesn't say:\n- whether there is one prompt or two;\n- where the `.bak` files go (`.github/copilot-instructions.md.bak` would land in `.github/`);\n- what happens when only one of the two files is unmanaged.\n\nTest Coverage line 125 covers only the unmanaged `copilot-instructions.md` case. It has no case for unmanaged `AGENTS.md`, or for the mixed case where one file is managed and the other is not.",
+      "file_ref": null,
+      "category": "data-safety",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:65,98-100,109",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Marker placement conflicts with required frontmatter, and the design names two helper signatures",
+      "description": "The marker must be within the first 20 lines (`setup-ide.ts:26-31`). `.instructions.md` and `.prompt.md` files must start with YAML frontmatter, and the design never says whether the marker goes before or after it. A marker before the frontmatter would break Copilot parsing. The design should say \"after the closing `---`\".\n\nThe design also names the helper twice with different signatures: `isManagedCopilot(filePath)` (line 29) and `isManagedCopilotFiles(projectPath)` (line 109). The existing `isManagedClaudeMd` is already generic (it only takes a path and reads the file). It can be reused as it is, so a new `isManagedCopilot` is redundant.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:29,65,109",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Worktree propagation as designed won't copy nested directories, and the design's test plan can't run against the current code",
+      "description": "The existing `claude` branch copies only top-level files (`entry.isFile()` at `setup-ide.ts:151`) and creates no subdirectories. The design says the copilot block \"copies the four Copilot dirs/files\" and doesn't say it will behave differently. The code also never removes stale files: a rule deleted at the root stays in each worktree. The design should either pin the flat layout, or specify recursive copy and stale-file handling.\n\nThe testing line \"`propagateToWorktrees` with `target = 'copilot'`\" has two problems:\n- The function is not exported (`setup-ide.ts:127`). It is only reachable through the command action.\n- `setup-ide.test.ts` mocks only `existsSync`, `copyFileSync` and `readFileSync`, and its `sampleProject` has no `worktrees`. A propagation test therefore needs `mkdirSync` and `readdirSync` mocks (or a temp directory), plus a project with `worktrees` in the fixture. The design should say which approach it uses.\n\nAlso, `propagateToWorktrees` still runs after the user aborts the overwrite prompt. `setupIdeAction` returns normally on \"Aborted.\" (`setup-ide.ts:78-81`) and the action then propagates. This is an existing behavior. For copilot, though, it would copy the root's user-authored `AGENTS.md` or `.github/` files over the worktrees' copies. The Sequence section should state how it avoids that (for example, `setupIdeAction` returns a status). A Test Cases line should cover \"abort, no propagation\".",
+      "file_ref": null,
+      "category": "code-accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:30,87-89,111,127",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`cf init --ide copilot` and the help-text claims conflict, and the integration check is manual",
+      "description": "The design says `init.ts` needs no change. It also says to \"update CLI help text to list both targets\". The `setup-ide` argument text is built from `VALID_TARGETS` (`setup-ide.ts:167`), so it updates automatically. The `init` option text is the hard-coded string `'IDE target for setup (default: claude)'` (`init.ts:44`), which names no targets. The design should decide whether `init.ts` changes. If it does, the \"No changes to init.ts\" list is wrong.\n\n`init.ts` calls only `setupIdeAction`. It does not call `propagateToWorktrees`, which isn't exported. The slice-plan criterion \"worktree propagation after root setup-ide\" therefore holds only for the `cf setup-ide` command, not for `cf init`. The design should say so.\n\n`cf init` always passes `yes: true` (`init.ts:111`). An existing unmanaged `AGENTS.md` is therefore silently backed up and overwritten on `cf init --ide copilot`. This differs from the \"prompts before overwriting\" criterion and should be acknowledged.\n\nThe `cf init --ide copilot` integration test (line 129) is labeled \"manual verification\". The agent can run a unit test with `setupIdeAction` mocked, as `init.test.ts` already does (line 41). It can also run a real end-to-end check in a temp directory. This is the manual-step-handed-to-a-person pattern, and the design should name an automated test instead.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:33-34,91,117,129",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Test Cases are incomplete for edge cases the design already decides",
+      "description": "Add one-line cases for the following (the design already decides them, so they don't need prose):\n- An unmanaged `AGENTS.md`, and the mixed managed/unmanaged case.\n- An old guide script that rejects `copilot`.\n- The script failing partway, with a non-zero exit after `.bak` creation. This leaves a partially written `.github/` tree. The design should state whether the next run is safe, since the files carry markers only if they were written.\n- A rule with no `paths`.\n- A skill with no description.\n- The prompt-abort-then-propagate case from the finding above.\n\nA partial run is also the state a person would otherwise have to clean up by hand.",
+      "file_ref": null,
+      "category": "test-coverage",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:121-129",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Scope cut: the proportionality of the Value section and the deferred agents item",
+      "description": "The Value section repeats the slice plan, including the external-user driver and the future Cursor/Windsurf recipe. It can be cut to one line. The Overview, \"Design Decisions\" and \"Technical Scope\" each restate the same file mapping and the `applyTo` rule. Keeping one copy and removing the others would shorten the document with no loss.\n\nThe \"Copilot custom agents\" line says \"document the mapping but defer implementation unless the instruction + prompt layer lands cleanly\". It is a non-goal in the plan (line 207). A conditional deferral leaves the scope open. State it as plainly out of scope.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:21-23,54",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No NFRs apply to this slice",
+      "description": "The parent is a slice plan, not an architecture document, and states no latency or throughput targets that this slice touches. The one failure mode the design does enumerate for the new I/O (the script step) is covered by the existing `UserError` wrapping. No hang or timeout handling is added: `execFileSync` has no timeout, the same as the Claude path.",
+      "file_ref": null,
+      "category": "nfr",
+      "raw_category": null,
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "code-accuracy",
+      "raw_category": null,
+      "summary": "Source-file layout in the design doesn't match what the existing Claude path produces",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:36-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "The `applyTo` translation is specified for one input form, but the rule files use several",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:32,71-83",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "hidden-dependency",
+      "raw_category": null,
+      "summary": "Which rules count as \"alwaysApply\" is never defined, and the guide-side contract can't be checked",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:19,61,83,114",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Guides are not always a submodule, and the cross-repo change has no ordering or version gate",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:31,113,133",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "data-safety",
+      "raw_category": null,
+      "summary": "The managed-file safety check covers only two of the files the Copilot target writes",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:65,98-100,109",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Marker placement conflicts with required frontmatter, and the design names two helper signatures",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:29,65,109",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "code-accuracy",
+      "raw_category": null,
+      "summary": "Worktree propagation as designed won't copy nested directories, and the design's test plan can't run against the current code",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:30,87-89,111,127",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "`cf init --ide copilot` and the help-text claims conflict, and the integration check is manual",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:33-34,91,117,129",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "test-coverage",
+      "raw_category": null,
+      "summary": "Test Cases are incomplete for edge cases the design already decides",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:121-129",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Scope cut: the proportionality of the Value section and the deferred agents item",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:21-23,54",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "nfr",
+      "raw_category": null,
+      "summary": "No NFRs apply to this slice",
+      "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md",
+    "against": "project-documents/user/architecture/200-slices.developer-onboarding.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice"
+  },
+  "timestamp": "2026-12-22T21:53:42.278861",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 21,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md",
+      "chars": 9373,
+      "sha256": "da8b546cf1006a8bc4bcbf322188bcbaf36f3f2650a1177e0f49ac1f0dac8688",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/200-slices.developer-onboarding.md",
+      "chars": 26292,
+      "sha256": "02238c99ba51d2e4c5a6f20dad06721d77ed91c74b39b61d201f430e04958d22",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/cli/src/commands/setup-ide.ts",
+    "project-documents/scripts/setup-ide",
+    "packages/cli/tests/commands/setup-ide.test.ts",
+    "project-documents/user/tool-guides/copilot-vscode/setup-ide.md",
+    "packages/cli/src/commands/init.ts",
+    "project-documents/user/slices/202-slice.smart-cf-init-composition.md",
+    ".claude/skills/analyze/SKILL.md",
+    ".claude/rules/python.md",
+    ".claude/rules/react.md"
+  ],
+  "searches": [
+    "list_files **/setup-ide* in .",
+    "grep setupIdeAction|setup-ide|isManagedClaudeMd|propagateToWorktrees in .",
+    "grep ide|setupIde in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice/packages/cli/src/commands/init.ts",
+    "list_files project-documents/ai-project-guide/** in .",
+    "grep context-forge:managed in .",
+    "grep setup-ide|\\.claude/(rules|skills) in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice/packages/cli/tests/commands/init.test.ts",
+    "grep context-forge:managed in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice/CLAUDE.md",
+    "grep managed|\\.claude/(rules|skills)|alwaysApply|paths: in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice/project-documents/user/slices/177-slice.ide-setup-command.md",
+    "list_files .claude/** in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice",
+    "grep \\.gitmodules|ai-project-guide in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice/packages/core/src",
+    "grep ^(---|paths:|globs:|alwaysApply:|description:|name:|  - .*)$ in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice/.claude",
+    "grep alwaysApply|skills in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-210-slice/project-documents/user/slices/177-slice.ide-setup-command.md"
+  ],
+  "sections_in_document": 9,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 22,
+  "prompt_tokens": 288492,
+  "cached_tokens": 242601,
+  "cache_write_tokens": 45877,
+  "completion_tokens": 10825,
+  "reasoning_tokens": null,
+  "duration_seconds": 76.0724605419673,
+  "cost_usd": 0.3176055,
+  "cost_basis": "provider"
+}

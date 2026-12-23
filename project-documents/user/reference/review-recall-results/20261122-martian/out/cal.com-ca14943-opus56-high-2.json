@@ -1,0 +1,204 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Unguarded database write in `catch` can abort the whole reminder batch",
+      "description": "The new `prisma.workflowReminder.update` runs inside the `catch` block with nothing guarding it. If it rejects, the error escapes the `for` loop and the handler, so the remaining reminders in that run are skipped.\n\nThis can happen in normal use:\n- `deleteScheduledSMSReminder` (`packages/features/ee/workflows/lib/reminders/smsReminderManager.ts:251`) deletes reminder rows when a booking is cancelled or rescheduled, or when a workflow is edited.\n- If a row is deleted after the `findMany` at line 48, the update at line 169 or 179 throws a \"record not found\" error.\n- The `catch` then updates the same missing row and throws again.\n\nBefore this change, the `catch` only logged and the loop continued. A database error inside the `try` has the same effect.\n\nThe `console.log` also comes after the update, so the original scheduling error is lost whenever the update fails. Log the original error first, then guard the retry update with its own `try/catch`, or use `updateMany`, which doesn't throw on a missing row.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:190-198",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`retryCount` delete branch is not scoped to SMS reminders",
+      "description": "The second `OR` branch filters only on `retryCount > 1`, with no `method` condition. `WorkflowReminder` also stores EMAIL and WHATSAPP reminders, so this SMS cron would delete any of those whose `retryCount` exceeds 1. This also contradicts the comment at line 28, which says the query deletes SMS reminders whose scheduled date has passed.\n\nOnly this file increments `retryCount` today, so the bug is latent. It would start losing data as soon as the email or WhatsApp cron adopts the new shared column.\n\nThe unscoped branch also can't use the `[method, scheduled, scheduledDate]` index, and `retryCount` has no index of its own. Move `method: WorkflowMethods.SMS` to the top level of `where`, keep only the date and retry conditions inside `OR`, and update the comment.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-42",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Two failed attempts permanently delete reminders that could still be sent",
+      "description": "A reminder is deleted once `retryCount` reaches 2, whatever the cause of failure and however far away its `scheduledDate` is. The cron runs every 15 minutes (`.github/workflows/cron-scheduleSMSReminders.yml:8`) and picks up reminders up to 7 days ahead. A failure lasting about 30 minutes can therefore remove a reminder that still had days of valid retries left.\n\nRecoverable causes that count towards the limit include:\n- **Twilio outages or missing credentials:** `scheduleSMS` throws (`twilioProvider.ts:15` and `twilioProvider.ts:104`), so every reminder in the 7-day window is affected at once.\n- **SMS lock:** `scheduleSMS` returns `undefined` for a locked user or team (`twilioProvider.ts:92-95`), which reaches the new `else` at line 178. Admins can lift this lock through `setSMSLockState.handler.ts`, but by then the reminders are gone.\n\nThe deletion isn't logged, so the loss is invisible to operators. Don't count the locked case as a failed attempt. For real failures, use a larger named limit or backoff, or keep retrying until the reminder is too close to schedule. Log the reminders that are dropped.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-42",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new retry and deletion behaviour",
+      "description": "The change adds a destructive delete condition and two failure paths without any tests. A search of the repository's TypeScript files found no test that references this cron handler.\n\nUseful cases to cover:\n- `retryCount` increases when `scheduleSMS` throws and when it returns `undefined`.\n- Reminders over the limit are deleted, while EMAIL and WHATSAPP rows are left alone.\n- One failing reminder doesn't stop the rest of the batch.\n\nThe first two findings above would have been caught by the last two cases.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:28-199",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Duplicated, non-atomic retry increment",
+      "description": "The same update block appears at lines 179-186 and 190-197. Both write `reminder.retryCount + 1` from a value read at the start of the run, so overlapping runs can lose an increment. A small helper using `retryCount: { increment: 1 }` would fix both problems. `packages/features/tasker/repository.ts:110` already uses that pattern, and it would remove the need to select `retryCount` and widen the cast at lines 56-60.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:179-197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Migration and schema change are consistent and safe for existing rows",
+      "description": "`retryCount Int @default(0)` matches the migration's `INTEGER NOT NULL DEFAULT 0`. Existing rows get a valid value, and existing `workflowReminder.create` calls don't need changes. The name and default also match the existing `retryCount` on `WebhookScheduledTriggers` (`schema.prisma:1015`).",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "packages/prisma/schema.prisma:1000",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Unguarded database write in `catch` can abort the whole reminder batch",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:190-198",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`retryCount` delete branch is not scoped to SMS reminders",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-42",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Two failed attempts permanently delete reminders that could still be sent",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38-42",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new retry and deletion behaviour",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:28-199",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Duplicated, non-atomic retry increment",
+      "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:179-197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Migration and schema change are consistent and safe for existing rows",
+      "location": "packages/prisma/schema.prisma:1000",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "diff": "b521f3a8ec35ec1e90b28075046b369b6eff5554...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T22:02:00.055883",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "packages/features/ee/workflows/api/scheduleSMSReminders.ts",
+    "packages/features/ee/workflows/lib/reminders/providers/twilioProvider.ts",
+    "packages/features/ee/workflows/api/scheduleWhatsappReminders.ts",
+    "packages/features/ee/workflows/lib/getWorkflowReminders.ts",
+    "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts",
+    "packages/lib/checkRateLimitAndThrowError.ts"
+  ],
+  "searches": [
+    "grep retryCount|workflowReminder\\.deleteMany in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "list_files packages/features/ee/workflows/**/*.ts in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "grep model WorkflowReminder \\{ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/packages/prisma/schema.prisma",
+    "grep scheduleSMSReminders|scheduleWhatsappReminders in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "grep cron:|workflows/schedule in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943/.github/workflows",
+    "grep checkSMSRateLimit|smsMonth|smsLockState in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "grep workflowReminder|scheduleSMS|deleteScheduledSMSReminder in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943",
+    "grep increment: 1 in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca14943"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 2947,
+  "diff_chars_injected": 2947,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 15,
+  "prompt_tokens": 89602,
+  "cached_tokens": 60874,
+  "cache_write_tokens": 28720,
+  "completion_tokens": 4916,
+  "reasoning_tokens": null,
+  "duration_seconds": 38.49638733291067,
+  "cost_usd": 0.3405722,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,82 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 2 says the suite passes unchanged, but a 400 test pins `PythonAdapter.metrics`",
+   "description": "Task 2 (lines 43\u201345) adds four enum members and replaces `PythonAdapter.metrics` with an explicit four-metric set. It then claims \"the full `tests/metrology/` suite passes unchanged.\" `test_adapter_declares_its_metrics_and_pb2_conventions` asserts `adapter.metrics == set(SnapshotMetric)`. With eight members and a four-member `metrics`, that assertion fails at the Task 2 commit. No rule in the task file covers it. The assertion also needs adjusting at Tasks 8, 12 and 25, because the set grows each time, until it equals the full enum again. The task file should name this test and say when it changes. For example, assert the explicit set in Task 2 and update it in each later task that adds metrics.",
+   "location": "tests/metrology/snapshot/test_python_length.py:60"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "\"Edited only for the rename\" is false: `complexity` is a new required field",
+   "description": "Task 7 (lines 91 and 96) and Task 8 (line 106) say 400's tests change only for the rename. They also add `complexity: int` to the frozen dataclass with no default. Existing tests build the type positionally with four arguments:\n- `tests/metrology/snapshot/test_lengths.py:104-106`: `FunctionLength(\"b.py\", \"g\", 9, 70)` and two more.\n- `tests/metrology/snapshot/test_render.py:36`: `FunctionLength(\"a.py\", \"f\", 1, 70)`.\n\nAll of these raise `TypeError` once the field is required. `test_render.py` is not named anywhere in Task 7. Either give `complexity` a default, or say these call sites get a `complexity` argument and add `test_render.py` to the list. Task 7's success criterion and Success Criterion 12 as worded can't be met.",
+   "location": "tests/metrology/snapshot/test_lengths.py:104"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 14 sends a tokenizer `MemoryError` to `unparsed_files`, against Task 10 and the failure-mode table",
+   "description": "Task 10 (line 123) and the failure-mode table say a `MemoryError` during the duplication pass makes `duplicated_lines` `tool_failed`. Task 14 (line 160) lists `MemoryError` among TypeScript's `token_errors`. Task 10 (line 121) puts any `token_errors` exception into `unparsed_files` with a per-file WARNING. So a TypeScript `MemoryError` takes the unparsed path, and the language is not marked failed. That is a partial figure, which D3 forbids. Python's `token_errors` in Task 12 correctly leaves `MemoryError` out. Remove `MemoryError` from Task 14's set. Task 15 should then test that a `MemoryError` gives `tool_failed`. Task 11 only tests that case with a fake tokenizer.",
+   "location": "project-documents/user/slices/401-slice.complexity-duplication-and-coverage.md:109"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "`read_coverage` has an undefined outcome for reader failures, and logging may double up",
+   "description": "Task 19 defines three outcomes: a reading, an absence, and a failure that isn't an exception. Task 21 line 218 says the result is \"either a reading or an absence (reason, detail)\" and also that \"each absence and failure logs at WARNING\". Task 23 then treats absence and failure as separate inputs, and a failure becomes `tool_failed` through `tool_support.tool_failed`. That helper logs its own WARNING and requires a keyword-only `command=` argument. Nothing says what `command` should be. If `read_coverage` also logs, each failure is logged twice per language. Task 26 requires the missing-report WARNING \"once per language\". Task 21 should name the three result shapes and say where each is logged. It should also say what `command` value is passed.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:218"
+  },
+  {
+   "i": 4,
+   "severity": "NOTE",
+   "title": "Freshness stat of every tracked file fails permanently on a dangling symlink or sparse checkout",
+   "description": "Task 21 (line 215) stats every path from `git ls-files` and treats any `OSError` as a failure that is never skipped. A tracked dangling symlink, or a tracked file missing under sparse-checkout, would give `tool_failed` on every run for that repo. Using `os.lstat` for symlinks avoids the first case. The design does require \"never skipped\", so this is a judgment call, but it is a normal-use case worth one test and a decision.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:215"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "Task 11's overlapping-window test needs a bounded run length",
+   "description": "\"A run of one repeated token (overlapping windows) doesn't\" count is true only if the run is under 200 tokens. In a 300-token run, the windows at offsets 0 and 100 are identical and don't overlap, so they are legitimately duplicates. State the run length, for example about 150 tokens.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:134"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Tasks 13 and 15 test \"through the adapter\", but `measure()` also runs ruff, pyright and ESLint",
+   "description": "`FakeToolRunner` raises `AssertionError` on any unscripted call (`tests/metrology/snapshot/conftest.py:76`). `PythonAdapter.measure` and `TypeScriptAdapter.measure` also run lint and type tools. 400's tests avoid this by calling `measure_lengths` and `measure_typescript_lengths` directly. The plan gives no equivalent seam for duplication. Adding a small per-adapter function, such as `measure_python_duplication(ctx, files)`, and testing that would be simpler than scripting tool output.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:152"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "The duplication helper reuse (Task 7) must keep length's raw-bytes behavior and give its own warning wording",
+   "description": "`_measure_source` still counts file length from `raw.decode(errors=\"replace\")` on a `UnicodeDecodeError`, and its WARNINGs say \"for length\" and \"no functions measured\". A shared read-and-decode helper must return the raw bytes or the failure so length keeps that behavior, and Task 10 must write its own WARNING text. Task 7 says only \"length behavior is unchanged\".",
+   "location": "src/squadron/metrology/snapshot/lengths.py:165-179"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "`coverage.py` and `test_coverage.py` may pass the ~300-line target with no fallback",
+   "description": "Tasks 16, 19, 21 and 23 all add to `coverage.py`: key and parser, XML reader, freshness check, and measurements with their identity text. Tasks 20, 22 and 24 add tests to one `test_coverage.py`. Tasks 12 and 14 give a split instruction if the size is exceeded, but these tasks do not, and Task 30 checks the limit. Add the same instruction, for example moving the reader to `cobertura.py`. Task 25's wiring also lacks the `python_adapter.py` size check that Task 12 has.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:287"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Preflight parser doesn't say how a non-string key value is handled",
+   "description": "`preflight._read_exclusions` (`preflight.py:111`) explicitly rejects non-string values. Task 16's parser lists only empty, absolute and `..`. Task 17 tests no non-string case, so a value such as `5` would reach `Path()` and raise `TypeError`.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:175"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Python `token_errors` omit `ValueError`, which the length path catches",
+   "description": "`_PARSE_ERRORS` for length is `(SyntaxError, RecursionError, MemoryError, ValueError)`. Task 12 lists `tokenize.TokenError` and `SyntaxError` only. A tokenizer `ValueError` would crash the snapshot instead of marking the file unparsed. Consider including `ValueError`.",
+   "location": "src/squadron/metrology/snapshot/python_adapter.py:81"
+  }
+ ]
+}

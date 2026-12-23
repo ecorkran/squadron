@@ -1,0 +1,194 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "\"Give the model no tools\" is unspecified for SDK, and the obvious fix fails an existing test",
+   "description": "The SDK provider restricts tools only when `allowed_tools is not None`. If Task 10.1 omits it, the default `sdk` agent gets the CLI's full tool set, and `permission_mode=None` becomes `acceptEdits` (lines 91-93). Task 10.2's \"no tools are requested\" would still pass against a fake provider.\n\nPassing `allowed_tools=[]` in `pr/body.py` fails `test_every_tool_passing_agent_config_site_is_sanctioned` (`tests/tools/test_effective_tools.py:410-460`). No task or rule covers that test.\n\nTask 10.1 should:\n- route `[]` through `resolve_effective_tools`\n- add `pr/body.py` to `_SANCTIONED_TOOL_PASSING_SITES`\n- set `setting_sources=[]` and an explicit `permission_mode`\n\nTask 10.2 should assert `config.allowed_tools == []`, not merely a falsy value.",
+   "location": "src/squadron/providers/sdk/provider.py:64-75"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The composer does not filter SDK duplicate and tool messages",
+   "description": "The SDK yields the answer twice, once as `assistant_text` and again as the `SDK_RESULT_TYPE` message. `review_client.py:275` and `summary_oneshot.py:139` filter the duplicate and the `tool_use`/`tool_result` messages.\n\nTask 10.1 lists the call sequence without that filter or `agent.shutdown()`. Task 10.2 says the text is \"returned unmodified\". On the `sdk` profile every section's prose would be doubled, and every model title would be multi-line and fall back to a commit subject.\n\nRequire the filter and shutdown, and add a fake-provider test that emits both message types.",
+   "location": "src/squadron/providers/sdk/translation.py:79-93"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "No task resolves the default profile, the default model or model aliases",
+   "description": "Task 10.1 takes `profile: str` \"exactly as the CLI flags supply them\", but `--profile` is optional. With no flags there is no value to give `get_profile`.\n\nThe review commands apply these steps:\n- model: flag, then config\n- `resolve_model_alias`, which can also supply a profile\n- profile: flag, then alias, then config `default_review_profile`, then `sdk`\n\nWithout them, `--model opus` reaches the provider as a literal string. Task 13.1 needs this resolution and tests for the no-flag and alias cases.",
+   "location": "src/squadron/cli/commands/review.py:516-636"
+  },
+  {
+   "i": 3,
+   "severity": "FAIL",
+   "title": "The model never receives the slice design's content",
+   "description": "D4 says \"Why\" comes from the slice design. `PrFacts` (Task 9.1) carries only the design path, `compose_body` receives only `PrFacts`, and the model has no tools. It would have to invent the \"why\" from a filename and commit subjects, against the traceability rule.\n\nCarry the design text, or a named bounded excerpt such as Overview and Value, through `PrInputs` and `PrFacts` into the prompt. Test that it reaches the composer.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:199"
+  },
+  {
+   "i": 4,
+   "severity": "FAIL",
+   "title": "The real-file checkbox test fails now or at slice close",
+   "description": "Task 2.2 requires both groups to be non-empty.\n- The named fallback, the 384 task file, has 166 checked items and no unchecked ones, so the assertion fails.\n- This file works only while partly complete. Task 16.4 checks every item, so the unchecked group becomes empty and the suite stays red.\n\nCopy a mixed-state snapshot of this task file into `tests/pr/fixtures/` and assert fixed counts against it.",
+   "location": "project-documents/user/tasks/384-tasks.post-findings-to-the-pr.md"
+  },
+  {
+   "i": 5,
+   "severity": "FAIL",
+   "title": "The commit range uses a bare base name with no fetch or remote ref",
+   "description": "Tasks 3.1, 7.1 and 8.1 run `git log` and `rev-list` over `base..head`, where `base` is a name such as `squadron-pr` or `main`.\n- A local base behind the host puts already-merged commits in the description. It also lets a neighbouring slice's review count as \"in range\", which is the case D7 exists to prevent.\n- A clone with no local copy of the base cannot compute the range at all.\n\nFetch the base, use `<remote>/<base>` or the fetched ref, and define the refusal when that fails. Test with a stale local base.",
+   "location": "src/squadron/review/git_utils.py:27"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "An empty range and head equal to base are declared impossible",
+   "description": "Task 7.1 says an empty range cannot happen. Running the command on `main`, on `squadron-pr` or on a branch with no new commits produces one. The host rejects it only at `open_pull_request`, after the model call has been paid for. The title fallback would also index an empty list.\n\nRefuse both cases before composing, and test them.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:158"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "\"First commit's subject\" is ambiguous with a newest-first list",
+   "description": "Task 3.1 returns commits newest first. A junior would likely take `commits[0]`, the latest commit, as \"the first commit\". State oldest or newest, and test with at least two commits.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:242"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`task_files` entries are bare filenames",
+   "description": "The entries must be joined to `TASKS_DIR` under the repository root. Task 7.1 says only to \"read the first task file\". A bare-name read fails, degrades with a warning, and every PR then says there are no task records.\n\nName the join, and use real-shaped bare names in 7.2. Also say what happens when `design_file` is `None` or unreadable.",
+   "location": "src/squadron/review/persistence.py:32-45"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Reading only the first task file drops split task files",
+   "description": "Split task files are normal here (381 has two, 382 has three). Items in later parts would vanish from \"how it was verified\" and \"known gaps\". Parse every entry in `task_files`, concatenate in order, and test a two-part case.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:159"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "A fully checked task file would report \"No task records\"",
+   "description": "With every item checked, the unchecked group is empty and \"known gaps\" gets the no-input line. That is false, and it is the usual state when a finished slice opens its PR. Distinguish \"no task file\" from \"no unchecked items\" in Tasks 9 and 11, and test it.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:263"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Refusal exception types are unspecified, and both obvious choices break tests",
+   "description": "Tasks 3.1, 5.1, 6.1 and 12.1 say only \"raise\", while Task 14 catches `CodeHostError`.\n- New subclasses in `codehost/errors.py` fail the test that pins exactly 19 classes. No task or rule covers that change.\n- Task 3.1 says to match `_branch_for`, which raises `TargetUnresolvableError`. Importing that into `review/git_utils.py` violates `test_review_does_not_import_codehost`.\n\nName each exception type, where it lives and where the command catches it. Cover detached HEAD and check failure as CLI exits. Say whether the 19-class list changes.",
+   "location": "tests/cli/test_pr_show.py:310-341"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "`ls-remote` failures are not `CodeHostError`",
+   "description": "Only `_run_gh` converts `ProcessTimedOutError` and `ProcessNotFoundError`. A direct `host.runner` call leaks them past the `except CodeHostError` pattern.\n\nA non-zero exit, such as an authentication or network failure, returns normally with empty output. It would be reported as \"branch not found\".\n\nTask 6.1 should convert both exceptions, check `returncode` before parsing, and test each case.",
+   "location": "src/squadron/codehost/github_cli.py:487-495"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Adding `squadron.pr` to the import ban matches `squadron.providers`",
+   "description": "The walker uses `imported.startswith(forbidden)`, and `\"squadron.providers\"` starts with `\"squadron.pr\"`. The natural edit for Task 15.1, adding it to `_FORBIDDEN_FROM_REVIEW`, fails on `review_client.py` and `persistence.py`. Require an exact-or-dotted match (`== \"squadron.pr\"` or `startswith(\"squadron.pr.\")`).",
+   "location": "tests/codehost/test_import_boundaries.py:74-87"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Context Forge reads ignore `--cwd`",
+   "description": "`ContextForgeClient` runs `cf` in the process directory. With `--cwd`, the integration branch and slice data come from another project, so the PR can target the wrong base. Tasks 5.1 and 7.1 need a cwd-aware client, with a test where the two directories differ.",
+   "location": "src/squadron/integrations/context_forge.py:96-118"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "`ContextForgeError` handling is unspecified",
+   "description": "Task 5.1 covers only an unavailable `cf`. `get_config` also raises `ContextForgeError` on a non-zero exit or bad JSON. The bullet also opens with \"Do not degrade\" and then says to proceed to the host default.\n\nState the outcome for each exception, require a warning, and test both. Name the types Task 7.1 catches too, including `ValueError` from `resolve_slice_info`.",
+   "location": "src/squadron/integrations/context_forge.py:201-215"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The prompt and per-section request contract are missing",
+   "description": "The design includes the prompt in scope and says squadron \"requests prose per section\", not one response parsed into sections. Task 11.1 does not say how many calls are made, what each receives or how a response maps to a section. State it, and assert that no-input sections trigger no request.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:257-264"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "The first success criterion is not tested, and the review scan is never wired in",
+   "description": "No test asserts that:\n- the design path appears\n- checked items land under \"how it was verified\"\n- unchecked items land under \"known gaps\"\n- the review path and sha appear under provenance\n\nTask 8.1 also never says to call `find_latest_in_range_review` from `gather_inputs`. Provenance could always be empty with every listed test passing. Add the wiring step and one end-to-end slice-branch assertion in 13.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:266-270"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "Exit and no-write assertions come before the command exists",
+   "description": "Tasks 10.2 and 12.2 assert a non-zero exit, \"creates nothing\" and \"no host call\", but the command arrives in Task 13. Task 13.2 does not list a provider failure, which is a technical success criterion. Keep raise and log assertions in 10.2 and 12.2, and move the CLI assertions to 13.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:227"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "Dry-run/real equality cannot be checked across two live runs",
+   "description": "Walkthrough step 5 runs two separate commands, each calling the model, so their prose will differ. Bind-once equality holds only within one run.\n\nIn 13.2, assert the composition count and that the title and body are the same within one path. The existing comparison with a deterministic fake cannot detect a second composition, and it omits the title. In 16.2, record the live difference as expected.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:354-356"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "Live verification has no push step or cleanup",
+   "description": "Steps 1 and 5 need a pushed head, and no task pushes one. Step 3 leaves `385-scratch` locally and on the host, still checked out, and the live PR stays open.\n\nHave the agent:\n- create a throwaway branch such as `385-slice.live-evidence`, which still resolves slice 385\n- run `git push -u origin <branch>` and open the PR from it\n- afterwards run `gh pr close <n> --delete-branch`\n- remove `385-scratch` with `git push origin --delete` and `git branch -D`",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:354-358"
+  },
+  {
+   "i": 21,
+   "severity": "CONCERN",
+   "title": "Task 16.4 merges the slice branch",
+   "description": "The tasks cannot be complete until the merge is done, and the merge cannot happen until they are complete. Remove the bullet.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:373"
+  },
+  {
+   "i": 22,
+   "severity": "CONCERN",
+   "title": "Task 16.4 hands the code review choice to the Project Manager",
+   "description": "Choosing a review method needs no new authority, access or irreversible action. Replace the question with the command the agent runs, for example `sq review code 385 -v`.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:372"
+  },
+  {
+   "i": 23,
+   "severity": "CONCERN",
+   "title": "Two reviews of the same sha have no tie-break",
+   "description": "Different review types, or split `.part-N` reviews, can share a `reviewedSha`. \"Newest sha wins\" leaves the cited verdict to file enumeration order. Define a deterministic tie-break, for example preferring the code review, and test it.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:180"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "\"No production caller\" is wrong for `identify_operator`",
+   "description": "The frontmatter and line 16 say the four authoring operations have no caller. 384 already calls `identify_operator`.",
+   "location": "src/squadron/cli/commands/review_pr.py:226"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "`resolve_reviews_dir` returns one directory, not both",
+   "description": "Task 8.1 says to scan \"both\" directories, but this function picks one by precedence, including a `~/.config` default. Say \"the resolved directory\". Tests of the external case should isolate the home directory.",
+   "location": "src/squadron/review/reviews_dir.py:56-93"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "Two GitHub remotes make `create` refuse with a hint it cannot follow",
+   "description": "With `origin` and `upstream` remotes, bare selection says to use `owner/repo#number`. `sq pr create` takes no target argument.",
+   "location": "src/squadron/codehost/remotes.py:219-224"
+  }
+ ]
+}

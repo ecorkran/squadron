@@ -1,0 +1,187 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Plan describes a pre-313 tree; most tasks are already done",
+   "description": "The Context Summary and \"Files touched\" say this slice introduces the enum, field, loader, `bounds_enforcement.py`, the `step()` call, the server wiring, the YAML defaults and the CHANGELOG entries. All of them already exist: `config.py:17-23, 52, 198-210, 657-681`; `bounds_enforcement.py:1-92`; `simulation.py:10, 64, 76, 112-119`; `server.py:130, 134-137`; `default.yaml:12`; `test.yaml:12`; `CHANGELOG.md:27-33, 42-43`; `300-slices...md:43` is already `[x]`. Frontmatter `dependencies` (line 6) also omits slice 314, which edited the same files. The task list needs to be rebased onto the current tree. Only Task 3.4 and a few targeted gaps are real work.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:14-40"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Task 1.1 re-declares `BoundsPolicy` without `SOFT` and breaks config loading",
+   "description": "Task 1.1 adds a second three-member `class BoundsPolicy(StrEnum)` before `WorldBoundsConfig`. The later definition rebinds the name. `_validate_world_bounds` evaluates `if policy is BoundsPolicy.SOFT:` (`config.py:219`) on every call, so every `load()` raises `AttributeError`. `bounds_enforcement.py:41` (`case BoundsPolicy.SOFT:`) would also raise for WRAP and REFLECT calls. Test modules that depend on SOFT also break: `tests/test_config.py:242-329`, `tests/test_force_builder.py:112-155`, `tests/test_repulsor_integration.py:32`. The `StrEnum` import in Task 1.1 (`config.py:7`) is already present. Delete Task 1.1.",
+   "location": "src/migratory_server/config.py:219"
+  },
+  {
+   "i": 2,
+   "severity": "NOTE",
+   "title": "Task 1.2 adds a field that already exists",
+   "description": "`policy: BoundsPolicy = BoundsPolicy.OPEN` is already the third field, and `soft_bounds` (line 53) follows it. The step is redundant. Its success check (`WorldBoundsConfig(width=300.0, height=300.0)` has policy OPEN) already passes. The plan does not mention `soft_bounds` at all.",
+   "location": "src/migratory_server/config.py:52-53"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 1.3 re-implements policy parsing that already exists",
+   "description": "Lines 198-210 already do `data.get(\"policy\")`, the string check, the lowercase enum conversion and the error listing valid options. Line 248 already passes `policy=policy`. Adding \"pass `policy=policy`\" again repeats a keyword argument, which is a `SyntaxError`. The anchor \"around line 156\" is wrong: line 156 is inside `_require_type`, and `_validate_world_bounds` starts at line 180.",
+   "location": "src/migratory_server/config.py:198-210"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 1.4 adds tests that already exist under other names, and the round-trip is weaker than SC5",
+   "description": "The policy tests already exist in `TestRangeValidation` (class at line 139). That class is where they live, since there is no `TestWorldBounds` class. The existing functions are `test_bounds_policy_omitted_defaults_open` (172), `_wrap` (179), `_reflect` (185), `_case_insensitive` (191), `_unknown_raises` (197), `_non_string_raises` (202) and `_yaml_round_trip` (207). Re-adding the same names in one class silently shadows the originals. The `valid_config_dict` and `tmp_config_file` fixtures the plan cites do exist (`tests/conftest.py:78, 101`).",
+   "location": "tests/test_config.py:172"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Task 1.4's round-trip test does not meet SC5",
+   "description": "SC5 requires that reloading the emitted YAML gives an equal `ServerConfig`. Task 1.4 asserts only `policy`. The existing `test_roundtrip_basic_config` (`test_config.py:773-782`) asserts `world_bounds` equality. The new test should assert `cfg2 == cfg`.",
+   "location": "tests/test_config.py:207-219"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "The slice's YAML mechanism claim is wrong; the code handles it explicitly",
+   "description": "The slice design (line 224-227) says `yaml.dump` emits a `StrEnum` as a plain string automatically. That is not reliable. The code converts enums with `_serialize_for_yaml` (lines 657-669), which `config_to_yaml` calls at line 680. Any task that touches `config_to_yaml` must keep that call. The plan never mentions it.",
+   "location": "src/migratory_server/config.py:657-681"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Tasks 2.1\u20132.2 would overwrite the existing module and drop the SOFT branch",
+   "description": "Task 2.1 says \"Create\" and specifies a three-case `match`. That would overwrite the existing 92-line module and remove the explicit SOFT no-op at lines 41-42, which is documented behavior from slice 314. The helpers in Task 2.2 already match the plan's description (`bounds_enforcement.py:49-91`). Replace both tasks with a verify-only step that keeps the SOFT case.",
+   "location": "src/migratory_server/bounds_enforcement.py:38-46"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Task 2.3 says \"Create\" for a test file that already exists with the same tests",
+   "description": "The file already has the 18 test functions the plan lists (2 OPEN, 8 WRAP, 7 REFLECT, and 1 parametrized dispatch test with 3 cases). \"Create\" would overwrite them. Remove the create step. Keep only a new test for the edge case in the next finding.",
+   "location": "tests/test_bounds_enforcement.py:18-224"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "`np.mod` can return exactly `width` for tiny negative inputs",
+   "description": "For inputs within about 7e-15 below zero, for example -1e-15, `np.mod(x, 100.0)` rounds to exactly `100.0`. That violates SC7's half-open `[0, width)` and the Task 3.4 assertion `x < width`. The window is very small, so this is a NOTE. The fix is to set results `>= width` to 0.0 after the mod, and to add a test with a value of -1e-15.",
+   "location": "src/migratory_server/bounds_enforcement.py:59-60"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Task 3.1 asks for a required keyword that conflicts with the existing optional parameter",
+   "description": "`world_bounds: WorldBoundsConfig | None = None` already exists, with a fallback to `entity_manager.world_bounds` (lines 73-75) and the `_bounds_policy` cache (line 76). Adding \"a new required keyword argument\" literally creates a duplicate parameter. Making it required, as the slice asks (`slice:272`), breaks 20 `SimulationManager(` calls in `tests/test_simulation.py` that depend on the fallback. Those are at lines 137, 147, 164, 184, 201, 224, 242, 262, 292, 334, 374, 427, 443, 471, 486, 501, 518, 535, 550 and 565. Task 3.4 mentions them only as \"check the file for all call sites\". Decide whether to keep the fallback (and record the deviation from the slice) or make the parameter required and list the 20 sites in Task 3.1.",
+   "location": "src/migratory_server/simulation.py:64-76"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Task 3.2 would apply the policy twice per tick",
+   "description": "The exact block Task 3.2 adds is already present, along with both imports (`simulation.py:10-11`). Adding it again calls `apply_bounds_policy` twice each tick. Remove the code step and keep verification only.",
+   "location": "src/migratory_server/simulation.py:112-119"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Task 3.2's \"zero import-time overhead\" check cannot be satisfied",
+   "description": "The same task adds a module-level import (line 195; `simulation.py:10`). The Notes section (line 329) admits the import is not avoided. Reword the check to \"no call and no slicing on the OPEN path\".",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:209"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Task 3.3 would pass `world_bounds` a second time and add a duplicate log line",
+   "description": "`world_bounds=self.config.simulation.world_bounds` is already at `server.py:130`, and the \"Bounds policy: %s\" INFO line already exists at lines 134-137. A second keyword argument is a `SyntaxError`. The \"after Forces wired\" anchor is also off, since the existing log is placed after the `SimulationManager` construction. Convert the task to verify-only.",
+   "location": "src/migratory_server/server.py:124-137"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Task 3.4's reflect test cannot pass with the fixture's `dt` and `max_speed`",
+   "description": "This is the one test task with real remaining work. `TestBoundsPolicyIntegration` does not exist in `test_simulation.py`, and no bounds integration tests exist there. But the planned `test_reflect_policy_flips_velocities_at_edges` will not pass with the file's fixtures. `_profile` uses `max_speed=5.0` (line 89), and most tests use `dt=0.05` (line 142). The integrator clamps velocity to `max_speed` (`integration.py:62-73`), so (10,0) becomes (5,0). Then x = 99 + 5 \u00d7 0.05 = 99.25, which does not cross the edge, and `vx` stays positive. The test needs `dt > 0.2`; `dt=1.0` as used at line 339 works. The OPEN integration test also only exits the world if agents start within about 12.5 units of an edge (5 \u00d7 0.05 \u00d7 50). State `dt` and the starting positions in the step.",
+   "location": "tests/test_simulation.py:89"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Task 3.5 names the wrong files and cites the wrong slice task",
+   "description": "`tests/test_clients.py` does not construct `SimulationManager`. `tests/test_force_builder.py:201` and `tests/test_repulsor_integration.py:53` already pass `world_bounds`, and the latter is not named. The actual call sites that need updating are the 20 in `tests/test_simulation.py`. The \"fix pattern from slice 309's Task 3.2\" points to `309-tasks.initial-velocity-spawn.md:149`, which is a full-suite regression check, not a call-site fix.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:241"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "Tasks 4.1\u20134.3 are no-op edits, and the commit would be empty",
+   "description": "`default.yaml:12` and `test.yaml:12` already contain `policy: wrap`. The edits change nothing, so `git add` followed by the 4.3 commit has nothing to commit. Replace 4.1 and 4.2 with verification only. The expected output for `default.yaml` is also unstated: it is 1000 \u00d7 1000 (`default.yaml:10-11`), not 300 \u00d7 300.",
+   "location": "config/default.yaml:12"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "Task 5.2 relies on a person watching a viewer, and its expected output is wrong",
+   "description": "Steps 5\u20137 require someone to watch the Three.js viewer. The agent can check the same invariants itself. A headless WebSocket client against `ws://localhost:8765` can read per-tick state and assert bounds for wrap and reflect, and drift for open. The server already depends on `websockets` (`server.py:12`). Keep the visual check as optional. Step 4's expected \"Spawned 100 entities\" (slice walkthrough line 432) is also wrong for `config/test.yaml`, which has populations of 150 and 10, for 160 total (lines 40-53).",
+   "location": "config/test.yaml:40-53"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "Task 5.4 would duplicate CHANGELOG entries that already exist",
+   "description": "The 313 entries are already under `[Unreleased]`: lines 27-33 under Added, and the Fixed entry at lines 42-43. The `### Added` and `### Fixed` headers already exist at lines 14 and 41. Convert to verify-only.",
+   "location": "CHANGELOG.md:27"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "Task 5.3's architecture checkbox and status updates are already done",
+   "description": "Line 43 is already `[x] (313) World Bounds Policy`. The slice's frontmatter already has `status: complete` (`slice:10`), and so does the task file (`tasks:9`). These steps are no-ops.",
+   "location": "project-documents/user/architecture/300-slices.worldserver-foundation.md:43"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkboxes",
+   "description": "The commit markers at lines 96, 179, 249, 286 and 325 are written `- [ ] **Commit:** ...`. The required format is a plain `**Commit**:` line, never a checkbox. Their placement at the section ends is reasonable. The 4.3 marker commits nothing (see the 4.1\u20134.3 finding).",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:96"
+  },
+  {
+   "i": 21,
+   "severity": "CONCERN",
+   "title": "Notes section contradicts the shipped code",
+   "description": "Line 332 says the SOFT variant is \"intentionally deferred\". It has shipped as slice 314 (`config.py:23`, `bounds_enforcement.py:41-42`, `force_builder.py:53`, CHANGELOG lines 15-26). Line 329 says the import is avoided, but the import is at module level (line 195). Rewrite the Notes to describe the current design.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:332"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Frontmatter says `status: complete` while every box is unchecked",
+   "description": "Every checkbox is `[ ]`, yet the status is already `complete`. Task 5.3's status step is therefore a no-op, and the file does not show what has been done.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:9"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "pytest runs three times, and two of them come after the last code change",
+   "description": "Full suite runs appear in Task 3.5 (line 240), Task 5.1 (line 292) and Task 5.2 Step 2 (line 300). Only docs change between 5.1 and 5.2. Keep one final run after the last code change.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:238-244"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "Stale line anchors in the task file",
+   "description": "Task 1.1 says `WorldBoundsConfig` is at \"line 25\". It is at `config.py:46`, and `BoundsPolicy` is at line 17. Task 1.3's \"around line 156\" is covered in the Task 1.3 finding.",
+   "location": "src/migratory_server/config.py:46"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "Several tasks are too granular",
+   "description": "Tasks 4.1, 4.2 and 4.3 are one-line edits, plus a commit that would contain nothing. Tasks 1.5, 2.4, 3.6 and 5.5 are commit-only tasks. Fold these into their neighbours.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:251"
+  }
+ ]
+}

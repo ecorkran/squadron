@@ -1,0 +1,117 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 6 breaks two pinned tests in `test_package.py` that no task updates",
+   "description": "`test_exactly_the_three_builtin_tools_are_registered` asserts `set(tools.list_tools()) == {\"read_file\", \"write_file\", \"bash\"}`. `test_materialize_binds_every_registered_tool` asserts `len(executors) == 3`. Unconditional registration in Task 6.4 makes both fail.\n\nNo task names this file, and the task file has no rule for updating existing tests. That contradicts \"Each task leaves the suite green\" (task file line 55). Task 6's own success criteria run no pytest, so the break would surface only at Task 9.2.\n\nAdd a Task 6 sub-item to update both assertions and rename the first test. The same task should refresh the `src/squadron/tools/__init__.py` module docstring, which says the import \"registers the built-in tools and does nothing else\".",
+   "location": "tests/tools/test_package.py:10-23"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Specific `except McpError` will not match, because the SDK wraps it in an `ExceptionGroup`",
+   "description": "Task 4.3 tells the implementer to catch `McpError` and closed-stream errors with specific clauses, and Task 4.1 wraps the whole span in one `asyncio.timeout`. In `mcp` 1.26.0, `stdio_client` yields inside an `anyio.create_task_group()`, and `ClientSession` holds a second one. An `McpError` that leaves those context managers therefore arrives as a nested `ExceptionGroup`. An outer `except McpError` misses it, and the exception escapes the bridge.\n\nOther cases the task does not mention:\n- `stdin_writer` catches only `ClosedResourceError`, so a write to a server that has already died also surfaces as a group.\n- `call_tool` raises `RuntimeError` from `_validate_tool_result` when structured output is missing or invalid.\n- The design's \"package fetch fails\" case is not an `OSError`. `npx` spawns successfully and then exits, so it appears as a connection-closed error during `initialize()`.\n\nTask 4.3 should state where to catch (inside the contexts, or with `except*` / group unwrapping) and list these cases.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:138-145"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The protocol/transport-error failure row has no test",
+   "description": "The design says each failure-mode row \"has a test asserting the observable signal\" (slice lines 149-150). Task 5.4 lists only timeout, server `isError` and spawn failure. The `McpError` / closed-stream row (slice line 146) is not tested.\n\n`test_unknown_tool_name` does not reliably cover it, because a Python MCP server normally reports an unknown tool as an `isError` result. This is also the path most likely to be wrong, given the `ExceptionGroup` wrapping.\n\nAdd a fake-server tool that exits the process mid-call, plus a test asserting `is_error=True` and the WARNING.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:156-176"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Non-text and multi-block result mapping is implemented but never tested",
+   "description": "Success Criterion 2 requires results to map \"per the Result mapping rules\". Those rules include joining all text blocks with `\\n` and noting non-text blocks by type. Task 4.2 implements both.\n\nThe Task 3 fake server offers only `echo`, `fail`, `sleep` and `empty`, and no Task 5 test exercises either rule. Add one `mixed` tool returning two text blocks and one image block, with one test covering both rules.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:102-111"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "No test runs an executor against the fake server, as Success Criterion 3 requires",
+   "description": "Success Criterion 3 says \"against the fake python MCP server, an executor returns the server's text\". Success Criterion 4 says a bad command never raises \"out of the executor\".\n\nTask 5 calls `call_mcp_tool` directly, and every Task 7 test mocks the transport. The only real executor round-trip is Task 8.2, which can skip.\n\nAdd two tests to Task 7:\n- Set `cf.mcp_command` to `sys.executable` plus the fake server path, and invoke a materialized `cf_*` executor. The fake server needs a `workflow_status` tool for this.\n- Set a bad command and assert an error result and a WARNING from the executor.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:224-243"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Malformed config values raise out of the executor",
+   "description": "Task 6.3 reads and splits config at execute time, before `call_mcp_tool`, so the bridge's error handling does not cover it. Three inputs raise:\n- An unbalanced quote in `cf.mcp_command` makes `shlex.split` raise `ValueError`.\n- An empty command splits to `[]`, so taking `command` from it raises `IndexError`.\n- A non-integer `cf.mcp_timeout_s` in TOML makes `get_typed_config` raise `ValueError` (`src/squadron/config/manager.py:103-106`).\n\nThis violates fact 2 (\"Executors never raise\") and Success Criterion 4's bad-command case. Add a sub-item mapping these to `is_error=True` plus a WARNING, with a test.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:202-208"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Config reads are not told to use the bound working directory",
+   "description": "`get_config` and `get_typed_config` default to `cwd=\".\"`, which selects the project-level `.squadron.toml`. Task 6.3 says to read \"through the config manager\" without passing `cwd=str(bound_cwd)`.\n\nWhen the agent's cwd differs from the process cwd, the executor ignores the target project's override and may use another project's. The OpenAI provider passes the agent cwd explicitly (`src/squadron/providers/openai/provider.py:59-64`).\n\nThe usual `patch_config_paths` fixture returns fixed paths regardless of cwd, so the Task 7.3 config test would not catch this. State the argument in Task 6.3 and assert it with a real `.squadron.toml` in the bound directory.",
+   "location": "src/squadron/config/manager.py:87-94"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The live contract test assumes CI has no node, but CI installs node and context-forge",
+   "description": "Task 8.1 relies on skipping so that \"CI without node stays green\". CI sets up node 22, installs `@context-forge/cli`, runs `cf init --lite`, then runs a plain `uv run pytest`. The gate will therefore normally launch the server, and the live test becomes a merge gate on both matrix jobs. It would run against an unpinned `npx -y` package fetched from npm.\n\nThe gate also checks only that the server launches. Task 8.2 additionally needs context-forge to resolve a project and return content \"mentioning the project\", which depends on runner state the plan never verifies.\n\nThe task should do three things:\n- Decide explicitly whether CI runs this test.\n- Apply the existing `network` marker (`pyproject.toml:83-85`).\n- Say how 8.2 behaves when no project resolves.",
+   "location": ".github/workflows/ci.yml:20-32"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Timeout test bounds do not fit the SDK's teardown and startup times",
+   "description": "Task 5.2 expects a result \"within ~timeout wall-clock\" with `timeout_s` of 1. On context exit, `stdio_client` closes stdin and waits up to 2 seconds. It then sends SIGTERM to the group and waits up to 2 more seconds before SIGKILL. A server still in `sleep` can therefore take about 3 seconds or more in total, and a tight assertion will fail.\n\nOne second may also expire while Python is still importing `mcp`. In that case the PID file may not exist, and the test never reaches the `sleep` call.\n\nUse a somewhat longer timeout and assert an upper bound of timeout plus the teardown grace. The `cf.mcp_timeout_s` description should also say that teardown time is additional.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:164-169"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Task 9.4 merges the slice branch",
+   "description": "Task 9.4 merges the slice branch into the integration branch or `main`. Task 9's success criteria then require \"All gates green at the merge commit\" and a merge commit. The tasks cannot be complete until the merge is done, and the merge should wait until the tasks are complete.\n\nRemove 9.4 and reword the criteria to refer to the final commit on the slice branch.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:293-300"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The non-SDK model demo in Success Criterion 6 is left to a person while the slice is marked complete",
+   "description": "Success Criterion 6 requires a dispatch where a non-SDK model calls `cf_build_context` and receives assembled context. No task does this. Task 9.3 notes that it \"remains open\" for a standard terminal, yet marks the slice `status: complete`.\n\nThe guard only checks the `CLAUDECODE` environment variable (`src/squadron/cli/commands/run.py:148`). The agent can run `env -u CLAUDECODE uv run sq run <scratch-pipeline> 264 -v` and record the result. Add this as a Task 9.1 step, before status changes to complete.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:289-292"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Commits are checkboxes after every task, including at untested points",
+   "description": "Every task ends with a commit checkbox, and the protocol says \"a task is not done until committed\". Commit markers should be plain `**Commit**:` lines at working, tested points.\n\nAs written, Tasks 1, 4 and 6 commit code before the tests that cover it, and Task 6 commits a red suite. Commit once after each implementation-and-test pair: 1\u20132, 3\u20135 and 6\u20137. Tasks 1 and 2 cover two config entries and two small tests, so they should be merged into one task.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:57-61"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Manual smoke steps stand in for commands the plan already has",
+   "description": "Task 3 accepts calling `echo` \"by hand\", and Task 4 (line 151) requires a \"Manual smoke against the fake server\". Both duplicate `test_echo_round_trip` in Task 5.\n\nReplace them with `uv run pytest tests/tools/test_mcp_bridge.py -k echo`, writing that test alongside the bridge.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:117-119"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The live-test gate runs a server launch at module level",
+   "description": "A module-level launch attempt runs during collection. Any pytest run that collects this file pays the `npx` cold start, even when the test is deselected. `pytest.skip` at module level also needs `allow_module_level=True`.\n\nA module-scoped fixture avoids both. The skip should cover launch failure only, so that a server that starts but breaks the protocol fails visibly.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:256-259"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Ownership of the spawned environment is stated twice",
+   "description": "Task 4.1 tells the bridge to use `get_default_environment()`, while also saying callers construct `StdioServerParameters`. Task 6.3 has the caller set the same env. The SDK already applies that default when `env` is `None`, and merges it otherwise. Drop the instruction from Task 4.1.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:129-131"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Task 3 names the wrong dependent tasks",
+   "description": "The text says \"tasks 5, 6 both need a real stdio peer\". Task 6 only writes descriptors. The fixture is used by Tasks 4 and 5, and by Task 7 if the executor round-trip test is added.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:100"
+  }
+ ]
+}

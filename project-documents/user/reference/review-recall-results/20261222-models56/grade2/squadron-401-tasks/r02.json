@@ -1,0 +1,131 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 2 breaks three existing tests while claiming the suite passes unchanged",
+   "description": "Task 2 requires `tests/metrology/` to pass unchanged (task:45) after adding eight `SnapshotMetric` members and narrowing `PythonAdapter.metrics` (task:44). Three tests break, and the task names none of them:\n- `test_python_length.py:60` asserts `adapter.metrics == set(SnapshotMetric)`. It fails from task:46 until Task 25 (task:250) restores the full set.\n- `test_render.py:61-65` builds a `LanguageSnapshot` with only the four original metrics. `LanguageSnapshot._one_measurement_per_metric` (`snapshot_models.py:190-193`) rejects missing metrics, so both tests that call `python_snapshot()` fail at construction. Task 27 edits `test_render.py` but doesn't mention this fixture, so nothing repairs it.\n- `test_snapshot_models.py:229-246` (`test_json_round_trip_is_lossless`) has the same construction and is also never repaired.\n\nFix: have Task 2 update these in the same commit. Set the assertion at line 60 to the four-metric set, and add absent measurements for the four new metrics to the render and round-trip fixtures (or build them from `SnapshotMetric`).",
+   "location": "tests/metrology/snapshot/test_python_length.py:60"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Task 7 makes `complexity` required, so positional `FunctionLength` constructions fail, and the rule forbids editing them",
+   "description": "Task 7 renames `FunctionLength` and adds `complexity: int` with no default (task:91). Two test sites pass four positional arguments:\n- `test_lengths.py:103-107`: `FUNCTIONS` is a class attribute evaluated at import. The whole module fails to collect, so `TestCounting` and `TestDistribution` break too.\n- `test_render.py:36`, inside `python_snapshot()`, breaks the two render tests.\n\nTask 7 says the length tests change \"edited only for the rename\" (task:96), and the design's Technical requirement says the same (design:287). Adding a constructor argument isn't a rename, so the file's own rule forbids the edit it needs. `test_render.py` isn't a length test, so no rule covers it at all.\n\nFix: say the call sites gain a `complexity` argument, with any value the test doesn't assert, and widen the rule to cover that. Don't default the field to 0, because an unmeasured function would then read as complexity 0.",
+   "location": "tests/metrology/snapshot/test_lengths.py:104"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes, not `**Commit**:` lines",
+   "description": "All 17 markers (lines 46, 68, 88, 97, 115, 142, 156, 171, 183, 191, 208, 229, 246, 262, 271, 276, 283) are `- [ ] Commit: ...`. The required form is a plain `**Commit**: ...` line, as slice 400's task files use (e.g. `project-documents/user/tasks/128-tasks.review-transport-unification-provider-decoupling.md:47`). As checkboxes they read as unfinished steps. Placement is fine: no marker follows every task, and none sits only at the end. The markers at task:46 and task:97 land on red commits (see the two FAILs).",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:46"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Duplication drops D3's non-blank rule and doesn't say how a window maps to lines",
+   "description": "D3 says `per_file` holds duplicated non-blank lines, which makes the file-length total the right denominator (design:169). Task 10 says `per_file` holds \"the count of distinct duplicated lines\" (task:126) and omits \"non-blank\". It also says a repeat \"marks every line under both windows\" (task:125) without saying whether that means the window's token lines or its line span:\n- Token lines: blank lines are never marked. A multi-line string token records only its first line, so its interior lines are missed.\n- Line span: blank lines inside the span get marked, which breaks the non-blank claim.\n\nFix: state one rule (for example, mark the token lines of each window, and count only non-blank lines). Cover a blank line inside a duplicated block in Task 11 or 13.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:125"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "TypeScript RecursionError from a complexity walk isn't handled",
+   "description": "The failure table says a complexity walk's RecursionError is handled \"exactly as in 400\" (design:110). That holds only for Python: `_PARSE_ERRORS` in `python_adapter.py:81` includes RecursionError, but the TypeScript adapter catches `(TypeScriptParseError, MemoryError)` (`typescript_length.py:151`). Task 5 doesn't say whether the TypeScript walk is iterative, and Tasks 7, 8 and 14 don't add RecursionError to the TypeScript error set (task:91-93, 104, 160). Task 9 expects a RecursionError to be \"handled the same way\" (task:111), but only tests Python. Today's `_extract_functions` is iterative with an explicit stack (`typescript_length.py:124-139`). If the new walk is recursive, deep nesting lets RecursionError escape `take_snapshot` uncaught.\n\nFix: require the TypeScript complexity walk to be iterative, add RecursionError to the TypeScript tuple, and add a deep-nesting TypeScript case to Task 9.",
+   "location": "src/squadron/metrology/snapshot/typescript_length.py:151"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "SC10's \"other metrics are unchanged\" has no test",
+   "description": "Design:278 requires that a language over the duplication ceiling gets `duplicated_lines` as `tool_failed` \"and its other metrics are unchanged\". Task 11 (task:138) tests only the duplication result. No later task checks the other metrics.\n\nFix: add one check to Task 26 that, with `DUPLICATION_MAX_TOKENS` lowered, the other metrics equal their values without the lowering.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:138"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The docs task leaves \"four metrics\" text and the absence table stale",
+   "description": "`COMMANDS.md:505` still says \"Each language with an adapter gets four metrics \u2026 TypeScript measures length and lint, and records type errors as absent\". The absence table at lines 520-526 lists five reasons and omits the three new ones. Task 28 (task:274-275) asks for the new metrics and the config key, but names neither the paragraph nor the table, so both stay wrong.\n\nFix: rewrite the paragraph to say eight metrics per language and what each language measures, and add rows for `coverage_not_configured`, `report_missing` and `report_stale`.",
+   "location": "docs/COMMANDS.md:505"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Task 10 is too large for one task",
+   "description": "Task 10 is Effort 4 and covers nine behaviors in one module: token ids and arrays, the streaming ceiling, MemoryError, the rolling hash, the first-occurrence index with slice confirmation, the overlap rule, line marking, `per_file`, and the counting text. Task 11 has eight test bullets. Split it at the seam the design already has: 10a is the token pass (ids, arrays, ceiling, MemoryError, unparsed files) with its tests, and 10b is the window pass (hash, index, confirmation, overlap, marking, `per_file`, counting) with its tests. Each half can then be committed on green.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:117"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Monkeypatched constants have to be read at call time",
+   "description": "Task 11 lowers `DUPLICATION_MAX_TOKENS` with `monkeypatch` (task:138) and patches the hash step (task:137). Both work only if `measure_duplication` and the hash function read module globals when called. A default argument such as `max_tokens: int = DUPLICATION_MAX_TOKENS` binds at import, and the patch does nothing. Task 10 should say so.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:123"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Task 3 leaves nested-def decorators, defaults and class bodies unspecified",
+   "description": "Task 3 says the walk doesn't descend into a nested `FunctionDef`. A nested def's decorators and default values run in the enclosing scope, so an `if` expression there is skipped for the parent. Pick one rule. Separately, \"one public function\" (task:49) plus an exported counting text (task:57) is two exports.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:56"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Task 7 doesn't say what the shared read helper returns for an undecodable file",
+   "description": "`_measure_source` has three outcomes: OSError means unparsed and not counted; UnicodeDecodeError means counted with replacement characters and unparsed; success means counted. Task 7 extracts \"the read-and-decode step\" (task:94) and Task 10 reuses it (task:121), but neither says what it returns. Duplication can't distinguish \"unreadable\" from \"counted but undecodable\" without guessing. Specify the return type in Task 7.",
+   "location": "src/squadron/metrology/snapshot/lengths.py:156"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Task 13's fixtures can't show that tokenizer failure is isolated",
+   "description": "Both fixtures (an unterminated triple-quoted string and bad indentation) also fail `ast.parse`, which is in `_PARSE_ERRORS` (`python_adapter.py:81`). Their function length is already unparsed, so \"function length is unaffected\" holds whatever the tokenizer does. The isolation claim (design:124) needs a file that `ast` accepts and `tokenize` rejects, or a test that patches the tokenizer to raise and checks that length is unchanged.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:154"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Logging counts don't match the design's \"once per language\"",
+   "description": "Design:102 says a coverage warning appears once per language. Task 23 calls `tool_failed` once per metric, and `tool_failed` logs a WARNING on every call (`tool_support.py:51-53`), so one failure logs twice per language. Task 21 adds a WARNING for every absence, so `coverage_not_configured` warns on every snapshot of a project without coverage. Decide which WARNINGs are wanted and state the count, since tests will check it.",
+   "location": "src/squadron/metrology/snapshot/tool_support.py:42"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Walkthrough step 10 can end up checking nothing, because step 8 may replace its record",
+   "description": "Task 29 step 10 needs a 400-written snapshot (task:280). Step 8 re-snapshots context-forge, and `write_snapshot` replaces a record that has the same (project, commit) id (`store.py:422-444`). If context-forge's HEAD is the commit 400 recorded, step 8 removes the record step 10 needs. The fallback (record \"none exists\") covers this, but the check would then prove nothing. Run the old-record check before step 8.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:280"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "A non-string config value would fail with a raw exception",
+   "description": "`get_config` doesn't type-check, and `_read_exclusions` checks `isinstance(raw, str)` before using the value (`preflight.py:111`). Task 16's parser (task:175) rejects empty, absolute and `..` values but not a non-string value. A hand-edited `metrology.coverage_report = 5` would reach the parser and raise a raw exception, not `SnapshotPreflightError`. `sq config set` coerces to str, so this needs a hand-edited file. Add the same type check.",
+   "location": "src/squadron/metrology/snapshot/preflight.py:107"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Repos built with `snapshot_git_repo` need the report listed in `.gitignore`",
+   "description": "Tasks 22 and 26 need \"a gitignored report\" (task:222). `snapshot_git_repo` commits only the files it's given, so the test must add a `.gitignore` entry for the report. Otherwise preflight refuses the dirty tree before the test reaches the coverage code.",
+   "location": "tests/metrology/snapshot/conftest.py:25"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Task 21 doesn't say to read the key with `get_config`",
+   "description": "Design:216 says the reader resolves the key with `get_config(key, cwd=repo_root)`. Task 16 says so (task:176), but Task 21's ordered steps (task:211-217) begin with \"key unset\" and don't name the call. `_read_limit` (`preflight.py:96`) shows the pattern.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:212"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The design has no Test Cases section",
+   "description": "The criterion about covering Test Cases lines doesn't apply. I checked against the Success Criteria and the failure-mode table instead.",
+   "location": "project-documents/user/slices/401-slice.complexity-duplication-and-coverage.md:260"
+  }
+ ]
+}

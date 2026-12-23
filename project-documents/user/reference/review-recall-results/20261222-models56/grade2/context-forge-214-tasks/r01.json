@@ -1,0 +1,117 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 0 stops for the Project Manager on a reason the rules don't allow",
+   "description": "The step says to stop and ask the Project Manager if `cf config get git.integration_branch` is non-empty. The key exists (`packages/core/src/config/ConfigKeys.ts:146-148`) and defaults to `''`, so the expected value holds. A non-empty value is a configured setting whose own description says work branches fork from it. Choosing that base needs no spending, credentials, merge to main, or scope change, so the wait isn't allowed. Replace the stop with: base the branch on the configured value and name that base in the final message.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Commit steps are checkbox tasks, and they inflate the task list",
+   "description": "Five commit steps (lines 71, 94, 117, 126, 134) are checkbox tasks with task numbers. Commit markers must be plain `**Commit**:` lines, never checkboxes. The markers at 2C, 3C and 4C are already at tested points, so each can become a plain line at the end of Tasks 2, 3 and 4. The 5C and 6C markers can stay conditional lines or be dropped. Removing the five checkbox entries takes the plan from 15 tasks to 10 for a change touching three source files.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 5 and Task 6 commits are labelled docs-only, and lint is not checked until Task 6",
+   "description": "Task 5 says any unexplained DIFF is a bug to fix, with a test added in the matching test file (line 122). Those are code and test changes, but 5C is labelled `docs: record slice 214 parity sweep results` and runs only \"if Task 5 changed files\". A code fix therefore lands under a docs message or has no commit at all. Task 6 (line 134) has the same problem if lint fixes touch source. Lint also first appears at line 130. No success line for Tasks 2, 3 or 4 (lines 57, 82, 104) runs `pnpm lint`, so the 2C, 3C and 4C commits can contain lint errors that surface only after they are made. Fix: give code fixes from Tasks 5 and 6 their own commit with an accurate message, and add `pnpm lint` to the success lines of Tasks 2, 3 and 4.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:126"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "A worktree cf doesn't know about reads the main checkout's guide",
+   "description": "The design requires that a worktree use its own guide copy (design line 173). Task 4 resolves the root the same way `frontmatter` does (task line 100). When the invoking directory is a git worktree that is not registered with cf, `resolveProjectWorktree` falls through to step 2b. That step returns the main project with no `worktreeId`, so `resolveOperationPath` returns `projectPath`, the main checkout. `--project` run from inside such a worktree does the same, because `project.ts:104-107` sets `worktreeId` only for a registered match. Task 4T's worktree case (line 114) uses a registered worktree, so it never exercises this path. Either narrow the design criterion to registered worktrees, or add a step that takes the checkout root from `git rev-parse --show-toplevel` when resolution lands on the main checkout, with a test for it.",
+   "location": "packages/cli/src/utils/project.ts:119-131"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "No CLI-level test for the unreadable, directory and no-marker exit-2 cases",
+   "description": "Downgraded from concern on reflection, kept as a note in the list below. The text is in \"Notes\" as the closing item of this set.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:113"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "Task 2 doesn't say that the missing-heading text keeps the hashes",
+   "description": "The output contract is `missing: ## Value` (design lines 120, 135, 168). Task 2 says `RequiredHeading` keeps the \"original heading text\", and 2T (line 61) says \"original text\". Read literally, that could be stored as `Value`. Task 4T (line 109) would catch it, but the task should say the stored text is the whole trimmed heading line.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:48"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Task 1 is a two-bullet change, and its barrel step is left conditional",
+   "description": "The barrel lists names explicitly (line 24 lists `GUIDE_RELATIVE_PATH`). The CLI imports this group from `@context-forge/core/node` (`packages/cli/src/commands/setup-ide.ts:5-10`), which re-exports the barrel through `packages/core/src/node.ts:17`. So the new constant has to be added to the list. Task 1's success line (task line 44) is only `pnpm -r build`, which passes without the export because nothing imports the constant until Task 4. Make the barrel addition unconditional and check it. Merging Task 1 into Task 2 would also suit its size.",
+   "location": "packages/core/src/guides/index.ts:24"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "`parseFrontmatter` takes a path and swallows read errors",
+   "description": "Task 3 says to \"parse frontmatter with `parseFrontmatter`\" (line 78) without its signature. The function takes a file path, not text, and returns `{ found, data }`, so `docType` is read from `data.docType`. Its catch at lines 63-65 turns every error into `found: false`. A read failure at that step therefore reports \"frontmatter must declare docType\" with exit 1, not an I/O error with exit 2. The design says every I/O failure exits 2 (line 78), and task line 79 wraps fs errors, but a swallowed error never reaches that wrap. Preflight makes this unlikely in normal use. Fix: read the text once inside a try that wraps errors, and take `docType` from that text.",
+   "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:9"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "`SliceDesignValidationError` gets code UNKNOWN in JSON error mode",
+   "description": "`handleError` assigns a code and suggestion only to `UserError` (lines 49-52). A plain Error subclass therefore produces `\"code\": \"UNKNOWN\"` on stderr in `--json` mode, so an agent can't tell a missing template from a bad flag. The design sets no codes, so this is a note. Extending `UserError` with an `ErrorCode` would fix it. Separately, `-j` never enables JSON error mode, because `packages/cli/src/index.ts:178` checks only `--json`. That predates this slice.",
+   "location": "packages/cli/src/utils/errors.ts:46"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Task 4T leaves four harness details unstated",
+   "description": "(a) CLI tests import core from `dist` (`packages/core/package.json:6-16`), so `pnpm -r build` must run before `pnpm --filter @context-forge/cli test`. The 4T success line doesn't say so. (b) Vitest runs inside `packages/cli`, so `project-documents/...` paths must be computed from the test file, not left relative. (c) Human output goes through `console.log` and JSON through `process.stdout.write` (`validate.test.ts:60-62`), so an \"empty stdout\" assertion must spy on both. (d) The worktree case needs a slice-design template inside each fixture worktree; `validate-worktree-scope.test.ts:37-57` writes only slice documents.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:107"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "The real-design files are chosen by a rule, and one case repeats",
+   "description": "4T says \"several files ... that pass the bash script today\" without naming them. The agent has to run the script to choose, and the set depends on documents other slices may edit. Name two or three files and say to check each against the script. Task 3T's line 87 (214 against the template) repeats the 214 case from 4T (line 108). The criteria need only one of them, so keep one.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:108"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "No CLI test for the unreadable, directory and no-marker exit-2 cases",
+   "description": "The success criterion (design line 171) requires that no arguments, a non-regular file, an unreadable file, an unreadable template and a no-marker template each exit 2 with empty stdout, including under `--json`. The 4T list (line 113) covers only no arguments, a nonexistent path, a valid file before a missing one, and a missing template. Core tests check the error type for the directory and no-marker cases (line 91), and every error goes through one catch, so the risk is low. Add CLI cases for a directory passed as a file and a template with no markers. For unreadable cases, say how to build them: `chmod 000`, skipped when running as root, since root can read any file.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:113"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Multiple missing sections have no CLI output test",
+   "description": "Design line 168 requires one `missing:` line per missing section. The 4T broken copy (line 109) removes one section. Task 2T (line 68) covers the order of `missingHeadings`, but nothing checks the printed lines when two sections are missing. Add a two-section copy to 4T.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:109"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The walkthrough and sweep depend on cf registration, and the sweep hides stderr",
+   "description": "Step 6 and Walkthrough steps 1\u20135 run without `--project`. Resolution exits 2 unless the cwd is a registered project or matches one (`packages/cli/src/utils/project.ts:135-142`), and the task doesn't say so. In the sweep (design line 215), `$(...)` captures only stdout. An exit-2 run gives an empty `cf=` side and a DIFF line with no cause. Tell the agent to pass `--project <id>`, or to check registration with `cf project list`, and to read stderr whenever a DIFF has an empty side.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:121"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Relative file arguments have no stated base",
+   "description": "Task 4 says paths are printed as given, and the walkthrough runs from the repo root. The task doesn't say whether a relative file argument resolves against the cwd or the checkout root. `cf validate frontmatter` resolves against the root (`packages/cli/src/commands/validate.ts:165-171`). With `--project` run from another directory, the two choices give different results. Pick one and state it.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:101"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The slice design has no Test Cases section",
+   "description": "The coverage rule refers to a Test Cases section, and this design has none. I checked the tasks against Functional Requirements (lines 166\u2013173), Technical Requirements (175\u2013183) and the Verification Walkthrough (188\u2013219). Each line is covered by a task, subject to the coverage and test-harness notes above.",
+   "location": "project-documents/user/slices/214-slice.native-slice-design-validation.md:175"
+  }
+ ]
+}

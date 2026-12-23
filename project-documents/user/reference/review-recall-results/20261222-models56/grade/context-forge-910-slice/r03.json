@@ -1,0 +1,82 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "All three WorkflowNavigator sites are `SliceStatus.status`, which the design excludes",
+   "description": "The design lists \"3 `=== 'complete'` checks\" to sweep in `WorkflowNavigator.ts` (lines 36, 75, 90). The only bare literals there are:\n- `packages/core/src/introspection/WorkflowNavigator.ts:312`: `slice.status === 'complete'`\n- `packages/core/src/introspection/WorkflowNavigator.ts:345`: `slice.status === 'complete'`\n- `packages/core/src/introspection/WorkflowNavigator.ts:588`: `return { ...base, status: 'complete', taskProgress }`, which is an assignment rather than a check\n\nAll three are `SliceStatus.status` values. Line 49, TD-3 (line 106) and the success criterion on line 136 say that union must stay untouched. An implementer cannot satisfy both instructions.\n\nThe file's real `NormalizedStatus` comparisons (lines 319, 577, 695) already use `STATUS`. Fix: remove `WorkflowNavigator.ts` from the scope table, component table and migration step 4, and list these three lines as excluded. The success-criterion grep must allow for them too.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:36"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Most `ConsistencyChecker` sites are raw frontmatter tokens, not `NormalizedStatus` values",
+   "description": "The file has 33 literals in code. Only 6 involve a `NormalizedStatus`-typed value (`taskResult.inferredStatus` or `computed`, at lines 286, 325, 352, 392, 519, 535). The other 27 are of two kinds:\n- comparisons against lowercased frontmatter strings (`fmStatus`, `planStatus`, `archStatus`);\n- `fixAction.detail.value` strings that are written to disk.\n\nTD-2 says raw frontmatter tokens are a separate vocabulary that must not be conflated with `STATUS`. Sweeping these 27 does conflate them. It also makes the Value claim (line 23) risky: respelling `STATUS.InProgress` would silently change what gets written to files and what gets matched.\n\nThe vocabularies already disagree:\n- Lines 373 and 392 compare `fmStatus` to `'not-started'` and `'in-progress'` without converting underscores. Canonical `not_started` and `in_progress` frontmatter therefore never matches.\n- Line 530 writes `'in_progress'`, while lines 368, 403, 728, 825 and 978 write `'in-progress'`.\n\nFix: decide explicitly in a TD. Either exclude the raw-token sites, or sweep them and state that `STATUS` is also the on-disk spelling at those sites. Record the underscore mismatch as a separate defect; fixing it here would change behavior.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:33"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Site counts are wrong, and following them leaves a literal behind",
+   "description": "- **`statusNormalizer.ts`:** `STATUS_MAP` has 14 values to sweep, not 13 (`statusNormalizer.ts:5-18`). Of the 16 grep matches, 2 are quoted alias keys (`'in-progress'`, `'not-started'`), not 3. Sweeping 13, as lines 78 and 89 direct, leaves one bare value.\n- **`types.ts`:** there are 3 in-scope literals, not 5 (line 44). Of the 8 matches, 4 are the `STATUS` definition and 1 is the excluded `SliceStatus` member at line 269.\n- **`ConsistencyChecker.ts`:** the figure of 36 includes 3 literals in the comment at line 514. There are 33 in code, and not all are comparisons.\n\nThe real total of in-code literals in the listed files is 58 if the raw-token sites are kept and `WorkflowNavigator.ts` is dropped, not about 65. Fix the figures at lines 34, 35, 41, 78, 82 and 89.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:34-35"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The claim that no test asserts these literals is false",
+   "description": "Many test files assert them directly, for example:\n- `taskFileParser.test.ts:48`: `expect(result.inferredStatus).toBe('in-progress')`\n- `statusNormalizer.test.ts:7`\n- `slicePlanParser.test.ts:15`\n- `ConsistencyChecker.test.ts:313` and `:545`\n- `types.test.ts:6-9`\n\nThe conclusion that no test needs rewriting still holds, because the values don't change. Fix: replace the claim with \"tests assert the literal values and stay unchanged\".",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:51"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Six disk-writing values being swept have no test on the value",
+   "description": "The design treats the existing suite as the full regression guard. The architecture requires test coverage that verifies preserved behavior before and after (900-arch line 37).\n\nNo assertion checks the written value at `ConsistencyChecker.ts` lines 480, 728, 744, 825, 841 or 914. The tests for these rules check only the finding's presence, `fixable`, the type or the path. Writing `STATUS.InProgress` where `'complete'` belongs would compile and, as far as these tests show, pass, then write the wrong status under `cf check --fix`.\n\nFix: add `fixAction.detail` assertions for these six before the sweep. This also changes the \"no test changes\" statement.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:85"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The success-criterion grep cannot pass, and the walkthrough's expected output is wrong",
+   "description": "- With `-roE` and no `-n`, output lines look like `path:'complete'`. The filter `introspection/types.ts:[3-6]:` never matches, so the `STATUS` definition is always reported.\n- \"Zero matches in the six swept files\" is impossible. The quoted alias keys in `statusNormalizer.ts` must stay, as must `types.ts:269`.\n- The grep also matches comments (`ConsistencyChecker.ts:514`).\n- Line 151 expects 4 `SliceStatus.status` matches, but only one member of that union matches the pattern.\n- Line 151 also omits the alias keys, the comment at `ProjectModelBuilder.ts:179` and the `WorkflowNavigator` sites.\n\nFix: use `-rnoE` and give an explicit list of the allowed remaining `file:line` matches.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:135"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "`pnpm -r test` stops at the known core failures",
+   "description": "Recursive runs in pnpm bail on the first failing package by default. The design expects 3 failures in `core`, and `cli` and `mcp-server` depend on it. Their counts on lines 92 and 142 would therefore never be produced.\n\nFix: use `pnpm -r --no-bail test` on lines 92, 142 and 157. The workspace also includes `packages/electron`, whose `test` script is plain `vitest` (watch mode in a terminal). Run it with `test:run` or filter it out.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:92"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "One production literal outside `core` is left out",
+   "description": "`packages/cli/src/commands/arch.ts:189` has `s.status === 'complete'`, and that file already imports `STATUS`. The design limits the sweep to `core` while claiming every reference becomes compiler-checked. The slice plan says \"all literal sites\". Either add this one line or narrow the claim.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:23"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Smaller inaccurate statements about the code",
+   "description": "- **Lines 86-87:** retyping `inferredStatus` alone would not break the build. The new type is a superset, so bare strings still assign. `STATUS.*` would also assign to the old union. Landing them together is harmless, but the stated reason is wrong.\n- **Line 50:** the `'unknown'` fallback is at `ProjectModelBuilder.ts:181`; line 179 is a comment.\n- **Line 113:** `statusDerivation.ts:1` uses one combined import (`STATUS, type NormalizedStatus`), not two separate ones.\n- **Line 84:** `TaskFileResult` is exported, so retyping it does widen a public type. I found no consumer that breaks.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:86"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The live-command check does not show that output is unchanged",
+   "description": "`cf` may resolve to an installed release rather than this build, and no step captures output before the sweep. Run `node packages/cli/dist/index.js \u2026` before and after and diff the results, or drop the step.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:160-165"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Repeated content could be trimmed",
+   "description": "The component table repeats the scope table, including its wrong counts. TD-2, TD-3 and \"Deferred to Other Slices\" restate the exclusion bullets. Keeping one inventory and one statement of each exclusion would leave fewer places to drift.",
+   "location": "project-documents/user/slices/910-slice.centralize-normalizedstatus-references.md:66-78"
+  }
+ ]
+}

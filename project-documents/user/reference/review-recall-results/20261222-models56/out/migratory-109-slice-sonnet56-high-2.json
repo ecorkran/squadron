@@ -1,0 +1,323 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Zero-neighbor agents get a nonzero force, contrary to the design's claim",
+      "description": "In the cohesion pattern, an agent with `counts == 0` gets `center_of_mass = 0 / 1 = [0,0]`. The force is then `(0 - self_position) * weight`, which pulls the agent toward the world origin. Line 172 says the masked reduction produces zero force. That is false.\n\n- **Alignment and leadership:** the same \"(reduced value \u2212 self)\" shape gives `-velocity * weight`, an unintended drag. Lines 246-248 tell the implementer to copy the cohesion pattern.\n- **How often it happens:** this is normal use. With `config/default.yaml` (100 agents, 1000\u00d71000 world, radius 50), an agent starts with under one neighbor on average, so many have none.\n- **The current code:** `flocking.py:34-35`, `flocking.py:117-118` and `herding.py:74-75` skip these agents.\n\nFix: require the result to be zeroed where `counts == 0`, for example `np.where(counts[:, None] > 0, force, 0.0)`. Correct line 172. The example should also show the `(n_active, 2)` result being written into a zeroed `N\u00d72` array at `eval_indices`, which the `BulkForce` contract requires (`forces.py:31-34`).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:113-118",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The weight-lookup code is the per-agent Python loop the slice forbids",
+      "description": "`[profiles[pi].cohesion_weight for pi in state.profile_indices[eval_indices]]` is an O(n) Python loop inside every `BulkForce.__call__`. It contradicts:\n\n- line 198, \"No Python-level per-agent loops\", called the defining constraint;\n- line 19 and the slice plan's \"O(1) Python overhead regardless of agent count\";\n- architecture line 102, on keeping the force interface free of Python-level per-agent work.\n\nThe check at line 223 would also fail on a faithful implementation, because `for pi in state.profile_indices[eval_indices]` matches `for.*eval_indices`.\n\nFix: build a per-profile table and index it: `np.array([p.cohesion_weight for p in profiles])[state.profile_indices[eval_indices]]`. This loops over profiles only. Apply the same to `separation_radius` and the other weights. Adjust the grep so it matches what is actually forbidden.\n\nThe existing guards at `tests/test_herding.py:118-126` and `252-260` allow one `for` \"over active agents\". They would not catch this loop, so update their intent and comments.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:129-136",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The leadership zero-sum guard is missing",
+      "description": "`LeadershipForce` also returns zero when the neighbors' total leadership is below `1e-10` (`herding.py:80-81`), even when neighbors exist. The design covers only zero neighbors.\n\nThis is normal use: `AgentState.create` sets leadership to 0 (`state.py:71`), and I found nothing in the server that changes it. An unguarded vectorized division would give NaN forces.\n\nFix: add a Test Cases line: \"neighbors present, leadership sum 0 \u2192 zero force, no NaN\". The list at line 259 does not include it.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:170-172",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The tick-budget target is not a success criterion, and the live check cannot decide it",
+      "description": "Fixing overruns is the slice's main value (line 23). The architecture also targets tens of thousands of agents on one CPU process (line 36). Yet no success criterion states a latency, agent count or clustering level.\n\nThe only check is walkthrough step 2, which has these problems:\n\n- The server never exits, and no pass signal is named.\n- There is no recorded baseline to compare against.\n- Random spawn may not reach heavy clustering within the run.\n- The default config wires only three of the five forces, because leadership and momentum weights are unset.\n\nThe diagnosis is not backed by a profile in the design. The timed tick also includes log writing and broadcast (`server.py:163-171`). The per-agent query loop and the `max_speeds` comprehension (`tick.py:49-63`) remain, so \"eliminates the Python loop overhead entirely\" overstates the change.\n\nFix: add a criterion such as \"N=100, all agents mutually neighbors, all five forces: `tick()` under 50 ms\". The agent can check it with a scripted benchmark, run before and after the change.",
+      "file_ref": null,
+      "category": "nfr",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:186-215",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Padded-array memory is understated for the architecture's scale",
+      "description": "Line 144 says CSR has no benefit at n \u2264 10K, and line 148 says memory matters only at 100K+. Row width is the largest neighbor count of any active agent, so one dense cluster widens every row.\n\nAt n=10K with k near n:\n\n- `indices` is about 800 MB.\n- Each gathered position or velocity array is about 1.6 GB.\n- Separation needs several such temporaries.\n\nThe current loop allocates only per agent, so it is slow in that case but does not run out of memory. `entity_capacity` is 10000 in `config/default.yaml`, and the architecture targets tens of thousands (line 36).\n\nFix: correct these statements and state the supported n\u00d7k bound. If that bound is below the architecture's target, say so, or process rows in chunks.",
+      "file_ref": null,
+      "category": "performance",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:142-148",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Slice 103's design and tasks still use the old interface",
+      "description": "Line 178 says predator-prey forces will consume `NeighborData`. The existing 103 design specifies `FlightForce` and `PursuitForce` with `neighbor_lists`, per-agent loops and \"no changes to tick()\" (`103-slice.predator-prey-dynamics.md:396-552`). Its tasks file does the same (`103-tasks.predator-prey-dynamics.md:98`), and both are `not_started`. Implemented as written, those forces would break against the new protocol.\n\nFix: record under Integration Points that the 103 design and tasks must be revised to use `NeighborData` before implementation.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:176-180",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Slice 105 does not include a batch query",
+      "description": "Lines 45, 101 and 184 assign query-loop vectorization or a batch query to slice 105. The slice plan's entry for 105 (line 34) covers only a spatial hash grid behind the existing per-query interface. As planned, nobody owns removing the loop. Reword these lines so they don't promise it.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:45",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Test Cases lines worth adding",
+      "description": "- **Empty `active_indices`:** the builder returns shape `(0, 0)` and forces are all zero. A bare `counts.max()` would raise, whereas the current loop just does nothing.\n- **Padded slots in separation:** no divide-by-zero or NaN. The `-1` padding is in fact dereferenced by the gather at line 111 (it reads the last agent), so line 80's \"never dereferenced\" is wrong. The mask has to be applied before dividing.\n- **Coincident agents:** the current separation code yields NaN (0/0). State whether \"identical output\" preserves that.\n- **Stationary agent in momentum:** speed below `1e-10` gives zero force.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:256-260",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Smaller inaccuracies and ambiguities",
+      "description": "- `MomentumForce` is listed among the \"five neighbor-dependent forces\" (lines 35, 105, 190), but lines 125 and `herding.py:34-42` show it uses no neighbors.\n- Line 254 allows changing `tick.py` and the protocol right after step 1. The loop-based forces would then receive `NeighborData` and fail on `neighbor_lists[list_idx]` until each is rewritten.\n- \"Skip the entry\" (line 88) could be built element by element, which is O(n\u00d7k) Python again. Say the builder filters each row with a NumPy mask.\n- `np.allclose(..., atol=1e-12)` (line 258) keeps the default `rtol=1e-5`. Set `rtol` explicitly if float64-level equivalence is meant.\n- The `neighbor_lists` docstring example at `repulsor.py:20` needs updating with the protocol.",
+      "file_ref": null,
+      "category": "documentation",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:242-260",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Placement, dependency direction and existing-code description",
+      "description": "- `engine/neighbors.py` keeps padding inside the engine and leaves `SpatialQuery` unaware of it, consistent with the pluggable-query principle.\n- `tick.py` is the only production caller that builds neighbor lists. `force_builder.py` and `simulation.py` need no signature change.\n- The three non-neighbor forces are already vectorized, as stated.\n- The five forces and the single protocol change match the slice plan's entry.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:150-168",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Zero-neighbor agents get a nonzero force, contrary to the design's claim",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:113-118",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The weight-lookup code is the per-agent Python loop the slice forbids",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:129-136",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "The leadership zero-sum guard is missing",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:170-172",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "nfr",
+      "raw_category": null,
+      "summary": "The tick-budget target is not a success criterion, and the live check cannot decide it",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:186-215",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "performance",
+      "raw_category": null,
+      "summary": "Padded-array memory is understated for the architecture's scale",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:142-148",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Slice 103's design and tasks still use the old interface",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:176-180",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Slice 105 does not include a batch query",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:45",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Test Cases lines worth adding",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:256-260",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "documentation",
+      "raw_category": null,
+      "summary": "Smaller inaccuracies and ambiguities",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:242-260",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "pass",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "Placement, dependency direction and existing-code description",
+      "location": "project-documents/user/slices/109-slice.force-computation-vectorization.md:150-168",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/109-slice.force-computation-vectorization.md",
+    "against": "project-documents/user/architecture/100-slices.behavior-engine.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice"
+  },
+  "timestamp": "2026-12-23T00:11:31.813553",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 35,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/109-slice.force-computation-vectorization.md",
+      "chars": 15143,
+      "sha256": "c373e14f5e8b4b84caeff32c472caae2ff7d1a00a45f7bbab31b53963381a7bf",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/100-slices.behavior-engine.md",
+      "chars": 8054,
+      "sha256": "9282bdb49b1010e714d9fa3524a066131fa8ea60d54f4ebe0680661361218464",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/engine/forces.py",
+    "src/migratory/engine/flocking.py",
+    "src/migratory/engine/herding.py",
+    "src/migratory/engine/repulsor.py",
+    "src/migratory/engine/tick.py",
+    "src/migratory/engine/__init__.py",
+    "/Users/manta/.claude/projects/-Users-manta--config-squadron-reading-20261122-wt-migratory-109-slice/84c42d36-b19d-43b5-a07a-35590b3b4259/tool-results/toolu_011LABTh9pZKz6Q3N2FsBfpV.txt",
+    "src/migratory_server/tick.py",
+    "src/migratory_server/force_builder.py",
+    "src/migratory_server/__main__.py",
+    "src/migratory/spatial/brute_force.py",
+    "src/migratory/engine/profile.py",
+    "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "tests/test_herding.py",
+    "tests/test_flocking.py",
+    "src/migratory_server/simulation.py",
+    "config/default.yaml",
+    "project-documents/user/slices/103-slice.predator-prey-dynamics.md",
+    "src/migratory/engine/state.py",
+    "src/migratory_server/server.py"
+  ],
+  "searches": [
+    "list_files **/*.py in .",
+    "list_files project-documents/user/**/*.md in .",
+    "grep neighbor_lists|BulkForce|neighbor_list|query_radius|NeighborData|CohesionForce|SeparationForce|AlignmentForce|LeadershipForce|MomentumForce|VelocityDrag|ConstantDrift|WorldBoundsRepulsor in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice",
+    "grep 100-arch|Vectoriz|vectoriz|hot loop|GPU|determinis|latency|budget|tick rate|ms\\b in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/project-documents/user/architecture/100-arch.behavior-engine.md",
+    "grep . in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/tests/test_repulsor.py",
+    "grep force_fn\\(|forces\\[|drift\\(|drag\\(|repulsor\\(|\\(state, \\[|\\[\\], |, None\\)$ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/tests",
+    "list_files **/*.{yaml,yml,json,toml} in .",
+    "grep packages|where|testpaths|pythonpath|name =|scripts|dependencies|numpy in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/pyproject.toml",
+    "grep leadership|class AgentState|def create|profile_indices in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/src",
+    "grep NeighborData|neighbor_lists|build_neighbor|neighbors\\.py|BulkForce in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/project-documents/user/slices",
+    "grep tick\\(|neighbor|force in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/tests/test_tick.py",
+    "grep build_forces|SimulationManager\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/src/migratory_server/server.py",
+    "grep migratory_server|python -m|migratory-server|PYTHONPATH in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/project-documents/user/slices/308-slice.server-force-wiring.md",
+    "grep def resolve_config_path in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/src/migratory_server/config.py",
+    "grep neighbor_lists|for list_idx|109|status: in /Users/manta/.config/squadron/reading-20261122/wt/migratory-109-slice/project-documents/user/tasks/103-tasks.predator-prey-dynamics.md"
+  ],
+  "sections_in_document": 32,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 36,
+  "prompt_tokens": 607843,
+  "cached_tokens": 504656,
+  "cache_write_tokens": 103169,
+  "completion_tokens": 19725,
+  "reasoning_tokens": null,
+  "duration_seconds": 123.27812799997628,
+  "cost_usd": 0.6615024999999999,
+  "cost_basis": "provider"
+}

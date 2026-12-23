@@ -1,0 +1,633 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Refusals raise exception types that are never named, and the command only catches `CodeHostError`",
+      "description": "Task 14 (line 324) makes `except CodeHostError` \u2192 `render_code_host_error` \u2192 `typer.Exit(1)` the command's only handler pattern. But the refusals the plan creates raise exceptions whose types are never given:\n- Task 3.1 line 79: the detached-HEAD raise.\n- Task 5.1 line 119: the integration-branch refusal.\n- Task 6.1 lines 139-140: the missing/behind refusals.\n- Task 12.1 line 282: the presence-check failure.\n\nTask 3 cannot match `_branch_for` (`src/squadron/codehost/github_cli.py:187-191` raises `TargetUnresolvableError`). `current_branch` goes in `review/git_utils.py`, and `review/` is forbidden from importing `codehost` (`tests/codehost/test_import_boundaries.py:27,74-87`). So that raise has to be a new non-`CodeHostError` type. As written, Task 13 reaches these paths with no handler, and the operator sees a traceback instead of exit 1 with a message. Also, the 13.2 cases \"identity refusal exits 1\" and \"failed presence check exits 1\" can only pass if someone catches the right type.\n\nFix: name each exception, either a `pr/errors.py` hierarchy or `CodeHostError` subclasses for the host-facing ones. Have Task 13.1 list the handler for each type, and cover detached HEAD, the base refusal and both push refusals in 13.2.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/codehost/errors.py:19-28",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A timeout or failure in `ls-remote` is not a `CodeHostError`, so the Task 14 matrix row for it cannot pass",
+      "description": "Task 6.1 (line 141) runs `git ls-remote` through `host.runner`. When the call outlives its timeout, the runner raises `ProcessTimedOutError` (`process_runner.py:49`), which is a bare `Exception`. Only `GitHubCli._run_gh` turns it into `HostCommandTimeoutError` (`github_cli.py:493-495`), and `codehost/refs.py` does not convert it at all. Task 14.1 (lines 320-324) expects a scripted `ProcessTimedOutError` at the `ls-remote` site to exit 1 through `except CodeHostError`. It will propagate uncaught.\n\nTask 14 also asks for \"a classified transport failure\" at the git site, but nothing says how a non-zero `ls-remote` exit gets classified. The 6.2 case \"`ls-remote` returning no matching ref\" (line 147) has no expected outcome either: after `branch_exists` returned true, is that a refusal or a race?\n\nFix: in Task 6.1, convert `ProcessTimedOutError` to `HostCommandTimeoutError`, map a non-zero exit to a named `CodeHostError` subclass, and state the empty-output outcome.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/core/process_runner.py:49-55",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new git helpers bypass the host runner, so the fake-runner CLI tests cannot script them",
+      "description": "Task 3 builds `current_branch` and `commits_in_range` on `run_git`, which calls `subprocess.run` directly (`src/squadron/review/git_utils.py:39-48`). Task 8's `git rev-list` names no runner at all. The existing seam rule says the opposite: \"Git work goes through the host's own runner, not a second one\" (`pr.py:48-51`, and `protocol.py:35-42`).\n\nTasks 13.2 and 14.1 test \"against the fake runner\". `FakeProcessRunner` (`tests/codehost/fake_runner.py:42-67`) only sees calls that go through `host.runner`, so these git calls would run against whatever real repository the test happens to sit in. The happy path, dry-run equality and the \"composer never called\" ordering checks then depend on the machine running the tests.\n\nFix: pass a `ProcessRunner` into the new helpers (or put them beside `codehost/refs.py`) and send every git call on the create path, including `rev-list`, through `host.runner`. Alternatively, Task 13.2 must say how those calls are faked.",
+      "file_ref": null,
+      "category": "testability",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/pr.py:47-51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Nothing produces the local head sha",
+      "description": "Task 6.1 (line 138) takes `local_sha` as a parameter. Task 3 adds only `current_branch` and `commits_in_range`. Task 13.1's order (line 298) runs \"resolve locator \u2192 preconditions\" without the design's \"current branch name \u2192 head\" step (LLD line 170) or any `rev-parse HEAD`. `_resolve_rev` exists, but it is private and goes through `run_git`.\n\nFix: add a head-sha read to Task 3, through the runner per the finding above. Make Task 13.1's order include current branch, then head sha, then preconditions.",
+      "file_ref": null,
+      "category": "gap",
+      "raw_category": null,
+      "location": "src/squadron/review/git_utils.py:339-344",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 7 says an empty commit range is impossible, but it can happen",
+      "description": "Task 7.1 (line 158) says \"an empty range is impossible here, since a PR with no commits cannot be opened\". The range is computed before `open_pull_request` ever runs, and Task 3.2 (line 87) tests exactly this case returning `[]`. It happens in normal use: a freshly pushed branch with no new commits, or head already merged into base.\n\nWith an empty list:\n- The \"What changed\" section has no no-input line (D4 says \"never\").\n- Task 10a's fallback to \"the first commit's subject \u2014 always present\" has nothing to index.\n- The model is called and tokens are spent before the host rejects the PR with a 422.\n\nFix: in Task 7, refuse an empty range before the model call with a named exception, and add a 7.2 case for it.",
+      "file_ref": null,
+      "category": "edge-case",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The commit range uses the local base branch, which can be missing or stale",
+      "description": "The base is confirmed on the host: `default_branch` returns the host's name, and `branch_exists` checks the host. But Task 3's `git log base..head` and Task 8's `git rev-list <base>..<head>` resolve `base` as a local ref. In a clone where the local base doesn't exist, the range fails. That happens with an integration branch confirmed only on the host, or with `--base release-x`. In the common case where local `main` is behind `origin/main`, the range includes commits the PR does not contain. The \"what changed\" list and the review-scan membership are then wrong without any warning.\n\nFix: in Tasks 3/7/8, resolve the range against `<locator.remote_name>/<base>`, refreshed or checked first. Or state and test what happens when the local base is missing or behind.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/codehost/github_cli.py:236-239",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Nothing reads the design file's text or the review's verdict",
+      "description": "`resolve_slice_info` returns paths only: `design_file` and `task_files`. Task 7 reads the task file and nothing else. Task 9's `PrFacts` (line 199) carries \"the slice design path\". But:\n- Task 10a (line 239) needs the design's H1.\n- Task 11 (line 260) feeds \"why\" from the design, which is prose input to the model.\n\nNo task reads the design's content into `PrInputs`/`PrFacts`. Similarly, `PrFacts` carries the review's verdict, but Task 8.1 (line 178) reads only `reviewedSha` from frontmatter. The verdict is written at `persistence.py:327`, and no task says to read it.\n\nFix: Task 7 reads the design text (with the H1 parsed or kept raw), Task 8 returns path, verdict and sha, and Task 9 lists all three as copied fields.",
+      "file_ref": null,
+      "category": "gap",
+      "raw_category": null,
+      "location": "src/squadron/review/persistence.py:113-119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 2.2's real-file test cannot pass against either candidate file",
+      "description": "Task 2.2 (line 67) asserts that \"both groups are non-empty\" for a real task file.\n- `384-tasks.post-findings-to-the-pr.md` has 166 checkboxes, every one `[x]` and zero `[ ]`, so the unchecked group is empty and the test fails.\n- This slice's own file starts with every item unchecked.\n- Task 16.4 (line 371) then marks every remaining item `[x]`, so even if the test passes mid-slice, it fails permanently once the slice closes.\n\nFix: commit a fixture copy of a real task file with mixed states under `tests/pr/fixtures/`, or assert only that the counts sum to the file's checkbox count.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/384-tasks.post-findings-to-the-pr.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"No tools\" on the `sdk` profile needs `allowed_tools=[]`, not `None`",
+      "description": "The SDK provider restricts tools only when `config.allowed_tools is not None`. With `None`, the CLI's full default tool set stays available, including Bash (the comment there cites issue #69). Task 10.1 (line 218) says \"Give the model no tools\" without naming the value. Task 10.2 (line 225) asserts \"no tools are requested\", which a `None` would satisfy while the SDK agent still has every tool. That breaks the traceability constraint D3 relies on.\n\nFix: specify `allowed_tools=[]` in `AgentConfig`, and assert `== []` in 10.2.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/providers/sdk/provider.py:64-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No task resolves `--model` aliases or a default profile",
+      "description": "Task 10.1 (line 217) takes `profile: str` \"exactly as the CLI flags supply them\", but `--profile` defaults to `None` throughout the CLI. The review path resolves model aliases with `resolve_model_alias`, uses the alias's profile, and then falls back through `_resolve_profile` (flag \u2192 template \u2192 `default_review_profile` config \u2192 `\"sdk\"`). Nothing in Tasks 10 or 13 specifies that chain.\n\nSo the slice's own \"default path (no flags)\" criterion has no defined profile. And `--model opus` would reach the provider as an alias name, not a model id.\n\nFix: in Task 13.1, resolve model and profile the same way the review path does, reusing or extracting that helper. Add 13.2 cases for no flags and for an alias.",
+      "file_ref": null,
+      "category": "gap",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/review.py:516-636",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 5.1 contradicts itself on an unreachable `cf`, and leaves `ContextForgeError` unhandled",
+      "description": "Line 122's bold heading says \"Do not degrade an unreachable `cf` to a default base\". The very next sentence degrades exactly that case to the host default. A junior implementer cannot satisfy both.\n\nThe task also distinguishes only \"unavailable\". `get_config` raises either `ContextForgeNotAvailable` or `ContextForgeError` (`src/squadron/integrations/context_forge.py:23-27,112-130`), and `resolve_diff_base` folds both into the default. If Task 5 copies that, a `cf` that is installed but fails silently retargets the PR to the host default. That is the silent write D1 exists to prevent.\n\nFix: state the outcome for each exception type (for example: `NotAvailable` means unset and is logged; `ContextForgeError` refuses), and reuse `INTEGRATION_BRANCH_KEY` (`git_utils.py:19`) instead of retyping the key.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/review/git_utils.py:318-330",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 6.2 and the slice's success criterion disagree about the push command",
+      "description": "The slice's success criterion (lines 545-546) says a branch whose host sha differs \"fails the same way with the same command\". D2 and Task 6.2's success line (149) say \"the two refusals name different commands\" (`git push -u` vs `git push`). One of them has to change, or the slice cannot be closed against its own criteria.\n\nFix: note the deviation in the task file and correct the LLD criterion.",
+      "file_ref": null,
+      "category": "traceability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The dry-run equality check runs two separate compositions, which cannot match live",
+      "description": "Task 13.2 (line 309) tests \"dry-run output equals the body the next real run sends\" across two runs with a deterministic fake. The design's Testing section (LLD lines 672-673) asks for a structural check that the body is bound once, \"rather than comparing two separately composed strings\".\n\nLive, Task 16.2 step 5 runs `sq pr create --dry-run` and then `sq pr create`. Those are two model calls, so the prose will differ, and the slice's criterion \"dry-run title and body equal what the next real run creates\" will fail.\n\nFix: either add a mechanism that carries one body across the two runs (for example, writing the dry-run body to a file that the real run reads), or narrow the criterion to equality within one run. Then test what is actually guaranteed.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Two slice criteria have no test",
+      "description": "- \"that branch is the base and the printed source says so\" (LLD 543-544): Task 5.2 tests the returned value, and Task 13.1 prints it, but no test asserts the stderr output.\n- \"On a non-slice branch in an unplanned repository \u2026 creation succeeds\" (LLD 537-538): Task 11.2 checks the body only, and Task 13.2 has no unplanned creation case.\n\nFix: add both cases to 13.2.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The live walkthrough leaves state on the host and has steps with no setup",
+      "description": "Task 16.2 (lines 355-358):\n- **Step 1:** dry-run still runs the preconditions, so the slice branch must already be pushed and `squadron-pr` must exist on the host (D1 says it \"may or may not have been pushed\"). No step runs `git push -u origin 385-slice.create-a-pr-with-a-good-message`, or confirms or pushes `squadron-pr`.\n- **Step 3:** `385-scratch` is pushed and never removed. Add `git push origin --delete 385-scratch && git branch -D 385-scratch`.\n- **Step 4:** no setup is given \u2014 which clone, which branch, and how it gets pushed so the preconditions pass.\n- **Step 5:** the live PR is left open, and nothing records whether to close it with `gh pr close <n>` or keep it as evidence. Task 16.4 later merges locally, so the PR would dangle.\n\nAll of these are left for a person to clean up.\n\nFix: add the push, cleanup and disposal commands to 16.2.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 16.4 hands the code-review choice to the Project Manager",
+      "description": "Line 372 says to \"Ask the Project Manager how they want it run\". This needs none of the allowed reasons: model spend is pre-authorized and no credentials are involved.\n\nFix: the agent runs `sq review code 385` with the configured default model and profile.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 16.4 merges the slice branch inside the task list",
+      "description": "Line 373 (\"Merge `385-slice\u2026` into `squadron-pr`\") cannot complete until the tasks are done, and the tasks are not done until it completes.\n\nFix: remove the item.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Marking skipped items `[x]` puts unverified work under \"how it was verified\"",
+      "description": "Task 16.4 (line 371) says to mark dropped or skipped items `[x]`. This slice reads `[x]` as verified and `[ ]` as a known gap (D4). Running `sq pr create` on this branch afterwards would list skipped work under \"How it was verified\". That is the false assertion the traceability rule forbids, and it also breaks the real-file test (see the Task 2.2 finding).\n\nFix: leave skipped items unchecked with a reason, or use whatever marker convention the visualizer supports for skipped items.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`resolve_reviews_dir` returns one directory, not \"both\"",
+      "description": "Task 8.1 (line 177) says to scan both the project and external directories \"by reusing `resolve_reviews_dir`\". That function picks one directory, using the project directory only if it exists, and needs `flag`, `host`, `owner` and `repository`. Say that it is called with `flag=None` and the locator's fields, and that one directory is scanned.",
+      "file_ref": null,
+      "category": "clarity",
+      "raw_category": null,
+      "location": "src/squadron/review/reviews_dir.py:56-93",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The composer's failure boundary is in the wrong layer for exit codes",
+      "description": "Task 10.1 (line 221) makes the broad catch \"become a non-zero exit\" inside `pr/body.py`, which should not raise `typer.Exit`. Task 10.2 (line 227) asserts \"exits non-zero \u2026 creates nothing\" in a unit test that has no command and no host. Have the composer raise a named composition error, map it in Task 13, and move the exit/no-write assertion to 13.2. `handle_message` is async, so the call site also needs `asyncio.run`, as `review.py:639` does.",
+      "file_ref": null,
+      "category": "layering",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 7 does not name the exceptions behind its degraded paths",
+      "description": "`resolve_slice_info` raises `ValueError` for an unknown index, and `cf` raises `ContextForgeNotAvailable`/`ContextForgeError`. Task 7.1 should name all three in its handlers, as `review.py:504-513` does. The 7.2 case \"`cf` unavailable entirely\" (line 165) has no expected outcome.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/review/persistence.py:96-97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 12.2's \"no host call\" assertion is vacuous",
+      "description": "`body.py` makes no host calls, so the line-287 assertion cannot fail. Task 13.2 already covers it (\"a failed presence check exits 1 with no write\"). Drop it from 12.2.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "unverified",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`tests/pr/__init__.py` is not listed",
+      "description": "Every existing test package has an `__init__.py`, and tests import through `tests.\u2026`. Task 1.1 should create `tests/pr/__init__.py` alongside `src/squadron/pr/__init__.py`.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "tests/codehost/__init__.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The `resolve_locator` extraction keeps existing test patches working",
+      "description": "The first steps of `resolve_and_fetch_pull_request` are as described: build the host, parse the target, list remotes, select a remote. The existing tests patch `squadron.cli.commands.pr.build_github_host` and `list_remotes` (`tests/cli/test_pr_show.py:114,376,399`, and the `test_review_pr*.py` files). Keeping `resolve_locator` in `pr.py` and calling those module-level names keeps every patch effective, which is what Task 4 says. `parse_target(None)` gives `CURRENT_BRANCH`, which routes to `_select_bare`, which is what `create` needs.",
+      "file_ref": null,
+      "category": "compatibility",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/pr.py:33-58",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The plan's claims about the code check out",
+      "description": "- The docstring reads \"One-shot summary execution for non-SDK provider profiles\".\n- The SDK gate sits in the caller (`pipeline/actions/summary.py:220`).\n- `HOST_COMMAND_TIMEOUT_SECONDS` (`github_cli.py:68`) and `GIT_QUERY_TIMEOUT_SECONDS` (`refs.py:28`, `remotes.py:29`) are both 30.\n- `open_pull_request` maps a 422 to `PullRequestCreationRejectedError` with a fix hint (`github_cli.py:349-356`).\n- `_find_slice_branch` and `_tasks_input` exist as described.\n- The import-boundary test has the single `pr_comment.py` carve-out that Task 15.1 must preserve.\n- 384's failure matrix exists at `tests/cli/test_review_pr_post_failures.py`.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/summary_oneshot.py:1",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Refusals raise exception types that are never named, and the command only catches `CodeHostError`",
+      "location": "src/squadron/codehost/errors.py:19-28",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "A timeout or failure in `ls-remote` is not a `CodeHostError`, so the Task 14 matrix row for it cannot pass",
+      "location": "src/squadron/core/process_runner.py:49-55",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "testability",
+      "raw_category": null,
+      "summary": "The new git helpers bypass the host runner, so the fake-runner CLI tests cannot script them",
+      "location": "src/squadron/cli/commands/pr.py:47-51",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "gap",
+      "raw_category": null,
+      "summary": "Nothing produces the local head sha",
+      "location": "src/squadron/review/git_utils.py:339-344",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "edge-case",
+      "raw_category": null,
+      "summary": "Task 7 says an empty commit range is impossible, but it can happen",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The commit range uses the local base branch, which can be missing or stale",
+      "location": "src/squadron/codehost/github_cli.py:236-239",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "gap",
+      "raw_category": null,
+      "summary": "Nothing reads the design file's text or the review's verdict",
+      "location": "src/squadron/review/persistence.py:113-119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 2.2's real-file test cannot pass against either candidate file",
+      "location": "project-documents/user/tasks/384-tasks.post-findings-to-the-pr.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "\"No tools\" on the `sdk` profile needs `allowed_tools=[]`, not `None`",
+      "location": "src/squadron/providers/sdk/provider.py:64-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "gap",
+      "raw_category": null,
+      "summary": "No task resolves `--model` aliases or a default profile",
+      "location": "src/squadron/cli/commands/review.py:516-636",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Task 5.1 contradicts itself on an unreachable `cf`, and leaves `ContextForgeError` unhandled",
+      "location": "src/squadron/review/git_utils.py:318-330",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "traceability",
+      "raw_category": null,
+      "summary": "Task 6.2 and the slice's success criterion disagree about the push command",
+      "location": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The dry-run equality check runs two separate compositions, which cannot match live",
+      "location": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Two slice criteria have no test",
+      "location": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "The live walkthrough leaves state on the host and has steps with no setup",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 16.4 hands the code-review choice to the Project Manager",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 16.4 merges the slice branch inside the task list",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Marking skipped items `[x]` puts unverified work under \"how it was verified\"",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "clarity",
+      "raw_category": null,
+      "summary": "`resolve_reviews_dir` returns one directory, not \"both\"",
+      "location": "src/squadron/review/reviews_dir.py:56-93",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "note",
+      "category": "layering",
+      "raw_category": null,
+      "summary": "The composer's failure boundary is in the wrong layer for exit codes",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "note",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Task 7 does not name the exceptions behind its degraded paths",
+      "location": "src/squadron/review/persistence.py:96-97",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F022",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 12.2's \"no host call\" assertion is vacuous",
+      "location": "unverified",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F023",
+      "severity": "note",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "`tests/pr/__init__.py` is not listed",
+      "location": "tests/codehost/__init__.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F024",
+      "severity": "pass",
+      "category": "compatibility",
+      "raw_category": null,
+      "summary": "The `resolve_locator` extraction keeps existing test patches working",
+      "location": "src/squadron/cli/commands/pr.py:33-58",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F025",
+      "severity": "pass",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The plan's claims about the code check out",
+      "location": "src/squadron/pipeline/summary_oneshot.py:1",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md",
+    "against": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-385-tasks"
+  },
+  "timestamp": "2026-12-22T22:07:40.333343",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 46,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md",
+      "chars": 31242,
+      "sha256": "381878477faf1d22cb0afbba09fb7fe833da9238bb3c50a0b7fcaf3a2dae9dcc",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md",
+      "chars": 40134,
+      "sha256": "3141ecab48791b1556c4383fa91cbb37855d5ccc07203c67c788f2bec8e1f6ee",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/review/git_utils.py",
+    "src/squadron/cli/commands/pr.py",
+    "src/squadron/codehost/targets.py",
+    "src/squadron/codehost/remotes.py",
+    "src/squadron/codehost/protocol.py",
+    "src/squadron/codehost/github_cli.py",
+    "src/squadron/codehost/refs.py",
+    "src/squadron/codehost/errors.py",
+    "src/squadron/review/persistence.py",
+    "src/squadron/review/reviews_dir.py",
+    "src/squadron/documents/frontmatter.py",
+    "tests/codehost/test_import_boundaries.py",
+    "tests/cli/test_review_pr_post_failures.py",
+    "src/squadron/pipeline/summary_oneshot.py",
+    "src/squadron/review/review_client.py",
+    "tests/pipeline/test_summary_oneshot.py",
+    "src/squadron/providers/sdk/provider.py",
+    "src/squadron/cli/commands/review.py"
+  ],
+  "searches": [
+    "list_files src/squadron/{cli/commands/pr.py,cli/commands/review_pr.py,review/git_utils.py,pipeline/summary_oneshot.py,pipeline/actions/summary.py,codehost/*.py,pr/**} in .",
+    "grep def (run_git|resolve_diff_base|_find_slice_branch|resolve_slice_info|read_frontmatter|resolve_reviews_dir|locate_review|run_review_with_profile|resolve_and_fetch_pull_request|_branch_for|render_code_host_error|_tasks_input|current_branch|commits_in_range)\\b in src",
+    "grep (GIT_QUERY_TIMEOUT_SECONDS|HOST_COMMAND_TIMEOUT_SECONDS|GIT_COMMAND_TIMEOUT_SECONDS)\\s*[:=] in src",
+    "grep class \\w+|def run\\b|timeout in src/squadron/core/process_runner.py",
+    "grep except|ProcessTimedOutError|resolve_and_fetch_pull_request|render_code_host_error|stderr|dry_run|def _post_review in src/squadron/cli/commands/review_pr.py",
+    "list_files tests/{cli/test_pr*,cli/test_review_pr*,codehost/test_import_boundaries.py,review/test_git_utils*.py,pipeline/test_summary_oneshot*.py,pr/**} in .",
+    "grep ProcessTimedOutError in tests",
+    "grep def (resolve_reviews_dir|resolve_slice_info)|class SliceInfo|^\\s+\\w+: .*$ in src/squadron/review/persistence.py",
+    "grep reviewedSha|reviewed_sha in src/squadron/review/persistence.py",
+    "grep monkeypatch\\.setattr|patch\\( in tests/cli",
+    "grep allowed_tools in src/squadron/core/models.py",
+    "grep allowed_tools (is None|==|or )|if not .*allowed_tools|allowed_tools is not None in src/squadron/providers",
+    "grep is_sdk_profile|sdk_session is None|capture_summary_via_profile in src/squadron",
+    "grep ^def test_|^class Test in tests/review/test_git_utils.py",
+    "list_files project-documents/user/{tasks/384-*,architecture/380-*,reviews/385-*,slices/384-*} in .",
+    "grep \\[[ xX]\\] in project-documents/user/tasks/384-tasks.post-findings-to-the-pr.md",
+    "grep ^\\s*[-*+] \\[[ xX]\\] in project-documents/user/tasks/384-tasks.post-findings-to-the-pr.md",
+    "grep \\[ \\] in project-documents/user/tasks/384-tasks.post-findings-to-the-pr.md",
+    "list_files project-documents/user/reviews/38[45]-* in .",
+    "grep class ContextForge\\w*|def get_config|raise ContextForge\\w+ in src/squadron/integrations/context_forge.py",
+    "grep ^# Slice Design:  in project-documents/user/slices",
+    "list_files project-documents/user/slices/*.md in .",
+    "grep \"--profile\"|\"--model\"|asyncio\\.run|def _run_review_command in src/squadron/cli/commands",
+    "grep def _resolve_model_and_profile|def resolve_model|resolve_profile|profile or |profile is None in src/squadron/cli/commands/review.py",
+    "list_files tests/{__init__.py,codehost/__init__.py,cli/__init__.py,review/__init__.py,codehost/fake_runner.py} in .",
+    "grep raise|def run|unscripted|exhausted in tests/codehost/fake_runner.py",
+    "list_files tests/**/test_{branch,tasks,base,preconditions,inputs,assembly,body}.py in ."
+  ],
+  "sections_in_document": 19,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 169,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 25,
+    "in_fences": 0,
+    "in_section": 25,
+    "surviving": 25
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 47,
+  "prompt_tokens": 1982434,
+  "cached_tokens": 1865813,
+  "cache_write_tokens": 116577,
+  "completion_tokens": 27134,
+  "reasoning_tokens": null,
+  "duration_seconds": 305.89394224993885,
+  "cost_usd": 1.8515781000000002,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,131 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Client document's \"derive, never invent\" invariant is violated by the default no-concept path",
+   "description": "Design Goal L51\u201352 says the client document \"is not a place where new claims about the project appear.\" Translation rule L234\u2013235 says unsupported claims are \"not asserted \u2014 the skill flags the gap.\" But L197\u2013200 says that without a concept, purpose comes \"from the initiative plan plus interview,\" and calls this \"the tested path\" because squadron itself has no concept. The field table (L218\u2013220) sources Problem and Audience only from the concept. With no concept, those fields have no source: they are either blank (unspecified) or filled from interview answers, which are new claims. L17 also says the two capabilities \"share that shape and nothing else,\" yet (b) reuses an interview that (a) runs. Decide before building: either interview answers become a sanctioned input with a provenance rule and the design goal changes, or unsourced fields render as explicit unknowns.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:197-200"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Staleness rule is self-referential and will warn on every fresh graph",
+   "description": "The graph and `meta.json` are tracked (L186\u2013190). `gitCommitHash` records HEAD at analysis time. Committing the refreshed graph creates a new commit, so HEAD is always at least one commit past the recorded hash, and any squadron document committed afterward adds more drift. The \"prominent\" warning therefore fires after every refresh, which trains the PM to ignore it. Two cases are also unspecified: what \"commit distance\" counts (should `.understand-anything/`-only commits be excluded?), and what happens when `gitCommitHash` is absent from local history after a force-push, rebase, or a graph generated in another clone.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:130-135"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Overflow policy contradicts itself and collides with the 900-band maintenance range",
+   "description": "The heading says \"Overflow into 950+ is sanctioned,\" but the body says generated documents \"take remaining slots in the 900 band as needed rather than stopping at 949.\" Those are different ranges: 950+ is above the reserved block, while the 900 band is below 940. The initiative plan reserves 900+ for maintenance (`001-initiative-plan.squadron.md:17`, item 13 at L35), and 900-series slice files already exist (for example `908-slice.sq-setup-one-call-install-orchestrator.md`, per DEVLOG). Pick one range. 943\u2013949 are still free (940\u2013942 are used), so the simpler rule is to stop and ask when the reserved block is full.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:254-256"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Index allocation is unspecified, and two existing writers also start at 940",
+   "description": "L251\u2013252 says indices increment \"per run,\" but nothing says how the next index is found (max+1 from a directory scan, per topic, or per project). `commands/analysis/tech-debt-audit.md:81` and `.claude/skills/analyze/SKILL.md:29,80` both say \"nnn starts at 940.\" A new run that follows that wording produces 940 next to the existing tech-debt-audit 940, while the doc's rule gives 943. Nothing states whether the index is a per-skill sequence or a shared counter. The doc also has no supersession rule: a regenerated client overview has the same standing as the old one, and the `deprecated` status is unused. The reservation is attributed to `file-naming-conventions.md`, which is not in this repo, so the doc should cite the path it relies on.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-252"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Prior art omits the project's own `/analyze` workflow, which overlaps capability (a)",
+   "description": "The prior-art section cites only `analyze-codebase-prompt.md`. `.claude/skills/analyze/SKILL.md` is a live project skill. Its Stage 1 (\"Analyze Codebase\") writes `user/analysis/nnn-analysis.{topic}.md` from 940 with the goal of documenting architecture and technical debt, and its Stage 4 turns analysis into an LLD. Capability (a) is \"codebase comprehension \u2192 planning artifacts\" for the same kind of user. The boundary drawn at L114\u2013121 covers only the plugin's skills. State how (a) differs from Stage 1, or fold Stage 1 into (a). Otherwise two skills write the same analysis file type into the same range.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:263-269"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Two contradictory rules on the emphasis parameter",
+   "description": "L238\u2013239 states \"Emphasis is a generation parameter\" as a current rule. Resolved Design Decisions (L328\u2013331) says one neutral document, with \"an emphasis parameter ... added only if real use demonstrates the need.\" Keep the resolved decision and delete the L238\u2013239 sentence, or mark emphasis as deferred there.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:238-239"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The tour is treated as a Solution Approach signal, but it describes existing code, not intent",
+   "description": "L104\u2013105 calls the tour \"an expert judgment about which components matter ... a strong signal for a concept's Solution Approach section.\" But L101 says the tour is produced by the `tour-builder` agent, which is an LLM narrative about existing code, not an expert judgment, and the doc gives no quality evidence. Solution Approach describes how the project intends to solve the problem, which is forward-looking. A backward-looking tour order cannot carry intent. This also conflicts with L46\u201347 (\"a graph describes structure, not purpose\"). Initial Technical Direction (L168) is filled from languages, frameworks, and dependencies, which is current state, not direction. Source Solution Approach from the interview, and label graph-derived content as current-state description.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:101-105"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Translation examples break the document's own rules",
+   "description": "L231 says \"Initiative 140 status draft\" becomes \"foundational work, in progress.\" Initiative 140 is `status: in_progress` (`001-initiative-plan.squadron.md:22`), and \"draft\" is not an enum value (L260\u2013261 says the gate rejects it). L232\u2013233 turns \"Weighted review convergence ... decay-based finding dismissal\" into \"automated review that converges without human babysitting.\" The source (001 item 3, line 23) says nothing about human involvement. That is exactly the invention L234\u2013235 prohibits. Replace the examples with source-traceable ones, and require outcome phrasing to cite the initiative text it came from.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:230-233"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Status and Roadmap fields have no reliable parse contract",
+   "description": "Status comes from \"Initiative statuses\" and Roadmap from \"dependency-driven ordering\" (L224\u2013225), but the input is free-form prose. In `001-initiative-plan.squadron.md` the checkbox and the `Status:` field disagree: item 1 (L21) is `[x]` with `Status: in_progress`, and item 13 (L35) is `[x]` with `Status: not_started`. Dependencies appear inline (`Dependencies: [100, 140]`) and again in the prose \"Cross-Initiative Dependencies\" section (L37\u201349), which has qualifications such as \"Coordinates with 180 ... but does not depend on 180.\" Specify which field wins and how an ordered roadmap is derived from sources that can diverge. Without that, \"Status is honest\" (L236\u2013237) cannot be enforced.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:222-226"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The graph-reading method is unspecified, and the stated read rule is not achievable as written",
+   "description": "L107\u2013110 says \"Grep for the needed section before reading; never load the whole file.\" The graph is one JSON object whose `nodes[]`, `edges[]`, `layers[]`, and `tour[]` are top-level arrays. Grep cannot select a top-level array from minified JSON, and it cannot filter file-level nodes by `type` without knowing the layout. Squadron's pack is markdown only (L296; the installer copies `*.md`), so the skill has only Read and Grep unless the doc names a helper such as `jq` or `python -I`. Choose a method, set a size budget (file-node summaries can be arbitrarily large), and add a validation step for the \"every file in exactly one layer\" invariant (L98), which is currently asserted but never checked.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The upstream contract is unpinned, plugin detection is unspecified, and the `/understand` reference is fragile",
+   "description": "The skill depends on node-ID prefixes, `meta.json` fields, and the phase that produces `tour[]`, all taken from \"the plugin's own reference.\" No schema or version is recorded or checked. The only version is v2.8.1 in Current State (L70\u201371), while the doc says upstream is \"actively developed.\" A plugin update that renames `tour[]` or changes ID prefixes will produce a silently wrong concept document. L127\u2013128 says to \"verify the plugin is installed\" but not how. The absent-graph message tells the user to run `/understand`, the plugin's command, while the squadron skill is also named `understand` (`/sq:analysis understand`, L273\u2013274). This is the dangling-reference hazard that 340's acceptance criteria guard against (`340-slices.skill-pack-infrastructure.md:76`). Add a pinned version or schema check on read, a fixture test against a saved graph, and the detection mechanism.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:79-99"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Tracking the full graph and editing `.gitignore` have unanalysed costs, and `intermediate/` is unassigned",
+   "description": "The doc tracks `knowledge-graph.json` and `meta.json` but does not address their diff behaviour. The graph is one large, LLM-generated JSON file (L107), so an incremental refresh that changes any node or edge rewrites the whole file. Two branches that refresh it will conflict, and `meta.json.analyzedFiles` will churn as well. The doc also does not classify `intermediate/scan-result.json` (L88): it is in neither the ignored set (L180\u2013183) nor the tracked set (L186\u2013190). Finally, the skill edits a tracked root `.gitignore` (L136\u2013137) and never commits it, which sits oddly with \"Leave the working tree clean\" (L49\u201350). Decide the tracked set explicitly, including `intermediate/`, and decide whether the `.gitignore` edit is staged.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:186-190"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The new outputs land in a directory the metrology audit harness reads",
+   "description": "Both capabilities write to `project-documents/user/analysis/` (L243\u2013247). The metrology harness reads that directory. `src/squadron/metrology/audit.py:56-59` globs `*-analysis.*.md`, and `find_audit_file` (`audit.py:259-283`) returns the newest match by mtime after a run starts. A `{index}-analysis.overview.md` or `codebase-comprehension.md` written during an audit run can therefore be picked up as that run's audit output and persisted as findings. The variance-series guard also refuses any modified tracked file (`audit.py:294-296`, `:377`), so a graph refresh or `.gitignore` edit by `/sq:analysis understand` will block the next audit series until it is committed. The doc says the feature \"adds no runtime machinery\" (L26\u201327) and never mentions metrology. Either narrow `_AUDIT_FILE_GLOBS` to the audit's own topic (a change the harness owner has to make), or document the interaction.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:243-247"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "No failure-mode strategy for partial writes, interrupted interviews, or malformed input",
+   "description": "The doc specifies two failure paths: a missing graph or absent plugin, and the staleness warning. It does not address:\n1. A multi-file draft (concept, analysis, optional candidates) written in sequence. If the second write fails, the first is orphaned, and no status or marker tells a reader it is incomplete.\n2. An interview interrupted midway. Answers exist only in the conversation and nothing persists them before drafting, so the \"preserved verbatim\" concept section (L148\u2013150) has no source of truth until drafting.\n3. Malformed or truncated JSON, or a graph whose `project` field does not match the repo.\n4. An unwritable `.gitignore`.\n5. A client-document run with no initiative plan, which is a required input (L196).\nDefine a validation pass before any write and a rule for partial output.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Initiative-plan candidate output has no destination, index scheme, or write mechanism",
+   "description": "\"Initiative-plan candidates ... Written only on explicit confirmation,\" but the doc does not say where they go. They could be appended to `001-initiative-plan.squadron.md`, which the plan's index convention governs (L17) and whose indices \"may be reassigned\" (L55), or written to a separate file. Candidates need initiative indices in the 100\u2013799 working range, and no rule assigns them. This is the only output that modifies an existing commitment document, so its write path is load-bearing and needs a target, an index assignment rule, and a confirmation flow.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:154-156"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Frontmatter is never specified, and the document contradicts itself on docType in the output",
+   "description": "Design Goal L43\u201345 requires \"correct docType frontmatter and index conventions,\" but no section lists the frontmatter fields for any of the three outputs. Existing analysis documents carry `project`, `topic`, `dateCreated`, `dateUpdated`, `status`, and `model` (`942-analysis.tech-debt-audit.md:2\u20138`). L230\u2013231 says \"docType frontmatter never appear[s]\" in the translated document, which conflicts with L43\u201345 and L260. Decide whether frontmatter is part of the stakeholder artifact. Also, the overview's frontmatter `status` (document lifecycle, from `DocumentStatus` in `src/squadron/documents/schema.py:18-25`) and its \"Status\" field (project progress) can disagree. State which governs.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:230-231"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The design is overweight for two markdown transforms; cut scope",
+   "description": "The deliverables are two skill-level markdown transforms, one command, and a `.gitignore` line. The document also carries a nine-row field schema, translation rules, an index policy with overflow and a 900-band re-cut note (L249\u2013258), a prior-art section with an `[INFERRED]` discussion (L263\u2013269), and a Resolved Design Decisions section (L315\u2013335) that restates Delivery (L273\u2013289) and Output Conventions (L241\u2013269). Cut or defer:\n- (a) The overflow policy. Replace it with \"stop when 940\u2013949 is full.\"\n- (b) The prior-art section. Move it to Open Questions (L337\u2013342), which already has the reuse question.\n- (c) Resolved Design Decisions. It duplicates the sections above and will drift. Keep decisions in the DEVLOG.\n- (d) The emphasis sentence at L238\u2013239 (see the emphasis finding above).\nFix the staleness and hygiene rules rather than cutting them.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:315-335"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The `[100]` dependency is not needed for capability (b)",
+   "description": "The Dependencies section lists [100] for \"CLI command registration for any command surface.\" `install-commands` copies by directory glob (`src/squadron/cli/commands/install.py:48-57`), so a new `commands/sq/overview.md` needs no registration step. The pack installer also copies every `*.md` in a prefix source (`src/squadron/skills/installer.py:28`), which supports the Delivery claim (L279) that (a) needs no installer change. Drop the [100] dependency or state what registration the doc means.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:305-313"
+  }
+ ]
+}

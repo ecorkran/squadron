@@ -1,0 +1,110 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The old \"concept is unrecognized\" text survives, and Task 7.4 forbids removing it",
+   "description": "The comprehension flow says it \"is the default flow and the only one this skill implements\" (line 389). It then says \"Any argument other than the comprehension default is **unrecognized**. Say so and stop\" (lines 392-393). This is where the argument handling lives now.\n\nTask 1.1 (task lines 80-92) says to \"extend\" the handling but never says to replace these sentences. Task 7.4 (lines 291-295) edits only the last sentence, and its success criterion says \"no other comprehension-flow text changed\".\n\nThe finished skill would route `concept` to the new flow while also telling the agent to stop on `concept`. That breaks Success Criterion 1.\n\n**Fix:**\n- Task 1.1 should rewrite or remove lines 389-393 and let the selector own routing.\n- Narrow 7.4's restriction to match.\n- Update the frontmatter `description` (line 3), which names only comprehension analysis.\n- Scope \"This flow does not use `[INFERRED]`\" (line 291) to the comprehension flow, since it sits in a section both flows share.",
+   "location": "commands/analysis/understand.md:389-393"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "\"Nothing else asked\" conflicts with prompts the flow is required to issue",
+   "description": "The preflight asks the PM whether to proceed on any graph drift (`understand.md:180-182`), and Task 1.1 keeps preflight unchanged. The graph is at `1bfbca1`, and slices 361 and 362 and the 363 design came later. So 8.1 and 8.4 should hit that prompt.\n\nTask 6.2 also adds an augment-or-stop prompt. This contradicts:\n- 8.1's \"nothing else asked\"\n- 5.3's \"exactly two questions plus one confirmation\" (line 219), which is checked before 6.2 is written\n- the PM interaction notice (lines 50-53)\n\n**Fix:** state that the count covers the concept flow's content questions. The preflight staleness prompt and the re-run augment-or-stop choice are excluded, and 8.1 should expect the staleness prompt.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:309-310"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "No task sets the run order, so a re-run can interview first and then stop",
+   "description": "Tasks 2 to 7 author the flow by topic. Nothing says when the existing-document check or the guide heading check runs. The interview (5.1) and confirmation (5.2) come first in the text, while 6.1 is framed as \"write-time\".\n\nOn a normal re-run, an agent could ask both questions and the confirmation, then find the document and default to stop, discarding the answers. A renamed guide heading would do the same.\n\n**Fix:** add an ordered run sequence to one task: preflight, preconditions, existing-document and guide checks, extraction, interview, draft, confirmation, write.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:239-247"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Augment leaves the provenance block stale",
+   "description": "Augment appends answers and fills `[GAP: ...]` sections. Neither 6.2 nor 7.3 says to update provenance or `dateUpdated`.\n\nAfter declining once and augmenting later, the body holds answers while provenance still says \"declined\" or \"gap\" and still lists the filled markers. That breaks the requirement that provenance match the body (Success Criteria 5 and 10).\n\n**Fix:** have 6.2 update section sourcing, engagement questions, flagged gaps, inferred claims and `dateUpdated` on augment.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:242-245"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Decline-path scratch copy would hit the existing-document stop",
+   "description": "8.2 runs after 8.1, so a copy of the tree already contains `000-concept.squadron.md`. The flow then reports it and defaults to stop, so \"Document still written\" cannot pass.\n\nThe task also does not say how precondition 3 resolves a project name from a copied path. I did not verify how `cf` resolves registrations. If it goes by path, the run stops with no fallback.\n\n**Fix:** delete the concept from the scratch copy before running. State how the `cf` name resolves there, and confirm it with `cf get` from the copy.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-324"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Byte-identity check with `git diff` passes vacuously",
+   "description": "The concept written in 8.1 stays untracked until the commit at line 351, which comes after 8.6. `git diff` on an untracked file prints nothing, so 8.4 would \"confirm\" byte-identity even if augment rewrote every section.\n\n**Fix:** commit the 8.1 document before 8.4, or `cp` it aside and `diff` against the copy.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Augment test writes test answers into the real concept and never exercises refill",
+   "description": "8.4 augments the real document, which is then committed. The task names no source for the new answers, and the PM is only scheduled for 8.1. Test text would land in the protected User-Provided Concept section as the operator's words.\n\nThe 8.1 document also has both questions answered, so it may have no `[GAP: ...]` sections. The refill half of Success Criterion 8 would then go untested.\n\n**Fix:** run augment on a scratch copy of the decline-path document, which has gaps. Check that gaps are filled and populated sections are unchanged.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "8.5 writes stray analysis documents, and 8.6 cannot see untracked files",
+   "description": "The no-argument and `comprehension` runs in 8.5 execute the whole comprehension flow. Each writes a new `9nn-analysis.codebase-comprehension.md` (`943` and `944` already exist), and nothing removes them.\n\n`git diff --name-only main` in 8.6 omits untracked files. It would miss these strays and also the generated concept it expects to list. 9.3's \"commit remaining changes\" would then sweep the strays in.\n\n**Fix:** run 8.5 in a scratch copy, or stop once routing is observed and delete any output. In 8.6, use `git status --porcelain` together with the diff.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:338-352"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The walkthrough depends on the PM being live",
+   "description": "8.1 and the notice at lines 48-53 hand the answers and correction to the PM. This needs no spending, credentials, deploy, irreversible action or scope change.\n\n**Fix:**\n- The agent runs the answered-and-corrected path itself in a scratch copy (`cp -R . <scratch>`), with scripted test answers.\n- For the committed document, the agent takes the designed \"declined\" and \"extracted-unconfirmed\" outcomes, so no operator words are invented.\n- Drop the PM interaction notice.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304-306"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Success Criteria 4 and 10, and one walkthrough line, are never checked on output",
+   "description": "- **SC4:** no task checks that why-now, audience evolution and methodology preference are absent. This is a live risk, because the concept guide the flow reads prompts for all three (\"Why now?\", \"Will the audience evolve?\", \"Methodology preferences\").\n- **SC10:** 8.1 checks only that the engagement-questions and inferred-claims lines exist. It does not check per-section sourcing, or that each `[INFERRED]` sentence meets the rule.\n- **Design step 3 (design line 404):** \"no interview content beyond Q1's half\" is missing from 8.1's list.\n\n**Fix:** add these three checks to 8.1.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Success Criterion 12 has no task",
+   "description": "\"A concept a PM would edit rather than discard\" appears in no task. 8.1 ends at \"every listed check passes\", and those checks are structural.\n\n**Fix:** have the agent check each factual claim in the generated document against the repo and fix the skill text for any that are wrong. Record the result in the 9.2 DEVLOG entry.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Provenance task omits the \"Generated on\" line",
+   "description": "7.3 asks for 361's shape but its list leaves out \"Generated on\" (`understand.md:323`). Naming it avoids it being dropped.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:281-289"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Small verification tasks could be merged",
+   "description": "1.2, 4.2 and 6.3 largely repeat the success criteria of 1.1 and 4.1, or the greps in 0.2 and 2.2. Folding them into their implementation tasks would shorten the file.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:94-99"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Guide submodule may be empty in a fresh worktree",
+   "description": "`project-documents/ai-project-guide` is a submodule, and it is not populated in the worktree I reviewed. There, 0.2's grep fails and triggers the STOP. Adding `git submodule update --init` to 0.1 avoids that.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:65-75"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Minor gaps in citation and failure-path coverage",
+   "description": "- 7.1 cites design lines 278\u2013280 for the `[INFERRED]` rule, which is at lines 277\u2013279.\n- 8.3 exercises only the renamed-heading failure of Success Criterion 7, not the absent or unreadable guide. This matches the design's walkthrough.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:259"
+  }
+ ]
+}

@@ -1,0 +1,124 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The PR's own tree becomes a trusted configuration root",
+   "description": "The design makes a scratch worktree of the PR head the reviewer's working directory. Only title, body, issues and threads are treated as untrusted (lines 177-179). The existing stack trusts that directory:\n\n- **Code execution:** `data/templates/code.yaml` declares `setting_sources: [project]` with `permission_mode: bypassPermissions`. With the SDK provider, the PR's `.claude/settings.json` is loaded from `cwd`, including hooks that run shell commands. The `tools` allowlist in `providers/sdk/provider.py:64-75` does not restrict hooks.\n- **Review rules:** `resolve_rules_dir` picks up `{cwd}/rules` or `{cwd}/.claude/rules`, and these go into the system prompt. `CLAUDE.md` is injected from `cwd` (`review_client.py:412-421`). The PR author can write their own review instructions.\n- **Limits:** `_inject_file_contents` reads `.squadron.toml` size caps from `cwd` (`review_client.py:336-340`). A PR can shrink them until the diff is dropped or cut to nothing.\n\nThe architecture needs a trust rule. Settings, hooks, rules, `CLAUDE.md` and squadron config should come from the base commit or the operator's side, never from the PR head. SDK project settings should be disabled for PR reviews. The worktree should be data only.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:84-87"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "PR metadata passed as \"inputs\" is treated as file paths",
+   "description": "The document says PR metadata is \"available to the prompt as additional inputs\". In this code, `_inject_file_contents` (`review_client.py:368-393`) tests every input outside `cwd`, `diff` and `files` with `Path(value).is_file()`, and injects that file's contents.\n\n- A third-party title or body such as `/Users/<op>/.ssh/id_ed25519` would put that file in the prompt. With `--post`, anything the model echoes is published to the PR.\n- A long body used as a path can raise `OSError` (name too long).\n- `code_review_prompt` ignores unknown keys, so the metadata would not otherwise reach the model as intended.\n\nDefine a separate, typed prompt-context channel that is never interpreted as a path. It also needs delimiting that the content cannot escape, since the current ``` fences can be closed by the text inside them.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:128-130"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Reusing the save and range paths binds the review to the operator's HEAD",
+   "description": "Line 162 requires the recorded head SHA to be what was reviewed. The existing code does otherwise:\n\n- `save_review_result` stamps `reviewed_sha=resolve_reviewed_sha(\".\")` (`persistence.py:515`), the HEAD of the operator's checkout. The PR flow deliberately never checks out the PR, so this is normally the wrong commit.\n- `normalize_diff_spec` rewrites a bare ref to `<ref>...HEAD` (`git_utils.py:390`), which again means the operator's HEAD. \"Same merge-base semantics `--diff` uses\" (line 127) invites calling it.\n\nThe posted comment's \"reviewed head sha\" and the moved-head warning both depend on this value. State that the range is built as `<base-sha>...<head-sha>` from the PR record, and that persistence takes the SHA from the target and never from HEAD.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:160-162"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Which directory is the review root is undefined, and the tool-less path reads the wrong tree",
+   "description": "\"A review without tools needs only the fetched ref\" is not true. With `cwd` left at the operator's checkout:\n\n- `CLAUDE.md` and the rules come from whatever branch is checked out.\n- The parser's path-existence check flags files that the PR adds as nonexistent.\n\nA single `cwd` currently serves as tool jail, rules root and config root (`_resolve_review_cwd`). A PR review needs these named separately: the tree to read, the trusted configuration root, and the artifact destination. An artifact written under the scratch worktree would be deleted with it.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:84-87"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Only the head is fetched, so the base can be stale or absent",
+   "description": "The adapter fetches the PR head into a namespaced ref (lines 125, 163-164). Nothing fetches the base. Merge-base against a stale local `main`, or a base branch never fetched, gives a range that differs from the host's. A shallow clone may have no merge base at all. \"Base moved since resolution\" is listed as an error, but nothing keeps the base current in the first place. Require fetching the base tip into the same namespace and diffing by SHA.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:160-164"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The \"existing review path\" is inlined in a CLI command",
+   "description": "Line 50 says rules loading and scope assertion are inherited. Neither is in the engine. `run_review_with_profile` only refuses an empty diff. Scope assertion, rules assembly, exclude patterns and alias handling sit inside `review_code` and `_run_review_command` (`cli/commands/review.py:939-1094`, `548-633`).\n\nSo `sq review pr` would either copy that sequence, creating the second reviewer line 51 forbids, or call a Typer function. No anticipated slice extracts it. Add the extraction of a \"resolved inputs \u2192 `ReviewResult`\" service as an explicit first piece of work. It also serves the later pipeline input (line 88).",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:68-71"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The persistence target's contract is deferred, and existing consumers constrain it",
+   "description": "- **Generic save target:** lines 76-77 overstate what exists. Only the `_resolve_save_outcome` helper is generic. `_save_and_report`, `save_review_result` and `format_review_markdown` are tied to `SliceInfo`, and the formatter would emit `slice: unknown` and `\u2014 slice 0`.\n- **Index collisions:** resolve and metrology glob `{index}-review.*`. A name led by the PR number, such as `380-review.code.\u2026`, would be read as slice 380's review.\n- **Cross-repo collisions:** in a shared data directory the key must include host, owner and repo.\n- **Data directory:** no such config key or default exists.\n- **Frontmatter:** `slice`, `project` and `sourceDocument` values for a PR are unspecified, as is whether `sq review resolve` and Context Forge see these files.\n- **\"Apply unchanged\":** the digest and integrity checks come from slice 917, which is `not_started`. Its commit-time verdict check would not reach files saved outside the repository.\n\nFix the name pattern, frontmatter fields and target interface here. Also decide where the target type lives, so that `review/` does not end up depending on the host adapter package.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:133-136"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Partial reviews can be posted as if they were complete",
+   "description": "The whole diff is injected as one entry, so it is capped by the per-file limit of 100,000 by default (`review_client.py:352`, `396-400`). It is truncated with only a log warning, and read-only tools cannot recover the diff. PR-sized diffs will exceed this.\n\nThe code template also excludes `*.yaml`, `*.yml`, `*.json`, `*.toml` and `*.md`. CI workflow or dependency manifest changes are never reviewed, yet the PR can receive a PASS. The result and the comment must record truncation and excluded files. Decide whether a truncated review may be posted.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:138-141"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "What gets posted, and when, is unspecified",
+   "description": "- **Content:** \"the saved review is rendered\" could include the `-vv` debug appendix (system prompt, user prompt, the operator's private rules) or a degraded review's raw response. Name the allowed fields.\n- **Size:** GitHub limits comments to 65,536 characters. No truncation rule exists, so large reviews would be rejected.\n- **No saved file:** the behaviour of `--post` with `--no-save`, a failed save, or an UNKNOWN verdict is undefined. Render from `ReviewResult`, not from the file.\n- **Update or supersede:** line 141 leaves the choice open, while line 181 says update. Pick update.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:138-141"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "\"Every existing review flag behaves as today\" conflicts with PR resolution",
+   "description": "`review code` takes a slice number, `--diff` and `--files`. The PR already determines the range, so `--diff` contradicts the target. A slice number raises the question of which persistence key wins. `--cwd` now competes with the scratch worktree. State which flags are rejected, which are honoured, and what they mean.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:21-22"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The rules behaviour outside a planned project is misdescribed",
+   "description": "The document says an unplanned repository gets \"the template's rules and language auto-detection only\". Both of those are loaded from a rules directory (`load_review_rules`), so without one there are neither.\n\nThe code also already has a fallback the document omits: the `rules_dir` config, then `{cwd}/rules`, `{cwd}/.claude/rules`, and `~/.config/squadron/rules` (`rules.py:18-51`). This contradicts \"no defined behavior\" at lines 107-108. Say whether the operator's user-level rules apply to PR reviews, particularly ones that are posted publicly.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:174-176"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Target resolution fails the common fork setup and ignores cross-repo targets",
+   "description": "\"Must fail loudly when the repository \u2026 has more than one\" host remote rejects every `origin` plus `upstream` checkout. That includes cases where a full URL or `owner/repo#n` already names the repository.\n\nThe document also does not say what happens when the target's repository matches no local remote: refuse, or clone. A branch named like a number is ambiguous with a PR number. State the precedence, and require a single remote only when the target does not name a repository.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:156-159"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "`sq pr create` could target `main` against the integration-branch rule",
+   "description": "The obvious helper, `resolve_diff_base`, returns `main` when the `cf` read fails, logging only at DEBUG (`git_utils.py:318-330`). A transient `cf` error would open a PR against `main`. PR creation must fail if the setting cannot be read, as distinct from being unset. When it is unset, use the host's default branch, since unplanned repositories may not use `main`.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:194-197"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "`sq pr create` omits pushing and the already-open case",
+   "description": "A PR needs its head branch on the remote. The document does not say whether squadron pushes, refuses, or lets `gh` prompt, which would hang or fail without a terminal. A push is also a host write that the principles at lines 81-83 should cover. It likewise ignores a PR already open for the branch and a local branch ahead of its remote, where the description would cover commits the PR lacks. None of these appear in the failure list at lines 91-94.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:143-146"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Verification claims have no defined, current source",
+   "description": "\"Latest saved review\" does not say which type: slice, tasks, code or arch. It also does not require that the review's `reviewedSha` match the branch head. A design review, or a code review from ten commits ago, could appear under \"how it was verified\". \"Known gaps\" has no named input at all. That breaks the traceability goal at lines 62-64. Require a code review, state its SHA and staleness, and omit sections that have no input.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:143-146"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Slice order leaves `sq review pr` unable to save",
+   "description": "The `sq review pr` slice promises full flag parity, including saving. PR-keyed persistence comes afterwards and waits for 917, which has not started. In between, PR reviews are not persistable, or an implementer fabricates a `SliceInfo`, which lines 78-79 forbid. Either put persistence before the command, or say that the command ships without saving at first. Also check whether the dependency on 917 really needs to block.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:206-211"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "Some mechanisms have no consumer yet",
+   "description": "- **Parseable body contract (lines 146-148, 192-193):** no slice builds a parser, and `sq review pr` receives the body as prose. Cut the \"stable contract other tooling can rely on\" and keep fixed headings.\n- **Linked issues and unresolved threads (lines 128-130):** thread resolution state needs GraphQL queries and pagination, on top of the untrusted-input handling. Title and body are enough for the first version; defer the rest.",
+   "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:146-148"
+  }
+ ]
+}

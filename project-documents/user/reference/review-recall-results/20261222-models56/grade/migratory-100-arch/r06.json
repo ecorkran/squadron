@@ -1,0 +1,110 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The neighbor and force interface cannot meet the vectorization and scale goals",
+   "description": "- **The tick is described per agent.** Step 2 has each active agent querying neighbors through the spatial interface. Lines 33, 39 and 99 require bulk array operations with no per-agent Python branching and no callbacks in the hot loop.\n- **The result shape is never defined.** Neighborhoods are ragged, and this decides whether NumPy can vectorize the forces. `BulkForce` appears at line 99 without being defined anywhere in the document.\n- **The stack provides no other escape.** `pyproject.toml` has only NumPy and PyYAML, with no compiled-kernel or SciPy option.\n- **The implementation shows the result.** `tick.py:49-52` loops over agents to build `list[NDArray]`. Each flocking force then loops over agents again in Python.\n- **The scale target is out of reach that way.** At 10K agents, brute force is about 10\u2078 distance computations per tick. Three forces add about 30K Python iterations, each making several NumPy calls. I estimate this is far beyond a 50 ms (20 Hz) budget, though I have not measured it. A spatial hash behind the same per-position `query_radius` fixes only the first cost.\n\nSpecify a batched query that takes all active positions and radii and returns flat pair arrays (CSR offsets plus indices). Have forces reduce over those with `np.bincount` or `ufunc.at`, and pass profile parameters as arrays indexed by `profile_indices`. State a numeric target (agent count, tick rate, neighbor density, per-tick budget) and whether neighbor count is capped.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:62-68"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The stateless-tick design has no place for the state the archetypes need",
+   "description": "Line 70 says all state lives in the arrays passed in, and line 39 lists only positions, velocities and profile indices. Several promised behaviors need more:\n\n| Behavior | State needed |\n|---|---|\n| Territorial home-range attraction (line 76) | Per-agent or per-group home center |\n| \"Experienced individuals\" leading a herd (line 74; concept document) | Per-agent leadership trait |\n| Pack target selection and convergence (lines 91, 111) | Persistent target that stays valid across removals |\n| Packs and herds as groups | Group membership |\n| Hunt/rest cycles (in the concept's prototype) | Timers or mode, which conflicts with \"not state machines\" (line 41) |\n\nArray indices cannot serve as references, because removal shifts them (`remove_agent` uses `np.delete`). Stable IDs currently exist only in the server's `EntityManager`.\n\nDecide how behavior slices extend agent state: named optional columns, group tables, and a stable ID column. Also decide who initializes, resizes and serializes them. Without this, slices 102\u2013104 will each change `AgentState`, `EntityManager` and the serialization format independently. It also weakens the claim that all variation comes from profiles (line 29), since leadership is per-individual variation.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:70-77"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "No model for interactions between profiles",
+   "description": "The document identifies profile-to-profile rules as necessary and combinatorial, then makes no decision. Line 43 defines a profile as a flat set of weights, which cannot express \"elk flee wolf, wolf pursues elk, elk ignores starling.\"\n\nChoose a representation, such as a P\u00d7P table per interaction type or role tags with rules between roles. Define what happens for an unlisted pair; project rules forbid silent fallbacks. Also say whether cohesion and alignment filter to the same profile. The current flocking forces average over every neighbor, so mixed populations will flock with their predators.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:91"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The public interface contradicts statelessness and state ownership",
+   "description": "- **Registration and queries.** Line 81 gives the engine \"register/remove agents\" and \"query agent state\". A stateless engine (line 70) has nothing to register into, and 300-arch puts lifecycle in the server's `EntityManager`.\n- **Update semantics.** Line 68 says the tick \"returns the updated state array\". The implementation mutates in place and returns `None`.\n- **Shape of state.** Lines 64 and 68 refer to a single \"state array\", while line 39 describes several arrays.\n\nIn-place mutation also matters for 300-arch's \"tick as transaction\", because a mid-tick exception can leave state partly updated. State that the engine is a function over caller-owned state, and define the mutation contract.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:81"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Determinism and variable-rate ticking are under-specified",
+   "description": "- **Time step for reduced-rate agents.** An agent ticked every 4th or 16th tick needs a 4\u00d7 or 16\u00d7 step, or interpolation. The interface has only a subset, and the implementation takes one scalar `dt`. Mixed rates in one tick need a per-agent `dt` or one call per rate. Separate calls let later groups see already-updated neighbors.\n- **Update order.** The document never says all forces are computed from pre-tick state.\n- **Swapping the spatial index.** Floating-point sums depend on neighbor order. Brute force returns ascending indices, while a hash grid returns cell order. Slice 105's \"identical output\" will fail unless the interface mandates an order or the goal allows a tolerance.\n- **GPU and multi-region agreement.** Line 31 implies regions will agree. State whether determinism means bit-exact on one platform only.\n- **Replay inputs.** The chosen active subset, and any random number seed, must count as tick inputs.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "No handling of numerical failures or invalid input",
+   "description": "The document says nothing about failure. In inverse-square separation, two distinct coincident agents give 0/0 (`flocking.py:77-89` does this today). The resulting NaN spreads to every neighbor through the cohesion and alignment means, and then into logs and clients.\n\n`max_speed` is clamped in the implementation, but force magnitude has no limit anywhere in the design. Specify:\n- a minimum distance or softening term\n- a maximum force per profile\n- what the tick does on non-finite output (raise before committing)\n- validation of `active_indices`, especially duplicates, which fancy-indexed `+=` silently applies only once",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:93"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The environment interface is promised but never defined",
+   "description": "Lines 47 and 64 say the engine takes environmental context. No operations, data shape or owner of the interface is given, no anticipated slice creates it, and the current `tick()` has no such parameter.\n\nDefine at least the bulk form, sampling fields at an array of positions, and how a tick runs with no environment. A per-position query API would break the no-callback rule at line 99.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Stigmergy conflicts with a read-only environment, and two behaviors have no slice",
+   "description": "Swarm agents respond to \"reinforced paths\", so something must deposit and decay markers as agents move. The environment interface is read-only (line 47), and the tick's only output is agent state. This needs a defined output, such as deposit events returned by the tick, or an explicit rule that the server derives trails from positions.\n\nSwarm intelligence is one of the five archetypes (line 27), and the initiative plan assigns it to this initiative. It is missing from Anticipated Slices. Migration, named at line 19, is missing too. The slice plan defers both (106, 107), but this document never says they are deferred or what they depend on.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:77"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Aggregate entities do not fit the neighbor query interface",
+   "description": "Line 97 says aggregates will arrive \"through the same neighbor query interface\". That interface returns indices into the agent arrays. An aggregate has no index, and it carries a count and dispersion that cohesion, alignment and separation must weight differently.\n\nEither define a neighbor record with position, velocity, count and radius now, or say that aggregates will be a separate force input. A separate input is the lighter option and leaves the query contract simple.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Aggregation is scheduled before anything can produce aggregates",
+   "description": "\"Aggregation interface support\" depends on multi-resolution work that the initiative plan places in 620, which is deliberately deferred. The slice plan already moves it to Future Work (108), so the two documents disagree.\n\nCut it from Anticipated Slices and mark it as future work. Keep the subset-evaluable tick. Keep line 99 as a constraint on array shapes, not as GPU work.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:115"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Flat profiles do not extend cleanly across archetypes",
+   "description": "Each new archetype adds parameters such as leadership, home range or flight radius. With one flat record and no silent defaults, every existing profile and construction site must change each time.\n\nThis has already happened. `BehavioralProfile` requires six fields, but `build_profiles` (`simulation.py:18-21`) and `ProfileConfig` supply only `max_speed` and `query_radius`. From reading the code, any configured profile will raise `TypeError`; I did not run it.\n\nGroup parameters by force, with an explicit block that enables each force. Name one owner of the schema and its validation, which both engine and server config use.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:43"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Dimensionality and world boundaries are never stated",
+   "description": "The document does not say whether the world is 2D or 3D, although it covers terrain elevation and flocking birds and fish. It also never mentions world bounds: whether agents wrap, reflect, are steered back or leave, and whether the engine or the server enforces this.\n\n300-arch says bounds affect the engine's spatial indexing, and wrapping changes every distance calculation. The code assumes 2D, with `np.zeros((n, 2))` hard-coded in `flocking.py` despite a `DIMS` constant, and it has no boundary handling.",
+   "location": "unverified"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Core representation decisions are left open",
+   "description": "SoA \"needs validation\" (line 85), the integrator \"may be needed\" (line 93), and internal precision is something the engine \"should define\" (line 95). Each affects interfaces or replay.\n\nThe slice plan and code have since chosen SoA, float64 and semi-implicit Euler. Record those choices here as decisions.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:85-95"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Related Work links to a document that does not exist",
+   "description": "The link is to `200-arch.world-server-foundation.md`. The actual file is `300-arch.worldserver-foundation.md`, and line 21 correctly says 300-arch. This is the document that defines the scaling tiers this design relies on. The slice plan has the same broken link.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:122"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Current State is out of date",
+   "description": "It says \"No engine exists\". The slice plan marks slices 100 and 101 complete, and the code is in `src/migratory/`.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:53"
+  }
+ ]
+}

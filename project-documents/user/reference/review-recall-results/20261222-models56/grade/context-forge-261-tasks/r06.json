@@ -1,0 +1,82 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "The brownfield guide fixture has no concept or architecture prompt and no `context_profiles` block, so Tasks 10T and 12 can't assert what they claim",
+   "description": "Task 9T (task file line 194) builds the fixture as a copy of the `test-project` prompt with \"a `brownfield-adoption: [...]` profile line\" and a `##### Brownfield Adoption` section added. The source file has only these sections: Context Initialization, Context Initialization Monorepo, Tool Usage, implementation, design, review and Task Breakdown (Phase 5). It has no Concept or Architecture prompt and no `context_profiles` fence.\n\n- **Concept and Architecture prompts are missing.** `SystemPromptParser.getPromptForInstruction('Phase 0: Concept')` (`SystemPromptParser.ts:186-211`) matches nothing, so `SectionBuilder.buildInstructionSection` falls back to \"Custom instruction: Phase 0: Concept\" (`SectionBuilder.ts:109-117`). Task 12 expectations 1, 2, 5, 7 and 9 (\"\u2192 concept prompt\") and 10 (\"the Phase 2 prompt\") then have no concept or Phase 2 text to assert.\n- **There is no profiles block to add a line to.** `ContextProfileParser.parseProfiles` needs a fenced block containing `context_profiles:\\n` (`ContextProfileParser.ts:131-150`), and each key line must be indented (`^\\s+`, line 50). Without the block, Task 10T's check that \"profile filtering uses `brownfield-adoption`\" can't be shown either.\n\n**Fix:** have Task 9T state the fixture's full content: a fenced `context_profiles:` block with an indented `brownfield-adoption:` entry (plus a `concept-phase-0` entry, so filtering is visible), `##### Concept (Phase 0)` and `##### Architecture (Phase 2)` sections with distinctive text, and the Brownfield Adoption section. Task 12 then asserts on those strings.",
+   "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:1-30"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Task 11 adds a required parameter after optional ones in `generateContext`, which TypeScript rejects",
+   "description": "The current signature is `generateContext(projectId, overrides?, additionalInstructions?, worktreeId?)`. Task 11 (line 220) says the function \"gains a required `adoptionStateWrites` parameter\". Task 13 (line 248) calls it as `generateContext(..., 'persist')`, which puts it last. A required parameter after optional ones is a TypeScript error (TS1016), so `pnpm -r typecheck` and the Task 11 success criteria fail as written.\n\n**Fix:** in Task 11, make it the second positional parameter, or switch to an options object, and update both call sites (lines 200 and 264) and Task 13's call to match.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:57-62"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The history reason will contain gitExec's guide-install network hint",
+   "description": "On a timeout, gitExec rejects with `git <args> failed in <cwd>: timed out after 5s`. That string goes through `withNetworkErrorHint`, and the `/timed out after \\d+s/` pattern (line 26) matches it. So the message gets a second line: \"This looks like a network/DNS problem reaching the remote. Check your VPN/proxy connection, or install offline by pointing guide.source at a local path or mirror (cf config set guide.source <path>).\"\n\nTask 5 (line 118) uses the raw error message as `reason`. Task 8 renders it as \"unknown: {reason}\". The result is a multi-line bullet in Adoption Facts that tells the agent to change `guide.source`, which breaks D8's \"facts only\" rule. Task 5T's mock rejects with the bare text `timed out after 5s`, so it won't catch this.\n\n**Fix:** have `readHistory` build its own reason, either the first line of the message or \"git timed out after 5s\" when it detects a timeout. Make the Task 5T mock reject with gitExec's real message format and assert the reason has no `guide.source` text and no newline.",
+   "location": "packages/core/src/guides/gitExec.ts:93-101"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The renderer tests miss outcomes that the design's \"every outcome\" case requires",
+   "description": "The design's Technical Requirements (line 336) list \"`renderAdoptionFacts` (every outcome, \u2026)\". Task 8 has the renderer switch exhaustively over all five kinds, but Task 8T only tests brownfield (capped), adoption-in-progress and `NOT_EVALUATED`. These branches are never tested:\n\n- `greenfield`\n- `already-planned`\n- `adoption-closed`\n- brownfield with `capped: false`, where the threshold note must be absent\n\n**Fix:** add one case for each to Task 8T, using `it.each` over the outcomes.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:174"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkboxes",
+   "description": "Tasks 2C, 3C, 5C, 6C, 8C, 9C, 11C, 13C, 14C and 15C (lines 78, 105, 131, 148, 178, 202, 225, 251, 257 and 269) are all `- [ ] **Task NC: Commit** \u2014 \u2026`. Commit markers must be plain `**Commit**: <message>` lines. A checkbox makes each commit look like a task to complete and adds to task counts.\n\nThe placement is fine: each marker follows a tested, working point. Only the format needs changing.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:78"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "The write-failure test doesn't assert that the state is unchanged",
+   "description": "The design's case is \"D9's write failure (`AdoptionError`, state unchanged)\". Task 9T's chmod 444 case checks only the error text. Adding \"and `readAdoptionState` still returns `''`\" is cheap. It would also catch an implementation that falls back to writing another file, such as the personal config.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:199"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "The new ConfigManager-backed tests don't isolate the user config",
+   "description": "`ConfigManager.get` falls back to the user config (`ConfigManager.ts:159-169`). Existing tests isolate it by setting `CONTEXT_FORGE_DATA_DIR` to a temp dir. Tasks 2T, 9T and 12 read `adoption.state` through ConfigManager but don't say to do the same. A developer whose user config has `adoption.state` set (for example via `cf config set adoption.state in_progress --global`) would get flipped results.\n\nThe same fallback means a user-scope value makes every Phase 0 build on that machine brownfield. The design doesn't cover this. It is worth a line in the README entry (Task 14), but it isn't a blocker.",
+   "location": "packages/core/tests/config/ConfigManager.test.ts:28-33"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Task 12 fixture 4 (shallow clone) needs two details pinned down",
+   "description": "- **Source history:** the source repo should have at least two commits. A `--depth 1` clone of a one-commit repo may not be marked shallow, so `shallow: true` would fail.\n- **State file:** the fixture should be committed before any build writes `.context-forge.toml`. If `in_progress` is committed and cloned, the outcome becomes `adoption-in-progress`, not the \"brownfield\" the expectation names.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:235"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Task 15's temporary worktree has no recovery path if the step is interrupted",
+   "description": "If walkthrough step 1 is killed after `git worktree add`, the next run fails because the path already exists. Add `git worktree remove --force <path>; git worktree prune` before the add.\n\nThe step should also say to run `pnpm install && pnpm -r build` inside the worktree, since `node_modules` isn't shared. And it should say to run that build's CLI from the repo root (`node <wt>/packages/cli/dist/index.js build`), so the registered project resolves from the current directory.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:262"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "No automated test shows `context_build` returning the `AdoptionError` as an error result",
+   "description": "The success criterion \"`context_build` returns it as an error\" holds by construction: the handler catches everything and returns `errorResult`. Walkthrough step 4 checks only the CLI side. One `contextTools.test.ts` case where the mocked integrator rejects with an `AdoptionError` would cover it. This is optional.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:210-213"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "There is no load-test task, which matches design decision D2",
+   "description": "The design restates a sub-second detection target. D2 also decides that tests assert the caps, not timings. The repo has no `tests/load/` tier; the only reference to one is in `project-documents/ai-project-guide/project-guides/rules/python.md`. Task 3T's early-exit and entry-cap tests bound the worst case. No load-test or CI-gating task is needed.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:38"
+  }
+ ]
+}

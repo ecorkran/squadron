@@ -1,0 +1,54 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkbox tasks",
+   "description": "Tasks 2C, 3C, 4C, 5C and 6C (lines 71, 94, 117, 126, 134) are checkboxes. Commit markers should be plain `**Commit**: <message>` lines, and the Phase 6 prompt looks for lines that start that way (`prompt.ai-project.system.md:368`).\n\n- **Conditional commits:** 5C and 6C apply \"only if\" files changed. If nothing changed, they stay unchecked and the slice reads as incomplete. This is likely for 6C, since Task 6 expects no README change.\n- **Ordering:** Task 6's success line requires \"working tree clean after commit\" (line 132), but that commit is in Task 6C, which comes afterwards.\n\nReplace all five with plain `**Commit**:` lines at the same points, and drop \"after commit\" from Task 6's success line.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Task 0 stops for the Project Manager when an integration branch is set",
+   "description": "A non-empty `git.integration_branch` is a normal state, especially in worktrees. `CLAUDE.md:108` and `CLAUDE.md:116` say to use that value as the target and create the slice branch from it. Nothing here needs a person's decision.\n\nRemove the stop and have the agent run:\n\n`target=$(cf config get git.integration_branch); git checkout -b 214-slice.native-slice-design-validation \"${target:-main}\"`\n\nKeep the existing \"switch to it if it already exists\" clause.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "No task adds a CHANGELOG entry",
+   "description": "The slice adds a user-facing command, `cf validate design`. Phase 6 completion requires updating `CHANGELOG.md` (`prompt.ai-project.system.md:388`), and the file asks for entries saying what a user can now do. `[Unreleased]` is currently empty, and Task 6 (lines 128-132) covers only README, build, lint and tests.\n\nAdd a sub-item to Task 6 for an `### Added` entry under `[Unreleased]`, and adjust the commit message to match.",
+   "location": "CHANGELOG.md:16"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The worktree test can pass without exercising worktree resolution",
+   "description": "The criterion is that a worktree uses its own guide copy. Task 4T allows \"with `--project` or a worktree checkout fixture\". A `--project` run from outside a worktree only proves the project root is used, so it would pass even if the command ignored `worktreeId`. That is the earlier #88 defect described in `validate-worktree-scope.test.ts:9-14`.\n\nRequire the worktree fixture:\n- Put a template in both the project root and a registered worktree.\n- `process.chdir` into the worktree.\n- Assert that the JSON `template` path is under the worktree.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:114"
+  },
+  {
+   "i": 4,
+   "severity": "NOTE",
+   "title": "Exit code for non-validator errors is not stated",
+   "description": "Task 4 routes only `SliceDesignValidationError` to `handleError(err, 2)`. `resolveProjectWorktree` throws `UserError` in an unregistered directory. If that error escapes the action, it would not exit 2, and exit 1 means \"a file failed\". The `frontmatter` subcommand catches everything with exit 2 (`validate.ts:251-257`), and line 22 points to that pattern, so saying \"all errors\" on line 103 would remove the ambiguity.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:103"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "A read error after preflight could be reported as a doctype failure",
+   "description": "`parseFrontmatter` never throws and returns `found: false` on a read error. Task 3 (lines 78-79) calls it first, so a file that becomes unreadable after preflight would exit 1 with the doctype message, not exit 2. Reading the file content inside the wrapper before calling the parser avoids this.",
+   "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:63-65"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "\"Extra whitespace\" means only leading and trailing whitespace",
+   "description": "The specified normalization trims the heading text but does not collapse internal runs of spaces, and neither does the script (`validate-slice-design:42`). A test written as `## Technical  Scope` would fail against a correct implementation. Task 2T could say \"leading or trailing whitespace\".",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:62"
+  }
+ ]
+}

@@ -1,0 +1,124 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 7's placement resets the retry budget on every rejected event, so `dispatch` never gives up",
+   "description": "The first statement in the `dispatch` loop is `progressed = True` (line 153). Task 7 puts the inspection \"before the existing `ResultMessage.is_error` check\", which is after that line.\n- A `rejected` event would therefore set `progressed`. The handler at lines 190-191 then resets `retries = 0` on every throttle.\n- The budget is never exhausted and the delay stays at 2s. The pipeline loops forever against a rejecting limiter.\n- This breaks success criterion 5 (budget, schedule and `progressed` semantics unchanged). Today the exception is raised before line 153 runs.\n- Task 11 would not catch it, because its test rejects twice and then succeeds.\n\nFix:\n- Inspect before setting `progressed`, and do not count any `RateLimitEvent` as progress.\n- Add an exhaustion test to Task 11: an always-rejected stream makes exactly `MAX_RATE_LIMIT_RETRIES` growing sleeps, then raises.\n- Apply the same rule in client mode (`agent.py:204`). If informational events are yielded there, an `allowed_warning` followed by `rejected` also resets the budget.",
+   "location": "src/squadron/pipeline/sdk_session.py:153-191"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Task 8 fixes one text collector and misses four others that would leak rate-limit notices",
+   "description": "Task 4 makes `RateLimitEvent` translate into a `Message`, and Task 6 says informational events flow on to translation. Every consumer of `handle_message` then receives it. Task 8 changes only `sdk_session.dispatch`. These collectors would append the notice to their output:\n- `src/squadron/review/review_client.py:263`: excludes result, `tool_use` and `tool_result` only.\n- `src/squadron/pipeline/summary_oneshot.py:139`: same tuple.\n- `src/squadron/metrology/audit.py:542-559`: the audit prose that carries the findings block.\n- `src/squadron/pipeline/actions/dispatch.py:165`: excludes only `SDK_RESULT_TYPE`.\n\nTask 8 frames this as \"verify no other `sdk_type` exclusion list exists\". Its own grep will show that others do, but the task gives no instruction or test for them. This is the issue #23 defect in the review and audit paths, and it would break Task 14's own \"no `rate_limit_event` text\" check.\n\nFix: name all five sites, preferably behind one shared exclusion constant beside `SDK_RESULT_TYPE`, and add a test per collector. Alternatively, have `_skip_unparseable` drop informational events, which protects the four agent-path consumers.",
+   "location": "src/squadron/review/review_client.py:263"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Task 6 gives contradictory instructions for informational events",
+   "description": "Task 6 says to \"continue the loop without yielding it to the caller\", then says to \"let it flow to translation as normal\". `translate_sdk_message` only sees what `_skip_unparseable` yields, so both cannot hold.\n- The slice design has the same conflict. D4 says informational events \"must not reach translation\", while D6 and the Data Flow diagram say they continue to it.\n- A junior implementer cannot resolve this. The choice decides whether the leak above exists and whether `progressed` is set.\n- Task 10's new test passes under either reading, so it does not settle the question.\n\nFix: choose one behavior and assert it. Logging at DEBUG and not yielding is the safer choice for the agent paths. Task 4's branch would then serve only the pipeline path.",
+   "location": "src/squadron/providers/sdk/agent.py:140"
+  },
+  {
+   "i": 3,
+   "severity": "FAIL",
+   "title": "Task 15's audit command is a usage error",
+   "description": "Task 15 runs `uv run sq metrology audit run -v`. `audit_run` requires at least one `project_paths` argument and defines no `-v`/`--verbose` option. The app callback has no such option either. The command exits before starting an audit, so the mandatory live verification cannot run.\n\nThe profile also resolves from config (`src/squadron/metrology/audit.py:474-491`), so the run may not use the SDK provider at all.\n\nFix: use `uv run sq metrology audit run . --profile sdk`, with an explicit `--model`.",
+   "location": "src/squadron/cli/commands/metrology.py:784-791"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 14's command writes no artifact, so its success criterion cannot be met",
+   "description": "`sq review code --diff HEAD~1 -v` has no slice number, so `slice_info` is `None`. `_resolve_save_outcome` then returns `NOT_PERSISTABLE` and prints \"Review not saved\". Task 14 requires \"verdict artifact present\".\n\nThe profile also falls back to the `default_review_profile` config, so the review may run on a non-SDK provider and exercise nothing in this slice.\n\nFix: `uv run sq review code 920 --diff HEAD~1 --profile sdk --model sonnet -v`.",
+   "location": "src/squadron/cli/commands/review.py:326-328"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Tasks 14 and 15 hand the live runs to a person when the agent can run them",
+   "description": "Both tasks say to run \"from a straight CLI terminal, not from \u2026 a Claude Code session\", which makes them operator steps. Slice 916 already documents and used an agent-runnable form. The agent should run:\n- `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT uv run sq review code 920 --diff HEAD~1 --profile sdk --model sonnet -v`\n- `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT uv run sq metrology audit run . --profile sdk --model sonnet`",
+   "location": "project-documents/user/slices/916-slice.review-scope-correctness.md:401-409"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 6 says \"both\" marker gates, but `agent.py` has three",
+   "description": "`RATE_LIMIT_MARKER in str(exc)` appears at lines 167, 180 and 216. Task 6 replaces \"both\" retry gates and never mentions line 180, which chooses `ProviderRateLimitError` over `ProviderError` on exhaustion.\n\nNo task specifies the `RateLimitRejected` message text either. If the text lacks `rate_limit`, an exhausted typed throttle surfaces as a plain `ProviderError`, which breaks criterion 6.\n\nFix: name line 180 explicitly and convert it to the same helper.",
+   "location": "src/squadron/providers/sdk/agent.py:180"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Criterion 6 is not met for audits, because client-mode exhaustion raises plain `ProviderError`",
+   "description": "Audits run in client mode (`src/squadron/metrology/audit.py:647`). When the budget is exhausted, line 228 re-raises and lines 236-238 convert the error to `ProviderError`. Only query mode raises `ProviderRateLimitError`.\n\n`run_audit` reports `RATE_LIMITED` only for `ProviderRateLimitError` (`audit.py:693`). Criterion 6's \"still reports `AuditRunFailure.RATE_LIMITED`\" is therefore false today, and no task changes it. Task 12 passes over this because the CLI tests inject `AuditRunResult` directly.\n\nFix: have Task 6 raise `ProviderRateLimitError` on client-mode exhaustion, and add a client-mode exhaustion test to Task 10.",
+   "location": "src/squadron/providers/sdk/agent.py:228-238"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Criterion 3 cannot be met on the pipeline path, which has no `RateLimitStats`",
+   "description": "Criterion 3 requires `RateLimitStats.throttles` to increment and a WARNING naming the attempt on all three paths. `SDKExecutionSession` has no stats object and its retry loop records nothing, although D4 says the loops already do.\n- Task 7 does not add stats, and Task 11 does not test for them.\n- Task 15's forced observation would fail its stats check if the pipeline path were chosen.\n- No task asserts the WARNING on any path.\n\nFix: add stats to the session in Task 7 and assert both signals in Tasks 10 and 11, or narrow the criterion in the design.",
+   "location": "src/squadron/pipeline/sdk_session.py:192-202"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Task 3 adds the exact string that Task 10's success grep forbids, and criterion 7 loses loop coverage",
+   "description": "Task 3 adds `_is_throttle(ClaudeSDKError(\"rate_limit_event: slow down\"))` to `test_agent.py`. Task 10 requires a grep for `ClaudeSDKError(\"rate_limit_event` in that same file to return nothing. Both cannot succeed.\n\nTask 10 also converts every loop-level substring test to typed events. No test would then show a plain 429 `ClaudeSDKError` actually triggering backoff, which is criterion 7.\n\nFix: use realistic 429 text such as `\"429 rate_limit_error\"` in Task 3, and keep one loop-level test with that error.",
+   "location": "tests/providers/sdk/test_agent.py:526"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "`_is_throttle` will fail the strict pyright gate in Task 13",
+   "description": "Pyright runs in strict mode over `src`. Importing the underscore-named `_is_throttle` into `agent.py` and `sdk_session.py` triggers `reportPrivateUsage`. The repo already suppresses that rule at `agent.py:21` and `src/squadron/metrology/audit.py:43`. Strict mode may also flag the function as unused in `rate_limit.py`. Task 13 demands zero errors.\n\nFix: name it `is_throttle` in Tasks 2, 3, 6 and 7.",
+   "location": "pyproject.toml:88-97"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Tasks 1 through 9 commit a red suite, and tests do not follow their implementation",
+   "description": "- **Task 1:** once the parser handles the event natively, `test_the_shim_absorbs_informational_events` and `test_the_shim_lets_a_rejected_event_raise` fail.\n- **Task 6:** removing the special case fails `test_a_rejected_rate_limit_event_reaches_the_backoff`.\n- **Task 9:** deleting the shim breaks the imports in all four shim tests.\n\nNone of these are repaired until Task 10, so several commits sit at broken points. Tasks 6 to 9 are also four implementation tasks in a row, with their tests in Tasks 10 and 11.\n\nFix: delete the four shim tests together with the bump and shim removal. Put the `test_agent.py` rewrites directly after Task 6, and the `test_sdk_session.py` rewrites directly after Tasks 7 and 8.",
+   "location": "tests/providers/sdk/test_agent.py:647-762"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes and appear after almost every task",
+   "description": "Thirteen of the 16 tasks end with a `- [ ] Commit:` checkbox. Markers should be plain `**Commit**:` lines at working, tested points.\n\nFix: keep about four, each placed where the suite is green:\n- Bump plus shim removal.\n- Agent path with its tests.\n- Pipeline path with its tests.\n- Closeout.",
+   "location": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md:28"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "The retained \"unknown type\" branch is described incorrectly for the new SDK",
+   "description": "Tasks 6 and 10 say a genuinely unknown type still raises `MessageParseError`, and that such an error \"cannot carry\" a `rate_limit_event`. In 0.2.179 the parser's `case _` logs at DEBUG and returns `None` for unknown types. It raises `MessageParseError` for malformed known types, including a `rate_limit_event` with missing fields.\n- The docstring Task 6 asks for would be wrong.\n- Criterion 8's WARNING for unknown types would never fire at that version.\n- The retained `telemetry_ping` tests would fabricate an exception the SDK no longer raises, which is the pattern this slice exists to remove.\n\nFix: check this at the resolved version, describe the branch as handling malformed messages, and change the test payloads to match.",
+   "location": "src/squadron/providers/sdk/agent.py:127-139"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Query-mode retry leaves the old CLI subprocess alive during backoff",
+   "description": "Today the parse error kills the SDK generator, and its `finally` closes the subprocess. After Task 6, `RateLimitRejected` is raised in squadron's wrapper while the SDK generator is only suspended. The old query can keep running through the sleep. Closing the iterator with `aclose()` before raising would avoid that.",
+   "location": "src/squadron/providers/sdk/agent.py:154-178"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Smaller gaps in Tasks 1, 4, 6, 7 and 9",
+   "description": "- **Task 4** does not specify `content`, which is a required `Message` field. It should also use the existing `RATE_LIMIT_EVENT_TYPE` constant rather than a new literal.\n- **Task 1** checks the version with bare `python -c`, which may use a different interpreter. Use `uv run python -c`.\n- **Tasks 6 and 7** do not mention the stale method docstrings at `agent.py:187-191` and `sdk_session.py:132-135`, which the design's Part B covers.\n- **Task 9** greps only `src`, but criterion 2 covers `src/` and `tests/`. Repeat the grep over both in Task 13.\n- `rate_limit_event_blocks` has no production caller once the shim is gone. The design retains it deliberately, but D3's stated reason does not match any remaining use.",
+   "location": "src/squadron/core/models.py:88"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "A few tasks could be merged",
+   "description": "Task 8 is a one-line edit in the loop Task 7 already changes. Task 12 changes nothing, and Task 13 reruns its tests. Folding 8 into 7 and 12 into 13 loses nothing.",
+   "location": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md:77-115"
+  }
+ ]
+}

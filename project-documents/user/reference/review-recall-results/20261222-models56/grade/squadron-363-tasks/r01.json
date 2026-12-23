@@ -1,0 +1,117 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Preflight's stale-graph question breaks SC2, so Task 8.1 cannot pass",
+   "description": "On any drift, the shared Staleness check \"ask[s] the Project Manager whether to proceed with the stale graph or stop and refresh it\". The graph is at `1bfbca1` (`.understand-anything/meta.json:3`, task file line 8). HEAD is past that and will move further with each slice commit, so the question fires on every run in this walkthrough. It is asked during preflight, so it comes before extraction.\n\nSC2 (design lines 350\u2013352) requires that the only questions are the two engagement questions plus the one confirmation, and that \"extraction demonstrably precedes all interaction\". Task 1.1 (lines 86\u201388) runs preflight \"in full\u2026 unchanged\". Changing the preflight is excluded by design line 68. Task 8.1 (line 310) checks \"nothing else asked\", so it fails every time.\n\nNeither document resolves this. The task file needs a stated rule, for example in 1.1, 5.1 and 8.1: preflight interactions belong to the shared contract and are outside SC2's inventory, and 8.1 records the drift prompt separately. Alternatively, refresh the graph so the hash matches HEAD (it cannot stay matched once the branch has commits). Without one of these, 8.1's success line fails deterministically.",
+   "location": "commands/analysis/understand.md:180-182"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The selector conflicts with comprehension-flow text that Task 7.4 says to leave alone",
+   "description": "Today the argument handling lives inside Flow: Comprehension Analysis:\n- Line 389: \"This is the default flow and the only one this skill implements.\"\n- Line 392: \"Any argument other than the comprehension default is **unrecognized**.\"\n\nOnce Task 1.1 adds `concept`, both statements are false. Task 1.1 says to \"extend the argument handling\" but never names these lines or says where the selector goes (a new shared section, or inside the comprehension flow). Task 7.4 (line 295) then requires \"no other comprehension-flow text changed\". The Context Summary (lines 29\u201331) also claims the only change outside the new section is one sentence.\n\nFix: Task 1.1 should name lines 389 and 392 and either move the routing into a new section ahead of both flows or edit them in place. Task 7.4's \"no other text changed\" clause should list them as allowed exceptions.",
+   "location": "commands/analysis/understand.md:389-393"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 8.5 writes two stray comprehension documents that no step removes",
+   "description": "The comprehension flow takes a new `94n` index on every run and never overwrites. `943`/`944` already exist in `project-documents/user/analysis/`. Running the no-argument and `comprehension` routes \"live\" will therefore write `945-` and `946-analysis.codebase-comprehension.md`. Task 8.6 (lines 346\u2013347) then requires the changed-file set to be only the skill file, the concept, the slice docs and DEVLOG, so it fails. Nothing in the plan deletes the files.\n\nFix: run 8.5 in the scratch worktree, or confirm the route and stop before the write, or add `rm` of the generated `945`/`946` files before 8.6.",
+   "location": "commands/analysis/understand.md:353-356"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The 8.2 scratch copy will contain the 8.1 concept, so the run stops instead of testing decline",
+   "description": "Task 8.2 runs after 8.1 \"on a scratch copy of the tree\". A copy of the working tree includes the uncommitted `000-concept.squadron.md` from 8.1. Re-run semantics (6.2) then report the existing document and stop by default, so the decline path is never reached. The plan also doesn't say how to make the copy or how to clean it up.\n\nFix: name the command, for example `git worktree add /tmp/363-scratch HEAD` (HEAD does not contain the uncommitted 8.1 document) followed by `git submodule update --init` inside it. Confirm `cf get` resolves `squadron` there, since precondition 3 stops otherwise. Remove the worktree afterwards.",
+   "location": "unverified"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 8.3 has no way to \"point the check at\" the scratch guide",
+   "description": "Task 6.1 (and design line 81) fixes the guide path at `project-documents/ai-project-guide/project-guides/guide.ai-project.000-concept.md`. The skill takes no path parameter. \"Copy the concept guide to scratch\u2026 point the check at it\" (line 327) leaves a junior agent either to edit the real guide (forbidden) or to tell the session to override the path, which tests the override rather than the skill.\n\nFix: run 8.3 in the 8.2 scratch worktree and rename the heading in that worktree's own copy of the submodule guide, so the skill's fixed path is exercised unchanged.",
+   "location": "unverified"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The concept guide is not checked out in this checkout, so 0.2 would stop on something the agent can fix",
+   "description": "`project-documents/ai-project-guide` is a git submodule. In this worktree it is uninitialized: no `guide.ai-project.000-concept.md` exists anywhere. The Verified anchors row (line 45) and Task 0.2's `grep -c` assume it is present. As written, 0.2's STOP condition fires and hands off to the PM for something the agent can resolve itself.\n\nFix: add `git submodule update --init project-documents/ai-project-guide` to Task 0.1, before 0.2's checks.",
+   "location": ".gitmodules:1-3"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 8.4's `git diff` byte-identity check compares nothing",
+   "description": "The 8.1 document is not committed until the marker at line 351, after 8.4. Because the file is untracked, `git diff` shows nothing for it, so \"populated sections stay byte-identical (`git diff`)\" passes no matter what the augment did. The same applies to 8.6's `git diff --name-only main`: the untracked concept won't appear in that list.\n\nFix: commit (or `git add`) the 8.1 document before 8.4, then use `git diff` against it. Also state whether the augment run's appended test content is kept in the final deliverable or reverted with `git checkout -- <file>`.",
+   "location": "unverified"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Nobody is named to answer the questions in 8.2 and 8.4",
+   "description": "The PM interaction notice (lines 50\u201353) says only 8.1 needs the PM. But 8.2 needs someone to decline both questions, and 8.4's augment needs new answers to append. Neither step says who supplies them.\n\nFix: say that the agent supplies these responses itself in the instruction it gives the session running the flow (declines in 8.2; marked test answers in 8.4). That needs no PM.",
+   "location": "unverified"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "SC4 and SC10's checkable rule are never tested on the written document",
+   "description": "- **SC4** (dropped topics appear nowhere, as content or gap markers): only Task 4.1 authors the rule. 8.1 and 8.2 never search the generated document for why-now, audience-evolution or methodology-preference content or markers.\n- **SC10** (\"every `[INFERRED]` sentence satisfies the checkable rule\"): 8.1 only checks that the inferred-claims line exists.\n\nFix: add to 8.1 a search for the dropped topics, plus a check that each `[INFERRED]` sentence names a graph field and goes beyond restating it. Also carry over the design's step-3 check (line 404) that 8.1 omits: \"no interview content beyond Q1's half\" in Problem & Motivation and Target Users.",
+   "location": "unverified"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "No agent-checkable task traces SC12",
+   "description": "SC12 (\"a concept a PM would edit rather than discard\") is judged by the PM at review (9.3). That is acceptable. The plan could add a proxy in 8.1: every section is sourced or gap-marked and none is empty.",
+   "location": "unverified"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "8.1 uses real PM answers",
+   "description": "8.1 needs the PM's real engagement answers (design line 397, \"real answers\"). Only the operator holds these facts, so this is inherent to the design, not an avoidable hand-off.",
+   "location": "unverified"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Other text in the skill file goes stale",
+   "description": "None of these is required by a success criterion:\n- The frontmatter `description` still says the skill is for \"a codebase comprehension analysis\".\n- Line 291 (\"This flow does not use `[INFERRED]`\") sits in the shared section and becomes ambiguous once there are two flows.\n- Line 307 still says \"slice 363's interview path\".\n\nTask 7.1 could fix lines 291 and 307 while updating the pointer.",
+   "location": "commands/analysis/understand.md:3"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "SC7's absent/unreadable-guide case is never exercised",
+   "description": "8.3 tests only a renamed heading. A scratch worktree with the guide file deleted would cover the \"absent\" branch for almost no cost.",
+   "location": "unverified"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Re-run check timing is not stated",
+   "description": "Task 6.2 doesn't say whether the existing-document check runs before the interview. If it runs after, the operator answers both questions and the flow then stops by default. Checking existence right after the preconditions avoids that wasted interaction.",
+   "location": "unverified"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Line citation off by one",
+   "description": "Task 7.1 cites design \"lines 278\u2013280\" for the rule. The quote is lines 277\u2013279.",
+   "location": "unverified"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Proportionality: the separate fidelity checks could be merged",
+   "description": "This is about 30 sub-items and 7 commits for edits to one markdown file, at effort 3/5. The pure re-read checks in 1.2, 4.2 and 5.3 could merge into one fidelity pass. Not blocking.",
+   "location": "unverified"
+  }
+ ]
+}

@@ -1,0 +1,453 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "No behaviour defined when the concept or initiative plan already exists",
+      "description": "Capability 1 writes to the fixed path `000-concept.{project}.md`, including the **User-Provided Concept** section, which the document itself calls sacred and never rewritten (lines 149-150). Nothing says what happens if that file exists, whether from a second run, a refresh after a staleness warning, or a hand-written concept. A skill following lines 148-151 would replace the human's words with new interview answers.\n\nThe same gap applies to initiative-plan candidates. Line 155 says they are \"written only on explicit confirmation\" but gives no path, format or merge rule. This repo already has `001-initiative-plan.squadron.md` and no concept, so a partly planned project is a realistic target.\n\nSpecify the following:\n- An existing concept is never overwritten, and its User-Provided Concept section is carried over byte for byte. Alternatively, the skill stops or writes a separate proposal file.\n- Candidates go to a named proposal artifact, or are appended to an existing plan without renumbering or altering entries.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:146-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The staleness warning will always fire once the graph is committed",
+      "description": "Lines 130-131 define staleness as `meta.json.gitCommitHash != HEAD`. Lines 186-187 require `knowledge-graph.json` and `meta.json` to be tracked. The plugin records the HEAD that existed at analysis time, so committing its output moves HEAD past that hash. Committing the `.gitignore` entry or the generated documents moves it further.\n\nEvery later run therefore shows the prominent warning and stamps it into provenance. Readers cannot tell it apart from real drift, which is the failure lines 133-135 aim to prevent.\n\nDefine staleness by changed source files instead: diff from the recorded hash, excluding `.understand-anything/` and `project-documents/`. Also state what happens when:\n- the recorded hash no longer exists after a squash, rebase or shallow clone, so no commit distance can be computed;\n- there are uncommitted source changes.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:130-135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The plugin writes the graph to the main checkout when run in a git worktree",
+      "description": "`/understand` Phase 0 redirects `PROJECT_ROOT` from a worktree to the main repository root, unless `UNDERSTAND_NO_WORKTREE_REDIRECT=1` is set. The design reads `$PROJECT_ROOT/.understand-anything/` and does not mention this.\n\n- **No committed graph:** squadron in a worktree reports \"run `/understand`\". The plugin writes to the main checkout, and squadron still finds nothing.\n- **Committed graph:** squadron reads the worktree's old copy, and a \"refresh\" updates a different file.\n\nThe skill needs a stated rule for resolving the graph root that matches the plugin's redirect, including which tree `.gitignore` and the output documents go to.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Verify the plugin is installed\" has no mechanism and contradicts \"graph is an input\"",
+      "description": "Lines 56-58 say the graph is read as data, not treated as a dependency. Line 127 also requires the plugin to be installed, and line 295 says the skill \"detects absence\". No detection method is given, and a markdown skill would have to probe Claude Code's private plugin directories.\n\nBecause the graph is tracked, a teammate with a committed graph and no plugin would be blocked for no reason. Make the graph file the only precondition, and mention plugin installation only in the graph-missing message.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The single `.gitignore` entry does not leave the tree clean",
+      "description": "The plugin's Phase 7 deliberately keeps `intermediate/scan-result.json` and also writes `fingerprints.json`. Neither matches `.understand-anything/.trash-*/`, and neither appears in the \"not ignored\" list at line 186. `fingerprints.json` is also missing from the contract table.\n\nAfter a run, `git status` still shows files the user must decide about, which contradicts the goal at lines 49-50. `intermediate/` and `tmp/` from an aborted run show up too.\n\nClassify every file the plugin leaves behind as tracked or ignored. Also say who commits the tracked ones: line 186 says they \"remain tracked\", but a fresh run leaves them untracked.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:180-190",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Edges are never read, but the outputs depend on them",
+      "description": "Flow step 3 extracts `project`, `layers[]`, `tour[]` and file-level nodes, but not `edges[]`. The analysis document must report \"dependency observations\" and entry points (lines 153-154), and the interview table lists dependencies as graph-sourced (line 168). Without edges the model would have to infer dependencies from summaries, breaking the rule that structural claims come from the graph.\n\nAdd edge extraction, for example `imports` and `depends_on` aggregated to file or layer level. Since function and class nodes are skipped, say how edges that end on them (such as `calls`) are rolled up or dropped.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:138-139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Grep before reading\" cannot reliably extract the graph",
+      "description": "The read needs every file-level node with its `summary`, `filePath` and `complexity`. That means filtering JSON objects by `type`, which line-oriented grep cannot do: the fields sit on separate lines, or the whole file is one line.\n\nOn a large repo, even the file-level subset may not fit in context, and no limit or fallback is given. Specify a deterministic projection step (`jq` or a short script, or an `sq` helper if the \"no code\" scope allows). Also set a size budget with a fallback such as per-layer aggregation.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No check that the graph has the expected shape",
+      "description": "The plugin is described as actively developed, yet squadron relies on its internal format with no check of the graph's `version` field and no behaviour for missing or renamed fields.\n\nThe listed invariants are also not guaranteed. The plugin saves the graph even when critical validation issues remain after one fix attempt, so \"every file is assigned to exactly one layer\" (line 98) can be false. A renamed field would produce thin or wrong documents with no error.\n\nState the supported graph version, the required fields, and whether a mismatch warns or stops.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:79-99",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Deriving initiative candidates from layers and complexity is unspecified and likely wrong",
+      "description": "Layers are architectural tiers, and `complexity` is a descriptive per-node label. Neither indicates that work is wanted. Turning them into initiatives gives horizontal items such as \"improve the API layer\", which is intent invented from structure and contradicts lines 46-48.\n\nThe interview (lines 140-142) never asks what the PM wants to do next. Make stated goals and pain points the source of candidates, and use graph data only to scope and order them. The same applies to candidate dependencies and descriptions.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:154-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The concept-absent path, called the tested path, has no sources for several fields",
+      "description": "Problem, Audience and Approach are sourced only from concept sections (lines 219-221). The fallback at line 198 covers \"purpose\" alone. It does not say which questions are asked, or where Problem, Audience and Approach come from.\n\nInterview answers are also not input artifacts, so they conflict with \"every claim traces to an input artifact\" (line 234). They are not saved, so each run asks again and may produce a different document.\n\nGive a per-field fallback. Either persist the answers or record them as cited provenance.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:197-200",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The Status and Risks sources do not hold up against the real initiative plan",
+      "description": "In `001-initiative-plan.squadron.md`:\n- initiatives 100 and 140 are checked `[x]` but say `in_progress`;\n- 900 is checked but says `not_started`;\n- 340 has no Status at all.\n\n\"Initiative statuses\" has no precedence rule, so the client document could overstate or understate progress, which line 236 calls a liability. \"Initiative plan notes\", the source for Risks, contains only index bookkeeping in this plan.\n\nDefine the precedence between checkbox and Status, flag conflicts to the PM, and give Risks a real source or let it be marked unknown.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:224-226",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The client document both requires and forbids `docType` frontmatter",
+      "description": "Line 230 says \"docType frontmatter never appear[s]\" in the client document. Lines 243 and 260-261 require `docType: analysis` and an enum `status`. Say that frontmatter is required and the vocabulary rules apply to the body only. Also note that PDF or slide conversion must strip the frontmatter.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:230-231",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The emphasis parameter is both specified and deferred",
+      "description": "Line 239 says \"Emphasis is a generation parameter\". Lines 330-331 say a parameter is added only if real use shows the need. A slice designer cannot tell whether `/sq:overview` takes it. Delete the sentence at line 239.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:238-239",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The index range and allocation rule are inconsistent",
+      "description": "Lines 254-256 allow overflow past 949 into any free 900-band slot. Lines 332-333 say output is \"in the 940-949 reserved range. No new convention\". Overflow is itself a departure from the convention described at line 249.\n\n\"As needed\" does not say how a slot is chosen. The 900 band also holds maintenance slices and tasks (901-915), and only seven slots remain in 940-949. State one rule, such as the lowest index from 940 upward that is unused by any file under `user/`, and what to do when the range is full. Also say which of several overview files is current, because older client documents will stay beside newer ones.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-258",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The tour is built in Phase 5, not Phase 6",
+      "description": "In 2.8.1, `tour-builder` runs in Phase 5 and Phase 6 is review. The initiative plan repeats the error. The conclusion that the tour is stored in the graph still holds.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:101",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The hard-coded concept filename may miss existing concepts",
+      "description": "The design looks for `000-concept.{project}.md`, but this repo's initiative plan names `001-concept.squadron.md` as its `source`. Confirm the convention. Otherwise Capability 2 would treat an existing concept as absent.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Delivery omits test updates and install skew",
+      "description": "- `tests/cli/test_install_commands.py` asserts exactly 9 files in `commands/sq/` (lines 115 and 123), so adding `overview.md` fails it.\n- Existing users must run both `sq install-commands` and `sq skills install analysis`. If they run only the first, the dispatcher lists `understand` while its pack file is missing, and the current message wrongly says the pack is not installed.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:271-289",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No behaviour defined when the concept or initiative plan already exists",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:146-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The staleness warning will always fire once the graph is committed",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:130-135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "The plugin writes the graph to the main checkout when run in a git worktree",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "\"Verify the plugin is installed\" has no mechanism and contradicts \"graph is an input\"",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The single `.gitignore` entry does not leave the tree clean",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:180-190",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Edges are never read, but the outputs depend on them",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:138-139",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "\"Grep before reading\" cannot reliably extract the graph",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No check that the graph has the expected shape",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:79-99",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Deriving initiative candidates from layers and complexity is unspecified and likely wrong",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:154-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The concept-absent path, called the tested path, has no sources for several fields",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:197-200",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The Status and Risks sources do not hold up against the real initiative plan",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:224-226",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The client document both requires and forbids `docType` frontmatter",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:230-231",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The emphasis parameter is both specified and deferred",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:238-239",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The index range and allocation rule are inconsistent",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-258",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The tour is built in Phase 5, not Phase 6",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:101",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The hard-coded concept filename may miss existing concepts",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Delivery omits test updates and install skew",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:271-289",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/360-arch.document-intelligence.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch"
+  },
+  "timestamp": "2026-12-22T21:17:30.122269",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 34,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/360-arch.document-intelligence.md",
+      "chars": 20110,
+      "sha256": "cf4efb8d9966c49319011bced6448d710b9c3480e3a171bccd712ed781da82af",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "commands/sq/analysis.md",
+    "src/squadron/data/skills.toml",
+    "src/squadron/documents/schema.py",
+    "project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "project-documents/user/slices/344-slice.add-understand-anything-to-analysis-pack.md",
+    "project-documents/user/architecture/340-arch.skill-pack-infrastructure.md",
+    "src/squadron/skills/installer.py",
+    "src/squadron/cli/commands/install.py",
+    ".gitignore",
+    "project-documents/user/reference/analyze-codebase-prompt.md",
+    "project-documents/user/analysis/940-analysis.tech-debt-audit.md",
+    "tests/cli/test_install_commands.py",
+    "/Users/manta/.claude/plugins/cache/understand-anything/understand-anything/2.8.1/skills/understand/SKILL.md"
+  ],
+  "searches": [
+    "list_files project-documents/user/**/*.md in .",
+    "list_files commands/**/*.md in .",
+    "grep analysis|tech-debt|skill_pack|skill-pack in src",
+    "grep understand|trash in .gitignore",
+    "grep commands/sq|commands_dir|install.commands|\"commands\"|_COMMAND|glob\\(\"\\*\\.md\"\\) in src/squadron",
+    "grep analysis|940|950|900|concept|000|archive|initiative-plan|001 in .",
+    "list_files **/file-naming-conventions.md in .",
+    "list_files **/guide.ai-project.*.md in .",
+    "grep force-include|commands|\\[tool.hatch in pyproject.toml",
+    "grep _AUDIT|analysis|glob|\\*-analysis|def _find|newest|mtime in src/squadron/metrology/audit.py",
+    "grep 940-949|950-|900-9|file-naming|User-Provided Concept|concept\\.\\{|001-concept|000-concept in .",
+    "list_files {CLAUDE.md,.claude/**/*.md,project-documents/*,.gitmodules} in .",
+    "grep analysis/|nnn|docType|write|ARCH|AUDIT in commands/analysis/tech-debt-audit.md",
+    "list_files **/skills/understand/SKILL.md in /Users/manta/.claude/plugins",
+    "grep concept in CLAUDE.md",
+    "grep sq:analysis|analysis pack|overview in tests",
+    "grep worktree|\\.ua\\b|\\.ua/|UA_DIR|\\.trash|meta\\.json|gitCommitHash|autoUpdate|\\.gitignore|tour|layers in /Users/manta/.claude/plugins/cache/understand-anything/understand-anything/2.8.1/skills/understand/SKILL.md",
+    "grep gitdir in /Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch/.git",
+    "grep fingerprints\\.json|saveFingerprints|JSON\\.stringify in /Users/manta/.claude/plugins/cache/understand-anything/understand-anything/2.8.1/packages/core/src/persistence",
+    "grep fingerprints\\.json|saveFingerprints in /Users/manta/.claude/plugins/cache/understand-anything/understand-anything/2.8.1/skills/understand/build-fingerprints.mjs"
+  ],
+  "sections_in_document": 22,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 17,
+    "in_fences": 0,
+    "in_section": 17,
+    "surviving": 17
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 35,
+  "prompt_tokens": 486108,
+  "cached_tokens": 406977,
+  "cache_write_tokens": 79113,
+  "completion_tokens": 19348,
+  "reasoning_tokens": null,
+  "duration_seconds": 120.99562612501904,
+  "cost_usd": 0.5515973,
+  "cost_basis": "provider"
+}

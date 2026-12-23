@@ -1,0 +1,192 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Light-theme lightness values changed during the dark-theme conversion",
+      "description": "Everywhere else in the diff, the first argument to `dark-light-choose` is the original value, so the light theme doesn't change. These five places alter it, and the dark value is derived from the altered number:\n\n- `app/assets/stylesheets/mobile/topic-post.scss:182`: `.topic-map h3` goes from 20% to 50%. The headings become much paler and match the `h4` colour at line 190. The desktop equivalent (`desktop/topic-post.scss:321`) keeps 20%/80%.\n- `app/assets/stylesheets/mobile/modal.scss:102`: `.custom-message-length` goes from 70% to 30%, so the muted counter becomes dark, prominent text. The same selector at `desktop/modal.scss:94` keeps 70%/30%.\n- `app/assets/stylesheets/desktop/user.scss:522` and `app/assets/stylesheets/mobile/user.scss:497`: `.group-member-info .name` goes from 30% to 50%. It is now the same colour as the adjacent `.title`, so the name no longer stands out.\n- `app/assets/stylesheets/desktop/topic-post.scss:291`: `.embedded-posts .topic-meta-data h5 a` goes from 30% to 70%. On white, contrast would drop from about 5.9:1 to 1.9:1. The current `embedded-post.hbs` and `poster-name` component emit no `h5`, so this rule appears not to match anything today.\n\nRestore the original light values and use their complements for dark: 20%/80%, 70%/30%, 30%/70%, 30%/70% and 30%/70%, in the order listed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The complementary colour pair is repeated by hand over 100 times",
+      "description": "Nearly every converted line repeats `dark-light-choose(scale-color($primary, $lightness: N%), scale-color($secondary, $lightness: (100-N)%))`. A small helper beside `dark-light-choose` in `common/foundation/variables.scss`, taking only `N`, would remove the duplication. It would also keep the two percentages in step and make a changed `N` easier to spot in review.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:15",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Coldmap comment no longer describes the table cell default",
+      "description": "The comment at lines 72-74 says the topic-list cell default is `scale-color($primary, $lightness: 50%)`. That is now true only for light themes, because `_topic-list.scss:55` uses `$secondary` for dark ones. Update the comment to cover both cases.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/discourse.scss:76",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "`dark-light-choose` is used with the correct argument order",
+      "description": "The function returns its first argument when `$primary` is darker than `$secondary`, and its second otherwise. All converted calls pass the `$primary` variant first and the `$secondary` variant second. `embed.css.scss` imports both `variables` and `colors` before its new call at line 89, so the function and its globals are available there.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46-52",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "CONCERN",
+      "title": "Category badge colour was missed in the conversion",
+      "description": "`.topic-list.categories .category .badge-notification` still uses `scale-color($primary, $lightness: 50%)`. Every other instance of this pattern in the file was converted. In a dark theme `$primary` is already light, so this makes the text brighter instead of muting it, which is the problem the change is meant to fix. Use `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/_topic-list.scss:115",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Light-theme lightness values changed during the dark-theme conversion",
+      "location": "app/assets/stylesheets/mobile/topic-post.scss:182",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The complementary colour pair is repeated by hand over 100 times",
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:15",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Coldmap comment no longer describes the table cell default",
+      "location": "app/assets/stylesheets/common/base/discourse.scss:76",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`dark-light-choose` is used with the correct argument order",
+      "location": "app/assets/stylesheets/common/foundation/variables.scss:46-52",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "diff": "1e6fee6c7bc61eedeba48dccd25886ba7e31cfe3...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:58:34.688429",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 33,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/embed.css.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/assets/stylesheets/mobile/modal.scss",
+    "app/assets/stylesheets/desktop/user.scss",
+    "app/assets/stylesheets/mobile/user.scss",
+    "app/assets/stylesheets/common/base/discourse.scss",
+    "app/assets/stylesheets/common/components/badges.css.scss",
+    "app/assets/stylesheets/common/base/_topic-list.scss",
+    "app/assets/stylesheets/common/admin/admin_base.scss",
+    "app/assets/stylesheets/mobile/compose.scss",
+    "app/assets/stylesheets/desktop/topic-list.scss",
+    "app/assets/javascripts/discourse/templates/embedded-post.hbs",
+    "app/assets/javascripts/discourse/templates/group/index.hbs"
+  ],
+  "searches": [
+    "grep dark-light-choose\\(\\$|@function|@mixin dark|dark-light-diff\\(\\$adj in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep scale-color\\(\\$(primary|secondary) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep dark-light-choose|scale-color\\(\\$primary in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep badge-notification|badge-posts in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets",
+    "grep \\$(primary|secondary|tertiary):|BASE_COLORS|dark|primary in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7",
+    "grep custom-message-length in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets",
+    "grep (lighten|darken)\\(\\$(primary|secondary)|scale-color\\(\\$(header|tertiary|quaternary) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/stylesheets",
+    "grep \\.unread\\b|unread-posts|cssClass|badge\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets",
+    "grep embedded-posts|topic-meta-data|<h5 in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets",
+    "grep group-member-info in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets",
+    "grep h5 in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/javascripts/discourse",
+    "grep badge-notification|box in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/javascripts/discourse/templates/list",
+    "grep categories.*topic-list|topic-list.*categories|category-unread|unboundCategory|class='category'|class=\"category\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/javascripts/discourse/templates",
+    "list_files **/*poster-name* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets",
+    "grep push\\(|tagName|classNames in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/javascripts/discourse/components/poster-name.js.es6",
+    "grep <h[34] in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai7/app/assets/javascripts/discourse/templates/components"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 41052,
+  "diff_chars_injected": 41052,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 34,
+  "prompt_tokens": 331656,
+  "cached_tokens": 289147,
+  "cache_write_tokens": 42497,
+  "completion_tokens": 8310,
+  "reasoning_tokens": null,
+  "duration_seconds": 63.4471024160739,
+  "cost_usd": 0.5659334000000001,
+  "cost_basis": "provider"
+}

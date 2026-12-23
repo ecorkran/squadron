@@ -1,0 +1,485 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Gate workload `mid-flock-50k` actually runs N=100,000",
+      "description": "A2 and A3 are defined at N=50k, and the gate runs use `mid-flock-50k`. That file does not describe the baseline workload:\n\n| | `bench/workloads/mid-flock-50k.yaml` | Slice 145 baseline (38 TPS) |\n|---|---|---|\n| N | 100000 (line 7) | 50,000 |\n| World | 1536\u00d71536 | 756\u00d7756 |\n| Profile mix | 100% flocker | 95% flocker / 5% leader |\n| Forces | no leadership | 5, including leadership |\n\n- Its `cluster_radius` is 45, while the slice 148 occupancy run behind the ~5000 agents/cell figure used 80.\n- The baseline run therefore cannot reproduce ~38 TPS, and the gates would be judged on a different N and density.\n- Fix: add correcting this workload to the slice's scope, with N=50000 and the baseline geometry and mix pinned.\n- Fix: re-measure the slice 145 baseline on that file, and state the baseline `force_total` that A2 divides by (25.41 ms in the slice 145 notes).",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The configuration path for `S` and `cell_size` does not exist as described",
+      "description": "Several claims at lines 50, 80 and 84-93 are contradicted by the code:\n\n- There is no `BenchConfig`. Bench input is the frozen `Workload` dataclass (`src/migratory/bench/workload.py:100`), and the runner calls `setup(workload)` with nothing else.\n- The harness does not pass `cell_size`. `GpuAgentState.setup()` computes it from `max_query_radius * DEFAULT_CELL_SIZE_MULTIPLIER` (`quadrants_fused_state.py:150`).\n- `build_spatial_hash` takes only `state` and does not compute `grid_w` or `grid_h`. Those are set in `GpuAgentState.setup()` (`quadrants_fused_state.py:151-152`).\n- The runner method is `tick_once()`, not `tick()`.\n\nAs written, an implementer would edit the wrong function and has no defined place to put `S`. The design should name these changes:\n\n- An optional `subdivision_factor` on `Workload`, defaulting to 1. The loader's policy is that missing fields raise, so this exception must be stated.\n- Validation in `Workload`.\n- The `cell_size` change and a stored `S` in `GpuAgentState.setup()`, using the maximum radius across profiles.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Walkthrough commands cannot run",
+      "description": "- `scripts/bench.py` does not exist. The entry point is `uv run python -m migratory.bench.cli --backend quadrants-fused --workload <name>`.\n- The CLI has no `--config`, `--N`, `--ticks`, `--subdivision-factor` or `--parity-check` flag (`src/migratory/bench/cli.py:17-55`). The design does not list adding any of them.\n- Step 1 tells the operator to check `--subdivision-factor 3` under a pytest command, which has no such option.\n- Fix: rewrite the steps against the real CLI and workload files. Use `mid-flock-10k` for Step 2 and the existing parity test for Step 5. Add a `--subdivision-factor` override only if it is listed as scope.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:137-191",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The four-way ablation has no switch, and its runs are pairwise identical",
+      "description": "- The \"baseline\" and \"early exit only\" commands are the same. So are \"cell subdivision only\" and \"both interventions\".\n- The design replaces counter-gating outright, so no counter-gated run exists after the change.\n- Fix: run the baseline from the pre-slice commit, then run S=1 and S=3 with the break. Drop the counter-gated S=3 run, or define a toggle for it.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:160-176",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Bench reports cannot tell S=1 runs from S=3 runs",
+      "description": "- The JSON record holds workload, backend and N, but no subdivision factor (`json_report.py:92-106`).\n- The Markdown report is written to `{workload}_{backend}.md`, so each later run overwrites the previous one (`markdown_report.py:104`).\n- If `S` varies on one workload, the gate evidence is ambiguous.\n- Fix: record `subdivision_factor` in the JSON, or use a distinctly named workload per `S`.",
+      "file_ref": null,
+      "category": "observability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:178",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Candidate arithmetic for S=3 is wrong, so the case for combining the interventions is unsupported",
+      "description": "- The design says S=3 alone drops candidates to ~5000, and both together to ~555. The 7\u00d77 scan covers 49 cells \u00d7 ~555 \u2248 27,000 candidates, which is the figure in `148-notes.rediagnosis.md:109`. The ~555 value is the occupancy of one cell.\n- The real reduction in candidate area is 9 \u2192 49/9 \u2248 5.4 cell-equivalents, about 1.65\u00d7, not 9\u00d7.\n- Once early exit is active, the full-scan count hardly matters. S=3 also visits far corner cells first, where few candidates fall within the radius.\n- \"Compose multiplicatively\" is therefore not established, and S=3 could be slower than S=1 with the break.\n- Fix: correct the numbers, and let the S=1 versus S=3 measurement choose the gate configuration.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:58",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Finer cells with early exit bias which neighbors are accepted, and no test covers S=3",
+      "description": "- \"Correct neighborhood is preserved\" holds for the scanned area, not for the accepted set. The scan runs row-major from `(-S, -S)` and stops at the first 32 hits.\n- In a dense flock at S=3, those hits come from a thin band at the lower edge of the radius. S=1 already has a directional bias, and S=3 sharpens it.\n- Accepted neighbors would then mostly sit beyond `separation_radius=15`. Separation weakens and cohesion pulls one way, which puts A4's nearest-neighbor metric at risk.\n- The existing parity test runs only `mid-flock` at the default configuration, so A1 and A4 would pass without exercising S=3.\n- Fix: visit cells from the centre outward, or justify the current order.\n- Fix: add an S=3 parity test, plus a test that an uncapped S=3 scan finds the same neighbors as S=1.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:56",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The second caller of the fused kernel is not accounted for",
+      "description": "- Adding `S` changes the signature of `fused_force_integrate_kernel`, which has two call sites: `tick_once()` (`quadrants_fused_backend.py:116`) and `run_fused_tick()` (`quadrants_fused_kernels.py:400`).\n- The design mentions only the backend. If `run_fused_tick` is missed, both GPU tests in `test_quadrants_fused_kernels.py` fail.\n- Fix: name both call sites.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:67",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The A7 seam is not preserved as claimed",
+      "description": "- The new `k_found >= max_neighbors` test puts cap logic in the kernel body. Once it is there, `get_neighbors_first_k` always returns 1 when called.\n- A distance-ranked replacement must keep examining candidates after `k` are found. The break would stop it, so the future swap must edit the loop as well as the seam.\n- `test_get_neighbors_first_k_is_only_inclusion_function` states that cap logic lives only in the seam. It would still pass, because it greps for `k_found < ...` and not `>=`.\n- Fix: put the stop decision in a second `@qd.func` beside the seam, so both are swapped together. Alternatively, state that the future slice must remove the break, and update the test and docstrings.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A5's register-spill check uses tools the CUDA host lacks",
+      "description": "- `148-notes.envelope-measurement.md:26` records that `ptxas`, `cuobjdump` and `nvcc` are not installed on the host.\n- The bench log prints no `lmem` value, and `TI_PRINT_KERNEL_STATS` (\"or equivalent\") appears nowhere else in the project.\n- Fix: use the method slice 148 used, which is to inspect the hot kernel's cached PTX under `~/.cache/quadrants/qdcache/` and confirm zero `.local` declarations. Give the exact command in Step 4.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The 7-neighbor benchmark target from the slice plan is dropped",
+      "description": "- Slice plan entry 149 says \"the 7-neighbor operating point is a benchmark target\". The design covers only `max_neighbors=32` and does not list k=7 as out of scope.\n- `max_neighbors` is hard-coded in `_PROFILE_REGISTRY` (`workload.py:33-60`), so a k=7 run needs a new profile entry.\n- Fix: add one non-gating k=7 measurement and the profile it needs.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The rationale for the S \u2264 8 limit is incorrect",
+      "description": "- A 17\u00d717 scan at S=8 spans 2.125 radii, which is less than the 3 radii spanned at S=1. It is not \"larger than the physical neighborhood\".\n- The auxiliary arrays scale with `grid_w * grid_h`, and `MAX_CELLS_SANITY_CAP` already bounds them (`quadrants_fused_state.py:154`). The separate limit could be cut.\n- `isinstance(S, int)` accepts `True`, while the existing `max_neighbors` validation rejects booleans.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:78",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The break leaves only the innermost loop",
+      "description": "After the cap is reached, the kernel still visits every remaining cell, reads two `cell_start` values and enters the slot loop. At S=3 that is up to 48 further cells per agent, which may be comparable to the useful work. A cap check at the cell-loop level would avoid it.",
+      "file_ref": null,
+      "category": "performance",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:38-44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The 45,000-candidate figure exceeds what the workload can produce",
+      "description": "It multiplies the p99 cell occupancy by nine. In the measured N=50k workload each flock holds 25,000 agents, and the flocks are too far apart to share a 3\u00d73 block. An agent therefore scans at most about 25,000 candidates. The diagnosis still holds, but the expected gain is overstated.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "There is no CPU fallback for the fused backend",
+      "description": "`_select_arch()` returns CUDA on Linux and Metal on macOS, and raises otherwise. Without a usable GPU the tests skip, so a skipped run must not be read as A1 or A4 passing. The \"or CPU fallback\" wording should go.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:126",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Scope and layer boundaries match the slice plan",
+      "description": "Both interventions are the ones in plan entry 149. The dependency on slice 145 is correct, `TickResult` and the world server are untouched, and slice 146 is not blocked. Distance-ranked selection and the GPU prefix sum are properly deferred.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:102-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The performance target is restated with specific numbers",
+      "description": "The Tier 2 target of 60 TPS at N=50k on CUDA is restated. The \u22655\u00d7, \u2265100 TPS and 20% parity criteria match the slice plan's exit criteria.",
+      "file_ref": null,
+      "category": "nfr",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Early-exit placement is feasible and correctly located",
+      "description": "The cited kernel lines are accurate. The slice 145 risk POC confirmed that `break` compiles inside an inner range loop (`145-notes.phase-2-risk-poc.md:17-27`). At S=1 the break accepts the same neighbors as counter-gating for a given agent order.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:29",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Gate workload `mid-flock-50k` actually runs N=100,000",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The configuration path for `S` and `cell_size` does not exist as described",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Walkthrough commands cannot run",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:137-191",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The four-way ablation has no switch, and its runs are pairwise identical",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:160-176",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "observability",
+      "raw_category": null,
+      "summary": "Bench reports cannot tell S=1 runs from S=3 runs",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:178",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Candidate arithmetic for S=3 is wrong, so the case for combining the interventions is unsupported",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:58",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Finer cells with early exit bias which neighbors are accepted, and no test covers S=3",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:56",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The second caller of the fused kernel is not accounted for",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:67",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "The A7 seam is not preserved as claimed",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "A5's register-spill check uses tools the CUDA host lacks",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:124",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "The 7-neighbor benchmark target from the slice plan is dropped",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:128",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "The rationale for the S \u2264 8 limit is incorrect",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:78",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "performance",
+      "raw_category": null,
+      "summary": "The break leaves only the innermost loop",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:38-44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "The 45,000-candidate figure exceeds what the workload can produce",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "There is no CPU fallback for the fused backend",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:126",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "pass",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "Scope and layer boundaries match the slice plan",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:102-112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "pass",
+      "category": "nfr",
+      "raw_category": null,
+      "summary": "The performance target is restated with specific numbers",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Early-exit placement is feasible and correctly located",
+      "location": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md:29",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md",
+    "against": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice"
+  },
+  "timestamp": "2026-12-22T21:36:26.472615",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 37,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/149-slice.neighbor-scan-early-exit-and-cell-subdivision.md",
+      "chars": 10154,
+      "sha256": "e08fc7209875ab8686d7a2d5ea76bc5d96dafe867a25f6138c9784ba3816e1e0",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+      "chars": 26030,
+      "sha256": "2f0a0ecbb2272cd1ef168691ec639d8693b63c0f9dd283a9fc6a58091329b4d0",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/bench/backends/quadrants_fused_kernels.py",
+    "src/migratory/bench/backends/quadrants_fused_backend.py",
+    "src/migratory/bench/backends/quadrants_fused_state.py",
+    "tests/bench/test_quadrants_fused_kernels.py",
+    "tests/bench/test_quadrants_fused_parity.py",
+    "tests/bench/test_quadrants_fused.py",
+    "project-documents/user/notes/148-notes.rediagnosis.md",
+    "src/migratory/bench/cli.py",
+    "src/migratory/bench/workload.py",
+    "src/migratory/bench/runner.py",
+    "src/migratory/bench/backends/__init__.py",
+    "scripts/148_measure_cell_occupancy.py",
+    "project-documents/user/notes/145-notes.fused-tick-measurements.md",
+    "project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "project-documents/user/notes/148-notes.envelope-measurement.md",
+    "bench/workloads/mid-flock-50k.yaml",
+    "bench/workloads/mid-flock.yaml",
+    "bench/workloads/mid-flock-10k.yaml",
+    "src/migratory/bench/backends/numpy_backend.py",
+    "project-documents/user/slices/145-slice.quadrants-integration-and-tick-pipeline.md",
+    "tests/bench/test_workload.py",
+    "src/migratory/bench/reports/json_report.py",
+    "src/migratory/bench/reports/markdown_report.py"
+  ],
+  "searches": [
+    "grep get_neighbors_first_k|build_spatial_hash|fused_force_integrate_kernel|subdivision|quadrants-fused|quadrants_fused in .",
+    "list_files **/*bench* in .",
+    "list_files project-documents/user/**/14* in .",
+    "list_files **/*fused* in .",
+    "list_files src/migratory/bench/**/* in .",
+    "list_files scripts/* in .",
+    "list_files tests/bench/* in .",
+    "list_files bench/**/* in .",
+    "grep max_neighbors|query_radius|BenchConfig|mid-flock-50k|KERNEL_STATS|ptxas in .",
+    "grep quadrants|pytest|markers|requires-python in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/pyproject.toml",
+    "grep PRINT_KERNEL|KERNEL_STATS|qdcache|print_kernel|nvcc|scripts/bench in .",
+    "grep subdivision|BenchConfig|cell_size_multiplier|CELL_SIZE_MULTIPLIER in .",
+    "grep break in /Users/manta/.config/squadron/reading-20261122/wt/migratory-149-slice/project-documents/user/notes/145-notes.phase-2-risk-poc.md",
+    "grep Workload\\(|mid-flock-50k in ."
+  ],
+  "sections_in_document": 14,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 18,
+    "in_fences": 0,
+    "in_section": 18,
+    "surviving": 18
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 38,
+  "prompt_tokens": 479392,
+  "cached_tokens": 352201,
+  "cache_write_tokens": 127179,
+  "completion_tokens": 15206,
+  "reasoning_tokens": null,
+  "duration_seconds": 118.94396266690455,
+  "cost_usd": 1.3937006,
+  "cost_basis": "provider"
+}

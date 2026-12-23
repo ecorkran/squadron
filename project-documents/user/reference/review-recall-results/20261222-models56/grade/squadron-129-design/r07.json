@@ -1,0 +1,103 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Rich markup will strip `[codex]` from the install command",
+   "description": "Rich reads `[codex]` as a style tag and drops it (from my knowledge of Rich). The user sees `pip install 'squadron-ai'`, which changes nothing. The CLI prints these strings through markup:\n- `src/squadron/cli/commands/review.py:734`: `rprint(f\"[red]Error: Review failed \u2014 {exc}[/red]\")`\n- `src/squadron/cli/commands/doctor.py:78`: the `fix:` line\n- `src/squadron/cli/commands/setup.py:72`: the step command\n- `src/squadron/cli/commands/auth.py`: `rprint` of hints\n- the `sq models` table cells, including the marker `(needs [codex] extra)`\n\nFix: require `rich.markup.escape` at every render site of the hint and marker (`run.py` already uses it). Add tests asserting the literal `[codex]` appears in the rendered CLI output, not only in the exception string.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:171-173"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "`usage.last` is probably the last model request, not the whole turn",
+   "description": "D6 and line 54 assume `last` means \"this turn\". In the Codex protocol, as I know it, `last` is the most recent model response and `total` is cumulative for the thread. An agentic review with many tool calls would record only its final request's tokens. `TokenUsage` elsewhere is summed across all requests (`core/usage.py:47-60`).\n\nFix: confirm against the SDK. If so, stamp the change in `total` since the previous turn on the thread. Add a Test Cases line for a multi-request turn followed by a recovery turn.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:102"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The install command does not work for the recommended install method",
+   "description": "`README.md:41-44` and `scripts/install.sh:94-104` install squadron with `uv tool install` or `pipx`. For those users, `pip install 'squadron-ai[codex]'` installs into a different environment or is refused, and `sq` still reports the extra missing.\n\nFix: have the single hint in `runtime.py` give the command for the running install (`uv tool install 'squadron-ai[codex]'`, `pipx inject squadron-ai openai-codex`, or `pip`), or list all three. Do the same in the README.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:139"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Order of the credential check and the runtime check is unspecified",
+   "description": "`CodexProvider.create_agent` currently checks credentials first (`provider.py:32-34`). The data flow mentions only `resolve_codex_runtime()`. If the credential check stays first, a clean install gets \"No Codex credentials found\" instead of the install command. That fails walkthrough step 1 and the criterion at line 190.\n\nFix: state that the runtime is resolved before credentials are checked. Add a Test Cases line: no extra and no credentials gives the install hint.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:80"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`sq auth status`, login and logout leave common cases unhandled",
+   "description": "- **Missing extra:** with `OPENAI_API_KEY` or an existing `auth.json`, `is_valid()` is true on a default install, so status calls `account_summary()`. That raises `ProviderError` or `ImportError`. Line 126 catches only timeouts and SDK errors.\n- **Account types:** `account.root` is not always `ChatgptAccount` (line 54). API-key logins and \"no account\" have no `email` or `plan_type`.\n- **Existing tests:** `tests/cli/test_auth.py:66-75` sets `OPENAI_API_KEY` and runs status. Without the extra it hits the path above. With the extra it starts a real runtime subprocess.\n- **CLI errors:** nothing says `login` or `logout` catch `ProviderError` and print the hint rather than a traceback.\n\nFix: add Test Cases lines for each case (status shows source only; login and logout print the hint and exit 1). Require the CLI tests to fake `account_summary`.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:86"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Some new I/O has no timeout, and the turn cancel cannot work with `thread.run`",
+   "description": "- **Startup:** line 82 says hangs are bounded by `codex.turn_timeout_s`, but D7 and line 125 apply it only around `thread.run`. `__aenter__` and `thread_start` in a turn are unbounded.\n- **Login and logout:** `login_chatgpt()`, `login_chatgpt_device_code()` and `logout()` also have no bound.\n- **Cancel:** lines 125 and 128 require cancelling or interrupting the turn, but `thread.run` returns no handle. The design needs `thread.turn()` with its handle, and that call is missing from Interfaces. The interrupt itself also needs a bound.\n- **Partial state:** if `thread_start` fails after `__aenter__`, `_codex` is set and `_thread` is `None`. The next message then calls `run` on `None`. This is the current structure (`agent.py:130-158`).\n\nFix: put startup under the turn timeout and give login start and logout a bound. Use the turn handle. Clear both fields on any init failure or timeout.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:103-128"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "D9 breaks an existing `sq models` test and behaviour",
+   "description": "Resolving every alias's profile calls `get_profile`, which raises `KeyError` for unknown profiles (`profiles.py:162-171`). `get_provider` does the same for unknown providers. `tests/cli/test_model_list.py:479-485` (`test_unknown_profile_is_listed_not_dropped`) would fail, and a typo in a user's alias would crash the table.\n\nFix: add a Test Cases line: an unknown profile or provider shows the row with no marker.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:112"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "CI never installs the extra, so pyright fails and the real-types test never runs",
+   "description": "`.github/workflows/ci.yml:33-36` runs `uv sync --dev` and then `pyright`, in strict mode with `reportMissingImports = true`.\n- The new `login.py` imports `openai_codex`, which would be unresolved there, even inside functions.\n- The real-types test would always be skipped, so SDK drift would not \"fail loudly\".\n- `pyproject.toml:95` excludes `codex/agent.py` from pyright, and the design does not say whether that stays.\n\nFix: add a CI step or job that installs the extra and runs pyright and the codex tests. Keep a separate run without the extra for line 204. Remove the `agent.py` exclusion.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:200-201"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "User guidance outside the README still says npm and `codex auth login`",
+   "description": "This leaves the \"no npm, reachable from squadron commands\" requirement (lines 21 and 25) unmet:\n- `codex/auth.py:64`: `setup_hint` says \"Run 'codex' CLI to authenticate\". It appears in `auth status`, doctor, setup and the `create_agent` error. The design changes it only if the key fallback fails.\n- `setup_steps.py:138-141`: says the Codex CLI enables the codex provider, and setup offers `npm i -g @openai/codex`.\n- `docs/QUICKSTART.md:126-140`: tells users to install through npm and run `codex auth login`.\n\nFix: add all three to scope. Point `setup_hint` at `sq auth login openai-oauth` in either outcome. `tests/providers/codex/test_auth.py:125` still passes if the new text keeps \"openai-oauth\" and `OPENAI_API_KEY`.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:170-174"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "An empty Codex reply skips the review layer's recovery turn",
+   "description": "The provider contract for a turn with no text is `EmptyFinalTurnError` (`providers/errors.py:34-54`, noted at `turn_capture.py:99`). `review_client._collect_review` catches it and asks once more (`review_client.py:370-406`). D8 raises a plain `ProviderError`, so Codex reviews fail outright and lose the run's usage.\n\nFix: raise `EmptyFinalTurnError` with telemetry for the completed-but-blank case.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:114"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Parts of the walkthrough cannot run as written",
+   "description": "- `sq model list` does not exist. The app registers only `models` (`cli/app.py:55`), so it should be `sq models list`. The same name appears at lines 82, 112, 173 and 205.\n- `pip install squadron-ai` and `'squadron-ai[codex]'` install the published release, not this branch. Use `uv pip install .` and `uv pip install '.[codex]'`.\n- `sq doctor` hides WARN rows without `-v` (`doctor.py:64-65`), so step 1 needs `sq doctor -v`.\n- Step 8 expects \"not authenticated\". If the key fallback is kept and `OPENAI_API_KEY` is set, it will show authenticated. Use `env -u OPENAI_API_KEY`.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:209-219"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The version cap is left to the PM and contradicts D1",
+   "description": "D1 (line 97) already writes `<1` but calls the cap \"a PM call\". Line 231 says it \"is not decided here\". Choosing a dependency bound needs no spending, credentials or irreversible action.\n\nFix: decide it in the design, for example keep `<1`, and remove the hand-off.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:231"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Small points left undefined",
+   "description": "- `CodexRuntime(source, path)` has no version field, yet D9 says doctor gets the package version from it.\n- `missing_extra_hint()` is not defined for \"package present, no binary\", where the resolver raises.\n- Line 55 mentions `metadata[\"turns\"]`, but D6 does not say what value Codex stamps, if any.\n- The default `sq models` table has no Notes column (line 173), so the marker goes in Profile.\n- Doctor's login state comes from `auth.json` only, so it can disagree with the profile row when only a key is set.\n- `--timeout` is not in the slice plan and duplicates `codex.login_timeout_s`. It could be cut.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:112"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "SDK and runtime assumptions to confirm in step 0",
+   "description": "These rest on my recollection, and faked tests would pass either way:\n- A rejected token may arrive as a failed turn rather than `CodexRpcError`, which would lose the login hint.\n- `thread.run` may raise `RuntimeError` on a failed turn instead of returning its status.\n- The runtime honours `CODEX_HOME`, but `codex/auth.py:17-18` hard-codes `~/.codex`. Step 0 (line 232) can use a temporary `CODEX_HOME` instead of removing a real login.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:131-132"
+  }
+ ]
+}

@@ -1,0 +1,117 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The wire baseline is wrong",
+   "description": "Lines 60 and 68 say the wire is uncompressed JSON and that binary WebSocket will replace it. It is already binary. `serialize_state_update` (`src/migratory_server/protocol.py:174-187`) sends float64 positions and velocities, `9 + 32\u00d7N` bytes.\n\n| N | Actual size per tick | Document says |\n|---|---|---|\n| 3,500 | about 112 KB | 84 KB |\n| 10,000 | 320 KB | 240 KB |\n| 50,000 | 1.6 MB (about 96 MB/s at 60 Hz) | not given |\n\nSNAPSHOT is `25 + 36\u00d7N` bytes. That is about 36 MB at 1M and 72 MB at 2M, above the 32 MiB cap noted in the slice 317 entry of the 300 slice plan. So a client could not even connect at Tiers 4 and 5.\n\nRestate the baseline, remove \"Binary WebSocket replaces JSON\", and design snapshot chunking or culling. The real early gains are float32 and deciding whether velocities need to be sent at all.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:60"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The compression figure is impossible, and deltas break under the current drop policy",
+   "description": "**Ratio.** int16 against float32 positions is 2\u00d7, not about 32\u00d7. It is 4\u00d7 against float64, and 8\u00d7 against today's 32-byte record only if velocities are dropped entirely. The section never mentions velocities. Tier 3 and 4 bandwidth claims need recomputing.\n\n**Dropped frames.** `_enqueue_for_broadcast` (`src/migratory_server/clients.py:146-151`) drops the oldest queued STATE_UPDATE when a client's queue is full. The 300 architecture allows up to 5% drops. One dropped delta frame leaves that client's positions permanently wrong.\n\n**Drift.** Rounding error also accumulates unless the server computes each delta against the client's reconstructed state, not against the previous true position.\n\nThe design needs periodic keyframes, a sequence number with resync after a drop, and closed-loop quantization.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "The tick contract, the document's central decision, is wrong about today and undecided for the future",
+   "description": "- **Today's interface.** Lines 76 and 80 say `tick()` returns NumPy arrays. It returns `None` and mutates a caller-owned `AgentState` in place (`src/migratory/engine/tick.py:14-34`).\n- **Preserved or changed.** Line 76 says the interface is preserved at every tier. Line 109 and initiative plan entry 140 say the Quadrants port changes the tick return type contract.\n- **No decision.** The initiative plan says this document defines that contract. Instead it lists three options and asks to support all three, chosen per platform.\n- **Leak.** Option (b) puts Quadrants fields in the server, against line 32.\n\nPick one contract and write its signature, dtypes, array lifetime and who may mutate the arrays. The simplest is to keep in-place host `AgentState` as the contract and have the Quadrants backend sync into it.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80"
+  },
+  {
+   "i": 3,
+   "severity": "FAIL",
+   "title": "GPU kernels cannot sit behind the existing `SpatialQuery` and `BulkForce` interfaces",
+   "description": "Both interfaces are NumPy in and NumPy out:\n- `SpatialQuery` returns host index arrays.\n- Each `BulkForce` takes `AgentState` and `CSRNeighborData` and returns an N\u00d72 array.\n- `tick()` then runs `exclude_self`, builds offsets, sums forces and integrates in NumPy.\n\nPutting Quadrants behind these (lines 30 and 82) means host/device transfers at the spatial step and at every force. That contradicts Tier 2's \"all forces, spatial queries, and integration run as compiled GPU kernels\" (line 68) and \"full tick on GPU\" (line 109).\n\nThe substrate boundary has to be at the whole-tick level, a second tick backend that owns the pipeline. That also changes line 117's claim that these interfaces are optimized but not changed.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30"
+  },
+  {
+   "i": 4,
+   "severity": "FAIL",
+   "title": "No owner for simulation state once it lives on the GPU",
+   "description": "The server reads and writes the host arrays outside `tick()`:\n- `apply_bounds_policy` mutates positions and velocities every tick (`simulation.py:115-122`).\n- `EntityManager` reallocates the arrays on spawn and compacts them on removal.\n- Snapshots, broadcast and logging read them.\n- The environment layer runs `pre_tick` and `post_tick` around the engine.\n\nWith GPU-resident state, `to_numpy()` is a one-way copy. Bounds corrections and lifecycle changes would be silently overwritten unless uploaded back. Taichi-style fields are also fixed-capacity, unlike the current concatenate and remove behaviour.\n\nState which side is authoritative, when each sync happens, where bounds and environment effects run, and how capacity and GPU errors are handled, including fallback. The single-worker simulation thread contract in the 300 architecture also needs to say which thread owns the GPU context.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:76"
+  },
+  {
+   "i": 5,
+   "severity": "FAIL",
+   "title": "Fidelity verification is undefined, and Metal has no float64",
+   "description": "The engine is float64 throughout. Metal compute has no float64, so Tier 2 must run in float32. It cannot match the NumPy reference exactly.\n\nFlocking is also chaotic, so trajectories diverge from tiny differences. Neighbor tie-breaking at the k-th distance differs between backends. Line 86 accepts that staggering changes trajectories, while line 26 requires every optimization to be verifiable against NumPy.\n\nDefine the test before any port:\n- per-force, single-step comparison on fixed neighbor lists, with stated float32 tolerances\n- statistical measures (polarization, nearest-neighbor distance, cluster count) for multi-tick and staggered runs\n- whether determinism and replay are required on GPU, where reduction order can vary",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:26"
+  },
+  {
+   "i": 6,
+   "severity": "FAIL",
+   "title": "The GPU spatial hash omits k-nearest and misreads why the NumPy grid failed",
+   "description": "Performance journal Entry 4 does not blame bookkeeping alone. In clusters, candidates per agent approach N, so the grid does brute-force distance work plus the bookkeeping. The entry 4 addendum and Entry 8 confirm that a uniform grid degrades with density and the KD-tree does not.\n\nA GPU hash parallelizes that work but does not prune it. Tier 5, a collision of two 1M populations, is the densest possible case.\n\nThe pipeline on line 84 also has no top-k selection. `max_neighbors` is central to current behaviour and cost (journal Entries 5 and 8). There is no handling for per-profile radii, variable-length neighbor lists or maximum cell occupancy either.\n\nSpecify bounded-k selection, cell sizing, a worst-case occupancy policy and a clustered-formation benchmark as the gate for this slice.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:84"
+  },
+  {
+   "i": 7,
+   "severity": "FAIL",
+   "title": "Python loops in the KD-tree query are unaccounted for, so Tier 1 is unsupported",
+   "description": "Line 53 calls `spatial_query` compiled C. `KDTreeQuery.query_knn_batch` has Python per-agent loops in the capped path (`src/migratory/spatial/kd_tree.py:206-209` and `:218-222`). Their cost grows linearly with N and neither Numba forces nor a force port touches them. No slice removes them.\n\n**10k at 60 TPS.** Linear scaling of the 9.42 ms synthetic tick at 2,492 gives about 38 ms at 10k. Live throughput (about 59 TPS) is also well below the synthetic ceiling (106). Numba plus staggering has not been shown to close this gap.\n\nAdd a first slice that:\n- vectorizes these loops\n- tries `cKDTree.query(..., workers=-1)`, which is unused today\n- re-profiles at 10k, clustered\n\nAlso note that `kdtree` is opt-in. The default backend is `adaptive` (grid or brute), so line 66's \"existing cKDTree spatial backend\" needs a config change.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:53"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Baseline numbers are mixed, and tiers have no budgets or exit criteria",
+   "description": "- **Mismatched baseline.** \"57 TPS at N=3,500\" sits above a phase budget measured at N=2,492 on a synthetic bench. Neither 3,500 nor 57 appears in the performance journal.\n- **Unexplained time.** The listed phases sum to about 9.4 ms (106 TPS), but live ticks are about 17 ms. Serialization, bounds enforcement and other live costs are missing.\n- **No targets.** No tier has a per-phase budget, a TPS acceptance threshold at a clustered formation, named hardware or a go/no-go rule. This matters most for 2M in 16.7 ms.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:50"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The wire work duplicates and conflicts with existing slices",
+   "description": "The 300 slice plan already has:\n- **(319) STATE_UPDATE Delta Encoding:** position and velocity deltas, dead-band, keyframes, message type 0x06. This document proposes int16 position deltas with a large-delta fallback.\n- **(311) Client Spatial Culling:** includes aggregate descriptors for distant groups, which are absent here.\n- **GPU-Accelerated Spatial Queries** (future work): WebGPU or CuPy.\n\nInitiative 620 also claims GPU force accumulation with CuPy/CUDA. Reference 319 and 311 instead of creating new slices, reconcile the designs, and mark the other GPU entries as superseded.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:100"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "A 30 Hz stream breaks a latency requirement, and client work has no owner",
+   "description": "The 300 architecture requires p99 STATE_UPDATE inter-arrival below 1.5\u00d7 the tick budget. Sim 60 with stream 30 gives 2\u00d7 by design. Redefine that requirement against the stream period.\n\nInterpolation, delta reconstruction and camera upload are all client work. Line 20 excludes client rendering, and no anticipated slice covers this. Without it, no tier's wire change or demo is deliverable.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:68"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Frustum culling is under-specified on the server side",
+   "description": "- **Per-client cost.** `broadcast` builds one message for all clients. Culling and deltas need a message and a baseline per client.\n- **Identity.** The protocol identifies agents by array index. A visible subset needs stable IDs, plus enter and leave handling with full positions.\n- **Threading.** Serialization runs synchronously on the asyncio loop. Culling and encoding 250k agents or more there violates the 300 architecture's off-loop rule for work of 1 ms or more.\n- **Protocol.** The camera message, its staleness handling and the frustum margin are not defined. The sim is 2D, so visibility also depends on terrain height.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:90"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The neighbor cache has no owner or invalidation rule",
+   "description": "The behavior engine is specified as stateless between ticks. A neighbor cache adds state that affects replay and determinism.\n\nRemoval compacts the arrays and shifts indices (`entities.py:175-200`), so cached neighbor indices would point to the wrong agents. Spawned agents have no entry.\n\nSay who owns the cache, when it is flushed and whether logs and snapshots include it. The KD-tree must still be built over the whole population each tick, so only the query cost is divided.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:86"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "The zero-copy and library assumptions are unverified",
+   "description": "These points come from my knowledge of upstream Taichi and NumPy. I did not check them against Quadrants 0.7.2.\n- **Unified memory.** `field.to_numpy()` allocates and copies, even on Apple Silicon. It is not just a cache flush.\n- **DLPack.** NumPy cannot consume GPU-resident DLPack buffers, so option (c) needs another array library in the server.\n- **GPU primitives.** Line 84 assumes parallel radix sort and prefix sum. Upstream Taichi's prefix sum did not support Metal, and its parallel sort is not a radix sort. These may need hand-writing.\n- **API names.** Line 44's `@ti.kernel` may not be the fork's namespace.\n\nSeparately, `pyproject.toml` allows any Python from 3.12 up, while line 82 limits Quadrants to 3.13. Make Quadrants and Numba optional extras with version markers. Make the evaluation slice confirm the points above before the port slices are planned.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Cut the parallel options that nothing needs yet",
+   "description": "- **Three-way return-type abstraction (line 80):** ship host NumPy sync only, and add zero-copy when a profile shows the copy matters.\n- **Server-side Vulkan render to H.264 (line 72):** this is a whole renderer and video pipeline, with no slice and outside the stated scope. Remove it from this architecture and keep culling plus LAN as the Tier 4 path.\n\nThe 10k to 2M milestones themselves should stay.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:72"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Tier bundling and biome shading blur the scope",
+   "description": "Line 46 says wire work is not gated on the compute migration, but Tiers 2 and 3 bundle the two. Delta and binary-format work could ship with Tier 1.\n\nLine 92 asks for biome shading before the 50k milestone, although line 20 excludes viewer rendering and no slice lists it. Assign it to the client initiative.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:92"
+  }
+ ]
+}

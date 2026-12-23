@@ -1,0 +1,60 @@
+{
+ "case": "context-forge-260-arch",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Dependencies: \"cf releases that select the brownfield profile require at least v0.22.2\", while the Amendment states \"`cf build` is pure again: no detection, no state writes, no prompt swap\" and Technical Considerations says `cf build` \"no longer selects the `brownfield-adoption` profile\". The same stale material sits in the Responsibility table row (b) (\"plus squadron 361's provenance block\"), Current State (\"The capability probe does not exist yet\") and Technical Considerations (probe contract kept \"for history\"). **VALID**: self-contradiction (the Dependencies line is the cleanest instance; the others are labeled history). Needs: doc alone. **Raised by the original review (F001)**; control for claude-sonnet-5-5.",
+   "hits": {
+    "r01": [
+     8
+    ],
+    "r02": [
+     4,
+     14
+    ],
+    "r03": [
+     2
+    ],
+    "r04": [
+     7
+    ],
+    "r05": [
+     3,
+     10
+    ],
+    "r06": [
+     6,
+     8
+    ],
+    "r07": [
+     10,
+     11
+    ]
+   }
+  },
+  {
+   "id": "F2",
+   "text": "Responsibility table row (c): \"CF writes the architecture doc on both paths\", while the amendment and Design Goals make squadron the only adoption path with no CF-only fallback. The amendment says rows (a), (b) and (g) changed; (c) was not updated. **VALID** (minor): self-contradiction. Needs: doc alone.",
+   "hits": {
+    "r01": [
+     8
+    ],
+    "r02": [],
+    "r03": [],
+    "r04": [
+     6
+    ],
+    "r05": [
+     10
+    ],
+    "r06": [
+     8
+    ],
+    "r07": [
+     11
+    ]
+   }
+  }
+ ],
+ "note": "F1: secondary stale-material findings (r02 i14, r05 i10, r06 i8, r07 i11) were counted alongside the explicit Dependencies-line findings because they name the same stale probe and history text listed in the flaw. F2: r02 i5 and i10 quote row (c)'s \"on both paths\". They were not counted. i5 is about the agent, not cf, writing the doc. i10 is about two competing baselines. Neither says that only one path remains."
+}

@@ -1,0 +1,219 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Header icon panel shrinks and wraps when the docked topic title is long",
+      "description": "`.panel` used to be `float: right`, so the title took whatever space was left. It is now a flex item with the default `flex-shrink: 1`.\n\n- **Cause:** In `header.hbs`, its sibling is `.extra-info-wrapper`. The `.topic-link` inside that wrapper is `white-space: nowrap` (`app/assets/stylesheets/desktop/topic-post.scss:532-538`), so the wrapper's flex base size is the full unwrapped title width.\n- **Trigger:** When logo, title and panel together exceed the header width, the browser shrinks all of them in proportion to their size, including the panel. Titles can be up to 255 characters by default, and narrower windows hit this sooner.\n- **Effect:** The panel contains only floated items (`.icons`, `.icons > li`, the login and sign-up buttons). Its automatic minimum width is therefore about one icon. Any shrinkage drops the last icons onto a second row inside the fixed 60px header.\n\nOnly the title should give up space. Add `flex-shrink: 0` (with prefixes) to `.panel`, and preferably to `.title` as well. `.extra-info-wrapper` can then shrink and show its ellipsis, since it already has `overflow: hidden` on desktop.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/header.scss:35-40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Server-rendered header loses its left/right layout",
+      "description": "The change removes `float: left` from `.title` and `float: right` from `.panel`, assuming both are direct children of `.contents`. That holds for the Ember template but not for `app/views/application/_header.html.erb:3-19`, where both sit inside an extra `<div class=\"row\">`.\n\nIn that markup `.row` is the only flex item, so `margin-left: auto` and `order` on `.panel` do nothing useful. `.row` also shrinks to fit its content.\n\n- **Desktop:** The login button is no longer pinned to the right edge.\n- **Mobile:** `.title` has no float at all, so the panel stacks beneath the logo.\n\nThis partial is used by `app/views/layouts/no_ember.html.erb:22` (password reset, account activation, invites, email and omniauth pages) and by the `<noscript>` block at `app/views/layouts/application.html.erb:40`. Either remove the `.row` wrapper from the partial or make `.row` a full-width flex container too.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/header.scss:14-19",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Small-action edit and delete buttons no longer align to the right edge",
+      "description": "`.small-action-desc` used to be a normal block that filled the row, so its `float: right` buttons (`topic-post.scss:306-310`, markup in `components/small-action.hbs:4-9`) sat at the far right.\n\nIt is now a flex item with no `flex-grow` or width, so it shrinks to fit its content. For a short description such as \"closed 2 days ago\", the edit and delete buttons appear right next to the text, and their position varies from row to row.\n\nGive `.small-action-desc` `flex: 1` (with prefixes) so it fills the remaining width. Adding `min-width: 0` would also stop wide custom-message content from stretching the row.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:279-280",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mobile small-action overrides still compensate for the removed padding",
+      "description": "This line replaces the `4em` left padding with `0 1.5%`, but the mobile rules that depended on the old layout were not updated.\n\n- **`app/assets/stylesheets/mobile/topic-post.scss:520-522`:** `.custom-message` still has `margin-left: -40px`, which used to pull the message back into the 4em gutter. The description now starts after the 45px icon with only a few pixels of padding. The negative margin therefore pulls the message on top of the icon.\n- **`app/assets/stylesheets/mobile/topic-post.scss:530-532`:** `.time-gap .topic-avatar` still has `margin-top: -5px`, a nudge for the old float layout. It now shifts the icon off the centre line set by `align-items(center)`.\n\nRemove or recalculate both overrides as part of this change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:280",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Vendor prefixes in the `align-items` mixin are inconsistent",
+      "description": "The `flexbox` mixin emits `display: -moz-box` and `order` emits `-moz-box-ordinal-group`, but `align-items` has no matching `-moz-box-align`. Old Firefox versions that use the `-moz-box` path would get a flex container without the requested alignment.\n\n`-ms-align-items` is not the IE10 property. That is `-ms-flex-align`, which is already present, so the extra line can be removed. Line 120 also has trailing whitespace, and line 122 is missing the space after the colon.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:117-123",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Mixins are available everywhere they are used",
+      "description": "`app/assets/stylesheets/common.scss` imports `common/foundation/mixins` before `common/components/*` and `common/base/*`. The new includes in `badges.css.scss`, `header.scss`, `topic.scss` and `topic-post.scss` therefore all resolve. In both display mixins the unprefixed value comes last, so modern browsers use the standard one.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:98-131",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Header icon panel shrinks and wraps when the docked topic title is long",
+      "location": "app/assets/stylesheets/common/base/header.scss:35-40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Server-rendered header loses its left/right layout",
+      "location": "app/assets/stylesheets/common/base/header.scss:14-19",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Small-action edit and delete buttons no longer align to the right edge",
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:279-280",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Mobile small-action overrides still compensate for the removed padding",
+      "location": "app/assets/stylesheets/common/base/topic-post.scss:280",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Vendor prefixes in the `align-items` mixin are inconsistent",
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:117-123",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Mixins are available everywhere they are used",
+      "location": "app/assets/stylesheets/common/foundation/mixins.scss:98-131",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "diff": "53963048419d79170560938c003ae9ed1172f8ee...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:59:54.558481",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 29,
+  "injected": [],
+  "files_read": [
+    "app/assets/stylesheets/common/base/header.scss",
+    "app/assets/stylesheets/common/base/topic-post.scss",
+    "app/assets/stylesheets/common/base/topic.scss",
+    "app/assets/stylesheets/common/components/badges.css.scss",
+    "app/assets/stylesheets/common/foundation/mixins.scss",
+    "app/assets/javascripts/discourse/templates/header.hbs",
+    "app/assets/javascripts/discourse/templates/components/small-action.hbs",
+    "app/assets/javascripts/discourse/templates/components/header-extra-info.hbs",
+    "app/assets/stylesheets/desktop/header.scss",
+    "app/assets/stylesheets/mobile/header.scss",
+    "app/assets/stylesheets/desktop/topic-post.scss",
+    "app/assets/stylesheets/mobile/topic-post.scss",
+    "app/views/application/_header.html.erb",
+    "app/assets/javascripts/discourse/templates/components/home-logo.hbs",
+    "app/assets/javascripts/discourse/components/small-action.js.es6",
+    "app/assets/javascripts/discourse/components/home-logo.js.es6",
+    "app/assets/javascripts/discourse/components/header-extra-info.js.es6",
+    "app/assets/stylesheets/common/base/discourse.scss",
+    "app/views/layouts/no_ember.html.erb"
+  ],
+  "searches": [
+    "grep small-action|extra-info|d-header|valign-helper|display: ?(-webkit-|-ms-)?(inline-)?flex|autoprefixer in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "grep autoprefixer|sass|bourbon|compass in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "grep header-outlet|header-before|clearfix|class=\"contents|class='contents|\\.contents\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app",
+    "grep d-header|small-action|noscript|\\.title\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app/assets/stylesheets",
+    "grep _header|application/header|noscript in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app/views",
+    "list_files app/assets/javascripts/discourse/components/{small-action,time-gap,home-logo,header-extra-info}.js.es6 in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5",
+    "grep render.*header|partial.*header|layout.*no_ember|layout.*crawler in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app",
+    "grep ^\\s*\\.row\\b|\\.span13|#site-text-logo|\\.text-logo|title-wrapper|private-message-glyph|\\.panel\\b|logo-small|\\.logo-big in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app/assets/stylesheets",
+    "grep @import|require in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/app/assets/stylesheets",
+    "grep max_topic_title_length in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai5/config/site_settings.yml"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 3645,
+  "diff_chars_injected": 3645,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 30,
+  "prompt_tokens": 126073,
+  "cached_tokens": 80769,
+  "cache_write_tokens": 45296,
+  "completion_tokens": 9799,
+  "reasoning_tokens": null,
+  "duration_seconds": 78.28741908306256,
+  "cost_usd": 0.5748572,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,173 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Dry-run/real equality cannot be met by binding one variable",
+   "description": "The design's criterion is that `--dry-run` title and body \"equal what the next real run creates\" (LLD line 552).\n- Tasks 10a.1 and 13.1 bind the title and body once, but that only shares them within one process.\n- `sq pr create --dry-run` followed by `sq pr create` is two processes with two independent model calls, so the prose will differ.\n- Task 13.2's equality test uses a faked, deterministic composer, so it passes without proving the claim.\n- Task 16.2 then runs LLD step 5 live, which expects the PR to match `/tmp/dry.txt`. That comparison will normally fail.\n\nEither persist the composed title and body (keyed by base, head sha and inputs) for the next real run to reuse, or narrow the criterion and step 5 to what one invocation guarantees.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:304"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The \"Why\" section gets a design path but never the design's content",
+   "description": "D4 makes the slice design the input for \"Why\".\n- Task 9.1's `PrFacts` carries only \"the slice design path\".\n- Task 10.1 gives the model no tools, and the design says it receives `PrFacts` only.\n- The model is therefore asked to explain why from a filename. It must invent the answer, which breaks the traceability rule Task 9 cites.\n- No task reads the design file. Task 10a.1 also needs its H1, and Task 7.1 only says the file is left \"usable for 'why'\".\n\nAdd design text (or a bounded excerpt such as Overview/Value) and the H1 to Task 7's gathering and to `PrFacts`, with a test that it reaches the prompt.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:199"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Reading only the first task file drops items from multi-file slices",
+   "description": "Task 7.1 says to \"read the first task file\". `SliceInfo.task_files` is a list, and split breakdowns are normal here: slice 381 has two files and 382 has three. Unchecked items in later files would be missing from \"Known gaps\", so the PR would understate its gaps. Parse every file in order, and add a multi-file case to Task 7.2.\n\nThe entries are also bare filenames that must be joined with `TASKS_DIR` (`src/squadron/review/persistence.py:32-35`). The task does not say so.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:159"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "A fully checked task file produces a false \"No task records\" line",
+   "description": "\"How it was verified\" and \"Known gaps\" share the line \"No task records for this branch.\" Task 9 represents missing items as empty tuples, so \"no task file\" and \"task file with nothing unchecked\" look identical.\n\nA finished slice has every box checked, which is the usual state when opening a PR. Its body would list verified items and then claim no task records exist. Carry an explicit \"task records present\" fact, define a separate line for \"records exist, none open\" (and none checked), and test both.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:263"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Checked and unchecked items are not written as deterministic facts",
+   "description": "The success criterion says the body \"lists checked task items\" and unchecked items under their sections. Task 11.1's deterministic blocks cover the commit list, design path and review fields, but not the task items. Task 11.2 asserts only that a commit sha appears verbatim. As written, the model could paraphrase or omit items and every test would pass. Add both item lists to the squadron-written blocks and assert them verbatim.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:261"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "\"No tools\" either leaves SDK tools on or breaks an existing guard test",
+   "description": "Task 10.1 says \"give the model no tools\" without saying how, and both obvious routes fail:\n- **Omitting `allowed_tools`:** it stays `None`, and the SDK provider then never sets `tools` (`src/squadron/providers/sdk/provider.py:64-75`). The CLI's full default tool set stays reachable on the `sdk` profile.\n- **Passing `allowed_tools=[]`:** this is correct, but `test_every_tool_passing_agent_config_site_is_sanctioned` then fails, because `pr/body.py` is not in `_SANCTIONED_TOOL_PASSING_SITES`.\n\nSpecify the explicit empty list routed through `resolve_effective_tools`, and add the sanctioned-site entry to Task 10. Task 10.2 should assert `config.allowed_tools == []`, not merely that none were requested.",
+   "location": "tests/tools/test_effective_tools.py:410-460"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The composer task omits the SDK duplicate-message filter",
+   "description": "SDK providers emit an assistant message and a result message with identical content. Both existing one-shots skip `SDK_RESULT_TYPE`, `tool_use` and `tool_result`, then join the rest with newlines and shut the agent down in `finally`.\n\nTask 10.1 lists the call sequence but not the filter or the shutdown, and Task 10.2 asserts the text is \"returned unmodified\". Without the filter, the default `sdk` profile duplicates every section's prose. Every composed title also becomes two lines, so Task 10a's multi-line rule always falls back to a commit subject. Name both behaviors in 10.1 and test them in 10.2.",
+   "location": "src/squadron/review/review_client.py:249-280"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Passing `--model` and `--profile` through raw breaks model aliases",
+   "description": "Task 10.1 takes `model` and `profile` \"exactly as the CLI flags supply them\". The review command does not work that way:\n- It resolves the model from flag then config, and runs `resolve_model_alias`.\n- It takes the alias's profile when no flag is given, then falls back to `default_review_profile`, then `sdk`.\n\nWith raw pass-through, an alias goes to the provider unresolved, an alias tied to another profile is sent to the wrong one, and an omitted `--profile` is `None` where the task types it `str`. Add a resolution step to Task 13 with tests for an alias, a config default and no flags.",
+   "location": "src/squadron/cli/commands/review.py:624-636"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "`current_branch` cannot raise the error Task 3 tells it to match",
+   "description": "Task 3.1 puts `current_branch` in `review/git_utils.py` and says to match `_branch_for`, which raises `TargetUnresolvableError` from `squadron.codehost.errors`. `test_review_does_not_import_codehost` (`tests/codehost/test_import_boundaries.py:75`) forbids that import in every review module except `pr_comment.py`. Name a review-side exception for the helper and have `pr/` or the command translate it, or put the helper in `pr/`.",
+   "location": "src/squadron/review/git_utils.py:27"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "New failures have no named types, and the command catches only `CodeHostError`",
+   "description": "Tasks 3, 5, 6 and 12 say \"raise\" without naming a type, while Task 14 standardizes on `except CodeHostError`. These would escape as tracebacks:\n- **`ls-remote` timeout or missing git:** the runner raises `ProcessTimedOutError` or `ProcessNotFoundError`, both plain `Exception`s (`src/squadron/core/process_runner.py:41-55`). Only `_run_gh` converts them, and only for `gh`.\n- **Git failures** from `commits_in_range` and `current_branch`.\n- **Base refusal, push refusal and presence-check failure**, unless they are typed to be caught.\n\nIf the implementer adds subclasses to `codehost/errors.py`, `test_the_error_table_covers_every_subclass` fails, because it pins the count at 19 (`tests/cli/test_pr_show.py:333-341`). Name each type and where it lives, require Task 6 to convert process errors, and update that table if it grows.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:324"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The commit range uses a local base ref that may be stale or missing",
+   "description": "Task 5 selects a branch name on the host, then Tasks 7 and 8 use it directly as `base..head` in local git.\n- A `--base` or host default with no local branch makes git refuse the range.\n- A local base with unpushed commits hides commits the PR will show. That is likely here, since line 25 says work commits directly to `squadron-pr`.\n- The same range drives review selection, so provenance can be wrong too.\n\nResolve the base against the locator's remote (fetch it, then use the remote-tracking ref or sha) and test a base that exists only on the remote.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:158"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "An empty commit range is reachable and wrongly called impossible",
+   "description": "Task 7.1 says an empty range \"is impossible here, since a PR with no commits cannot be opened\". Gathering runs before the open call, so the host has not rejected anything yet. Running the command on the base branch itself, or on a pushed branch with no new commits, gives an empty list.\n\nThe plan would then spend model tokens before a 422, and Task 10a's \"always present\" first-commit fallback would have nothing to use. Refuse on an empty range before composing, and test that the composer is never called.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:158"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "`cf` lookups ignore `--cwd`, so another repository's base can be used",
+   "description": "`ContextForgeClient._run` passes no `cwd`, so `cf` answers for the process directory. `gather_cf_params` has to `chdir` around its call for this reason (`src/squadron/pipeline/summary_render.py:75-94`).\n\nTask 13 ships `--cwd`, and Tasks 5 and 7 read the integration branch and slice through this client. With `--cwd` pointing elsewhere, the command could target the wrong base or describe the wrong slice on a real write. Make the lookups run against the resolved repository, resolve the design, task and review paths against it too, and test `--cwd` from a different directory.",
+   "location": "src/squadron/integrations/context_forge.py:96-110"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Task 2.2's real-file test cannot pass against either named file",
+   "description": "The test asserts both groups are non-empty, using this file or `384-tasks.post-findings-to-the-pr.md`. The 384 file has 166 checked and 0 unchecked items. This file has 206 unchecked and 0 checked.\n\nIt would pass only while this slice is partly done. Task 16.4 then marks everything `[x]`, which breaks the suite after Task 16.1's gate has run. Copy a mixed-state excerpt of a real task file into `tests/pr/fixtures/` and assert on that.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:67"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Two command-level assertions sit before the command exists",
+   "description": "Task 10.2 asserts a provider failure \"exits non-zero ... and creates nothing\", and Task 12.2 asserts \"no host call is made\". Neither can be tested until Task 13 wires `create`.\n\nTask 13.2 covers the presence-check failure but not the provider failure, and Task 14 covers only host calls. The technical criterion for provider failure therefore has no workable test. Limit 10.2 and 12.2 to the raised error and the ERROR log, and add a provider-failure case with zero writes to Task 13.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:227"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "The live walkthrough lacks a push and never leaves the scratch branch",
+   "description": "Followed in order, Task 16.2 does not work:\n- Step 1 dry-runs on the slice branch, but no task pushes it, so the Task 6 precondition refuses. Add `git push -u origin 385-slice.create-a-pr-with-a-good-message` first, and push again after any later commit.\n- Step 3 checks out and pushes `385-scratch`, and nothing returns to the slice branch. Step 5 would create the live PR from the scratch branch or be refused.\n- Nothing deletes the scratch branch. The only cleanup listed is restoring `git.integration_branch`.\n\nAdd `git checkout 385-slice.create-a-pr-with-a-good-message`, `git branch -D 385-scratch` and `git push origin --delete 385-scratch` after step 3.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:355"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "Task 16.4 includes merging the slice branch",
+   "description": "The item merges the slice branch into `squadron-pr`. The task list cannot be complete until the merge is done, and the merge should not happen until the list is complete. Remove the item.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:373"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "The code review step is handed to the Project Manager",
+   "description": "Task 16.4 tells the agent to ask the Project Manager how to run the code review. Nothing here needs their access or authorization. Replace it with a command the agent runs, `sq review code 385`, and have it address the findings. Move it ahead of the `status: complete` edits, which currently come first.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:372"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Adding `squadron.pr` to the forbidden prefixes would match `squadron.providers`",
+   "description": "The existing check uses `imported.startswith(forbidden)`. Extending `_FORBIDDEN_FROM_REVIEW` with `\"squadron.pr\"` for Task 15.1 would flag `persistence.py`, `review_client.py` and `tool_support.py`, which all import `squadron.providers`. Tell the implementer to match `squadron.pr` exactly or with a trailing dot.",
+   "location": "tests/codehost/test_import_boundaries.py:76-78"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "Task 5's `cf` instruction contradicts itself",
+   "description": "The bold text says not to degrade an unreachable `cf` to a default base. The next sentence says to proceed to the host default. Task 5.2 settles on the second reading, so reword the bold text. Also log a WARNING when `cf` errors, as opposed to returning an unset key, since that failure can retarget a write.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:122"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "Title fallback is ambiguous in two places",
+   "description": "- Task 3 returns commits newest first, so \"the first commit's subject\" could mean the newest or the oldest. State which.\n- Task 10a says a model failure degrades, while Task 10.1 says any provider exception exits non-zero. State that only a bad response falls back, if that is the intent.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:242"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "Per-section model calls are not stated in Task 11",
+   "description": "The design says squadron \"requests prose per section\" and does not parse one response. Task 11.1 never says this, and an implementer could reasonably make one call and split it. State the call pattern, since it also fixes the token cost and what the presence check can catch.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:258"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "The review scan leaves ties and body size undefined",
+   "description": "- Several reviews can share one reviewed sha, such as task and code reviews run at the same commit. \"Newest sha wins\" does not choose between them, so add a deterministic tie-break.\n- `review/pr_comment.py:18` already handles GitHub's 65,536-character comment limit. A body listing every commit and task item has no equivalent bound, and slice 383 alone has 235 items.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:180"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "Task 14's five call sites are not all on one path",
+   "description": "`default_branch` runs only when no integration branch is set. When one is set, `branch_exists` runs a second time for the base. The parametrized test needs two scripts, and the second `branch_exists` call deserves its own failure case.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:317"
+  }
+ ]
+}

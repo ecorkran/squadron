@@ -1,0 +1,103 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "The \"existing\" skill file, graph and 943 sample are not in the tree",
+   "description": "The design edits \"the existing `commands/analysis/understand.md`\", relies on a graph in this repo (lines 92-94), and says \"943 exists\" (line 368). None of these hold in the reviewed tree:\n- `commands/analysis/` contains only `tech-debt-audit.md`.\n- `.understand-anything/` does not exist, and `user/analysis/` stops at 942.\n- 361 is unchecked in the slice plan, and its design and tasks are both `not_started`. The 361 task file says no graph exists in this repo.\n\nBoth corrections quote 361 skill text that cannot be found. The 361 design does not contain the claim that `nodeIds` mixes functions and classes. Its selector is `select(.type == \"file\" or ...)` (361 slice, line 108), not the collapsed form described at lines 145-147.\n\nFix: under Prerequisites, state that 361 must be implemented and merged, with the graph and 943 sample present, and name the commit the measurements and quotes came from.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:22"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Resolving function and class edge endpoints contradicts the read discipline",
+   "description": "Section 6 resolves function- and class-level edge endpoints to their owning file's layer, but gives no mechanism. The obvious one is looking up the function node's `filePath`. That breaks success criterion 9 (\"no function- or class-level node is read\", line 333) and the architecture's rule at lines 109-110.\n\nThe Correction 1 cross-check has a similar problem, because it must look up the `type` of any node a layer names.\n\nFix:\n- Name the mechanism. For example, take the path from the type-prefixed ID (`function:path:name`) and join it to file-level `filePath` inside `jq`.\n- Define \"read\" as \"emitted into context\", so the cross-check and criterion 9 agree.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:218-220"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Dependency observations disagree on edge types and leave ordering undefined",
+   "description": "- Inter-layer connections are limited to `imports` and `depends_on`, yet the same paragraph says a `calls` edge \"still counts as an inter-layer signal\". Two implementers would produce different tables.\n- \"Ties by `weight`\" does not say how per-edge weights aggregate for a layer pair (sum, mean or maximum).\n- Line 86 lists `edges[].direction` as consumed for ordering, but neither mapping row 6 nor the section detail uses it.\n\nFix: state the exact edge-type set and the weight aggregate, then either use `direction` or drop it.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:215-220"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The reading-order mapping omits `tour[].nodeIds`",
+   "description": "Row 5 maps only `order`, `title` and `description`. The slice plan (lines 89-90) makes `tour[]` ordering \"the signal for which components matter most\", and the architecture's interview table (line 219) gives 363 \"`tour[]` node ordering\" for Solution Approach. Without `nodeIds`, the section lists step titles but never identifies the components.\n\nThe table is declared binding and is meant to be reused verbatim by 363, so the gap carries forward. 361 already selects `nodeIds` from the tour.\n\nFix: add `nodeIds` to row 5, resolved to file paths.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:178"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The file-level selector is defined three incompatible ways",
+   "description": "- The heading defines file-level as \"carries a `filePath`\".\n- The fix says the selector \"becomes an explicit type allow-list\".\n- The code and the next paragraph make it an exclusion, \"rather than an allow-list deliberately\".\n\nThis definition is a contract that 364 consumes (line 302). The `filePath` definition also differs in substance from the exclusion, because the architecture's node shape makes `filePath` an optional field on any node type.\n\nFix: keep the exclusion as the only definition. Correct the heading and line 151, and describe `filePath` only as the drift check.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:143-161"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Coverage reconciliation is generalized from one graph to all projects",
+   "description": "The design says a mismatch between `analyzedFiles` and the file-level node count \"means the graph is internally inconsistent\". That equality was measured on a graph with only `file`, `config` and `pipeline` nodes.\n\nThe architecture's file-level set also includes `endpoint`, `table`, `schema` and `service`, and one source file can plausibly define several of these. On such a project a healthy graph would be reported as inconsistent. \"Descending file count\" (line 175) would also be a node count. The Risk Assessment covers this single-graph limit only for Correction 1.\n\nFix: compare `analyzedFiles` with the count of distinct `filePath` values. Report a difference as a discrepancy without asserting its cause.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:224-227"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The shared 361 section is called unchanged, but this slice must edit it",
+   "description": "Lines 65, 72 and 310-311 say the preflight and contract are executed unchanged. Under the 361 tasks, however, the preflight's read-discipline section (Task 2.1) holds the file-level node selection. It also holds a note that `config.json`, `.understandignore` and `analyzedFiles` are \"not consumed at this depth\". Task 6.1 adds text saying the section list must not grow.\n\nThis slice changes the selector and makes both notes false, but never says to remove them. The finished skill would tell the model both to read and not to read those files.\n\nFix: list these edits in Technical Scope, and limit \"unchanged\" to validation, staleness and hygiene.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:64-65"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Gap-marker and discrepancy walkthroughs never exercise the altered files",
+   "description": "Steps 5 and 6 cannot run as written:\n- The `jq` commands write `kg-empty-tour.json`, `kg-no-entrypoints.json` and `meta-wrong.json`. The skill reads only `knowledge-graph.json` and `meta.json`, so the altered data is never used.\n- The shell ends inside `$S/real/.understand-anything`. Outside a repository the root falls back to `pwd`, so the skill would look for a nested `.understand-anything/` and report the graph absent.\n- `config.json` and `.understandignore` are not copied. Section 7 would then emit extra gap markers, contradicting \"every other section is unaffected\".\n- `$S` is never set, and nothing returns to the repo root for step 8.\n\nFix: build one scratch root per case, copy all four files, put the altered file at its real name, and run from that root.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:397-417"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The expected index 944 is consumed by the design's own earlier run",
+   "description": "Implementation step 1 applies the corrections and re-runs the flow. Every run takes a new index, so that run writes 944 with only the old sections. The happy path then writes 945 or later, contradicting line 368 (\"expect **944**\") and line 468 (\"944 will be the corrected sample\"). Fix-and-rerun cycles add more documents, and the design does not say what happens to them.\n\nFix: verify step 1 with the `jq` commands instead of a full run, or say that intermediate documents are deleted before the final run. Express the expected index as \"next unused\".",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:456-458"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "A count mismatch halts the work even though the design already handles it",
+   "description": "Walkthrough step 1 says to \"stop and report\" if the three counts disagree, handing the decision to a person. Section 7 already defines a mismatch as a reported discrepancy, and step 6 tests it. None of the permitted reasons to wait on a person applies.\n\nThe design also expects the graph may be refreshed (line 347), yet success criteria 4 and 5 pin 34, 6 and 238. A refresh would fail them with a correct skill.\n\nFix: have the agent re-run the `jq` commands, record the current values, and continue. State the criteria as equalities against those values.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:364-365"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The reference template is described as ten-part, but it has eight sections",
+   "description": "`analyze-codebase-prompt.md` defines eight numbered sections and calls itself an \"8-section structured analysis\" (its line 358). They are identity and stack, architecture, build/test/deploy, code quality, issue tracker, AI agent integration, risks, and deep-dive plan. The design lists security, performance and operations as parts, and none is a section.\n\nThis paragraph is the recorded rationale for a decision the slice plan requires. The conclusion still looks sound, but the description should match the file.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:266-267"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Several edge cases have no stated expected result",
+   "description": "The design has no Test Cases section. One line each would cover:\n- No inter-layer `imports` or `depends_on` edges, for example in a single-layer project. Row 6 covers only an empty `edges`.\n- Some nodes lack `complexity`, or no node is `complex`.\n- A file-level node belongs to no layer.\n- `.understandignore` is absent, which may simply mean defaults rather than a gap.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md#extraction-mapping"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Small scope and text trims are available",
+   "description": "- Reporting `config.json` settings yields only `outputLanguage: en`, which tells the reader nothing about coverage.\n- The `analyze-codebase-prompt.md` decision does not need to be in the runtime skill (lines 329-330). The slice plan only requires that it be recorded, and this design does that.\n- The `tour[].languageLesson` measurement (line 106) feeds no section.\n- \"Read discipline, unchanged\" mostly restates 361.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:228-231"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Statements about which files change are inconsistent",
+   "description": "The reference document is \"retained unchanged\" (lines 258 and 277) but gains a cross-reference line (lines 278-280). Line 22 says everything is an edit to `understand.md`. Place the new line outside the document's System Prompt section, because its sample pipeline includes that section by anchor.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:258"
+  }
+ ]
+}

@@ -1,0 +1,117 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Part D guards `save_review_file`, but `sq review code` and the pipeline's main path never call it",
+   "description": "T12 (lines 233-256) puts the archive guard inside `save_review_file`. All four CLI save sites call `save_review_result` instead: `src/squadron/cli/commands/review.py:451`, `:523`, `:610` and `:746`. `save_review_result` writes with a bare `path.write_text(...)` at `persistence.py:300` and `:303`. In the pipeline review action, any review with `slice_info` also goes through `save_review_result` (`src/squadron/pipeline/actions/review.py:253-263`). `save_review_file` is only the fallback when there is no `slice_info` (`review.py:265-278`).\n\nSo success criterion \"Re-running `sq review code <N>` over an edited review file archives the prior content and warns\" (design line 364) is not met, and the data-loss bug stays open on the path where it was actually seen. T13's tests would pass against `save_review_file` and prove nothing about the CLI.\n\nFix: put the guard in one shared helper that both functions call. `save_review_result` returns `Path`, not `Path | None`, and has no try/except. The abort path therefore needs its own contract there, and the four CLI callers must handle it. The design also says that on abort \"the review content is still printed to the terminal\" (design line 328), and the task needs to say which caller does that. T13 must test re-saving through `save_review_result`. The existing test `testsave_review_result_overwrites_existing` (`tests/cli/test_review_save.py:117-127`) is the natural place to add the archive check.",
+   "location": "src/squadron/review/persistence.py:257-314"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The \"verbatim\" moves add review\u2192pipeline imports and an import cycle, undoing F002",
+   "description": "Right now `src/squadron/review/` has no imports from `squadron.pipeline` (grep finds none). The plan breaks that three ways:\n\n- **T1 (line 82)** moves `models.py` \"verbatim\". That file imports `squadron.pipeline.models.ActionResult` (`models.py:14`), and `read_findings` takes an `ActionResult` (`models.py:93`).\n- **T3 (lines 109-113)** keeps `from squadron.pipeline.actions.findings_addressed.screens import RoundDiff` in the moved `verification.py` (`verification.py:17`). It calls this the \"pipeline\u2192review direction\", but a review module importing pipeline is the review\u2192pipeline direction. That is exactly what F002 (design lines 141-155) forbids.\n- **T5's** core also takes `diff: RoundDiff`, so it has the same problem (`judge.py:21`).\n\nThis is also a real cycle. Importing `squadron.review.addressed.verification` first loads `pipeline.actions.findings_addressed.screens`. That runs the package `__init__`, which after T3 imports `squadron.review.addressed.verification` while it is only partly loaded, and the import fails. T7's `review/addressed/__init__.py` exports `verify_outcomes`, and file 2's `resolution.py` imports this package directly, so both would trigger it.\n\nFix: move `RoundDiff` (a plain dataclass, `screens.py:33-54`) into `review/addressed/`. Split `read_findings` so the `ActionResult`\u2192findings adapter stays on the pipeline side. Then `review/addressed/` has no pipeline imports. Also correct T3's statement about direction.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/models.py:14"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "T5/T6: the existing tests patch `run_review_with_profile` in the pipeline module, so they can't pass unchanged",
+   "description": "Both `test_findings_addressed_judge.py:32` and `test_findings_addressed_e2e.py:27` patch `squadron.pipeline.actions.findings_addressed.judge.run_review_with_profile`. Once T5 moves the call into `review/addressed/judge.py`, that patch either raises `AttributeError` (if the import is removed) or patches nothing, and the real provider gets called.\n\nT6 (lines 149-151) says if any test needs rewriting, stop and reconcile. So the plan stops at T6. Add a rule that changing the patch target to `squadron.review.addressed.judge.run_review_with_profile` is a mechanical update allowed in T5/T6.",
+   "location": "tests/pipeline/test_findings_addressed_judge.py:32"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "T1\u2013T8 say \"unchanged\" while also requiring test edits",
+   "description": "- T1 (lines 85-91) tells you to edit the test importers.\n- T7 (lines 165-169) removes the re-exports that tests currently import from the package. Examples: `FindingRecord`, `read_findings` and `concern_plus` in `test_findings_addressed.py:18-28`; `is_parse_failure`, `parse_status_lines` and `verify_outcomes` in `test_findings_addressed_judge.py:16-28`; `FindingOutcome` and `SettlingScreen` in `test_findings_addressed_evidence.py:16-24`.\n- Yet T2, T4 and T6 say the suite \"passes unchanged\", and T6 forbids rewrites.\n\nState the rule once in \"Test-with discipline\" (lines 68-72): import-path and patch-target edits are allowed in the task that moves the code, and nothing else in 305's tests may change.",
+   "location": "tests/pipeline/test_findings_addressed.py:18-28"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "T1's list of affected test files is wrong",
+   "description": "T1 (lines 88-91) says \"the four `tests/pipeline/test_findings_addressed*.py` files\" import models. In fact:\n- `test_findings_addressed_e2e.py` has no `findings_addressed` import at all, only the patch-target string.\n- The other three test files import from the package `__init__`, not from `.models`. They only break when T7 removes the re-exports.\n- The grep pattern also matches `tests/metrology/test_capture_discovery.py:100` (`GateEvidence`, which stays in place).\n\nCorrect the list so the junior agent knows which tests break at which task.",
+   "location": "tests/pipeline/test_findings_addressed_e2e.py:27"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "T5's description of the core contradicts the current code",
+   "description": "T5 (lines 126-130) says the core is \"the body of today's `judge_residue` from `_resolve_model` onward (template load, \u2026)\". But in the current code the template is loaded *before* `_resolve_model`, and `_resolve_model` needs `template.model` as an argument (`judge.py:106-116`). The wrapper therefore has to load the template itself, and the core either loads it again or receives it.\n\nThe task also doesn't say where these go:\n- the `if not residue` early return (`judge.py:103-104`), which `test_empty_residue_produces_zero_transport_calls` relies on\n- the missing-template fail-closed branch\n- the `ModelResolutionError` handling\n\nSpell out the split: whether the core takes a `template` or a template name, and which branches stay in the wrapper.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/judge.py:103-119"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "T10: `save_review_result` has no `cwd`, so HEAD is resolved in the wrong repo",
+   "description": "T10 (lines 203-208) calls `run_git([\"rev-parse\",\"HEAD\"], cwd=...)` inside `save_review_result`, but that function has no `cwd` argument. It only has `reviews_dir`. The pipeline action calls `save_review_result` from a step whose working directory is `context.cwd` (`pipeline/actions/review.py:255`). Resolving HEAD against the process directory there would stamp the wrong SHA, or none.\n\nT10's sub-items also suggest both `save_review_result` and the pipeline action resolve HEAD, which would do it twice on the `slice_info` path. Fix: add a `reviewed_sha` (or `cwd`) parameter to `save_review_result`, have each entry point resolve HEAD once, and pass it through. That covers the four CLI callers, the pipeline `save_review_result` call, and the direct `format_review_markdown` call at `review.py:265`. Also say whether JSON output (`persistence.py:300`) carries the stamp.",
+   "location": "src/squadron/review/persistence.py:257-267"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "T11 tests only one of the two persistence paths the criterion requires",
+   "description": "The criterion says `reviewedSha` must be present \"from both the CLI and the pipeline persistence paths\" (design lines 349-350). T11 (lines 219-222) says \"save_review_result (or the pipeline review action, whichever is more directly testable)\", so only one path gets tested. Add a test through `ReviewAction` that covers both the `slice_info` branch and the fallback branch, next to `tests/pipeline/actions/test_review_action.py`.",
+   "location": "src/squadron/pipeline/actions/review.py:252-278"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "T14 hands the Context Forge question to the Project Manager, and the guide it cites isn't in the repo",
+   "description": "T14 (lines 281-284) says to ask the Project Manager if the guide doesn't answer. No context-forge tool guide exists under this repo (no `**/tool-guides/context-forge/**` match). Answering this needs none of the reasons that justify waiting on a person. The agent can find out directly:\n- Read the installed source: `python -c \"import context_forge, os; print(os.path.dirname(context_forge.__file__))\"`, or check `uv tool dir`, then grep for `rglob`, `os.walk` and `**/` around the reviews directory.\n- Or test it: in a throwaway worktree, place `project-documents/user/reviews/archive/306-review.code.probe.md` with `verdict: FAIL`, then run `cf status` and `cf next` and see whether it is picked up.\n\nReplace the Project Manager step with these commands and record the result.",
+   "location": "unverified"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "T14 comes after Part D has already been committed",
+   "description": "The design requires this check \"sequenced before Part D lands\" (design lines 381-383). T14 is numbered after T12/T13, and T13's commit (line 272) lands Part D before T14 has run. Lines 293-295 admit the ordering problem rather than fixing it. Move T14 ahead of T12, so the archive filename is settled before the guard is written and committed.",
+   "location": "unverified"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Repeat overwrites replace the earlier archived copy",
+   "description": "T12 archives to `archive/{original filename}` (line 236). The review filename is fixed per slice and type (`persistence.py:244`, `:294`), so the second overwrite replaces the first archived copy. A hand-edited review that was archived is lost on the next re-run of `sq review code <N>`, and pipeline loop rounds overwrite the same file every round. This is normal use and it loses data.\n\nUse a unique archive name, for example a timestamp or `-a{n}` counter, adjusted to whatever T14 decides, and add a T13 test that overwrites twice and checks both archived versions survive.",
+   "location": "src/squadron/review/persistence.py:244"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "T13 doesn't check the success-path WARNING",
+   "description": "The criterion is \"archives the prior content **and warns**\" (design line 365). T12 adds the WARNING (lines 250-252), but none of T13's three tests (lines 259-271) assert it. Add a `caplog` check to the first test.",
+   "location": "unverified"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "T12 gives the archive path from the repo root instead of from `cwd`",
+   "description": "`save_review_file` resolves its directory from `base_dir = Path(cwd)`. T12 writes the literal `project-documents/user/reviews/archive/`. Say `path.parent / \"archive\"`, so tests using `tmp_path` and pipelines with a non-default `cwd` write to the right place.",
+   "location": "src/squadron/review/persistence.py:241-245"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Part 0 has more tasks than it needs",
+   "description": "T2, T4, T6 and T8 only run commands. T1+T2, T3+T4 and T7+T8 could each be one task with a commit marker, which would take the file from 14 tasks to about 10 with no loss of coverage. Separately, T9 is not directly followed by a test (T10 comes between), which is acceptable given how small T9 is.",
+   "location": "unverified"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "T8's baseline count can't be checked and its wording doesn't fit",
+   "description": "\"2832 passed, 2 skipped\" doesn't appear in any other project document. And \"plus this slice's later additions\" makes no sense at T8, because nothing has been added yet. Record the actual count before T1 and compare against that.",
+   "location": "unverified"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Commit markers are bulleted `- Commit:` lines",
+   "description": "They are plain lines, not checkboxes, and they sit at tested points, so they're fine. The usual form is `**Commit**:`.",
+   "location": "unverified"
+  }
+ ]
+}

@@ -3,7 +3,7 @@
 # confidence: high | medium | low. It describes the evidence, not the model.
 # Dollars are API-equivalent on a subscription, not charges.
 meta:
-  updated: 20261222
+  updated: 20261223
   model_names: "Claude models are written as model id and effort, 'claude-opus-5-5 (high)', never the squadron alias, because aliases move to new models. A bare haiku, sonnet, opus or fable means claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5 or claude-fable-5-2. Other names mean what other_models says. Before using a name as an alias, check what it resolves to with sq models."
   other_models:   # default effort = none was sent
     sol: {model: gpt-6.1-sol, effort: default, profile: openai-oauth}
@@ -81,10 +81,21 @@ recommendations:
     best: unmeasured
     blocked_by: "issue #368 (sq replay has no arch phase)"
   pipeline_defaults_p4_p5_p6:
-    aliases_moved: "20261222 - opus, opus-high, sonnet and sonnet-high now resolve to Opus 5.6 and Sonnet 5.6, not measured here; opus5-high and sonnet5-high are the measured 5.5 models"
+    aliases_moved: "20261222 - opus, opus-high, sonnet and sonnet-high now resolve to Opus 5.6 and Sonnet 5.6, measured in the claude_5_6 answer; opus5-high and sonnet5-high are the measured 5.5 models"
     status: set 2026-11-17 (commit 5cb15bc0) - reviewers haiku-xhigh; slice design writer fable-medium; arch and tasks writers opus-high; implementation writer still sonnet (unmeasured); issue #339 open until compared
 
 answers:
+  - id: claude_5_6
+    question: How do Claude Opus 5.6 and Sonnet 5.6 compare with 5.5 and with the shipped defaults?
+    supersedes: The writer, document review and code review recommendations above predate 5.6. Where they disagree with this answer, use this one.
+    design_writing: "claude-opus-5-6 (high) best: W-L-T 14-0-6 (judge claude-opus-5-5 (high)) and 19-0-1 (judge claude-fable-5-2 (high)) against claude-fable-5-2 (medium) 7-6-7 and 9-10-1. $4.29 a draft against $5.57."
+    tasks_writing: "claude-opus-5-6 (high) best: 15-0-1 and 13-2-1, 4 of 4 accepted. claude-sonnet-5-6 (high) second, 10-6-0 and 11-5-0, at $2.33 against $4.07. claude-opus-5-5 (high) 4-10-2 under both."
+    document_review: "Flaws of 82: claude-sonnet-5-6 (high) 68 and 67 ($0.75), claude-opus-5-6 (high) 64 and 67 ($1.47), claude-haiku-5-5 (xhigh) 65 and 60 ($0.36), claude-opus-5-5 (high) 64, claude-sonnet-5-5 (high) 52. claude-haiku-5-5 (xhigh) twice 70; claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74."
+    code_review: "Recall / precision, two runs: claude-opus-5-6 (high) 65.5% / 29.6% and 63.3% / 28.4% at $0.72; haiku-line-pass 63.3% / 33.0% and 66.2% / 33.9% at $0.13; claude-sonnet-5-6 (high) 55.4% / 24.7% and 58.3% / 25.6%; claude-opus-5-5 (high) 59.7% / 27.4% and 59.7% / 27.3%; claude-sonnet-5-5 (high) 61.2% / 27.8% and 57.6% / 27.2%."
+    recommendation: opus-high for designs and task files; keep haiku-line-pass for code review and two haiku-xhigh runs for a document's first review
+    confidence: medium
+    caveats: 5 designs and 4 task files; both writer judges are Claude models of a contestant's family; document grades are one agent's; implementation writing not measured
+    evidence: [RESULTS 24]
   - id: worst_reviewer
     question: Which models are the weakest reviewers?
     answer: "Old templates: Sonnet at any effort. About 40% design recall against 47-57% for other Claude configs; 9-10 of 31 task flaws against 17-21. Last in the code grid too. Current templates (20261122): claude-sonnet-5-5 (high) is no longer weak on documents, 57 and 54 of 82 against claude-haiku-5-5 (xhigh)'s 62 and 57, because it now reads (median 5 tool calls to 26). It still makes only 5 to 6 tool calls on architecture documents. Not rerun on code."

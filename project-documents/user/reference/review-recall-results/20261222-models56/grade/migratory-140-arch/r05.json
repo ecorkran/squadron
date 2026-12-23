@@ -1,0 +1,145 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The tick contract is misdescribed and never defined",
+   "description": "The Overview (line 18) says this document \"defines the shared boundary \u2014 the tick return type contract\". Line 80 lists three options and defers the choice \"per-platform\" behind an unspecified abstraction.\n\nThe starting premise is also wrong. Line 80 says \"`tick()` returns NumPy arrays\", and line 76 says `tick() \u2192 state arrays` is preserved. In the code, `tick()` returns `None` and mutates `AgentState` in place (`src/migratory/engine/tick.py:14-21`). The real contract is shared mutable host memory, and several server components depend on it:\n- `EntityManager` owns the state and reallocates its arrays with `np.concatenate` or `np.delete` on spawn and remove.\n- `SimulationManager.step` runs `apply_bounds_policy` on those arrays after the tick, writing positions and velocities (`src/migratory_server/simulation.py:115-122`).\n- The snapshot builder, simulation logger and broadcaster all read `em.state` directly.\n\nWith device-resident state, a return type does not address any of this. If the server wraps positions on the host, those writes must be uploaded again before the next tick, or they are lost.\n\nThe document needs to decide:\n- who owns canonical state\n- where bounds enforcement runs\n- how spawn and remove reach the device\n- when host copies are synchronized, and which consumers may request them",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The engine is float64, but Metal has no float64",
+   "description": "Tier 2 runs \"all forces, spatial queries, and integration\" on Metal. `AgentState`, `SpatialQuery` and `BulkForce` are all typed `NDArray[np.float64]`, and the Metal Shading Language has no `double` type. Tier 2 therefore forces a float32 engine, and the document never mentions precision.\n\nThis undermines the mandatory goal at line 26, that every optimization be \"verifiable against the current NumPy implementation\". Flocking is chaotic, so float32 and float64 trajectories will diverge even when the port is correct. Exact comparison will fail, and no alternative criterion is given.\n\nDecide the engine precision explicitly. Then define the fidelity test, for example:\n- single-tick force error within a stated tolerance, from identical states\n- neighbor-set parity, with a rule for ties\n- statistical flock metrics over long runs",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:68"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "The preserved interfaces defeat the GPU tick",
+   "description": "Lines 30 and 82 place Quadrants \"behind the existing `SpatialQuery` and `BulkForce` interfaces\". Line 116 says those interfaces do not change. Line 68 and the slice at line 109 require the full tick to run on the GPU. These requirements conflict.\n\n- `SpatialQuery.query_knn_batch` returns host NumPy arrays, and `BulkForce.__call__` takes and returns them.\n- `tick()` runs `exclude_self`, `cumsum`, force summation and integration in NumPy between those calls.\n- A conforming GPU backend must therefore copy the neighbor list to the host, send it back for each force, and copy each N\u00d72 result out again.\n\nThe practical boundary for a GPU backend is the whole tick, not each stage. Define a tick-level engine or backend interface, with `SpatialQuery` and `BulkForce` as internals of the CPU backend. State how mixed operation works while forces are only partly ported.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:30"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Tier 5's collision is the worst case for the proposed spatial hash",
+   "description": "Line 84 blames the hash grid's NumPy failure on \"bookkeeping overhead\" and says single-kernel sort and gather fixes it. Journal Entry 4 gives a second cause: when agents cluster, candidates per agent approach N. The 901 notes say the same, that cost rises with local density.\n\nA GPU removes the dispatch overhead but not the candidate growth. Two populations of 1M agents colliding is the densest case in the roadmap. Fixed 3\u00d73 cells sized to the query radius (41 units in the benchmark scenario) could hold very large candidate sets, and the most crowded cells would dominate kernel time.\n\nThe document also gives no world size or density for any tier, so the cost cannot be estimated. Specify the density envelope and a mitigation, such as finer cells with expanding ring search, bounded candidate sampling, or a GPU tree. Make the clustered case an acceptance benchmark for the spatial kernel slice.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:84"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The KD-tree query is not purely compiled, so Tier 1 skips the cheapest win",
+   "description": "Line 53 describes the 5.67 ms `spatial_query` cost as \"compiled C\". `KDTreeQuery.query_knn_batch` also runs three Python-level loops over agents: one allocating an empty array per agent, one masking each row, and one assembling the output (`src/migratory/spatial/kd_tree.py:157-222`). It also calls `cKDTree.query` without the `workers` argument, so the query is single-threaded.\n\nThe largest phase in the budget therefore contains interpreter overhead that scales with N and holds the GIL. Vectorizing the assembly and enabling `workers` are small changes with no behavioral cost. Staggered updates change trajectories and add cache state to attack the same phase.\n\nProfile inside `spatial_query` first, and put this fix ahead of slice 119.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:53"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Tier 1's 10k at 60 TPS does not close on the document's own numbers",
+   "description": "Estimate: I scaled the Entry 8 phases from N=2492 to 10k, then applied slice 118's 3\u20135\u00d7 force speedup and a stagger period of 3.\n\n| Phase | Estimate at 10k |\n|---|---|\n| Spatial build | ~1.7 ms |\n| Spatial query | ~7.6 ms |\n| CSR assembly | ~0.8 ms |\n| Forces | ~2.5\u20134.2 ms |\n| Integration | ~0.2 ms |\n| **Total** | **~13\u201314.5 ms of a 16.7 ms budget** |\n\nThat excludes server overhead. The phase table sums to 9.4 ms, but the live run at N=2500 reached about 79 TPS, or 12.7 ms per tick. Roughly 3 ms is therefore outside the measured phases. If it scales with N, Tier 1 lands near 37 TPS.\n\nThe document never mentions this gap. Attribute the missing time, and give every tier a per-phase budget. Tiers 2\u20135 currently have no compute estimate at all.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:66"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The wire baseline describes a protocol that no longer exists",
+   "description": "Line 60 says the protocol is \"uncompressed JSON\". Slice 306 already replaced JSON with binary frames, and `serialize_state_update` sends float64 positions and velocities. Several statements are wrong as a result:\n- The size is 32 bytes per agent, not 24. That is about 112 KB per tick at 3,500 agents and 320 KB at 10,000.\n- \"Binary WebSocket replaces JSON\" (line 68) and \"binary WebSocket\" (line 101) are finished work.\n- \"Uncompressed\" is doubtful. `serve()` is called without a `compression` argument, and the `websockets` library negotiates permessage-deflate by default.\n\nThat last default matters for scaling, because deflating high-entropy float data for each client costs CPU on the event loop. Measure it and set it explicitly. Casting to float32 at the serialization boundary would also halve the payload before any delta work.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:60"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The delta scheme overstates its gain and breaks under existing backpressure",
+   "description": "**Compression ratio.** int16 against float32 is 2\u00d7, not \"~32\u00d7\". Against the current float64 positions it is 4\u00d7.\n\n**Correctness.** The client \"accumulates deltas onto its last-known positions\", which requires every frame to arrive. `ClientManager._enqueue_for_broadcast` deliberately drops the oldest queued update for slow clients. One dropped delta leaves that client's positions wrong until a full reset, and the document defines no keyframe.\n\nOther cases are also missing:\n- Rounding error accumulates unless deltas are computed against the reconstructed state the client holds.\n- Agents entering the frustum have no baseline, so culling (Tier 3) does not compose with shared delta frames.\n- Under `wrap` bounds, every edge crossing is a \"large delta\" event.\n- With a 30 Hz stream, the baseline must be the last sent frame, not the \"consecutive ticks\" described.\n\nConsider quantized absolute positions first. A uint16 pair scaled to the world bounds is also 4 bytes per agent, needs no history, and tolerates drops. Its resolution depends on world size, which this document should state.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:88"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Corrected bandwidth figures remove the case for 25G and video streaming",
+   "description": "Estimate, at the 30 Hz stream rate and 4 bytes per agent:\n\n| Case | Bandwidth |\n|---|---|\n| 250k agents, unculled | ~0.24 Gbps |\n| 2M agents, unculled | ~1.9 Gbps |\n| 2M agents, unculled float32 positions | ~3.8 Gbps |\n\nAll of these fit a 10G link. Bandwidth alone does not justify a 25G link or the Vulkan/H.264 render path, and Tier 3 does not need culling to fit 10G. The likelier limits are serialization, copying, and browser ingest and rendering, which the document does not analyze.\n\nCut the server-side render path and the 25G option from this architecture. Line 20 already excludes viewer rendering and network hardware. Reintroduce them only if a measurement at 250k shows the need.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:72"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Supporting all three return types is premature, and DLPack does not hide the substrate",
+   "description": "Line 80 commits to supporting NumPy, Quadrants fields and DLPack \"behind an abstraction\". No tier through 250k is shown to need more than one host copy per streamed frame. At 2M agents, float32 positions are 16 MB per frame, a small PCIe transfer.\n\nOption (b) is rejected for leaking the substrate, but option (c) leaks it too. NumPy can only import CPU-accessible DLPack buffers, so the server would need a GPU array library to use a CUDA or Metal handle.\n\nThe claim that option (a) is \"nearly free\" on unified memory is also unverified. Shared physical memory does not guarantee that `to_numpy()` avoids a copy or a synchronization stall.\n\nSpecify option (a) only, as an explicit \"copy requested fields to host\" call. Cut (b) and (c), and measure the copy in the evaluation slice.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:80"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Wire work is not independent of the compute backend at Tier 3 and above",
+   "description": "Lines 30, 46 and 76 say wire optimizations are layered on the engine's output and independent of the substrate. Line 72 then says the contract decides \"whether position data exits the GPU at all\". If positions stay on the device, server-side NumPy culling and delta encoding cannot run.\n\nThere is also an execution problem. `broadcast()` serializes synchronously on the event loop. The 300 architecture requires any synchronous work of 1 ms or more to run off-loop. Culling and encoding 250k\u20132M agents per client will exceed that.\n\nDecide whether culling and quantization are engine-side kernels or server-side code, and which thread runs them. If they are kernels, the contract needs an operation such as \"return visible, quantized agents for this view\".",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:46"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Numba kernels can bring back the event-loop stall that slice 316 fixed",
+   "description": "The simulation runs in a single-worker thread executor. The 300 architecture relies on NumPy releasing the GIL so that socket I/O continues during a tick. Numba `@njit` functions hold the GIL unless compiled with `nogil=True`. Straightforward ports would block the event loop for the length of each kernel, which is the failure mode behind the slice 315 delivery stalls.\n\nFirst-call compilation is also unaddressed. Without a warm-up or cache, it lands inside the first live ticks.\n\nMake `nogil=True`, startup warm-up and a passing `tests/load/` run architectural requirements for compiled kernels. Also confirm the Numba release supports the locked NumPy 2.4.4, since Numba caps the NumPy versions it accepts. Neither Numba nor Quadrants is in `pyproject.toml`.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:66"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "GPU runtime lifecycle and failure behavior are missing",
+   "description": "The only failure plan is that Numba is \"a working fallback at 10k\". That does not help a 50k or 250k configuration. The document does not cover:\n- how a backend is selected, and what happens when the requested device is missing; project rules forbid silent fallback\n- device memory exhaustion, or a kernel failure partway through a tick\n- kernel compile time at startup\n- which thread initializes the runtime, given that `tick()` runs on the `sim` executor thread\n- how arrays that are resized on spawn and remove map to preallocated device storage\n\nAdd a backend lifecycle section covering selection, initialization, warm-up, capacity and explicit failure.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:82"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Staggered updates break the stateless engine and the document's own ordering",
+   "description": "The 100 architecture says the engine is \"stateless between ticks\" and that the caller owns the spatial index. A neighbor cache is new state that persists between ticks. This document does not say who owns it, although line 116 claims the 100 design is unchanged.\n\nInvalidation is also missing. `remove_agent` shifts every later index, so cached neighbor lists would point to the wrong agents or past the end of the array. Reproducing a run from a saved state also requires the cache and stagger phase, which snapshots do not carry.\n\nThe sequencing conflicts too. Line 42 puts staggering before Numba, while slice 119 lists slice 118 as a dependency. Fix one of them, and state cache ownership, invalidation and snapshot rules.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:86"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Existing plans for the same work are not reconciled",
+   "description": "The world server items at lines 101\u2013103 are presented as new, but some already exist with different designs:\n- Slice 319 (STATE_UPDATE Delta Encoding) specifies dead-band omission, periodic keyframes and a `DELTA` 0x06 message. This document specifies int16 deltas without keyframes.\n- Slice 311 (Client Spatial Culling) specifies per-client regions with aggregates for distant groups. This document specifies a plain frustum cull.\n\n`relatedSlices` lists only 118 and 119. GPU force and spatial work is also claimed by initiative 620 and by Future Work item 2 in the 300 slice plan.\n\nTwo larger decisions are reversed without comment. The 300 architecture names multi-resolution simulation as the key scaling strategy, and this document assumes full-rate evaluation of all 2M agents. The concept document names PyTorch as the server GPU path, and this one selects Quadrants without comparing alternatives.\n\nReference 311 and 319, assign one owner to each item, and record why these choices replace the earlier ones.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:100"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "Tiers 3\u20135 and the client work have no slices",
+   "description": "The slices end at a full GPU tick and a benchmark harness. Nothing covers CUDA tuning, the 1M and 2M configurations, dedicated transport or the collision demo, although these define Tiers 3\u20135.\n\nEvery wire item also needs matching client work: delta decoding, interpolation between 30 Hz frames, sparse agent sets and sending camera state. Line 20 excludes client rendering, and the client initiative (600) is never named as a dependency. Yet line 34 requires a visual demo at every tier, so the milestones depend on unowned work.\n\nScope this architecture to Tiers 1\u20133 and list 1M and 2M as future work, or add the missing slices. Name initiative 600 as a dependency either way.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:94"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "Quadrants evaluation has no exit criteria and tests the easiest part",
+   "description": "Tiers 2\u20135 all depend on a fork that line 82 calls young, with limited history. The evaluation slice benchmarks \"a single force\" on Metal and CPU and sets no pass/fail threshold. A single force over a prepared neighbor list is the simplest kernel here. The riskier pieces are the sort and prefix sum, neighbor gathering under clustering, device-to-host copy cost, and running from the executor thread. CUDA, the target for Tiers 3\u20135, is not evaluated at all.\n\nEvaluate a thin vertical slice instead: spatial hash, one force, integration and host copy at 50k agents, in uniform and clustered layouts. Set numeric go/no-go criteria, and name the alternative to use if it fails.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:106"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "Culling is designed for one client, but the server serves several",
+   "description": "The 300 architecture's operating envelope is 5 concurrent clients. `broadcast()` meets it by serializing one message and sharing it. Frustum culling makes each payload client-specific, so culling and encoding costs multiply by client count, as does any delta baseline.\n\nThe document describes \"the client's camera\" in the singular and never states a client count for any tier. It also omits what the server sends before the first camera message, or when camera updates stop. Culled frames also need entity IDs, because today's client identifies agents by array position.\n\nState the supported client count per tier, and add the identity field and missing-camera behavior to the design.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:90"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "The headline baseline is not in the cited journal",
+   "description": "\"57 TPS at N=3,500 on M3 Max\" does not appear in Entry 8. The live figures there are ~59 TPS at 2492, ~79 at 2500 and ~43 at 4500, and the journal does not name an M3 Max. The 57 figure looks interpolated. The first two points also differ by 20 TPS at nearly the same N; the 4500 and 2500 runs used a 120 TPS goal. Record a measured baseline with its hardware, configuration and tick-rate goal, because every tier is judged against it.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:50"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "Biome shading is out of scope here",
+   "description": "Line 20 excludes viewer rendering, and line 92 says biome shading is \"independent of all scaling work\". The same paragraph still ties it to the 50k milestone. Move it to the client initiative so it does not become an unowned dependency.",
+   "location": "project-documents/user/architecture/140-arch.simulation-scaling.md:92"
+  }
+ ]
+}

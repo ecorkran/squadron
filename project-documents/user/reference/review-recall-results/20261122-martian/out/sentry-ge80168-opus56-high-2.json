@@ -1,0 +1,185 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`MetricAlertDetectorHandler` is still abstract, so building it raises `TypeError`",
+      "description": "The handler now extends `StatefulDetectorHandler` with a bare `pass`. It leaves four abstract members unimplemented:\n- `counter_names`\n- `get_dedupe_value`\n- `get_group_key_values`\n- `build_occurrence_and_event_data`\n\n`MetricAlertFire` still registers this class as its `detector_handler` (`src/sentry/incidents/grouptype.py:27`). `Detector.detector_handler` instantiates it with `group_type.detector_handler(self)` (`src/sentry/workflow_engine/models/detector.py:86`). Any detector of type `metric_alert_fire` will therefore raise `TypeError: Can't instantiate abstract class`. Before this change it returned an empty result.\n\n`process_detectors` has no per-detector error handling (`src/sentry/workflow_engine/processors/detector.py:52-53`), so one such detector also stops every detector after it in the batch.\n\nI found no production caller of `process_detectors` in `src/` yet, so the crash is latent. No test instantiates this handler, so nothing will flag it when the path is wired up. Either implement the four members, with stubs that keep the no-op behaviour if needed, or leave `detector_handler` unset on `MetricAlertFire` until the handler is ready. With it unset, the model logs an error and skips the detector.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Occurrence assertions only compare a constant ID, so wrong occurrences pass",
+      "description": "`IssueOccurrence.__eq__` compares only `self.id == other.id` (`src/sentry/issues/issue_occurrence.py:181-184`). `build_mock_occurrence_and_event` gives every occurrence the same hardcoded `id`, so all mock occurrences are equal whatever their fingerprint, priority or value. The `event_data` comparison does not help, because it contains nothing derived from the group key, value or priority.\n\nThe tests already contain mismatched inputs that pass unnoticed:\n- `tests/sentry/workflow_engine/processors/test_detector.py:536-538`: the expected occurrence is built for `\"val1\"`, but the handler is evaluated with `\"group_key\"`, so the fingerprints differ.\n- `tests/sentry/workflow_engine/processors/test_detector.py:190-192`: `group_2` is expected with value 6, but the packet sends 10. The Kafka call assertions at lines 206-222 also cannot tell the two groups' occurrences apart.\n- `tests/sentry/workflow_engine/processors/test_detector.py:489-491`: expects value 6, but the packet sends 100.\n- `tests/sentry/workflow_engine/processors/test_detector.py:509-511`: expects value 6, but the packet sends 8.\n\nAs a result, no test verifies that `evaluate_group_key_value` passes the right `group_key`, `value` and `PriorityLevel` to the new hook, which is the main behaviour being added. Compare `occurrence.to_dict()`, or patch `IssueOccurrence.__eq__` with a full field comparator as is already done for `StatusChangeMessage`. Include `value` in the mock's `evidence_data` so it is checked too, then correct the mismatched expectations.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:251-266",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Docstring and comments no longer match the code, and the new hook is undocumented",
+      "description": "The return type of `StatefulDetectorHandler.evaluate` changed to a dict keyed by group key, but its docstring still says it \"returns a list of `DetectorEvaluationResult`\".\n\nRelated places:\n- `src/sentry/incidents/grouptype.py:10`: the TODO says this \"will be a stateful detector when we build that abstraction\", but this change makes it one.\n- `src/sentry/workflow_engine/processors/detector.py:166-170`: `build_occurrence_and_event_data` is a new abstract extension point with no docstring, unlike the neighbouring abstract methods. It should say that it is called only on a change to a non-OK status. It should also say that `event_data[\"event_id\"]` must match `occurrence.event_id`, because `_prepare_occurrence_message` raises `ValueError` otherwise (`src/sentry/issues/producer.py:100-101`).",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:226-233",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Dict-keyed results make the duplicate-key check unnecessary",
+      "description": "Returning `dict[DetectorGroupKey, DetectorEvaluationResult]` makes duplicate group keys impossible in the result, so removing the runtime check and its test is justified. `StatefulDetectorHandler.evaluate` iterates over a dict that is already keyed by group, so no results are silently overwritten. The only `process_detectors` call sites I found are in the tests, and they were updated.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:47-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Priority conversion is safe for every non-OK status",
+      "description": "`PriorityLevel(new_status)` runs only in the non-OK branch. `DetectorPriorityLevel` LOW, MEDIUM and HIGH are defined from the matching `PriorityLevel` values (`src/sentry/workflow_engine/types.py:8-12`). `DataCondition.evaluate_value` returns only a valid `DetectorPriorityLevel` or `None`, so the conversion cannot raise for stored condition results.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:290-301",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`MetricAlertDetectorHandler` is still abstract, so building it raises `TypeError`",
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Occurrence assertions only compare a constant ID, so wrong occurrences pass",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:251-266",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstring and comments no longer match the code, and the new hook is undocumented",
+      "location": "src/sentry/workflow_engine/processors/detector.py:226-233",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Dict-keyed results make the duplicate-key check unnecessary",
+      "location": "src/sentry/workflow_engine/processors/detector.py:47-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Priority conversion is safe for every non-OK status",
+      "location": "src/sentry/workflow_engine/processors/detector.py:290-301",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "diff": "feafc4b297275021a56ba865840b8849899b3f3e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:52:44.654149",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "src/sentry/workflow_engine/processors/detector.py",
+    "src/sentry/incidents/grouptype.py",
+    "src/sentry/workflow_engine/models/detector.py",
+    "tests/sentry/workflow_engine/processors/test_detector.py",
+    "src/sentry/issues/producer.py",
+    "src/sentry/issues/issue_occurrence.py",
+    "src/sentry/workflow_engine/models/data_condition.py"
+  ],
+  "searches": [
+    "grep MetricAlertDetectorHandler|MetricAlertFire|metric_alert_fire|detector_handler|process_detectors|DetectorEvaluationResult|StatefulDetectorHandler in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep class (DetectorPriorityLevel|PriorityLevel)|DetectorGroupKey in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry",
+    "grep metric_alert_fire|MetricAlertFire|incidents\\.grouptype|incidents import grouptype in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep def create_detector\\b|def create_data_condition\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/testutils",
+    "grep class BaseGroupTypeTest in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/tests/sentry/issues/test_grouptype.py",
+    "grep workflow_engine\\.processors|process_data_packet|process_data_sources in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src",
+    "grep def import_grouptype|import_grouptype\\(|import_submodules|def __init_subclass__|registry\\.add in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry",
+    "grep process_detectors|build_occurrence_and_event_data|test_state_results_multi_group_dupe in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 29492,
+  "diff_chars_injected": 29492,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 16,
+  "prompt_tokens": 194230,
+  "cached_tokens": 151516,
+  "cache_write_tokens": 42706,
+  "completion_tokens": 5622,
+  "reasoning_tokens": null,
+  "duration_seconds": 44.25406733294949,
+  "cost_usd": 0.48564569999999996,
+  "cost_basis": "provider"
+}

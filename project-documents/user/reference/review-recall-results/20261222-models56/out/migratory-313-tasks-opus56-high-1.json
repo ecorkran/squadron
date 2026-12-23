@@ -1,0 +1,395 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "No task implements enum serialization in `config_to_yaml`, so the round-trip fails as planned",
+      "description": "- **Gap:** Success criterion 5 needs `config_to_yaml` to emit `policy` as a plain string. Tasks 1.1\u20131.3 never touch that function, and Task 1.4 only adds a test.\n- **Cause:** The slice design (lines 224-227) says `yaml.dump` serializes a `StrEnum` as a plain string automatically. That is wrong. PyYAML's default dumper has no representer for the subclass, so it emits a `!!python/object/apply:` tag, which `yaml.safe_load` in `load()` rejects.\n- **What breaks:** Once Task 1.2 adds the field, even the default `OPEN` value triggers this. It would break the existing `TestConfigToYaml` tests and the `tests/test_logging_sim.py` tests that parse the header. `SimulationLogger` writes that YAML and `SimulationReader` reloads it, so replay breaks too.\n- **Late detection:** Task 1.4 runs only `test_config.py`, so the logging and replay impact is not checked before the commit.\n- **Evidence:** The repo has a `_serialize_for_yaml` helper that no task mentions.\n- **Fix:** Add a step to Task 1.3 that converts enums to `.value` before dumping. Add `tests/test_logging_sim.py` to Task 1.4's run command, and correct the design claim.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/migratory_server/config.py:657-681",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The reflect edge-flip test never reaches the edge with the existing fixtures",
+      "description": "- **Problem:** Task 3.4's `test_reflect_policy_flips_velocities_at_edges` places an agent at `(99, 50)` with velocity `(10, 0)`, steps once and asserts `vx < 0`. The task specifies neither `dt` nor `max_speed`.\n- **Why it fails:** The file's `_profile()` helper sets `max_speed=5.0`, and nearly every test there uses `dt=0.05`. The integrator clamps speed before moving, so the agent reaches 99.25. Unclamped, it would still only reach 99.5. No edge is crossed and `vx` stays positive.\n- **Fix:** State the parameters, for example `max_speed >= 10` and `dt=0.2`. Also state that velocities are set through `em.state.velocities` after spawning, because `spawn_entity` always assigns zero velocity.",
+      "file_ref": null,
+      "category": "test-correctness",
+      "raw_category": null,
+      "location": "tests/test_simulation.py:86-95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "File is marked complete, but the Task 3.4 integration tests do not exist",
+      "description": "- **Contradiction:** The frontmatter says `status: complete` (line 9), while every checkbox is unticked.\n- **Missing tests:** The rest of the slice is in the code, but `tests/test_simulation.py` has no `TestBoundsPolicyIntegration` class. None of the five tests from Task 3.4 appear anywhere under `tests/`.\n- **Unmet criteria:** Criterion 10 (`step()` calls enforcement only when the policy is not `OPEN`) and criterion 11 (50+ tick runs for each policy) have no test. The only policy-specific `step()` tests cover `SOFT`, from slice 314.\n- **Related gap:** `test_bounds_policy_unknown_raises` matches only the field path. Task 1.4 also requires it to check that the valid options are listed.\n- **Fix:** Reopen Task 3.4 and the Task 1.4 assertion, and make the checkboxes and status match what was delivered.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "tests/test_simulation.py",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 3.1's required `world_bounds` argument contradicts the code",
+      "description": "- **Mismatch:** Task 3.1 and the slice design make `world_bounds` a required keyword, with the success criterion \"`SimulationManager(...)` requires `world_bounds`\". The code declares `world_bounds: WorldBoundsConfig | None = None` and falls back to `entity_manager.world_bounds`.\n- **Consequence:** The criterion is false today. All 20 `SimulationManager(...)` calls in `tests/test_simulation.py` omit the argument, so the call-site updates in Task 3.4 were not made. Enforcing the task as written would break all 20.\n- **Fix:** Choose one contract. The fallback is reasonable because `EntityManager` already holds the same config. If it stays, update Task 3.1, drop the call-site update steps in Tasks 3.4 and 3.5, and correct the design.",
+      "file_ref": null,
+      "category": "plan-code-mismatch",
+      "raw_category": null,
+      "location": "src/migratory_server/simulation.py:57-76",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 5.2 hands verification to a person watching a viewer",
+      "description": "- **Problem:** Steps 4\u20138 need someone to start and stop the server, watch a browser viewer and judge the motion. None of this needs special access, spending or an irreversible action, so an agent should do it.\n- **Fix:** Have the agent run `python -m migratory_server --config <file>` in the background and check for the `Bounds policy:` log line. A short `websockets` client can then connect to `ws://localhost:8765`, decode frames with `migratory_server.protocol.deserialize_message`, and assert positions stay inside 300\u00d7300 for `wrap` and `reflect`. SIGINT then confirms a clean shutdown.\n- **`open` case:** The same script can assert that at least one position leaves the rectangle.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:295-306",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The walkthrough edits tracked `config/test.yaml` and may not restore it",
+      "description": "- **Problem:** Steps 6 and 7 change `config/test.yaml` to `reflect` and then `open`, after Task 4.3 has committed it as `wrap`. If the run stops partway, the shipped config keeps the wrong policy, and only another hand edit fixes it.\n- **Conflict:** Step 8 says to restore \"whichever policy you want to keep\". Success criterion 12 requires `wrap`.\n- **Fix:** Generate temporary copies of the config with the policy replaced and pass them through `--config`, so the tracked file never changes.",
+      "file_ref": null,
+      "category": "state-safety",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:304-306",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commit markers are checkboxes inside standalone commit tasks",
+      "description": "- **Problem:** Tasks 1.5, 2.4, 3.6, 4.3 and 5.5 are separate tasks whose commit lines are written as `- [ ] **Commit:**`. Commit markers should be plain `**Commit**:` lines, never checkboxes.\n- **Fix:** The commit points themselves are well placed. Replace each task with a plain marker line at the end of the preceding task.",
+      "file_ref": null,
+      "category": "format",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:93-96",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The breakdown is overweight for a 2/5 slice",
+      "description": "There are 22 numbered tasks for one enum, one field, one small module and one call site. Suggested cuts and merges:\n- Merge Tasks 1.1 and 1.2, which are a four-line enum and a one-line field.\n- Merge Tasks 2.1 and 2.2. As split, Task 2.1 dispatches to helpers that do not exist until Task 2.2.\n- Merge Tasks 4.1 and 4.2, which make the same one-line edit to two files.\n- Merge Tasks 5.3 and 5.4, which are both documentation updates.\n- Run the full suite once after Task 4. It currently runs in Tasks 3.5 and 5.1 and again in Task 5.2 step 2. The Task 3.5 run should stay because it guards a commit.\n- Drop the parametrized dispatch test in Task 2.3. The per-policy tests already prove dispatch.\n- Trim the line-by-line numpy expressions in Task 2.2 to the required behavior.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`np.mod` can return exactly `width` for tiny negative positions",
+      "description": "Task 2.2 says `np.mod` produces values in `[0, width)`, and criterion 7 promises that for every position. With floats, a very small negative input such as `-1e-17` with width 100 rounds to exactly `100.0`. This is rare, and the next tick corrects it. Setting results equal to the extent to 0 would make the claim true.",
+      "file_ref": null,
+      "category": "edge-case",
+      "raw_category": null,
+      "location": "src/migratory_server/bounds_enforcement.py:59-60",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The \"inactive tail\" the tasks protect does not exist",
+      "description": "Task 2.2 requires that helpers not touch the inactive tail, and the design says the arrays are over-allocated to `entity_capacity`. In the code, `count` is `positions.shape[0]` and arrays grow by concatenation, so `[:count]` is always the whole array. The slicing is harmless, but the criterion has no test and describes a layout the code does not have.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "src/migratory/engine/state.py:75-78",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 3.2 asks to confirm something its own import makes false",
+      "description": "The step asks to confirm the `OPEN` path has \"zero import-time\" overhead, but the same task adds a module-level import of `apply_bounds_policy`. The Notes section (line 329) says the import is not avoided. Drop \"import-time\" from the check.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:209",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The enum snippet and line references predate slice 314",
+      "description": "`BoundsPolicy` now has a fourth member, `SOFT`, and `WorldBoundsConfig` has a `soft_bounds` field. Applying Task 1.1's three-member snippet to the current code would remove `SOFT` and break the slice 314 tests. The cited lines (25 and 156) are now 47 and 180. This matters only if the file is reopened for the missing work.",
+      "file_ref": null,
+      "category": "plan-code-mismatch",
+      "raw_category": null,
+      "location": "src/migratory_server/config.py:17-23",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`REFLECT` has no edge-exact test",
+      "description": "The design scope (lines 62-65) asks for edge-exact positions in the coverage for each policy. Task 2.3 lists one for `WRAP` only. A case at `(100, 50)` with outward velocity would pin the closed-interval behavior, where position and velocity stay unchanged until the edge is crossed.",
+      "file_ref": null,
+      "category": "test-coverage",
+      "raw_category": null,
+      "location": "tests/test_bounds_enforcement.py:134-211",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Core enforcement and config criteria are covered and correctly sequenced",
+      "description": "- **Coverage:** Criteria 1\u20134, 6\u20139 and 12\u201313 each trace to a specific task, and tests directly follow each implementation group.\n- **Dependencies:** They run in one direction, from config to module to wiring to shipped defaults.\n- **Load tests:** The slice restates no NFR, so no load test or CI gate is needed.\n- **Branches:** No task merges or pushes a branch.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/migratory_server/bounds_enforcement.py:20-91",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No task implements enum serialization in `config_to_yaml`, so the round-trip fails as planned",
+      "location": "src/migratory_server/config.py:657-681",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-correctness",
+      "raw_category": null,
+      "summary": "The reflect edge-flip test never reaches the edge with the existing fixtures",
+      "location": "tests/test_simulation.py:86-95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "File is marked complete, but the Task 3.4 integration tests do not exist",
+      "location": "tests/test_simulation.py",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "plan-code-mismatch",
+      "raw_category": null,
+      "summary": "Task 3.1's required `world_bounds` argument contradicts the code",
+      "location": "src/migratory_server/simulation.py:57-76",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 5.2 hands verification to a person watching a viewer",
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:295-306",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "state-safety",
+      "raw_category": null,
+      "summary": "The walkthrough edits tracked `config/test.yaml` and may not restore it",
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:304-306",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "format",
+      "raw_category": null,
+      "summary": "Commit markers are checkboxes inside standalone commit tasks",
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:93-96",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "The breakdown is overweight for a 2/5 slice",
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "edge-case",
+      "raw_category": null,
+      "summary": "`np.mod` can return exactly `width` for tiny negative positions",
+      "location": "src/migratory_server/bounds_enforcement.py:59-60",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "The \"inactive tail\" the tasks protect does not exist",
+      "location": "src/migratory/engine/state.py:75-78",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Task 3.2 asks to confirm something its own import makes false",
+      "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:209",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "plan-code-mismatch",
+      "raw_category": null,
+      "summary": "The enum snippet and line references predate slice 314",
+      "location": "src/migratory_server/config.py:17-23",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "test-coverage",
+      "raw_category": null,
+      "summary": "`REFLECT` has no edge-exact test",
+      "location": "tests/test_bounds_enforcement.py:134-211",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "pass",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Core enforcement and config criteria are covered and correctly sequenced",
+      "location": "src/migratory_server/bounds_enforcement.py:20-91",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/313-tasks.world-bounds-policy.md",
+    "against": "project-documents/user/slices/313-slice.world-bounds-policy.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks"
+  },
+  "timestamp": "2026-12-22T21:38:34.826910",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 27,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/313-tasks.world-bounds-policy.md",
+      "chars": 19874,
+      "sha256": "86396dd86d0b9fc858bb2c2f9cb2e1793a8c6fa7a499147b0e92ed2381028e9a",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/313-slice.world-bounds-policy.md",
+      "chars": 19499,
+      "sha256": "366a23da778aeae18fe666801a84c1de2074567e79b3c4a794f48a134b1d0109",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory_server/config.py",
+    "src/migratory_server/simulation.py",
+    "src/migratory_server/server.py",
+    "tests/test_simulation.py",
+    "tests/test_config.py",
+    "src/migratory_server/bounds_enforcement.py",
+    "tests/test_bounds_enforcement.py",
+    "config/test.yaml",
+    "config/default.yaml",
+    "CHANGELOG.md",
+    "src/migratory_server/entities.py",
+    "tests/conftest.py",
+    "tests/test_repulsor_integration.py",
+    "tests/test_force_builder.py",
+    "src/migratory/engine/state.py",
+    "src/migratory_server/logging_sim.py",
+    "project-documents/user/architecture/300-slices.worldserver-foundation.md"
+  ],
+  "searches": [
+    "grep SimulationManager\\(|WorldBoundsConfig\\(|default\\.yaml|test\\.yaml|yaml\\.(safe_)?dump|world_bounds|313 in .",
+    "list_files tests/**/* in .",
+    "grep SimulationManager\\(|WorldBoundsConfig\\(|config/|BoundsPolicy|apply_bounds_policy|\\.policy|caplog|Bounds policy in /Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks/tests",
+    "grep BoundsPolicy|SoftBounds|SimulationManager|world_bounds|yaml\\.dump|config_to_yaml in /Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks/src",
+    "grep 313|314|load test|NFR|tests/load in /Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks/project-documents/user/architecture",
+    "list_files project-documents/user/**/*31* in .",
+    "grep def tick|max_speed|positions|velocities|dt in /Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks/src/migratory/engine",
+    "grep reader\\.config|SimulationReader\\(|yaml|def test_ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks/tests/test_logging_sim.py",
+    "grep def deserialize_message|requires-python|test_output|\\.log|numpy|yaml in /Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks",
+    "grep 313|BoundsPolicyIntegration|test_simulation|world_bounds: WorldBoundsConfig \\| None in /Users/manta/.config/squadron/reading-20261122/wt/migratory-313-tasks/project-documents/user/tasks/314-tasks.repulsor-framework.md"
+  ],
+  "sections_in_document": 30,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 28,
+  "prompt_tokens": 305733,
+  "cached_tokens": 197207,
+  "cache_write_tokens": 108518,
+  "completion_tokens": 13663,
+  "reasoning_tokens": null,
+  "duration_seconds": 104.48004324990325,
+  "cost_usd": 1.1827782,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,185 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`MetricAlertDetectorHandler` is now abstract and crashes on instantiation",
+      "description": "`MetricAlertDetectorHandler` now subclasses `StatefulDetectorHandler` with only `pass`. It leaves four abstract members unimplemented:\n- `counter_names`\n- `get_dedupe_value`\n- `get_group_key_values`\n- `build_occurrence_and_event_data`\n\n`MetricAlertFire` (slug `metric_alert_fire`) still sets it as `detector_handler`. So `Detector.detector_handler` (`src/sentry/workflow_engine/models/detector.py:86`) raises `TypeError` for any detector of that type, instead of returning a handler or `None`.\n\n`process_detectors` reads that property at `src/sentry/workflow_engine/processors/detector.py:53` with no exception handling. One such detector would therefore abort the whole batch, including the detectors after it. Before this change, the handler's `evaluate` returned `[]` harmlessly.\n\nI found no production caller of `process_detectors` in `src/sentry`, so the crash is latent for now.\n\nEither implement the four members as safe stubs, with a non-empty `counter_names` (see the last note), or leave `detector_handler` unset on `MetricAlertFire` until the handler exists. Add a test that resolves the handler for a `metric_alert_fire` detector.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Occurrence assertions can't detect wrong group key, value or priority",
+      "description": "`IssueOccurrence.__eq__` compares only `id` (`src/sentry/issues/issue_occurrence.py:181-184`), and the mock builder hardcodes that `id`. So every `result=occurrence` comparison and the Kafka `occurrence=` assertions pass whatever the fingerprint or priority is. The `event_data` comparison doesn't help, because nothing in it depends on group key, value or priority. The mock also ignores `value` entirely.\n\nThe expected arguments already differ from the real ones without any test failing:\n- `test_detector.py:190-192` uses value 6 for `group_2`, but the input is 10.\n- `test_detector.py:489-491` uses 6, but the input is 100.\n- `test_detector.py:508-511` uses 6, but the input is 8.\n- `test_detector.py:536-538` uses `\"val1\"` and 6, but the call passes `\"group_key\"` and 10.\n\nPut `value` into the mock occurrence (for example in `evidence_data`). Compare `occurrence.to_dict()`, or patch `IssueOccurrence.__eq__` as is already done for `StatusChangeMessage`. Then correct the arguments above.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:245-275",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Docstrings and comments don't match the new contract",
+      "description": "The new abstract `build_occurrence_and_event_data` has no docstring, although implementers must meet constraints the signature doesn't show:\n- The occurrence fingerprint has to match `build_fingerprint(group_key)`, or the later `RESOLVED` status change won't match the issue.\n- `event_data[\"event_id\"]` has to equal `occurrence.event_id`, or the producer raises `ValueError` (`src/sentry/issues/producer.py:100-101`).\n\nTwo existing texts are also out of date:\n- `processors/detector.py:230` still says `evaluate` returns a list, but it now returns a dict keyed by group key.\n- `src/sentry/incidents/grouptype.py:10` still says the handler \"will be a stateful detector when we build that abstraction\", but it now is one.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:166-170",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "A failed Kafka produce still advances detector state",
+      "description": "`produce_occurrence_to_kafka` logs and swallows `KafkaException` (`src/sentry/issues/producer.py:82-90`). `process_detectors` then commits the dedupe value and new status anyway. Occurrences are built only when the status changes, so a dropped message is not sent again while the status stays the same. Consider this before real detectors use this path.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:60-68",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "An empty `counter_names` raises `KeyError`",
+      "description": "This line predates the change, but it matters when you implement the metric alert handler. If `counter_names` is `[]`, `counter_updates` stays `{}` and `counter_updates[gk]` raises for any group key. Using `counter_updates.get(gk, {})` fixes it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/workflow_engine/processors/detector.py:222",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`MetricAlertDetectorHandler` is now abstract and crashes on instantiation",
+      "location": "src/sentry/incidents/grouptype.py:11-12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Occurrence assertions can't detect wrong group key, value or priority",
+      "location": "tests/sentry/workflow_engine/processors/test_detector.py:245-275",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "Docstrings and comments don't match the new contract",
+      "location": "src/sentry/workflow_engine/processors/detector.py:166-170",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "A failed Kafka produce still advances detector state",
+      "location": "src/sentry/workflow_engine/processors/detector.py:60-68",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "An empty `counter_names` raises `KeyError`",
+      "location": "src/sentry/workflow_engine/processors/detector.py:222",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "diff": "feafc4b297275021a56ba865840b8849899b3f3e...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:53:15.812580",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 15,
+  "injected": [],
+  "files_read": [
+    "src/sentry/workflow_engine/processors/detector.py",
+    "src/sentry/incidents/grouptype.py",
+    "src/sentry/workflow_engine/models/detector.py",
+    "tests/sentry/workflow_engine/processors/test_detector.py",
+    "src/sentry/issues/producer.py",
+    "src/sentry/issues/issue_occurrence.py",
+    "src/sentry/testutils/factories.py"
+  ],
+  "searches": [
+    "grep process_detectors|DetectorHandler\\b|StatefulDetectorHandler|MetricAlertDetectorHandler|DetectorEvaluationResult|detector_handler|\\.group_type\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep class IssueOccurrence\\b|class IssueEvidence|def __eq__|@dataclass|def to_dict|fingerprint in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/issues/issue_occurrence.py",
+    "grep MetricAlertFire|metric_alert_fire|MetricAlertDetectorHandler|def create_detector\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168",
+    "grep class (DetectorPriorityLevel|PriorityLevel)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry",
+    "grep def get_by_slug|def get_by_type_id|def __post_init__|detector_handler in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/issues/grouptype.py",
+    "grep incidents\\.grouptype|from sentry\\.incidents import .*grouptype in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src",
+    "grep grouptype in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry/incidents",
+    "grep process_detectors|import.*grouptype.*noqa|import_grouptype|\"grouptype\"|\\.grouptype\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80168/src/sentry"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 29492,
+  "diff_chars_injected": 29492,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 5,
+    "in_fences": 0,
+    "in_section": 5,
+    "surviving": 5
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 16,
+  "prompt_tokens": 180931,
+  "cached_tokens": 155513,
+  "cache_write_tokens": 25408,
+  "completion_tokens": 7654,
+  "reasoning_tokens": null,
+  "duration_seconds": 49.60958916693926,
+  "cost_usd": 0.19497029999999999,
+  "cost_basis": "provider"
+}

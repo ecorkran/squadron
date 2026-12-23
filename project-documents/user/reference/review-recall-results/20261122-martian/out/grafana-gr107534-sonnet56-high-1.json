@@ -1,0 +1,178 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Interpolation and ad hoc filters are applied repeatedly to the same query",
+      "description": "`applyTemplateVariables` returns an already-rewritten query, but `request.filters` stays on the request, so later stages apply it again.\n\n- **Split path:** it runs at `querySplitting.ts:299`, then again in `DataSourceWithBackend.query` (`packages/grafana-runtime/src/utils/DataSourceWithBackend.ts:185`) through `runQuery`.\n- **Sharded path:** it runs at `shardQuerySplitting.ts:52`, again at `querySplitting.ts:299` for every shard sub-request, and a third time in `DataSourceWithBackend.query`.\n\nThe backend-layer pass already existed. This diff adds one in the split path, and in the sharded path it now passes `request.filters` into an earlier pass that previously omitted them.\n\nStream-selector filters are de-duplicated (`modifyQuery.ts:494`), but label filters added after a parser are not (`addFilterAsLabelFilter`). For `{a=\"b\"} | logfmt` with the filter `env=prod`:\n\n- The split path sends ``| env=`prod` `` twice.\n- The sharded path sends it three times.\n\nThe repeated filters should not change which lines match, but they bloat the query and show up in the query inspector. A later pass can also re-interpolate a `$name` sequence inside an ad hoc filter value.\n\n**Fix:** once the filters have been applied, clear them on the request passed downstream (`filters: undefined`), in both `runSplitQuery` and `runShardSplitQuery`. That stops the filters being re-added. Variable replacement will still run again in the backend layer.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:299",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A query that interpolates to an empty string can hang the sharded path",
+      "description": "The old code interpolated first and then dropped empty expressions. The new code filters on the raw `expr` and then interpolates, so a query such as `$var` that resolves to `''` now gets through.\n\nWith a second, valid query in the same request:\n\n1. `requestSupportsSharding` rejects the empty query, so `groupTargetsByQueryType` puts it in the `otherQueries` group, which runs first.\n2. `runSplitQuery` filters it out, leaving `requests = []`.\n3. `runSplitGroupedQueries` (`querySplitting.ts:95-96`) reads `.partition` from `undefined` and throws.\n4. The throw happens inside the `.then` at `shardQuerySplitting.ts:213`, which has no `catch`. The observable never emits or completes, and the valid query never runs.\n\n**Fix:** map first, then filter on the interpolated expression:\n\n```ts\nconst queries = request.targets\n  .filter((query) => !query.hide)\n  .map((query) => datasource.applyTemplateVariables(query, request.scopedVars, request.filters))\n  .filter((query) => query.expr);\n```\n\n`runSplitQuery` (`querySplitting.ts:296-299`) has the same filter-before-interpolate order, and should use the same order for consistency.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:50",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests do not cover ad hoc filters or repeated application",
+      "description": "- Neither splitting test file sets `request.filters`, although passing it through is new behavior.\n- The new tests (`querySplitting.test.ts:75`, `shardQuerySplitting.test.ts:84`) use a `replace` mock that gives the same result however many times it runs. They also mock `runQuery`, so the backend-layer pass never happens.\n- `toHaveBeenCalledTimes(5)` locks in the redundant calls (one up front plus four sub-requests) instead of checking the query that is sent.\n- No test covers an expression that resolves to empty.\n\nAdd a case with a parser query and `filters`, and assert that each filter appears exactly once in the `expr` given to `runQuery`. Add a mixed empty and valid query case for sharding.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Queries are classified and grouped using interpolated values",
+      "description": "`isLogsQuery`, `querySupportsSplitting` and `calculateStep` now see resolved expressions and steps, so a variable `step` such as `$step` groups correctly.\n\n`$__range` detection should still work outside Scenes. `applyTemplateVariables` strips `__range*` from `scopedVars`, and `TemplateSrv.updateIndex` adds only `__from` and `__to`. I did not check how Scenes interpolation handles it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:296-304",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Interpolation and ad hoc filters are applied repeatedly to the same query",
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:299",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "A query that interpolates to an empty string can hang the sharded path",
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:50",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests do not cover ad hoc filters or repeated application",
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Queries are classified and grouped using interpolated values",
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:296-304",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534",
+    "diff": "73393963d5aa54c83f0935cfd4408cab16d12e8f...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:19:02.602355",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 29,
+  "injected": [],
+  "files_read": [
+    "public/app/plugins/datasource/loki/querySplitting.ts",
+    "public/app/plugins/datasource/loki/shardQuerySplitting.ts",
+    "public/app/plugins/datasource/loki/datasource.ts",
+    "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts",
+    "packages/grafana-runtime/src/utils/DataSourceWithBackend.ts",
+    "public/app/features/templating/template_srv.ts",
+    "public/app/plugins/datasource/loki/querySplitting.test.ts",
+    "public/app/plugins/datasource/loki/modifyQuery.ts",
+    "public/app/plugins/datasource/loki/tracking.ts"
+  ],
+  "searches": [
+    "grep applyTemplateVariables|interpolateVariablesInQueries|runShardSplitQuery|runSplitQuery|interpolateString|addAdHocFilters in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep applyTemplateVariables|filterQuery|\\.query\\(|interpolateVariablesInQueries|class DataSourceWithBackend in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/packages/grafana-runtime/src/utils/DataSourceWithBackend.ts",
+    "grep export function (createLokiDatasource)|replace|getVariables|interpolat in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/mocks/datasource.ts",
+    "grep function (addLabelToQuery|addFilterAsLabelFilter|addParser)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/modifyQuery.ts",
+    "grep function (interpolateShardingSelector|requestSupportsSharding|isQueryWithRangeVariable|requestSupportsSplitting|getSelectorForShardValues|isLogsQuery)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/queryUtils.ts",
+    "grep interpolateQueryExpr|function replaceVariables|returnVariables in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep __range|private getVariableAtIndex|private _replaceWithVariableRegex|_evaluateVariableExpression|updateTimeRange|updateIndex|isAdhoc in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/features/templating/template_srv.ts",
+    "grep export (const|function) interpolateShardingSelector in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/queryUtils.ts",
+    "grep __range in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app",
+    "grep __range|__interval in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/pkg/tsdb/loki",
+    "grep __range|__interval|__auto in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/features",
+    "grep __range|__auto in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/packages/grafana-data/src",
+    "grep __range|__auto in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/mocks",
+    "grep trackGroupedQueries|obfuscate|request\\.targets|targets in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/tracking.ts",
+    "grep function (addFilterToStreamSelector|toLabelFilter|addDropToQuery|addParserToQuery)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/modifyQuery.ts",
+    "grep ad.?hoc|Ad.?hoc|filters: in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep export function obfuscate in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/queryUtils.ts",
+    "grep filterQuery in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/packages/grafana-runtime/src/utils/DataSourceWithBackend.ts",
+    "grep filterQuery in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/features/query/state"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 6795,
+  "diff_chars_injected": 6795,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 30,
+  "prompt_tokens": 585358,
+  "cached_tokens": 507444,
+  "cache_write_tokens": 77894,
+  "completion_tokens": 14754,
+  "reasoning_tokens": null,
+  "duration_seconds": 94.65891091595404,
+  "cost_usd": 0.5103551,
+  "cost_basis": "provider"
+}

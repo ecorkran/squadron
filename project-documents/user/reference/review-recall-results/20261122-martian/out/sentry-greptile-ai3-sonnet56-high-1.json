@@ -1,0 +1,314 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Upsampled counts show as zero with `transformAliasToInputFormat=1`",
+      "description": "The column is rewritten to `upsampled_count() as count`, but serialization still uses the original `count()` column.\n\n- With this flag, `process_results` (`src/sentry/search/events/builder/base.py:1566-1580`) renames the result key `count` to the function's input string, `upsampled_count() as count`.\n- `resolve_axis_column` (`src/sentry/api/bases/organization_events.py:75-76`) returns `count()`.\n- The serializer does `r.get(column, 0)` (`src/sentry/api/serializers/snuba.py:92`), so every bucket is 0.\n\nThis affects single-axis, multi-axis and top-events responses. Keep the public name `count()` through result translation, or map the rewritten field back to it, and add an endpoint test with the flag set.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Negated `event.type:error` queries are treated as error queries",
+      "description": "`\"event.type:error\" in query` also matches `!event.type:error`, which asks for the opposite. It matches `event.type:error OR event.type:transaction` too. On the `discover` dataset, both would sum `sample_weight` over non-error rows. Decide from the parsed search filters, handling negation and `OR`, not from a substring.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Eligibility ignores the dataset and query actually executed",
+      "description": "`_get_event_stats` receives `scoped_dataset` and `query`, but the check uses the outer `dataset` and `request.GET[\"query\"]`.\n\n- **Split widgets:** the split path runs only when `dataset` is a metrics dataset (line 344). The check therefore always returns False, even for the `discover` error queries at lines 372 and 386. Error widgets on dashboards are never upsampled.\n- **Rewritten queries:** the `!event.type:transaction` and `event.type:transaction` clauses added at lines 364, 383 and 426 are invisible to the check. Fixing only the dataset argument could upsample the transactions-only query.\n\nPass `scoped_dataset` and the executed `query` into the helper.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:220-222",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Top-N selection, ordering and equations still use raw counts",
+      "description": "Only `timeseries_columns` is transformed. `selected_columns=self.get_field_list(...)` still contains `count()`, and `top_events_timeseries` uses it to choose and order the top groups (`src/sentry/snuba/errors.py:254-267`). The chart can pick the wrong top N by raw count and then plot upsampled values for them. The RPC call at line 240 also passes the raw field list, though RPC datasets are never eligible.\n\n`equations` (line 256) are not transformed either. The helper only matches a bare `count()` (`error_upsampling.py:92`), so `eps()`, `epm()`, aliased counts and `equation|count() ...` stay un-upsampled next to upsampled series.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:253-256",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`sum(sample_weight)` may drop events that have no sample rate",
+      "description": "Ingestion sets `sample_rate` only when the SDK sends a valid `client_sample_rate` (`src/sentry/event_manager.py:785-787`). Events from before allowlisting, from SDKs that don't send it, or with invalid values have none.\n\nThe comments here and in `error_upsampling.py:85-86` say the schema guarantees `sample_weight`, but nothing in this repo shows that. If the column is NULL for those events, `sum` skips them, and a range with only such events returns NULL. Confirm the Snuba default. If it is nullable, use `sum(ifNull(sample_weight, 1))`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1046-1050",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`toInt64` truncates the weighted sum",
+      "description": "Weights such as 1/0.3 are fractional, and floating-point sums can land just below a whole number. `toInt64` then rounds down, for example 9.999\u2026 becomes 9. Apply `round` before the cast.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1046-1050",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`upsampled_count()` is public and typed differently from `count()`",
+      "description": "The function has no `private=True`, so users can request it on any query that uses `DiscoverDatasetConfig`, including transactions and projects that aren't allowlisted. It also declares `default_result_type=\"number\"`, while `count` declares `\"integer\"`. The `count` meta type therefore changes when upsampling applies. Use `\"integer\"`, and make the function private with an explicit ACL if only the server should use it.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/search/events/datasets/discover.py:1041-1052",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The added cache is unnecessary, stale and contradicts its own comments",
+      "description": "- Every events-stats call, for every organization and dataset, now does a cache read, and a write on a miss. This includes spans and transactions, which can never be eligible.\n- What it saves is one option lookup and a membership test.\n- Removing a project from the allowlist leaves upsampling on for up to 60 seconds.\n- The docstring at lines 50-53 says the allowlist is deliberately read fresh, which the caller's cache defeats.\n- `invalidate_upsampling_cache` (lines 67-74) has no callers, and it needs the exact project set, so it can't invalidate after an allowlist change.\n\nRemove the cache and the invalidator, and check the dataset and query first.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/api/helpers/error_upsampling.py:27-40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The transform is repeated three times, with misleading comments",
+      "description": "The same `if upsampling_enabled:` transform appears at lines 232, 276 and 295. The RPC copy is unreachable, because `spans_rpc` and `ourlogs` are never eligible.\n\n`should_upsample` is copied into `upsampling_enabled` for no reason. The comments about \"query optimization\", \"caching\" and \"current schema assumptions\" describe nothing the code does. Compute the final columns once, before branching. Also strip the trailing whitespace in the new blocks.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:218-296",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The tests miss the failing paths",
+      "description": "Nothing covers:\n- top events or multiple y-axes\n- `transformAliasToInputFormat`\n- a negated query\n- `dataset=errors`\n- dashboard split widgets\n- events without a sample rate\n- the cached path in `is_errors_query_for_error_upsampled_projects`\n\nAll the upsampled events use a rate of 0.1, so truncation never shows.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "tests/snuba/api/endpoints/test_organization_events_stats.py:3554",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The test factory diverges from production and swallows errors",
+      "description": "The helper sets `sample_rate` for every project, with no allowlist or `0 < rate <= 1` check, and accepts numeric strings. Production (`event_manager.py:774-798`) does none of that. The endpoint tests can therefore pass without the real ingestion path working.\n\nIt also has two `except Exception: pass` blocks that would hide malformed fixtures. Call `_derive_client_error_sampling_rate`, or mirror its checks, and drop the blanket catches.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/testutils/factories.py:344-357",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Upsampled counts show as zero with `transformAliasToInputFormat=1`",
+      "location": "src/sentry/api/helpers/error_upsampling.py:95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Negated `event.type:error` queries are treated as error queries",
+      "location": "src/sentry/api/helpers/error_upsampling.py:137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Eligibility ignores the dataset and query actually executed",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:220-222",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Top-N selection, ordering and equations still use raw counts",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:253-256",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`sum(sample_weight)` may drop events that have no sample rate",
+      "location": "src/sentry/search/events/datasets/discover.py:1046-1050",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`toInt64` truncates the weighted sum",
+      "location": "src/sentry/search/events/datasets/discover.py:1046-1050",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "`upsampled_count()` is public and typed differently from `count()`",
+      "location": "src/sentry/search/events/datasets/discover.py:1041-1052",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "The added cache is unnecessary, stale and contradicts its own comments",
+      "location": "src/sentry/api/helpers/error_upsampling.py:27-40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "The transform is repeated three times, with misleading comments",
+      "location": "src/sentry/api/endpoints/organization_events_stats.py:218-296",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The tests miss the failing paths",
+      "location": "tests/snuba/api/endpoints/test_organization_events_stats.py:3554",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The test factory diverges from production and swallows errors",
+      "location": "src/sentry/testutils/factories.py:344-357",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "diff": "6ed572a59d2f51323f982a2cd7330cbaf12f890a...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:15:36.911027",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 26,
+  "injected": [],
+  "files_read": [
+    "src/sentry/api/helpers/error_upsampling.py",
+    "src/sentry/api/endpoints/organization_events_stats.py",
+    "src/sentry/event_manager.py",
+    "src/sentry/api/bases/organization_events.py",
+    "src/sentry/search/events/builder/discover.py",
+    "src/sentry/search/events/builder/base.py"
+  ],
+  "searches": [
+    "grep upsampled_count|sample_weight|error_upsampl|client_error_sampling|error_sampling in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry",
+    "grep def get_event_stats_data|def serialize_multiple_axis|def get_dataset\\b|def handle_on_demand in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/api",
+    "grep DiscoverDatasetConfig|ErrorsDatasetConfig in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry",
+    "grep sample_rate in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/eventstream",
+    "grep def resolve_column_name|def resolve_column\\(|def column\\(self|def resolve_tag_key|def is_function|function_pattern|FUNCTION_ALIAS|def resolve_function\\b|def resolve_function\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events",
+    "grep sample_rate|sample_weight in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/snuba",
+    "grep client_error_sampling|client_sample_rate|upsampl in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/tests",
+    "grep def is_function|def resolve_column\\(|def resolve_function\\(|def parse_function|function_pattern|FUNCTION_PATTERN =|def get_function_alias\\b|def get_function_alias_with_columns|def resolve_axis_column|def get_query_columns in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry",
+    "grep SnQLFunction\\(\\s*\"count\", in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/datasets/discover.py",
+    "grep def top_events_timeseries in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/snuba/errors.py",
+    "list_files **/snuba/**/*errors*processor*.py in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "grep FUNCTION_PATTERN = re|ALIAS_PATTERN|VALID_FIELD_PATTERN in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events",
+    "grep sample_weight in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3",
+    "grep !event\\.type:error|timeseries_query\\(|def get_dataset in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/api/bases/organization_events.py",
+    "grep def timeseries_query in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/snuba/discover.py",
+    "grep def column\\(|def resolve_column_name in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/builder/base.py",
+    "grep transform_alias_to_input_format|def process_results in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/search/events/builder/base.py",
+    "grep row\\.get\\(column|def serialize\\(|column in row|\\.get\\(column,  in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-greptile-ai3/src/sentry/api/serializers/snuba.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 24916,
+  "diff_chars_injected": 24916,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 27,
+  "prompt_tokens": 398579,
+  "cached_tokens": 344120,
+  "cache_write_tokens": 54441,
+  "completion_tokens": 12893,
+  "reasoning_tokens": null,
+  "duration_seconds": 83.89755804208107,
+  "cost_usd": 0.3821129,
+  "cost_basis": "provider"
+}

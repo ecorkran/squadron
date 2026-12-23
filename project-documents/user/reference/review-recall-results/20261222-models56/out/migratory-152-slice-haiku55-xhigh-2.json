@@ -1,0 +1,747 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Inner-loop pseudocode drops the uncapped branch; uncapped profiles index the heap with -1",
+      "description": "Lines 297\u2013312 give the `k_nearest` branch as `if heap_size < max_neighbors: \u2026 elif dsq < heap_dsq[0]: evicted = heap_idx[0]`. The current code has a `if max_neighbors <= 0:` uncapped sub-branch at `src/migratory/bench/backends/quadrants_fused_kernels.py:470-486`. The design says radius_only is \"promoted\" from that sub-branch (line 181), which implies it is removed from `k_nearest`. A profile with `max_neighbors: null` is valid (`src/migratory_server/config.py:859-871`; encoded as 0 in `src/migratory/gpu/agent_state.py:390`). With 0: `heap_size < 0` is false, the heap is empty so `heap_dsq[0] = 1e38` (`kernels:403`) and `heap_idx[0] = -1` (`kernels:404`), so the eviction branch fires, reads `_px_c[-1]`, subtracts garbage from the accumulators, and `heap_push` then inserts nothing. Once `k_nearest` is the production default, this is an out-of-bounds read and wrong forces. Keep the uncapped branch in `k_nearest`, and say so in the design.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:297-312",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`coherent_to_original` is a duplicate of `sorted_agent_ids`, not an inverse permutation",
+      "description": "The design says the inverse permutation is \"the cheapest way to recover self-exclusion\" (line 163) and adds `coherent_to_original` (lines 62, 95, 221\u2013223, 245\u2013253). But `cell_sort_kernel_field` already writes `_sorted_agent_ids[slot] = i` (`kernels:170`), so `sorted_agent_ids[kk]` is already the coherent\u2192original map. The existing self-exclusion `j = _sorted_agent_ids[kk]; if j != i` (`kernels:437-438`) already works, and it is read sequentially in `kk` just like the proposed field. The new array is a 4N-byte copy with one extra write per tick. Drop the field and the \"Inverse permutation\" section (159\u2013165), and use `_sorted_agent_ids[kk]` in the inner loop (line 285). Risk 2 (line 425) and the permutation assertion in Verification step 1 (line 375) also go away.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:437-438",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`profile_index_c` is never read; the design claims the inner loop substitutes `_profile_index`",
+      "description": "Line 63 says the inner loop replaces `_profile_index[...]` with `_profile_index_c[kk]`. The current inner loop reads only `_px`, `_py`, `_vx`, `_vy` and `_leadership_per_agent` at `j` (`kernels:437-548`). `_profile_index` is read only once per agent in the outer loop (`kernels:357`), using original-order `i`. The design allocates `profile_index_c` (lines 62, 214), reindexes it (line 251), and reads it nowhere. Remove it.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:437-447",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The coalescing rationale fails for the outer loop the design keeps",
+      "description": "The design's premise (lines 17, 21, 138, 169) is that after reindexing, neighbor reads \"coalesce across warp threads.\" That holds only for lanes whose agents share a cell. The design keeps the outer loop in original order (`kernels:355`; line 123). Under the usual SIMT mapping, consecutive lanes are consecutive agent IDs. The two-flock generator assigns clusters round-robin (`cluster_idx = np.arange(n) % len(centers)`) and draws offsets i.i.d. (lines 243\u2013247), so lanes i and i+1 are in different flocks, in different cells, with disjoint `kk` ranges. The design's rejected alternative (line 165) was rejected on the cost of scattered writebacks and \"6 scalars per agent\". It never considers lane locality. Either iterate coherent slots in the outer loop and measure the writeback scatter, or drop the coalescing claim and let the 200k measurement decide. The 2\u20133\u00d7 expectation (line 21) is unsupported.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/migratory/bench/backends/numpy_backend.py:243-247",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Spawn/despawn does not re-run `setup()` or reallocate; the design says it does",
+      "description": "Line 451 says spawn/despawn \"re-run `setup()` and reallocate; the coherent fields are reallocated alongside. No special handling needed.\" The code calls `sync_from_entity_manager` (`simulation.py:122-123`), which re-uploads into the fields sized at setup (`src/migratory_server/gpu_driver.py:180-210`). It never calls `setup_from_server` (its only call is at `gpu_driver.py:114`, inside `setup()`), never reallocates, and never updates `state.n`. The reindex loop is `range(n)` over `state.n`, so after a count change it uses a stale `n` against fields sized at setup. The design must either state this limitation for the coherent fields or specify a reallocation/`n` update.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory_server/simulation.py:122-123",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `k_first` removal and the default flip are sequenced in conflicting ways",
+      "description": "In-scope item 7 (line 67) removes `k_first` entirely from the kernel, `ComputeConfig`, `Workload` and `_NEIGHBOR_MODE_MAP`. Line 199 says configs using it are rejected. Line 433 says to keep `k_first` parsed with a deprecation warning until the final commit. The Development Approach (lines 441\u2013445) has no step that removes `k_first`, and step 4 is only the default flip. The parse defaults are `k_first` (`src/migratory/bench/workload.py:171`; `src/migratory_server/config.py:342`). No shipped YAML sets `neighbor_mode` (checked `bench/workloads/*.yaml` and `config/*.yaml`), so removing `k_first` before the default flip makes every config that omits the key fail. Pick one ordering and write it into the Development Approach.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:433",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`k_first` removal and the criterion 4 change depart from the slice plan",
+      "description": "The plan entry for 152 (line 56) has exit criteria \"k-nearest TPS at N=200k within 20% of k-first TPS at the same N; \u2026 no regression on k-first path.\" The design replaces the baseline with `radius_only` (line 358) and removes `k_first` entirely (line 67). Restoring the plan's criteria would keep `k_first` in scope, so this changes this slice's scope and its exit gate. The design should either keep the plan's gate, or raise the change to the Project Manager as a scope change before building it.",
+      "file_ref": null,
+      "category": "scope",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:358",
+      "conflicts_with": "project-documents/user/architecture/140-slices.simulation-scaling.md"
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The default flip misses kernel-side defaults and callers; silent fallbacks contradict the explicit-failure claim",
+      "description": "Line 349 lists only `config.py` and `workload.py`. Also affected: `NEIGHBOR_MODE_DEFAULT` (`src/migratory/bench/backends/quadrants_fused_kernels.py:68`, and the `run_fused_tick` default at `:617`); `_VALID_NEIGHBOR_MODES` and `_NEIGHBOR_MODE_MAP` (`kernels:69-73`); `_NEIGHBOR_MODE_MAP.get(..., NEIGHBOR_MODE_DEFAULT)` in `gpu_driver.py:110-112` and `src/migratory/bench/backends/quadrants_fused_backend.py:93-95`; and `gpu_driver.py:82`. The `.get` fallback silently maps an unknown mode to the default, which contradicts \"no silent migration\" (line 199). A `Workload` built through the dataclass constructor skips `from_dict` validation altogether. Line 93 (\"No file outside the GPU compute path is touched\") is false. The design should enumerate all these sites and use a strict lookup.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory_server/gpu_driver.py:110-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`ConfigurationError` does not exist, and the bench CLI would not catch it",
+      "description": "Lines 67 and 199 name a `ConfigurationError`. No such class exists in `src/`. The existing parsers raise `ValueError` (`config.py:344-346`, `workload.py:172-175`). The CLI catches only `KeyError, ValueError, RuntimeError, FileNotFoundError` (`cli.py:93`). A new class that does not subclass `ValueError` would print a traceback instead of the clean `error:` line. Name the type, and make it a `ValueError` subclass or reuse `ValueError`.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/migratory/bench/cli.py:93-98",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mode constants are unspecified, and the kernel uses literal 0 checks",
+      "description": "The design uses `NEIGHBOR_MODE_RADIUS_ONLY` and `NEIGHBOR_MODE_K_NEAREST` (lines 292, 297, 317, 318) without assigning values. The current kernel tests `neighbor_mode != 0` and `== 0` as literals (`quadrants_fused_kernels.py:420, 433, 445`). Renumbering `K_NEAREST` to 0, or giving 0 to `radius_only`, silently inverts those checks. The design also gates the heap declaration on a template value (line 317) without saying how (`qd.static` or equivalent), and Quadrants scoping of names declared inside an `if` is not addressed. Specify the values, replace the literals with the names, and name the gating mechanism.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:292-318",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`radius_only` duplicates a path that already exists for uncapped profiles",
+      "description": "A profile with `max_neighbors: null` already takes the uncapped sub-branch under `k_nearest` (`kernels:470-486`). It accumulates every neighbor within `r2` with no cap and no eviction, which is the radius_only accumulation the design describes (lines 181, 183). The design does not say why a global mode is needed beyond that per-profile path. The only difference is that the heap is still allocated. The design also specializes `radius_only` per `max_k_heap` (line 68), which produces identical compiled variants. Measure the uncapped-profile path first, and add the mode only if the heap allocation shows a measurable cost.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:470-486",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The design is overweight for an effort 3/5 slice, with restated and unverifiable sections",
+      "description": "The document is about 460 lines and has eight in-scope items. Cuts, in order of weight:\n- Reference points (lines 36\u201344): external figures the slice does not need for its gates. Move to a note or cut to one line.\n- Value (46\u201355): largely restates Overview.\n- FRNN discussion (187\u2013193) and Future Work (454\u2013461): restate future slices. Cut to one line each.\n- Implementation Details code blocks (207\u2013345): duplicate Data Flow and Technical Scope. Replace with pointers.\n- Risk 4 (line 427): hypothetical.\n- Verification step 5 and the 500k/1M workloads (397\u2013402): beyond the plan's exit criteria.\n- Criterion 3 (line 357): a baseline with no pass/fail. Fold it into step 4.\n- Mitigation (433): restates the deprecation question.\n- The `profile_index_c` and `coherent_to_original` fields and the radius_only mode (see above).",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Verification step commands do not exist in the bench CLI",
+      "description": "Verification steps 2\u20135 (lines 379\u2013381, 385\u2013387, 392\u2013393, 399\u2013400) call `python -m migratory.bench parity`, `\u2026 run`, `--ticks`, and `--neighbor-mode`. The CLI has only `--workload`, `--backend`, `--workload-dir`, `--results-dir`, `--list-backends` and `--list-workloads` (`cli.py:22-55`). There are no subcommands. The parity check is a pytest test, `tests/bench/test_quadrants_fused_parity.py`. Line 367 mentions a \"full bench suite,\" and no suite runner exists. Either add the flags to scope, or name the commands the agent runs.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "src/migratory/bench/cli.py:22-55",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Workloads and the `x-fractal` config used by the verification steps are missing and not in scope",
+      "description": "Only `mid-flock-200k` is put in scope (line 452). Steps 5 and 6 need `mid-flock-500k`, `mid-flock-1M` and `config/x-fractal.yaml` (lines 399\u2013400, 406\u2013407). The `bench/workloads/` directory has `mid-flock`, `mid-flock-10k`, `mid-flock-50k`, `mid-flock-50k-s3`, `dispersed`, `packed-herd` and `kernel-overhead`. `config/` has no `x-fractal.yaml`, and a search of the worktree found none. Add these to scope, or name where the config lives.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:392",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Verification step 7 cannot run as written and checks nothing",
+      "description": "`pytest tests/migratory_server tests/bench -k neighbor_mode` names a directory that does not exist (server tests are flat under `tests/`). No test in `tests/` references `neighbor_mode` or `k_first`, so `-k neighbor_mode` selects nothing. Line 444's \"tests pinning the previous default\" is empty. Name the tests to add: the `ComputeConfig` default in `tests/test_config.py` and the `Workload` default in `tests/bench/test_workload.py`.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:416",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The default flip changes the Tier 2 load gate, which the design never names",
+      "description": "`tests/load/test_quadrants_fused_tps.py` asserts \u226560 TPS at N=50k with S=3 on CUDA, the slice 149 Tier 2 NFR (lines 1\u20137, 28\u201332, 96). It loads `mid-flock-50k-s3.yaml` with no `neighbor_mode` key, so it runs whatever default is set. The design's own argument (line 185) is that `k_nearest` pays selection cost, so the flip can break this gate. The design neither names the test nor says how it is pinned.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "tests/load/test_quadrants_fused_tps.py:43",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The parent NFR (60 TPS) is not restated in the slice doc",
+      "description": "The architecture states its goal as \"2 million entities at 60 TPS\" (`project-documents/user/architecture/140-arch.simulation-scaling.md:18`), and the Tier 2 gate is 60 TPS at 50k. The slice touches the fused tick, the path that carries that NFR. The design restates only relative gates (within 20%, within 5%) and never gives an absolute target. Restate the 60 TPS target, and say how this slice's checkpoints relate to it.",
+      "file_ref": null,
+      "category": "NFR",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:351-359",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The parity criterion misdescribes the existing test: wrong N, wrong tolerance, mode not pinned",
+      "description": "Criterion 2 (line 356) says the slice 150 parity test checks mean speed and NN distance within 5% at N=4500. The test uses `bench/workloads/mid-flock.yaml` (`n: 3500`, line 6) and asserts `<= 0.20` (lines 116\u2013117). It does not pin `neighbor_mode`, so its meaning changes with the default. Its docstring attributes it to slice 145's A5, not slice 150. Step 2 (lines 379\u2013381) has the same problem. Either set N and the tolerance explicitly in the test, or add a new 5% check, and pin the mode.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "tests/bench/test_quadrants_fused_parity.py:116-117",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The stale seam test fails on the current tree, so \"verify all existing tests pass\" cannot hold",
+      "description": "`test_get_neighbors_first_k_is_only_inclusion_function` asserts `\"def get_neighbors_first_k(\" in src` (lines 235\u2013237). That function does not exist in `src/` (no match in a search of the source tree), so this assertion cannot pass on the current tree. Development Approach step 1 (line 441) says \"Verify all existing tests pass\" without naming it. The test pins the `k_first` seam this slice removes. Name it, and say whether it is deleted or retargeted.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "tests/bench/test_quadrants_fused_kernels.py:235",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A manual visual check is a gate handed to a person",
+      "description": "Criterion 5 (line 359), step 6 (lines 404\u2013410) and step 5 of Development Approach (line 445) require a person to open the viewer and judge formations as \"indistinguishable.\" None of the exceptions apply (no spend, access, merge, irreversible action or scope change). Replace it with a numeric check the agent can run on the same tick data, for example a directional-bias or anisotropy metric against the numpy reference. Keep the visual as an optional note.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:359",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "There is no Test Cases section; decided edge cases are left in prose",
+      "description": "The design decides several edge behaviours in prose: the `k_first` rejection (lines 67, 199), an absent `neighbor_mode` key, uncapped profiles under `k_nearest` (see the FAIL above), and count changes (line 451). The absent-key and uncapped-profile cases happen in normal configs, so they are CONCERN-level. Add a Test Cases section with one line each, starting with: absent `neighbor_mode` \u2192 default; `neighbor_mode: k_first` \u2192 error naming both valid values; a profile with `max_neighbors: null` under `k_nearest` \u2192 matches the `radius_only` result for that profile.",
+      "file_ref": null,
+      "category": "testability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New module-level field names are not declared, so pyright strict would flag them",
+      "description": "The kernel body reads `_px_c`, `_py_c` and the other new names (lines 286, 306). The existing pattern declares placeholders at module scope (`quadrants_fused_kernels.py:84-99`, e.g. `_px = None`). The `_bind_state_fields` extension (lines 256\u2013266) does not add them. Criterion Technical Requirements (line 365) requires pyright strict to pass, and an undeclared name would fail that. Add the placeholder declarations.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:256-266",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The snapshot semantics change is undocumented; \"no synchronisation hazard\" and \"identical results\" need qualifying",
+      "description": "The current kernel reads `_px[j]` for neighbors (`kernels:439-440`) in the same launch that writes `_px[j]` at `kernels:611-612`. That is a read/write race. The coherent layout makes neighbor reads a pre-tick snapshot, so the race goes away. The design does not say so. Line 146 says there is \"no synchronisation hazard\" and cites implicit `qd.sync()`; the code calls `qd.sync()` explicitly after each phase. Line 55 says results are \"identical\" on `k_nearest`, which the snapshot change makes only approximately true. Document the Jacobi-style semantics.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:439-440",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The `build_spatial_hash` snippet adds a duplicate sync and contradicts \"one added line\"",
+      "description": "The text says \"One added line at the end\" (line 335). The snippet adds `coherent_reindex_kernel(n)` and a second `qd.sync()`. The current function already ends with `cell_sort_kernel_field(n)` and `qd.sync()` (`src/migratory/bench/backends/quadrants_fused_kernels.py:719-721`). Show the one-line diff.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:335-345",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Field placement text does not match the code block",
+      "description": "Risk 4 says the new fields go \"in the same `qd.root.dense(qd.i, N)` group as the originals.\" The code block (lines 216\u2013219) places them in a separate `dense` call. The code block is the one that matches what the fallback would do, so fix the risk text.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:427",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The dependency status conflicts with the slice 150 doc and the plan",
+      "description": "Line 81 says slice 150 is \"shipped on `main` as of 2026-05-05.\" The 150 doc frontmatter says `status: in_progress`, and the plan has `[ ]` for 150 (`project-documents/user/architecture/140-slices.simulation-scaling.md:52`). The heap code is present in this tree, so the dependency is functionally there. Reconcile the status before 152 starts.",
+      "file_ref": null,
+      "category": "dependency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/150-slice.distance-ranked-k-nearest-neighbor-selection-in-fused-kernel.md:10",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The design misstates the Tier 3 target",
+      "description": "Line 17 and line 44 call 200k the architecture's Tier 3 target. The architecture puts Tier 3 at 250k (`140-arch.simulation-scaling.md:74`, `:90`). The 200k figure is the plan's exit-gate N for this slice, which is a different thing.",
+      "file_ref": null,
+      "category": "parent-alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Two numbers are unsourced or misattributed",
+      "description": "The \"~88% TPS regression\" (line 19) does not appear in the slice 150 doc. Its only measured regression is 86% for the rejected two-pass variant (`150-slice\u2026md:77`). The 213.9 TPS figure is attributed to \"slice 150's k_first baseline\" (line 357), but the 150 doc attributes it to slice 149's first-k-found baseline (`150-slice\u2026md:201`). Source both figures or drop them.",
+      "file_ref": null,
+      "category": "evidence",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:19",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`backend: cpu` silently ignores `neighbor_mode`",
+      "description": "`neighbor_mode` is consumed only by the GPU driver, and only when `backend: quadrants` (`src/migratory_server/server.py:525-537`). Under `backend: cpu`, a `radius_only` setting is silently ignored. The design should say so, and either reject the combination or document it.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory_server/gpu_driver.py:110-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Heap helpers and the aliasing pattern match the code",
+      "description": "The heap helpers compare only on `heap_dsq` (`quadrants_fused_kernels.py:204-301`), so changing the `heap_idx` payload to coherent slots needs no signature change. `_allocate_fields()` and `_bind_state_fields` match the design's description (`src/migratory/gpu/agent_state.py:290-325`; `quadrants_fused_kernels.py:173-196`). The memory arithmetic (5.6 MB at 200k) is correct.",
+      "file_ref": null,
+      "category": "verified",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Reindex idempotence and original-order writebacks are correctly described",
+      "description": "The reindex overwrites every coherent slot each tick, and integration writes only the originals (`kernels:609-612`). The design's invariant holds.",
+      "file_ref": null,
+      "category": "verified",
+      "raw_category": null,
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:142-146",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Inner-loop pseudocode drops the uncapped branch; uncapped profiles index the heap with -1",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:297-312",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "`coherent_to_original` is a duplicate of `sorted_agent_ids`, not an inverse permutation",
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:437-438",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "`profile_index_c` is never read; the design claims the inner loop substitutes `_profile_index`",
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:437-447",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The coalescing rationale fails for the outer loop the design keeps",
+      "location": "src/migratory/bench/backends/numpy_backend.py:243-247",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Spawn/despawn does not re-run `setup()` or reallocate; the design says it does",
+      "location": "src/migratory_server/simulation.py:122-123",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "The `k_first` removal and the default flip are sequenced in conflicting ways",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:433",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "scope",
+      "raw_category": null,
+      "summary": "`k_first` removal and the criterion 4 change depart from the slice plan",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:358",
+      "location_verified": true,
+      "conflicts_with": "project-documents/user/architecture/140-slices.simulation-scaling.md"
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The default flip misses kernel-side defaults and callers; silent fallbacks contradict the explicit-failure claim",
+      "location": "src/migratory_server/gpu_driver.py:110-112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "`ConfigurationError` does not exist, and the bench CLI would not catch it",
+      "location": "src/migratory/bench/cli.py:93-98",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Mode constants are unspecified, and the kernel uses literal 0 checks",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:292-318",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "`radius_only` duplicates a path that already exists for uncapped profiles",
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:470-486",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "The design is overweight for an effort 3/5 slice, with restated and unverifiable sections",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Verification step commands do not exist in the bench CLI",
+      "location": "src/migratory/bench/cli.py:22-55",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Workloads and the `x-fractal` config used by the verification steps are missing and not in scope",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:392",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Verification step 7 cannot run as written and checks nothing",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:416",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The default flip changes the Tier 2 load gate, which the design never names",
+      "location": "tests/load/test_quadrants_fused_tps.py:43",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "concern",
+      "category": "NFR",
+      "raw_category": null,
+      "summary": "The parent NFR (60 TPS) is not restated in the slice doc",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:351-359",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The parity criterion misdescribes the existing test: wrong N, wrong tolerance, mode not pinned",
+      "location": "tests/bench/test_quadrants_fused_parity.py:116-117",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "The stale seam test fails on the current tree, so \"verify all existing tests pass\" cannot hold",
+      "location": "tests/bench/test_quadrants_fused_kernels.py:235",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "A manual visual check is a gate handed to a person",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:359",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "concern",
+      "category": "testability",
+      "raw_category": null,
+      "summary": "There is no Test Cases section; decided edge cases are left in prose",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F022",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "New module-level field names are not declared, so pyright strict would flag them",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:256-266",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F023",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The snapshot semantics change is undocumented; \"no synchronisation hazard\" and \"identical results\" need qualifying",
+      "location": "src/migratory/bench/backends/quadrants_fused_kernels.py:439-440",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F024",
+      "severity": "note",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "The `build_spatial_hash` snippet adds a duplicate sync and contradicts \"one added line\"",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:335-345",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F025",
+      "severity": "note",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Field placement text does not match the code block",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:427",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F026",
+      "severity": "note",
+      "category": "dependency",
+      "raw_category": null,
+      "summary": "The dependency status conflicts with the slice 150 doc and the plan",
+      "location": "project-documents/user/slices/150-slice.distance-ranked-k-nearest-neighbor-selection-in-fused-kernel.md:10",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F027",
+      "severity": "note",
+      "category": "parent-alignment",
+      "raw_category": null,
+      "summary": "The design misstates the Tier 3 target",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F028",
+      "severity": "note",
+      "category": "evidence",
+      "raw_category": null,
+      "summary": "Two numbers are unsourced or misattributed",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:19",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F029",
+      "severity": "note",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "`backend: cpu` silently ignores `neighbor_mode`",
+      "location": "src/migratory_server/gpu_driver.py:110-112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F030",
+      "severity": "pass",
+      "category": "verified",
+      "raw_category": null,
+      "summary": "Heap helpers and the aliasing pattern match the code",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F031",
+      "severity": "pass",
+      "category": "verified",
+      "raw_category": null,
+      "summary": "Reindex idempotence and original-order writebacks are correctly described",
+      "location": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md:142-146",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+    "against": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice"
+  },
+  "timestamp": "2026-12-23T00:51:23.852059",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 40,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/152-slice.coherent-grid-for-k-nearest-neighbor-search.md",
+      "chars": 42752,
+      "sha256": "2be5b77891dcf9f4b214c9d5808ecc39d73152769051049f247c04cb42594187",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+      "chars": 30595,
+      "sha256": "b339a0e8028a9bd1c8a7cebf17e21f2ef364e6f70877d141162df21fe4585144",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/gpu/agent_state.py",
+    "src/migratory/bench/backends/quadrants_fused_kernels.py",
+    "src/migratory_server/config.py",
+    "src/migratory/bench/workload.py",
+    "src/migratory_server/gpu_driver.py",
+    "src/migratory/bench/backends/quadrants_fused_backend.py",
+    "tests/bench/test_heap_selection.py",
+    "src/migratory/bench/cli.py",
+    "tests/bench/test_quadrants_fused_kernels.py",
+    "tests/bench/test_quadrants_fused_parity.py",
+    "src/migratory/bench/backends/numpy_backend.py",
+    "project-documents/user/architecture/140-arch.simulation-scaling.md"
+  ],
+  "searches": [
+    "grep neighbor_mode|k_first|k_nearest|radius_only in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "list_files **/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src",
+    "list_files **/*coherent* in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "grep neighbor_mode|NEIGHBOR_MODE|_NEIGHBOR_MODE_MAP|_VALID_NEIGHBOR_MODES|k_first|k_nearest|build_spatial_hash|run_fused_tick|fused_force_integrate_kernel|sorted_agent_ids in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "list_files **/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/tests",
+    "list_files project-documents/user/{architecture,slices}/*{140,150,152}* in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "grep ConfigurationError|mid-flock|max_neighbors\\s*[:=]|neighbor_mode|k_first|x-fractal in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "grep ConfigurationError in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src",
+    "grep neighbor_mode|k_first|k_nearest in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "grep max_neighbors in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src/migratory/engine/profile.py",
+    "grep max_neighbors in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src",
+    "list_files **/*.{yaml,yml} in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "grep neighbor.mode|neighbor_mode|add_argument\\(|add_parser\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src/migratory/bench",
+    "list_files **/*x-fractal* in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice",
+    "grep neighbor in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/tests",
+    "grep get_neighbors_first_k|quadrants-fused|\"quadrants in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src",
+    "grep 213\\.9|88%|1400|~1400|k_first in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/project-documents/user/slices/150-slice.distance-ranked-k-nearest-neighbor-selection-in-fused-kernel.md",
+    "grep def sync_from_entity_manager|setup_from_server\\(|finalize\\(\\)|def notify_positions_modified|count_changed_since_last_tick in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src/migratory_server/gpu_driver.py",
+    "grep cluster_centers|def _build_initial_state|rng\\.(uniform|normal)|np\\.random\\.(uniform|normal) in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src/migratory/bench",
+    "grep ^status:|regress|88|heap.*TPS|TPS.*heap in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/project-documents/user/slices/150-slice.distance-ranked-k-nearest-neighbor-selection-in-fused-kernel.md",
+    "grep ^n:|^  *n:|world_size|subdivision in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/bench/workloads/mid-flock.yaml",
+    "grep NFR|60 TPS|TPS|200k|200,000|250k|250,000|Tier 3|320 MB|working.set|query_radius\\s*/|cell_size in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "grep Tier|neighbor_mode|k_nearest|k-nearest|coherent|radius_only in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "grep uniform (grid|spatial)|spatial hash|cell_size|GPU spatial in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/project-documents/user/architecture/140-arch.simulation-scaling.md",
+    "grep quadrants_fused_kernels|read_text\\(\\)|getsource|inspect\\. in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/tests",
+    "grep assert|skip|mid-flock|threshold|min_tps|TPS in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/tests/load/test_quadrants_fused_tps.py",
+    "grep count_changed_since_last_tick|sync_from_entity_manager|driver\\.setup|\\.setup\\(|finalize\\(\\) in /Users/manta/.config/squadron/reading-20261122/wt/migratory-152-slice/src/migratory_server"
+  ],
+  "sections_in_document": 38,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 31,
+    "in_fences": 0,
+    "in_section": 31,
+    "surviving": 31
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 41,
+  "prompt_tokens": 2223277,
+  "cached_tokens": 2049624,
+  "cache_write_tokens": 173617,
+  "completion_tokens": 119107,
+  "reasoning_tokens": null,
+  "duration_seconds": 486.05908166687004,
+  "cost_usd": 0.44540391999999995,
+  "cost_basis": "provider"
+}

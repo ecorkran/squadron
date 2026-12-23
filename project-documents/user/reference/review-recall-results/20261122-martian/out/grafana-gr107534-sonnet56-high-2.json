@@ -1,0 +1,132 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Split and sharded queries are interpolated more than once, duplicating ad hoc filters",
+      "description": "`runSplitQuery` now calls `applyTemplateVariables(query, request.scopedVars, request.filters)`. The sub-requests still carry `request.filters` and go to `runQuery`, which calls `super.query()` (`datasource.ts:350-352`). That applies the same function and filters again (`packages/grafana-runtime/src/utils/DataSourceWithBackend.ts:185`).\n\n- **Split path:** each query is processed twice.\n- **Sharded path:** each query is processed three times: at `shardQuerySplitting.ts:52`, again at `querySplitting.ts:299`, and again in `super.query()`.\n\n`addAdHocFilters` is not idempotent for queries with a parser. Stream selector matchers are de-duplicated, but `addFilterAsLabelFilter` in `modifyQuery.ts` always appends. With the filter `level=\"error\"`, `{a=\"b\"} | logfmt` becomes:\n\n- ``{a=\"b\"} | logfmt | level=`error` | level=`error` `` on the split path\n- three copies of the filter on the sharded path\n\nRepeating an identical label filter should return the same rows. The harm is that the query sent to Loki is bloated and no longer matches what the user wrote plus their filters. Variables are also re-substituted on each pass.\n\n**Suggested fix:** once the targets have been interpolated with the filters, build the sub-requests with `filters: undefined`. Do this in both `runSplitQuery` and `runShardSplitQuery`, so later passes cannot add them again.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:299",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new tests cannot detect the repeated interpolation",
+      "description": "- **The last pass is never run.** The tests mock `runQuery`, so `super.query()` is skipped.\n- **Ad hoc filters are untested.** Neither new test sets `request.filters`.\n- **The call count includes repeats.** `toHaveBeenCalledTimes(5)` counts the initial pass plus the calls made again for the sub-requests. It locks in the repetition instead of checking the resulting expression.\n- **The mocks differ from the real method.** The overrides at `shardQuerySplitting.test.ts:56-59` and `:173-176` change the input query in place, while the real `applyTemplateVariables` returns a copy.\n- **`$__auto` behaves differently in real use.** The new tests (`querySplitting.test.ts:75-88`, `shardQuerySplitting.test.ts:84-101`) replace `$__auto` with `5m` through a fake `templateSrv`. The real method deliberately leaves `$__auto` for the backend (`datasource.ts:1111-1113`). An ordinary dashboard variable would be a more faithful example.\n\n**Suggested test:** use the real `applyTemplateVariables`, set `request.filters`, and use a query such as `{a=\"b\"} | logfmt`. Assert that the filter appears exactly once in what reaches the backend, on both the split and sharded paths.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:112",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Split and sharded queries are interpolated more than once, duplicating ad hoc filters",
+      "location": "public/app/plugins/datasource/loki/querySplitting.ts:299",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The new tests cannot detect the repeated interpolation",
+      "location": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:112",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534",
+    "diff": "73393963d5aa54c83f0935cfd4408cab16d12e8f...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:57:47.422043",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 23,
+  "injected": [],
+  "files_read": [
+    "public/app/plugins/datasource/loki/querySplitting.ts",
+    "public/app/plugins/datasource/loki/shardQuerySplitting.ts",
+    "public/app/plugins/datasource/loki/datasource.ts",
+    "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts",
+    "packages/grafana-runtime/src/utils/DataSourceWithBackend.ts",
+    "public/app/plugins/datasource/loki/modifyQuery.ts",
+    "public/app/features/templating/template_srv.ts",
+    "public/app/plugins/datasource/loki/tracking.ts"
+  ],
+  "searches": [
+    "grep applyTemplateVariables|interpolateVariablesInQueries|runSplitQuery|runShardSplitQuery|interpolateString\\(|addAdHocFilters in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app",
+    "grep applyTemplateVariables in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/packages/grafana-runtime/src",
+    "grep interpolateShardingSelector|requestSupportsSharding|getSelectorForShardValues|isQueryWithRangeVariable|export function isLogsQuery in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/queryUtils.ts",
+    "grep function createLokiDatasource in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep addLabelToQuery|function addFilter|function addLabelFormat|function addFilterAsLabelFilter|function addFilterToStreamSelector|function getMatcherPositions|function toLabelFilter|function toLokiLabelFilter in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/modifyQuery.ts",
+    "grep interpolateQueryExpr\\(|function replaceVariables|function returnVariables|function escapeLabelValueInSelector in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource",
+    "grep defaultTemplateSrvMock in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/mocks/datasource.ts",
+    "grep interpolate|step|__auto|replace in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/querySplitting.test.ts",
+    "grep trackGroupedQueries in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki/tracking.ts",
+    "grep __range|__auto|updateIndex|updateTimeRange|getVariableValue|private getAdHocVariables|_index\\b|this\\.index in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/features/templating/template_srv.ts",
+    "grep __range|__auto in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/plugins/datasource/loki",
+    "grep \\$__range|\\$__auto in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/pkg/tsdb/loki",
+    "grep __range|updateTimeRange in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/features",
+    "grep __range|__auto in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr107534/public/app/features/templating"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 6795,
+  "diff_chars_injected": 6795,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 2,
+    "in_fences": 0,
+    "in_section": 2,
+    "surviving": 2
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 24,
+  "prompt_tokens": 456660,
+  "cached_tokens": 383978,
+  "cache_write_tokens": 72666,
+  "completion_tokens": 11158,
+  "reasoning_tokens": null,
+  "duration_seconds": 73.23849137499928,
+  "cost_usd": 0.44112850000000003,
+  "cost_basis": "provider"
+}

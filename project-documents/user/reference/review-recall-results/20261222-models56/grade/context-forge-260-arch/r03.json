@@ -1,0 +1,68 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "\"Already planned\" outranks brownfield, so partial or accidental artifacts permanently block adoption",
+   "description": "Detection checks \"already planned\" (any initiative plan, architecture doc or slice plan) before the code signals (L76). The only stored value is the opt-out (L79), and the amendment removed the adoption state machine (L28). Three consequences follow, and the document addresses none of them:\n- **Interrupted adoption.** Suppose the agent writes the derived architecture (L98) and the run dies before the slice plan exists. The repo now classifies as \"planned\". `sq onboard` step 2 (L88) says adoption doesn't apply, so the run can't resume. The original contract promised that \"a re-run resumes from whatever artifacts exist\" (L136). That promise is gone and nothing replaces it.\n- **Interim greenfield path.** `/cf:onboard` has no brownfield path (L69). A user on a brownfield repo gets the greenfield \"describe what you want to build\" conversation, which is the problem L18 describes. If they go on to write an architecture doc, the repo flips to \"already planned\" with no retroactive baseline. L133 calls a false greenfield cheap (\"wastes a conversation\"), but here it permanently disables adoption.\n- **Opt-out.** The doc doesn't say where the opt-out is stored, how it is reversed, or what happens when it conflicts with an existing code signal.\n\nDefine \"planned\" more narrowly, for example an initiative plan or slice plan with at least one non-derived entry. Or add an explicit \"partially adopted\" outcome based on which baseline artifacts exist. Say where the opt-out lives.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:73-81"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The retroactive marker is the cross-repo contract, but the document never defines it",
+   "description": "The marker is \"a property of a slice plan entry, set only by the adoption flow\". It is consumed by cf's checker and gate, squadron's pipeline gates (L121) and squadron 364. The guide is also expected to teach agents to write it (L159, \"still pending\"). The document gives no syntax, no field name and no location in the plan format, and no rule for how a consumer tells \"retroactive and complete\" from \"complete and reviewed\".\n\n\"Set only by the adoption flow\" can't be enforced. The plan is a markdown file the agent edits, and the only guard is the checker error on a design or task file (L100). A new slice can carry the marker while it has no design yet, and it skips the review gate until someone adds a design. Squadron gates \"read slice status\" (L121), so they treat the entry as complete. The document doesn't say they treat it as unreviewed. Specify the marker format here, since several repos depend on it. State what ties it to adoption provenance, for example a derived-architecture reference or an adoption-run id, so it can't be applied to arbitrary entries.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:99-100"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The document is a layered amendment with large dead sections, so the reader can't tell what is in force",
+   "description": "The amendment says the sections \"are rewritten to match\" (L24). Several are not:\n- L135 keeps the full probe contract (\"superseded\u2026 for history\").\n- L136 keeps the original guide-prompt contract: Adoption Facts, probe JSON, the `/understand` ask and the CF-only branch.\n- L137 still describes `cf build` selecting the profile, now marked as moved.\n- L147-153 lists the original slices as the plan, including \"persisted adoption state\", \"Squadron path: reading the probe\" and \"adoption steps while in progress\". These are the things the rework removes.\n- The frontmatter has `relatedSlices: []` while slices 260\u2013274 exist.\n\nDependencies L159 says cf releases that select the brownfield profile require guide v0.22.2, and that v0.22.1 added \"the concept step from the probe's `surfaces.<s>.concept`\". cf no longer selects the profile or reads the probe. The slice plan says the guide's current prompt still tells agents to run `cf build` and branches on the raw probe. It also says `MIN_GUIDE_VERSION` must be raised to a release that doesn't exist yet. The v0.22.2 requirement is therefore stale or wrong.\n\nDelete or move the superseded text to a history appendix. Rewrite Anticipated Slices to the current plan, 268\u2013274. Restate the guide version requirement as \"release TBD that removes `cf build` steps and probe branching\".",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:135-137,143-153,159"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Comprehension-doc handoff is ambiguous and coupled by filename scan",
+   "description": "Step 4 (L89) says the adoption prompt is fetched \"with the comprehension doc's path filled in\". The responsibility table (L119) says cf finds the doc by filename and `docType`, plus squadron 361's provenance block. L50 makes this \"the one point of contact\". The doc doesn't say who supplies the path. `sq onboard` has just written that file, so passing the path as an argument to the prompt primitive (271) is the obvious choice. It would remove cf's scan, its dependence on squadron's `{n}-analysis.codebase-comprehension.md` naming, and the provenance parsing.\n\nIf cf scans, nothing says what happens with several matches (re-runs, multiple numbered docs) or with a stale doc from an earlier graph. L136 says to pass nothing when nothing resolves, and the prompt then \"works from the repo alone\". That silently degrades a squadron-path run. Make the path an explicit parameter and treat a missing path as a caller error.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:50,89,119"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Ownership of artifact writing and validation is blurred, and failure handling is absent",
+   "description": "The table assigns the architecture doc, the slice plan and the marker to \"CF\" (\"CF writes the architecture doc\u2026 One writer\"). The principles say cf orchestrates nothing and offers only read-only primitives. In practice the agent writes the artifacts under a prompt that `sq onboard` hands it. The document never says what validates the output before step 6 claims `cf next` points at new work. It also doesn't say whether `cf check` runs, or what happens if the agent emits a malformed marker, a missing \"derived\" mark, or retroactive entries numbered after new work.\n\nThe \"Concept: Shared\u2026 exactly one writer per run, nothing overwrites an existing concept\" rule (L125) is enforced only by prompt text across two repos. Name the post-adoption validation (the checker rule on the baseline). State what `sq onboard` does when it fails or the PM rejects the concept mid-run.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:83-94,118-126"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Proportionality: the independent features 266 and 267, and the carry-forward slice 274, are bundled into a path that has never been run",
+   "description": "Adoption can't run until `sq onboard` exists (L33). The one real end-to-end validation, slice 273, is parked. Meanwhile 266 (conventions reconciliation) and 267 (docs/ADR mapping) are listed as shipped. Neither depends on adoption. Reconciliation applies equally to greenfield `cf init`/`setup-ide` and has its own coupling to #123. The retroactive marker, checker rule and gate amendment (263) are also shipped with no consumer and no real run.\n\nSlice 274 (L143) has no architectural description at all: new profile variables and carrying comprehension into later phases. Nothing in the body explains it. Move reconciliation and mapping to their own initiative or a deferred backlog, since they don't gate the goal. Keep this document to detection, the marker, the baseline and the primitives. Describe 274 here or drop it from the plan.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:106-109,141-153"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Detection thresholds and scoping are deferred, and monorepo history handling is unspecified",
+   "description": "L133 says signals and thresholds are \"set in slice design\", and the outcome mapping is the load-bearing decision of the whole initiative. The slices have shipped, but the architecture never records which signals decide the outcome or which edge cases are known: scaffold-only repos, shallow clones, squashed history. Scoping adds a second gap. Detection is scoped to the project folder, with CI as a root exception (L79). Commit history scoped to a subdirectory (a `git log -- path` equivalent) isn't mentioned. A shallow clone of a monorepo makes history facts meaningless.\n\n`cf next` and `cf init` now run detection on every invocation. The doc doesn't say how much work that is on a large repo beyond \"counting stops at the threshold\", or whether detection is skipped once the \"planned\" test passes. The ordering at L75-77 allows that, but it isn't stated.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:73-79,133"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Conventions reconciliation: \"rule file identity\" and stored resolutions are undefined",
+   "description": "Resolutions persist \"keyed by rule file identity, never heading text\". The key isn't defined: a path, a manifest id or a content hash. The doc doesn't say what happens when a guide update changes the rule's text. A stored \"keep project's version\" resolution could then silently suppress a new conflict, which breaks the stated goal \"surface conflicts, never merge silently\" (L44). Where resolutions are stored, and how they interact with #123's CLAUDE.md/AGENTS.md split, is also left to \"sequenced with #123\". Define the key and a staleness rule (re-surface when the guide rule's content changes), or defer the whole feature as the previous finding suggests.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:108,138"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "The squadron-internal PM spend ruling sits in cf's flow description, and the review link doesn't resolve",
+   "description": "Step 3 includes squadron's PM-ask for paid graph builds. L94 says cf neither knows nor tests squadron's surfaces and requirements. The doc can say \"squadron may ask\" without recording the ruling. L169 links `../reviews/260-review.arch.brownfield-adoption.md`. A glob of `project-documents/user/reviews/260*` found nothing, so the link looks broken. Its claim that \"all findings are addressed\" also predates the 20261025 rewrite, and the slice plan states no re-review has run.",
+   "location": "project-documents/user/architecture/260-arch.brownfield-adoption.md:89,94,169"
+  }
+ ]
+}

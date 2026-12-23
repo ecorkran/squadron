@@ -1,0 +1,124 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Rich markup strips `[codex]` from the install hint and the model-list marker",
+   "description": "The hint `pip install 'squadron-ai[codex]'` (design lines 139, 171) and the marker `(needs [codex] extra)` (line 173) reach the user through Rich markup. Rich reads `[codex]` as a style tag and drops it. The user sees `pip install 'squadron-ai'`, which does not fix the problem, and `(needs  extra)`.\n\nAffected surfaces:\n- `doctor.py:78`: `fix: {row.fix_hint}` inside `[dim]` markup.\n- `cli/commands/review.py:734`: `rprint(f\"[red]Error: Review failed \u2014 {exc}[/red]\")`.\n- `cli/commands/setup.py:72`: the step command.\n- `cli/commands/auth.py:36`: `setup_hint`.\n- `cli/commands/models.py:107-115`: table cells.\n\nThe design should require `rich.markup.escape` at each of these points, as `run.py` and `run_dry_run.py` already do. Add test cases asserting that the rendered output contains the literal `[codex]`.",
+   "location": "src/squadron/cli/commands/doctor.py:78"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The install command does not work for the documented install methods",
+   "description": "`README.md:37-44` installs Squadron with `uv tool install squadron-ai` or `pipx install squadron-ai`. `pip install 'squadron-ai[codex]'` does not add the extra to either isolated environment. An existing user would follow the hint and still get the same error.\n\nThe single hint in `runtime.py` needs to cover uv tool and pipx (for example `uv tool install --force 'squadron-ai[codex]'`), or choose by install type. The README section should do the same. The distribution name is already known (`pyproject.toml:2`), so lines 25 and 171 need not defer it.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:171"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Turn timeout cannot cancel a turn when using `thread.run`",
+   "description": "Lines 125 and 128 say the turn is cancelled and the \"turn handle interrupted\". The design only calls `thread.run(...)` (lines 54, 80), which returns a `TurnResult` and gives no handle.\n\nThe design also resets `_codex`/`_thread` only on `TransportClosedError` (line 129). After a timeout, a later message would reuse a client with a turn possibly still running.\n\nEither use the turn-handle API, or state that a timeout closes the client and clears both fields. Also verify that `asyncio.timeout` can actually unblock the SDK's call. If the SDK wraps a blocking client in threads, only closing the subprocess will.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:125-129"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Runtime start, login start and logout are unbounded",
+   "description": "Line 82 says a hung start is covered by `codex.turn_timeout_s`. Lines 107 and 125 apply that timeout only around `thread.run`.\n\nThese paths have no bound:\n- `AsyncCodex.__aenter__` and `thread_start` during a turn.\n- Runtime start and `login_chatgpt*()` during login, since the login timeout covers only `handle.wait()`.\n- All of `sq auth logout`, which also has no failure-mode entry for start failure, hang or SDK error.\n\nState which timeout covers each, and what `logout` reports on failure.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:82"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`sq auth status` does not handle a missing extra or an account without an email",
+   "description": "`OAuthFileStrategy` is valid with only `OPENAI_API_KEY` set (`codex/auth.py:85-87`). On a default install, status would then call `account()` with no SDK present. That is normal use. Line 126 covers only timeouts and SDK errors, so an `ImportError` could crash the whole table.\n\nExisting tests hit this path: `tests/cli/test_auth.py:66-74` sets the key and runs status. With the extra installed, they would start the real runtime.\n\nAn API-key login also has no `ChatgptAccount.email`, contrary to line 54.\n\nTest cases to add:\n- Extra absent: show validity and source, make no `account()` call, log no warning, exit 0.\n- `account` is an API-key account or `None`: show no account suffix.\n- No auth file, key only: do not start the runtime.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:86"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`usage.last` is probably not the whole turn's usage",
+   "description": "The design says `last` means \"this turn\" (also line 54). From my knowledge of the upstream Codex runtime, `last` is the most recent model request and `total` accumulates over the thread. I could not confirm this here.\n\nIf so, a tool-heavy review would record only its final request's tokens in the artifact. Verify this before building. If confirmed, record the change in `total` across the run, which also covers the recovery turn on the same thread.\n\nThe design also never says what Codex stamps in `metadata[\"turns\"]`, although line 55 lists it. `turn_capture.py:158-172` sums it. Say whether it is stamped, and with what.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:102"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Effort handling omits the unset case and the tests that pin the old behaviour",
+   "description": "Lines 80 and 101 pass `ReasoningEffort(config.effort.value)` unconditionally. `effort` is `None` by default, including on the built-in `codex-agent` alias, so this would raise on an ordinary review. Test case to add: effort unset means no effort is passed.\n\nThese existing tests will fail:\n- `tests/review/test_review_client.py:1544-1558` (`test_codex_artifact_has_no_effort_key`) uses the real `CodexProvider().capabilities`.\n- `tests/providers/codex/test_agent.py:250-260` expects the warning.\n- `test_agent.py:125` expects `run` to be awaited with the prompt only.\n- `test_agent.py:168-180` expects empty content.\n- `tests/providers/codex/test_auth.py:122-126`, if the setup hint changes.\n\nThe design should say these are inverted or rewritten.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:101"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "CI as configured cannot pass pyright or run the real-types test",
+   "description": "CI runs `uv sync --dev` with no extras (`.github/workflows/ci.yml:33`), then `uv run pyright`.\n- With `reportMissingImports` and strict mode (`pyproject.toml:97-98`), the new `login.py` imports would fail.\n- `agent.py` is currently excluded from pyright (`pyproject.toml:95`), and the design does not say whether that stays.\n- The real-types test would always be skipped, so SDK drift would not \"fail loudly\".\n\nAdd `openai-codex` to the dev dependency group, or sync the extra in CI, and regenerate the lock file. Remove the pyright exclude. Test the no-extra behaviour by simulating the absent import.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:200-204"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Guidance that still requires the Codex CLI and npm is left in place",
+   "description": "The design updates only the README section. These would still send a bundled-binary user to a `codex` command they do not have:\n- `OAuthFileStrategy.setup_hint` (\"Run 'codex' CLI to authenticate\"). It appears in `create_agent` errors, `auth status` and `doctor`. Line 232 changes it only if the API-key check fails.\n- `docs/QUICKSTART.md:126` and `:136-141`.\n- `setup_steps.py:138-141`, which says the CLI enables the codex provider.\n- The `codex CLI` doctor row's `npm i -g @openai/codex` hint (`doctor_checks.py:332`). The row can stay for skills, but it should not read as a provider requirement.\n\nPoint the hint at `sq auth login openai-oauth` in both outcomes, and list the other files for update.",
+   "location": "src/squadron/providers/codex/auth.py:64"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "`sq model list` does not exist",
+   "description": "The command group is `models`, so the command is `sq models list`. The design says `sq model list` throughout (lines 37, 82, 112, 173, 180, 205, 211), so walkthrough step 1 cannot run. Use `sq models list`.",
+   "location": "src/squadron/cli/app.py:55"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The verification walkthrough does not run this slice's code",
+   "description": "- Steps 1-2 use `pip install squadron-ai` from PyPI. That installs the released version until a release happens. Use `uv pip install -e .` and `-e '.[codex]'` in a fresh venv.\n- Step 8 expects \"not authenticated\" after logout. With `OPENAI_API_KEY` exported and the fallback kept, status still shows authenticated. Run it with `env -u OPENAI_API_KEY`.\n- Step 1 on a clean machine has no credentials. `create_agent` checks credentials first today (`provider.py:32-34`), so the user would get the auth error, not the install hint. State that the runtime check comes first.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:209-219"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The API-key check removes the real login or waits for another machine",
+   "description": "\"Unset `~/.codex/auth.json`\" touches the user's live credentials. The alternative, \"a machine without a login\", needs a person. The Codex runtime honours `CODEX_HOME`, so the agent can run the turn with `CODEX_HOME=\"$(mktemp -d)\" OPENAI_API_KEY=\u2026` and leave the real file alone.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:232"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The version cap is both set and left to the PM",
+   "description": "D1 (line 97) declares `<1`, while line 231 says the cap is undecided and asks the PM. Choosing a dependency range needs no PM decision. Decide it in the design and delete the hand-off. For a 0.x SDK with a moving surface, `<1` gives little protection.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:231"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Some mechanisms go beyond what the slice needs",
+   "description": "- Cut `sq auth login --timeout`. The slice plan asks only for `--device-code`, and `codex.login_timeout_s` already sets the limit.\n- Cut configurable sandbox validation (D4). Nothing in `src/` sets `credentials[\"sandbox\"]`, so use the `Sandbox.read_only` constant.\n- Shorten D9 to the decision itself. Its argument about how doctor routes through two abstractions adds no behaviour.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:103-112"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Non-default Codex credential storage",
+   "description": "The strategy hardcodes `~/.codex/auth.json`. With `CODEX_HOME` set, or keyring credential storage, login can succeed while Squadron still reports \"not authenticated\". Test case to add: `CODEX_HOME` set means the strategy reads `$CODEX_HOME/auth.json`.",
+   "location": "src/squadron/providers/codex/auth.py:17-18"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "D8 bypasses the existing error types",
+   "description": "An empty turn from the OpenAI provider raises `EmptyFinalTurnError`, which gets one recovery turn (`review_client.py:370-381`). Codex would raise a plain `ProviderError` and get none. Timeouts likewise have `ProviderTimeoutError` (`errors.py:79`). Use it, and say whether skipping recovery for Codex is intended. Attaching `telemetry` to failed-turn errors would keep cost in failure artifacts.",
+   "location": "src/squadron/providers/errors.py:34-54"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Overlap with deferred slice 907",
+   "description": "Slice 907 (deferred) still specifies an empty `codex` extra and an npm-hint binary check. A line saying 129 supersedes its codex half would stop it being implemented later.",
+   "location": "project-documents/user/slices/129-slice.codex-provider-on-the-official-sdk-optional-extra-discoverability-subscription-login.md:46-51"
+  }
+ ]
+}

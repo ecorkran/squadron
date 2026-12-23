@@ -1,0 +1,215 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Copilot target still runs the CLAUDE.md safety block, which can abort Copilot setup",
+   "description": "Sequence step 4 adds a copilot check next to the existing one, but `setupIdeAction` has no target gate. The `CLAUDE.md` block at `packages/cli/src/commands/setup-ide.ts:66-90` runs for every target. For `cf setup-ide copilot` in a project with an unmanaged `CLAUDE.md`, the user sees \"CLAUDE.md already exists and will be overwritten\" (setup-ide.ts:76) and a `CLAUDE.md.bak` is written (setup-ide.ts:83-85). Answering \"n\" hits `return` at setup-ide.ts:78-81, so the copilot script never runs because of a file the copilot target never writes. `cf init --ide copilot` passes `{ yes: true }` (init.ts:111), so it creates `CLAUDE.md.bak` silently. This contradicts design lines 17 and 55. Fix: gate the CLAUDE.md block on `target === 'claude'`, add a copilot-only block, and add a Test Cases line: copilot with unmanaged `CLAUDE.md` \u2192 no prompt, no `.bak`, `CLAUDE.md` unchanged.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:98-100"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The safety check covers two of the four locations the run writes",
+   "description": "`isManagedCopilotFiles` checks only `.github/copilot-instructions.md` and `AGENTS.md`. Files under `.github/instructions/` and `.github/prompts/` are overwritten with no marker check, prompt, or backup. If the instructions file is managed, a run silently replaces a user-authored `.github/prompts/commit.prompt.md` with the same name. Fix: check every file the run will write, and prompt or back up any unmarked collision.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:109"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Generated files whose source is removed are never cleaned up",
+   "description": "The layout says one file per rule and per skill, but nothing says what happens when a rule or skill is removed or renamed. Its old `.instructions.md` or `.prompt.md` stays with its marker, and VS Code keeps applying the stale `applyTo` rules. `propagateToWorktrees` only copies and never deletes (setup-ide.ts:144-155), so worktrees keep the stale files too. Only a person deleting files by hand ends this state. Fix: on each run, remove marked files in the generated locations that the run did not write. Never remove unmarked files. Add a Test Cases line.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:44-48"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Propagation still runs after the user declines the overwrite prompt",
+   "description": "Sequence step 6 runs unconditionally after step 4. On \"n\", `setupIdeAction` returns at setup-ide.ts:78-81, and the command handler still calls `propagateToWorktrees` (setup-ide.ts:194-195). That copies the root's unmanaged files into every registered worktree, overriding the user's refusal. Fix: have `setupIdeAction` return an outcome (completed or aborted) and skip propagation on abort. Add a Test Cases line: decline \u2192 no worktree writes.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:102"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Propagation overwrites worktree-owned files with no marker check or backup",
+   "description": "Line 30 copies the root's `AGENTS.md` and `.github/*` over each worktree's copies. `AGENTS.md` is often committed and can differ between branches, so a worktree on a branch with its own `AGENTS.md` loses it silently. The parent architecture's rule for ambiguous state is \"Never destructive \u2014 if unsure, ask or skip\" (`project-documents/user/architecture/200-arch.developer-onboarding.md:84`). The claude block does the same for `CLAUDE.md` (setup-ide.ts:138-141), so the design copies the existing unsafe pattern for a file that is more often user-owned. Fix: copy only when the destination is absent or carries the marker. Otherwise warn and skip.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:30"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Failure modes for the new I/O are not enumerated",
+   "description": "The Sequence names no handling for: a copy into a worktree failing (EACCES, or the worktree removed between the `existsSync` filter and the copy). `propagateToWorktrees` has no try/catch, so the first failure skips the remaining worktrees. The raw fs error then surfaces after root setup has already printed success (setup-ide.ts:105 prints before propagation at :195). An unreadable marker file throws at setup-ide.ts:28. A script killed mid-run is also unaddressed. Fix: a per-worktree try/catch that collects failures, reports them, and exits non-zero. Add a Test Cases line for one failing worktree among several.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:93-103"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Translation rules and the `alwaysApply` signal are undefined",
+   "description": "Line 83 says rules with no `paths` are `alwaysApply` and go to `copilot-instructions.md`, and also says translation defaults to `applyTo: \"**\"` when `paths` is absent. Line 44 says one split file per non-`alwaysApply` rule. Those are two different classifiers, and the design never names the signal. No rule in this repo has `alwaysApply`: all `.claude/rules/*.md` files use `paths:` (e.g. `typescript.md:3-5`), and the only `alwaysApply` in the repo is in an agent file (`.claude/agents/code-review-agent.md:4`). The design also leaves classification to the guide script (lines 69, 83), which is not in this worktree. Fix: name the signal, state the rule for a file with neither flag nor `paths`, and say where classification runs.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:83"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The \"non-conflicting\" split-file invariant is violated by the repo's own rules",
+   "description": "The ordering decision says split files are \"narrowly scoped, non-conflicting.\" This repo's rules overlap. `typescript.md` (`**/*.ts`, `**/*.tsx`, lines 4-5) and `react.md` (`**/*.tsx`, line 4) both match `.tsx`. `testing.md` (`**/*.test.*`, line 4) overlaps `typescript.md` on `.test.ts`. The design gives no policy for overlap, so the invariant cannot hold for the sample it is meant to serve. Fix: state the policy (merge overlapping sets, or accept overlap explicitly) and say which way the layout example goes.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:59-61"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Always-on content written to two files may be injected twice",
+   "description": "The design writes the same compiled content to `.github/copilot-instructions.md` and `AGENTS.md`. The tool guide the plan cites (`project-documents/user/tool-guides/copilot-vscode/setup-ide.md:18, 26, 28, 33`) says both are always-on and that VS Code also reads `CLAUDE.md` and `.claude/rules/`. If that holds, a dual-write project gets the same rules from up to three files, and the design does not mention it. Verify against VS Code docs (not done here). Then either drop one file or state why duplication is acceptable.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:59-61"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The output contract with the guide script is unspecified and hard-coded in the CLI",
+   "description": "The CLI hard-codes the output locations for the safety check and propagation, while the marker and file set are produced by the guide script. The design does not specify: the exact marker string and its placement. In `.instructions.md` and `.prompt.md` files the YAML frontmatter must start at line 1 (per the tool guide's examples, lines 38-47 and 58-69), so the marker must come after it. It also does not specify the frontmatter fields the script writes for instructions (`name`, `description`, `applyTo`) and prompts, or a manifest of emitted files. If the script's output set changes, propagation drifts silently. Fix: state the contract (marker string, placement, file set). Define the file set once in CF and test it against the script's manifest.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:67-69"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Skill-to-prompt translation misstates the source and omits the frontmatter mapping",
+   "description": "The layout names the sources `.claude/skills/commit.md` and `review-pr.md`. This repo's skill is `.claude/skills/analyze/SKILL.md`, a directory per skill. The design also says nothing about prompt frontmatter. The plan's file-mapping row (slice plan line 191) requires `name`, `description`, `argument-hint`, `agent`, `model`, and `tools`, and the tool guide (line 84) confirms those are the prompt fields. The existing propagation copies only top-level files (setup-ide.ts:150-154), so nested skills are already dropped for Claude. The copilot block should not copy that pattern. Fix: state the input enumeration (`<name>/SKILL.md`) and the field mapping, with defaults.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:46-48"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Test Coverage has no line for translation or file output, and cannot verify what it claims",
+   "description": "There is no test for path\u2192`applyTo` translation, which the plan lists as a success criterion (slice plan line 216), or for skill\u2192prompt translation. The design puts that logic in the submodule script and names no test home. The CF tests mock `execFileSync` (setup-ide.test.ts:43-45), so \"no existing files \u2192 runs cleanly, files created\" (line 126) can only assert the call arguments. Fix: name where the translation tests live (the submodule's suite, with fixtures from `.claude/rules` and `.claude/skills`) and reword line 126 to \"invokes script with `['copilot']`.\"",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:121-129"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "`cf init --ide copilot` end-to-end is deferred to manual verification",
+   "description": "The line says \"manual verification.\" Automating it does not need VS Code or a Copilot account. `init.test.ts` mocks `setupIdeAction` (init.test.ts:41-42), so a separate integration test can use a temp directory, a stub `scripts/setup-ide` that writes the expected files, and the real `setupIdeAction`. Replace the manual step with that test.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:129"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "The `.bak` naming and the existing-backup branch are undefined for copilot files",
+   "description": "Step 4 says \"backup to `.bak`\" without naming the files. With two unmanaged files, `AGENTS.md.bak` and `.github/copilot-instructions.md.bak` are implied but not stated. The inherited branch (setup-ide.ts:83-88) keeps the old `.bak` and overwrites the current unmanaged file, so a user who customized a file after an earlier run loses the new edits with no backup. The design says \"same contract,\" but its Test Coverage omits that branch. Fix: name the backup files, decide what happens when a `.bak` exists (for example, a numbered backup), and add a Test Cases line.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:99"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "The submodule change has no route, and CF-side work is tied to it",
+   "description": "The design lists an edit to `project-documents/ai-project-guide/scripts/setup-ide` as an implementation step. Repo policy (DEVLOG.md:268 and :307) says edits to the guide submodule go through the guide project with PM approval, and a direct edit was recorded as an incident. The design does not say how the change lands. Its Risk (line 133) says it must be \"released in sync,\" which makes CF-side work wait on an unnamed release. Fix: state that the copilot backend is a change to the guide repo handed to the PM, and have the CF tests use a stub script so CF-side work does not wait on it.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:113-114"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "The \"clear error\" claim for an old guide install is unverified, and the CLI cannot detect it",
+   "description": "Line 133 says a missing `copilot` case fails \"with a clear error.\" The CLI maps any non-zero exit to \"setup-ide exited with code N\" (setup-ide.ts:98-103), which does not name the cause. If the old script exits 0 on an unknown target, the CLI prints \"IDE setup complete for copilot.\" (setup-ide.ts:105) and writes nothing. The design also does not say which guide version `cf guides install` pins, so a fresh `cf init --ide copilot` may pull a guide without the case. Both are unverified because the submodule is absent. Fix: a capability or version probe before running, a message that points to `cf guides update`, and a Test Cases line for an old-guide fixture.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:133"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The tool guide reference required by the plan is missing",
+   "description": "Slice plan line 218 requires the design to reference `user/tool-guides/copilot-vscode/setup-ide.md` and decide whether to promote it. The design does not mention it. That guide contradicts the design on two points (native reading of `CLAUDE.md` and `.claude/rules/`, and always-on duplication), so the reference matters. Fix: reference it in the Overview, record the promote-or-not decision, and resolve those two points.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The helper name and signature conflict between Technical Scope and Files Changed",
+   "description": "Line 29 names `isManagedCopilot(filePath)`, a per-file helper analogous to `isManagedClaudeMd`. Line 109 names `isManagedCopilotFiles(projectPath)`, which checks two files. The Interfaces section (85-91) lists neither. Pick one. A per-file helper matching `isManagedClaudeMd` is the simpler choice.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:109"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "A manual VS Code acceptance check from the plan is not in the design",
+   "description": "Slice plan line 217 requires a manual check that a VS Code Copilot agent follows the files as well as Claude does. That needs VS Code and a Copilot account the agent does not have, so it can stay manual. List it as a manual acceptance step so it is not lost.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:121-129"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "The claim that Claude's generated files carry the marker is wrong for rules, agents, and skills",
+   "description": "Line 65 says \"Both Claude and Copilot generated files carry the marker.\" In this repo only the root `CLAUDE.md` carries `[//]: # (context-forge:managed)`. The files under `.claude/rules/`, `.claude/agents/`, and `.claude/skills/` do not. Reword the claim, or confirm that the guide script emits the marker in rule and skill files.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:65"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "The Risk on VS Code stripping markers misstates the mechanism",
+   "description": "The check reads files from disk with `fs.readFileSync` (setup-ide.ts:28). VS Code rendering cannot remove a marker from a file CF reads. The real causes of a lost marker are the guide script not emitting it, or a user editing it out. The stated \"degrades to always prompt\" path has the wrong cause. Name the real cause and add a Test Cases line that the script emits the marker.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:135"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "`propagateToWorktrees` is not exported, and the test fs mock does not cover its file operations",
+   "description": "`propagateToWorktrees` is module-private (setup-ide.ts:127). The test can only reach it through the command action, as the existing tests do (setup-ide.test.ts:78-168). The fs mock stubs only `existsSync`, `copyFileSync`, and `readFileSync` (setup-ide.test.ts:27-41), so `mkdirSync` and `readdirSync` run against the real filesystem. Use a temp-directory fixture, or export the function for the test.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:127"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Step 5's pseudo-code drops `stdio: 'inherit'`, which existing tests pin",
+   "description": "Step 5 reads `execFileSync('bash', [scriptPath, 'copilot'], { cwd: projectPath })`. The existing code and test use `stdio: 'inherit'` (setup-ide.ts:96, setup-ide.test.ts:125). Following the step literally would hide the script's output. Add the option to the step.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:101"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "The help-text claim is only half met, and the design says init.ts does not change",
+   "description": "Line 34 says help text will list both targets. The `setup-ide` argument text updates automatically from `VALID_TARGETS` (setup-ide.ts:167). `cf init --ide` still reads \"IDE target for setup (default: claude)\" (init.ts:44), and line 117 says `init.ts` is unchanged. Either update init.ts:44 or drop the claim.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:34"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "The Value section's three-step recipe for new targets omits the per-target safety check",
+   "description": "Value says adding a target is three steps: `VALID_TARGETS`, a guide backend, and a propagation block. Files Changed (line 110) adds a fourth, a target-specific safety check in `setupIdeAction`. That is the same gap behind the first finding. Make the safety check table-driven per target, or correct the recipe.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:23"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "Generated output is not gitignored, and the design does not say whether it is committed",
+   "description": "`.gitignore` lists none of `CLAUDE.md`, `.claude/`, `.github/`, or `AGENTS.md`. The design does not say whether the Copilot files are committed or ignored. If committed, every regeneration dirties the root and every propagated worktree copy. State the decision.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:36-49"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "A killed run leaves a marker-less partial file that the next run treats as user content",
+   "description": "If the script is killed while writing `.github/copilot-instructions.md`, the file can be truncated with no marker. The next run reads it as unmanaged and prompts that it \"will be overwritten\" for a file CF wrote. The design should say whether the script writes to a temp file and renames it.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:93-103"
+  },
+  {
+   "i": 27,
+   "severity": "NOTE",
+   "title": "Joining paths into `applyTo` and brace globs are not addressed",
+   "description": "The plan (line 200) says the translator must handle both forms. The design describes only the array-to-comma join. A glob with braces (`*.{ts,tsx}`) contains a comma, and whether VS Code splits `applyTo` on commas is unverified. None of this repo's rules use braces, so the risk is hypothetical today. Add a Test Cases line for brace globs once the VS Code behavior is confirmed.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:32"
+  },
+  {
+   "i": 28,
+   "severity": "NOTE",
+   "title": "Proportionality: Value and Overview restate the plan",
+   "description": "The Value section (21-23) repeats plan line 209, and the Overview (17-19) repeats plan line 184. Cut Value to one line, or drop it. The rest of the design is proportionate to a 3/5-effort slice.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:21-23"
+  },
+  {
+   "i": 29,
+   "severity": "NOTE",
+   "title": "Custom agents: \"document the mapping\" is promised but not done",
+   "description": "The design says \"document the mapping but defer implementation.\" The mapping is already in slice plan lines 186-192. Either reference that table or drop the promise. Name the follow-up slice that will take the agents work.",
+   "location": "project-documents/user/slices/210-slice.github-copilot-vs-code-ide-support.md:54"
+  }
+ ]
+}

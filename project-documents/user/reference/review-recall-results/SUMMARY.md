@@ -2,13 +2,13 @@
 docType: reference
 project: squadron
 dateCreated: 20261117
-dateUpdated: 20261222
+dateUpdated: 20261223
 status: draft
 ---
 
 # Model benchmark: what we measured and what it says
 
-The short version of [RESULTS.md](RESULTS.md) (23 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
+The short version of [RESULTS.md](RESULTS.md) (24 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
 
 **Model names.** Claude models are written as the model id and the effort they were run with, `claude-opus-5-5 (high)`, not the squadron alias: an alias moves to the next model, a result does not. In running text a bare haiku, sonnet, opus or fable means claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5 or claude-fable-5-2. Other names are listed in [RESULTS.md](RESULTS.md#which-model-each-name-means).
 
@@ -16,7 +16,7 @@ The short version of [RESULTS.md](RESULTS.md) (23 sections of tables) for a pers
 
 The standing answer, as of 2026-11-29. The dearer models write, `haiku-xhigh` reviews, and the Project Manager rules on what neither can settle. A slice that changes a model default says which row it changes and updates this table.
 
-The "Shipped default" column names live aliases. On 2026-12-22 `opus`, `opus-high`, `sonnet` and `sonnet-high` moved to Opus 5.6 and Sonnet 5.6, which have not been measured; the evidence columns are about 5.5. `opus5`, `opus5-high`, `sonnet5` and `sonnet5-high` are the measured models.
+The "Shipped default" column names live aliases. On 2026-12-22 `opus`, `opus-high`, `sonnet` and `sonnet-high` moved to Opus 5.6 and Sonnet 5.6. The next section has their results; the evidence columns below are from before them, about 5.5. `opus5`, `opus5-high`, `sonnet5` and `sonnet5-high` are the measured models.
 
 | Job | Shipped default | Is that the measured best? | Evidence |
 |---|---|---|---|
@@ -28,6 +28,16 @@ The "Shipped default" column names live aliases. On 2026-12-22 `opus`, `opus-hig
 | Architecture documents | `opus-high` writes, `fable-medium` reviews (`P2`, the `arch` template) | Not settled: 19 flaws, the current templates changed nothing here, and writers were never compared | Low |
 
 Planned: slice 435 changes the third row to two `haiku-xhigh` runs with duplicates merged, on a document's first review only.
+
+## Claude 5.6 (2026-12-22, RESULTS 24)
+
+| Job | Result | What it says about the default | Confidence |
+|---|---|---|---|
+| Write slice designs | claude-opus-5-6 (high) never lost under either judge (14-0-6, 19-0-1), at $4.29 a draft against $5.57 for claude-fable-5-2 (medium) | `opus-high` should replace `fable-medium`; not changed yet | Medium (5 slices, Claude judges) |
+| Write task files | claude-opus-5-6 (high) first under both judges (15-0-1, 13-2-1), 4 of 4 accepted; claude-sonnet-5-6 (high) second at $2.33 | Keep `opus-high`, now 5.6 | Medium-low (4 slices) |
+| Review designs and task files | claude-sonnet-5-6 (high) 68 and 67 of 82 flaws, up from 52 for claude-sonnet-5-5 (high); claude-haiku-5-5 (xhigh) 65 and 60 at half the cost. claude-haiku-5-5 (xhigh) twice 70, claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74 | Keep two claude-haiku-5-5 (xhigh) runs; claude-sonnet-5-6 (high) is the choice when time matters (2 minutes against 8) | Medium |
+| Review code | claude-opus-5-6 (high) 65.5% and 63.3% recall at 29% precision, $0.72; `haiku-line-pass` 63.3% and 66.2% at 33%, $0.13. claude-sonnet-5-6 (high) no better than claude-sonnet-5-5 (high) | Keep `haiku-line-pass` | Medium-high |
+| Write code | Not measured | | None |
 
 ## What was measured
 

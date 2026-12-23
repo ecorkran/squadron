@@ -1,0 +1,529 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`setup_from_server()` fails at startup because `state.leadership` is empty",
+      "description": "The design uploads `entity_manager.state.leadership` into an N-sized field (design lines 148 and 385).\n\n- `AgentState.create(0, \u2026)` starts `leadership` at shape `(0,)`.\n- `spawn_population()` concatenates positions, velocities, accelerations and profile indices, but not leadership.\n- The server spawns only through `spawn_population()` (`server.py:473`), so `leadership` has length 0 while `count == N`. `from_numpy()` will reject the shape.\n\nFix: add the leadership concatenation in `spawn_population()` and list it under Files Changed. Add the test case \"populated via `spawn_population` \u2192 `len(leadership) == count`, `setup()` succeeds\".",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory_server/entities.py:159-171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "GPU exports are f32, not f64, so the wire format is corrupted",
+      "description": "Line 150 says `export_positions()` and `export_velocities()` return f64 because Quadrants upcasts on download. Both actually return `.astype(np.float32)`.\n\n- `from_quadrants_fields` passes f32 through unchanged (`tick_result.py:145-153`).\n- `serialize_state_update` calls `.tobytes()` on the arrays (`protocol.py:185-187`), so each message would be `9 + 16N` bytes instead of `9 + 32N`. The viewer would read garbage.\n- This breaks A3.\n\nFix: the driver casts to f64 before building the `TickResult`. Add the test case \"GPU `TickResult` \u2192 float64; state update length is `9 + 32N`\".",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory/bench/backends/quadrants_fused_state.py:228-253",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "GPU results are never written back to `EntityManager` state",
+      "description": "The CPU `tick()` mutates `entity_manager.state` in place. The GPU path only returns downloaded arrays, so CPU state stays at its spawn values.\n\n- `make_snapshot_builder` reads `em.state` (`clients.py:361`), so every newly connected client gets spawn positions and velocities.\n- `get_position()` is stale for the same reason.\n- `sync_from_entity_manager()` would upload that stale state, sending every agent back to its spawn point.\n\nFix: after bounds enforcement, copy positions and velocities into `entity_manager.state`. Add a test that the snapshot after k ticks matches the last `TickResult`.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:177-191",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The default GPU backend silently drops predator-prey and soft bounds",
+      "description": "The fused kernel computes only cohesion, alignment, separation, leadership, momentum and propulsion (`quadrants_fused_kernels.py:336-377`). The driver never receives the `forces` list.\n\n- `build_forces()` also adds `FlightForce` and `PursuitForce` for `interactions`, and `WorldBoundsRepulsor` for `SOFT` (`force_builder.py:64-78`). None of these run on the GPU.\n- `apply_bounds_policy` does nothing for `SOFT` (`bounds_enforcement.py:41-42`). Sync-back therefore enforces nothing, and `soft` behaves like `open`, which breaks A4.\n- The slice plan also assumes sync-back covers soft. That assumption is wrong against this code.\n\nFix: the lightest option is to use the CPU tick, with a logged warning, when the config has `interactions` or `policy: soft`. Add one test case for each.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:209",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Re-uploading with `from_numpy()` cannot handle a changed agent count",
+      "description": "The GPU fields are allocated at exactly N (`quadrants_fused_state.py:179-197`). `from_numpy()` with any other length fails.\n\n- Reallocating needs `qd.reset()` and `qd.init()` again, which conflicts with the \"init once\" rule and line 382.\n- Detecting changes by count misses a despawn plus spawn within one tick.\n- The check sits inside `count > 0`, so N \u2192 0 \u2192 N is not detected and stale GPU state is reused.\n- On a resize tick, a pending `_positions_dirty` array of the old length would be applied after the resync.\n\nFix: allocate at `entity_capacity`, pass the active `n` to the kernels, and detect changes with a revision counter on `EntityManager`. Add test lines for grow, shrink, same-count swap and N \u2192 0 \u2192 N, asserting the resulting positions, not just \"does not raise\".",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:201",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The default `quadrants` backend breaks existing server tests and empty-world startup",
+      "description": "`ComputeConfig` defaults to `quadrants`, so every `Server.run()` that does not set it now builds the driver.\n\n- `tests/test_server.py:50-63` uses `profiles=[]` and `populations=[]`. `max(p.query_radius \u2026)` raises on an empty list, and a zero-length field cannot be allocated.\n- A server with no populations is supported today (`test_server.py:309-314`).\n- `test_server.py`, `test_integration_terrain_v2.py`, `test_environment_spec.py` and `tests/load/` run many servers in one process. That means repeated `qd.init()`, which line 382 calls undefined behavior.\n- CI runs on `ubuntu-latest` with no GPU (`.github/workflows/test.yml`).\n\nThe design must say:\n- What happens with zero agents or zero profiles (for example, create the driver lazily or use the CPU path).\n- How `finalize()` and re-init work within one process.\n- Which existing fixtures will set `backend: cpu`.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:231-244",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Moving `GpuAgentState` breaks its importers and A5",
+      "description": "These import `migratory.bench.backends.quadrants_fused_state` and are not listed under Files Changed:\n\n- `quadrants_fused_kernels.py:33`\n- `tests/bench/test_quadrants_fused.py:96,167,318`\n- `tests/bench/test_quadrants_fused_kernels.py:78,153`\n- `scripts/148_measure_cell_occupancy.py:28`\n\nA5 requires the bench tests to pass without modification, which the move rules out. Line 301 says `quadrants_fused_backend.py` is not changed, while line 296 changes it.\n\nFix: either update every importer and reword A5, or leave a re-export at the old path.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:294-301",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The move creates a reverse dependency and keeps the production-to-bench one",
+      "description": "- `setup_from_server()` lives in `src/migratory/gpu/` but takes `EntityManager` and `WorldBoundsConfig`, both from `migratory_server`. The core library would depend on the server.\n- The unchanged `setup(workload)` needs `Workload` and `_build_initial_state` from `migratory.bench` (`quadrants_fused_state.py:25-26`).\n- The driver also needs `build_spatial_hash` and `fused_force_integrate_kernel`, which stay in `migratory.bench.backends.quadrants_fused_kernels`. Importing them registers every bench backend.\n- Line 383's claim that the move eliminates the production-to-bench import is therefore false.\n\nFix:\n- Move the kernels along with the state.\n- Have the initializer take plain arrays, profiles, width, height and `dt`.\n- Keep the `Workload` adapter in bench.",
+      "file_ref": null,
+      "category": "dependency-direction",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:129-148",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Reflect velocity changes never reach the GPU",
+      "description": "`_apply_reflect` clamps positions and flips velocities (`bounds_enforcement.py:75-91`). Only positions are uploaded. The GPU keeps the outward velocity, so agents stay pinned to the wall while the broadcast reports an inward velocity.\n\nFix: upload velocities too. Add the test case \"reflect: an agent heading into a wall moves inward on the next tick\".",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:207-213",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The deferred dirty-flag sync-back is more mechanism than needed",
+      "description": "`notify_positions_modified()`, `_pending_positions`, `_positions_dirty` and the deferred upload can be replaced by one immediate `upload_state(positions, velocities)` call after `apply_bounds_policy()`. That leaves no pending state to conflict with a resync, and it doesn't retain `TickResult` arrays past the tick.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:213",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "GPU fallback detection does not do what A7 describes",
+      "description": "- Linux always returns `qd.cuda` and Darwin always returns `qd.metal`. A Linux host without CUDA never reaches the warning branch.\n- Windows with CUDA is sent to CPU.\n- Slice 147 records Quadrants itself falling back to CPU after a failed GPU init. Line 382 instead says a missing CUDA driver raises and exits.\n- `_select_arch()` lives in the bench backend, which is declared unchanged. The design doesn't say whether this is a copy.\n\nFix: after `qd.init()`, read the arch actually selected (`qd.cfg.arch`), warn if it is CPU, and report that value from `.arch`. Reconcile lines 336 and 382.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:101-117",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Invalid compute config raises the wrong error type",
+      "description": "The design raises `ValueError`. Every config failure today raises `ConfigError`, and `main()` catches only that. A bad `backend` would print a traceback instead of the clean \"Configuration error\" message. Use `ConfigError` in the design and in unit tests 3 and 4.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/migratory_server/__main__.py:46-51",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The shutdown hook point does not exist",
+      "description": "Line 254 says the teardown path calls `simulation_manager` cleanup. It doesn't. There is only the `finally` block (logger and executor), then `close_all()` and `_shutdown()`. Say where `finalize()` goes: after `executor.shutdown(wait=True)` inside that `finally`, so it also runs when a tick raises.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory_server/server.py:603-627",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The TPS gate is under-specified and would run on hosts without CUDA",
+      "description": "- The test gives no `subdivision_factor`, world size, profiles or `max_neighbors`. With the default S=1 and no neighbor cap, 60 TPS at 50k is not a reproducible target. State the slice 149 operating point (S=3 and its workload parameters).\n- \"Skip on Mac\" still runs the test on the GPU-less Linux CI runner, including its `pytest -m load` step. Skip based on the arch actually initialized.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:320",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new tests and regression command do not fit the repo layout",
+      "description": "- `tests/server/` does not exist. Server tests are at `tests/test_*.py`.\n- Today the command fails with \"file or directory not found\". After the new file is added, it skips every existing server test.\n- Line 307 says the tests are both \"CPU-only\" and skipped without a GPU.\n- Tests 5\u20138 don't say they use the subprocess isolation that line 382 requires.\n\nFix: use `uv run pytest tests/`, and state the isolation and skip rules once.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:374-376",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Verification walkthrough steps do not run as written",
+      "description": "- `python -m migratory_server config/default.yaml` is rejected, because the parser only accepts `--config` (`__main__.py:19-27`).\n- \"N=1000 demo\": `default.yaml` spawns 100 agents, and no step changes that.\n- \"CPU default: remove the `compute:` block\" selects `quadrants`, the default, which contradicts A1.\n- The error-path step edits `default.yaml` and never restores it. A temporary config passed with `--config` avoids that.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:342-362",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Viewer checks are handed to a person",
+      "description": "A2 and steps 4\u20135 rely on someone watching the viewer. \"Visually identical\" also cannot be expected: spawn RNG is unseeded (`entities.py:110`), and first-k neighbor selection differs from k-nearest.\n\nReplace these with an agent-run check: start `uv run python -m migratory_server --config <tmp.yaml>`, then run a WebSocket client script. It should assert that STATE_UPDATE messages are `9 + 32N` bytes, positions are finite, in bounds and changing, and the measured tick rate meets the configured one.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:350-351",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "First-tick kernel compilation is not warmed up",
+      "description": "The server warms Numba kernels so the first tick doesn't stall. The GPU path has no equivalent. The bench runner does an initial spatial hash build only.",
+      "file_ref": null,
+      "category": "performance",
+      "raw_category": null,
+      "location": "src/migratory_server/server.py:513-518",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Small mismatches in the startup snippet",
+      "description": "- `_build_forces()` is actually `build_forces()`.\n- `profile_list` is `self.entity_manager.profile_list`.\n- Line 252 lists `arch` as `\"cuda\"` or `\"metal\"`, while line 224 also includes `\"cpu\"`.",
+      "file_ref": null,
+      "category": "documentation",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:231-252",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Scope and config surface follow the slice plan",
+      "description": "The `compute` block, the `quadrants` default with `cpu` as an option, driver ownership of the GPU lifecycle and the unchanged `server.py` tick call match plan entry 146. Wire format work, sharding and runtime switching are correctly excluded. The 60 TPS at 50k target is restated.",
+      "file_ref": null,
+      "category": "alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:24-41",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "`setup_from_server()` fails at startup because `state.leadership` is empty",
+      "location": "src/migratory_server/entities.py:159-171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "GPU exports are f32, not f64, so the wire format is corrupted",
+      "location": "src/migratory/bench/backends/quadrants_fused_state.py:228-253",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "GPU results are never written back to `EntityManager` state",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:177-191",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The default GPU backend silently drops predator-prey and soft bounds",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:209",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "fail",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Re-uploading with `from_numpy()` cannot handle a changed agent count",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:201",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The default `quadrants` backend breaks existing server tests and empty-world startup",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:231-244",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Moving `GpuAgentState` breaks its importers and A5",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:294-301",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "fail",
+      "category": "dependency-direction",
+      "raw_category": null,
+      "summary": "The move creates a reverse dependency and keeps the production-to-bench one",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:129-148",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Reflect velocity changes never reach the GPU",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:207-213",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "The deferred dirty-flag sync-back is more mechanism than needed",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:213",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "GPU fallback detection does not do what A7 describes",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:101-117",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Invalid compute config raises the wrong error type",
+      "location": "src/migratory_server/__main__.py:46-51",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The shutdown hook point does not exist",
+      "location": "src/migratory_server/server.py:603-627",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The TPS gate is under-specified and would run on hosts without CUDA",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:320",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The new tests and regression command do not fit the repo layout",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:374-376",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Verification walkthrough steps do not run as written",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:342-362",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "concern",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Viewer checks are handed to a person",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:350-351",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "performance",
+      "raw_category": null,
+      "summary": "First-tick kernel compilation is not warmed up",
+      "location": "src/migratory_server/server.py:513-518",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "documentation",
+      "raw_category": null,
+      "summary": "Small mismatches in the startup snippet",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:231-252",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "pass",
+      "category": "alignment",
+      "raw_category": null,
+      "summary": "Scope and config surface follow the slice plan",
+      "location": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md:24-41",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md",
+    "against": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice"
+  },
+  "timestamp": "2026-12-23T00:13:44.522045",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 41,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/146-slice.production-engine-gpu-adoption.md",
+      "chars": 19518,
+      "sha256": "3ef7718c7c2503cd0771d3e6df5f9894ccd5f8cf1ded84be8832cd637ee4e80e",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/140-slices.simulation-scaling.md",
+      "chars": 26227,
+      "sha256": "87cf681e0ab049995470198a6eef9a02f376f4d67dacf730ea456704e462e03b",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory_server/server.py",
+    "src/migratory_server/simulation.py",
+    "src/migratory/bench/backends/quadrants_fused_state.py",
+    "src/migratory/bench/backends/quadrants_fused_backend.py",
+    "src/migratory/engine/tick_result.py",
+    "src/migratory_server/config.py",
+    "src/migratory_server/entities.py",
+    "src/migratory_server/__main__.py",
+    "src/migratory/engine/state.py",
+    "src/migratory/bench/backends/quadrants_fused_kernels.py",
+    "src/migratory_server/force_builder.py",
+    "src/migratory_server/bounds_enforcement.py",
+    "config/default.yaml",
+    "tests/load/conftest.py",
+    "tests/load/test_quadrants_fused_tps.py",
+    "src/migratory_server/clients.py",
+    "src/migratory/engine/tick.py",
+    "src/migratory/engine/integration.py",
+    "src/migratory/bench/backends/__init__.py",
+    "tests/test_server.py",
+    "tests/test_main.py",
+    "tests/bench/test_quadrants_fused.py",
+    "tests/bench/test_subdivision_factor.py",
+    "src/migratory/engine/herding.py",
+    "src/migratory/engine/repulsor.py",
+    "src/migratory_server/tick.py",
+    ".github/workflows/test.yml"
+  ],
+  "searches": [
+    "list_files src/**/*.py in .",
+    "list_files tests/**/*.py in .",
+    "list_files config/**/* in .",
+    "grep quadrants|packages|pytest|markers|testpaths|where|hatch|setuptools|addopts in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice/pyproject.toml",
+    "grep quadrants_fused_state|GpuAgentState|_select_arch|qd\\.init|ti\\.init in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice",
+    "grep def |state\\.|result\\.|dtype|astype|tobytes in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice/src/migratory_server/logging_sim.py",
+    "grep def serialize_state|def serialize_state_update|def serialize_snapshot|astype|tobytes|np\\.asarray|ascontiguousarray in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice/src/migratory_server/protocol.py",
+    "grep SimulationManager\\(|Server\\(|load_config|config\\.load|default\\.yaml|SimulationConfig\\(|config_to_yaml in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice/tests",
+    "grep spawn_entity|remove_entity|spawn_population|\\.leadership in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice/src",
+    "list_files bench/workloads/*.yaml in .",
+    "list_files **/site-packages/quadrants/lang/misc.py in .",
+    "list_files .github/**/* in .",
+    "grep Falling back|fallback|arch=\\S*cuda|def init\\( in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice/project-documents/user",
+    "grep fail|fallback|fell back|qd\\.cpu|ti\\.cpu|x64 in /Users/manta/.config/squadron/reading-20261122/wt/migratory-146-slice/project-documents/user/slices/147-slice.quadrants-per-tick-overhead-diagnosis.md"
+  ],
+  "sections_in_document": 22,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 20,
+    "in_fences": 0,
+    "in_section": 20,
+    "surviving": 20
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 42,
+  "prompt_tokens": 1017801,
+  "cached_tokens": 864935,
+  "cache_write_tokens": 152848,
+  "completion_tokens": 21274,
+  "reasoning_tokens": null,
+  "duration_seconds": 131.64484916697256,
+  "cost_usd": 0.9127158000000002,
+  "cost_basis": "provider"
+}

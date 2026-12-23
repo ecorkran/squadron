@@ -1,0 +1,138 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Density hook reads capped counts whenever `max_neighbors` is set, pinning the dispatcher to grid",
+   "description": "Design lines 116, 158\u2013159, 251 and 409 say the signal is `filtered_counts` \"post-exclude_self, pre-cap\" and that the cap \"cannot perturb backend selection\". The code reassigns `filtered_counts` at `tick.py:71-77` whenever any profile sets `max_neighbors` (`tick.py:69`). The hook therefore sees `m \u2264 k` per agent. With k=1 (the Entry 5 scenario, journal lines 1093\u20131095), `m \u2264 1 < t\u2212h = 8`, so the dispatcher switches to grid on the first tick. It can never return, because grid\u2192brute needs `m > t+h = 12`. That is the clustered, capped regime where Entry 4 measured the grid slowest. Existing configs with `max_neighbors` would also change backend on upgrade with no YAML edit.\nAlso: the frontmatter dependencies (line 6) omit slice 112, whose block the hook sits after.\nFix: compute the signal inside `AdaptiveSpatial.query_radius_batch` from the `counts` it returns. That output is pre-cap by construction, and subtracting `n_active` removes self-matches. This drops the step-8 hook, the `hasattr` guard and the `tick.py` edit, and removes the ordering trap. Add 112 to the dependencies.",
+   "location": "src/migratory/engine/tick.py:71"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Signal is `N\u00b7\u03c0r\u00b2/A` for uniform spread, so the uniform regime selects brute, where the grid wins",
+   "description": "For a uniform spread, mean neighbors within radius is `N\u00b7\u03c0r\u00b2/A` regardless of how spread the agents are. The design's own arithmetic gives \u2248132 at N=3100, r=35, 300\u00d7300 (line 210). Line 210 nonetheless calls that uniform layout the steady-state brute case, and line 211 says spreading agents \"uniformly across the whole world\" drops the mean below 10 \"at the same N\". That is impossible under uniform density.\nUnder the design's rule (on brute, switch only when `m < t\u2212h = 8`), `m\u2248132` never switches. The journal's own uniform benchmark has the same inversion: N=2000, r=50, 1000\u00d71000 gives `m\u224815.7`. That keeps brute (switch needs `m<8`), yet the grid was 3.3\u00d7 faster (20.14 vs 6.13 ms/tick, journal lines 861\u2013881). In the test scenario, grid is chosen only when N is below about 190. At N=10\u2074, brute's n\u00d7n float64 matrix is about 0.8 GB per tick (`brute_force.py:125-128`).\nFix: calibrate before fixing the signal and threshold. Measure candidate signals (mean true neighbors, and mean 3\u00d73 candidate count relative to n, which tracks the grid's gather cost) on the Entry 4 uniform and tight-cluster cases. Then pick the signal and threshold the data supports.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:210-211"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Bit-exact parity test cannot pass once grid ticks occur",
+   "description": "Implementation step 5 requires \"bit-exact position equality against brute-force-only over N ticks\" with a sequence that exercises both backends. Grid rows come out in cell-slot order, then ascending index within a cell (`hash_grid.py:278-298`). Brute rows come out in ascending index (`brute_force.py:141-143`). The design itself says order may differ (line 431). Force sums use `np.add.reduceat` over CSR rows, so summation order changes and positions can diverge at ULP level, growing under flocking. The design also says \"identical\" (line 329), \"sets\" (line 431) and \"bit-exact\" (line 421).\nFix: compare per-tick neighbor sets for query parity, and compare positions with an explicit tolerance. Alternatively, canonicalize row order (see the determinism finding below).",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:421"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Hidden dispatcher state makes outputs depend on dispatch history, against the architecture's determinism and statelessness goals",
+   "description": "The parent requires that a tick's output be a function of state and inputs (`100-arch.behavior-engine.md:34`), and that the engine be stateless between ticks with all state in the passed arrays (`:73`). The selected backend and `_mean_neighbors` live only inside the spatial object. They are not in agent arrays, not in the replay log, and they change which backend, and so which row order and summation order, produces the next tick. Two runs with identical positions but different dispatch histories give different bits, and a replay from the log cannot reproduce the dispatcher's state. The design never restates determinism or says it is relaxed.\nFix: sort each row ascending inside `AdaptiveSpatial`, or in both backends, so both emit identical CSR. The dispatcher then becomes output-transparent, and `argpartition` tie-breaks in the cap (`neighbors.py:99`) stop depending on backend. Measure the per-row sort cost.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:110"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`_build_spatial` passes a `WorldBoundsConfig` where `HashGridQuery` needs a 4-tuple",
+   "description": "The design passes `self.config.simulation.world_bounds` (a `WorldBoundsConfig` with `width`/`height`, `config.py:46-53`) into `HashGridQuery(cell_size, world_bounds)` (design lines 226\u2013237). The constructor unpacks `x_min, y_min, x_max, y_max = world_bounds`, which raises `TypeError` on the first `grid` or `adaptive` start. The design never states the conversion (`(0.0, 0.0, width, height)`, as `build_world_bounds` does for the environment at `simulation.py:15-22`). No test in Testing Strategy covers `_build_spatial` or `_derive_cell_size`, so nothing catches it.\nFix: state the conversion and add Test Cases that construct each backend through the server wiring.",
+   "location": "src/migratory/spatial/hash_grid.py:47"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`initial_backend` is promised as configurable but is not, and constructor kwargs do not match",
+   "description": "Line 301 says \"Make it configurable (`initial_backend: \"brute\"` by default)\". `SpatialConfig` (lines 171\u2013176) and the YAML (lines 189\u2013196) have no such field. `_build_spatial` hard-codes `\"brute\"` (line 238), so an operator cannot choose grid-first, which the Risk section (line 400) assumes. Line 238 also calls `AdaptiveSpatial(threshold=, hysteresis=)`, while the class takes `threshold_mean_neighbors` and `hysteresis_band` (lines 87\u201388).\nFix: either add `initial_backend` to `SpatialConfig`, the YAML and validation, or drop the parameter and the promise. Use one set of kwarg names.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:301"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Wrong claim: `_derive_cell_size` is \"the same fallback `server.py` used in slice 105\"",
+   "description": "`server.py` has no cell-size derivation and no empty-profile fallback. Its only spatial reference is `BruteForceQuery()` at line 127, with the import at line 15. Slice 105 planned the fallback (slice 105 doc, \"Empty-profile path\", lines 268\u2013273) and was deferred before wiring (plan line 35). The helper has never run in production, and no repo test pins it. \"Identical to what slice 105 already proved\" is unsupported.\nFix: drop the claim and add Test Cases: empty profiles give `cell_size = max(width, height)`, and a grid query with zero agents returns empty.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:217-219"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Verification claims adaptive-path coverage that the design does not produce",
+   "description": "- Step 1 says tests that used `BruteForceQuery()` \"now run against `AdaptiveSpatial`\", but nothing routes them there. `test_simulation.py` constructs `BruteForceQuery()` directly at about 20 sites (e.g. line 150), and `test_flocking.py`, `test_herding.py`, `test_force_builder.py` and `test_repulsor_integration.py` do the same. Implementation step 3 (line 419) says the suite should pass \"without modification\", which contradicts line 352.\n- Step 1 passes `--ignore=tests/test_main.py` (line 350). That file is the only test that starts the server through the default config (`tests/test_main.py:69-74`), so default-adaptive wiring goes untested in step 1.\n- Step 2 pins via `MIGRATORY_SPATIAL_BACKEND` (lines 356\u2013357). Nothing in `src/` or `config/` reads that variable, so the pinned runs silently use the default backend and pass.\n- The Testing Strategy's parametrized fixture (line 432) names `conftest.py`, `test_server_tick.py` and `test_integration.py`, none of which reference `BruteForceQuery`, `HashGridQuery` or `tick(`. It does not say how the fixture reaches `_build_spatial`.\nFix: specify one mechanism, for example a `backend` argument on `_build_spatial` that the fixture calls. Either add the env var to Server Configuration with a reader or delete it. Remove the `--ignore`.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:352"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Walkthrough inputs don't match the repo config, and steps 5\u20137 cannot run as written",
+   "description": "- Steps 4\u20135 describe `test.yaml` as \"2500 entities, max_neighbors=1, soft bounds\". The committed `config/test.yaml` has 950+50 = 1000 entities (lines 44 and 51), soft bounds, and no `max_neighbors` anywhere in `config/`. The 2500-entity, capped configuration exists only as the uncommitted live run in Entry 5 (journal lines 1093\u20131095).\n- `--config test` resolves `~/.migratory/config/test.yaml` before `config/test.yaml` (`config.py:653-656`). The run therefore uses whatever the operator has at that path.\n- Step 7's heredoc is a placeholder (`... simulation.spatial.backend: kdtree`, line 388) and not valid YAML.\n- Step 6 names no config files and compares against \"slice 105 (grid-only)\" behavior that never shipped.\n- Step 5's \"strictly >=\" average TPS over 6000 ticks (line 380) has no tolerance and no paired-run design, so it will fail on noise.\nFix: commit a named config with the cap and 2500 agents. Write step 7's YAML in full. State a tolerance or a paired measurement.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:376"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Unspecified YAML edge cases for the new section",
+   "description": "- A `spatial:` key with no children parses to `None`, which is common when children are commented out. The sibling sections handle `None` as defaults (`config.py:524-526` and `:537-539`). A naive `_validate_spatial(data)` raises `AttributeError`, not `ConfigError`. This breaks the requirement that omitting the section defaults to adaptive (line 333).\n- Unknown keys are silently ignored by convention (`tests/test_config.py:50-52`). A typo such as `grid_threshold_mean_neighbours` reverts to 10.0 without a message, which defeats the operator tuning surface promised at line 314.\n- A scalar `spatial: grid` is not specified.\nFix: decide each case in a Test Cases line. `None` gives defaults, a non-mapping gives `ConfigError`, and an unknown key either gives `ConfigError` or is documented as ignored.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:198-204"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "`tick.py` gains a duck-typed hook that the design itself says it avoids",
+   "description": "`tick()` is typed `spatial: SpatialQuery` (`engine/tick.py:17`), and the protocol has no `record_density` (`interface.py:12-43`). The `hasattr` guard adds a hidden dependency on one backend's optional method. The design's own rationale says `tick.py` should know nothing about dispatch (lines 262 and 164), and the parent's pluggable-spatial principle says the engine depends on the interface only (`100-arch.behavior-engine.md:48`).\nFix: remove the hook as described in the first finding. If `tick.py` must call it, use a separate `@runtime_checkable` narrow protocol in `interface.py` with an `isinstance` check.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:158-162"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "NFR for the spatial path is not restated, and targets stop at N=2500 with no tolerance",
+   "description": "The parent states \"support tens of thousands of agents at full behavioral fidelity on a single CPU process\" (`100-arch.behavior-engine.md:36`), and a tick must fit its budget (`:96`). This slice touches the spatial path but never restates the NFR. Its targets are N=2000\u20133000 (line 42) and \"\u2265 brute-only average\" (line 380). The mechanism also cannot serve the NFR: per the second FAIL, uniform spread keeps brute selected, and brute's matrix is about 0.8 GB per tick at N=10\u2074.\nFix: restate the NFR with its target (N and tick budget), and say which regime the dispatcher must hit.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:380"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Live-tuning requirement conflicts with the design's static-knob exclusion",
+   "description": "The plan's entry 113 (line 50) says the config exists \"so the operator can tweak the crossover live while experimenting\". The design excludes runtime tuning and calls the threshold \"a static operator knob\" (line 51). Its Provides section calls a YAML edit read at startup a \"live crossover-tuning surface\" (line 314). Config loads once at start (`__main__.py:37-38`). Either add a reload mechanism, which is a scope change, or amend the plan's wording to \"restart with new YAML\". Pick one and state it.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:51"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Proportionality: much of the document restates other documents or covers cases the slice does not have",
+   "description": "Cut or compress:\n- **Value (lines 21\u201329)** restates journal Entries 4 and 5. Reduce to two sentences and a pointer.\n- **Density signal rationale (lines 118\u2013127)** and **Density Signal vs. Fill Ratio\u2026 (lines 268\u2013278)** give the same rejection reasons twice.\n- **Default Threshold Choice (lines 206\u2013213)** is a back-of-envelope calculation that is wrong (see the second FAIL). Replace it with \"10.0 is a starting point; calibrate per deployment\".\n- **Single Backend Per Tick vs. Per-Agent (lines 286\u2013292)** restates the exclusions at lines 49\u201350.\n- **Risks and Non-Risks (lines 402\u2013409)** cover a stale threshold across deployments, a future brute-force `build()` that might not be a no-op, and a restated slice-112 interaction.\n- **Special Considerations and cache warmth (lines 437\u2013439)** propose future refinements.\n- **Provides to Other Slices (lines 311\u2013315)** lists speculative consumers such as LOD.\n- **Consumes from Slice 105 (lines 71\u201373)** repeats lines 57\u201369.\n- **Unit tests** appear three times (lines 343\u2013344, 362\u2013366, 429\u2013433), and steps 6\u20137 (lines 382\u2013392) duplicate Test Cases lines.\n- **`initial_backend`** (lines 37, 142\u2013143, 301) has nothing that uses it; see the wiring finding.\nThe design could roughly halve. Keep the wrapper-vs-`tick.py` and config decisions.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "`BruteForceQuery.build()` is not a no-op",
+   "description": "Lines 108 and 404 say brute's `build` \"does nothing today\". `brute_force.py:51-53` copies all positions on every build. The effect is harmless: the wrapper builds and queries the selected backend each tick, so a skipped build cannot reach a query. Correct the claim; skipping saves an O(n) copy on grid ticks.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:108"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Wrong citation: Entry 4 addendum does not propose mean neighbors",
+   "description": "Line 122 says the addendum and Entry 5 both identify mean neighbors as the cost proxy. The addendum proposes `max(cell_counts)` (journal lines 1042\u20131046), which the design itself rejects at lines 124\u2013127. Only Entry 5 (lines 1146\u20131155) identifies raw density. Cite Entry 5 only.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:122"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Complexity and sum claims are wrong, and the zero-agent case is unhandled",
+   "description": "- Line 340 says `record_density` is O(1) and that `counts.sum()` is a BLAS reduction. It is an O(n_active) NumPy reduction.\n- Line 278 says brute does an `n\u00b2/2` scan. It computes `n_active \u00d7 n` (`brute_force.py:110-127`).\n- Lines 25 and 116 divide by `len(counts)`. With zero active agents this raises `ZeroDivisionError`. The server path guards `count > 0` (`simulation.py:104`) and never passes `active_indices`, so this is not reachable today, but the engine API accepts it (`engine/tick.py:20`). Add a Test Case: empty counts means no switch and no division.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:340"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Minor internal inconsistencies",
+   "description": "- Frontmatter `interfaces: []` (line 7), but the document provides a dispatcher pattern and a density feed (lines 311\u2013315).\n- The scope says the perf entry covers N=2000\u20133000 (line 42), and step 6 says N=2500 (line 422).\n- Risk line 398 says step 4 \"includes band sensitivity\", but step 4 sweeps only the threshold (line 369).\n- Line 27 says \"raw counts\", and line 116 says post-`exclude_self`.\n- Line 187 says omitting the section \"preserves current behavior\" and in the same sentence says \"the default changes from brute-force to adaptive\".\n- \"`tick.py`\" is ambiguous. The engine tick is `src/migratory/engine/tick.py`; `src/migratory_server/tick.py` is the TickLoop. Name the path.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Sweep harness lives in `/tmp` and is not reproducible",
+   "description": "The Entry 6 numbers depend on `/tmp/bench_adaptive.py`, \"constructed during implementation\". That file is outside the repo and will not survive. Commit the harness under the repo or describe the procedure in the perf journal.",
+   "location": "project-documents/user/slices/113-slice.adaptive-spatial-dispatch.md:369"
+  }
+ ]
+}

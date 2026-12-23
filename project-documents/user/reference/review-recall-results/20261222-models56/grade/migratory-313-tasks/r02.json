@@ -1,0 +1,96 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 3.4's `test_reflect_policy_flips_velocities_at_edges` can't pass with the stated setup",
+   "description": "Task 3.4 (lines 231-232) places an agent at `(99, 50)` with velocity `(10, 0)`, steps once, and asserts `vx < 0`. `integrate` clamps speed to `max_speed` before moving. The existing `_profile()` helper in `tests/test_simulation.py:86` uses `max_speed=5.0`, and tests use `dt=0.05`. The agent ends at about `99 + 5*0.05 = 99.25`, or `99.5` unclamped. It never crosses 100, so `REFLECT` doesn't fire and `vx` stays positive. The \"50 steps\" tests also depend on this. With speed \u22645 and `dt=0.05`, an agent can travel at most about 12.5 units in 50 steps. \"Placed near the edges\" (line 226) must therefore mean within about 12 units of an edge, and the task doesn't say so. Fix: give the edge test a position within `max_speed*dt` of the edge (for example `x=99.9`). Also say which `max_speed` and `dt` the shared setup uses, and how far from the edge the seeded agents start.",
+   "location": "src/migratory/engine/integration.py:41-44"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The planned integration tests are not in `tests/test_simulation.py`",
+   "description": "The plan says Task 3.4 adds `TestBoundsPolicyIntegration`. The file's classes (`TestBuildWorldBounds`, `TestSimulationManagerConstruction`, `TestStepNoEntities`, and others) include no such class. A grep for `apply_bounds_policy`/`BoundsPolicy` in `tests/` finds nothing that runs `step()` with WRAP or REFLECT. `tests/test_force_builder.py` and `tests/test_repulsor_integration.py` only exercise force building and `SOFT`. Nothing tests that `step()` calls enforcement for WRAP/REFLECT, or that it skips enforcement for OPEN. That leaves slice success criteria 10 and 11 unverified, even though the task file and slice both say `status: complete` (line 9 of each).",
+   "location": "tests/test_simulation.py:133"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 3.1 describes `world_bounds` as a new required argument, but the real parameter is optional",
+   "description": "Task 3.1 (line 186) says \"add a new required keyword argument\". The slice design (line 272) says the same. The existing signature is `world_bounds: WorldBoundsConfig | None = None`, and it falls back to `entity_manager.world_bounds` (lines 72-75). The tests rely on that fallback. About 20 `SimulationManager(...)` calls in `tests/test_simulation.py` (lines 137-565) omit `world_bounds`. Making it required would break all of them, plus `tests/test_force_builder.py:201`. The \"update call sites\" steps in 3.4 and 3.5 only exist because of the wrong claim. The success criterion \"`SimulationManager(...)` requires `world_bounds`\" (line 191) contradicts the code.",
+   "location": "src/migratory_server/simulation.py:57-76"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 3.5 names a test file that doesn't construct `SimulationManager`",
+   "description": "Task 3.5 (line 241) lists `tests/test_clients.py` as a file that may construct `SimulationManager` directly. It doesn't. The files that do are `tests/test_simulation.py`, `tests/test_force_builder.py:201`, `tests/test_repulsor_integration.py:53` and `tests/test_server.py`. `test_repulsor_integration.py` already passes `world_bounds`. The task should name the real call sites. Its reference to \"slice 309's Task 3.2\" can't be checked from this repo.",
+   "location": "tests/test_clients.py"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "No task covers `config_to_yaml`, and the slice's claim about it is wrong",
+   "description": "The slice (lines 224-227) says `yaml.dump` serializes a `StrEnum` as a plain string automatically. It doesn't: a `str` subclass dumps with a Python object tag, and `safe_load` can't read that back. `dataclasses.asdict` keeps the enum instance. The code only works because of a `_serialize_for_yaml` helper (config.py:657-669). Neither the \"Files touched\" list nor any task creates or mentions that helper. Task 1.4's round-trip test would fail on a codebase without it. The slice's success criterion 5 requires a reloaded `ServerConfig` equal to the original. The round-trip test (line 88) only asserts that the policy matches. Add a task or step for the serializer, and make the test compare whole `ServerConfig` objects.",
+   "location": "src/migratory_server/config.py:657-681"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Tasks 1.1\u20131.3 and 5.4 repeat work that already exists, with stale line numbers",
+   "description": "`BoundsPolicy` already exists with a fourth `SOFT` member. The task says to define a three-variant enum (lines 48-55). `WorldBoundsConfig` is at config.py:47, not \"line 25\". `_validate_world_bounds` is at line 180, not \"around line 156\". The loader already has `policy` handling plus `soft_bounds` validation (lines 198-248). `CHANGELOG.md` lines 27-42 already contain the slice 313 entries that Task 5.4 would add. The `match` in `bounds_enforcement.py:38-46` already handles `SOFT`, whereas Task 2.1 lists three variants. Executed as written, the plan redefines the enum and duplicates the changelog entries. Re-baseline the file against the current code, or mark these tasks as already done.",
+   "location": "src/migratory_server/config.py:17-23"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The viewer walkthrough is handed to a person, and it edits the shipped config in place",
+   "description": "Task 5.2 (lines 295-308) has a person watch a viewer for 30\u201360 seconds and eyeball the result. It also has them edit `config/test.yaml` to `reflect`, then `open`, and then restore it by choice (\"whichever policy you want to keep\"). None of this needs credentials or spend. An agent can copy the config to a temp file, set the policy there, and run `python -m migratory_server --config <tmp>`. It can then connect with a short websocket client, read the snapshots, and assert that positions stay inside the world for WRAP and REFLECT and escape for OPEN. If the run is killed between steps 6 and 8, the shipped `test.yaml` is left at `reflect` or `open`, and only a person editing the file fixes it. Using a temp copy removes that state.",
+   "location": "unverified"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkboxes and given their own tasks",
+   "description": "Tasks 1.5, 2.4, 3.6, 4.3 and 5.5 each give a commit its own task and write it as `- [ ] **Commit:** ...`. Commit markers must be plain `**Commit**:` lines, not checkboxes or tasks. Make them plain lines at the end of Tasks 1.4, 2.3, 3.5 and 4.2, and at the end of the last docs task.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:93-96"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The task file is heavier than a 2/5 slice needs",
+   "description": "The file has 5 sections and 5 commit tasks, which comes to about 20 tasks.\n- **Merge:** Tasks 4.1 and 4.2 are one-line YAML edits and can become one task.\n- **Merge:** Tasks 5.3\u20135.5 are three doc-only edits and can become one task.\n- **Cut:** Task 5.1 repeats Task 3.5 and walkthrough step 2.\n- **Cut:** The parametrized \"dispatch does not raise\" test (line 171) duplicates every per-policy test.\n- **Merge:** `test_open_is_noop_positions` and `test_open_is_noop_velocities` can be one test.\n- **Cut:** Step-by-step detail such as \"Confirm the dataclass is still frozen\" (line 63), \"Confirm \u2026 zero overhead\" (line 209) and the per-line mask recipes in 2.2 dictates implementation the slice doesn't require.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:251-325"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Shipped configs are checked only by a one-off command, not a test",
+   "description": "Success criterion 12 (`test.yaml` and `default.yaml` use `wrap`) is verified in Tasks 4.1 and 4.2 only by a `python -c` print. The existing `tests/test_config.py:44` test loads `default.yaml` but doesn't assert the policy. A short assertion there would make it a real check. `test.yaml` has no loading test at all.",
+   "location": "tests/test_config.py:44"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Wrap can produce exactly `width` for a tiny negative overshoot",
+   "description": "`np.mod(-1e-17, 100.0)` rounds to `100.0`, which breaks the half-open `[0, width)` claim in success criterion 7. This is rare and has little visible effect, so it needs no new task. Task 2.3's `test_wrap_edge_exact_upper` doesn't cover it.",
+   "location": "src/migratory_server/bounds_enforcement.py:59-60"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Active-slice-only behavior has no test",
+   "description": "Task 2.2's success criterion says the inactive tail of the arrays isn't touched. No test in Task 2.3 or 3.4 checks that. For example, 3.4 could use an `EntityManager` with `count < capacity` and a seeded out-of-bounds tail row.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:143"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The task file says `status: complete` before the work in its own tasks",
+   "description": "The frontmatter is already `complete`, but every checkbox is unchecked. Task 5.3 (line 313) then sets that same status as an action.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:9"
+  }
+ ]
+}

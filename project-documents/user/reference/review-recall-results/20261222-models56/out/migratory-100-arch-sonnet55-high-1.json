@@ -1,0 +1,362 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Engine is declared stateless, but the design needs persistent per-agent and per-world state",
+      "description": "Line 70 says \"the engine is stateless between ticks \u2014 all state lives in the arrays passed to it.\" Several other parts of the design need state that the document never places:\n- **Stigmergy** (line 77). Swarm agents react to \"reinforced paths\". Something has to write that field, and nothing is named as the writer.\n- **Pack target selection** (line 111) and **flight response**. These need an agent to keep a chosen target or a flee timer across ticks, so each agent needs auxiliary state.\n- **Leadership** (line 109). A leader assignment has to persist.\n- **Home-range centers** (line 76). These are per-agent data that no array is said to hold.\n- **RNG state**. Boids normally need jitter, and the document never mentions randomness.\n- **Spatial index.** Whether it is rebuilt each tick or cached is undefined.\n\nThe \"Forces, not decisions\" principle (line 41) rules out state machines. Target persistence is exactly a state machine. Pick one of two options:\n- Define the full per-agent state schema, including these auxiliary arrays and an RNG state or seed discipline.\n- Say plainly that the engine holds a small amount of managed state, and define who owns it.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Engine interface is described two incompatible ways",
+      "description": "Lines 62-70 describe one pure function, `tick(state, env, subset) \u2192 state`. Line 81 says the interface is \"tick the simulation forward, query agent state, register/remove agents.\" Those are different designs. A stateless function has nothing to query. The world server doc (300-arch, line 70) says the server owns entity lifecycle and array allocation, so engine-side register/remove duplicates that ownership. Other gaps in the same area:\n- Line 39 describes separate arrays (positions, velocities, profile indices). Lines 62 and 70 say \"the current agent state array\" and \"returns the updated state array\", in the singular.\n- \"Returns the updated state\" doesn't say whether the update is in place or on a copy.\n- Double-buffering is not specified. A synchronous update, where every agent reads the previous tick's positions, is required for determinism and for subset ticking. In-place updates would let agents read neighbors already updated this tick.\n- Dead or free slots are not handled. The world server pre-allocates to a capacity, and removals leave holes. The document doesn't say whether the engine takes an alive mask or an active count.\n\nDefine one signature and write down the state container type, mutability, and slot validity.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:62-81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Tick determinism\" is over-claimed and its prerequisites are unspecified",
+      "description": "The goal claims replay and \"regions must agree on simulation results from shared boundary state.\" Several things undermine this:\n- No RNG policy exists.\n- NumPy reductions and neighbor ordering are order-sensitive in floating point. Spatial-hash or KD-tree result order changes sums.\n- Float32 versus float64 is left open (line 95).\n- Cross-machine or cross-library reproducibility is not guaranteed.\n- Distributed agreement would need bitwise-identical results across hosts, which NumPy doesn't promise. Only same-binary replay on one machine is realistic.\n\nThe world server's replay logging (300-arch line 92) relies on this guarantee (\"log only initial state plus non-deterministic inputs\"). Scope the guarantee to single-machine, same-build replay. Require canonical neighbor ordering or order-independent accumulation. Specify seeded per-tick RNG. Drop the distribution claim until it is needed.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Neighbor-query interface is the hardest part of the design and is not defined",
+      "description": "The \"Pluggable spatial queries\" principle (line 45) and the \"Neighbor query cost dominance\" consideration (line 87) both say the interface must allow replacement with a spatial hash, KD-tree or GPU strategy. Neither defines what the interface returns. Neighbor counts vary per agent, so the result is ragged. That is the main obstacle to vectorization, and it works against the line-99 constraint of \"no dynamic allocation\" and \"no per-agent branching\". Options include padded fixed-K arrays, CSR-style offsets plus indices, and pair lists. Each leads to a different force-kernel design, and a GPU path pushes toward fixed-K. Open questions:\n- Is the query per agent or bulk?\n- Is there a build/query split, so an index is built once per tick?\n- Is there a neighbor cap? 300-arch assumes about 100 neighbors per entity.\n- How does the query use the subset (query only active agents against all agents)?\n\nWithout these, \"replaceable without touching force code\" is an assertion. Fix the return shape first.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:45",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Subset-evaluable tick does not carry what variable-rate ticking needs",
+      "description": "The principle promises that agents evaluated at 1/4 or 1/16 rate work through an index array or mask. A reduced-rate agent needs an integration `dt` that is a multiple of the base step. The interface has no per-agent `dt` or step multiplier. Two other consequences go unaddressed:\n- Non-active agents are stale or extrapolated when neighbors read them (line 65). The document doesn't say whether they are held at their last position or advanced ballistically between evaluations.\n- A multi-step integrator such as Verlet (line 93) breaks under variable `dt` unless the previous step size is stored.\n\nAdd per-agent `dt` (or a step-multiplier array) to the tick contract now, or the interface will be reworked when the world server tries to use it. Also say the mask versus index-array choice is a single form, or define the conversion.",
+      "file_ref": null,
+      "category": "extension-points",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Environment interface conflicts with the GPU-compatibility and no-callback constraints, and stigmergy needs writes",
+      "description": "Line 47 describes a \"read-only interface\" queried for terrain elevation, resources, threat zones and season. Line 99 requires \"no callbacks into Python during the hot loop.\" Per-agent calls into an environment object would violate that. The environment has to be passed as bulk-sampleable arrays, such as grids or a snapshot, or as a vectorized `sample(positions)` call. The document names neither. Stigmergy for swarm agents (line 77) means agents deposit into a field, which contradicts read-only. Either the engine outputs deposits for the world server or environment to apply, or the interface needs a write path. The environment layer is also unbuilt (300-arch lists it as a future slice), so this contract is currently one-sided.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Swarm-intelligence archetype has no slice and conflicts with the design",
+      "description": "Five archetypes are named as goals (lines 27 and 72-77). The slices cover flocking, herding, predator-prey and pack, and territorial. Nothing covers swarm or stigmergy. It depends on the unresolved write path above and has no owner. Either add a slice and resolve the field ownership, or explicitly defer the archetype and remove it from the \"five archetypes\" fidelity goal.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:101-115",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Aggregation interface and GPU-path commitments are speculative and overweight for this document",
+      "description": "Line 97 says aggregates are \"presented through the same neighbor query interface,\" and the \"Aggregation interface support\" slice (line 115) builds on that. Aggregates have no per-agent velocity or profile index. They have count, dispersion and mass, so forces against them are count-weighted and need different math. A shared neighbor interface would therefore have to carry heterogeneous records. The world server's aggregation design is not built or specified at the interface level. The slice is last in the order and has no definition, so it should be cut from this architecture and revisited when the world server defines aggregates. The GPU-path paragraph (line 99) and the \"pluggable KD-tree/GPU\" text add design pressure with no consumer at the 10K\u201320K target. Keep only the two cheap invariants: bulk array-in/array-out kernels and subset-evaluable tick.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97-99",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Inter-archetype interaction model contradicts \"profile as data\" and \"forces, not decisions\"",
+      "description": "Line 91 acknowledges that wolf-versus-elk separation differs from elk-versus-elk, and that profile-to-profile rules add \"a combinatorial dimension.\" Pack target selection (line 111) is an argmin or argmax decision over neighbors. The document treats this as a parameter-space note, but it decides the core data model:\n- A P\u00d7P interaction matrix indexed by profile index is a first-class structure the engine must own, and the document gives no layout for it.\n- Lookup per pair in a vectorized kernel means a gather over the matrix.\n- Target selection is not a force and breaks the \"sum forces and integrate\" claim.\n\nChoose the model now. For example, define an interaction-matrix schema in profile data and a vectorized target-selection step with persistent per-agent target state. Don't leave it as a parameter-tuning concern.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Performance ceiling for the stated target is unvalidated and the Python-process integration is unaddressed",
+      "description": "\"Tens of thousands of agents at full fidelity on a single CPU process\" is the headline goal. No tick budget or benchmark exists. 300-arch assumes 20 ticks/s, which is a 50 ms budget, with about 100 neighbors each. A 20K-agent run is about 2M pair evaluations per tick plus index build, each with several NumPy temporaries. That is plausible but unproven, and could miss the budget. The \"initial O(n\u00b2)\" option (line 45) is unusable at that scale. A 20K\u00d720K float64 distance matrix is about 3.2 GB, so naive O(n\u00b2) is only viable for tests. The document also doesn't say the tick is a long synchronous call. It lives in an asyncio process (300-arch), so the world server must run it in an executor or thread. The document should say so, require the engine to hold no shared mutable globals, and note that NumPy only partially releases the GIL. Add a benchmark acceptance criterion to the first slices (for example, N agents \u00d7 K neighbors in X ms) and name SciPy `cKDTree` or a NumPy spatial hash as the concrete first strategy.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:33",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Load-bearing numeric decisions are left open",
+      "description": "Several choices that drive every downstream slice are deferred with \"needs validation\" or \"should define\":\n- **SoA versus AoS.** Line 39 already decides contiguous typed arrays, and line 85 says \"natural fit... needs validation.\"\n- **Float32 versus float64.** Line 95 says \"the engine should define its internal precision.\" This affects determinism, serialization and memory. At 500K entities the world server doc says 24 MB, which implies float32 state.\n- **Integrator.** Line 93 lists Euler, Verlet and semi-implicit Euler. Velocity-dependent forces such as alignment don't fit Verlet cleanly. Pick semi-implicit Euler with a speed and steering-force clamp.\n- **Boundary conditions.** Nothing says how the engine handles world edges (wrap, reflect or steer), though 300-arch gives the world finite bounds.\n- **Speed and force limits.** These are never mentioned.\n\nMake these decisions in this document. They are cheap to settle and expensive to retrofit.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:85-95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Broken and inconsistent cross-references to the world server document",
+      "description": "Line 21 assigns the tick loop to \"300-arch\". Line 122 links `200-arch.world-server-foundation.md`, but that file doesn't exist. The actual file is `300-arch.worldserver-foundation.md`. The frontmatter `dependsOn` (line 9) lists only the concept document, although the engine depends on contracts from the world server (aggregates, environment, entity capacity). Fix the link and the numbering, and list the dependency.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:21",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Slice ordering puts the neighbor-query abstraction after flocking",
+      "description": "Flocking (slice 2) needs neighbor queries, and slice 3 then \"replaces naive queries\" with the abstraction. Since line 87 says the interface must be right up front, define the interface (return shape) with or before flocking. Otherwise force kernels are written against an ad hoc shape and then rewritten.",
+      "file_ref": null,
+      "category": "extension-points",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:105-107",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "No validation criteria for archetype fidelity and no failure handling",
+      "description": "\"Visually and statistically distinguishable\" has no metrics, such as polarization, nearest-neighbor distance distribution or group-size distribution. Failure modes are unaddressed: NaN or inf from zero-distance division in separation, an out-of-range profile index, a subset index out of bounds, and capacity overflow. State whether the engine validates or assumes valid input, and how a NaN is contained so it doesn't spread through the neighbor sums.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:27",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Engine is declared stateless, but the design needs persistent per-agent and per-world state",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Engine interface is described two incompatible ways",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:62-81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "\"Tick determinism\" is over-claimed and its prerequisites are unspecified",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Neighbor-query interface is the hardest part of the design and is not defined",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:45",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "extension-points",
+      "raw_category": null,
+      "summary": "Subset-evaluable tick does not carry what variable-rate ticking needs",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Environment interface conflicts with the GPU-compatibility and no-callback constraints, and stigmergy needs writes",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Swarm-intelligence archetype has no slice and conflicts with the design",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:101-115",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Aggregation interface and GPU-path commitments are speculative and overweight for this document",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97-99",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "Inter-archetype interaction model contradicts \"profile as data\" and \"forces, not decisions\"",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "Performance ceiling for the stated target is unvalidated and the Python-process integration is unaddressed",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:33",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Load-bearing numeric decisions are left open",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:85-95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Broken and inconsistent cross-references to the world server document",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:21",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "extension-points",
+      "raw_category": null,
+      "summary": "Slice ordering puts the neighbor-query abstraction after flocking",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:105-107",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No validation criteria for archetype fidelity and no failure handling",
+      "location": "project-documents/user/architecture/100-arch.behavior-engine.md:27",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-100-arch"
+  },
+  "timestamp": "2026-12-22T21:59:36.819898",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 3,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/100-arch.behavior-engine.md",
+      "chars": 14571,
+      "sha256": "92b6d907f78dbb6c1fd76ea48e61e9fc7a9e18e4448fa3bfbcb6ba69fef15df9",
+      "whole": true
+    }
+  ],
+  "files_read": [],
+  "searches": [
+    "list_files project-documents/user/**/*.md in .",
+    "grep tick\\(|behavior engine|BulkForce|float32|Float32|float64|aggregate|register|query in /Users/manta/.config/squadron/reading-20261122/wt/migratory-100-arch/project-documents/user/architecture/300-arch.worldserver-foundation.md",
+    "grep BulkForce|NumPy|numpy|Python|Float32|float64|stigmergy|Numba|JAX|CuPy|tens of thousands|10K in /Users/manta/.config/squadron/reading-20261122/wt/migratory-100-arch/project-documents/user/project-guides/000-concept.migratory.md"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 4,
+  "prompt_tokens": 42875,
+  "cached_tokens": 33076,
+  "cache_write_tokens": 9793,
+  "completion_tokens": 8871,
+  "reasoning_tokens": null,
+  "duration_seconds": 67.1124452080112,
+  "cost_usd": 0.1318452,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,283 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Date override match skips the busy-time check, allowing double-bookings",
+      "description": "When a slot falls inside a date override, `if (dateOverrideExist) return true;` exits before `busy.every(...)` at line 153. Existing bookings and external calendar events are therefore ignored on any day with an override.\n\nBoth availability passes are affected, because they spread `dateOverrides` and `busy` from the user's schedule: fixed hosts at `slots.ts:488` and loose hosts at `slots.ts:513`. An override should replace only the working-hours check, and the function should then continue to the busy check.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:133-135",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "A slot is rejected if it falls outside any one interval, instead of outside all of them",
+      "description": "`workingHours.find(...)` returns true as soon as one same-day interval does not contain the slot. With Monday 09:00\u201312:00 and 13:00\u201317:00, a 10:00 slot fails the second interval and a 14:00 slot fails the first, so the whole day is empty.\n\nUsers with a single shift are also affected. `getWorkingHours` (`packages/lib/availability.ts:101-121`) splits shifts that cross UTC midnight into two entries. For a Mon\u2013Fri Hawaii 9\u20135 schedule, Tuesday to Friday UTC each contain both an early and a late interval, and every slot on those days is rejected.\n\nThe same defect occurs in the override check at `packages/trpc/server/routers/viewer/slots.ts:106-128`. An override day with two ranges, which `DateOverrideInputDialog` and `DateOverrideList` support, rejects every slot. The check should accept a slot if at least one matching interval contains it.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:138-151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Override shift wraps at midnight, dropping slots or placing them on the wrong day",
+      "description": "The shifted start and end are reduced to `hour() * 60 + minute()`, which discards any change of day.\n- **Dropped slots:** For a New York organizer (UTC-5) with a 09:00\u201317:00 override and a Tokyo invitee, the offset is +840 minutes. Start becomes 1380 and end becomes 420. `buildSlots` skips ranges where `start >= end` (line 68), so the override yields no slots.\n- **Wrong day:** If both ends wrap, as with a 14:00\u201317:00 override, the range becomes 04:00\u201307:00 on the same invitee day instead of the next one.\n\nThe `activeOverrides` filter at `packages/lib/slots.ts:206-208` contributes to this. It compares the organizer's wall-clock time, stored as UTC, with the invitee's real day boundaries. Converting each override to real start and end instants, then clipping them to the invitee's day, would fix both cases.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/slots.ts:211-225",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Working-hours check uses today's UTC offset, so valid slots disappear across DST changes",
+      "description": "`workingHours` is converted to UTC using the current offset (`dayjs().tz(...).utcOffset()` in `packages/lib/availability.ts:72-74`). Slot times, however, are already DST-corrected for their own date by `getTime` in `packages/lib/slots.ts:102-111`. The new check compares the two directly.\n\nFor example, a New York 09:00\u201317:00 schedule viewed in December becomes 14:00\u201322:00 UTC. A valid 09:00 EDT slot in July is 13:00 UTC, so it is rejected and the first hour of each day is lost. In the opposite direction, late slots are lost.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:139-146",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Override slots receive the DST correction twice",
+      "description": "The new offset is computed at the override's own date, so it already accounts for DST. `buildSlots` then adds `organizerDSTDiff - inviteeDSTDiff` to every slot (`packages/lib/slots.ts:102-111`). That correction was designed for working hours expressed in today's offset.\n\nTake a New York organizer and an India invitee viewing a July override in December. The start is correctly computed as 18:30 IST, then moved a further 60 minutes earlier to 17:30 IST. The error appears whenever the two zones' DST differences do not cancel out.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/lib/slots.ts:212-214",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overrides are matched by UTC calendar date rather than by the organizer's date",
+      "description": "An override is applied only when its shifted start has the same UTC date as the slot. This fails for overrides that span UTC midnight. A Los Angeles override of 10:00\u201318:00 PST covers 18:00Z to 02:00Z the next day.\n- Slots from 00:00Z onward do not match and fall through to normal working hours.\n- If the next day also has an override, those slots are compared with that later override and rejected.\n- A blocked day in India starts at 18:30Z on the previous date, so most of that day's slots never match the block.\n\nThe left side also calls `dayjs(date.start)...format()` in the server's local timezone, while the right side is formatted in UTC. Results therefore depend on the host's timezone. Comparing both values in `organizerTimeZone` would fix this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:109-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Blocked-day check compares Dayjs objects by reference and never matches",
+      "description": "`dayjs(a).add(...) === dayjs(b).add(...)` compares two newly created objects, so it is always false. This branch is meant to catch \"unavailable all day\" overrides, which are stored with equal start and end times.\n\nMost blocked slots are still rejected by the later before/after comparisons. A slot that starts exactly at the override instant, or that spans it, passes and is returned as available. Use `.isSame()` or compare `.valueOf()`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:114-116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Slot end time is not checked against the end of working hours or overrides",
+      "description": "`end` is calculated from `slotStartTime`, exactly like `start`, so event length is ignored. A 60-minute slot starting at 16:45 passes against a 17:00 finish.\n\nThe override branch has the same gap at `packages/trpc/server/routers/viewer/slots.ts:123`, where only `slotStartTime.isAfter(end)` is tested. `getSlots` limits slot length against the combined availability, but this per-host check does not enforce it for each host. Use `slotEndTime` in both places, and handle slots that cross midnight.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:141-143",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The added test does not cover the new availability branches",
+      "description": "The only new case uses a +6:00 invitee with a +5:30 organizer. That is a 30-minute shift with no day change, no DST and one override range, so it cannot expose the failures above.\n\nBehavioral cases are needed for:\n- a booking on an override day\n- split working hours and multiple override ranges\n- a schedule that crosses UTC midnight\n- an all-day block\n- a large organizer/invitee offset\n- a date across a DST change",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "apps/web/test/lib/getSchedule.test.ts:788-804",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`organizerTimeZone` has no effect in the reserved-slot check",
+      "description": "This call passes `organizerTimeZone` but neither `dateOverrides` nor `workingHours`. The parameter is only read inside the `dateOverrides.find` callback, which never runs on the default empty array. The `userSchedule` lookup for each slot and user is therefore unused work and can be removed.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/slots.ts:579-586",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Date override match skips the busy-time check, allowing double-bookings",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:133-135",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "A slot is rejected if it falls outside any one interval, instead of outside all of them",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:138-151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Override shift wraps at midnight, dropping slots or placing them on the wrong day",
+      "location": "packages/lib/slots.ts:211-225",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Working-hours check uses today's UTC offset, so valid slots disappear across DST changes",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:139-146",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Override slots receive the DST correction twice",
+      "location": "packages/lib/slots.ts:212-214",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Overrides are matched by UTC calendar date rather than by the organizer's date",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:109-112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Blocked-day check compares Dayjs objects by reference and never matches",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:114-116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Slot end time is not checked against the end of working hours or overrides",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:141-143",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The added test does not cover the new availability branches",
+      "location": "apps/web/test/lib/getSchedule.test.ts:788-804",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`organizerTimeZone` has no effect in the reserved-slot check",
+      "location": "packages/trpc/server/routers/viewer/slots.ts:579-586",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330",
+    "diff": "4b23bcf8914b88da2d69aa44331baa835529f278...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T22:01:55.042774",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 13,
+  "injected": [],
+  "files_read": [
+    "packages/trpc/server/routers/viewer/slots.ts",
+    "packages/lib/slots.ts",
+    "apps/web/test/lib/getSchedule.test.ts",
+    "packages/lib/availability.ts",
+    "packages/core/getUserAvailability.ts",
+    "packages/core/getAggregateWorkingHours.ts"
+  ],
+  "searches": [
+    "grep dateOverrides|getWorkingHours\\(|getAggregateWorkingHours in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330",
+    "list_files packages/core/getAggregate* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330",
+    "grep from \"(@calcom/lib/slots|\\.\\./slots|\\./slots|@lib/slots)\"|getSlots\\(|getTimeSlots\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330",
+    "grep Timezones|WithDateOverride|IstWorkHours:|\\+6:00|setSystemTime|useFakeTimers in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/apps/web/test/lib",
+    "grep ranges|TimeRange|utc in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330/packages/features/schedules/components",
+    "list_files node_modules/dayjs/plugin/timezone.js in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330",
+    "grep TZ=|process\\.env\\.TZ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca8330"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 9104,
+  "diff_chars_injected": 9104,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 10,
+    "in_fences": 0,
+    "in_section": 10,
+    "surviving": 10
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 14,
+  "prompt_tokens": 106320,
+  "cached_tokens": 65076,
+  "cache_write_tokens": 41238,
+  "completion_tokens": 8518,
+  "reasoning_tokens": null,
+  "duration_seconds": 68.91164250019938,
+  "cost_usd": 0.5138353,
+  "cost_basis": "provider"
+}

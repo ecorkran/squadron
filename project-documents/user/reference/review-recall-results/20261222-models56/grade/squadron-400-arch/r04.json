@@ -1,0 +1,110 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Review findings have no noise floor, and nothing in scope creates one",
+   "description": "Line 33 says LLM-derived signals (audit and review) \"carry their own noise floor\". Line 75 says reports show LLM-sourced numbers against it. Only the audit has one: `AuditNoiseFloor` is built from repeated `AuditRun`s at one commit. No review noise floor exists, and Scope (line 27), the slices (lines 103-107) and the baseline command don't produce one.\n\nThe rollup slice therefore can't meet its own display rule for review counts, and 420 would score configs on differences of unknown size. Either add a review variance mechanism, saying what is repeated, at what grain and by which slice, or state that review counts are shown as having no floor and can't support before/after claims.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:33"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The per-slice before/after can't be produced, and it measures the wrong delta",
+   "description": "Line 75 defines a slice's before and after as the snapshot at its fork point against the snapshot at its merge. This fails in four ways:\n\n- **Wrong delta.** The merge commit includes everything that landed on the target since the fork: other slices, and the direct fix commits line 93 mentions. All of it is credited to this slice, which contradicts \"unattributed commits roll up at project level only\". Comparing the merge commit with its first parent isolates what the merge brought in.\n- **Nothing takes the snapshots.** On demand is the baseline (line 95). Automatic capture is left as a \"slice decision\", and none of the five slices owns it.\n- **Past commits can't be measured.** Nothing says how a non-HEAD commit is snapshotted (temporary worktree or export), or where its dependencies come from for type checks and coverage. The adapters are only described as running tools on a project.\n- **No audit data at slice grain.** `preflight_project` measures HEAD only, and nothing runs an audit at fork or merge. The audit part of a per-slice report will be empty.\n\nSquash or rebase merges and deleted branches also lose the fork point. Decide the comparison pair, who captures it and how historical commits are measured. These shape the keystone record and adapter contract, so they can't wait for the reporting slice.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:75"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The audit vocabulary has no category for correctness defects",
+   "description": "`AuditCategory` is a tech-debt taxonomy: decay, consistency, type contracts, tests, dependencies, performance, error handling, security, docs and `other`. Code review also looks for language correctness, and its most important findings are logic bugs, race conditions and wrong behaviour. These have no home, so they will land in `other` or be forced into a debt bucket.\n\nLine 113 treats poor fit as something to discover later, after templates, sync test and ingest are built on the set. Label a sample of existing review findings before committing. If defects don't fit, the set required by the initiative plan can stay, with a second field (defect vs. debt) on review records, or the plan can be revisited.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:35"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Write-time categorization touches more than \"review templates\"",
+   "description": "- **Shared instruction block.** The category instruction is not in `code.yaml`. It is `_STRUCTURED_OUTPUT_INSTRUCTIONS` in `review_client.py`, appended to every template, including slice, tasks, arch and judges. Its example is `category: error-handling`, which is not an `AuditCategory` value (`error-handling-observability`), so models copying it would normalize to `other`.\n- **Conflicting vocabularies.** `arch.yaml` defines its own categories (`consistency`, `completeness`, and so on). The document never says whether \"code-review findings\" means only `code` and `pr` reviews.\n- **Category is already a match key.** `findings_addressed/screens.py` matches findings across rounds on exact `(location, category)`. Changing categories changes that behaviour, and old and new rounds won't match.\n- **Raw string has nowhere to go.** Line 73 keeps the raw string beside the category, but `ReviewFinding`, `StructuredFinding` and frontmatter have only one `category` field.\n- **Synthetic findings.** Squadron itself emits `review-coverage` and `merge-step` findings. They are not code-quality findings and must be excluded, not turned into `other`.\n- **Sync test reach.** User template overrides in `~/.config/squadron/templates/` are outside any repo test.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Putting the vocabulary in the review path creates an import cycle",
+   "description": "`AuditCategory` lives in `squadron.metrology.models`, which imports `squadron.review.models`. If the review parser or models import the enum to normalize at write time, review depends on metrology and metrology on review. Move the vocabulary and `normalize_category` to a leaf module that both import, and say so here.\n\nThe frontmatter `dependencies: [100, 320]` also leaves out what the design changes: the 300-era review and judge prompt path, and the pipeline (140) if an action writes snapshots. That action would run in the async executor, so the adapter contract should require async subprocesses with timeouts.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:54"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Review files are a lossy, non-idempotent ingest source",
+   "description": "- **Overwrites.** A re-run overwrites `{index}-review.{type}.{name}.md`. Earlier rounds move to `reviews/archive/`, which is deliberately invisible to non-recursive scans. Reading only the live files counts what remained after the last fix round, not what review found.\n- **No stable identity.** Finding ids are positional (`F001`). Re-ingesting duplicates records, or merges different findings, unless a key such as file content hash plus position is defined.\n- **Unstated counting rules.** It isn't said whether multiple rounds or models on one slice are summed, deduplicated or latest-only.\n- **PASS and NOTE findings.** The templates emit them, so \"error-handling findings: 4\" could include praise.\n- **Missing commit data.** `reviewedSha` is optional and is HEAD at authoring time, not the reviewed range.\n\nAlso, a missing category is persisted as `uncategorized`, not `None` (line 65). Consider writing records at review save time, or define the archive scan and record key here.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:73"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "\"Absent is not zero\" only covers static metrics",
+   "description": "The same trap exists for the other two sources:\n\n- A slice that was never reviewed shows zero review findings.\n- So does a review with verdict `UNKNOWN`, a provider failure or a truncated diff. `fallback_used` isn't even written to frontmatter.\n- An audit run with `unnormalized_count > 0` under-counts.\n\nReports need a per-source \"not measured or partial\" state with a reason, and the number of reviews behind each count.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:51"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "LLM numbers have no instrument identity rule",
+   "description": "Tool identity and refusal to diff across a change are specified for static tools only. For audits, the series key in `audit_report.py` is `(project_id, commit_sha, audit_prompt_hash)`. It omits the model, so \"reused as they are\" (line 27) lets a trend mix models silently. Floors are also keyed to an exact commit, so later commits report \"no floor measured\" unless the report says which baseline floor applies.\n\nFor reviews, the document requires no model, template hash or rules on the normalized record. A change of reviewer model would look like a change in code quality. The shared instruction block is appended in code, so a template content hash won't even detect the categorization change.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:59"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The baseline command can't leave the repository untouched",
+   "description": "- **Audit writes into the repo.** It creates `analysis/nnn-analysis.{project}.md`. The dirty-tree rule (line 49) would then flag or refuse the next snapshot, because the exemption (`_is_audit_artifact`) belongs to the audit harness only.\n- **Identity may need a config edit.** With no git remote, `derive_project_id` raises until `metrology.project_id` is written to `.squadron.toml`. That contradicts \"without editing the project's config files\", and brownfield directories are where this is likely.\n\nDefine \"dirty\" to exempt squadron's own artifacts, say the baseline writes an audit file, and specify how a project with no remote gets an identity.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:41"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Running tools on brownfield projects is unresolved for more than coverage",
+   "description": "- **Code execution.** Only coverage is flagged as a security cost (line 87). Running a project's own lint config can execute project code, for example `eslint.config.js` and its plugins.\n- **Determinism.** Type-error counts from pyright or `tsc` depend on which dependencies are installed. Coverage depends on test behaviour. Neither meets \"same value on the same commit with the same tool versions\" (line 33) unless the environment is part of the record.\n- **Tool supply.** ruff and pyright are only development dependencies of squadron, and no complexity or duplication tool is listed. Nothing says whether tools are bundled, fetched or expected on the machine. Without that, a one-command baseline may be mostly \"absent\".\n- **Rule set identity.** A rule set name doesn't change when its config changes. Record a hash of the effective configuration.\n\nSet the trust and environment policy at architecture level, since the adapter contract depends on it.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:85"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Snapshot identity and store scaling are not designed",
+   "description": "\"One snapshot record per commit\" has no key or replacement rule. It isn't said what happens on a re-run with a new tool version, a different rule set or exclusions, or a dirty tree. Existing writers mint random ids, so duplicates will pile up unless a key is defined.\n\n`MetrologyStore._iter_records` also reads and validates every JSON file for every query, including all existing 320 commands. One record per review finding, plus snapshots carrying per-file and per-function distributions, changes that store's scale by orders of magnitude. State the record granularity (per review, not per finding) and what detail a snapshot keeps.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The design doesn't support 420's replay outputs",
+   "description": "420 scores implementation replays in isolated worktrees. Several configs start from the same base commit. Uncommitted outputs would be refused, or stored as \"dirty\" under one identical project and SHA, so they can't be told apart. Replay reviews also aren't slice review files in `reviews/`, and line 79 makes this component the only writer.\n\nSay that 420 calls this component's measurement and normalization functions, with either committed replay trees or a content identity (tree hash or replay id). Keep replay data out of project trend reports.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:79"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Lint and type counts no longer require the full rule set",
+   "description": "Initiative plan entry 14 assigns \"lint and type-error counts under the full rule set rather than pass/fail\". Line 85 weakens this to \"either or both\" of the project's rules and a reference set, so a snapshot holding only the project's narrow gate rules would satisfy the design. A clean CI gate would then record zero and show nothing. Require the full or reference count and make the project-rules count the optional one, or raise the change with the plan.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:85"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Two mechanisms can be cut",
+   "description": "- **Read-side mapping of historical reviews** (lines 91 and 105). The document says a lookup table will miss and an LLM call adds noise, then includes it anyway, with separate report marking. Cut it: ingest old findings with their raw string as \"unmapped\".\n- **The extra baseline audit run** (line 97, \"three audit runs plus the baseline run\"). The variance runs are already persisted `AuditRun`s, and `baseline_report` takes the most recent run in the group. A fourth LLM audit adds cost. A non-independent run could also diff against the earlier audit files.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Project-declared limits have no declared form",
+   "description": "No config file, key names or per-language scope is given. Squadron's own limits are prose in CLAUDE.md, so dogfooding needs this defined. Brownfield projects will have none, which means length violations are never counted for 440's baseline.",
+   "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:53"
+  }
+ ]
+}

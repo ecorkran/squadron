@@ -1,0 +1,203 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the new middleware, `FromContext` or the ordering they depend on",
+      "description": "The diff adds `ContextualLoggerMiddleware` and `grafanaInfraLogWrapper.FromContext` (`pkg/plugins/log/logger.go:48-56`) without tests. The only test changes are the file rename and the constructor name in `metrics_middleware_test.go`. I found no `contextual_logger_middleware_test.go` or logger middleware test in `clientmiddleware/`.\n\n`LoggerMiddleware` now gets `pluginId`, `endpoint`, `uname`, `dsName` and `dsUID` only from the context. If the new middleware is removed, moved after the logger, or drops a field, those fields disappear from the request log without any error.\n\nAdd tests that:\n- check the attributes placed on the context for each of the four instrumented methods, with and without `User` and `DataSourceInstanceSettings`\n- check that `FromContext` on the wrapper carries those attributes into the log output\n- check that `CreateMiddlewares` places the contextual logger before the request logger",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go:27-57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`TestLogger.FromContext` discards everything logged through it",
+      "description": "`FromContext` returns a fresh `NewTestLogger()` that the caller cannot reach. `LoggerMiddleware` now logs through `m.logger.FromContext(ctx).Info(...)` (`logger_middleware.go:58`). A test that injects a `TestLogger` will therefore see `InfoLogs.Calls == 0` and no parameters, so the request log cannot be asserted on.\n\nReturn `f` instead, so the calls are recorded on the injected fake. `New` at `fake.go:18-20` already behaves the same way, but the new method is what puts the middleware's main log line out of reach.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "pkg/plugins/log/fake.go:46-48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The middleware ordering requirement is no longer documented",
+      "description": "The old `InstrumentationMiddleware` comment said where it had to sit in the stack, and that comment was removed. The new middleware's doc comment does not say it must come before `NewLoggerMiddleware`, or before anything else that expects these attributes. A short comment here or on `NewContextualLoggerMiddleware` would prevent an accidental reorder.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/pluginsintegration.go:160-161",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The fallback in `FromContext` cannot currently be reached and would drop context",
+      "description": "`ConcreteLogger.FromContext` (`pkg/infra/log/log.go:203-217`) returns either `cl` or `cl.New(args...)`, and both are `*ConcreteLogger`. The `!ok` branch is therefore dead today. If that ever changed, `d.New()` would silently return a logger without the request attributes. Returning `d` would be a simpler fallback.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "pkg/plugins/log/logger.go:49-52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Some names still say \"instrumentation\" after the rename",
+      "description": "The local variable `imw` in `NewMetricsMiddleware` and the test name `TestInstrumentationMiddleware` (`metrics_middleware_test.go:21`) still refer to the old type. Rename them to `mmw` and `TestMetricsMiddleware`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware.go:77-80",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Request log fields are preserved",
+      "description": "- **Plugin and request fields:** `instrumentContext` supplies `endpoint`, `pluginId`, `dsName`, `dsUID` and `uname`, and it runs before `LoggerMiddleware` in the stack.\n- **Trace ID:** `traceID` comes from the provider registered in `pkg/infra/tracing/tracing.go:91-97`, with the same `requireSampled=false` setting as the removed code.\n- **Nil requests:** the new middleware reads `req.PluginContext` without a nil check, but `client.Decorator` rejects nil requests before any middleware runs.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go:49-58",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the new middleware, `FromContext` or the ordering they depend on",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go:27-57",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "`TestLogger.FromContext` discards everything logged through it",
+      "location": "pkg/plugins/log/fake.go:46-48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "The middleware ordering requirement is no longer documented",
+      "location": "pkg/services/pluginsintegration/pluginsintegration.go:160-161",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "The fallback in `FromContext` cannot currently be reached and would drop context",
+      "location": "pkg/plugins/log/logger.go:49-52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Some names still say \"instrumentation\" after the rename",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware.go:77-80",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Request log fields are preserved",
+      "location": "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go:49-58",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186",
+    "diff": "b29f69288de1f9c8d7ecadb882b85ba44f379789...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:58:37.995642",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 13,
+  "injected": [],
+  "files_read": [
+    "pkg/infra/log/log.go",
+    "pkg/plugins/log/logger.go",
+    "pkg/plugins/log/fake.go",
+    "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go",
+    "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware.go",
+    "pkg/services/pluginsintegration/pluginsintegration.go"
+  ],
+  "searches": [
+    "grep func WithContextualAttributes|func \\(cl \\*ConcreteLogger\\) FromContext|func FromContext|type ConcreteLogger|func TimeSinceStart|contextualLoggerKey|RegisterContextualLogProvider|func with\\(|func \\(cl \\*ConcreteLogger\\) New|func New\\(ctx in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186/pkg",
+    "grep FromContext\\(ctx context.Context\\)|plog\\.Logger|log\\.Logger = |NewTestLogger|plog\\.NewTestLogger|fakeLogger in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186/pkg",
+    "grep NewContextualLoggerMiddleware|NewInstrumentationMiddleware|InstrumentationMiddleware|instrumentContext|NewLoggerMiddleware|traceID|CreateMiddlewares in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186/pkg",
+    "grep TraceIDFromContext|\"traceID\" in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186/pkg/infra/tracing/tracing.go",
+    "grep WithContextualAttributes\\(|RegisterContextualLogProvider\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186/pkg",
+    "grep req == nil|func \\(d \\*Decorator\\) (QueryData|CallResource|CheckHealth|CollectMetrics) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/grafana-gr76186/pkg/plugins/manager/client",
+    "list_files pkg/services/pluginsintegration/**/*_test.go in ."
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21622,
+  "diff_chars_injected": 21622,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 14,
+  "prompt_tokens": 123762,
+  "cached_tokens": 96984,
+  "cache_write_tokens": 26770,
+  "completion_tokens": 7468,
+  "reasoning_tokens": null,
+  "duration_seconds": 49.2715702499263,
+  "cost_usd": 0.1925926,
+  "cost_basis": "provider"
+}

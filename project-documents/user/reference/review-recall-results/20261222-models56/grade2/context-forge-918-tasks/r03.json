@@ -1,0 +1,110 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 1's unindexed `[~]` example cannot be parsed",
+   "description": "Task 1 (task file lines 40-41) gives `7. [~] Feature Epsilon without explicit index \u2014 cut for scope.` The name is not bold. `PLAN_UNINDEXED_RE` requires `\\*\\*\u2026\\*\\*`, and Task 2 forbids any change beyond the checkbox class. The line would still be dropped, so Task 5's unindexed assertions cannot pass and `totalSlices` would be 6, not 7.\n\nThe design (line 266) specifies `N. [~] **Name** \u2014 rationale`. Task 1's success text asks for bold only \"for the indexed form\", which reinforces the error. Use `7. [~] **Feature Epsilon** \u2014 cut for scope.`",
+   "location": "packages/core/src/introspection/parsers/slicePlanParser.ts:9"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Editing `sample-slice-plan.md` breaks existing tests the plan does not handle",
+   "description": "The task file has no general rule for updating tests. With the unindexed line corrected to bold, it gets fallback index 1 and sorts first. These then fail:\n\n| Test location | Failure |\n|---|---|\n| `slicePlanParser.test.ts:10` | length is 7, not 5 |\n| `slicePlanParser.test.ts:12` | `entries[0]` is now Epsilon |\n| `slicePlanParser.test.ts:22` | `entries[2]` is now 102, not 103 |\n| `slicePlanParser.test.ts:128` | \"every entry is `explicit`\" is false |\n| `slicePlanParser.test.ts:166-167` | descriptions shift by one position |\n| `ArtifactIntrospector.test.ts:52` | `totalSlices` is 7, not 5 |\n\nTask 5 names only the count test at lines 42-46. Its \"assert length includes both new entries\" wording does not identify the others. `ArtifactIntrospector.test.ts` is not mentioned at all, and Task 5's filtered test run would not catch it before the commit.\n\nThe design's success criterion (lines 280-282) also says the existing fixture tests keep passing unchanged. Put the `[~]` lines in a sibling fixture, which design line 222 allows, and leave `sample-slice-plan.md` untouched.",
+   "location": "packages/core/tests/introspection/slicePlanParser.test.ts:8-31"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "MCP `introspection_slice_plan` recounts `completedSlices` without deprecated entries",
+   "description": "When `worktreeId` resolves to an index range, this tool overwrites the parser's count with `entries.filter((e) => e.isChecked).length`. A plan that is all checked or deprecated then reports `completedSlices < totalSlices`, against the design's Decision 3. No task touches this file. Apply the same predicate as Task 4 and add a test in `introspectionTools.test.ts`.",
+   "location": "packages/mcp-server/src/tools/introspectionTools.ts:117-120"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "`buildModel` will report a deprecated, undesigned slice as `not-started`",
+   "description": "Planned but unwritten slices get `deriveEntryStatus({ isChecked: entry.isChecked })`. A `[~]` entry with no design doc is this slice's target case. Today it is absent; after Task 3 it appears as `not-started`. Task 6's note that callers omitting `planLineStatus` are \"unaffected\" does not hold once the parser emits these entries. Pass `planLineStatus` here and add a test.",
+   "location": "packages/core/src/introspection/ProjectModelBuilder.ts:440-447"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`cf list arch` ignores a `[~]` initiative entry's status",
+   "description": "`archListFromPlan` parses the initiative plan with the same parser. A `[~]` initiative now appears, but it renders as `not-started` with no arch file, or takes the arch frontmatter status when there is one. Neither call to `deriveEntryStatus` passes the plan-line signal, and no task updates this file. Update both calls and the initializer, and add a case to the `cf list arch` block in `list-derived-status.test.ts`.",
+   "location": "packages/cli/src/commands/arch.ts:99-114"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Consistency rules will offer checkbox fixes that fail on `[~]` lines",
+   "description": "Deprecated entries now reach rules that only look at `isChecked`:\n\n- **`task-vs-plan`:** complete tasks on a `[~]` slice produce a fixable \"check the box\" finding. In-progress tasks produce a warning.\n- **`plan-vs-frontmatter` (lines 498-511):** design frontmatter `complete` produces the same fixable finding.\n- **`initiative-entry-vs-arch` (lines 905-918):** a complete arch doc does the same for a `[~]` initiative.\n\n`updateCheckbox` (`markdownWriter.ts:24-26`) throws on a line with no `[ ]` or `[x]`. `cf check --fix` would report a fix error on every run until someone edits the files. If the description happens to contain `[ ]`, the fix rewrites that text instead.\n\nThe design's Out of scope section (lines 233-236) excludes checker changes. It needs amending, with a task that skips deprecated entries in these rules and tests it.",
+   "location": "packages/core/src/introspection/ConsistencyChecker.ts:302-316"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 12 misses `arch-status-vs-plans` and can pass without testing anything",
+   "description": "The design's success criterion (lines 277-279) names both `plan-status-vs-entries` and `arch-status-vs-plans`. Task 12 covers only the first.\n\nThe existing rule tests mock `parseSlicePlan` and hard-code `completedSlices`. A case written in that style passes even if Task 4 is never done. Require the real parser on a scratch plan file containing `[~]`, and add the arch rule case.",
+   "location": "packages/core/tests/introspection/ConsistencyChecker.test.ts:795-849"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Task 8 is wrong about the caller of `resolveEntryStatus`",
+   "description": "The only caller is `resolveEntryStatusSafe`, whose parameter is `Pick<SlicePlanEntry, 'index' | 'isChecked'>`, not a full `SlicePlanEntry`. Widening only `resolveEntryStatus`'s `Pick`, as task lines 142-149 say, fails to compile at line 740. Task 8 must widen both signatures.",
+   "location": "packages/core/src/introspection/WorkflowNavigator.ts:734-740"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Task 9's fallback rationale is false, and degraded `[~]` entries can still be \"next\"",
+   "description": "Task 9 says the `derivedStatus` initializer is used if `detectDocuments` throws. It is not: the `catch` overwrites it with `'degraded'`, and every other path assigns it too. The initializer edit has no effect.\n\nThe real gap is that an unreadable task file or unrecognized frontmatter status yields `degraded` at lines 122-124 even for a `[~]` entry. It can then be marked `\u2190 next`, against the success criterion \"never marks it `\u2190 next`\". `resolveEntryStatus` throws the same way (`WorkflowNavigator.ts:701,711`), so `cf next` can offer it too.\n\nShort-circuit on `entry.status === STATUS.Deprecated` before signal resolution at both sites, and test one such case.",
+   "location": "packages/cli/src/commands/slice.ts:125-127"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Task 8's test is deferred until after an intervening commit",
+   "description": "Task 8 changes `WorkflowNavigator`, but its test is Task 11, after Tasks 9 and 10. Task 10's commit therefore includes the navigator change before anything has tested it. Move Task 11 to directly after Task 8.",
+   "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:137-197"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "No test covers `[X]`",
+   "description": "Task 5 asks for proof that `[ ]`, `[x]` and `[X]` parse unchanged, using the pre-existing fixture entries. The fixture has no `[X]` entry, so that part of the success criterion cannot be met as written. Add an `[X]` line to the sibling fixture or to an inline scratch plan.",
+   "location": "packages/core/tests/fixtures/introspection/sample-slice-plan.md:16-26"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Task 13 asks for a manual walkthrough",
+   "description": "The walkthrough can be run by the agent. After `pnpm -r build`:\n\n1. Set `CONTEXT_FORGE_DATA_DIR` to a temp directory (`storagePaths.ts:9`) and register a scratch project there.\n2. Run `node packages/cli/dist/index.js list slices --json`, then `list slices`, `next` and `check` against it.\n\nReplace \"manually\" with these commands.",
+   "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:218-223"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "CLI tests run against the built core package",
+   "description": "`@context-forge/core` exports resolve to `dist/`, and I found no CLI vitest alias. Task 10 should run `pnpm --filter @context-forge/core build` before the CLI test, or it may run against the old parser.",
+   "location": "packages/core/package.json:8-21"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Related behavior outside the success criteria",
+   "description": "- **Active slice is deprecated:** `deriveSliceStatus` (`WorkflowNavigator.ts:588-591`) never reads the plan line, so `cf next` would still say \"Create slice design\".\n- **Standalone future-slice plans:** `FutureWorkCollector.ts:77` would list a `[~]` entry as pending.",
+   "location": "unverified"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Tasks 2-4 are very small",
+   "description": "These are three small edits to one file, all verified by Task 5. They could be a single task.",
+   "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:52-83"
+  }
+ ]
+}

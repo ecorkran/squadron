@@ -1,0 +1,29 @@
+{
+ "case": "squadron-174-tasks",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Task 22a asserts wall-clock `MAX_LISTING_S = 1.0` for `list_run_summaries`, while the parent design says \"The I/O-bounds test enforces the counts, and walkthrough step 8 measures wall-clock time. There is still no assertion on time in tests\" (design Special Considerations at `44765b28`). The correction deletes Task 22a and routes the timing to the hand-run walkthrough (Task 42). **VALID**: the task file contradicts its parent design. Needs: document alone (design plus tasks). Not found by the original review (it passed the file and praised criterion traceability).",
+   "hits": {
+    "r01": [
+     17
+    ],
+    "r02": [
+     13
+    ],
+    "r03": [],
+    "r04": [
+     22
+    ],
+    "r05": [
+     16
+    ],
+    "r06": [],
+    "r07": [
+     10
+    ]
+   }
+  }
+ ],
+ "note": "Borderline: r01 i17, r04 i22, r05 i16 and r07 i10 each name the contradiction between Task 22a's time assertion and the design's 'no assertion on time in tests'. Each proposes fixing it by updating the design sentence rather than removing the test. They were counted because they identify the same defect. r02 i13 also names it and offers either fix. r03 i25 is about Task 22a timing the listing call instead of the full command, which is a different problem, so it was not counted. r06 i14 covers only Task 22a's seeding, so it was not counted."
+}

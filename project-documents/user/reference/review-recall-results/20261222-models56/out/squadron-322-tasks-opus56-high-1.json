@@ -1,0 +1,543 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The metrology CLI never loads templates, so `GRADUATE` is unreachable",
+      "description": "- **Cause:** `_template_content_hash` calls `get_template`, which only reads the in-memory `_TEMPLATES` registry. That registry is filled by `load_all_templates()`, called only from `cli/commands/review.py` and the pipeline modules. Nothing in `cli/commands/metrology.py`, `metrology/*` or `cli/app.py` calls it.\n- **Effect on evidence:** in a real `sq metrology sample` process every template lookup returns `None`, so every sample gets `template_content_hash=None`. The recorded 321 walkthrough output shows its samples counted as unversioned, which fits this.\n- **Effect on this slice:** under T7 every CLI cell is `INSUFFICIENT_EVIDENCE` or `TIGHTEN`, and `graduate` always refuses. `read_current_thresholds` also returns `None` for every template. T17 steps 3, 5, 6 and 7 cannot pass.\n- **Missing task:** no task adds the load. It is needed on the `sample` path as well as on `recommend`, `graduate` and `offers`.\n- **Test it breaks:** `tests/metrology/test_result_ref.py:113` asserts the hash `is None` for `judge.slice-vs-arch`, which is a real built-in template name. That passes only while the registry is empty. Once CLI tests load templates, or T2/T8 register fixtures without cleanup, it fails. The plan needs a registry-isolation fixture and an update to that assertion.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/identity.py:311",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "T13's fallback makes residual offers permanently empty",
+      "description": "- **No discovery surface exists:** T13 says to reuse 320's result-discovery surface, or else limit the scope to \"store-recorded samples only\". `resolve_target` only globs `{index}-review.*` for one given index. Nothing enumerates all reviews.\n- **The fallback cannot work:** store-recorded samples are by definition already sampled, so it always yields zero offers. That violates the success criterion that a graduated config with unsampled results yields a non-empty offer set, and T13's own success line.\n- **Unneeded hand-off:** the task also tells the agent to ask the Project Manager. No such decision is needed.\n- **Fix:** have T13 add an enumerator over `_REVIEWS_SUBDIR`, using `read_review_frontmatter`, `derive_judge_config_id` and `derive_result_ref`. It should skip non-judge or malformed files with a WARNING.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/capture.py:68-130",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "T3 and T11 create a circular import",
+      "description": "- **The cycle:** T3 puts `GraduatedConfig` in `calibration_models.py`, which must import `JudgeConfigId` from `models.py` and `GroupKey` from `report_models.py`. `report_models.py` itself imports `models.py`. T11 then adds `graduated_config: GraduatedConfig | None` to `MetrologyRecord` in `models.py`, which requires importing `calibration_models`.\n- **Why it blocks:** Pydantic needs the type at runtime, so a `TYPE_CHECKING` import alone leaves the model undefined. Importing `squadron.metrology` would fail.\n- **Fix:** define `EvidenceSnapshot` and `GraduatedConfig` in `models.py`. `levels.py` has no metrology imports, so `ArtifactLevel` is safe to import there.",
+      "file_ref": null,
+      "category": "architecture",
+      "raw_category": null,
+      "location": "src/squadron/metrology/models.py:100-111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "T7's numbered precedence contradicts its own requirement",
+      "description": "- **Contradiction:** T7 says to implement the bands \"exactly, in this precedence order\", with `n < floor` \u2192 `INSUFFICIENT_EVIDENCE` first and `TIGHTEN` fourth. Items 4 and 5 then require a below-floor, low-match cell to return `TIGHTEN`. Following the list as written fails T8.\n- **Undefined case:** an unversioned cell with a low match rate has no stated result, and T8 tests only the unversioned high-match case.\n- **Fix:** restate the order with the `TIGHTEN` check first, state the unversioned/low-match outcome, and add that case to T8.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:115-121",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Malformed `judge:` block crashes, and the plan wrongly claims coverage",
+      "description": "- **Wrong claim:** the Coverage Check says this row is \"inherited from `resolve_thresholds`, exercised in T8\". Neither part is true. `resolve_thresholds` calls an unguarded `float(...)`, which raises on a non-numeric floor, and T8 lists no such test.\n- **Effect:** one bad template would crash `recommend` with a `ValueError` or `TypeError` that T15's handlers do not catch.\n- **Design requirement:** a fallback, a flagged target and a WARNING. T7 has no step for this, and T3's `ThresholdTarget` has no field for the flag.\n- **Fix:** add the handling to T7, the flag to T3 and the test to T8.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/actions/judge.py:54-57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Float config keys cannot be set, and T5 gives no defaults",
+      "description": "- **Unsupported type:** `_coerce_value` supports only `int` and `str`. After T5, `sq config set metrology.graduate_match_rate 0.9` raises `ValueError: Unsupported config type`. `config_set` catches only `KeyError`, so the user sees a traceback.\n- **Tests miss it:** T6 covers only reads and TOML overrides.\n- **Missing defaults:** T5 names no default values, yet T6 must assert \"correct\" ones.\n- **No validation:** no task validates the values when read, as `_min_evidence_n` does. A string in the TOML would raise `TypeError` during comparison.\n- **Fix:** add float coercion with a `config set` test, state the three defaults, and add a validated reader that raises `MetrologyTargetError`.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "src/squadron/config/manager.py:54-61",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Idempotent re-graduation cannot be built from T11's API",
+      "description": "- **Problem:** `write_graduation` returns a newly generated record id. `find_graduation` and `list_graduations` return `GraduatedConfig`, which carries no id. T15 must update the existing record \"in place\", but has no way to learn its path, so a second `graduate` writes a second record.\n- **Late detection:** T12 does not test this. It would surface only in T16.\n- **Ambiguity:** T11 also describes `write_graduation` both as a function taking a store and as a `MetrologyStore` method.\n- **Fix:** derive the record id deterministically from `(JudgeConfigId, artifact_level)`, choose one location for the function, and test overwrite in T12.",
+      "file_ref": null,
+      "category": "api-design",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:176-178",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`graduate --template --model --level` can match several cells",
+      "description": "- **Problem:** agreement cells are keyed on the full `JudgeConfigId`, using the hash stored in each sample. After a prompt edit, or after T1's re-key, one template, model and level can have both an old-hash and a new-hash cell. T15 filters on only the three flags and does not say which cell wins.\n- **Effect:** picking the old cell records a graduation that has already lapsed. It could also approve a rewritten judge on the old prompt's evidence, which the design's version scoping forbids.\n- **Fix:** select the cell whose hash equals the template's current hash, refuse otherwise, and add a two-hash test to T16.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/report.py:199-241",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`select_residual_offers` cannot return what T14 and T15 require",
+      "description": "- **Return type:** the function returns `list[OfferTarget]`, but T14 needs a count of pruned files and T15 needs to tell lapsed from exhausted. T13 leaves the mechanism open (\"a return-value field, a paired lookup, or a logged WARNING\"), so T14 has no fixed contract to test.\n- **False lapses:** T13 defines lapsed as \"no longer matches any current judge result\". The store is user-level, so running `offers` in a repo with no reviews from that judge would wrongly report a config-identity change. Compare the graduated hash with the template's current hash instead.\n- **Pruned files:** a deleted, unsampled review leaves no reference anywhere, so a directory scan cannot count it. T14 must say how that case arises, for example a file vanishing between listing and reading.\n- **`--project`:** T15 offers this flag, but neither `GraduatedConfig` nor the function signature carries a project.\n- **Identity errors:** `derive_result_ref` needs a `ProjectId`, so `offers` can raise `MetrologyIdentityError`. T15 names only store and target errors.\n- **Fix:** return a typed report with offers, lapsed configs, exhausted configs and a skipped count.",
+      "file_ref": null,
+      "category": "api-design",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:200-205",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Rate rounding can break the non-empty guarantee",
+      "description": "- **Problem:** T13 says to select a `rate` fraction without defining rounding. Truncation at `rate=0.1` with three unsampled results gives zero offers, which breaks the \"agreement data does not freeze\" commitment.\n- **Tests miss it:** T13 and T14 give explicit rates only of 1.0 and 0.5 over four results, which hide this.\n- **Fix:** specify rounding up with a minimum of one, state how results are chosen (a deterministic order keeps repeated runs stable), and test a small rate with few results.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:202-206",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The runtime-drawn-model limitation is not tasked",
+      "description": "- **Gap:** the design requires each recommendation to state that a threshold cannot track a model drawn at runtime from a pool, including in `--json`. T9's `model_dimension_note` covers only the template-and-model pairing.\n- **Tests miss it:** T10 checks only that the note is non-empty, and T16 only that it appears.\n- **Fix:** add the limitation to T9's note text, and assert it in T10 and in T16's JSON check.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:147",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Empty-result CLI output is not tasked or tested",
+      "description": "- **Gap:** the Failure Modes table requires `recommend` on an empty store to print a \"no evidence\" line with the floor and exit 0. It also requires `offers` on an exhausted config to print \"no offers due\".\n- **Current tasks:** T15 specifies only the lapse line, and T16 tests neither empty case. T9/T10 and T13/T14 cover the core return values, not the output.\n- **Fix:** add both lines to T15 and both cases to T16.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:229-231",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T17 walkthrough steps 5 to 7 do not work as written",
+      "description": "- **Step 5 proves nothing:** `report agreement` groups by the hash stored at capture and never recomputes it. A `pass_floor` edit leaves the cell unchanged even without T1's fix. A `system_prompt` edit also changes nothing until a new sample is captured, so the expected re-key will not appear.\n- **Step 5 to 6 ordering:** step 5 leaves the prompt edited, but step 6 graduates the original judge. No step reverts it.\n- **Template location:** templates load from the package directory or `~/.config/squadron/templates`, never from the scratch repo. T17 does not say which copy to edit or how to restore it.\n- **Wrong name:** the design's step 6 command uses `--template judge-tasks-vs-slice`, but the registered name is `judge.tasks-vs-slice`.\n- **Fix:** capture a new sample after each edit in step 5, revert the prompt before step 6, use a temporary user-template override that is removed afterwards, and correct the name.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "src/squadron/metrology/report.py:199-241",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No command ends a graduation",
+      "description": "- **Problem:** once a prompt changes, the old `GraduatedConfig` stays in the store and `offers` reports its lapse on every run. Re-graduating the new version adds a record and leaves the old one. A graduation recorded by mistake cannot be undone either. Only deleting a JSON file by hand ends these states.\n- **Fix:** have `graduate` replace a lapsed record for the same template, model and level, and add a small revoke option.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:230-231",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Every task has a commit marker, including untested ones",
+      "description": "- **Problem:** all 17 tasks carry a `**Commit:**` line. T1, T3, T5, T7, T9, T11, T13 and T15 commit implementation before the paired test task exists, so the markers do not sit at tested points.\n- **Fix:** keep one marker per implementation and test pair, on the test task. Merging the small pairs T1/T2, T3/T4 and T5/T6 would also cut the overhead.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:39",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The sample budget can stop residual sampling",
+      "description": "`record_sample` refuses writes once a project reaches `metrology.sample_budget`, which defaults to 20 in total. After that, `offers` lists targets that cannot be recorded. The capture path must stay unchanged, so `offers` could print a line when the budget is used up, naming the config key to raise.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/capture.py:216-224",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Reviews produced before a prompt edit take the new hash",
+      "description": "Persisted reviews store no template hash. `derive_judge_config_id` hashes the template as it is now, so an unsampled review from an old prompt is attributed to the new one. After re-graduation, T13 would offer it as a match. This follows from the design's choice of hash-at-capture, but T13 should record the limit.",
+      "file_ref": null,
+      "category": "data-model",
+      "raw_category": null,
+      "location": "src/squadron/metrology/identity.py:326-340",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The Context Summary's task ranges are out of date",
+      "description": "It lists calibration as T5-T8, graduation as T9-T12, and CLI plus config keys as T13-T16. The actual tasks are config keys T5/T6, calibration T7-T10, graduation T11-T14 and CLI T15/T16.",
+      "file_ref": null,
+      "category": "documentation",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`recommend --level --json` behavior is unstated",
+      "description": "`report agreement` applies `--level` only to its text output and emits the unfiltered report with `--json`. T15 says to emit the report \"verbatim\" and to follow the existing pattern, so `recommend` would ignore `--level` in JSON. T15 should state which behavior is intended.",
+      "file_ref": null,
+      "category": "api-design",
+      "raw_category": null,
+      "location": "src/squadron/cli/commands/metrology.py:298-302",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "The new record type fits the store without a migration",
+      "description": "`list_samples` skips records whose `sample` is `None` or whose type is not `sample`. Graduated-config records therefore will not affect 321's reports or the budget count. An optional field on `MetrologyRecord` leaves existing records loadable.",
+      "file_ref": null,
+      "category": "data-model",
+      "raw_category": null,
+      "location": "src/squadron/metrology/store.py:173-191",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "T1's hash change is correctly scoped",
+      "description": "The function, line range and hashed fields are as the task describes. No existing test pins a computed hash value, and the judge-result hash is a separate function.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/identity.py:298-323",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The metrology CLI never loads templates, so `GRADUATE` is unreachable",
+      "location": "src/squadron/metrology/identity.py:311",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "T13's fallback makes residual offers permanently empty",
+      "location": "src/squadron/metrology/capture.py:68-130",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "architecture",
+      "raw_category": null,
+      "summary": "T3 and T11 create a circular import",
+      "location": "src/squadron/metrology/models.py:100-111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "T7's numbered precedence contradicts its own requirement",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:115-121",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Malformed `judge:` block crashes, and the plan wrongly claims coverage",
+      "location": "src/squadron/pipeline/actions/judge.py:54-57",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Float config keys cannot be set, and T5 gives no defaults",
+      "location": "src/squadron/config/manager.py:54-61",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "api-design",
+      "raw_category": null,
+      "summary": "Idempotent re-graduation cannot be built from T11's API",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:176-178",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`graduate --template --model --level` can match several cells",
+      "location": "src/squadron/metrology/report.py:199-241",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "api-design",
+      "raw_category": null,
+      "summary": "`select_residual_offers` cannot return what T14 and T15 require",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:200-205",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Rate rounding can break the non-empty guarantee",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:202-206",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The runtime-drawn-model limitation is not tasked",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:147",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Empty-result CLI output is not tasked or tested",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:229-231",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "T17 walkthrough steps 5 to 7 do not work as written",
+      "location": "src/squadron/metrology/report.py:199-241",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No command ends a graduation",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:230-231",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Every task has a commit marker, including untested ones",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:39",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The sample budget can stop residual sampling",
+      "location": "src/squadron/metrology/capture.py:216-224",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "data-model",
+      "raw_category": null,
+      "summary": "Reviews produced before a prompt edit take the new hash",
+      "location": "src/squadron/metrology/identity.py:326-340",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "documentation",
+      "raw_category": null,
+      "summary": "The Context Summary's task ranges are out of date",
+      "location": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md:25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "note",
+      "category": "api-design",
+      "raw_category": null,
+      "summary": "`recommend --level --json` behavior is unstated",
+      "location": "src/squadron/cli/commands/metrology.py:298-302",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "pass",
+      "category": "data-model",
+      "raw_category": null,
+      "summary": "The new record type fits the store without a migration",
+      "location": "src/squadron/metrology/store.py:173-191",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "T1's hash change is correctly scoped",
+      "location": "src/squadron/metrology/identity.py:298-323",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md",
+    "against": "project-documents/user/slices/322-slice.calibration-to-threshold-feedback.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks"
+  },
+  "timestamp": "2026-12-22T21:20:27.379639",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 35,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md",
+      "chars": 31902,
+      "sha256": "4c4257ef9fbdfd55114caf6e6edcd3ca2b33c14c6ce5d06a650ca56da689d2fc",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/322-slice.calibration-to-threshold-feedback.md",
+      "chars": 38932,
+      "sha256": "d1cdbf21b7e79ee0da3e0397bd2d4dc8cbb8d7c78fd1dcf23d59aaf5b3b94067",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/metrology/identity.py",
+    "src/squadron/metrology/store.py",
+    "src/squadron/metrology/models.py",
+    "src/squadron/cli/commands/metrology.py",
+    "src/squadron/pipeline/actions/judge.py",
+    "src/squadron/config/keys.py",
+    "src/squadron/metrology/report.py",
+    "src/squadron/metrology/report_models.py",
+    "src/squadron/metrology/capture.py",
+    "src/squadron/metrology/levels.py",
+    "src/squadron/metrology/__init__.py",
+    "tests/metrology/test_report_cli.py",
+    "tests/metrology/test_identity.py",
+    "tests/metrology/test_result_ref.py",
+    "tests/metrology/test_config.py",
+    "tests/metrology/conftest.py",
+    "src/squadron/config/manager.py",
+    "src/squadron/review/templates/__init__.py",
+    "src/squadron/metrology/errors.py",
+    "src/squadron/cli/commands/config.py"
+  ],
+  "searches": [
+    "list_files src/squadron/metrology/**/*.py in .",
+    "list_files tests/metrology/**/*.py in .",
+    "grep _template_content_hash|template_content_hash|MetrologyRecord|list_samples|RECORD_TYPE_|derive_judge_config_id in .",
+    "grep def get_template|def load_all_templates|def load_template|judge\\b|_templates|def register|raise |def clear in src/squadron/review/templates/__init__.py",
+    "grep load_all_templates|CONFIG_KEYS in .",
+    "list_files project-documents/user/**/*32[0-4]* in .",
+    "list_files src/squadron/data/templates/*.yaml in .",
+    "grep ^name:|^judge:|_floor:|^model: in src/squadron/data/templates",
+    "grep _coerce_value|Unsupported config type|type_ is float|clear_registry|register_template|get_template\\( in .",
+    "grep reviewType|review_type in src/squadron",
+    "grep ^from|^import|^    from in src/squadron/pipeline",
+    "grep metrology|load_all_templates|load_builtin in src/squadron/cli/app.py",
+    "grep 322|calibration-to-threshold in project-documents/user/architecture/320-slices.judge-calibration-quality-metrology.md",
+    "grep resolve_thresholds in .",
+    "grep template_content_hash|unversioned|load_all_templates in project-documents/user"
+  ],
+  "sections_in_document": 20,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 21,
+    "in_fences": 0,
+    "in_section": 21,
+    "surviving": 21
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 36,
+  "prompt_tokens": 318383,
+  "cached_tokens": 204816,
+  "cache_write_tokens": 113559,
+  "completion_tokens": 18305,
+  "reasoning_tokens": null,
+  "duration_seconds": 143.75025695888326,
+  "cost_usd": 1.3184841,
+  "cost_basis": "provider"
+}

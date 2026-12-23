@@ -1,0 +1,75 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "New required profile fields break `build_profiles()` and server startup; no task updates it",
+   "description": "`build_profiles()` constructs `BehavioralProfile` with exactly the six current fields. Once Task 2.1 adds two required fields, every call with a non-empty profile list raises `TypeError`.\n\n- `Server.run()` calls it at `src/migratory_server/server.py:71`, and `config/default.yaml` defines a profile. The server therefore crashes on startup with its default config.\n- Task 2.2 is titled \"call sites in tests\" and its catch-all search covers only `tests/`. Nothing in the task file points to `src/`.\n- These existing tests would fail, and no edit to test files is a proper fix:\n  - `tests/test_simulation.py`: `test_single_profile`, `test_multiple_profiles`\n  - `tests/test_server.py`: `test_entities_spawned_from_config`, `test_tick_logs_entity_count`, `test_server_runs_with_profiles_config`\n  - `tests/test_main.py`: `test_starts_with_default_config`\n- The Task 2.2 verification and the 2.3 commit point are therefore unreachable as written.\n\n**Fix:** Add a sub-item to Task 2.1 that updates `build_profiles()` in the same commit, and widen the search to `src/` and `tests/`. Passing `leadership_weight=0.0, momentum_weight=0.0` preserves current behaviour, since the server runs with `forces=[]`. If the weights should be configurable, add them to `ProfileConfig` and `_validate_profile` (`src/migratory_server/config.py:51-60`, `220-296`) as the flocking weights were. The task should say which, because the config loader ignores unknown fields.",
+   "location": "src/migratory_server/simulation.py:18-25"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "`spawn_population()` does not merge the new `leadership` array, leaving `AgentState` inconsistent",
+   "description": "`EntityManager.spawn_population()` creates a batch state and concatenates `positions`, `velocities`, `accelerations` and `profile_indices` one by one. Task 1.1 adds a fifth array but does not mention this code. After a population of N is spawned, `state.count` is N while `state.leadership` still has length 0.\n\n- **Removal breaks.** `remove_entity()` calls `remove_agent()`, where `np.delete(self.leadership, index)` raises `IndexError` on the short array. If that line follows the existing deletes, the other arrays have already shrunk and the ID maps have not been updated, so the state is corrupted.\n- **`LeadershipForce` breaks.** `state.leadership[neighbors]` raises `IndexError` for any server-spawned population.\n- **Later single spawns misalign.** `spawn_entity()` after `spawn_population()` appends a leadership value at the wrong index.\n- **The suite stays green.** The removal tests in `tests/test_entities.py` only use `spawn_entity()`, so nothing exposes the problem.\n\n**Fix:** Add a sub-item to Task 1.1 that concatenates `batch.leadership` in `spawn_population()`. Add tests to 1.2 that `state.leadership.shape == (count,)` after one and two `spawn_population()` calls, and that `remove_entity()` works after a population spawn.",
+   "location": "src/migratory_server/entities.py:135-147"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Convergence and differentiation tests pass even if `LeadershipForce` has no effect",
+   "description": "The slice requires that the herd's mean heading \"converges toward the leaders' initial heading\". Neither test demonstrates that.\n\n- **Task 5.2** asserts only that the final mean heading has a positive x-component. Five leaders start at `[4.0, 0.0]`. If the other 45 agents use the \u00b12 velocity range from `tests/test_flocking.py`, the population mean x-velocity already starts near +0.4, with a standard error of about 0.15. The assertion is very likely true at tick 0, and alignment alone tends to preserve it.\n- **Task 5.3** accepts either lower heading variance or a larger mean eastward component. `MomentumForce` alone scales up existing velocity, by roughly `exp(0.03 \u00d7 15) \u2248 1.6` over the run before clamping. That can satisfy the eastward branch with a broken `LeadershipForce`.\n- The random velocity range is unspecified, and \"mean heading\" could mean the mean velocity or the mean unit heading.\n\n**Fix:**\n- State the velocity range and define the metric as the mean unit heading, or its angle to `[1, 0]`.\n- In 5.2, assert that the metric moves closer to the leaders' heading than at tick 0, and closer than a control run with `leadership_weight=0` and the same `momentum_weight`.\n- In 5.3, choose one metric instead of an \"or\".",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:147-162"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The \"no nested Python loops\" requirement is missing from the force tasks",
+   "description": "The slice's technical requirements (design lines 395-396) say both forces are vectorized within each agent's neighbourhood, with no nested Python loops. No task carries this. Task 4.1 instead gives `sum(velocity[i] * leadership[i]) / sum(leadership)`, which a junior implementer could write as an inner loop over neighbours.\n\n**Fix:** State the constraint in 4.1 and give the vectorized form, for example `weights @ state.velocities[neighbors] / weights.sum()`.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:110-122"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Baseline of 80 existing tests is wrong",
+   "description": "Task 6.1 expects \"existing 80 + new herding tests\", and `projectState` on line 7 repeats the figure. The `tests/` directory now holds 229 test functions. The figure 80 matches only the seven behavior-engine files, and the other 149 belong to `migratory_server`. This is the same blind spot behind both FAIL findings, and an implementer would hit an unexplained mismatch at final verification.\n\n**Fix:** Update line 7 and Task 6.1 to 229, or drop the number and require the full suite to pass. Mention `migratory_server` as a consumer in the Context Summary.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:173"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Commit points are written as checkbox tasks rather than `**Commit**:` lines",
+   "description": "Tasks 1.3, 2.3, 3.3, 4.3, 5.4 and 6.3 are numbered checkbox tasks, each with checkbox sub-items, whose only content is a commit. Commit markers should be plain lines. The 301, 302 and 303 task files already use that form.\n\n**Fix:** Replace each one with a plain line such as ``**Commit**: `feat: add per-agent leadership array to AgentState` `` after the preceding test task. The placement is otherwise good, since each marker follows an implementation and its tests.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:48-49"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Task 6.2 repeats checks already made",
+   "description": "The two `isinstance(..., BulkForce)` checks are already verified in 3.1 and 4.1, and tested in 3.2 and 4.2. The full suite run in 6.1 repeats them again. Task 6.2 can be deleted.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:176-178"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Task 5.1 has a sub-item with no checkable outcome",
+   "description": "\"Set some agents to high leadership with a specific heading to confirm forces interact correctly\" names no assertion. The 10-agent, 10-step run is a smoke test, and 5.2 covers directional behaviour. Either drop the sub-item or state an assertion, such as all positions and velocities being finite.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:144"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "`neighbor_lists` indexing under `active_indices` is not stated or tested",
+   "description": "`neighbor_lists` is indexed by position in `active_indices`, not by agent index. Task 4.1 does not say so, and the isolation test in 4.2 checks only that inactive agents get zero force. If that test uses `active=[0]`, as the flocking tests do, a wrong `neighbor_lists[agent_idx]` lookup would pass. Using an active subset such as `[2]` and asserting the active agent's expected force would catch it.",
+   "location": "src/migratory/engine/flocking.py:30-31"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Task 6.3 commits documentation that no task produces",
+   "description": "The commit message is `docs: complete slice 102`, but no task names a document to change. Earlier slices updated the frontmatter status and `CHANGELOG.md`. Naming those edits would give this step real content.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:180-182"
+  }
+ ]
+}

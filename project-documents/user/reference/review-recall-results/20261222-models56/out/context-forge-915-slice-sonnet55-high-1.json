@@ -1,0 +1,354 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`unset` of a personal key cannot clear the stale shared-file copy the design tells users to clear",
+      "description": "The design says Delete \"mirrors write \u2014 deletes from whichever project file the key's scope maps to\" (line 89). For `git.integration_branch` that file is `.context-forge.local.toml`. Collision handling at line 146 and walkthrough step 9 (line 259) both tell the user to run `cf config unset git.integration_branch --project` to remove the stale copy in `.context-forge.toml`. As specified, that command deletes the user's personal value from the local file. It leaves the stale shared value in place, and that value then becomes effective again through the read-time fallback.\n\nStep 9 therefore cannot pass as written. Its \"confirm `cf check` is clean again\" check fails, because the shared copy is still there. In the collision scenario the user also loses the local preference the design says it protects.\n\nThe same gap hits any pre-migration project where the user never runs `migrate-personal`. There is then no way through `ConfigManager.delete` to remove the personal key from the shared file.\n\nDecide how a user clears the shared copy. Options:\n- `delete` also removes a personal key from the shared file.\n- `migrate-personal` gets a flag that drops stale shared copies.\n- `unset` gets an explicit way to name the file.\n\nThen fix step 9 and the collision text to match.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:89, 146, 259",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Raw access to the shared file is required but not in the API, which the design says is unchanged",
+      "description": "The design says the `ConfigManager` signatures are unchanged and that `readToml`/`writeToml`/`resolveKey`/`setKey`/`deleteKey` are \"reused as-is\". All of these are module-private in `packages/core/src/config/ConfigManager.ts:21-89`. Two features need to bypass key-scope routing:\n- The new `ConsistencyChecker` rule has to read the shared file and list its personal-scope keys. `get()` hides them.\n- `migrate-personal` has to read and delete a personal key from the shared file, and write it to the personal file. Line 89 calls this \"the one exception\", but `set`/`delete` route purely by `CONFIG_KEYS[key].scope`, so they cannot do it.\n\nThe design never says where this capability lives. It could be new `ConfigManager` methods, exported helpers, or a separate module. It also never says how `ConsistencyChecker` obtains it. The checker's `config` is optional (`ConsistencyChecker.ts:47`) and only a `ConfigManager` type is injected. The design needs to name the new public surface and its signatures. That also contradicts \"signatures unchanged\" at line 49, since this is an added public API.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:49, 89, 93, 142, 144",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Where the new checker rule runs is unspecified, and it cites \"config-hygiene-style checks\" that do not exist",
+      "description": "Line 142 says the rule is \"added alongside the existing config-hygiene-style checks\". `ConsistencyChecker.ts` has no config-hygiene rules. The design doesn't say whether the rule goes in `check()`, `checkAll()`, or both. This matters:\n- `check()` returns an empty result when there is no active slice index (`ConsistencyChecker.ts:60-62`).\n- `cf check --slice` uses `check()`. Plain `cf check` and MCP `workflow_check` use `checkAll()`.\n- `checkAll()` is run once per worktree view and merged. The criterion \"exactly one `warning`-severity finding\" (line 217) depends on that dedup working for the new rule.\n\nState the entry point. Add a Test Cases line for \"no active slice\" and one for \"multiple worktree views produce one finding\".",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:142, 217",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Existing installations and `migrate-personal` can create an unignored personal file",
+      "description": "The only mechanism that ignores `.context-forge.local.toml` is `cf init`. Existing projects are already initialized and won't re-run it. After upgrading, the first `cf config set git.integration_branch ... --project` creates a `.context-forge.local.toml` that is neither committed nor ignored. `git add -A` then commits it, which is the leak this slice exists to prevent. `migrate-personal` has the same problem, because it creates the file on projects that predate the ignore line.\n\nEither `migrate-personal` and the first write of the personal file ensure the ignore line, or the design states the upgrade step. If it relies on re-running `cf init`, `cf check` should also flag a missing ignore line.",
+      "file_ref": null,
+      "category": "operator-flow",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:19, 32, 159, 216",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`cf init` gitignore placement is unclear for `--lite`, and the failure claim is inaccurate",
+      "description": "In `packages/cli/src/commands/init.ts`, the guides, commands and IDE steps sit inside `if (!opts.lite)` (lines 85-117). Each of those steps catches its failure and prints a warning. The design doesn't say where the gitignore step goes. Walkthrough step 1 uses `cf init --lite` and step 3 expects the ignore line, so the step must run in the lite path.\n\nLine 151 says a failed append \"aborts `cf init` ... consistent with how other `cf init` file-write failures are already handled\". Most of the other setup steps warn and continue. Only `store.create` and the outer catch abort. State the placement and decide the failure behavior: warn and continue, or abort. If it aborts, note that re-running `cf init` hits the \"already registered\" branch and retries the step.\n\nThe lenient \"substring check\" (line 159) also matches a commented or negated line such as `!.context-forge.local.toml`. A Test Cases line should cover an existing `.gitignore` without a trailing newline, and one that already contains the entry.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:151, 159, 227-239",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No Test Cases section, and the walkthrough is handed to a person as a \"manual\" gate",
+      "description": "The design decides many edge behaviors in prose and lists none as test cases. The Technical Requirements ask for \"happy path + no-op path\" for `migrate-personal` (line 222). The decided behaviors without a test line are:\n- collision with a different value \u2192 skipped\n- identical values \u2192 shared copy deleted\n- per-key failure \u2192 `failed:` and continue\n- re-run idempotence\n- fallback read of a personal key from the shared file\n- `.gitignore` absent, present, or already containing the entry\n- `ConsistencyChecker` rule with no active slice\n- a corrupt `.context-forge.local.toml`\n\nCollisions and mid-run failures involve data loss, so these are normal-use cases. Add each as a one-line Test Cases entry.\n\nDevelopment step 8 (line 281) makes the walkthrough a \"manual\" verification. Replace it with automated tests that use temp directories and cover the same scenarios. The walkthrough hand-edits TOML and uses `cat`, which an agent can script as tests.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:222, 281",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "MCP `config_get` scope and existing test mock are not accounted for",
+      "description": "Technical Scope says the `config_get` response \"includes both project config paths\". `configTools.ts` only emits `configPaths` in the no-key list branch (lines 36-41). The single-key branch returns the bare result. The design should say whether the single-key response is meant to change.\n\nThe tool description (`configTools.ts:15`) says \"project config \u2192 user config \u2192 built-in default\". It will be wrong after this slice and should be updated.\n\n`packages/mcp-server/tests/configTools.test.ts:13-23` mocks `@context-forge/core/node` with a fixed export list. Importing `getProjectPersonalConfigPath` in `configTools.ts` makes that mock fail until it is extended. The design says only \"fixture/expectation updates\", so name this test change.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:34, 71-72, 221, 280",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overweight design: scope that can be cut",
+      "description": "Precedence and routing are each restated four or five times: Overview, Technical Scope, Data Flow, Technical Decisions and Risk. Specific cuts:\n- Failure-modes bullets 2 and 3 (lines 150-151) only say \"no new error-handling path\". Delete them. Replace bullet 3 with the init failure decision, which does need stating.\n- The rejected-alternatives discussion under File naming (lines 117-122) restates a decision already made.\n- \"Behavior verification\" (line 155) duplicates the walkthrough.\n- The \"initial pass\" classification table's rationale column repeats the single-sentence rationale directly below it.\n- Collision handling has a three-way branch (absent / different / identical). Collapsing it to \"if present in the personal file, drop the shared copy only when equal, else skip\" removes a separate reporting path.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:117-122, 148-151, 155",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"Per-worktree\" rationale is not delivered",
+      "description": "The rationale calls `git.integration_branch` \"per-developer/per-worktree\". Callers construct `ConfigManager` with the main `project.projectPath`. Examples are `check.ts:185`, `guides.ts:52`, and `branchGuard.ts`, which receives its `ConfigManager` from the guides caller. So one `.context-forge.local.toml` at the main checkout applies to every worktree. This is per-developer, not per-worktree. Reword it, or note it as a known limit.",
+      "file_ref": null,
+      "category": "alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Overloaded `scope` name and CLI option shape",
+      "description": "`ConfigKeyDefinition.scope: 'shared' | 'personal'` shares a name with the `scope: 'user' | 'project'` parameter on `ConfigManager.set` and `delete`. That is confusing and could be mixed up in code.\n\nThe new subcommand is specified as `-p, --project <id>`. The existing `get`/`set`/`unset` commands use the optional-value form `-p, --project [id]` (`config.ts:68`, `110`, `140`) and resolve it through `resolveScopeAndPath` or `resolveConfigProjectPath`. Match that so a bare `--project` resolves from the current directory.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:169, 193",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Prerequisite versus slice-plan entry",
+      "description": "The slice plan (900 plan, line 36) lists \"Dependencies: none\" for 915. The design declares `[914]`. This is harmless, since 914 is complete and the key is already named `git.integration_branch`. It is a small difference from the plan entry.",
+      "file_ref": null,
+      "category": "alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:6",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Claims about existing code that hold",
+      "description": "Checked against the code:\n- `config.ts` lines 86 and 100 do interpolate `.source` as plain display text with no exhaustive switch.\n- MCP `configTools.ts` passes the `ConfigResult` straight through.\n- The set of `CONFIG_KEYS` entries matches the classification table. The `review_gates.*.threshold` wildcard stands for four keys.\n- `cf init` writes no `.gitignore`.\n- `check.ts` already builds `ConsistencyChecker` with a `ConfigManager`.\n- The finding shape (`rule`, `severity`, `fixable`) supports the new rule.\n- The existing `ConfigManager` tests only read `git.integration_branch` at user scope, and the project-scope tests use `guide.source` and `review_gates.code.threshold`, both shared. So no existing test changes behavior.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:49, 181",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`unset` of a personal key cannot clear the stale shared-file copy the design tells users to clear",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:89, 146, 259",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Raw access to the shared file is required but not in the API, which the design says is unchanged",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:49, 89, 93, 142, 144",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Where the new checker rule runs is unspecified, and it cites \"config-hygiene-style checks\" that do not exist",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:142, 217",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "operator-flow",
+      "raw_category": null,
+      "summary": "Existing installations and `migrate-personal` can create an unignored personal file",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:19, 32, 159, 216",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "`cf init` gitignore placement is unclear for `--lite`, and the failure claim is inaccurate",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:151, 159, 227-239",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "No Test Cases section, and the walkthrough is handed to a person as a \"manual\" gate",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:222, 281",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "MCP `config_get` scope and existing test mock are not accounted for",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:34, 71-72, 221, 280",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Overweight design: scope that can be cut",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:117-122, 148-151, 155",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "alignment",
+      "raw_category": null,
+      "summary": "\"Per-worktree\" rationale is not delivered",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Overloaded `scope` name and CLI option shape",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:169, 193",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "alignment",
+      "raw_category": null,
+      "summary": "Prerequisite versus slice-plan entry",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:6",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "pass",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Claims about existing code that hold",
+      "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:49, 181",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md",
+    "against": "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice"
+  },
+  "timestamp": "2026-12-22T21:58:28.047997",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 26,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md",
+      "chars": 24016,
+      "sha256": "14f6b745aa9ba5b5a123e870fee0b3292811ae333c92f0d4fb782123059b8774",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+      "chars": 18956,
+      "sha256": "1e5b21036b44f5835ce86a8d3247d9e32c81668a54ae0072bb8e3e285d7b68c5",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/config/ConfigManager.ts",
+    "packages/core/src/config/ConfigKeys.ts",
+    "packages/core/src/config/configPaths.ts",
+    "packages/cli/src/commands/config.ts",
+    "packages/mcp-server/src/tools/configTools.ts",
+    "packages/core/src/introspection/ConsistencyChecker.ts",
+    "packages/cli/src/commands/init.ts",
+    "packages/cli/src/commands/check.ts",
+    "packages/mcp-server/tests/configTools.test.ts",
+    "packages/core/src/config/index.ts",
+    "packages/core/tests/config/ConfigManager.test.ts"
+  ],
+  "searches": [
+    "list_files packages/core/src/config/* in .",
+    "grep ConfigManager|getProjectConfigPath|\\.source in .",
+    "grep gitignore in .",
+    "grep ConfigManager|configManager|getProjectConfigPath|config-hygiene|hygiene|fixable|interface ConsistencyFinding|fixAction in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice/packages/core/src/introspection/ConsistencyChecker.ts",
+    "grep ConsistencyFinding in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice/packages/core/src/introspection/types.ts",
+    "grep getProjectConfigPath|\\.context-forge\\.toml in .",
+    "list_files packages/cli/src/commands/init*.ts in .",
+    "grep config in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice/packages/cli/src/commands/check.ts",
+    "grep checkAll\\(|\\.check\\( in .",
+    "grep new ConfigManager|\\.source|ConfigResult in .",
+    "grep ConfigManager|integration_branch|projectPath in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice/packages/core/src/guides/branchGuard.ts",
+    "grep integration_branch|projectPath|ConfigManager in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice/packages/cli/src/commands/guides.ts",
+    "grep integration_branch in .",
+    "grep getProjectConfigPath|config/index|from './config in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice/packages/core/src",
+    "grep ConsistencyChecker\\(|new ConfigManager in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-915-slice/packages/mcp-server/src/tools/workflowTools.ts"
+  ],
+  "sections_in_document": 32,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 12,
+    "in_fences": 0,
+    "in_section": 12,
+    "surviving": 12
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 27,
+  "prompt_tokens": 413200,
+  "cached_tokens": 355160,
+  "cache_write_tokens": 58022,
+  "completion_tokens": 15537,
+  "reasoning_tokens": null,
+  "duration_seconds": 108.88200637511909,
+  "cost_usd": 0.4248013,
+  "cost_basis": "provider"
+}

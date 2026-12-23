@@ -1,0 +1,365 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Only the `pre-advance` gate has a place in the state machine",
+      "description": "The config defines three slice-level gates (`pre-tasks`, `pre-implementation`, `pre-advance`) plus the initiative-level `pre-slice-plan`. Line 141 says V1 implements \"the four slice-level transitions\", but only three are slice-level, and the fourth is the one being deferred.\n\nThe mechanics cover only `pre-advance`:\n- Line 115 adds one branch, between Priority 5 and Priority 6.\n- Line 106 defines `pending-review` as \"tasks complete\".\n- Line 111 describes the flow only as `complete` to advance.\n\n`pre-tasks` must fire before the `needs-tasks` recommendation (`WorkflowNavigator.ts:224`). `pre-implementation` must fire before `in-implementation` (`:235`). A branch placed after Priority 5 is never reached in either case, because both earlier branches return first. The Anticipated Slices (line 159) repeat the single-branch plan, so two configured gates would do nothing.\n\nDefine, for each transition:\n- the status that triggers it;\n- the insertion point;\n- how to tell that the transition has already passed. For example, `pre-tasks` should not fire retroactively once tasks are half done.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:104-141",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The set of active gates and their review types is undefined",
+      "description": "The document does not say what happens with `workflow.review_enabled = true` and no `[workflow.review_gates]` table.\n- Line 78 calls the table entries \"overrides\", and line 88 says the global threshold applies when none exists. This implies default gates exist.\n- Line 111 says nothing fires when \"no gate is configured for the current transition\". This implies no default gates, so the master switch alone would do nothing.\n\nNo default transition-to-`reviewType` mapping is given either. It is also unstated whether overriding one transition keeps or disables the others. Line 30 promises \"sensible defaults\" without stating them. Discovery, the navigator and the checker all depend on this answer. The checker's \"its required review artifact\" (line 137) cannot be computed without it.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:70-88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The fail-fast config mechanism does not work as described",
+      "description": "Line 48 names the `validate` hook as the enforcement point. `validateValue` runs only inside `ConfigManager.set()` (`ConfigManager.ts:145`). `get()` returns whatever the TOML holds, cast to the expected type, with no type, enum or `validate` check (`:100-107`).\n\nThe document has users hand-write `.context-forge.toml` (line 78). So an invalid threshold, a misspelled transition or `review_enabled = \"true\"` is never rejected. The result is the silent pass or block that the principle forbids.\n\nThere is a second trap. Line 159 puts gate evaluation in `deriveSliceStatus()`, whose blanket `catch` returns `base` (`WorkflowNavigator.ts:494-496`), and `base` has status `no-active-slice`. A config error or TOML parse error thrown there would make `cf next` say \"Pick your first slice\".\n\nThe design needs read-time validation, a stated way to reject unknown gate names, and a path for config errors to reach the caller.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Consumers cannot read which review is required without parsing prose",
+      "description": "- `NextAction` (`types.ts:280-289`) has no status, transition or `reviewType` field. The `pending-review` example puts `type: code` only in the `rationale` text, and the `review-failed` example omits the type entirely.\n- With several gates, `SliceStatus = pending-review` does not say which gate fired either.\n- Line 173 relies on a \"stable vocabulary\" of `recommendation` values. Today that field is free English, such as `Create slice design (Phase 4)` or `Advance to slice 101: \u2026`. The CLI prints it verbatim, so users would see `Next: blocked`.\n- Line 173 also forbids changing the `NextAction` return type.\n\nThis contradicts design goal line 32, and it means the Amoeba Runner cannot route to the right review agent. Add an optional structured field, for example `gate: { state, transition, reviewType, verdict, artifactPath }`. An optional field is backward compatible.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:115-127",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Lexicographically last filename is not the most recent review",
+      "description": "Filenames are `NNN-review.{type}.{slug}[-N].md`, with no date or sequence guarantee. Under the existing `.sort()` in `matchFiles`, `210-review.code.foo-2.md` sorts before `210-review.code.foo.md`, because `-` precedes `.`. The original review therefore beats the re-review, and `-10` also sorts before `-9`. A stale FAIL can keep blocking, or a stale PASS can clear.\n\nSpecify a real ordering, such as frontmatter `dateUpdated` with a numeric suffix tie-break, or require that re-reviews overwrite the file.\n\nAlso, this repo has no `user/reviews/` directory, so the \"existing convention\" and the `reviewType` values `arch`, `slice`, `tasks` and `code` should be confirmed against Squadron's actual output.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:129-133",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The existing frontmatter parser cannot meet the contract or the failure behaviour",
+      "description": "`parseFrontmatter` is a line-based `key: value` splitter, not a YAML parser.\n- It never throws. Permission errors, a missing closing `---` and absent frontmatter all return `found: false`. Malformed YAML is not detected. The rationale therefore cannot \"name the parse failure explicitly\".\n- It trims every line, so nested keys are flattened into the top level and the last one wins. A `verdict:` or `score:` nested under `criteria` or a findings list would silently override the real one.\n- `criteria`, a dict, cannot be preserved as line 46 says.\n- `verdict: PASS  # note` reads as an unrecognized value.\n\nState whether the gate uses a real YAML parser (a new dependency) or extends this one to report errors and ignore indented lines. Also state whether verdict matching is case-sensitive.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:149",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Existing auto-fix rules still mark unreviewed or failed slices complete",
+      "description": "The `task-vs-plan` rule treats \"all tasks done, plan unchecked\" as fixable and checks the box (`ConsistencyChecker.ts:269-282`). `frontmatter-vs-computed` likewise sets `status: complete` (`:338-351`). With `workflow.auto_fix = true`, `cf check` would mark a slice complete while its review is failing, and then report that completed slice as an error.\n\nThe document covers `auto_advance` (line 153) but not `auto_fix`. Say whether these fixes are suppressed when a `pre-advance` gate is uncleared.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:135-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The checker rule is under-designed for existing projects and wiring",
+      "description": "- `checkAll` runs per-slice rules over every entry in every plan. Turning gating on in a mature project would emit a finding for every historical completed slice that lacks a review. No cutoff or grandfathering is defined.\n- `ConsistencyChecker` receives only an `IArtifactIntrospector` and has no config access. The design does not say how it gets gate settings.\n- `safeDetectDocuments` (`:1059`) rebuilds the result as `{ taskFile, sliceDesign }`, which would drop the new `review` slot.\n- The navigator and checker need one shared gate evaluator. The document places \"the gate logic in `WorkflowNavigator`\" and gives the checker its own rule, which invites two diverging verdict matrices.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The worktree-scoped config resolution it relies on does not exist",
+      "description": "180-arch lists configuration as project-level and shared (its \"What Stays Shared vs. Per-Context\" section). `ConfigManager` resolves only project file, then user file, then default.\n\n`applyWorktreeOverlay` replaces `projectPath` with the worktree path. Config is therefore read from that checkout's `.context-forge.toml`, with no fallback to the main checkout. If the file is uncommitted or differs on that branch, gating is silently off in the worktree.\n\nThere is no per-initiative chain to reuse. Either scope it out or design it, including which checkout's config and review files are authoritative.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `review_gates` config representation is deferred although slice 1 builds it",
+      "description": "The document leaves open whether to extend `ConfigKeyDefinition` or use dotted keys. This determines `config_get`, `config_set` and `config_list` behaviour on both surfaces.\n\n`resolveKey` already walks nested TOML tables by dotted path. However, `get()` throws on any key not registered in `CONFIG_KEYS`. Flat registered keys (transition \u00d7 `reviewType`/`threshold`) would therefore likely need no new infrastructure. Decide this here, including whether project and user entries merge per leaf or per table.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:145",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`UNKNOWN` handling and threshold values are contradictory or unenumerated",
+      "description": "- The values of `review_unknown_as` are never listed. Line 75 shows `\"fail\"`, line 147 uses `\"concern\"` (singular, unlike `concerns` elsewhere), and line 106 implies a \"pending\" option.\n- Line 106 allows `pending-review` for an `UNKNOWN` verdict. Under the default `fail`, line 107 makes it `review-failed`.\n- \"`concerns` or lower\" (line 95) has no defined ordering. The valid threshold values are only implied as `pass` and `concerns`.\n\nSlice 2 is asked to test \"all combinations\" (line 159), so give the enums and a truth table.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:90-107",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Configuration and contract surface exceed what v1 uses",
+      "description": "The initiative plan describes two config knobs. This design adds three keys plus a nested per-transition table with two fields each. It could be trimmed:\n- **`review_unknown_as`:** drop it and treat `UNKNOWN` as blocking, which is the default anyway. It also causes the contradictions above.\n- **`score`, `criteria`, `provenance`:** do not read or carry them until numeric gating exists. A stateless navigator has nowhere to \"store\" `score`, and the \"documented code path\" for enforcement is dead code.\n- **`pre-slice-plan` config:** keep the transition in the plan, but do not accept its config until its gate logic ships. Otherwise a user can configure a gate that silently enforces nothing.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:68-102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Smaller inconsistencies and an unstated limit",
+      "description": "- Line 151 gives the priority renumbering to the gate-logic slice, while line 157 gives it to the discovery and config slice.\n- Line 167 says no 160 interfaces change, but `DocumentDetectionResult` and the `SliceStatus` union both do.\n- The `workflow_status` tool description lists the status values (`workflowTools.ts:128`) and needs updating, despite \"no per-surface work\".\n- A PASS review stays valid after later code or task changes. If freshness is out of scope, say so.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:151-169",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Only the `pre-advance` gate has a place in the state machine",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:104-141",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The set of active gates and their review types is undefined",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:70-88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The fail-fast config mechanism does not work as described",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "Consumers cannot read which review is required without parsing prose",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:115-127",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Lexicographically last filename is not the most recent review",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:129-133",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "The existing frontmatter parser cannot meet the contract or the failure behaviour",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:149",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Existing auto-fix rules still mark unreviewed or failed slices complete",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:135-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The checker rule is under-designed for existing projects and wiring",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The worktree-scoped config resolution it relies on does not exist",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The `review_gates` config representation is deferred although slice 1 builds it",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:145",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "`UNKNOWN` handling and threshold values are contradictory or unenumerated",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:90-107",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Configuration and contract surface exceed what v1 uses",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:68-102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Smaller inconsistencies and an unstated limit",
+      "location": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md:151-169",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch"
+  },
+  "timestamp": "2026-12-22T21:22:32.059399",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 25,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/240-arch.review-aware-workflow-gating.md",
+      "chars": 15205,
+      "sha256": "6e4120452f9a3cbd594fb1b655d74b0e8858df5a0ee9c5f4aa80309656556a21",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/introspection/WorkflowNavigator.ts",
+    "packages/core/src/introspection/types.ts",
+    "packages/core/src/introspection/parsers/documentDetector.ts",
+    "packages/core/src/config/ConfigKeys.ts",
+    "packages/core/src/config/ConfigManager.ts",
+    "packages/core/src/config/configPaths.ts",
+    "packages/core/src/introspection/ConsistencyChecker.ts",
+    "project-documents/user/notes/001-review-gating-architecture-input.context-forge.md",
+    "packages/core/src/introspection/parsers/frontmatterParser.ts",
+    "packages/core/src/introspection/parsers/slicePlanParser.ts",
+    "packages/cli/src/commands/next.ts",
+    "packages/mcp-server/src/tools/workflowTools.ts",
+    "packages/core/src/schema/frontmatterSchema.ts",
+    "project-documents/user/architecture/180-arch.initiative-context-worktree.md",
+    "project-documents/user/project-guides/001-initiative-plan.context-forge.md"
+  ],
+  "searches": [
+    "list_files packages/core/src/{introspection,config,consistency}/**/*.ts in .",
+    "list_files project-documents/user/{architecture,reviews,slices}/* in .",
+    "grep SliceStatus|inferredStatus|DocumentDetectionResult|NextAction|recommendation in packages",
+    "list_files **/*review* in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch/project-documents",
+    "grep review|verdict in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch/packages/core/src/schema",
+    "grep getNext|CONFIG_KEYS|ConfigManager|workflow\\.auto|parseSlicePlan|isChecked in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch/packages",
+    "grep config|worktree|resolution|scope in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch/project-documents/user/architecture/180-arch.initiative-context-worktree.md",
+    "grep ConfigManager|worktree.*config|config.*worktree|\\.context-forge\\.toml in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch/project-documents/user",
+    "grep 240|review in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch/project-documents/user/project-guides",
+    "grep function applyWorktreeOverlay|function resolveProject\\b in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-240-arch/packages/core/src"
+  ],
+  "sections_in_document": 15,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 13,
+    "in_fences": 0,
+    "in_section": 13,
+    "surviving": 13
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 26,
+  "prompt_tokens": 367735,
+  "cached_tokens": 276846,
+  "cache_write_tokens": 90877,
+  "completion_tokens": 15147,
+  "reasoning_tokens": null,
+  "duration_seconds": 95.01051929104142,
+  "cost_usd": 0.5434276,
+  "cost_basis": "provider"
+}

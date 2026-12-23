@@ -1,0 +1,368 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Index allocation contradicts itself and sits in the wrong band",
+      "description": "Lines 249-252 and 332-333 say generated documents draw from the reserved 940-949 range. Lines 254-258 then sanction overflow into \"remaining slots in the 900 band\", and the document says three of the ten slots are already used. Those two statements can't both hold. The Resolved Decisions entry says \"no new convention\", but overflow into other 9xx sub-ranges is a convention change. It also risks colliding with bands reserved for other purposes. The document calls the 900 band \"heavily used\" and defers the problem, but this initiative is what pushes it over.\n\nBand 940-949 is \"codebase analysis, research, investigation\". The `overview` is a stakeholder deliverable. Lines 281-284 reject the analysis dispatcher because \"nothing about it audits a codebase\". The same document then files the overview in the audit index range. The overview also isn't \"an independent sample\" like the tech-debt-audit runs (line 251). It is a derived restatement of current plan state. Each regeneration either burns a new index or overwrites, and the document doesn't say which. Decide the index policy per output type. Either carve a dedicated range for the overview in the naming convention (a small, explicit change), or say that the overview overwrites a stable name.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-258",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`[100]` dependency contradicts \"no CLI change\"",
+      "description": "Line 307 lists `[100] \u2014 CLI command registration for any command surface` as a dependency. Line 279 says there is \"no installer, manifest, or CLI change\". Both can't be true. `/sq:overview` is a markdown file in `commands/sq/`, and the document never explains how it gets installed or distributed. The `analysis` pack has `sq skills install analysis`, which `commands/sq/analysis.md` already references. First-party commands have no stated install path. Either remove the 100 dependency or say what it provides.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:278-279,307",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Staleness check is wrong by construction when the graph is tracked",
+      "description": "The design tracks `knowledge-graph.json` and `meta.json` in git, \"so staleness is visible in review\". It then measures staleness as `meta.json.gitCommitHash` versus `HEAD` plus commit distance. The commit that adds or updates the graph is necessarily after the analyzed hash. So the committed state always shows drift of at least one commit, and the warning fires on every fresh repo. Constant warnings train the PM to ignore them, which is the failure mode line 134 says to avoid.\n\nCommit distance is also unreliable in other cases:\n- squash or rebase merges can make the hash unreachable\n- shallow CI clones don't have the hash\n- uncommitted working-tree edits aren't counted\n\nA better signal is to diff the analyzed paths between `gitCommitHash` and `HEAD`, excluding `.understand-anything/`. The document doesn't specify handling for an unreachable hash. It also doesn't say what happens when `meta.json` is missing, which the contract table lists as the staleness signal.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-135,186-187",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Reading a large graph by grep is under-specified and likely unworkable",
+      "description": "Line 107 says \"grep for the needed section; never load the whole file\". Step 3 then extracts \"file-level nodes with their summary, filePath, and complexity\". For a real codebase that is thousands of nodes. The `nodes[]` array is one structure, so grep can't isolate \"file-level nodes\" by type without line-oriented JSON. If the plugin writes compact or single-line JSON, grep returns the whole file. The document doesn't say how the skill aggregates nodes by layer, how it samples them, or how it computes \"complexity hotspots, entry points, dependency observations\". Edges are `imports`/`calls` and run to tens of thousands, and no reduction strategy is given.\n\nThis is the load-bearing hard part of Capability 1. A markdown-only skill relying on an LLM to grep JSON is non-deterministic and context-bound. Specify a deterministic extraction step (a `jq` recipe or a small helper script, with per-layer summarisation) or state the size limits the design supports. The same applies to the \"idempotent\" `.gitignore` edit, which is a mechanical operation being delegated to prompt behaviour.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110,138-139",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No handling of upstream schema drift",
+      "description": "The design pins a detailed schema (node fields, edge types, node ID prefixes, `meta.json` fields) to upstream v2.8.1 and calls the plugin \"actively developed\". The \"Graph is an input, not a dependency\" principle is nominal. Squadron is tightly coupled to a third-party data format it doesn't control.\n\nThe document is silent on these cases:\n- a version or schema marker check\n- a node type or field that is missing or renamed\n- malformed or partial JSON, for example from an interrupted `/understand` run\n- a graph produced with a different `outputLanguage`, which `config.json` exposes and the skill reads but never uses\n\nThe only failure path described is \"graph missing\". Define a minimal validation step (required top-level keys, tolerated unknown fields) and a fail-with-message behaviour.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:40-42,56-58,79-105",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Initiative-plan candidates are the least-specified output and should be deferred or cut",
+      "description": "\"Proposed initiatives derived from layer boundaries and complexity clustering\" is a \"magic happens\" step. Layers describe how the code is organised. Initiatives describe work to be done, and that depends on goals and problems. The graph supplies none of those, and the design says it must not infer intent. The document gives no algorithm, no output format and no target location or index. It doesn't say whether candidates are written as an `initiative-plan` docType or as a section of the analysis. It doesn't say how this interacts with the concept being asked about only motivation and users.\n\nLine 302 also lists \"automatic initiative-plan generation\" as a non-goal. The candidates are one step away from that, with only a confirmation gate between. Defer this output to a later slice, or specify the derivation. Cutting it leaves a coherent initiative of concept plus analysis.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:154-156",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Interview scope table disagrees with the flow",
+      "description": "The Flow's step 4 covers \"problem and motivation, target users, business context, and known constraints\". The table is \"derived from the concept guide's own section list\". It has no row for business context or known constraints, and it adds \"Development Approach \u2014 methodology and constraints\". The Open Questions section says the sections needing input are \"identified\". They are not, because the two lists differ. The table also marks Solution Approach as \"Graph + interview confirmation\", so the claim in the Principles that questions the graph answers are \"never asked\" is contradicted by an interview confirmation step. Reconcile the two lists against the real concept template.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:140-142,160-172",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overview \"derive, never invent\" is undermined by the translation rules and by missing provenance",
+      "description": "The design goal is that the client document is \"derived, not authored\" and contains no new claims. Several rules push against that:\n- \"Features become outcomes\" requires restating engineering features as benefits. The example \"converges without human babysitting\" is a judgment the source never makes.\n- The `Benefits` field is \"derived from initiative descriptions\", which is inference by definition.\n- With no concept, purpose is sourced from \"initiative plan plus interview\" (line 199). Capability 2's Flow and Inputs describe no interview, so that branch is unspecified.\n\nCapability 1 requires provenance in the output (staleness, structure versus intent attribution). Capability 2 has no provenance requirement at all. Nothing records which input and which `dateUpdated` the overview was derived from. \"Every claim traces to an input artifact\" is therefore unverifiable by the reader or a later reviewer. A staleness mechanism for the overview is also absent: if the initiative plan changes, the overview silently becomes the \"overstated progress\" liability that line 237 warns about.\n\nThe `Risks / Open Questions` field sources from \"Initiative plan notes\". Those are internal and candid, and may be inappropriate to expose to a client. The document defines no exclusion rule for internal-only material. Line 232 (\"docType frontmatter never appear\") is also ambiguous, since the output file itself carries docType frontmatter.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:51-52,196-200,222,228-239",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Re-run, overwrite and existing-document behaviour is unspecified",
+      "description": "Capability 1 writes `000-concept.{project}.md` with a \"sacred, never rewritten\" User-Provided Concept section. The document never says what happens when:\n- a `000-concept` already exists (hand-authored or from a prior run)\n- the skill is re-run after the graph is refreshed\n- an `analysis.codebase-comprehension` already exists\n\nInterview answers are preserved verbatim, but nothing says where an updated interview goes or whether a rerun appends, overwrites or refuses. Overwriting a hand-written concept would be destructive. The initiative's whole target population is projects without a concept, but projects that do have one will run the skill too. Required frontmatter fields and `status` values for each generated doc type are also unstated, beyond \"use enum members\".",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:146-152,171-172",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tracking the graph files has unexamined costs, and `intermediate/` is left in limbo",
+      "description": "Squadron chooses to track `knowledge-graph.json` and `meta.json`. The document itself calls the graph large (line 107), so committing it brings repo bloat and merge conflicts on every regeneration. The design discusses none of this. Squadron also edits the user's `.gitignore` as a side effect of a read-only consumer skill. Whether the artifacts should be tracked is a project decision.\n\n`intermediate/scan-result.json` is \"preserved upstream\" and \"squadron does not touch it\". It is neither ignored nor declared tracked, so it will appear as an untracked file after every run. This contradicts the design goal \"leave the working tree clean\" (line 49). Nor does the goal hold for the first run. The trash directory is created by `/understand` before squadron's skill runs, so the tree is dirty until squadron is invoked afterward. Decide the policy for `intermediate/`, and consider making the `.gitignore` edit an offer rather than an automatic write.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:88,176-190",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Skill name `understand` collides with the upstream command in practice",
+      "description": "The design asserts that \"dispatcher namespacing prevents collision\". The pack skill is invoked as `/analysis:understand` (the dispatcher delegates to `/analysis:<skill>`, per `commands/sq/analysis.md:22`). Claude Code resolves skills by name and description, and also matches them for model-initiated invocation. Two skills named `understand` with overlapping descriptions risk mis-routing: a user or the model asking to \"understand the codebase\" may trigger either one. The error message for a missing graph (\"run `/understand`\") is also ambiguous when squadron's own skill has the same name. Matching the upstream name was chosen to avoid \"a second vocabulary word\", but the cost is real ambiguity at the exact hand-off between the two tools. Pick a distinguishing name, such as `comprehend` or `understand-plan`, or at minimum have the skill use the fully-qualified plugin command in its messages.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:273-279,322-324",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Two unrelated capabilities bundled in one initiative",
+      "description": "The Overview says the capabilities \"share that shape and nothing else\". They have different inputs, different outputs, different delivery vehicles (pack skill versus first-party command) and different external dependencies. Capability 2 depends on nothing external and is the simpler, lower-risk deliverable. Bundling couples its delivery to the harder Capability 1, with its upstream schema risk and the plan-candidate problem. Consider splitting them into two initiatives, or at least ordering Capability 2 first in slice planning. The \"Document Intelligence\" framing suggests shared components, but none are described.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:16-27,312",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Capability labelling and Delivery section structure are inconsistent",
+      "description": "Capabilities are numbered 1 and 2 in the body and (a) and (b) in Delivery and Resolved Decisions. Capability (b) is introduced twice in Delivery (lines 281 and 286), and the naming rationale is repeated verbatim in Resolved Design Decisions (lines 288-289 and 325-327). This is editorial, but it makes it harder to see which statements are authoritative.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:273-289",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Ownership of the frontmatter enum is external",
+      "description": "The document rests on \"no gate change\" because the gate validates a fixed docType and status enum. In this repo, `src/squadron/documents/schema.py` says Context Forge owns the schema and squadron only emits values from it. A future need for a new docType (for example a distinct client-document type) would be a cf change, not a squadron change. That is a cross-repo contract, which the document doesn't name. The decision to reuse `analysis` is sound given that constraint, but the rationale should say the enum lives in cf.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:243-247,260-261",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Index allocation contradicts itself and sits in the wrong band",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-258",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "`[100]` dependency contradicts \"no CLI change\"",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:278-279,307",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Staleness check is wrong by construction when the graph is tracked",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-135,186-187",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Reading a large graph by grep is under-specified and likely unworkable",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110,138-139",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No handling of upstream schema drift",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:40-42,56-58,79-105",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Initiative-plan candidates are the least-specified output and should be deferred or cut",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:154-156",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Interview scope table disagrees with the flow",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:140-142,160-172",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Overview \"derive, never invent\" is undermined by the translation rules and by missing provenance",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:51-52,196-200,222,228-239",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Re-run, overwrite and existing-document behaviour is unspecified",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:146-152,171-172",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Tracking the graph files has unexamined costs, and `intermediate/` is left in limbo",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:88,176-190",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "Skill name `understand` collides with the upstream command in practice",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:273-279,322-324",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "Two unrelated capabilities bundled in one initiative",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:16-27,312",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Capability labelling and Delivery section structure are inconsistent",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:273-289",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "Ownership of the frontmatter enum is external",
+      "location": "project-documents/user/architecture/360-arch.document-intelligence.md:243-247,260-261",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/360-arch.document-intelligence.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch"
+  },
+  "timestamp": "2026-12-22T21:47:57.426066",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 8,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/360-arch.document-intelligence.md",
+      "chars": 20110,
+      "sha256": "cf4efb8d9966c49319011bced6448d710b9c3480e3a171bccd712ed781da82af",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "commands/sq/analysis.md",
+    "src/squadron/documents/schema.py"
+  ],
+  "searches": [
+    "grep 94[0-9]|95[0-9]|docType|enum in /Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch",
+    "list_files **/commands/sq/*.md in /Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch",
+    "grep draft|not_started|deferred in /Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch",
+    "grep draft|not_started|deferred|analysis in /Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch/src/squadron/documents/schema.py",
+    "grep 940|941|942|94[0-9] in /Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch",
+    "list_files **/file-naming-conventions.md in /Users/manta/.config/squadron/reading-20261122/wt/squadron-360-arch"
+  ],
+  "sections_in_document": 22,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 9,
+  "prompt_tokens": 68917,
+  "cached_tokens": 56780,
+  "cache_write_tokens": 12129,
+  "completion_tokens": 10906,
+  "reasoning_tokens": null,
+  "duration_seconds": 82.4498500409536,
+  "cost_usd": 0.1642016,
+  "cost_basis": "provider"
+}

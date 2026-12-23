@@ -1,0 +1,159 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 6 turns two existing registry tests red, and no task updates them",
+   "description": "Task 6 registers five tools at import (task lines 210-211). `tests/tools/test_package.py:11` asserts `set(tools.list_tools()) == {\"read_file\", \"write_file\", \"bash\"}`, and `:22` asserts `len(executors) == 3`. Both fail as soon as Task 6 lands.\n\nNo rule in the task file covers them. Line 55 says \"Each task leaves the suite green,\" but Task 6's success criteria (216-220) name no test command, and 9.2 (284-285) runs the full suite without any task editing this file. The change is a named design decision (slice SC1, lines 219-220; D4 at 254-257) that reverses the pinned behavior, so the task file should say so. Task 6 should update line 11 to the eight-name set and line 22 to `len == 8`.",
+   "location": "tests/tools/test_package.py:11"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "9.4 merges the slice branch into the target branch",
+   "description": "9.4 merges into the integration branch, or into `main` when that is unset (branch note, lines 63-66). A merge into `main` that nobody has authorized is outside the agent's scope. CLAUDE.md:112 calls the merge routine, but the tasks cannot be complete until it is done, so it does not belong inside the task list. Remove 9.4 and the \"merged\" wording at 299-300. Report the branch as ready to merge.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:293-300"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The live non-SDK demo (SC6) is deferred to a person while the slice is marked complete",
+   "description": "Design SC6 (slice lines 229-231) requires a live dispatch in which a non-SDK model calls `cf_build_context` and gets assembled context (walkthrough \u00a74, lines 316-323). Task 9.3 hands it to a standard terminal and still sets `status: complete`. The `sq run` CLAUDECODE guard (`src/squadron/cli/commands/run.py:148`) is a real limit on the agent, but it does not justify marking the slice complete with a criterion open.\n\nFix: keep the status open until the demo runs, or record SC6 as open in the walkthrough. Add the part the agent can run: materialize `cf_build_context` and call it directly, which proves the executor returns assembled context. Only the model-driven loop is left to a person.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:286-292"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The protocol-error failure row has no test",
+   "description": "The design (lines 146 and 149-150) requires a test for each failure row. The protocol/transport row (`McpError` or closed stream mid-call \u2192 `is_error` plus WARNING) has none. `test_unknown_tool_name` (162-163) goes through server-side handling: the lowlevel server turns handler exceptions into `isError` results (`mcp/server/lowlevel/server.py:584`). That covers the server-isError row, not this one. The fake server (3.1, lines 105-110) has no tool that can drop the connection.\n\nFix: add a `crash` tool to the fixture (`os._exit`) and a 5.x test asserting `is_error` plus WARNING. When the stream closes, the SDK fails pending requests with a CONNECTION_CLOSED error (`mcp/shared/session.py:449`), which surfaces as `McpError`.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:162-163"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The result-mapping rules are untested",
+   "description": "Design SC2 (lines 221-222) requires results mapped per the Result mapping rules (lines 132-137). Task 4.2 (133-137) specifies three of them: join all text blocks with `\\n`, note non-text blocks by type, and turn zero text blocks into an error. No test checks the join or the type note. The fixture tools (3.1, lines 105-110) are `echo`, `fail`, `sleep`, and `empty`; none returns several blocks or a non-text block.\n\nAlso unspecified: an image-only result (no text, one non-text block). Is it the zero-text error, or a success with a type note?\n\nFix: add a `mixed` tool (two text blocks plus an image) and assert the join and the type note. Decide and test the image-only case.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:156-163"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The spawn-failure exception type is not named, and `OSError` escapes the SDK",
+   "description": "4.3 says \"spawn failure \u2192 `is_error`\" and that each `except` must be specific, but names no exception type. The SDK re-raises the `OSError` from process creation (`mcp/client/stdio/__init__.py:131-137`), so `FileNotFoundError` for `definitely-not-a-command` comes out of `stdio_client`. A bridge that catches only `McpError` lets that exception reach the loop. That breaks design SC4 (lines 226-227) and the errors-are-values rule (line 149).\n\nFix: name the types in 4.3. Use `OSError` for spawn and `McpError` for protocol errors. For stream failures, name the anyio closed or broken-resource errors if the writer can hit a dead process.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:138-146"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Executor-level failures escape: the config read and command split have no handling",
+   "description": "The design's failure table lists \"command misconfigured\" as a spawn failure that returns `is_error` (slice lines 141-147), and SC4 requires no exception out of the executor (226-227). Task 6.3 has the executor call `shlex.split` and `get_typed_config` with no handling. These fail as follows:\n\n- An unbalanced quote in `cf.mcp_command` raises `ValueError` from `shlex.split`.\n- An empty command makes `[0]` raise `IndexError`.\n- A hand-edited `cf.mcp_timeout_s = \"60\"` makes `get_typed_config` raise `ValueError` (`src/squadron/config/manager.py:94-109`).\n- A malformed TOML file raises from `load_config` (`manager.py:46-51`, `:64-84`).\n\nNone of these has a test. 5.3 exercises the bridge directly, and 7.3 has no bad-config case.\n\nFix: do the config read and the split inside the executor's error handling, return `is_error` with a WARNING, and add a 7.3 test with an unbalanced-quote command.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:205-207"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The executor reads config with no cwd, so the bound project's `.squadron.toml` is ignored",
+   "description": "`get_config(key, cwd=\".\")` and `get_typed_config(..., cwd=\".\")` resolve the project file from `cwd` (`src/squadron/config/manager.py:87-91`, `:94-102`, `:41-43`). Task 6.3 names no `cwd`, so the project file read comes from the process working directory, not the factory-bound one. A `cf.mcp_command` set in the bound project's `.squadron.toml` is silently ignored unless the process happens to run from that directory.\n\nTask 7.3 (241-243) is the natural place to test this, with `tmp_path` as the bound directory, but that only works once the cwd is passed.\n\nFix: `get_config(\"cf.mcp_command\", cwd=str(bound_cwd))` and `get_typed_config(\"cf.mcp_timeout_s\", int, cwd=str(bound_cwd))`.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:205-207"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Config tests read the developer's real user config",
+   "description": "`patch_config_paths` (`tests/conftest.py:29-30`) is a plain fixture, not autouse. `get_config` and `get_typed_config` read `~/.config/squadron/config.toml` (`manager.py:20`, `:38`). The design encourages local-dev overrides of this exact key (slice lines 163-165). On a machine that has one, `test_cf_mcp_command_default` (90) and the timeout default test (91) fail.\n\nFix: assert defaults with `get_default`, as `tests/config/test_keys.py:28-32` does, or use `patch_config_paths`. The 7.3 override test needs one of those, or a `.squadron.toml` in `tmp_path` once the cwd fix above is in.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:88-91"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The timeout test's wall-clock bound is too tight",
+   "description": "The SDK's teardown runs after the cancel, so the call returns after the timeout, not at it. In `stdio_client`'s `finally`, the SDK waits `PROCESS_TERMINATION_TIMEOUT = 2.0` s for the server to exit after stdin closes (`mcp/client/stdio/__init__.py:48`, `:202-209`). The fake server is mid-`sleep(10)`, so it will not exit on EOF, and the SDK then sends SIGTERM (`mcp/os/posix/utilities.py:35-47`). Expect about 2 s past `timeout_s`. \"Within ~timeout wall-clock\" with `timeout 1` fails.\n\nFix: assert the call returns before the sleep would finish (for example `elapsed < 10`). Reword the `cf.mcp_timeout_s` description (74-77), which calls it a wall-clock cap.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:164-166"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The availability gate has no defined mechanism and runs on every pytest run",
+   "description": "\"Attempt to launch ... (or detect a launchable command)\" leaves the choice open. A launch at module import runs at collection time on every `pytest` invocation, including the 9.2 full suite. An `npx -y` cold fetch can take a long time, and no timeout is given.\n\nFix: specify a cheap presence check (`shutil.which` on the first token of `shlex.split(cmd)`). Do the real launch in an async fixture under `asyncio.timeout`. `asyncio_mode = \"auto\"` (`pyproject.toml:81`) lets the fixture be async.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:256-259"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "9.1 leaves the real user config overridden if it stops partway",
+   "description": "Step 3 writes a bad `cf.mcp_command` to the real user config (`sq config set` \u2192 `set_config`, `src/squadron/config/manager.py:112-136`). The only undo is the trailing \"unset the key afterwards.\" If the run is killed between the two, every `cf_*` call fails until someone edits `config.toml`, and the plan has no step for that.\n\nFix: run set, the bad-command check, and unset as one shell invocation, with the unset in a `trap` or `finally`-style guard. Then verify the key is back to default, for example with `resolve_config_source(...) == \"default\"` or `sq config list`.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:281-283"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Two success criteria are manual checks handed to a person",
+   "description": "Task 3's criterion \"by hand (or via a trivial smoke test)\" and Task 4's \"Manual smoke against the fake server\" (151) are checks a person is expected to make. The agent can run them.\n\nFix: name the command. For example, `uv run python -c` calling `call_mcp_tool` against `tests/tools/fake_mcp_server.py` with `echo`, and make that the criterion.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:118-119"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Who sets the spawned environment is unclear",
+   "description": "4.1 says the bridge uses `get_default_environment()` as the spawned env. 6.3 (207) sets `env=get_default_environment()` on the caller. The SDK already uses the defaults when `env` is None, and merges a caller's `env` over them (`mcp/client/stdio/__init__.py:127`). Read literally, 4.1 has the bridge overwrite a caller's env. Say that the bridge passes `server` through unchanged.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:129-131"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Wrong claim in the sequencing note",
+   "description": "\"Tasks 5, 6 both need a real stdio peer.\" Task 6 has no test step and needs no fixture. Only Task 5 needs it.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:100"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Task 2 does not name its test module, and several tasks are small enough to fold",
+   "description": "\"Locate the tests covering CONFIG_KEYS defaults\" resolves to `tests/config/test_keys.py` (classes at lines 13 and 51). Tasks 1 and 2 are both 1/5 and share one config concern, and 3.2 is a two-line helper that could fold into 3.1. Merging is a style choice, not a defect.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:86-92"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "The fake-server teardown test does not pin grandchild reaping",
+   "description": "Context-summary fact 6 (lines 42-45) says `npx` grandchildren are reaped. 5.2 asserts only the direct child. The design accepts that (slice lines 156-157). A `sleep` grandchild spawned by the fixture would pin the claim cheaply.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:167-169"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The `except` clauses need the CLAUDE.md justification comment",
+   "description": "CLAUDE.md:32 requires each `try`/`except` to re-raise with `logger.exception`, handle a specific exception with a comment explaining why, or be a top-level boundary. Returning an error result falls under the second shape, so each such clause needs the comment. 4.3 says \"satisfies the CLAUDE.md exception rules\" without naming that.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:143-145"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Literal CF strings in tests conflict with fact 4 and 8.1",
+   "description": "Fact 4 (lines 36-38) says the mapping table is the only place CF vocabulary appears. 8.1 (263-264) says the contract test imports constants and does not restate strings. 7.2 asserts literal `{\"developmentPhase\": ...}`. Pick one rule. Literal assertions in unit tests read as the clearer spec, so scope fact 4 to source files.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:231-235"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "A single empty text block is a silent success",
+   "description": "The no-silent-no-op rule (design lines 135-136) covers zero text blocks only. One `TextContent` with `\"\"` joins to an empty success. This is not normal use. Decide whether empty joined text is also an explicit error.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:133-136"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "The DEVLOG prompt reference could not be verified",
+   "description": "9.3 points to `prompt.ai-project.system.md` for the \"Session State Summary\" format. I could not find that file in the worktree, so I could not check the entry format. `DEVLOG.md` exists at the repo root. Give the path or the format in the task.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:287-288"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "The slice design has no Test Cases section",
+   "description": "I checked coverage against the design's Success Criteria (lines 219-232) and failure-mode table (141-147) instead. The parent slice restates no NFR, and `tests/load/` does not exist, so the load-test rule does not apply.",
+   "location": "project-documents/user/slices/264-slice.context-forge-mcp-tool-bridge.md"
+  }
+ ]
+}

@@ -1,0 +1,402 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Slice before/after compares fork point to merge, which includes other slices' work",
+      "description": "Line 75 defines a slice's delta as \"the snapshot at its fork point against the snapshot at its merge\". Line 93 repeats it (\"fork point to merge commit\") and admits that \"fix commits land directly on the target\". Any slice merged to main while this one was open, and any direct fix commit, falls inside that range. So the delta measures everything that landed on main in that window, not this slice.\n\nThe fix is to compare the merge commit's first parent with the merge commit (or, for squash merges, the squash commit's parent with the commit). Fork point to slice tip is a second option that isolates branch work, but it ignores conflict resolution. Pick one and state it here, because 420's scoring inherits whatever definition this document sets.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Review findings are promised a noise floor that nothing measures",
+      "description": "Line 33 says LLM-derived signals \"(audit, review) ... carry their own noise floor\". Line 75 says \"LLM-sourced numbers are shown against their noise floor\", and the Rollup slice (line 106) promises \"noise-floor display for LLM sources\". Only the audit has a floor: `AuditNoiseFloor` in `src/squadron/metrology/models.py:241-258` is keyed on audit runs at a pinned commit. No slice measures run-to-run variance of `sq review code`.\n\nEither add that measurement to a slice (N reviews of the same diff, reduced to a `FloorStat` per `AuditCategory`), or state that review counts are reported as \"no floor measured\", following 323's honesty rule. As written, the Rollup slice cannot deliver what it promises.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:33",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The category instructions are shared by every review template, so \"change the review templates\" doesn't work as described",
+      "description": "Lines 73, 91 and 105 talk about prompting \"review templates\" to emit the closed vocabulary. In the code, the category instruction is not in any template:\n- `code.yaml` says nothing about categories.\n- The instruction is `_STRUCTURED_OUTPUT_INSTRUCTIONS` (`src/squadron/review/review_client.py:73-93`). `assemble_system_prompt` appends it to every template: arch, slice, tasks, code and the judges.\n- Its example is `category: error-handling`, which is not an `AuditCategory` value. The real value is `error-handling-observability`.\n\nChanging that shared block would push the tech-debt vocabulary into design reviews, which use their own categories (consistency, completeness, feasibility and so on). The design needs a per-template category instruction, with code review overriding the shared default.\n\nIngest must also deal with categories that code writes, not the model: `review-coverage` (`coverage.py:7`), `merge-step` (`task_gate.py:25`), `tooling` (`git_utils.py:170`) and the `\"uncategorized\"` fallback (`models.py:401`). Mapping these to `other` would inflate the share that 323 treats as the signal that the vocabulary doesn't fit. Ingest should leave them out of the category counts and record them separately.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The third copy of the vocabulary isn't needed; generate it from the enum",
+      "description": "Line 91 accepts \"a third copy (enum, audit skill, review templates)\" and extends 323's sync test to cover it. 323 needed a sync test because the skill is a markdown prompt that \"cannot import\" the enum (`models.py:130-133`). Review prompts are built in Python: `code.yaml` names `prompt_builder: squadron.review.builders.code.code_review_prompt`, and the system prompt is put together in `assemble_system_prompt`. The vocabulary can be rendered straight from `AuditCategory` when the prompt is built. Drop the third copy and the sync-test extension.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The adapter boundary is per language, but complexity and length need one tool across languages",
+      "description": "Line 83 makes \"each language a pluggable adapter\". It then notes that different analyzers compute cyclomatic complexity differently, so cross-language results must be labelled. That problem comes from the boundary choice.\n\nA multi-language tool such as lizard (pip-installable, so it can ship as a squadron dependency, and covering CCN, function length and token counts for many languages) gives one definition and one tool version for complexity and function length. Line counts and duplication are already language-agnostic. Only lint, type errors and coverage are truly per language.\n\nPut the boundary per metric provider, with language as an attribute, not per language. The initiative plan also says \"Tools must be language-agnostic\", and the per-language framing at line 39 drifts from that without saying so. This also makes the \"Additional language adapters\" slice (line 104) smaller: most of the work becomes a lint/type provider for the new language.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:83",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The lint and type-count rule set is left open, though the plan already chose one",
+      "description": "Entry 14 of the initiative plan says lint and type counts are taken \"under the full rule set rather than pass/fail\". Line 85 reopens this as \"either or both\". That is a deferral of scope the plan assigned to this document.\n\nCommit to the plan's choice: a fixed, versioned full rule set per tool, with the rule-set identity hashed into the snapshot. Treat project-configured counts as an optional extra.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:85",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Type-error counts depend on the installed environment, which the design ignores",
+      "description": "Line 87 treats coverage as the only metric that needs the project's environment. But pyright, mypy and tsc counts depend heavily on whether third-party packages are installed: with no environment, most errors are unresolved-import errors. The same commit gives different counts in a dev venv, a CI image or a bare brownfield checkout.\n\nThat breaks the promise at line 33 (\"same value on the same commit with the same tool versions\"). Either record the environment's state as part of the snapshot's identity, or say that type counts are taken with import resolution disabled.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "There is no mechanism for snapshotting a past commit",
+      "description": "Snapshots are on demand by default (line 95). Taking one \"doesn't modify the measured repository\" (line 71). Per-slice deltas need snapshots at past commits (line 75). Taken together, a snapshot must be able to measure a commit other than HEAD without touching the working tree, but the document never says how.\n\nThe likely answer is a temporary `git worktree add --detach <sha>` or a `git archive` extraction. It has knock-on effects:\n- Exclusions and project config must be read from that commit, not from HEAD.\n- The previous finding gets worse, because a fresh worktree has no environment.\n- Line 49's dirty-tree rule only applies when measuring HEAD.\n\nState the mechanism, since the per-slice reports are built on it.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Store granularity isn't specified, and the store scans every record on every query",
+      "description": "`MetrologyStore._iter_records` (`store.py:176-189`) globs and Pydantic-validates every record file of every type and every project on each `list_*` call. The reports at line 75 read three record types across all projects, and line 73's \"normalized finding records\" don't say whether that means one file per finding or one per review.\n\nIf review findings are one file per finding and snapshots carry per-file or per-function length distributions, the store grows into thousands of files and every report scans all of them. Follow `AuditRun`'s precedent: one record per review file with findings inline, and one record per snapshot holding summary histograms rather than per-function lists.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Record identity and re-run behaviour are unspecified for snapshots and ingest",
+      "description": "Line 71 says \"one snapshot record per commit\". But lines 49, 59 and 85 allow several valid snapshots of the same commit: different tool versions, rule sets, exclusions, or a dirty marker. Nothing says whether a re-snapshot replaces an earlier one or adds alongside it.\n\nIngest has the same gap. Review files are overwritten when a review is re-run, which is why 320 content-addresses them (`JudgeResultRef`, `models.py:40-52`). Re-ingesting the same file must be a no-op, and an overwritten file must replace its earlier findings, not add to them. Otherwise review counts grow every time ingest runs.\n\nDefine the identity keys:\n- snapshot: project, commit, dirty flag, and a hash of the instrument (tools, rule sets, exclusions);\n- review ingest: project and relative path, plus a content hash.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "It isn't said where projects declare their limits, including squadron itself",
+      "description": "Line 53 reads file and function limits from \"its own config\", but doesn't say which config: pyproject, `.squadron` or squadron project config, or a tool's own config file. Squadron's own limits exist only as prose in CLAUDE.md (\"~300\", \"~50\", line 67). So the keystone slice (line 103, \"project-declared limits, proven ... against squadron itself\") needs a declaration format that doesn't exist yet. The \"~\" also needs a hard number.\n\nLine 41 also promises a baseline \"without editing the project's config files\". If limits must live in the project's own files, a brownfield project can never get violation counts. Name the location, and preferably allow squadron-side per-project config keyed on `ProjectId`, so neither goal is broken.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:53",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "420's implementation replays have no commit for a snapshot to measure",
+      "description": "Line 79 says 420 \"reads snapshots ... to score implementation replays\", and line 49 says a snapshot measures a commit. `ProducerReplay` (`src/squadron/metrology/replay_models.py:98-127`) covers only design and tasks phases. It stores `final_text` and records no output commit SHA.\n\nFor 420 to use this component, two things must hold:\n- an implementation replay must leave a commit, for example on a throwaway branch or worktree;\n- the snapshot must be callable as a library function, not only through the CLI.\n\nLine 79's \"This component is the only writer\" also needs clarifying. It should mean 400 owns the record type while 420 calls 400's snapshot API. Without stating that, 420 will either write its own snapshots or end up rearchitecting this one.",
+      "file_ref": null,
+      "category": "extension-points",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The baseline isn't a record, its partial-failure behaviour is undefined, and its dirty-tree policy conflicts with the audit's",
+      "description": "440 \"reads the baseline\" (line 79) through a capability probe (lines 77 and 123), but no baseline record type exists. The baseline is implicitly one snapshot plus audit runs plus a floor at one commit, and the probe's query isn't defined.\n\nEach audit run takes \"5-20 min\" (`cli/commands/metrology.py:815`), and the existing campaign stops when rate limited (lines 841-849). So a four-run baseline can end with a snapshot and one or two runs but no floor. The document doesn't say whether that counts as a baseline.\n\nAlso, `audit variance` refuses a dirty worktree (lines 872-873), while line 49 lets a snapshot record a dirty tree. The baseline command needs a single rule (refuse dirty), a defined \"baseline complete\" condition that 440's probe can query, and resume semantics.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The new reports overlap with existing `sq metrology report` commands",
+      "description": "`sq metrology report trend` (agreement over time) and `report baseline` already exist (`cli/commands/metrology.py:401` and `:972`). The document credits 100 with command registration (line 121) but never defines its own command surface. Say whether the \"trend\" and \"baseline\" reports extend these commands or sit under new names, so they don't collide.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md#related-work",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "An automatic pipeline snapshot would run blocking tools inside async actions",
+      "description": "Pipeline actions use `async def execute` (for example `pipeline/actions/commit.py:57`). A snapshot action at fork or merge would run analyzers that take seconds to minutes. It must use `asyncio.create_subprocess_exec` or `asyncio.to_thread` rather than blocking `subprocess.run`, and should have a timeout that records the metric as absent with a reason when exceeded.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:95",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Slice before/after compares fork point to merge, which includes other slices' work",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Review findings are promised a noise floor that nothing measures",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:33",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "The category instructions are shared by every review template, so \"change the review templates\" doesn't work as described",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "The third copy of the vocabulary isn't needed; generate it from the enum",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "The adapter boundary is per language, but complexity and length need one tool across languages",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:83",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "The lint and type-count rule set is left open, though the plan already chose one",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:85",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Type-error counts depend on the installed environment, which the design ignores",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "There is no mechanism for snapshotting a past commit",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Store granularity isn't specified, and the store scans every record on every query",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Record identity and re-run behaviour are unspecified for snapshots and ingest",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "It isn't said where projects declare their limits, including squadron itself",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:53",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "extension-points",
+      "raw_category": null,
+      "summary": "420's implementation replays have no commit for a snapshot to measure",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The baseline isn't a record, its partial-failure behaviour is undefined, and its dirty-tree policy conflicts with the audit's",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:97",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The new reports overlap with existing `sq metrology report` commands",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md#related-work",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "An automatic pipeline snapshot would run blocking tools inside async actions",
+      "location": "project-documents/user/architecture/400-arch.code-quality-measurement.md:95",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/400-arch.code-quality-measurement.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-400-arch"
+  },
+  "timestamp": "2026-12-22T22:01:05.719330",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 23,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/400-arch.code-quality-measurement.md",
+      "chars": 14924,
+      "sha256": "85d7b87292a569e49a68411abde6d7174f520e73c2db160aa55953c5e0f8d278",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/metrology/models.py",
+    "src/squadron/metrology/store.py",
+    "src/squadron/review/review_client.py",
+    "src/squadron/data/templates/code.yaml",
+    "src/squadron/review/models.py",
+    "project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "src/squadron/metrology/replay_models.py",
+    "src/squadron/cli/commands/metrology.py"
+  ],
+  "searches": [
+    "list_files project-documents/user/architecture/3*.md in .",
+    "grep class MetrologyRecord|class AuditCategory|record_type|class ProjectId in src",
+    "grep category in src/squadron/review",
+    "list_files tests/metrology/test_audit*sync*.py in .",
+    "grep _CATEGORY =  in src/squadron",
+    "list_files src/squadron/data/templates/**/*.yaml in .",
+    "grep commit|sha|head_ref|diff in src/squadron/review/persistence.py",
+    "grep metrology|snapshot in project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "grep Code Quality Measurement in project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "grep class ProducerReplay|commit|sha|worktree|branch in src/squadron/metrology/replay_models.py",
+    "list_files commands/analysis/* in .",
+    "grep metrology in src/squadron/cli",
+    "grep def (audit|baseline|floor)|@.*command\\( in src/squadron/cli/commands/metrology.py",
+    "grep async def execute in src/squadron/pipeline/actions"
+  ],
+  "sections_in_document": 9,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 15,
+    "in_fences": 0,
+    "in_section": 15,
+    "surviving": 15
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 24,
+  "prompt_tokens": 509206,
+  "cached_tokens": 470228,
+  "cache_write_tokens": 38948,
+  "completion_tokens": 15067,
+  "reasoning_tokens": null,
+  "duration_seconds": 184.23094520810992,
+  "cost_usd": 0.7077607,
+  "cost_basis": "provider"
+}

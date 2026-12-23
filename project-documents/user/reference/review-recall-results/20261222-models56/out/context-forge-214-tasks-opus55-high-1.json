@@ -1,0 +1,450 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Task 4T's real-design tests copy a mock project whose root has no guide, so every run exits 2",
+      "description": "Task 4T (line 107) says to follow \"the setup in `validate.test.ts`\". That setup mocks `FileProjectStore` with `projectPath: '/tmp/test'`. Task 4 (line 100) builds the template path from the resolved project root plus `GUIDE_RELATIVE_PATH` and `SLICE_DESIGN_TEMPLATE_RELATIVE_PATH`. With that mock, the template resolves to `/tmp/test/project-documents/ai-project-guide/...`, which does not exist. So the \"Real slice designs \u2026 exit 0\" case (line 108), the broken-copy case, the doctype case and the JSON case would all exit 2 with \"missing template\". That setup also mocks `validateFrontmatterFiles`, which this command doesn't use. Task 4T should say that the mocked project's `projectPath` is the repo root (resolved from the test file, as Task 3T does), passed through `--project`. Only the missing-template case should use a temp root with no guide.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "packages/cli/tests/commands/validate.test.ts:23-29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The worktree-template test lets `--project` stand in, which proves nothing about worktree resolution",
+      "description": "Success criterion slice:173 says a worktree uses its own guide copy. Task 4T line 114 allows \"with `--project` **or** a worktree checkout fixture\". `--project` from the main checkout resolves to `projectPath` whatever `worktreeId` is. Code that ignores `resolveOperationPath(project, worktreeId)` would pass that test. This is exactly the failure the existing suite warns about (lines 76-77, 154-159). The reused fixture also writes no guide files. Fix: drop the `--project` alternative. Write a template into `<root>/project-documents/ai-project-guide/project-guides/templates/slice-design.md` in both the main checkout and a non-default worktree, and make the two templates differ so the pass/fail result also tells them apart. Then `chdir` into the worktree and assert that JSON `template` equals that worktree's path, taken from the fixture record.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "packages/cli/tests/commands/validate-worktree-scope.test.ts:76-110",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 5's walkthrough and parity sweep fail unless the checkout resolves to a registered cf project, and the plan says nothing about that",
+      "description": "`resolveProjectWorktree` throws `PROJECT_NOT_FOUND` when neither `--project` nor the cwd (or the git main worktree, lines 119-130) matches a registered project. The walkthrough commands (slice:194, 202, 215) pass no `--project`. If this checkout is not registered in the agent's store, steps 1\u20135 exit 2. Step 6 then prints `DIFF \u2026 cf=` for every file, and Task 5 line 122 tells the agent to treat each one as a bug to fix. Fix: add a first step to Task 5. Run `node packages/cli/dist/index.js validate design project-documents/user/slices/214-slice.native-slice-design-validation.md`. If it reports `PROJECT_NOT_FOUND`, register the checkout with `node packages/cli/dist/index.js init` (or use `--project <name>` from `cf project list`) before running the walkthrough.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "packages/cli/src/utils/project.ts:136-142",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 4 handles only `SliceDesignValidationError`; project-resolution errors have no stated exit code and no test",
+      "description": "Task 4 line 103 says \"All `SliceDesignValidationError`s go through `handleError(err, 2)`\". The action also throws `UserError`: from `resolveProjectWorktree` (project.ts:98, 136), and from the \"Project not found\" / \"No projectPath configured\" checks the frontmatter action has (validate.ts:157-162). If the implementer catches only the core error type, those errors reach the top-level handlers instead (index.ts:174-175) and get no defined exit code. Fix:\n- Wrap the whole action in `try { \u2026 } catch (err) { handleError(err, 2) }`, as validate.ts:251-257 does.\n- Check for an empty file list before resolving the project, so \"no arguments\" always prints the usage message.\n- Add the existing \"an unresolvable project exits 2\" case (validate.test.ts:87-95) to Task 4T.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/validate.ts:251-257",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The \"unreadable file\" and \"unreadable template\" exit-2 paths are never tested",
+      "description": "Success criterion slice:171 lists a file that is missing, non-regular **or unreadable**, and a template that is missing **or unreadable**. Task 3 implements a readability preflight (line 77), but Task 3T (line 91) tests only a missing template, a template with no markers, a missing file and a directory. Nothing checks that the readability branch exists. Fix: add to Task 3T a temp file with `chmodSync(path, 0o000)` passed as a file argument, and the same for the template. Each should assert `SliceDesignValidationError`. Skip the test when `process.getuid?.() === 0`.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No CHANGELOG entry for the new command",
+      "description": "`CHANGELOG.md` says it records \"What can I do now that I couldn't do before\" (line 9) and has an empty `[Unreleased]` section. Earlier slice task files add the entry as a task, for example 213-tasks Task 24 (`213-tasks\u2026md:318-323`). The context summary (line 31) also relies on a release that ships this command, which the guide session then picks up. Fix: add to Task 6 a CHANGELOG `[Unreleased]` \u2192 `### Added` bullet for `cf validate design <file...>` (`--json`, `--project`; exit codes 0/1/2), and change the Task 6C commit message to match.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "CHANGELOG.md:16",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commit markers are checkbox items instead of plain lines",
+      "description": "Lines 71, 94, 117, 126 and 134 are written as `- [ ] **Task NC: Commit** \u2014 \u2026`. Commit markers must be plain `**Commit**:` lines, not checkboxes. The places they sit are correct: after each tested pair and after verification. Fix: change each to a plain line, for example `**Commit**: feat(core): add slice design heading validator`, directly under the test task.",
+      "file_ref": null,
+      "category": "format",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 0 hands a non-empty integration branch to the Project Manager",
+      "description": "\"If not empty, stop and ask the Project Manager.\" A configured integration branch needs no spend, credentials, deploy or scope change. It is just the branch to start from. Fix: `target=$(cf config get git.integration_branch); git checkout -b 214-slice.native-slice-design-validation \"${target:-main}\"`.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`parseFrontmatter` swallows read errors, so Task 3's \"wrap every fs error\" cannot apply to the docType read",
+      "description": "`parseFrontmatter` never throws. A file that becomes unreadable between preflight and validation would come back `found: false`. It would then be reported as a docType failure (exit 1) instead of exit 2, as slice:78 and Task 3 line 79 intend. This only happens in a race, so it is not a CONCERN. Reading the file once for the heading scan before calling `parseFrontmatter` would let that read raise the wrapped error first.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:63-65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 1 hedges on the barrel, and the constant is only reachable from `/node`",
+      "description": "The guides barrel lists every name explicitly, so the new constant must be added there; the \"add it there if\u2026\" in Task 1 is not optional. `GUIDE_RELATIVE_PATH` is re-exported only through `node.ts:17`, not through the root `index.ts:13-24`. Task 4 must therefore import both constants from `@context-forge/core/node`.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "packages/core/src/guides/index.ts:4-32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 1's \"no other file hard-codes the template path\" conflicts with Task 3T",
+      "description": "Task 3T line 86 hard-codes `project-documents/ai-project-guide/project-guides/templates/slice-design.md` in a test, and slice:181 requires that test. Change the wording to \"no other source file\".",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 6 does not run `pnpm typecheck`, which CI runs",
+      "description": "CI runs `pnpm typecheck` between build and lint. Adding it to Task 6 line 130 keeps local validation in line with CI.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": ".github/workflows/ci.yml:20",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "The Task 5C commit type is `docs:`, but Task 5 may fix code",
+      "description": "Line 122 allows a code fix plus a test. In that case the commit should be `fix(\u2026)`, with the docs note committed separately.",
+      "file_ref": null,
+      "category": "format",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:126",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Success criteria are all traced to tasks",
+      "description": "Each criterion maps to at least one task:\n- PASS on existing designs (slice:167): Task 4T line 108 and the Task 5 sweep.\n- Missing sections (slice:168): Task 3T line 88 and Task 4T line 109.\n- docType check (slice:169): Tasks 3T and 4T.\n- Multiple files (slice:170): Task 3T line 90 and Task 4T line 111.\n- Exit 2 cases, including a valid file before a missing one and the `cf guides update` message (slice:171): Task 3T line 91 and Task 4T line 113; the \"unreadable\" branches are the gap reported above.\n- JSON contract (slice:172): Task 4T line 112.\n- Worktree template (slice:173): Task 4T line 114, with the weakness reported above.\n- Unit-test list (slice:176-180): Task 2T lines 62-67.\n- Real-template test (slice:181): Task 3T line 86.\n- Real-designs command test (slice:182): Task 4T line 108.\n- Build, lint, test and line limits (slice:183): Task 6.\n\nNo task is scope creep. The design states no NFR, so no load test or CI wiring task is needed.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/slices/214-slice.native-slice-design-validation.md:164-186",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Claims about existing code check out",
+      "description": "- `validate.ts` is 258 lines and has `registerValidateCommand`.\n- The frontmatter subcommand uses `withJsonOption`, `withProjectOption`, `resolveProjectWorktree`, `resolveOperationPath` and `handleError(err, 2)`.\n- `GUIDE_RELATIVE_PATH` is at `types.ts:313`.\n- `frontmatterFileValidator` exports are in `node.ts:22-29`, and `frontmatterSchema` exports are in `index.ts:30-39`.\n- The template has 11 `<!-- required -->` headings, including `## Overview` and `### Verification Walkthrough`.\n- The bash script is 168 lines and present at `project-documents/ai-project-guide/scripts/validate-slice-design`.\n- README.md:355 lists `cf validate` with no subcommands, and `packages/cli/README.md` does not exist.\n- The 214 design contains every required heading.\n- `help.test.ts` does not pin the `validate` subcommands, so registering `design` breaks no existing test.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/validate.ts:234-258",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Sequencing, sizing and proportionality",
+      "description": "The order is constant \u2192 pure validator \u2192 file layer \u2192 CLI \u2192 walkthrough \u2192 docs. There are no circular dependencies, and each test task immediately follows its implementation task. Six implementation tasks for one command plus a core module is in proportion. No task is too large, and the test lists do not go beyond the criteria.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:36-134",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 4T's real-design tests copy a mock project whose root has no guide, so every run exits 2",
+      "location": "packages/cli/tests/commands/validate.test.ts:23-29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The worktree-template test lets `--project` stand in, which proves nothing about worktree resolution",
+      "location": "packages/cli/tests/commands/validate-worktree-scope.test.ts:76-110",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Task 5's walkthrough and parity sweep fail unless the checkout resolves to a registered cf project, and the plan says nothing about that",
+      "location": "packages/cli/src/utils/project.ts:136-142",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Task 4 handles only `SliceDesignValidationError`; project-resolution errors have no stated exit code and no test",
+      "location": "packages/cli/src/commands/validate.ts:251-257",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The \"unreadable file\" and \"unreadable template\" exit-2 paths are never tested",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No CHANGELOG entry for the new command",
+      "location": "CHANGELOG.md:16",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "format",
+      "raw_category": null,
+      "summary": "Commit markers are checkbox items instead of plain lines",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 0 hands a non-empty integration branch to the Project Manager",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "`parseFrontmatter` swallows read errors, so Task 3's \"wrap every fs error\" cannot apply to the docType read",
+      "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:63-65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Task 1 hedges on the barrel, and the constant is only reachable from `/node`",
+      "location": "packages/core/src/guides/index.ts:4-32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Task 1's \"no other file hard-codes the template path\" conflicts with Task 3T",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Task 6 does not run `pnpm typecheck`, which CI runs",
+      "location": ".github/workflows/ci.yml:20",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "format",
+      "raw_category": null,
+      "summary": "The Task 5C commit type is `docs:`, but Task 5 may fix code",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:126",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "pass",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Success criteria are all traced to tasks",
+      "location": "project-documents/user/slices/214-slice.native-slice-design-validation.md:164-186",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "pass",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Claims about existing code check out",
+      "location": "packages/cli/src/commands/validate.ts:234-258",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "pass",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Sequencing, sizing and proportionality",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:36-134",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md",
+    "against": "project-documents/user/slices/214-slice.native-slice-design-validation.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks"
+  },
+  "timestamp": "2026-12-22T22:11:34.814181",
+  "model": "claude-opus-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 42,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md",
+      "chars": 12695,
+      "sha256": "87155cbb0f5c578fc113faf557788e8caf65ba493cef947ff358e4a0d81207a5",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/214-slice.native-slice-design-validation.md",
+      "chars": 14710,
+      "sha256": "bd688be4953dc08270a60ad5582972b1329230b82e11a5314f9d918e23dfc4d8",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/guides/types.ts",
+    "packages/cli/src/commands/validate.ts",
+    "packages/cli/src/utils/errors.ts",
+    "packages/core/src/guides/index.ts",
+    "packages/core/src/node.ts",
+    "packages/core/src/index.ts",
+    "packages/cli/tests/commands/validate.test.ts",
+    "packages/cli/src/options.ts",
+    "packages/cli/src/utils/project.ts",
+    "packages/cli/src/index.ts",
+    "project-documents/ai-project-guide/scripts/validate-slice-design",
+    "packages/core/src/introspection/parsers/frontmatterParser.ts",
+    "packages/cli/tests/commands/validate-worktree-scope.test.ts",
+    "packages/cli/src/utils/worktree-overlay.ts",
+    ".gitmodules",
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    "CHANGELOG.md",
+    "packages/core/src/config/guideExclude.ts"
+  ],
+  "searches": [
+    "list_files packages/core/src/{index.ts,node.ts,guides/index.ts,schema/*} in .",
+    "grep project-guides/templates|slice-design\\.md in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages",
+    "list_files packages/cli/{src/options.ts,src/utils/project.ts,src/utils/worktree-overlay.ts,tests/commands/validate*.ts,src/index.ts} in .",
+    "list_files project-documents/ai-project-guide/{project-guides/templates/slice-design.md,scripts/validate-slice-design} in .",
+    "grep setJsonMode|registerValidateCommand in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages/cli/src",
+    "grep required --> in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/project-documents/ai-project-guide/project-guides/templates/slice-design.md",
+    "list_files {.gitmodules,.github/workflows/*,.gitignore,project-documents/ai-project-guide/.context-forge-guide-version} in .",
+    "grep ai-project-guide in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages",
+    "grep \"(typecheck|lint|test|build)\" in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/package.json",
+    "list_files project-documents/user/slices/2*-slice.*.md in .",
+    "grep validate in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks",
+    "grep frontmatter in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks",
+    "grep buildCommandCatalog|toMatchSnapshot|toMatchInlineSnapshot in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages/cli/tests",
+    "grep validate|toHaveLength|length\\)\\.toBe in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages/cli/tests/commands/help.test.ts",
+    "grep validate (frontmatter|design)|cf validate in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks",
+    "grep CHANGELOG in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/project-documents/user/tasks",
+    "grep CHANGELOG in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/project-documents/user/tasks/213-tasks.cf-check-fix-worktree-aware-writes.md",
+    "grep Commit in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/project-documents/user/tasks/213-tasks.cf-check-fix-worktree-aware-writes.md",
+    "grep PROTECTED_GUIDE_PATHS\\s*=|templates in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages/core/src/config",
+    "grep registerValidateCommand|commands\\.length\\)\\.toBe\\(|subcommands.*toEqual in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages",
+    "grep \"typecheck\" in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks/packages",
+    "list_files packages/{cli,core}/tsconfig*.json in .",
+    "list_files packages/core/tests/schema/*.test.ts in ."
+  ],
+  "sections_in_document": 2,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-5",
+  "answering_models": [
+    "claude-opus-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 16,
+    "in_fences": 0,
+    "in_section": 16,
+    "surviving": 16
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 43,
+  "prompt_tokens": 1090767,
+  "cached_tokens": 1025910,
+  "cache_write_tokens": 64817,
+  "completion_tokens": 19379,
+  "reasoning_tokens": null,
+  "duration_seconds": 226.56113516609184,
+  "cost_usd": 1.1127326999999998,
+  "cost_basis": "provider"
+}

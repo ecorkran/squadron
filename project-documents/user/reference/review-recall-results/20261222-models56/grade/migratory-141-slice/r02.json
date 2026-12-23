@@ -1,0 +1,131 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "The \"numpy\" backend actually runs Numba kernels, and the Numba backend this slice could ship is pushed to a later slice",
+   "description": "The design calls NumPy \"the only backend that exists today\" (line 25) and leaves Numba out as \"slice 144 / 118 territory\" (line 92). Slice 118 is marked complete (`project-documents/user/architecture/100-slices.behavior-engine.md:61`). Its dispatch flag defaults to on: `src/migratory/engine/_jit_config.py:14` sets `USE_JIT_KERNELS: bool = True`, and every `BulkForce` checks it (e.g. `src/migratory/engine/herding.py:175`).\n\nThis has three consequences:\n1. The `numpy` runner as designed calls `tick()` with the registry's force instances. It would measure Numba forces and label them \"numpy\".\n2. The parity hash that slices 142\u2013145 treat as the NumPy golden would be a Numba trajectory.\n3. The slice plan (`140-slices.simulation-scaling.md:26`) says Numba and Quadrants \"slot in as those backends become available\". Numba is available now, so deferring it drops scope the plan gives this slice.\n\nLines 341\u2013343 also give the Numba backend to slice 144. In the plan, slice 144 is Quadrants Force Kernels (`140-slices\u2026md:34`). The flag is a module-global, so `--all-backends` in one process needs each backend to set it in `setup` and restore it in `finalize`.\n\nFix: in this slice, register `numpy` (sets `_jit_config.USE_JIT_KERNELS = False` in `setup`, restores it in `finalize`) and `numba` (`True`). Correct the slice numbers. Add a Test Cases line: the numpy runner's hash differs from a run with JIT on, or equals the `USE_JIT_KERNELS=False` reference.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:25-28"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The per-force breakdown the plan assigns to this slice is deferred",
+   "description": "The plan's 141 entry asks for timings broken down by phase, including \"force totals per force\" (`140-slices\u2026md:26`). The design reports a single `force_total` and hands per-force timing to slice 142. Doing it here is cheap: the force loop at `src/migratory/engine/tick.py:110-111` already iterates over named forces, so `tick_instrumented` can bracket each call. Add `force_breakdown_ns: dict[str, int]` to `PhaseTimings` and the JSON `phases` now, rather than bumping the schema version later.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:292-296"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The design's own workload YAML fails to load against the existing loader",
+   "description": "The `mid-flock.yaml` schema uses 3-D values: `world_size: [200.0, 200.0, 200.0]` and 3-D `cluster_centers`. The engine is 2-D (`src/migratory/__init__.py:4`, `DIMS = 2`). The loader rejects anything else (`src/migratory/bench/workload.py:187-191`), and `tests/bench/test_workload.py:122-128` pins that rejection. A workload written from the documented schema raises `ValueError` at load. Fix: make the schema example 2-D throughout and state that `world_size` and centers have `DIMS` entries.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:364-368"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Several claims about existing code are wrong",
+   "description": "- Lines 393\u2013394 say the profile names map to \"the existing `BehavioralProfile` constructors used in `config/default.yaml`\". That file defines one profile, `\"default\"` (`config/default.yaml:146`). There are no `flocker` or `leader` profiles. The loader invents both (`src/migratory/bench/workload.py:33-60`), which contradicts \"The harness does not invent new profiles\" (line 395).\n- Lines 398\u2013399 say force names resolve to \"module-level singleton instances \u2026 (e.g. `flocking.cohesion_force`)\". No such singletons exist (`src/migratory/engine/flocking.py` defines classes only). Resolution actually goes through `_FORCE_REGISTRY` in `workload.py:67-74`.\n- Lines 138 and 543 say \"the five existing `BulkForce`\" implementations. There are six weight-driven forces: `PropulsionForce` is in both registries (`workload.py:73`, `src/migratory_server/force_builder.py:37`), and the plan's slice 144 lists six.\n- Line 542 cites `engine.spatial.KDTreeQuery`. The class is `migratory.spatial.kd_tree.KDTreeQuery`. It is also not \"the spatial backend used today\": the server defaults to `adaptive` (grid/brute) (`src/migratory_server/config.py:285`).\n- Lines 353\u2013355 say `mid-flock` is \"roughly equivalent to the live-server default config\". The default config is 100 agents in a 1000\u00d71000 wrapped world at 20 TPS with propulsion enabled (`config/default.yaml:9,176,262`). `mid-flock` omits propulsion and runs at 60 Hz.\n\nFix: correct each statement to match the code.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:392-400"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Initial state is under-specified, so the named formation regimes are not what gets measured",
+   "description": "`setup` \"builds AgentState\" (line 336), but the design never says how. Gaps:\n- **Profile assignment:** how fractions become per-agent `profile_indices` (rounding, order, sum \u2260 1.0) is not defined.\n- **Velocities:** no initial velocity or speed field exists, so `AgentState.create` leaves them at zero (`src/migratory/engine/state.py:53`).\n- **Leadership:** `state.leadership` stays zero (`state.py:71`), so `LeadershipForce`, which reads `state.leadership` (`herding.py:208`), contributes nothing. The `leader` profile is then a no-op.\n- **Density field:** Scope line 71 lists a \"density\" field that the schema does not have.\n- **Bounds:** no world bounds are enforced. `apply_bounds_policy` lives in `migratory_server` (`src/migratory_server/bounds_enforcement.py:20`), which the harness is barred from using. Over 660 ticks, `packed-herd` expands and `dispersed` drifts, so the formation regime the plan says slices can target (`140-slices\u2026md:26`) is not held.\n\nFix: specify the initialization (assignment order, velocity rule, leadership seeding, whether `world_size` is init-only and the resulting drift). Add Test Cases lines for fractions that don't sum to 1 and for N\u00d7fraction rounding.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:360-390"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The hash is taken after `finalize()`, which breaks the TickResult lifetime rule",
+   "description": "The data flow runs `BackendRunner.finalize()` \u2192 `TickResult` \u2192 `parity.hash(result)`. `finalize` returns `None` (line 333), and its stated job is to release GPU memory (line 338). The slice 140 contract says a `TickResult`'s arrays are valid only until the next tick, and a GPU backend may recycle buffers (`src/migratory/engine/tick_result.py:50-55`). Hashing after teardown reads released buffers on any future GPU backend.\n\nLine 81 also says the hash covers \"post-warmup\" state, while line 460 says \"after the measure phase\".\n\nFix: hash the last `tick_once()` result before calling `finalize`, and choose one capture point.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:205-211"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "A SHA-256 hash cannot serve slice 145's tolerance-based parity check",
+   "description": "Line 533 says slice 145's parity test consumes the NumPy hash as its reference. Lines 471\u2013473 say a downstream consumer interprets GPU hashes \"within the documented tolerance band\". The plan defines 145 as full-tick parity \"within a documented tolerance\" (`140-slices\u2026md:36,78`). A cryptographic hash only supports exact equality, so no tolerance can be applied to it.\n\nFix: also write the final `positions`/`velocities` arrays (e.g. `bench/results/{stem}.npz`, a few KB at N=3500), and state that 145 compares arrays with a tolerance. Alternatively, drop the tolerance claim and the 145 consumer.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:469-473"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Adding a backend is not a single-file change under the registry design",
+   "description": "`@register_backend` only runs when the backend's module is imported. `backends/__init__.py` (currently a stub, `src/migratory/bench/backends/__init__.py:1`) must import `numpy_backend` explicitly, or `get_backend(\"numpy\")` raises. Each new backend then needs an edit to that import list, which contradicts Integration Requirements lines 586\u2013591 (\"zero changes elsewhere\"). An unconditional import of a `quadrants_backend` would also break the harness on machines without Quadrants, which line 94 says 141 must not require.\n\nFix: specify discovery, e.g. `pkgutil.iter_modules` over `backends/` with an `ImportError` \u2192 \"backend unavailable\" path. Add a Test Cases line: a backend whose dependency is missing is reported unavailable and does not crash `--list-backends`.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:341-345"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The BackendRunner axis doesn't fit slices 143 and 144, which swap only spatial or only forces",
+   "description": "- Slice 143 delivers `QuadrantsSpatialQuery`, selectable via `spatial.backend`, and validates it against `KDTreeQuery` at N=10k/50k/250k (`140-slices\u2026md:32`).\n- Slice 144 makes each force selectable among NumPy/Numba/Quadrants (`140-slices\u2026md:34`).\n\nThe harness hard-codes `KDTreeQuery` inside the numpy runner (line 137) and has no spatial or force-implementation knob in the workload or CLI. Each combination would need its own runner, or a change to the harness. Fix: add a `spatial` field to the workload (`kdtree | grid | adaptive | brute`, later `quadrants`) that the runner passes to `tick()`, or state explicitly that 143 and 144 each add a combined runner.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:525-529"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The five phases don't map exactly onto `tick()` regions, and the overhead attribution is wrong",
+   "description": "The design says the phases \"correspond exactly to bracketed regions\" of `tick()`. In the code:\n- The profile-attribute arrays (`all_radii`, etc.) are built between `spatial.build` and the query (`src/migratory/engine/tick.py:58-72`), not inside the force loop. The risk at lines 697\u2013703 says they sit in `force_total`.\n- On the all-capped fast path (the one `flocker`/`leader` take, `max_neighbors=32`), the cap runs inside `query_knn_batch` (`tick.py:78-83`). \"csr_assembly\" is then only `exclude_self` plus offsets, unlike the architecture's `self_excl_cap` (`140-arch\u2026md:54`).\n- `record_density` runs after `integrate` (`tick.py:129-130`). The existing `PhaseTimings` docstring puts it outside `total_ns` (`src/migratory/bench/runner.py:27-30`), yet line 289 counts it as overhead.\n\nFix: pin each phase to a `tick.py` line range for both query paths, and state what `total_ns` brackets.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:246-249"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The CLI is under-specified, and the walkthrough uses flags the CLI section doesn't define",
+   "description": "Verification steps 1\u20132 run `--list-backends` and `--list-workloads`, which are not in the CLI section. Also unspecified:\n- how `--workload mid-flock` resolves to a file (relative to the cwd? to the repo root?), given that the workloads sit at the repo root outside the package;\n- the default for `--workload-dir`;\n- which file the Markdown report is written to.\n\nExit codes: the design promises non-zero on failure, but the existing entry point drops `main()`'s return value (`src/migratory/bench/__main__.py:6`, `main()` rather than `raise SystemExit(main())`). Any handled error would still exit 0. Fix: list every flag with its default and the name-to-path rule, and require `raise SystemExit(main())`.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:477-487"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Step 9 depends on a person judging the \"profile shape\"",
+   "description": "Step 9 ends with \"a developer reading the report should recognize the profile shape\", and line 600 has \"a developer \u2026 fills in the actual observed values\". None of the allowed reasons for a human step applies. Fix: make it an agent-run check after step 3, for example a `python -c` that loads the latest JSON and asserts:\n- every phase median > 0;\n- the sum of the five medians \u2264 the `total_ns` median;\n- `spatial_query + force_total` is at least 50% of `total`.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:661-668"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The Markdown report's input set is ambiguous",
+   "description": "Line 440 says one table per workload \"across all backends in `bench/results/`\", which means reading historical JSON files. Step 3 expects a single numpy row on stdout. After the step-5 re-run, `bench/results/` holds two numpy runs, and the design doesn't say which one becomes the row. Rendering only the current run's records is lighter; cross-run aggregation could be cut.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:440"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "JSON record shape and TPS definition are inconsistent",
+   "description": "- Line 76 describes \"one record per `(workload, backend, phase)`\", but lines 408\u2013437 show one nested document per run.\n- `tps_observed` and `wall_seconds` are never defined. The example's 600 / 9.21 s = 65.1 TPS doesn't match the mean `total_ns` of 9.55 ms \u00d7 600 = 5.7 s.\n- The example shows a 7-character `git_sha`, while `git rev-parse HEAD` returns 40 characters.\n\nFix: state the TPS formula (measure ticks \u00f7 measure wall time) and correct the example.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:76-78"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Missing Test Cases lines for less likely inputs",
+   "description": "Add one line each:\n- an empty YAML file (`yaml.safe_load` returns `None`, so `workload.py:135` raises `TypeError`, not the promised `ValueError`);\n- a profiles entry missing `name` (`KeyError`);\n- `measure_ticks: 0` (`aggregate` raises at `runner.py:63-64` after the run);\n- `git` unavailable, or not inside a repository;\n- `tick_once` raising mid-measure (whether `finalize` runs and whether a partial report is written);\n- two runs whose timestamps collide in the filename;\n- a dirty working tree (the SHA alone doesn't reproduce the run; record `git status --porcelain` as a flag).",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md#failure-modes"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The equivalence test for `tick_instrumented` is missing from the scope test list",
+   "description": "The drift mitigation at lines 688\u2013690 relies on a test that `tick_instrumented` output is bit-equal to `tick()`'s. That test is not in Scope's test list or in Technical Requirements line 579. Add it to both.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:86-88"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Proportionality: small items to cut or correct",
+   "description": "- Reusing `pytest-benchmark` for stub-backend tests adds nothing: the stub yields synthetic timings, and the existing tests (`tests/bench/test_runner.py`) don't use it. Drop it from Prerequisites.\n- `--all-backends` with a single registered backend is unused today, unless Numba is added per the first finding.\n- \"eight new files\" (line 741) doesn't match the 11 Python files and 3 YAML files in the component tree.\n- Technical Requirement line 574 (\"all new code under `src/migratory/bench/` and `bench/workloads/`\") ignores `tests/bench/` and the `.gitignore` entries, which already exist (`.gitignore:172-174`).",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:122-124"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Smoke tests at full workload size would slow the suite",
+   "description": "Integration smoke tests for the three workloads at 660 ticks and N=3500 add tens of seconds per run. Specify a test override, e.g. `Workload` with `warmup_ticks=2`, `measure_ticks=3`, or a `--ticks` override.",
+   "location": "project-documents/user/slices/141-slice.cross-platform-benchmark-harness.md:725-726"
+  }
+ ]
+}

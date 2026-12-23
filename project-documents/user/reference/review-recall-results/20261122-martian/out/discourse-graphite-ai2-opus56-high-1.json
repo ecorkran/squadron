@@ -1,0 +1,243 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`unsubscribe` crashes when the user has no `TopicUser` row",
+      "description": "`TopicUser.find_by(...)` returns `nil` when the logged-in user has no row for the topic, so `tu.notification_level` on line 107 raises `NoMethodError` and returns a 500.\n\nSending a notification email creates a row for its recipient (`app/mailers/user_notifications.rb:312`). Anyone else who can see the topic can still hit the crash:\n- someone opening a forwarded or shared link\n- someone logged in under a different account than the one emailed\n- someone typing the URL\n\n`TopicViewSerializer` already treats a missing row as a normal state (`has_topic_user?`). Handle `nil` as the regular level, and save through `TopicUser.change`, which creates the row when it is missing.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:105-107",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The opt-out can be silently reversed because `TopicUser.change` is bypassed",
+      "description": "The action assigns `notification_level` and calls `save!` directly. `TopicUser.change` (`app/models/topic_user.rb:87-90`) would also set `notifications_reason_id` to `:user_changed`, set `notifications_changed_at`, and publish the change on MessageBus.\n\nA null `notifications_reason_id` means the user never made a choice. Several places then overwrite the level:\n- `app/models/topic_user.rb:161` moves the topic to tracking once reading time passes the threshold.\n- `app/models/topic_user.rb:38` (`auto_track`) does the same.\n- `app/services/tracked_topics_updater.rb:9-14` resets the level in bulk.\n\nFor example, a user emailed about a mention has a regular row with no reason. They click unsubscribe and are muted, and are later moved back to tracking just by reading the topic. Other open tabs also never receive the level change. Use `TopicUser.change(current_user, topic_id, notification_level: ...)`, as `set_notifications` does on line 332.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:107-113",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "\"You will stop receiving notifications\" is false after the first click for watched or tracked topics",
+      "description": "Watching or tracking is lowered only to `regular`, yet the page always shows \"You will stop receiving notifications for \u2026\" (`config/locales/client.en.yml:985`).\n\n- **Private messages:** `PostAlerter#after_create_post` (`app/services/post_alerter.rb:18-26`) notifies every allowed user at the regular level. Only `muted` blocks this (line 105). A user watching a PM who clicks the link keeps getting a notification for every message. The dropdown on that page also omits \"regular\" for PMs (`notifications-button.js.es6:29`).\n- **Ordinary topics:** the regular level still notifies on mentions, replies and quotes, which contradicts the message.\n\nEither mute the topic, at least for PMs, or show text that matches the resulting level.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:107-111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A GET request changes state, and repeating it changes the result",
+      "description": "Both unsubscribe routes are GET, and the action writes to the database. `protect_from_forgery` does not cover GET, so any page or post that makes a logged-in browser request `/t/<slug>/<id>/unsubscribe`, such as through an image tag, lowers that user's notification level.\n\nThe action also depends on the current level, so it is not idempotent. The first load moves watching to regular. A refresh, back navigation, restored tab or browser prefetch then moves regular to muted, without the user asking for it.\n\nMake the GET render a page and perform the change with a CSRF-protected POST or PUT. If one-click GET must stay, set a fixed target level so repeats are harmless, and use a signed token like the one behind the existing digest `email/unsubscribe/:key` route.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "config/routes.rb:440-441",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "In-app navigation shows the unsubscribe message without unsubscribing",
+      "description": "The level changes only when the server handles a full page load of the unsubscribe URL. If the Ember route is entered on the client, there is no preloaded data, so `PostStream.loadTopicView(params.id)` requests `/t/<id>.json` (`post-stream.js.es6:811-823`). That is the ordinary `show` endpoint and never calls `topics#unsubscribe`.\n\nThe page still says notifications will stop, although nothing was saved. Have the route call the unsubscribe endpoint explicitly, or force a full page load for this URL.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:4-9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new unsubscribe behavior has no tests",
+      "description": "The only spec change passes `unsubscribe_url` into an existing `MessageBuilder` fixture (`spec/components/email/message_builder_spec.rb:171-172`), and nothing asserts that the URL appears in the email body. `spec/controllers/topics_controller_spec.rb` has no `unsubscribe` examples, and `Topic#unsubscribe_url` (`app/models/topic.rb:719`) is also untested.\n\nAdd controller specs for:\n- login being required\n- the slug redirect\n- each starting notification level\n- a missing `TopicUser` row\n- private messages\n- `notifications_reason_id` being recorded\n\nAlso assert that the email body contains the topic unsubscribe URL. The missing-row and reason cases would have caught two of the failures above.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "app/controllers/topics_controller.rb:98-116",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Misspelled property name `stopNotificiationsText`",
+      "description": "\"Notificiations\" should be \"Notifications\". The same misspelling is used at `app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3`, so it works today, but a later correction in only one file would leave the message blank. Rename both together.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`unsubscribe` crashes when the user has no `TopicUser` row",
+      "location": "app/controllers/topics_controller.rb:105-107",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The opt-out can be silently reversed because `TopicUser.change` is bypassed",
+      "location": "app/controllers/topics_controller.rb:107-113",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "\"You will stop receiving notifications\" is false after the first click for watched or tracked topics",
+      "location": "app/controllers/topics_controller.rb:107-111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "A GET request changes state, and repeating it changes the result",
+      "location": "config/routes.rb:440-441",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "In-app navigation shows the unsubscribe message without unsubscribing",
+      "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:4-9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "The new unsubscribe behavior has no tests",
+      "location": "app/controllers/topics_controller.rb:98-116",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Misspelled property name `stopNotificiationsText`",
+      "location": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2",
+    "diff": "8ed1eef2746ad2b5bc996a74233852e5d83a765d...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:24:12.657850",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 33,
+  "injected": [],
+  "files_read": [
+    "app/controllers/topics_controller.rb",
+    "app/models/topic_user.rb",
+    "lib/email/message_builder.rb",
+    "app/mailers/user_notifications.rb",
+    "app/assets/javascripts/discourse/components/notifications-button.js.es6",
+    "spec/components/email/message_builder_spec.rb",
+    "app/mailers/rejection_mailer.rb",
+    "app/assets/javascripts/discourse/components/topic-notifications-button.js.es6",
+    "app/assets/javascripts/discourse/models/topic-details.js.es6",
+    "app/assets/javascripts/discourse/models/post-stream.js.es6",
+    "app/assets/javascripts/discourse/controllers/object.js.es6",
+    "app/services/post_alerter.rb",
+    "app/assets/javascripts/discourse/components/dropdown-button.js.es6",
+    "lib/slug.rb"
+  ],
+  "searches": [
+    "grep unsubscribe in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2",
+    "grep unsubscribe|stop_notifications|change_notification_state in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/config/locales",
+    "grep def (url|relative_url|slugless_url|self\\.url|fancy_title|slug)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/models/topic.rb",
+    "grep extend\\(StringBuffer|dropdown-button in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts/discourse/components",
+    "grep topic_user|def initialize|check_and_raise|NotLoggedIn in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/lib/topic_view.rb",
+    "grep NotLoggedIn|def check_xhr|def ensure_logged_in|def redirect_to_login|def rescue_discourse_actions|protect_from_forgery in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/controllers/application_controller.rb",
+    "grep topic-notifications-button|DropdownButton|fancyTitle|fancy_title|notificationReasonText|loadTopicView in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts/discourse",
+    "list_files app/assets/javascripts/discourse/components/*notifications-button* in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2",
+    "grep unsubscribe_link: \\| in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/config/locales",
+    "grep notification_level|topic_user|fancy_title in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/serializers/topic_view_serializer.rb",
+    "grep notifications_reason_id|notification_levels\\[:(regular|muted)\\]|after_save|after_commit in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app",
+    "grep def self\\.|slug_generation|none|'topic'|\"topic\"|return in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/lib/slug.rb",
+    "grep regular:|muted: in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/config/locales/client.en.yml",
+    "grep model\\.fancyTitle|controllers/object|extends? ObjectController in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts/discourse/controllers",
+    "grep describe ['\"]|context ['\"].*(notif|mute|slug) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/spec/controllers/topics_controller_spec.rb",
+    "grep updateFromJson|createRecord in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts/discourse/models",
+    "grep 'topic-?[uU]nsubscribe|findPluginTemplate|findUnderscoredTemplate|findSlashedTemplate|decamelize|underscored in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts/discourse/ember",
+    "grep Notifi?ficiations|Notificiation in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app/assets/javascripts",
+    "grep TopicUser\\.(change|create|track_visit)|TopicUser\\.new in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai2/app"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 19364,
+  "diff_chars_injected": 19364,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 34,
+  "prompt_tokens": 254170,
+  "cached_tokens": 190034,
+  "cache_write_tokens": 64126,
+  "completion_tokens": 10230,
+  "reasoning_tokens": null,
+  "duration_seconds": 80.07246479089372,
+  "cost_usd": 0.7565856999999999,
+  "cost_basis": "provider"
+}

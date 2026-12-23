@@ -1,0 +1,159 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "`unset` on a personal key removes only the personal copy, so the stale-copy fix and walkthrough step 9 cannot work",
+   "description": "Line 89 says delete \"mirrors write\", so `delete('git.integration_branch', 'project')` touches `.context-forge.local.toml` only. Line 146 tells the user to clear a stale shared copy with `cf config unset git.integration_branch --project` once the personal value is confirmed. Walkthrough step 9 (line 259) expects that command to clear the shared copy and `cf check` to go clean. Neither happens. `unset` calls `ConfigManager.delete` (`packages/cli/src/commands/config.ts:139-152`), which removes the correct personal value. Then `get` falls through to the stale shared value (step 2 of the read path), so the effective value silently changes to the one the design calls stale. The `cf check` warning persists, and only a hand edit clears it.\n\nTwo other things depend on `unset` behaving as before. `packages/core/src/guides/branchGuard.ts:47` tells users to \"unset git.integration_branch\" as remediation. `CHANGELOG.md:20` documents `unset` as \"removes a configuration value. Defaults to the current project's config.\" The design changes both for personal keys without saying so.\n\nFix: pick one and state it in the design. Either (a) `unset` removes the key from both project files, which matches the CHANGELOG contract, or (b) `migrate-personal` gets an explicit discard option for the collision case and `unset` stays as is. Rewrite line 146 and step 9 to the chosen command, and add a Test Cases line for \"unset of a personal key whose shared copy is stale.\"",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:146"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Existing installations write an unignored personal file, and nothing detects it",
+   "description": "The `.gitignore` line is added only by `cf init`. The success criteria (line 216) cover only \"cf init on a fresh project.\" An existing project never gets the line unless it re-runs init, and the design doesn't say it should. The first `cf config set git.integration_branch \u2026 --project` (line 213) creates `.context-forge.local.toml` as an untracked, unignored file. `cf config migrate-personal` (line 144) does the same on the migration path, so the migration command creates the leak itself. Neither the migrate command nor the new `cf check` rule (line 142) checks gitignore coverage, though the Overview (line 19) says `cf check` gives \"enough awareness to keep personal settings out of git.\"\n\nRe-running non-lite `cf init` on a registered project does reach setup (`packages/cli/src/commands/init.ts:64-66`), so the path exists, but the design doesn't name it. `.gitignore` is usually tracked, so the appended line is an uncommitted change that protects other clones and worktrees only after it is committed. The design doesn't mention that.\n\nFix: have `migrate-personal` write the ignore line before it creates the personal file. Add a `cf check` finding when the local file exists and isn't ignored. State that the `.gitignore` change must be committed.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:157-159"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The `cf init` gitignore step has no placement, so `--lite` and worktree runs skip it",
+   "description": "The design doesn't say where the step runs in `init.ts`. Walkthrough step 1 runs `cf init --lite` (line 227), and step 3 expects the line to be present afterward (line 239). In `init.ts`, `--lite` skips everything inside `if (!opts.lite)` (line 85). A worktree of a registered project returns before any setup (lines 71-73). If the step sits in the non-lite block, step 3 fails as written.\n\nFix: state that the step runs right after project registration in every mode (lite, non-lite, re-run). State what happens on the worktree branch.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:157-159"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "`migrate-personal` has no core API, so its file logic would land in the CLI",
+   "description": "`get` merges all tiers, so it cannot show which personal keys sit raw in the shared file. `delete` now targets the personal file. The migration needs to read the shared file, write the personal file, and delete from the shared file, which requires a `ConfigManager` method or a new core helper. The design names neither. API Contracts (lines 161-189) lists only `getProjectPersonalConfigPath` and `ConfigResult`.\n\n`readToml` and `writeToml` are module-private (`packages/core/src/config/ConfigManager.ts:21`, `:33`), and `packages/cli/src/commands/config.ts:3` imports only `ConfigManager`, `FileProjectStore`, and `CONFIG_KEYS`. Line 93 says these helpers are \"reused as-is,\" which can't happen from CLI or checker code without an export. Done in the CLI, this is a layer violation. Line 265 says `ConfigManager` \"fully absorbs the routing,\" and this contradicts it.\n\nFix: name the core method (for example `ConfigManager.migratePersonalKeys()` returning a per-key report). Keep the CLI to resolving the project and printing. List the method in API Contracts.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:144"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The consistency rule's shared-file read has no contract, and it would break existing checker tests",
+   "description": "The checker holds only a `ConfigManager` (`packages/core/src/introspection/ConsistencyChecker.ts:47`), and `get` merges tiers, so the rule must read the shared file directly. The design doesn't say how. Three consequences:\n- The normal case is a missing shared file. `cf config set` creates it only on first write, so most projects never have one. ENOENT must mean \"no finding.\" Existing checker tests use `projectPath: '/fake/project'` (`packages/core/tests/introspection/ConsistencyChecker.test.ts:65`), which doesn't exist, so a rule that throws on ENOENT fails them.\n- `makeStubConfig` (`packages/core/tests/helpers/stubConfig.ts:9-22`) stubs only `get`. If the rule calls any new `ConfigManager` method, every checker test using the stub throws a TypeError.\n- `check()` returns an empty result when `projectPath` is missing (`ConsistencyChecker.ts:55-57`). The design doesn't say the new rule does the same.\n\nLine 142 also says the rule sits \"alongside the existing config-hygiene-style checks.\" None exist. The only config-reading rules are the review-gate rules.\n\nFix: say the rule reads `getProjectConfigPath(projectPath)` directly (exported from core), treats ENOENT as no finding, and is skipped when `projectPath` is undefined. Add Test Cases lines for a fresh project (no finding) and for the stubbed checker tests.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:142"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Migration silently removes a team-wide `git.integration_branch` from every teammate's checkout",
+   "description": "After migration, the key is removed from the committed shared file. A teammate who pulls that commit has no personal file and no shared value, so `git.integration_branch` silently falls back to `main`. Their next work branch forks from and merges into the wrong target, with no warning. The new rule scans the shared file, which no longer holds the key, so it can't warn either.\n\nLine 264 says \"the only user-visible change pre-migration is a new cf check warning.\" That covers only the pre-migration state. A team that deliberately committed a shared integration branch loses it for everyone. A teammate still on the old CLI writes the personal key back into the shared file. The design doesn't tell anyone to notify teammates or to re-set the key in each checkout.\n\nFix: have the `migrate-personal` report tell each developer to set the key with `--project` after pulling. Add this case to the Migration Plan and revise line 264.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:264"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The verification walkthrough is assigned to a person as \"manual\"",
+   "description": "Implementation step 8 says \"Full verification walkthrough (manual, in a scratch project).\" The walkthrough includes a hand edit (line 241) and manual reading of output (lines 231, 239, 253). None of it needs credentials, spend, or an authorized deploy, so the agent can run it. The pattern is in `packages/cli/tests/commands/init.test.ts:55-60`, which drives commands through commander. Write vitest cases that create a `mkdtemp` project and run steps 1-9, then run them.\n\nFix: replace step 8 with \"write and run an automated end-to-end test covering walkthrough steps 1-9; the agent runs it.\"",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:281"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Proportionality: the walkthrough duplicates the requirements, and the prose can be cut to one line each",
+   "description": "The Verification Walkthrough (lines 227-259) restates Functional Requirements (lines 213-218) step by step. Keep one. Other cuts that lose no requirement:\n- Line 113 (`.env.local` and Next.js rationale) and lines 119-122 (rejected file names): one line each.\n- Lines 128-132 (routing alternative): one line.\n- Line 153 (\"Consumers to update: none\") and line 155 (behavior verification restates the walkthrough): delete.\n- Lines 157-159 restate the gitignore rule already at line 32 and line 216.\n- Line 181 (the paragraph verifying `source` consumers): keep the conclusion as one line. The verification belongs in review.\n- Line 222 (the \"completeness\" test) duplicates the compile-time enforcement line 115 already describes.\n- Lines 272-281 restate the Component Structure as a numbered list.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:225-259"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Proportionality: `migrate-personal` carries multi-key partial-failure machinery for a registry with one personal key",
+   "description": "Today exactly one key is personal, `git.integration_branch` (design table, line 111). Line 149 requires per-key independence, continue-past-failure, and a `failed: <error>` report. A lighter option meets the requirement: process keys in a loop, stop at the first error, and tell the operator to re-run. The command is already idempotent (line 149), so re-running resumes. Keep the three per-key outcomes (moved, identical-and-deleted, skipped). Drop the continue-past-failure and `failed:` branches.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:149"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The `.gitignore` step's existence check runs against a mocked `existsSync`, so existing init tests write a real `.gitignore` into the repo",
+   "description": "The file mocks `node:fs` and overrides only `existsSync` (lines 20-30). Its default implementation returns `false` for any path that doesn't end in `.git` (line 68). The non-lite tests therefore take the \"create `.gitignore`\" branch. That write uses the real filesystem, which the mock doesn't replace, into `process.cwd()`, the directory the tests run from. The design doesn't mention this. Line 221 expects only \"fixture updates.\"\n\nFix: have the gitignore step take its target path (or a writer) as a parameter, or mock the write in this test. State the fixture change in the design.",
+   "location": "packages/cli/tests/commands/init.test.ts:68"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "`configTools.test.ts` mocks `@context-forge/core/node` without the new export",
+   "description": "The factory lists only `getUserConfigPath` and `getProjectConfigPath`. Once `configTools.ts` imports `getProjectPersonalConfigPath` (design line 72), the list branch of `config_get` reads a missing export and the test at lines 225-267 fails. Line 221 allows fixture updates but doesn't name this one. Add the export to the mock and say so.",
+   "location": "packages/mcp-server/tests/configTools.test.ts:19-22"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "`get()` takes no scope argument, but line 30 says callers pass `scope: 'project'`",
+   "description": "`ConfigManager.get(key)` takes one parameter (`packages/core/src/config/ConfigManager.ts:121`). Only `set` and `delete` take `scope`. Line 30 should say so.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:30"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The \"pattern already used for personal ignores\" doesn't exist",
+   "description": "Line 32 says the gitignore line reuses \"the pattern already used for personal ignores.\" Line 159 says no gitignore-writing logic exists, and a search of `packages/` for \"gitignore\" confirms it. Drop the reference so the implementer doesn't look for a pattern that isn't there.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:32"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Data Flow read step 2 reads as a restriction that is always met",
+   "description": "\"Check `.context-forge.toml` \u2026 but only if the key's own scope is `shared`, OR it's a personal key falling through.\" Every key is one or the other, so the shared file is checked whenever the personal file doesn't have the key. The net behavior is right, but the wording suggests a case that doesn't exist. Rewrite as: personal keys check local, then shared; shared keys check shared; then user, then default.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:79"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The `migrate-personal` signature doesn't match the existing `--project` flag, and the no-project case is unspecified",
+   "description": "Line 193 writes `[-p, --project <id>]`. The existing flag is `-p, --project [id]`, an optional value (`packages/cli/src/commands/config.ts:68`, `:110`, `:140`). The walkthrough uses `--project <id>` (line 251). Use the optional-value form. The design also doesn't say what happens when no project resolves. `resolveConfigProjectPath` returns `undefined` (`config.ts:38`). Add a Test Cases line for it.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:193"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The rule's placement and scan target are unspecified, which decides whether `--slice` mode and worktree projects see it",
+   "description": "Line 142 says the rule surfaces \"since both already run the full ConsistencyChecker suite.\" `cf check --slice N` and MCP `workflow_check` with `sliceIndex` call only `check()` (`packages/cli/src/commands/check.ts:217-220`, `packages/mcp-server/src/tools/workflowTools.ts:284-288`). `check()` runs no aggregate rules (`ConsistencyChecker.ts:53-73` against `:78`). The rule has to live in `checkAll()` to appear in the all-slices path the walkthrough uses, and the design should say so. Also, with worktrees, `cf check` scans only the worktree overlays (`check.ts:210-213`), so the design should say which `projectPath` the rule reads.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:142"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "MCP `config_get` returns `configPaths` only in the list form, and the new key name is unspecified",
+   "description": "`configPaths` exists only in the no-key response (`packages/mcp-server/src/tools/configTools.ts:36-42`). The single-key response (line 33) has no paths. The design says `config_get` \"includes both project config paths\" (line 72) and \"config_get's configPaths response\" (line 280), without saying which form or what the new key is called. The tool description (`configTools.ts:13-15`) still lists \"project config \u2192 user config,\" so it needs the new tier too.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:72"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "A malformed personal file breaks more than personal keys",
+   "description": "`readToml` rethrows parse errors (`ConfigManager.ts:25-29`). A malformed local file makes `get('git.integration_branch')` throw. `list()` calls `get` for every key (`ConfigManager.ts:206-217`), so `cf config list` fails entirely. `branchGuard` catches config errors and falls back to `main` as trunk (`packages/core/src/guides/branchGuard.ts:85-93`), so a damaged personal file silently changes the guide-update trunk. Line 150 says failures \"throw exactly as it does\" today, which is true for writes. Reads are new, because a second file can now be the damaged one. Add a Test Cases line: a malformed local file makes `get` surface an error that names the file.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:150"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "A kill during the shared-file rewrite can truncate committed team config",
+   "description": "Line 149 says a failure between steps leaves the key in both files, never neither. That holds for the migrated key. But `writeToml` is a plain `writeFile` (`packages/core/src/config/ConfigManager.ts:33-35`). A kill during the shared-file rewrite can truncate `.context-forge.toml` and drop every shared key, and migration now rewrites that file. Recovery is `git checkout` of the file, which the design doesn't mention. Likelihood is low. Either name the recovery or make the write atomic (temp file plus rename).",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:149"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "`scope` carries three meanings across the design",
+   "description": "`ConfigKeyDefinition.scope` is `'shared' | 'personal'`. `set` and `delete` take `scope: 'user' | 'project'`. `ConfigResult.source` uses `'project'` for the shared file and `'project-personal'` for the local one. A caller passes `scope: 'project'` for a key whose own `scope` is `'personal'`, which invites misreading. Renaming `source: 'project'` would break existing assertions (`packages/core/tests/config/ConfigManager.test.ts:73,82,130`). Decide and state the naming.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:186"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "The design lists 914 as a dependency; the plan lists none",
+   "description": "The frontmatter has `dependencies: [914]`, and the Dependencies section names 914. The plan entry says \"Dependencies: none\" (`project-documents/user/architecture/900-slices.maintenance-and-refactoring.md:36`). 914 is `[x]` in the plan, so nothing blocks, but the two disagree. Align them or note that 914 is a completed prerequisite.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:6"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "`cf config set` success output doesn't say which file took the write",
+   "description": "The output is `Set ${key} = ${value} (${scope})`, which prints `(project)` whether the write went to the shared or the personal file. For a key that now routes to the personal file, the operator can't tell which file was written without a follow-up `get`. Walkthrough step 1 has to check this by hand. Printing the file name would make step 1 checkable from the command output.",
+   "location": "packages/cli/src/commands/config.ts:133"
+  }
+ ]
+}

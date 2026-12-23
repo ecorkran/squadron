@@ -1,0 +1,359 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Google Meet booking crashes when there is no destination calendar",
+      "description": "`mainHostDestinationCalendar` is `undefined` when `evt.destinationCalendar` is `null` or `[]`, and line 119 reads `.integration` without `?.`. `handleNewBooking.ts:1063-1067` passes `null` when neither the event type nor the organizer has a destination calendar. A Google Meet booking then throws a `TypeError` instead of falling back to Cal Video. Use `mainHostDestinationCalendar?.integration`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:118-119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Video references lose `credentialId`, and calendar references lose their IDs",
+      "description": "- **Video references:** `credentialId: isCalendarType ? result.credentialId : undefined` discards the ID that `createMeeting` returns (`videoClient.ts:78`). `handleCancelBooking.ts:491` only deletes a meeting when the reference has a `credentialId`, so cancelled bookings leave their video meetings behind.\n- **Location changes:** `EventManager.ts:208-209` reads `result.externalId` and `result.credentialId`, but `CalendarManager.updateEvent` (`CalendarManager.ts:313-322`) returns neither. `editLocation.handler.ts:119-121` therefore saves calendar references with both fields empty.\n- **Creation paths without `externalId`:** the calls at `EventManager.ts:380`, `:391` and `:403` don't pass it. These references now have no `externalCalendarId`, where they previously got one from the destination calendar.\n\nKeep `result.credentialId` for all result types, return both IDs from `updateEvent`, and pass the external ID on every creation path that has one.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:169-170",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Google `createEvent` picks the wrong calendar",
+      "description": "The calendar is chosen by the first destination whose `credentialId` matches, which causes two problems:\n\n- **Destinations without a `credentialId`:** `EventManager.ts:376-380` still handles these, but nothing matches, so the event goes to `primary`. Previously it went to the configured `externalId`.\n- **Several destinations on one credential:** every call picks the first one. The events are duplicated in that calendar and the others get none. The reference also records a different `externalId` from the calendar actually used.\n\n`CalendarManager.createEvent` receives the intended `externalId` (`CalendarManager.ts:221`) but only copies it into the result. Pass it to the service and use it, with a sensible fallback.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:147-154",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Other providers always use the first destination calendar",
+      "description": "The loop creates one event per destination, but passes the whole array each time. These services all read element `[0]`, whichever credential they were called with:\n\n- `office365calendar/lib/CalendarService.ts:73-77`\n- `larkcalendar/lib/CalendarService.ts:128-129`, `:164-165`, `:192-193` and `:237-238`\n- `packages/lib/CalendarService.ts:156-165` (CalDAV-based providers)\n\nFor a collective event, a team member's credential is used with the organizer's calendar ID. Office 365 and Lark would address a calendar that member may not have access to. CalDAV would filter out all of the member's calendars and create nothing. Select the destination being processed, not the first one.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:339-370",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Google update and delete fallback can never match",
+      "description": "The fallback runs only when `externalCalendarId` is falsy, then searches for a destination whose `externalId` equals that falsy value. It therefore yields `undefined`.\n\n- **Update:** `events.update` gets no `calendarId`.\n- **Delete:** the same expression at `:315-317` falls through to `primary`. A 404 there is treated as success (`:335`), so an event in another calendar is silently left in place.\n\nFall back by `credentialId`, or to the main destination as before.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:254-256",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Organization slug condition is inverted",
+      "description": "The old code set `slug` when `!IS_TEAM_BILLING_ENABLED`. It now sets it when billing is enabled. Self-hosted instances without billing get organizations with no slug. Billing instances claim the slug immediately, alongside `requestedSlug`. Line 153 is equivalent to the old code; restore the negation on line 151.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/trpc/server/routers/viewer/organizations/create.handler.ts:151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Team calendars are dropped when the organizer has no destination",
+      "description": "When neither the event type nor the organizer has a destination calendar, `evt.destinationCalendar` is `null`. `?.push` then does nothing, and every collective member's calendar is silently discarded. Start from `[]` and append the team calendars.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1077-1079",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Cancel and merge do not handle multiple calendar references correctly",
+      "description": "- **Recurring cancel:** the recurring block now sits inside the per-reference loop, so all deletes repeat once per reference.\n- **Only one reference per booking:** `:454` uses `.find`, so other team members' events are not deleted.\n- **Fetched credentials ignored:** `:449-450` iterates only `user.credentials`, not those loaded from the database.\n- **Merge on reschedule:** `EventManager.ts:553-564` still deletes only the first old calendar reference.\n\nIterate every reference of every affected booking once, using that reference's own credential.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:423-471",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Calendar update failures are now silent",
+      "description": "`console.error(message)` was removed, so `message` is built and never used. The catch returns failure results with no log. Restore logging through the logger. When the database lookup at `:517-541` finds nothing usable, `updateEvent` is also called with an undefined credential. Its rejection bypasses this catch, because `Promise.all(result)` is not awaited.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:591-608",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`loadUsers` hides causes and returns Prisma messages to clients",
+      "description": "Known Prisma errors become a 400 carrying the raw Prisma message, which can expose schema details. Everything else becomes \"Unable to load users\" without logging the original error. An empty dynamic user list, which is bad input, ends up as a 500. Log the cause, return a generic message, and throw a 400 for the empty list.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:757-761",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Webhook payload shape changes for `destinationCalendar`",
+      "description": "`evt` is spread into webhook payloads, for example at `handleCancelBooking.ts:290-295`. Subscribers that expect an object or `null` now receive an array. \"No calendar\" is also `[]` in most builders but `null` in `handleNewBooking.ts:1067`. The e2e expectation was updated to match (`webhook.e2e.ts:249`). Either keep the external shape or version and document the change, and use one empty value.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "packages/types/Calendar.d.ts:171",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Duplicated wrapping and credential-loading logic",
+      "description": "The database credential lookup and mapping is copied at `EventManager.ts:515-541`, with another variant at `handleCancelBooking.ts:431-441`. The \"booking calendar, else user calendar, wrapped in an array\" expression is repeated in these places:\n\n- `bookingReminder.ts:107,130`\n- `handleCancelBooking.ts:251-255` and `:528-532`\n- `handleNewBooking.ts:1063-1067`\n- `paypal-webhook.ts:152-156`\n- `webhook.ts:101,119` and `:207,229`\n- `deleteCredential.handler.ts:290-294`\n- `confirm.handler.ts:175-179`\n- `editLocation.handler.ts:85-89`\n\nExtract one helper for each.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts:342-368",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the multi-calendar behaviour",
+      "description": "The only test change in the diff is one updated e2e expectation. Add tests for:\n\n- no destination calendar with Google Meet\n- a destination with no `credentialId`\n- a collective booking with several calendars, including two on one credential\n- the `credentialId` and `externalCalendarId` stored on references\n- cancelling a recurring collective booking\n- the organization slug with billing on and off",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "packages/core/EventManager.ts#createAllCalendarEvents",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [
+    {
+      "severity": "FAIL",
+      "title": "Hangout link patch gets no `calendarId` for the primary calendar",
+      "description": "`selectedCalendar` used to default to `\"primary\"`. The default now applies only to `insert` at line 154, so `events.patch` receives `undefined` when no destination matches. The description is then not updated with the Meet link. Resolve `selectedCalendar ?? \"primary\"` once and use it in both calls.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:168",
+      "conflicts_with": null,
+      "reason": "pre-existing"
+    }
+  ],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Google Meet booking crashes when there is no destination calendar",
+      "location": "packages/core/EventManager.ts:118-119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Video references lose `credentialId`, and calendar references lose their IDs",
+      "location": "packages/core/EventManager.ts:169-170",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Google `createEvent` picks the wrong calendar",
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:147-154",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Other providers always use the first destination calendar",
+      "location": "packages/core/EventManager.ts:339-370",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Google update and delete fallback can never match",
+      "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:254-256",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Organization slug condition is inverted",
+      "location": "packages/trpc/server/routers/viewer/organizations/create.handler.ts:151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Team calendars are dropped when the organizer has no destination",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:1077-1079",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cancel and merge do not handle multiple calendar references correctly",
+      "location": "packages/features/bookings/lib/handleCancelBooking.ts:423-471",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Calendar update failures are now silent",
+      "location": "packages/core/EventManager.ts:591-608",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "`loadUsers` hides causes and returns Prisma messages to clients",
+      "location": "packages/features/bookings/lib/handleNewBooking.ts:757-761",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Webhook payload shape changes for `destinationCalendar`",
+      "location": "packages/types/Calendar.d.ts:171",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Duplicated wrapping and credential-loading logic",
+      "location": "packages/core/EventManager.ts:342-368",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the multi-calendar behaviour",
+      "location": "packages/core/EventManager.ts#createAllCalendarEvents",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/cal.com-ca10967",
+    "diff": "57d246df47d552209a38d3fcba638b19a91fb909...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T22:04:28.948729",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 18,
+  "injected": [],
+  "files_read": [
+    "packages/core/EventManager.ts",
+    "packages/app-store/googlecalendar/lib/CalendarService.ts",
+    "packages/features/bookings/lib/handleCancelBooking.ts",
+    "packages/features/bookings/lib/handleNewBooking.ts",
+    "packages/core/CalendarManager.ts",
+    "packages/trpc/server/routers/viewer/organizations/create.handler.ts",
+    "packages/trpc/server/routers/viewer/bookings/editLocation.handler.ts"
+  ],
+  "searches": [
+    "grep destinationCalendar in .",
+    "grep destinationCalendar\\b.*(\\?\\.|\\.)(externalId|integration|credentialId|id)\\b|destinationCalendar:|\\.createEvent\\(|createEvent\\( in .",
+    "grep loadUsers|organization:|organization\\b in packages/features/bookings/lib/handleNewBooking.ts",
+    "grep getBookerUrl|bookerUrl|organization|getAllCredentials in packages/features/bookings/lib",
+    "grep organization|getBookerUrl in packages/lib/server/getBookerUrl.ts",
+    "grep destinationCalendar|createEvent|new EventManager in packages",
+    "grep destinationCalendar|setDestinationCalendar|buildEventObjectFromBooking|new CalendarEventBuilder in packages/core/builders",
+    "grep getCalendar\\(|getAllCredentials|credentials: true|select: \\{ slug: true \\} in packages/app-store/_utils/getCalendar.ts",
+    "grep credentialId|const createMeeting|const updateMeeting|return \\{|externalId in packages/core/videoClient.ts",
+    "grep deleteEvent\\(|updateCalendarAttendees|updateAndSetCancelledPlaceholder|updateLocation\\( in ."
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 50324,
+  "diff_chars_injected": 50324,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 19,
+  "prompt_tokens": 304747,
+  "cached_tokens": 251563,
+  "cache_write_tokens": 53174,
+  "completion_tokens": 11454,
+  "reasoning_tokens": null,
+  "duration_seconds": 72.41972970915958,
+  "cost_usd": 0.3543888,
+  "cost_basis": "provider"
+}

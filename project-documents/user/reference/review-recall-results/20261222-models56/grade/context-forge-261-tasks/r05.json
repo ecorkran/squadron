@@ -1,0 +1,75 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Walkthrough relies on bare `cf build`, which prints no prompt",
+   "description": "Without `--json`, `cf build` writes only a status summary to stderr and nothing to stdout. `packages/cli/tests/commands/build.test.ts:60-69` pins this behavior. Task 15 follows the design's walkthrough commands, which assume the prompt is on stdout:\n\n- **Step 1:** `/tmp/before.md` and `/tmp/after.md` are both empty, so `diff` passes whatever the slice did. This is the walkthrough's check of the \"byte-identical prompts for planned projects\" criterion.\n- **Steps 2\u20134:** `cfl build | sed \u2026` prints nothing. `grep -c 'Adoption Facts'` returns 0 where `in_progress` expects 1, and the `declined` case passes vacuously.\n- **Step 5:** the `context_build` comparison has no CLI prompt to compare against.\n\nTask 15 should:\n- Run `build --json` and extract `.context` in every step, and check that the extracted file is non-empty.\n- In step 1, run `pnpm install` in the temporary worktree before building it.\n- In step 1, run both binaries from the same directory with the same `--project`.\n- In step 1, add `--phase 0`. At any other stored phase the resolver returns before the planning check, so the diff does not exercise it.",
+   "location": "packages/cli/src/commands/build.ts:99-114"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The live `/cf:build` run uses the published CLI, not the slice build",
+   "description": "The slash command runs `cf build $ARGUMENTS --json`, which resolves to the global `cf`. The task file's Context Summary says that is the published package. Task 15's `claude -p \"/cf:build\"` would therefore test a CLI without this slice, and the recorded CF-only observation would be meaningless. The `cfl` alias does not reach the slash command.\n\nThe task should have the agent put a temporary `cf` shim on `PATH` that runs `node <repo>/packages/cli/dist/index.js`. It should then confirm the loaded context contains `### Adoption Facts`.",
+   "location": "packages/cli/commands/cf/build.md:9"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Guide fixture as specified cannot support the integration assertions",
+   "description": "Task 9T builds the fixture as a copy of this file plus a profile line and a Brownfield Adoption section. The source file has two gaps:\n\n- **No concept or architecture prompt.** Its prompt sections are Context Initialization, Tool Usage, implementation, design, review and Task Breakdown. `Phase 0: Concept` and `Phase 2: Architecture` fall through to the custom-instruction fallback. Task 12 cases 1, 2, 5, 7, 9 and 10 expect \"the concept prompt\" or \"the Phase 2 prompt\", which the fixture cannot produce.\n- **No `context_profiles` block.** `ContextProfileParser.parseProfiles` needs that key inside a yaml fence. A bare \"profile line\" parses to `{}`, so every selected build would raise the missing-profile `AdoptionError`.\n\nTask 9T should require:\n- A fenced `context_profiles:` block with `brownfield-adoption` and `_default` entries. Without `_default`, every other instruction has all its artifact fields blanked.\n- Distinct `##### Concept (Phase 0)` and `##### Architecture (Phase 2)` sections for Task 12 to assert on.",
+   "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Renderer tests skip three of the five outcomes",
+   "description": "The design's Technical Requirements list `renderAdoptionFacts` \"(every outcome, \u2026)\". Task 8T covers brownfield, adoption-in-progress and `NOT_EVALUATED`. It has no case for `greenfield`, `already-planned` or `adoption-closed`. Task 8 requires an exhaustive switch, so those branches get written and never tested. Add one case for each.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The history `reason` is not the short message Task 5 describes",
+   "description": "Task 5 says to use the error message as `reason` and that the timeout message \"already reads 'timed out after 5s'\". The real message is `git <args> failed in <cwd>: timed out after 5s`. `withNetworkErrorHint` (lines 45-53) also matches that text and appends a second line about VPN/proxy problems and `cf config set guide.source`.\n\nOn a real timeout, that guide-install advice would land in the Adoption Facts history bullet. This contradicts D8's \"facts only\". Other git failures carry multi-line stderr that would break the bullet list.\n\nTask 5T mocks the message as exactly `timed out after 5s`, so it cannot catch this. Task 5 should say how to reduce the message to a single fact line, for example by keeping the first line and normalizing the timeout case. Task 5T should mock the real message shape.",
+   "location": "packages/core/src/guides/gitExec.ts:96-101"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkbox tasks",
+   "description": "Tasks 2C, 3C, 5C, 6C, 8C, 9C, 11C, 13C, 14C and 15C are `- [ ]` items. Commit markers should be plain `**Commit**:` lines and never checkboxes. Their placement is otherwise sound.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Step 5 hands off with `BLOCKED:` when the agent can run it",
+   "description": "Task 15 says to write a `BLOCKED:` line if no MCP client can run headless. None of the permitted reasons for waiting applies. The agent can write a short script using the MCP SDK `Client` with `StdioClientTransport` against `node packages/mcp-server/dist/index.js`. The script would call `context_build` and `template_preview` directly. Name that as the fallback and drop the `BLOCKED:` path, including from the task's success line.",
+   "location": "packages/mcp-server/package.json:7-9"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "A required parameter cannot be appended to `generateContext` as written",
+   "description": "All three parameters after `projectId` are optional. TypeScript rejects a required parameter after them (TS1016), yet Task 13 calls `generateContext(..., 'persist')`. Say whether the earlier parameters become `T | undefined` or whether the signature takes an options object, as the design's \"same option\" wording suggests.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:57-62"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Parity fixture must not contain CI files",
+   "description": "`recognizeCi` returns absolute paths, and Task 13 builds two copies in different directories. A CI file in the fixture would make the two prompts differ. Task 13 should say to leave CI out, or to normalize the root before comparing.",
+   "location": "packages/core/src/detection/ciDetection.ts:73-80"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Small precision gaps",
+   "description": "- Task 15 says \"Run format\", but there is no format script and I found no Prettier config.\n- Task 9T offers \"a non-existent `checkoutPath`\" as proof of no filesystem access. A resolver that did read it would see nothing present and still return not selected, and the project could not be `in_progress`. Require the spy.\n- Task 9T's write-failure case should also assert the state is unchanged, as the design's test list says.\n- Task 11 mentions `packages/electron/out/`, which does not exist in this checkout. This is harmless.",
+   "location": "package.json:7-12"
+  }
+ ]
+}

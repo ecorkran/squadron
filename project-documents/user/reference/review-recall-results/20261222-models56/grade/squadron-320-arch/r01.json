@@ -1,0 +1,75 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Dispersion depends on \"existing\" multi-sample machinery that 300 deferred, and median-reduction discards the data",
+   "description": "Line 81 says \"The execution machinery exists \u2014 300's multi-sample option and 140's `fan_out`.\" Line 109 cites the same mechanism as \"300 Future Work 1\". `300-slices.eval-actions-llm-as-judge-scoring.md:118` lists it as an unchecked, deferred item, effort 2/5. The Current State section (line 62) says it \"can\" reduce variance, which is the correct framing, and it contradicts line 81.\n\nThe 300 design also reduces the N runs to a median in fan-in. If only the reduced score is persisted, the per-run scores that dispersion needs are lost. The document says 320 \"accepts dispersion data opportunistically (when multi-sample ran anyway)\" (line 81). That is only possible if 300's multi-sample persists the per-sample scores. The document never states this requirement, and \"read-side only\" (line 46, line 102) forbids 320 from changing the write path to get them.\n\nThe plan (`001-initiative-plan` line 44) takes a different route: 320 \"reuses the provider registry (100, 140) to run multiple judges.\" So 320 runs judges itself. That contradicts \"no change to the judging path\" and \"read-side over 300's write path.\" The document must pick one:\n- Dedicated calibration runs that 320 owns. This is new execution code, so the Scope list (line 24) and the slice list are missing a slice.\n- A hard dependency on 300 FW1, with a per-sample persistence requirement.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:81"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "\"Read-side only\" is contradicted by what 320 must write and by the criteria-map line",
+   "description": "The principle (line 46) and Non-Goal (line 102) say 320 does not modify the judging path or the \"result models' write semantics.\" The same line 46 says 320 \"populates\" the reserved `criteria` map. Populating a field on the result model is a write-path change. Either 320 only reads `criteria`, or 300 owns populating it.\n\nOther things 320 needs from 300's write path are never stated:\n- Judge-configuration identity (template version, model). Line 79 requires records to be \"keyed by judge configuration.\" Line 56 only says results carry \"provenance (judge-derived vs. review-produced vs. composed)\", which is a different thing. Whether the persisted record has a template version or model field is unverified.\n- Per-sample scores (see the previous finding).\n- Dispersion needs a stable artifact identity for the same artifact across judges.\n\nAn explicit \"required contract from 300's persisted record\" section is missing. That contract is the main risk in a keystone slice built on \"read-side.\"",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:46"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Dependency list and independence claims don't match the design",
+   "description": "- The frontmatter lists dependencies `[100, 140, 300]`. The tech-debt-audit oracle requires 340's analysis pack (lines 22, 63, 111), and `340-arch` line 81 names 320 as its primary consumer. The plan says 340 \"does not depend on 320,\" so the dependency is one-way and 320 should list 340. Without it, the audit slices have no declared prerequisite.\n- Initiative 280 is \"Independent\" in the plan. The document makes the store decision (line 87) depend on it. The plan says \"Independent of 180, 200, 260, 280.\"\n- The five slices are really two nearly independent tracks. The first is judge calibration, on 300. The second is the audit baseline and pre-emption, on 340 and the dispatch layer. They share only the \"metrology shape,\" and the document does not show shared code. Coupling them in one initiative gates the audit track behind the keystone slice.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:8"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The \"one reporting layer built once\" claim is unsupported",
+   "description": "Line 69 says \"the reporting layer is built once\" for both oracles. The two oracles are structurally different:\n- Judge calibration is paired categorical or ordinal agreement between a human and a judge on the same item, keyed by artifact level and judge configuration.\n- The audit baseline is a per-project count of normalized findings, followed by a before/after delta across non-identical projects.\n\nAgreement, dispersion and chance-corrected statistics don't apply to the audit counts. Delta, severity mix and category distribution don't apply to judge agreement. The only shared parts are persistence and \"carry n.\" The document presents this as a unifying abstraction but doesn't define it. The slice list implicitly has two separate reporting implementations, and a speculative common layer risks being the wrong abstraction. Say what is actually shared (storage, n-reporting, key schema) or drop the claim.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:69"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The pre-emption delta measurement has no workable design, and the audit oracle has no reliability plan",
+   "description": "The goal (line 38) is \"proving the metrology can detect an intervention's effect.\" The document itself concedes (line 85) that the measurement is observational. Structural problems:\n- \"A handful of projects\" (line 52) with a non-deterministic prose-shaped audit (line 83) gives a detectable-effect size that is likely larger than any plausible effect. The document defines no minimum detectable effect, no number of repeated audit runs per project, and no noise floor. The audit's own run-to-run variance is called \"a calibration concern\" but no mechanism handles it. Audit-vs-audit repeat dispersion is the obvious one, and it is not planned.\n- The baseline is by project, but the intervention is by dispatch prompt. The pipelines produce different code in different slices, so what unit is audited, whole repo state at a time point or only code changed by dispatched slices? This is load-bearing and deferred. A whole-repo audit measures accumulated legacy debt, not what the prompt changed.\n- Normalization (line 83) \"category, location, severity\" is a hard problem. Identical findings across runs need a matching or dedup rule, otherwise the counts are mostly noise. It is also unspecified whether the normalizer is an LLM, which would add a second uncalibrated LLM into the oracle.\n- Audit cost across projects is not estimated. The cross-project reach (squadron-managed projects) also needs permissions and access that aren't described.\n\nThe pre-emption prompt is also a proportionality issue. It is a prompt-engineering intervention that is the \"first customer\" of the baseline, but it is bundled into a calibration and metrology initiative. It could be a separate initiative that consumes the baseline.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:85"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Sampling design leaves the statistically load-bearing choices open, and the threshold-feedback floor is unquantified",
+   "description": "Line 75 defers \"which results are offered for sampling (random, disagreement-triggered, escalation-triggered)\" to slices, while acknowledging that \"a biased sample yields a biased agreement number.\" The constraint is needed at this level, not deferred. Judge-gated results that pass automatically are the ones that need checking, because a rubber-stamping judge shows up there. Escalation-triggered sampling captures only the cases the human already saw. A human only reviews artifacts at escalation, so the natural sample is selection-biased toward judge-flagged items. The document should require a random component over auto-gated results, and say whether recording is allowed when the human has already seen the judge's verdict. Anchoring is also not addressed: the operator sees the judge verdict before the spot check, so agreement is inflated.\n\nThe \"minimum-evidence floor\" (line 77, line 95) is never given an order of magnitude. With \"a handful of samples\" per level (line 52), whether the floor is ever reachable is unknown. At the intended rate of operator spot-checks per artifact level, it could take months. It also multiplies by judge configuration (line 79). Every template or model revision splits the sample, so keying by configuration can keep each bucket permanently below the floor. The calibration\u2192gate loop may never fire. There is no calculation showing the design can reach its own floor.\n\nAlso unspecified: what the human verdict is. The judge outputs a 0\u2013100 score, a verdict and findings. The human could give agree/disagree with the verdict, their own verdict, or their own score. The agreement metric depends on this, and it determines capture friction.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The metrology store and its cross-project join are deferred, but they drive the whole architecture",
+   "description": "Line 87 leaves open \"extend existing storage or add a metrology store\" and the relation to 280, which is not started. This is the keystone slice's central decision. It affects the capture surface, join keys, cross-project aggregation, and schema evolution. The document asserts a new requirement (aggregating across projects) against 300's per-run, per-project persistence, but gives no candidate. The stack is a Python CLI with file-based project state. A per-project file store plus a user-level aggregation store is an obvious option, and so is SQLite. Neither is named.\n\nAlso open:\n- How human sample records survive when the judged run's persisted result is pruned, moved or regenerated. The join key stability across reruns is unaddressed (\"attach unambiguously,\" line 75, is an assertion, not a mechanism).\n- Whether sample records are committed to the repo or stay in local state, which determines whether multiple operators' samples are comparable.\n- Concurrency or multi-operator semantics, which are absent.\n- The 280 relation would be a dependency in the opposite direction if 320 waits for it. \"To be evaluated at slice design\" leaves an unaddressed risk to ordering.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:87"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "\"Calibration is configuration\" is under-specified: the threshold mapping from agreement to bands has no defined form",
+   "description": "Lines 36 and 67 say calibration \"informs\" 300's template-level/step-override threshold config, and that a judge is \"configured toward auto-gate.\" Neither explains what is changed. 300's bands convert a score into a verdict (PASS, CONCERNS, FAIL) and an escalate-vs-auto decision. Agreement is measured on verdicts or scores at each artifact level, so the output could move band cutoffs, or toggle escalate vs. auto, or both. The document never says which. Moving a cutoff changes which samples would have fallen above or below, so the evidence from previously sampled data does not transfer to the new threshold. The agreement was measured at the old threshold. The need to re-sample after any threshold change is not mentioned. A recommendation tool therefore needs a threshold-sweep analysis (agreement as a function of cutoff), which requires the human's score or an ordinal verdict, not a boolean.\n\nAlso, the \"documented path\" (line 95) is operator-driven. With \"no automatic threshold mutation\" (line 103) the output is a report, so this may not need its own slice. It could be a section of the reporting slice.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:36"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Proportionality: the slice set is heavier than the stated need",
+   "description": "Cuts and deferrals I'd recommend:\n- Dispersion across judges and models (Design Goal 2) is the most expensive and least supported piece (see the multi-sample finding). Defer it until sampled agreement works.\n- The trend-over-time reporting has no use before the sample size has grown, and the document itself warns about small n.\n- The pre-emption prompt and audit baseline (two of five slices) are a separate product line from judge calibration, with a different oracle, a different dependency (340) and a different consumer. Moving them to their own initiative would let the judge track, which has the stronger value case, ship alone.\n- A dedicated slice for calibration-to-threshold feedback may be a report section (see the previous finding).\n\nKeeping the first three slices as the core is proportionate: data layer, agreement reporting, and a simple threshold recommendation.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:89"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Ordering principle \"baseline before intervention\" is stated but isn't tied to a gate",
+   "description": "Line 50 says the prompt \"ships only after the tech-debt baseline exists.\" The slice list gives no dependency edge or exit criterion (for example, a minimum number of projects and repeat audit runs). The rule is stated in prose but could be bypassed. The baseline window must also stay valid: if model versions or other dispatch prompts change between the baseline and the intervention, the delta is confounded, and the document itself acknowledges this (line 85) without defining a freeze.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:50"
+  }
+ ]
+}

@@ -1,0 +1,194 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Parity test fails whenever the fixture has a CI file, because CI paths are absolute",
+   "description": "Task line 248 builds one brownfield fixture \"twice from identical copies\" in two temp directories and asserts identical prompt strings. `recognizeCi` returns absolute paths (`packages/core/src/detection/ciDetection.ts:27`, built from `resolve(projectPath)` at line 74), and the design keeps CI paths absolute (design line 201). Each copy's CI file therefore embeds its own temp directory, so the prompts differ as soon as the fixture has CI. Either leave CI out of the parity fixture or normalize the temp root before comparing. The task should say which.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:248"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "`parseProfiles` is an instance method, and the plan calls it statically",
+   "description": "Step 4 reads the profile via `ContextProfileParser.parseProfiles(content)`. The method is declared on the instance (`packages/core/src/services/ContextProfileParser.ts:131`), and the integrator calls it through `this.profileParser` (`packages/core/src/services/ContextIntegrator.ts:240`). The static form does not compile. Write `new ContextProfileParser().parseProfiles(content)`. The design's Interfaces Required (design line 75) uses the same shorthand.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:187"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "A required `adoptionStateWrites` cannot be appended after `generateContext`'s optional parameters",
+   "description": "`generateContext` is `(projectId, overrides?, additionalInstructions?, worktreeId?)` (`packages/mcp-server/src/tools/contextTools.ts:57-62`). A required parameter after optional ones is TypeScript error TS1016. The task has to say where the parameter goes, for example second, and then update both calls (`contextTools.ts:200` and `:264`). Task 13's `generateContext(..., 'persist')` call depends on the same placement.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:220"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "History `unknown` reason carries the network and guide-install hint",
+   "description": "Task line 118 uses the gitExec error message as the `reason`. A timeout's message reads `git rev-list \u2026 failed in <cwd>: timed out after 5s`. `withNetworkErrorHint` matches `/timed out after \\d+s/i` (`gitExec.ts:26`) and appends \"This looks like a network/DNS problem reaching the remote\u2026 install offline by pointing guide.source\u2026\" (`gitExec.ts:45-53`). Task line 166 renders that reason as `unknown: {reason}` in the Adoption Facts, so a local git timeout reaches the agent as a network failure with guide-source advice. D8 requires facts only. Build the reason inside `readHistory`, for example `git timed out after 5s`, instead of passing the raw message through.",
+   "location": "packages/core/src/guides/gitExec.ts:100"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The write-failure remedy `cf config set adoption.state declined` fails for the same reason the write did",
+   "description": "Step 5's message, which mirrors D9 (design line 247), offers `cf config set adoption.state declined` as the greenfield way out. That command writes the same `.context-forge.toml` through `ConfigManager.set` \u2192 `writeFile` (`packages/cli/src/commands/config.ts:162`, `packages/core/src/config/ConfigManager.ts:35`). For the read-only file that Task 9T uses to force the failure (task line 199), it fails with the same EACCES. Only `cf build --it brownfield-adoption` works without a writable file. The message should say the file must be made writable first, and the test should check that wording.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:188"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Brownfield guide fixture needs a full `context_profiles` block, not one profile line",
+   "description": "`parseProfiles` reads only a block that starts with `context_profiles:` inside a fenced yaml block (`packages/core/src/services/ContextProfileParser.ts:10`, `:134-146`), and returns `{}` otherwise. The `test-project` prompt has no `context_profiles` block at all (none under `packages/core/tests/fixtures`). A bare `brownfield-adoption: [...]` line therefore parses to `{}`, and every brownfield selection in Tasks 9T, 12 and 13 fails with the \"profile\" AdoptionError. The task should give the whole block: header, fence and the `brownfield-adoption` entry.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:194"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Renderer tests cover three of the five outcome kinds",
+   "description": "Design line 336 requires `renderAdoptionFacts` tests \"(every outcome, \u2026)\". Task 8T covers brownfield, adoption-in-progress and NOT_EVALUATED. `already-planned`, `greenfield` and `adoption-closed` have no test. Task 8 (lines 166-168) gives no wording for those three either, though the exhaustive `never` switch forces a branch for each. Name the bullet text in Task 8 and add one case per kind.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:174"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "No task asserts that `context_build` returns the AdoptionError as an error result",
+   "description": "Design line 333 requires `context_build` to return the error. The code already does this: the integrator rethrows `AdoptionError`, `generateContext` does not catch it, and the handler's catch returns `errorResult` (`contextTools.ts:210-212`). No task tests it. Task line 222 asserts only the pipeline option, Task 12 case 12 stops at the pipeline rejection, and walkthrough step 4 covers `cf build`. Add a case in `contextTools.test.ts` where the mocked pipeline rejects with `AdoptionError`.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:210"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "A torn write can empty the shared config with no error, and no command repairs it",
+   "description": "Builds now write `.context-forge.toml` on first brownfield detection (task line 188, through `ConfigManager.set`). `writeToml` calls `writeFile` directly (`ConfigManager.ts:33-36`), which truncates the file on open. A kill before the write completes leaves an empty file, which parses as `{}`, so `guide.source`, the workflow settings and every other shared key vanish silently. A partly written file fails to parse on every later read, and `cf config set` cannot repair it either, because it reads first. Before this slice only explicit `cf config set` calls wrote this file. Write the state through a temp file and rename, or name the risk under Special Considerations.",
+   "location": "packages/core/src/config/ConfigManager.ts:35"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "`vi.mock` of gitExec would break the real-git cases in the same file",
+   "description": "Task 5T puts the real-repo cases and the timeout case in `history.test.ts`, and says to `vi.mock` gitExec so the call rejects. A module-level `vi.mock` replaces `gitExec` for every test in the file, so the real repo, shallow and subdirectory cases fail with it. Use a pass-through mock (`vi.mock('../../src/guides/gitExec.js', async (importOriginal) => { const actual = await importOriginal(); return { ...actual, gitExec: vi.fn(actual.gitExec) }; })`), call `mockRejectedValueOnce` in the timeout test, or move the timeout case to its own file.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:128"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkbox tasks",
+   "description": "The ten commit steps (task lines 78, 105, 131, 148, 178, 202, 225, 251, 257, 269) are checkbox items (`- [ ] **Task NC: Commit** \u2026`). Commit markers in this format are plain `**Commit**:` lines, never checkboxes. The placement is right: each one follows a tested group. Convert them to plain lines.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:78"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The ENOENT-mid-walk branch has no test",
+   "description": "Task line 89 implements \"ENOENT on any entry \u2192 skip it\" (design line 171), but Task 3T and the Technical Requirements list only the non-ENOENT throw. Add a test, for example a `readdir` spy that rejects once with ENOENT, or state that the branch is untested.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:89"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The resolver writes state before gathering facts, so a later error loses the notice",
+   "description": "Step 5 writes `in_progress` and step 6 then gathers facts. `presentPaths` and `recognizeCi` throw on non-ENOENT errors (`packages/core/src/detection/pathPresent.ts:25`, `ciDetection.ts:49-54`). If step 6 throws after the write, the state stays `in_progress` on disk, the build returns the error stub, and the user never sees the state-set notice. The next build still resumes brownfield correctly, so only the notice is lost. Gathering facts before the write would tie the notice to the write.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:189"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Spying on an ESM export may not work",
+   "description": "\"spy on `measureSourceVolume`\" depends on replacing a named ESM export that `adoptionResolver.ts` imports. Vitest cannot reliably spy on those. Use `vi.mock` of `../../src/detection/sourceVolume.js` with a pass-through, as Task 5T needs anyway.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:195"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "The skip-convention citation is wrong",
+   "description": "The Context Summary says permission tests skip \"with `it.skipIf`, as the 260 detection tests do\". The three 260 detection test files (`packages/core/tests/detection/buildManifest.test.ts`, `ciDetection.test.ts`, `pathPresent.test.ts`) have no skip and no `chmod`. The convention exists elsewhere: `packages/core/tests/introspection/setupCiOffer.test.ts:70` uses `it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)`. Cite that file instead.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:39"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "The verification step names a `format` script that does not exist",
+   "description": "The root `package.json` defines `build`, `test`, `lint` and `typecheck` only. Replace \"format\" with the command the repo uses (`pnpm lint` runs `eslint .`), or drop it.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:260"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Task 7T does not test the `complete` case",
+   "description": "`complete` and `declined` share the `adoption-closed` branch (D3). Task 7T tests `declined` only. Add the `complete` case; it is one line.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:160"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The build.test assertion needs the object argument spelled out",
+   "description": "Task line 221 says to \"expect `persist`\". The call becomes `createContextPipeline('/tmp/test', { adoptionStateWrites: 'persist' })`, so a literal `toHaveBeenCalledWith('/tmp/test', 'persist')` fails. Write the object form in the task.",
+   "location": "packages/cli/tests/commands/build.test.ts:227"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Task 3T imports constants the plan does not say to export",
+   "description": "Task 3T uses `SOURCE_EXTENSIONS`, `EXCLUDED_DIRS`, `MAX_SOURCE_FILE_BYTES` and `MAX_WALK_ENTRIES`, but line 84 says only \"each defined once in this file\". Say they are exported, and that `BROWNFIELD_MIN_SOURCE_LINES` is too.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:84"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "The 20,001-file cap test may approach vitest's default 5 s timeout",
+   "description": "Task 3T creates `MAX_WALK_ENTRIES + 1` files and walks them in one test. `packages/core/vitest.config.ts:3-8` sets no `testTimeout`, so the default applies. I did not run the test. Set an explicit timeout for that case.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:101"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "Adoption state can be set user-wide, and the adoption tests need data-dir isolation",
+   "description": "`ConfigManager.get` falls back to the user config (`ConfigManager.ts:159-169`). So `cf config set --global adoption.state declined` (`packages/cli/src/commands/config.ts:141`) applies to every project without its own value, which conflicts with \"a property of the repository\" (design line 135). A plain `cf config set` without `--global` needs a resolved project (`ConfigManager.ts:189-191`), so it cannot reach user scope by accident. The same fallback means the adoption tests can read the developer's real `config.toml`. `ConfigKeys.test.ts:57-58` isolates it with `CONTEXT_FORGE_DATA_DIR`; Task 2T (line 73) does not say to. Accept the fallback and say so in the README row (task line 254), and tell Task 2T to set `CONTEXT_FORGE_DATA_DIR`.",
+   "location": "packages/core/src/config/ConfigManager.ts:160"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "The shallow-clone fixture needs a git identity",
+   "description": "Fixture 4 builds a committed repo to clone. Task 5T (line 123) sets `user.name` and `user.email`; Task 12 does not. A CI runner with no global identity fails at `git commit`. Repeat the instruction.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:235"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "The one-second performance target has no evidence",
+   "description": "Design line 167 sets \"under one second\" for a Phase 0 build. The plan tests the caps only, as the design says. `tests/load/` does not exist in this repo, and the `rules/python.md` it cites lives in the guide. Task 15 could time one brownfield build on `/tmp/bf` and record the figure at no cost.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:38"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "The ~50-line and ~300-line size limits are not in the design or repo rules",
+   "description": "Lines 90, 190 and 261 set size limits. The design has none, and `.claude/rules/typescript.md` has none either. They are advisory and harmless, but they dictate how to split the walk and the resolver without a design reason. Drop them or mark them as a preference.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:90"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "Detection imports the threshold from adoption",
+   "description": "Task 3 makes `detection/sourceVolume.ts` import `BROWNFIELD_MIN_SOURCE_LINES` from `adoption/adoptionOutcome.ts`, so detection depends on adoption. That follows the design (threshold in adoption, early stop in the walk), but the design also says detection holds \"facts only, no policy\". Passing the stop threshold in as an argument keeps the policy out of detection. The plan should pick one.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:85"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "The slice design has no Test Cases section",
+   "description": "The design has no \"Test Cases\" heading, so that check had nothing to run against. I checked the task file against Technical Requirements (design lines 334-336) and Integration Requirements (design lines 341-344) instead.",
+   "location": "project-documents/user/slices/261-slice.detection-and-adoption-state.md"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "The `packages/electron/out/` instruction is a no-op",
+   "description": "No `.js` files exist under `packages/electron/out/`, so the \"do not touch\" instruction changes nothing. Drop it or keep it as a guard.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:221"
+  }
+ ]
+}

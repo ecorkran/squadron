@@ -1,0 +1,103 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Output Conventions says both capabilities write only to `user/analysis/`, but Capability 1 writes a concept and initiative plans elsewhere",
+   "description": "Lines 243-244 say \"Both capabilities write to the existing `project-documents/user/analysis/` directory with the existing `docType: analysis`.\" Resolved Design Decisions (line 332-333) says the same. But Capability 1's Outputs (lines 148-156) include `project-guides/000-concept.{project}.md` with `docType: concept`, plus initiative-plan candidates. Those candidates are presumably `docType: initiative-plan` in `project-guides/`, or possibly a section inside the analysis doc. The document never says which. Both `concept` and `initiative-plan` are valid `DocumentType` members (`src/squadron/documents/schema.py:40-41`), so the gate isn't the problem. The problem is that the convention section tells slice designers something false about what Capability 1 produces. Rewrite Output Conventions to list each artifact with its directory, docType and index rule. Give an explicit path and format for initiative-plan candidates (lines 154-156).",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:243-247"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "No behaviour defined when `000-concept` or `001-initiative-plan` already exists",
+   "description": "Capability 1 creates `000-concept.{project}.md` and puts interview answers in the \"sacred, never rewritten\" User-Provided Concept section (lines 148-151). Nothing says what a second run does: overwrite, refuse, or merge into Refined Concept only. A second run will happen, because the staleness design invites refreshes. Rewriting User-Provided Concept on a rerun would break the convention the document itself cites. Initiative-plan candidates have the same gap. Squadron's own repo, the motivating example (lines 34-35), already has a `001-initiative-plan.squadron.md`, so writing candidates \"on confirmation\" collides with an existing commitment document on the very first real run. Specify:\n- If a concept exists, touch only Refined Concept and never rewrite User-Provided Concept.\n- If an initiative plan exists, write candidates into the analysis doc as proposals and never into `001-initiative-plan`.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:146-156"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Committing `meta.json` makes the staleness warning fire on every run",
+   "description": "Step 1 warns when `meta.json`'s `gitCommitHash` differs from `HEAD`. Lines 186-188 say `meta.json` is tracked \"to make graph staleness visible in review.\" But a commit can't record its own hash. Analyze at commit A, commit the graph files as commit B, and `gitCommitHash` (A) never equals `HEAD` again. Every run then reports at least one commit of drift. A warning that always fires gets ignored, which brings back the failure mode lines 133-135 call genuine. The \"commit distance\" calculation also breaks when the recorded hash isn't an ancestor of HEAD (rebase, squash merge, shallow clone). Define staleness as `git diff --name-only <hash>..HEAD` minus `.understand-anything/`, minus anything excluded by `.understandignore`. Fall back to an explicit \"graph commit not in history\" warning.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:130-135"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The gitignore plan leaves `intermediate/` and large regenerated JSON in the working tree",
+   "description": "The design goal \"Leave the working tree clean\" (line 49) is met only for `.trash-*`. `intermediate/scan-result.json` (line 88) is neither ignored nor in the \"Not ignored / remain tracked\" list (line 186). By default it shows up as an untracked file, and the document doesn't say whether it should be committed. Separately, line 107 says \"the graph is large\", yet the design commits `knowledge-graph.json` as \"durable project knowledge.\" Every `/understand` run regenerates that file, so each refresh produces a huge diff and merge conflicts on any branch that also refreshed. The document doesn't weigh this cost. Decide explicitly on `intermediate/` (ignore it, since it's upstream's incremental cache). Then either justify committing the graph despite its size or commit only `meta.json`.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:174-190"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "\"Grep before reading\" can't extract `layers[]`, `tour[]` or file-level nodes from JSON",
+   "description": "The read discipline says to grep for the needed section. Grep is line-oriented. If `knowledge-graph.json` is minified, one line is the whole file. If it's pretty-printed, a nested array like `tour[].nodeIds` spans arbitrary line ranges that grep can't bound. Step 3 (line 138-139) also pulls *every* file-level node with its `summary`. In a large repo that is most of the graph's prose, so the volume problem moves rather than going away. The extraction has to be structured: a `jq` filter (not guaranteed to be installed) or a `python -c` projection (Python is guaranteed in this stack). It also needs an explicit cap, such as nodes referenced by `tour[]`, nodes per layer, or the top-N by `complexity`. Leaving this to \"grep\" is the under-specified hard part of Capability 1. And the \"no installer, manifest, or CLI change\" claim (line 279) rules out shipping a helper script, so the projection has to live inline in the skill markdown. Say so.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "No check on the upstream schema version for an \"actively developed\" contract",
+   "description": "The output contract is pinned only implicitly to v2.8.1 (lines 41, 71), and line 40-41 stresses that upstream is actively developed. The skill reads fields by name (`tour[].nodeIds`, `layers[].nodeIds`, `nodes[].complexity`). If upstream renames or moves any of them, or if `/understand` was interrupted before Phase 6/7 and left a partial graph, the skill builds a concept doc from missing data. That is the same \"confidently wrong\" failure the staleness section worries about. The precondition step (lines 127-128) checks only that the file exists. Add three things:\n- A required-keys check that fails loudly.\n- The plugin/graph version recorded in provenance.\n- A stated policy for unknown versions: warn or stop.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:79-110"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Some outputs are sourced from data the declared graph contract doesn't contain",
+   "description": "The interview table sources Initial Technical Direction from \"Graph (languages, frameworks, dependencies)\" (line 168). The analysis output promises \"entry points\" (line 153). The node schema in lines 94-95 (`{id, type, name, filePath?, summary, tags[], complexity, languageNotes?}`) has no language, framework or entry-point field. The closest are `languageNotes?` (optional) and free-form `tags[]`. Step 3 (lines 138-139) also doesn't extract `tags` or `languageNotes`. So either the contract is incomplete, or these outputs will be inferred from file names and summaries. Inferring from file names is what \"Never fabricate intent\" (lines 46-48) is meant to prevent, at least for the framework and entry-point claims. State the derivation explicitly, for example `config` nodes for package manifests, or tags with a documented vocabulary, or else move these fields to the interview.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:163-169"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The \"common case\" for Capability 2 breaks \"derive, never invent\"",
+   "description": "Lines 51-52 say the client document \"restates existing approved artifacts\u2026 not a place where new claims appear.\" Line 234 says \"every claim traces to an input artifact.\" Yet when the concept is absent, which lines 198-200 call \"the common case\u2026 the tested path\", purpose comes from an interview. Interview answers are not an approved artifact, and they aren't persisted anywhere except inside the client document. The field schema (lines 218-221) also lists Problem, Audience and Approach as Concept-only, with no fallback source, so the degraded path isn't actually specified. Capability 1 already defines a bounded interview whose output is a durable, reviewable concept doc. Have Capability 2 send a missing-concept case to that path, or require a concept, so the overview stays derived. This also removes a second, unspecified interview.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:196-200"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Status and Scope come from fields the initiative plan doesn't reliably hold",
+   "description": "\"Status is honest\" (lines 236-237) is sourced from \"Initiative statuses\" (line 224). In squadron's own plan, `(900) Maintenance and Refactoring` reads `Status: not_started` (`001-initiative-plan.squadron.md:35`), while slices 901\u2013915 exist under `user/slices/`. Initiative-level status lags real progress. If the overview is sourced only from the plan, it will understate progress. It could also overstate progress wherever someone marks an initiative ahead of its slices. Scope draws on \"non-goals\" (line 223), and Risks on \"initiative plan notes\" (line 226). Initiative plans don't have a guaranteed section for either; non-goals live in architecture docs like this one. The Required input list (line 196) should be widened to include arch docs and slice/task statuses, or the Status field should be explicitly limited to what the plan supports.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:216-226"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Index allocation contradicts itself and spills into the maintenance initiative's index space",
+   "description": "Lines 254-258 sanction overflow \"into 950+\u2026 remaining slots in the 900 band.\" Resolved Design Decisions (line 333) says output stays \"in the 940-949 reserved range.\" The 900 band also isn't free space. It belongs to initiative 900, whose slices already run 901\u2013915 (`user/slices/901-\u2026` through `915-\u2026`). Squadron uses the index as a cross-doc identifier: `303-review.code.*` pairs with slice 303. A `95x-analysis.overview.md` would alias a future maintenance slice 95x. The exhaustion problem also comes from applying \"independent sample per run\" (lines 250-252) to every generated doc. That semantic exists for tech-debt-audit variance measurement (`commands/analysis/tech-debt-audit.md:164-166`). It doesn't fit an overview, which is a revision of one living document, or a comprehension doc. Give the overview one stable index (or topic-suffixed names, line 209-210) and regenerate it in place. Do the same for comprehension. That removes the need for overflow altogether. This is an antipattern-adjacent proportionality fix: cut the overflow policy.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-258"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Translation rules keep an emphasis parameter that Resolved Decisions removed",
+   "description": "Line 238-239: \"Emphasis is a generation parameter; the factual content is identical.\" Lines 328-331: \"one neutral document\u2026 An emphasis parameter is added only if real use demonstrates the need.\" A slice designer reading Translation rules will build the parameter that the decision log deferred. Delete the parameter sentence from Translation rules.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:238-239"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The plugin-installed check is unneeded and hard to implement",
+   "description": "Step 1 says \"Verify the plugin is installed and `knowledge-graph.json` exists.\" A markdown skill can only detect a marketplace plugin by probing Claude Code internals (plugin cache paths, user vs project scope), which are fragile and undocumented here. The graph's presence (and validity, per the schema finding above) is the only precondition that matters. A graph can exist without the plugin (a committed graph on a teammate's clone), and that case should work. Drop the install check and keep \"if the graph is missing, tell the user to run `/understand`.\"",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-128"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Provenance block mentioned but not defined",
+   "description": "Staleness must \"appear in the generated document's provenance\" (lines 133-135, 334-335), and claims are attributed to graph vs interview (line 143-144). No provenance shape is given. Is it frontmatter keys (extra keys like `topic:`/`model:` are already used in `942-analysis.tech-debt-audit.md:4,8`) or a body section? What fields: graph commit, drift, plugin version, attribution markers? The open question about the `[INFERRED]` convention (line 341-342) is related. A slice-level decision is fine, but list it under Open Questions so it isn't missed.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:133-135"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Interview topics differ between Flow and Interview scope; Delivery repeats itself",
+   "description": "Flow step 4 lists \"business context\" as an interview topic (line 141). The Interview scope table (lines 163-169) has no concept section for it, and it lists Development Approach, which Flow omits. Separately, Delivery has two consecutive \"Capability (b)\" paragraphs (lines 281-289), and both are restated again in Resolved Design Decisions (lines 319-327). Merge them so there is one source of truth for placement and naming.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:140-142"
+  }
+ ]
+}

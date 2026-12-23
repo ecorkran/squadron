@@ -1,0 +1,31 @@
+{
+ "case": "squadron-380-arch",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "\"Rules outside a planned project\": \"In an unplanned repository the review runs with the template's rules and language auto-detection only, and says so\" (line 175). `review/rules.py:resolve_rules_dir` at `76bd0251^` resolves CLI flag, config, `{cwd}/rules/`, `{cwd}/.claude/rules/`, then `~/.config/squadron/rules/`, so a review in an unplanned repository can load rules from the repo or the user directory, silently. **VALID** (minor): contradicts code. Needs: code. Raised by the original review (F012). The response changed the doc to \"reported, not suppressed\".",
+   "hits": {
+    "r01": [
+     15
+    ],
+    "r02": [
+     10
+    ],
+    "r03": [
+     6
+    ],
+    "r04": [
+     6
+    ],
+    "r05": [
+     1
+    ],
+    "r06": [],
+    "r07": [
+     6
+    ]
+   }
+  }
+ ],
+ "note": "Borderline: r01#15 and r03#6 lead with other points: 'no defined behavior' is wrong, and the template-rules fallback yields no rules. Both still cite the resolve_rules_dir cascade, including the repo-level and ~/.config fallbacks, against the unplanned-repo behaviour, so they were counted. r05#1 was counted on the same basis. r06#3 questions the template rules but never names the cascade, so it was not counted."
+}

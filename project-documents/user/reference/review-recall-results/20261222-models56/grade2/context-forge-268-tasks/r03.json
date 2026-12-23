@@ -1,0 +1,82 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "3.2a and 3.7 cannot pass: brownfield tests are deleted too late",
+   "description": "`adoptionBuild.integration.test.ts` builds through `createContextPipeline`, and `expectBrownfield` requires `### Adoption Facts` in the output. The task file deletes it only in 4.1.\n\n- **At 3.2a:** 3.2 has removed the section, so tests 3\u20136, 8, 9, 11 and 13 fail. The brownfield block in `pipeline-integration.test.ts:154-185` also fails, because it asserts the probe JSON, the squadron lines and `Comprehension:`. That block is not deleted until 3.3.\n- **At 3.7:** after 3.3 removes the resolver, the leftover file still fails. Vitest does not typecheck, so the extra options argument is silently ignored and the builds return the concept prompt. `pnpm -r test` cannot pass.\n\nThe claim at line 85 that 3.1\u20133.2 can commit on their own is true for compilation but not for tests.\n\n**Fix:** delete `adoptionBuild.integration.test.ts` and the `pipeline-integration` brownfield block in 3.2, before 3.2a, and remove that file from 4.1's list. The alternative is to drop 3.2a, move both deletions into 3.3 and commit once at 3.7.",
+   "location": "packages/core/tests/adoption/adoptionBuild.integration.test.ts:99-103"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "6.3 walkthrough captures an empty output",
+   "description": "6.3 says to run the design's walkthrough, which uses `cf build > /tmp/out.md`. Without `--json`, `build.ts` writes only a summary to stderr and nothing to stdout. `cli/tests/commands/build.test.ts:60-69` pins this.\n\nSo `grep -c \"Adoption Facts\"` returns 0 even on the old code, and \"the output is the concept prompt\" can never be met. 6.3 should say to use `cf build --json > /tmp/out.md` and check the `context` field, for both step 1 and step 2.",
+   "location": "packages/cli/src/commands/build.ts:99-114"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "6.3 changes the user's real cf setup and never cleans up",
+   "description": "The walkthrough registers the scratch repo with `cf init`, using the local build.\n\n- It writes a `/tmp` project into the user's real project store. No step removes it.\n- A plain `cf init` also runs `installCommandsAction('claude')` at machine level. This would overwrite the user's global commands with unreleased ones.\n\n6.3 should set `CONTEXT_FORGE_DATA_DIR` to a temp directory for all the commands, use `cf init --no-ide`, and delete the scratch repo and data directory afterwards.",
+   "location": "packages/cli/src/commands/init.ts:123-182"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Golden inputs do not represent a Phase 0 or Phase 4 project",
+   "description": "D6 asks for a greenfield project at Phase 0 and a planned project at Phase 4. 2.2 sets only `instruction`, never `developmentPhase`. Both golden files would record `Phase: WARNING: MISSING DEVELOPMENT PHASE`.\n\nCase 2 also uses instruction `design`, which is not the Phase 4 value (`Phase 4: Slice Design`). It therefore gets the `_default` profile rather than `slice-design-phase-4`, and skips the permissiveness path that applies to phases 4\u20136.\n\n**Fix:**\n- Set `developmentPhase` in both cases.\n- Use `SLICE_DESIGN_PHASE` as the instruction in case 2.\n- Add a Slice Design prompt section to the `planned/` copy of the guide. `brownfield-guide` has none, so the build would otherwise fall back to the custom-instruction text.\n\nThis has to be right in 2.2, because the golden files cannot change later.",
+   "location": "packages/core/src/services/ContextIntegrator.ts:218"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The purity test never proves the fake `sq` works",
+   "description": "\"The `sq` marker does not exist\" also passes if the script is not executable, is written wrongly, or the `PATH` change does not apply. The check at line 185 only exercises the snapshot assertion.\n\nAdd one positive control to 5.1: after setting `PATH`, spawn `sq` by name, assert the marker appears, then delete it before the real runs.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:177-185"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "6.2 export audit would flag `measureSourceVolume`, which must stay",
+   "description": "The only production caller of `measureSourceVolume` is `adoptionResolver.ts:61`. `discoverDocs.ts` imports only `EXCLUDED_DIRS` from `sourceVolume`, so the design's \"`sourceVolume`: docs map\" entry holds for the module but not for this function.\n\n6.2 tells the agent to check each exported symbol and remove any \"that only deleted code used\". Following that removes the `measureSourceVolume` and `SourceVolume` exports. 4.1's rewritten test relies on the function, and 269/271 need it.\n\n`AdoptionError` and the `ADOPTION_STATES` re-export also match neither of the audit's two allowed categories, although the plan keeps both (4.2, 4.3).\n\n**Fix:** name these as retained exports in 6.2.",
+   "location": "packages/core/src/detection/index.ts:3"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Stale test references are not caught by any stated check",
+   "description": "Package `tsc --noEmit` includes only `src/**/*`, and ESLint ignores `**/tests/**`. So 3.4's step \"Remove any remaining references in core tests and helpers\" is not verified by its success line, `core typecheck passes`. A leftover `adoptionStateWrites` argument or `adoptionFacts` override would also pass under Vitest, and 6.2 greps only `src`.\n\nAdd a grep over `packages/*/tests` for `adoptionStateWrites|adoptionFacts|ContextToolOptions`, expecting no output. It should run after 3.6.",
+   "location": "packages/core/tsconfig.json:20"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Some descriptions of existing code are inaccurate",
+   "description": "- **3.3:** `CoreServiceFactory.test.ts` has no \"options and adoption-wiring cases\". Its calls only pass `{ adoptionStateWrites: 'read-only' }`.\n- **3.3:** `pipeline-integration.test.ts` has no \"state-write cases\".\n- **3.6:** the server setup (`mcp-server/src/index.ts:40`) already calls `registerContextTools(server)` with no options, so it needs no change. The caller that does pass options is `integrationSetup.ts:41`.",
+   "location": "packages/core/tests/services/CoreServiceFactory.test.ts:27-146"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "\"Keep the read cases\" in 4.3 is ambiguous",
+   "description": "The round-trip `it.each(ADOPTION_STATES)` tests the read but seeds it with `writeAdoptionState`. It should be rewritten to seed the TOML directly, not deleted as a \"write case\".",
+   "location": "packages/core/tests/adoption/adoptionState.test.ts:38-48"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Section 4 typechecks `cli` and `mcp-server` against a stale core build",
+   "description": "Section 4 never rebuilds core, so `pnpm typecheck` in 4.2\u20134.4 resolves the other packages against `dist/` from before the deletions. The greps and 6.1 limit the risk. Adding `pnpm --filter @context-forge/core build` before those checks would close it.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:147-168"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "The `git status` check in 2.2 cannot detect changes",
+   "description": "The golden files are still untracked until 2.3, so `git status` looks the same whether or not their contents changed. Compare checksums, or run the second pass after the commit.",
+   "location": "project-documents/user/tasks/268-tasks.pure-cf-build.md:76"
+  }
+ ]
+}

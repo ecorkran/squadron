@@ -1,0 +1,258 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Console messages use server-side placeholder syntax that i18next can't interpolate",
+      "description": "`error-invalid-multivalued-size` changed from `{{0}} \u2026 {{1}} \u2026 {{2}}` to Java `MessageFormat` syntax, including `{2,choice,\u2026}`. The same change is at `js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138`.\n\n- **Both consoles use plain i18next.** `js/apps/account-ui/src/i18n.ts:25-43` and `js/apps/admin-ui/src/i18n/i18n.ts:13-34` load no ICU or MessageFormat plugin, so only `{{\u2026}}` is interpolated.\n- **The server doesn't convert the text.** `ThemeResource.getLocalizationTexts` returns the raw property values.\n- **Parameters are passed for i18next to fill in.** `js/libs/ui-shared/src/user-profile/utils.ts:74-86` hands them to `t()`.\n\nA user who fails multivalued validation would see the literal text `Attribute {0} must have at least {1} and at most {2} {2,choice,0#values|1#value|1<values}.` English is also the fallback locale.\n\nRestore `{{0}}`, `{{1}}`, `{{2}}` and `value(s)` in both files. The verifier already tolerates double braces (`VerifyMessageProperties.java:96-97`). The `themes/src/main/resources/...` copies are formatted server-side and can keep the choice syntax.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Translations replaced with text in the wrong language or script",
+      "description": "- **Italian in Lithuanian files:** `loginTotpStep1` here, and `totpStep1` at `themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101`, now read \"Installa una delle seguenti applicazioni sul tuo cellulare:\".\n- **Traditional Chinese in a Simplified Chinese file:** `totpStep1` at `themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112` is now Traditional. The `zh_CN` login bundle uses Simplified for the same sentence.\n\nThe new verifier checks markup only, so it won't catch either. Replace these with Lithuanian and Simplified Chinese text.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Anchor mismatch error doesn't say which file or key failed",
+      "description": "The message is only `Didn't find anchor tag <a \u2026> in original string`. `santizeAnchors` receives `key` but never uses it. The mojo joins the messages from every bundle into one failure (`ThemeVerifierMojo.java:51-55`), so a contributor can't tell where to look. The `break` also leaves the remaining anchors in place, which usually produces a second \"Illegal HTML\" message. Include `key` and `file`, as line 111 does.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Unreadable bundles throw a bare `RuntimeException`",
+      "description": "`verifySafeHtml` wraps `IOException` in `RuntimeException` here and at line 79. That skips the `MojoExecutionException` handling in `verify()` at lines 52-53. A translation with no matching `_en` file would crash the plugin instead of reporting a normal build error. Let `verifySafeHtml` throw `IOException` so the existing catch handles it, and name the missing English file in the message.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Tests only cover rejection",
+      "description": "All the new tests assert that an error appears. None asserts an empty result for valid input, so a verifier that rejected too much would still pass them. Add passing cases for:\n- allowed tags (`<br />`, `<b>`) when the English source has HTML\n- a matching anchor\n- double-brace placeholders\n- a `choice` pattern\n- the `templateHelp` and `optimizeLookupHelp` exceptions",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java:36-52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Valid HTML variants are reported as \"Illegal HTML\"",
+      "description": "The check requires the text to match the sanitizer's own output exactly. Harmless forms such as `<br/>` or `<br>` therefore fail, which is why this change rewrites so many `<br/>` strings. Consider normalising these forms before comparing, or saying in the error that the canonical `<br />` is required.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:99",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Small robustness and style issues in the verifier",
+      "description": "- `POLICY_SOME_HTML`, `POLICY_NO_HTML` and `HTML_TAGS` (line 139) should be `private static final`, like `ANCHOR_PATTERN`.\n- `santizeAnchors` is misspelled.\n- `ANCHOR_PATTERN` (line 145) also matches `<abbr>`, `<address>` and `<article>`. Use `</?a\\b[^>]*>`.\n- The locale regex (line 75) doesn't allow digits. A name like `messages_es_419.properties` would be compared against itself.\n- `contains(\"email\")` (line 132) tests the whole absolute path, including the checkout directory.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:58-63",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Older typos remain on lines this change edits",
+      "description": "- A stray `n` follows `<p>` in \"nJei\" here, and in \"nHvis\" at `email/messages/messages_da.properties:9`.\n- `identityProviderLinkBodyHtml` in the Lithuanian email file starts with the truncated word \"\u017eas\" instead of \"Ka\u017eas\".\n- The edited `webauthn-error-*` lines in `login/messages/messages_tr.properties:469-473` still end with stray commas.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Console messages use server-side placeholder syntax that i18next can't interpolate",
+      "location": "js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Translations replaced with text in the wrong language or script",
+      "location": "themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Anchor mismatch error doesn't say which file or key failed",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Unreadable bundles throw a bare `RuntimeException`",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests only cover rejection",
+      "location": "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java:36-52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Valid HTML variants are reported as \"Illegal HTML\"",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:99",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Small robustness and style issues in the verifier",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:58-63",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "other",
+      "raw_category": null,
+      "summary": "Older typos remain on lines this change edits",
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429",
+    "diff": "ea94b5d50e6de265cb7ddcd13f76a1cff31232cf...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:06:18.233101",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 28,
+  "injected": [],
+  "files_read": [
+    "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java",
+    "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/ThemeVerifierMojo.java",
+    "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/MessagePropertiesFilter.java",
+    "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java",
+    "misc/theme-verifier/pom.xml",
+    "js/apps/account-ui/src/i18n.ts",
+    "js/apps/admin-ui/src/i18n/i18n.ts",
+    "js/libs/ui-shared/src/user-profile/utils.ts",
+    "services/src/main/java/org/keycloak/services/resources/ThemeResource.java"
+  ],
+  "searches": [
+    "list_files misc/theme-verifier/**/* in .",
+    "grep theme-verifier|verify-message|verifyMessage|VerifyMessage in .",
+    "grep ^(totpStep1|loginTotpStep1)= in themes/src/main",
+    "grep error-invalid-multivalued-size in .",
+    "grep interpolation|i18next-icu|i18next-http-backend|new ICU|initReactI18next|\\.use\\( in js/apps",
+    "grep error\\.errorMessage|errorMessage,|\\.params\\b in js",
+    "grep <br ?/?>|<(i|em|ul|ol|li|div|span|code|pre|h[1-6]|u|small)( [^>]*)?/?> in .",
+    "list_files **/*resources*/theme/**/messages_en.properties in .",
+    "list_files **/*resources-community/theme/**/messages_{de,fr,lt,ja,es}.properties in .",
+    "grep \\{\\{?0\\}?\\}|MessageFormat|processParams|messageFormat in js/libs/ui-shared/src",
+    "grep error-invalid-length|error-invalid-value in js/apps",
+    "grep ^(totpStep1|loginTotpStep1)=Installa in themes/src/main/resources-community/theme/base",
+    "grep \\{themeType\\}/\\{locale\\}|\\{theme\\}/\\{locale\\}|getLocalizationTexts|replacePlaceholders|\\{\\{\\$1\\}\\} in services/src/main/java/org/keycloak",
+    "grep getEnhancedMessages in .",
+    "grep error-invalid-multivalued-size|MESSAGE_INVALID_SIZE|new ValidationError\\(ID in services/src/main/java/org/keycloak/userprofile/validator/MultiValueValidator.java",
+    "grep getEnhancedMessages\\(|\\{\\{|MessageFormat|replaceAll\\( in services/src/main/java/org/keycloak/theme",
+    "grep getMessageParameters\\(\\)|validationError\\.getInputHintWithParameters|getInputHintWithMessageParameters in .",
+    "grep validationErrorParamsToString|Object\\[\\] params|String\\[\\] params in services/src/main/java/org/keycloak/services/resources/account/AccountRestService.java",
+    "grep Response errors\\(List|ErrorResponse errors\\(|WebApplicationException errors\\( in services/src/main/java/org/keycloak/services/ErrorResponse.java"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 77585,
+  "diff_chars_injected": 77585,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 29,
+  "prompt_tokens": 861217,
+  "cached_tokens": 752020,
+  "cache_write_tokens": 109177,
+  "completion_tokens": 12982,
+  "reasoning_tokens": null,
+  "duration_seconds": 86.5916994579602,
+  "cost_usd": 0.6455595000000001,
+  "cost_basis": "provider"
+}

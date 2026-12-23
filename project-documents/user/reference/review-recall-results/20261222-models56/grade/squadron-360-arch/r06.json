@@ -1,0 +1,117 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Tracking the graph makes the staleness check fire permanently",
+   "description": "Flow step 1 reports drift whenever `meta.json`'s `gitCommitHash` differs from `HEAD`. Working-tree hygiene (lines 186-188) keeps `knowledge-graph.json` and `meta.json` tracked.\n\n- **Always stale:** The plugin records the pre-commit `HEAD`. Committing the graph moves `HEAD`, so a freshly committed graph is always at least one commit behind. Committing the generated concept adds another.\n- **Consequence:** The \"prominent\" warning, also written into provenance, appears on nearly every run. It stops signalling the failure it exists to catch, a confidently wrong concept built on a stale graph.\n- **Undefined case:** After a rebase, squash or shallow clone, the recorded hash may be unreachable. \"Commit distance\" then has no value.\n\nBase staleness on source files changed since the recorded hash, excluding `.understand-anything/` and `project-documents/`. Define the unreachable-hash result as \"unknown drift\".",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:130-135"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The grep-only read discipline cannot produce the promised structural findings",
+   "description": "Extraction is specified as \"grep for the needed section\", and three parts of the design do not fit that.\n\n- **Edges are never read:** Flow step 3 (lines 138-139) extracts `project`, `layers[]`, `tour[]` and file-level nodes. Outputs (lines 152-153) promise \"dependency observations\", and Interview scope sources dependencies from the graph. Both need `edges[]`.\n- **Joins are needed:** Layer-to-layer dependencies require joining edge endpoints to `layers[].nodeIds`. Grep cannot do that. Fields of a pretty-printed node also sit on separate lines, so matching `type` does not return its `summary`.\n- **No place for a helper:** `src/squadron/skills/installer.py:87` copies only `*.md`. Under \"no installer, manifest, or CLI change\" (line 279), a parsing script cannot ship with the pack.\n\nName the extraction mechanism, such as an inline `python -c` or `jq` projection embedded in the skill. Add `edges[]` to step 3.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:107-110"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Partial or incompatible graphs pass the precondition",
+   "description": "The only graph validity check is that `knowledge-graph.json` exists. The plugin's own instructions allow several bad states:\n\n- It says \"ALWAYS save partial results\" and skips a phase after two failures, so `layers` or `tour` can be missing or empty.\n- It saves the graph with warnings when final validation fails. Line 98's \"every file is assigned to exactly one layer\" is therefore a validation target, not a guarantee.\n- Phase 7 writes the graph before `meta.json` and aborts if fingerprinting fails. That leaves a new graph beside an old or absent `meta.json`.\n\nThe contract table also omits the graph's top-level `version` field and `project.gitCommitHash`. The first is the natural compatibility check against an actively changing upstream. The second is a commit hash stored in the graph itself. Specify the required sections, the supported version, and the behaviour when each check fails.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:127-128"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Requiring the plugin to be installed contradicts \"Graph is an input, not a dependency\"",
+   "description": "The principle says squadron reads the graph as data, yet it stops if the plugin is absent. Flow step 1 (line 127) repeats that check. A colleague who clones a repo with a tracked graph has everything the skill needs but is refused. This removes the main benefit of tracking the graph. The document also never says how a markdown skill detects a marketplace plugin. Make the graph the only hard precondition, and mention installing the plugin only when the graph is missing.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:56-58"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "In a git worktree, the skill looks where the plugin does not write",
+   "description": "The contract places every path under `$PROJECT_ROOT/.understand-anything/`. In a worktree, `/understand` redirects output to the main repository root unless `UNDERSTAND_NO_WORKTREE_REDIRECT=1` is set. Squadron would find no graph in the worktree, tell the user to run `/understand`, and find none again afterwards. The `.gitignore` edit and `HEAD` comparison would also target a different checkout from the graph. Define root resolution to match the plugin's redirect.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:81"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The single ignore entry does not leave the working tree clean",
+   "description": "Only `.trash-*/` is ignored, and the \"Not ignored\" list names four files. The plugin leaves other output behind:\n\n- `intermediate/scan-result.json` is deliberately preserved after every successful run. The contract table lists it, but the hygiene section never says whether it is tracked or ignored.\n- `fingerprints.json` is written by Phase 7 and appears nowhere in this document. The plugin needs it for incremental updates.\n- A run that fails before cleanup leaves `tmp/` and all of `intermediate/` in place.\n\nThe \"Leave the working tree clean\" goal is therefore missed even on a successful run. Classify every output path. Ignoring `intermediate/` and `tmp/` as well would cover the scratch.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:180-190"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Initiative-plan candidates have no input that says what to do next",
+   "description": "Candidates are \"derived from layer boundaries and complexity clustering\". Layers describe how existing code is arranged, while initiatives describe future capability. Three gaps follow:\n\n- **No intent collected:** The interview covers problem, users, business context and constraints. It never asks about goals or planned work, so candidates would restate the layers as initiatives. That conflicts with \"Never fabricate intent\".\n- **Weak signal:** In the plugin, `complexity` is a three-value label (`simple`, `moderate`, `complex`), which gives little to cluster on.\n- **Undefined output:** There is no path, format or index allocation. Nothing says what happens when `001-initiative-plan.{project}.md` already exists, as it does here.\n\nAdd a forward-looking interview topic and define the output, including the existing-plan case.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:154-156"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Behaviour when a concept already exists is undefined",
+   "description": "The skill writes `000-concept.{project}.md` and places interview answers in the User-Provided Concept section, described as \"sacred\" and \"never rewritten\". `CLAUDE.md` carries the same rule. Neither Flow nor Outputs covers a target that already has a concept. A second run after a graph refresh, which the staleness design invites, reaches exactly this state. As written, it either overwrites protected content or does something unspecified. State the rerun rule, for example: preserve User-Provided Concept, regenerate only graph-derived sections, and skip questions already answered.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:148-151"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The concept-less path for `/sq:overview` breaks its own traceability rule",
+   "description": "Without a concept, the skill sources purpose from \"the initiative plan plus interview\". Design Goals (lines 51-52) says the client document is not a place for new claims, and Translation rules (line 234) requires every claim to trace to an input artifact. Interview answers are new claims, and no artifact records them.\n\nThe field schema (lines 216-226) also gives Problem, Audience and Approach only concept sources, with no fallback. The document calls this path the common case and the tested one. Specify a fallback per field, and record interview answers somewhere durable that the overview can cite.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:197-200"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Initiative statuses are not reliable enough for the client Status field",
+   "description": "Status is sourced only from \"Initiative statuses\". In squadron's own plan, the stated test case, those values are wrong or missing:\n\n- Initiative 240 is `not_started`, but 7 of the 10 slices in its slice plan are checked off.\n- Initiative 180 is `not_started`, but five of its slices are checked off.\n- Initiative 340 has no status in the plan, while its architecture document says `complete`.\n- Checkboxes do not help. The plan's Notes say they mark completed planning documents, not delivery.\n\nThe generated document would misreport progress to clients, violating \"Status is honest\". Derive status from slice plans, or report disagreement between sources as a gap.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:224"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Overflow into 950+ collides with a range reserved for maintenance tasks",
+   "description": "The document sanctions taking slots past 949 while claiming no change to `file-naming-conventions.md` (lines 244-245) and \"No new convention\" (line 333). That guide is not in this checkout. The copy I found elsewhere on this machine assigns 950-999 to maintenance in `user/tasks/`, and names `950-tasks.maintenance.md` as an operational file. The first overflow document would share index 950 with it.\n\nThis is a convention change recorded only in this initiative's document. The pressure comes largely from giving every run a new index. Reusing an index for regenerated documents would avoid most of it.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:254-258"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "One new index per run is the wrong lifecycle for these documents",
+   "description": "Runs increment \"like the existing `940`/`941`/`942` tech-debt-audit series\", treated as independent samples. That suits variance measurement. In fact, the audit skill's default is repeat-run mode, which updates the existing file; independence needs an explicit marker.\n\nA client overview or comprehension document is a current-state description. Incrementing leaves several overviews with conflicting status and nothing marking which is current. It also undercuts the reason for rejecting audience variants, \"three artifacts to keep true\" (line 330). Update in place by default, and allocate a new index only for a new topic.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:249-252"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The emphasis parameter is both specified and deferred",
+   "description": "Translation rules says \"Emphasis is a generation parameter\". Resolved Design Decisions (lines 328-331) says one neutral document ships, and a parameter is added \"only if real use demonstrates the need\". A slice designer could follow either. Remove the parameter from Translation rules, since the resolved decision is the lighter option.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:238-239"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The tour is attributed to the wrong plugin phase",
+   "description": "The \"Critical\" paragraph says `tour[]` is produced by `/understand` Phase 6. In v2.8.1 the `tour-builder` agent runs in Phase 5, and Phase 6 is review. The conclusion still holds, because the tour is persisted in the graph. The initiative plan repeats the same error.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:101-102"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Adding `/sq:overview` breaks exact-count install tests",
+   "description": "Delivery itemizes the edits for Capability (a) but not for (b). `tests/cli/test_install_commands.py` asserts an exact set of command files and a count of 9 in several places. A new `commands/sq/overview.md` fails those tests until they are updated, so the slice should include that change.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:281-289"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Reusing the name `understand` leaves some routing ambiguity",
+   "description": "Namespacing separates the typed commands, but the dispatcher is a prompt that asks the model to invoke a skill. The plugin's `understand` skill does not disable model invocation, so a loose match could start its expensive multi-agent analysis. The dispatcher section should use the full name `/analysis:understand` and state that it must not run the plugin's skill.",
+   "location": "project-documents/user/architecture/360-arch.document-intelligence.md:274-277"
+  }
+ ]
+}

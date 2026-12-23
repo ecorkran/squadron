@@ -1,0 +1,164 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Cached translations ignore the site's fallback locale",
+      "description": "A translation result now depends on `SiteSetting.default_locale`, through the fallback chain. The LRU cache key at `lib/freedom_patches/translate_accelerator.rb:72` contains only the key, `config.locale` and the backend's object id. The cache is shared by the whole process.\n\n- **Multisite:** take two sites with different default locales and a user locale that is missing a key. The first site to translate it fills the cache, and the other site gets that site's fallback language.\n- **Setting change:** after an admin changes `default_locale`, the old fallback text is served until it is evicted or the process restarts. I found no `I18n.reload!` call tied to that setting.\n\nAdd the site's default locale to the cache key.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fallback locales are loaded only for web requests",
+      "description": "`ensure_loaded!` is called only from `set_locale`, while `translate` (`lib/freedom_patches/translate_accelerator.rb:68`) still loads only `config.locale`. Other paths therefore search fallback locales that may never have been loaded:\n\n- Sidekiq jobs, which set the locale at `app/jobs/base.rb:151`\n- `I18n.with_locale` blocks at `app/services/post_alerter.rb:138` (when reached from a job) and `lib/post_destroyer.rb:102`\n- rake tasks and the console\n\nFor example, in a fresh worker on a German site, a key missing from `de` won't fall back to English, because `en` was never loaded. The resulting \"translation missing\" string is also cached at `translate_accelerator.rb:74-75`. Later web requests in that process can then receive it even after `en` is loaded.\n\nLoad the whole fallback chain inside `translate`, or in the loader it calls, instead of relying on the controller filter. That covers every caller.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/controllers/application_controller.rb:159",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No tests for the fallback behaviour",
+      "description": "The change adds `FallbackLocaleList` and `I18n.ensure_loaded!` and turns fallbacks on in every environment, including development and test, but adds no specs. The `set_locale` specs at `spec/controllers/application_controller_spec.rb:88-108` check only `I18n.locale`.\n\nAdd specs for:\n- the fallback order and de-duplication\n- a key missing in the user's locale resolving from the site locale, then from `en`\n- the same lookup outside a controller\n- a cached fallback after `default_locale` changes",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:12-23",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`FallbackLocaleList` is a `Hash` only in name",
+      "description": "The class inherits from `Hash` but stores nothing and only overrides `[]`, so other `Hash` methods such as `keys`, `key?` and `fetch` behave as if it were empty. A plain object that defines `[]` and `ensure_loaded!` would be clearer. The `.compact` on line 17 also does nothing for the site locale: a `nil` `default_locale` would already raise at `.to_sym`.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "config/initializers/i18n.rb:12-18",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Cached translations ignore the site's fallback locale",
+      "location": "config/initializers/i18n.rb:17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Fallback locales are loaded only for web requests",
+      "location": "app/controllers/application_controller.rb:159",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No tests for the fallback behaviour",
+      "location": "config/initializers/i18n.rb:12-23",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "`FallbackLocaleList` is a `Hash` only in name",
+      "location": "config/initializers/i18n.rb:12-18",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9",
+    "diff": "3bf663a6c4c82bf9a92dadde7cf9de567813f102...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:19:30.392792",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 14,
+  "injected": [],
+  "files_read": [
+    "config/initializers/i18n.rb",
+    "lib/freedom_patches/translate_accelerator.rb",
+    "app/controllers/application_controller.rb",
+    "app/jobs/base.rb",
+    "app/services/post_alerter.rb",
+    "spec/controllers/application_controller_spec.rb"
+  ],
+  "searches": [
+    "grep fallbacks|ensure_loaded|load_locale|loaded_locales|FallbackLocaleList|Backend::Pluralization|pluralization in .",
+    "grep set_locale|I18n\\.locale\\s*=|I18n\\.with_locale|default_locale in .",
+    "grep I18n\\.(reload!|ensure_loaded|backend)|translate_accelerator|LruRedux|FallbackLocale in .",
+    "list_files **/i18n/backend/fallbacks.rb in /Users/manta",
+    "grep ^\\s+i18n \\(|^\\s+rails \\(|^\\s+railties \\( in .",
+    "list_files **/gems/i18n-0.7.0/lib/i18n/backend/{fallbacks,base}.rb in /Users/manta/.gem",
+    "grep skip_before_filter.*(set_locale)|skip_filter|< ActionController::(Base|Metal)|MessageBus.*locale in .",
+    "grep default_locale|refresh.*cache|DiscourseEvent|I18n in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai9/config/initializers"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 4351,
+  "diff_chars_injected": 4351,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 4,
+    "in_fences": 0,
+    "in_section": 4,
+    "surviving": 4
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 15,
+  "prompt_tokens": 73737,
+  "cached_tokens": 54145,
+  "cache_write_tokens": 19584,
+  "completion_tokens": 8375,
+  "reasoning_tokens": null,
+  "duration_seconds": 73.31312141590752,
+  "cost_usd": 0.1678613,
+  "cost_basis": "provider"
+}

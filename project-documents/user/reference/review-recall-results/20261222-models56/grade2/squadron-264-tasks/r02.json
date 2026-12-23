@@ -1,0 +1,89 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Registering the five tools breaks `test_package.py`, and no task updates it",
+   "description": "`test_exactly_the_three_builtin_tools_are_registered` asserts the registry equals `{\"read_file\", \"write_file\", \"bash\"}`. `test_materialize_binds_every_registered_tool` asserts `len(executors) == 3`.\n\nTask 6.4 registers five more tools, so both tests fail. No task or rule in the file covers updating them. Task 6 also names no scoped test command, so the failure would surface only at Task 9.2, despite \"Each task leaves the suite green\".\n\nAdd a sub-item to Task 6 that updates both tests to the eight names, and give Task 6 the command `uv run pytest tests/tools -q`.",
+   "location": "tests/tools/test_package.py:10-23"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Protocol and transport errors will likely escape the bridge, and nothing tests that row",
+   "description": "`stdio_client` and `ClientSession` both run inside anyio task groups. anyio re-raises an exception from the body as `BaseExceptionGroup`. An `McpError` from `initialize()` or `call_tool()` therefore leaves the two `async with` blocks as a nested group.\n\nAn `except McpError` placed outside those blocks does not match it. Task 4.3 asks for specific `except` clauses and says nothing about groups.\n\nThis happens in normal use. When `npx` starts but the package fetch fails (offline, registry error), the server exits and the client raises `McpError` (\"Connection closed\"). That is not the `OSError` that Task 5.3's missing-command test exercises. The exception would reach the agentic loop, contrary to the 261 contract and success criterion 4.\n\nThe design requires a test for every failure-mode row. Task 5.4 lists only timeout, server `isError` and spawn failure.\n\nFix both:\n- In Task 4.3, require handling of the wrapped form, for example with `except*` or by catching inside the session block.\n- In Task 5, add a test where the server process exits before or during the call. It should assert `is_error=True` and a WARNING. `test_unknown_tool_name` does not clearly exercise this path.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:138-145"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Config parsing in the executor can raise, and there is no executor-level spawn-failure test",
+   "description": "Task 6.3 reads and splits the command before calling the bridge, so the bridge's handlers never see these failures:\n- an unbalanced quote makes `shlex.split` raise `ValueError`\n- an empty value gives an empty list, so taking the command raises `IndexError`\n- a quoted integer in TOML makes `get_typed_config` raise `ValueError`\n\nThe design lists \"command misconfigured\" as a case that must return `is_error=True` with a WARNING. Success criterion 4 says no exception may leave the executor.\n\nRequire that handling in Task 6.3. In Task 7.3, add tests through a real, unmocked executor with a nonexistent command and a malformed one. Today only the bridge is tested for spawn failure.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:203-208"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Two result-mapping rules have no test",
+   "description": "Success criterion 2 requires results to be mapped per the design's rules. No test covers joining several `TextContent` blocks with `\\n`, or noting non-text blocks by type. The fake server (3.1) has no tool that produces either.\n\nAdd one fake tool returning two text blocks and one non-text block, and one assertion test in 5.1.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:105-110"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The live contract test will run in CI and on offline machines",
+   "description": "Task 8.1 expects the test to skip where node is absent. This repo's CI installs Node 22 and runs `uv run pytest`, so `npx -y @context-forge/mcp` will fetch the latest unpinned package and run the test there. A CF release or a registry problem would then turn CI red.\n\nThe alternative gate, \"or detect a launchable command\", also fails to skip when `npx` exists but the fetch fails.\n\nFix the task as follows:\n- Gate on a real launch plus `initialize`, not on finding the command.\n- Mark the module `@pytest.mark.network`, the marker already defined in `pyproject.toml`.\n- State whether running in CI is intended. If it is, check that 8.2's \"mentioning the project\" holds for the `cf init --lite` project.",
+   "location": ".github/workflows/ci.yml:20-32"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Success criterion 6's model demo has no task and is left open at close-out",
+   "description": "Criterion 6 requires that a tool-capable non-SDK model can call `cf_build_context` and receive assembled context. Task 9.3 marks the slice complete and leaves this for someone at a standard terminal.\n\nThe `CLAUDECODE` guard is in `sq run` (`src/squadron/cli/commands/run.py:148`). The agent can check the criterion without that command. A short `uv run python` script can build the OpenAI-compatible agent with `allowed_tools=[\"cf_workflow_status\", \"cf_build_context\"]` and the repo root as `cwd`, send the walkthrough \u00a74 prompt, and confirm the tool calls. Add that as a sub-item and record the outcome.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:289-292"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 9.4 merges the slice branch inside the task list",
+   "description": "Task 9.4 merges into the integration branch, or into `main` if none is set. Task 9's criteria also require \"gates green at the merge commit\" and \"committed/merged\". The tasks cannot be complete until the merge is done, and the merge should not happen until they are complete.\n\nRemove 9.4 and both merge references in the success criteria. Keep the `docs: complete slice 264` commit.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:293-300"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Close-out does not check off slice 264 in the slice plan",
+   "description": "Task 9.3 marks the task file and slice design complete, but not entry 264 in `260-slices.non-sdk-agent-tool-use-openai-compatible-agentic-loop.md`. Slice 263's close-out did this (its task 12.3). Without it, the plan still shows the slice as open. Add it to 9.3.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:286-292"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Smoke checks are written as manual steps",
+   "description": "Task 3 says to call `echo` \"by hand (or via a trivial smoke test)\", and Task 4 asks for a \"Manual smoke\".\n\nReplace both with commands:\n- For Task 3, a `uv run python -c` snippet that opens a `ClientSession` to the fake server and calls `echo`.\n- For Task 4, the same through `call_mcp_tool`.\n\nAlternatively, drop both, since 5.1's `test_echo_round_trip` covers them.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:118-151"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Commits are checkbox steps after every task, including untested code",
+   "description": "Every task ends with a commit written as a checkbox. Tasks 1, 4 and 6 commit before their tests exist.\n\nMerge Task 1 with Task 2, which is also too small to stand alone. Put plain `**Commit**:` lines after the tested points: config plus tests, fixture plus bridge plus tests, descriptors plus tests, contract test, and close-out.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:57-61"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "The teardown description and timeout test overstate what is verified",
+   "description": "In mcp 1.26.0, context exit first closes stdin and waits 2s. It kills the process group only if the server is still running, so \"kills the process group on context exit\" (summary item 6) is not quite right.\n\nThe fake server also has no grandchild process. Checking that the child is gone therefore does not prove that `npx` grandchildren are reaped. Teardown can add several seconds beyond `timeout_s`, so the \"~timeout wall-clock\" assertion needs a generous bound.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:164-169"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Two instructions leave details ambiguous",
+   "description": "- **Environment:** Task 4.1 tells the bridge to use `get_default_environment()`, but also says callers construct `StdioServerParameters`. Task 6.3 already sets `env`, so the bullet in 4.1 can be dropped.\n- **Config directory:** Task 6.3 does not say to pass `cwd=str(bound_cwd)` to `get_config`. The default `\".\"` reads the process directory's `.squadron.toml`, not the bound project's.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:129-131"
+  }
+ ]
+}

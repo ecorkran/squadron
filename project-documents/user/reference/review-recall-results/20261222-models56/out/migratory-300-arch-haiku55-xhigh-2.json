@@ -1,0 +1,499 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Synchronous tick blocks the event loop, and the overrun path never yields",
+      "description": "Line 78 says to run the tick synchronously and then yield to the event loop for I/O. Line 88 says that on overrun the server should warn and continue at best effort. Together these mean the loop does not run at all while a tick overruns. The code already does this. `TickLoop.run` awaits `asyncio.sleep` only on the under-budget branch (`src/migratory_server/tick.py:81-92`), and `tick_body` calls `sim.step()` synchronously (`src/migratory_server/server.py:94-96`). During an overrun, WebSocket handshakes, pings, and writes stall. The SIGINT/SIGTERM handlers registered with `loop.add_signal_handler` (`server.py:60-61`) also cannot run, so Ctrl-C does not stop an overrunning server. Timing drifts as well: the sleep is `budget - duration` (`tick.py:81`, `92`) rather than an absolute deadline, so scheduler overshoot accumulates every tick. The document needs an explicit per-tick yield, a deadline-based scheduler, and a rule for a tick that cannot finish. If the tick moves off-loop (the upgrade path on line 78), readers also need a snapshot that stays stable while the writer runs.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:78-88",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Replay and \"exactly one truth\" are contradicted by observer-driven tiering",
+      "description": "Line 29 requires \"exactly one truth about where every entity is.\" Line 90 says that with a deterministic tick, logging the initial state plus spawns, removals, and configuration changes is enough for replay. But lines 102\u2013103 choose fidelity by proximity to observers (\"near observers,\" \"not interacting with the observer's region\"). The state a tick produces therefore depends on where connected clients are looking. The log in line 90 omits observer positions, the active subset chosen each tick, and the wall-clock timestamp recorded at step 1 (line 61). Replay will diverge, and the \"truth\" depends on whether anyone is watching.\n\nThe randomness is also unpinned. `EntityManager.spawn_population` falls back to `np.random.default_rng()` with no seed (`src/migratory_server/entities.py:96-97`). `SimulationConfig` has no seed field (`src/migratory_server/config.py:60-67`), although the document relies on an \"environment seed\" (lines 47, 72, 86). `pyproject.toml` pins only `numpy>=1.26` (line 11), which does not guarantee identical RNG streams or reduction order across versions or CPUs. The document must either log observer-driven tier decisions as inputs or make fidelity independent of observers. It must also put seeds into the config schema and state the NumPy and reduction-order assumptions behind the determinism claim.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:29, 61, 90, 102-104",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Mutable-state ownership and tick atomicity are described three different ways",
+      "description": "Line 39 calls the tick a transaction (\"read current state, compute next state, commit\"). Line 64 says lifecycle events are \"queued during the tick.\" The behavior-engine doc says `tick` \"returns the updated state array\" and is \"stateless between ticks\" (`100-arch.behavior-engine.md:68, 70`). The code mutates in place and returns nothing (`src/migratory/engine/tick.py:24, 66-73`). Spawn and removal apply immediately with no queue (`src/migratory_server/entities.py:73, 151-176`). As a result, an exception during integration leaves half-updated positions in the state that the next distribution step would publish. The \"pure tick function\" goal (line 35) is not met either. The document should state who owns each array, whether the tick is copy-on-write or in place, and where the lifecycle queue lives. The engine's ban on dynamic allocation (`100-arch.behavior-engine.md:99`) implies preallocated double buffers, which the document should name.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:39-64",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Per-agent Python dispatch in the tick contradicts the \"comfortable at 10K\u201350K\" claim",
+      "description": "Line 94 calls 10K\u201350K entities \"comfortable on a single CPU with NumPy-vectorized spatial hashing.\" No spatial hash exists yet. The index in use is `BruteForceQuery` (`src/migratory_server/server.py:85`), which is O(N) per query and therefore O(N\u00b2) per tick. The engine calls `spatial.query_radius` once per active agent in a Python loop (`tick.py:49-52`). It also builds the max-speed array with a Python comprehension over all agents every tick (`tick.py:60-63`), and the neighbor results are a ragged Python list. The engine doc forbids this shape (\"no Python-level per-agent branching,\" `100-arch.behavior-engine.md:99`).\n\nMy estimates, not measurements: at 10K agents, brute force performs about 10\u2078 distance evaluations per tick, which is roughly 0.5\u20131 s in NumPy against a 50 ms budget at 20 tps. Even a few microseconds of overhead across 10K Python calls consumes most of the budget before any force math. Either the 10K\u201350K claim is wrong for the current interface, or the interface must become batch-oriented (one call for all active positions, returning CSR-style index and offset arrays). The number should not be cited until a benchmark backs it.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:94; src/migratory/engine/tick.py:48-63",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The 50K\u2013500K tier's \"2\u20134 cores saturated\" is not reconcilable with the stated design",
+      "description": "Design Goal 1 (line 27) rules out inter-process communication and says complexity arrives only once single-process scaling is exhausted. Line 95 says the 50K\u2013500K tier \"requires 2-4 cores saturated on spatial queries.\" In one CPython 3.12 process, only one thread runs Python bytecode at a time. Free-threaded builds exist only as an experimental option from 3.13, and the project pins 3.12. The concept's statement that NumPy \"releases the GIL and runs in C threads\" (concept line 84) is looser than it sounds. A single elementwise NumPy call runs on one core. Releasing the GIL lets other Python threads proceed, but only if each thread's NumPy calls are large and the per-agent Python loop (`tick.py:49-52`) is removed. The document does not say how threads would be used, and it does not verify that the spatial-hash operations release the GIL. Either this tier needs multiple processes, which Design Goal 1 excludes, or it needs a specified and measured threading design. Remove the core count until one is measured.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:27, 78, 95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Entity lifecycle is O(N) per operation, and index invalidation breaks the planned tiers",
+      "description": "Line 84 says entity capacity \"determines array pre-allocation sizes.\" The code does not preallocate. `AgentState.add_agent` and `remove_agent` reallocate every array on each call (`state.py:86-98`). `EntityManager.remove_entity` rebuilds both id\u2194index dicts over all entities on each removal (`entities.py:168-173`).\n\nTwo consequences follow. First, aggregation (line 104) collapses roughly 480K individuals into a few aggregates. Done as individual removals, that is about 480K removals, each copying the arrays and rebuilding a 500K-entry dict in Python. By my estimate that is hours of wall time. Second, removal compacts indices, so any index array held across ticks goes stale. The reduced-rate tier (line 103) needs phase groups stored as index arrays across ticks, and each removal invalidates them. The document needs a stable-slot allocator (free list or tombstones with scheduled compaction), batched removal per tick, and a rule for whether the engine and clients address entities by stable ID or by slot. Line 70 says the server \"assigns entity IDs, allocates space\" but does not say which.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:70, 82, 84, 103-104; src/migratory/engine/state.py:86-98; src/migratory_server/entities.py:168-173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The client protocol contradicts itself on viewport reporting and on join",
+      "description": "Line 68 says \"the server pushes state, clients render,\" with \"no client-to-server simulation commands\" in v1. It also says new clients \"receive the current world state on connection.\" Lines 102\u2013108 require per-client view-frustum culling, a relevance horizon, and client-dependent tiering. A server can cull for a client only if the client reports its viewport, which is a client-to-server message the protocol does not include. The join rule also conflicts with culling. A new client's \"current world state\" is a full snapshot of every entity, which line 108's arithmetic puts at about 6 MB per snapshot at 500K. Line 35 calls the protocol \"protocol-based,\" but no protocol is defined. The document should decide whether viewport reports are v1 traffic. If they are, the \"no client-to-server messages\" statement must change. If not, the culling in line 108 is a later design and should say so.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:35, 68, 102-108",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "WebSocket transport, framing, slow-client policy, and access control are unspecified",
+      "description": "The document never names a WebSocket library. Line 53 credits asyncio with \"the WebSocket and async I/O story,\" but asyncio does not provide a WebSocket server. `pyproject.toml` lists only `numpy` and `pyyaml` (lines 10\u201313). The library determines send-buffer limits, ping and pong handling during a stalled tick, and backpressure, so the slow-client question in line 82 depends on it. Line 82 lists \"buffering, dropping frames, or disconnecting\" and chooses none. The framing in line 80 (\"tick number, entity count, array layout descriptor\") has no byte layout: no dtype (float32 or float64), no byte order, no version field, and no message types. Joining is also racy. With deltas, a client needs a snapshot tied to a tick number, and the first delta must follow it. The document does not say how. Nothing caps connections or per-client memory, and nothing addresses authentication, although line 86 makes network binding configurable. Specify each of these before the WebSocket slice.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:53, 80, 82, 86",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Subset scheduling and aggregate lifecycle are missing from the tick sequence",
+      "description": "The tick sequence (lines 61\u201366) has no step that decides which agents to evaluate each tick. The behavior-engine doc assigns that decision to the caller (\"the engine does not decide which agents to evaluate \u2014 the caller does,\" `100-arch.behavior-engine.md:49`) and gives `tick` an `active_indices` input (line 64). This document never mentions the subset parameter. Reduced-rate entities (line 103) are \"interpolated between evaluations,\" but line 63 does not say who interpolates, on which side, or at which step. Aggregates (line 104) move with \"simplified dynamics,\" but no step integrates them. The document also does not say whether aggregates share the agent arrays, whether they receive IDs, or how the spatial index covers them.\n\nDisaggregation is \"spawned from the statistical model\" (line 104), and the merge case is in line 110. Both leave open how individual positions and velocities are sampled from center, heading, and dispersion, how IDs are issued, what hysteresis prevents tier flapping at boundaries, and what the per-tick classification costs. Line 110 says the design \"must ensure\" the tick loop does not preclude these approaches, but no mechanism is given, so the claim cannot be checked. Add the scheduler and the aggregate step to the tick sequence, and either specify these hard parts or mark them deferred.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:59-66, 100-110",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Scaling arithmetic rests on an unstated layout, and the dimensionality is inconsistent",
+      "description": "Line 108 gives \"12 bytes each\" for streamed positions. Line 92 gives \"500K entities \u2248 24MB of state; even 12M \u2248 576MB,\" which works out to 48 bytes per entity. Neither figure states its layout. The code allocates three float64 N\u00d72 arrays (`src/migratory/engine/state.py:16-18`: positions, velocities, accelerations), which is 48 bytes per entity. The 12-byte wire figure matches one float32 3-vector, or two float32 values plus an int32 profile index. The code uses neither.\n\nThe dimensionality also conflicts. \"View frustum\" (line 108) is 3D terminology, and the \"12 bytes\" figure reads as 3D. But the engine declares `DIMS = 2` (`src/migratory/__init__.py:4`), and world bounds are width and height (`src/migratory_server/config.py:24-28`). Line 80 says to stream raw float buffers, while the engine doc (`100-arch.behavior-engine.md:95`) allows float64 internally, so each client's serialization needs a conversion that is not zero-copy and multiplies with client count. \"Memory is never the constraint\" (line 92) also ignores transient structures: spatial-hash candidate pairs scale with N times candidate cells, not N times 100 neighbors, and the implementation keeps two Python dicts over all entities (`entities.py:36-37`), which I estimate at about 100 MB at 500K. State the dimension, the per-entity layout, the wire dtype, and the transient memory.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:80, 92, 108",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The spatial index has two candidate owners and is rebuilt over the full population every tick",
+      "description": "The behavior engine owns the neighbor index (`100-arch.behavior-engine.md:45`). This document asks the server to perform per-client spatial culling (line 108), which needs another spatial query over the same positions. The engine doc also wants aggregates answered through the same neighbor interface (`100-arch.behavior-engine.md:97`), but aggregates are server-owned (line 104). That is either a second index or an index with two owners, and the document chooses neither. `SpatialQuery.build()` runs every tick over the full population (`src/migratory/spatial/interface.py:13-16, 22-26`; `src/migratory/engine/tick.py:39`), so the reduced-rate tier saves force computation but not index construction. The scaling analysis in lines 94\u2013106 treats query cost as the constraint that tiering relieves, and it does not. Decide where the index lives, who builds it, and whether the build happens per tick or only on structural change.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:84, 108; project-documents/user/architecture/100-arch.behavior-engine.md:45, 97",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Persistence is promised but has no mechanism",
+      "description": "Line 19 calls the server \"the persistent backend process.\" Line 45 says the server will \"persist state on shutdown.\" Line 57 says startup \"creates initial entity populations from configured profiles.\" Nothing restores state. There is no snapshot format, no restore path, and no storage location, and the logs in line 74 are for replay, not for resuming. The repository has no persistence module under `src/migratory_server/`. The concept allows a world that is \"short-lived or long-running\" (concept line 36), so the document is free to choose. It must choose: either shutdown persists nothing and \"persistent\" means long-running, or it specifies snapshot and restore, including how the RNG state, tick counter, and seasonal clock are saved so that a restored world continues identically.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:19, 45, 57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Configuration semantics contradict each other, and the schema omits what the document lists",
+      "description": "Line 47 says configuration is \"loaded at startup\" and treated as fixed. Line 90 lists \"configuration changes\" as a non-deterministic replay input, which only makes sense if configuration can change at runtime. The engine doc says profiles can be \"swapped at runtime\" (`100-arch.behavior-engine.md:43`). None of these runtime changes has a mechanism. Line 86 lists terrain seed, biome layout, seasonal cycle length, logging settings, and network binding. `SimulationConfig` (`src/migratory_server/config.py:60-67`) has only tick rate, bounds, capacity, profiles, and populations, with no seed and no environment fields.\n\nDecide whether configuration is immutable after startup. If it is, remove \"configuration changes\" from line 90 and route profile changes through the engine's registration path. If it is not, define a reload path with validation, and state when a change takes effect within the tick.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:47, 86, 90; project-documents/user/architecture/100-arch.behavior-engine.md:43",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Configuration validation ignores the project's stated Pydantic convention",
+      "description": "Line 86 says configuration should be \"file-based (YAML or similar)\" and \"validated before the server begins.\" The project's Python rules require Pydantic for all external boundaries, including file parsing and environment variables, and `pydantic-settings` for env and secrets (`.claude/rules/python.md:21, 70`). `pyproject.toml` has `pyyaml` but no Pydantic (lines 10\u201313). The current implementation hand-rolls validation in a 406-line module (`src/migratory_server/config.py:92-109` and the `_validate_*` helpers), while `CLAUDE.md:15` sets a target of about 300 lines per source file. \"YAML or similar\" leaves the most mechanical decision in the design undecided, and the existing code already departs from the convention. Name the parser and the validator.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:86",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Error handling is asserted rather than designed, and shutdown is skipped on crash",
+      "description": "Line 45 promises \"no silent failures, no undefined states,\" but the document has no strategy for:\n- an exception thrown by the behavior engine mid-tick, which under the in-place model leaves torn state (see the ownership finding);\n- NaN or Inf in positions or velocities, which any separation term that divides by inter-agent distance can produce when two agents coincide;\n- a failed log write on the tick path, since step 5 (line 65) writes the log inside the tick;\n- a failed client send;\n- startup order, which line 45 says is \"in order\" without listing it.\n\nThe code shows the gap directly. `Server.run` calls `await self.tick_loop.run()` and then `self._shutdown()` with no try/finally (`server.py:104-107`). Any exception from the tick therefore skips the shutdown hooks, including the persistence hook the document requires. Specify a response for each failure class, and make shutdown hooks run on every exit path.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:45, 65, 82; src/migratory_server/server.py:104-107",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Operational logging, replay logging, and metrics are conflated, and their costs are unstated",
+      "description": "\"Logging\" means two things in this document: operational logs (Python logging with `json` or `text` output, `src/migratory_server/config.py:71-75, 88-89`) and the simulation event log used for replay (lines 74, 90). The scope (line 21) names \"logging infrastructure\" without distinguishing them. Line 88 promises \"metrics\" to diagnose overruns but gives no design. The existing `TickMetrics` (`src/migratory_server/tick.py:14-25`) is a third mechanism that the document does not mention.\n\nThe replay log's format is deferred to \"actual usage patterns\" (line 90), and the concept lists the format as TBD (concept line 89). The cost is unstated. At 500K entities, the code's layout gives 24 MB per full-state tick, about 480 MB/s at 20 tps. Step 5 writes it synchronously on the tick path (line 65). The document should separate operational logging from the replay log, choose an initial replay granularity (for example, per-tick events with periodic snapshots), route writes through a bounded background writer, and name the metrics and where they are read.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:21, 31, 65, 74, 88-90",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Named interfaces are undefined, including the environment layer, and the two docs disagree on the engine's lifecycle role",
+      "description": "Lines 33 and 41 say subsystems communicate through \"well-defined interfaces,\" but this document defines none. The environment layer is \"hosted within the server process\" and \"provides ... through a read-only query interface\" (line 72), but that interface is never specified. Line 63 passes \"environment context\" to the engine, and the engine doc never types it either (`100-arch.behavior-engine.md:64`). Step 2 advances seasonal and resource state inside the tick (line 62), while the slice that provides it (line 122) is fourth and the seasonal slice (line 128) is last. The tick therefore needs a stub for a subsystem with no interface.\n\nThere is also no signature for the tick's input and output. Line 63 says the engine returns \"updated positions and velocities,\" while `100-arch.behavior-engine.md:68` says it returns \"the updated state array.\" The engine doc offers \"register/remove agents\" (line 81), while this document says the engine \"does not manage the entity lifecycle itself\" (line 70). The code follows this document: `EntityManager` owns spawn and removal, and the engine has no register or remove. Give each interface one owner, written as a signature, and define the environment query surface: what the engine may ask, at what cost, and against what time.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:33, 41, 62-63, 70, 72; project-documents/user/architecture/100-arch.behavior-engine.md:64, 68, 81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The scope runs well past the v1 target in the concept",
+      "description": "The concept's v1 is \"single-process world server, single browser client, handful of behavioral profiles\" (concept line 96). It says naive O(n\u00b2) \"works for hundreds of agents\" and that spatial hashing matters at \"thousands\" (concept line 77). The placeholder entities are \"elk herds, an apex predator\" (concept line 34). This document sets its initial operating range at 10K\u201350K (line 94), describes four LoD and egress mechanisms (lines 100\u2013108), tiers up to 4M+ with multi-GPU dynamic partitioning (lines 97\u201398, 112), and adds \"region-aware entity management\" as a design goal (line 35), although no region concept appears anywhere in the document. The line 97 claim that \"GPU particle simulations routinely handle 4M+ at 60fps \u2014 the physics is similar\" has no source, and boid neighbor queries are not the same workload as particle systems.\n\nCut for v1:\n1. Per-client culling and aggregate egress (line 108). Send full state.\n2. Aggregation and reduced-rate tiers (lines 100\u2013104). Keep only the `active_indices` input the engine already has.\n3. The GPU, multi-GPU, and multi-machine tiers (lines 97\u201398, 112). Move them to a roadmap document.\n4. The \"region-aware\" goal (line 35). Delete it until regions exist.\n\nKeep the constraints that are cheap now, such as stable IDs, the subset input, and a pure tick, and remove the rest from this document.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:25-35, 92-112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Current State and the cross-references do not match the repository or each other",
+      "description": "Line 51 says \"No world server exists.\" The behavior-engine doc says \"No engine exists\" (`100-arch.behavior-engine.md:53`). The tree contains `src/migratory_server/` (server, tick, config, entities, simulation, `__main__`, logging_setup) and `src/migratory/engine/` (tick, state, forces, integration, flocking, profile), plus `src/migratory/spatial/brute_force.py`. The first two anticipated slices (lines 116\u2013118) are largely implemented, and `Server.run` already simulates (`server.py:95`), although slice 116 says the bootstrap \"does not yet simulate.\"\n\nFrontmatter line 9 and related-work line 132 cite `001-concept.migratory`, but the file is `000-concept.migratory.md`. The behavior-engine doc links to `200-arch.world-server-foundation.md` (`100-arch.behavior-engine.md:122`), which does not match this file's name. The frontmatter `dateUpdated: 20260318` predates the engine doc's 20260320 revision, which changed the engine interface this document depends on. Reconcile Current State with the tree, fix the links, and reconcile the slices with what is built.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:9, 51, 116-118, 132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Slice ordering leaves the serialization contract unowned and the cross-document dependencies unmapped",
+      "description": "The framing and serialization format (line 80) must be shared by the WebSocket slice (line 124) and the logging slice (line 126), yet no slice owns it, and the logging slice comes last. The bootstrap slice (line 116) has to stub distribution, logging, and the environment update (steps 2, 4, and 5), but the document does not describe those stubs. The server slices also depend on behavior-engine slices that the engine doc numbers differently (`100-arch.behavior-engine.md:103-115`). \"Behavior engine integration\" (line 120) needs the engine's core tick and subset interface, and that ordering is not written down anywhere. Add a slice that owns the serialization and framing contract, and list the engine slices each server slice depends on.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:80, 114-128",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Synchronous tick blocks the event loop, and the overrun path never yields",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:78-88",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Replay and \"exactly one truth\" are contradicted by observer-driven tiering",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:29, 61, 90, 102-104",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Mutable-state ownership and tick atomicity are described three different ways",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:39-64",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Per-agent Python dispatch in the tick contradicts the \"comfortable at 10K\u201350K\" claim",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:94; src/migratory/engine/tick.py:48-63",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "The 50K\u2013500K tier's \"2\u20134 cores saturated\" is not reconcilable with the stated design",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:27, 78, 95",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Entity lifecycle is O(N) per operation, and index invalidation breaks the planned tiers",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:70, 82, 84, 103-104; src/migratory/engine/state.py:86-98; src/migratory_server/entities.py:168-173",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The client protocol contradicts itself on viewport reporting and on join",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:35, 68, 102-108",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "WebSocket transport, framing, slow-client policy, and access control are unspecified",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:53, 80, 82, 86",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Subset scheduling and aggregate lifecycle are missing from the tick sequence",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:59-66, 100-110",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Scaling arithmetic rests on an unstated layout, and the dimensionality is inconsistent",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:80, 92, 108",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The spatial index has two candidate owners and is rebuilt over the full population every tick",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:84, 108; project-documents/user/architecture/100-arch.behavior-engine.md:45, 97",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Persistence is promised but has no mechanism",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:19, 45, 57",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Configuration semantics contradict each other, and the schema omits what the document lists",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:47, 86, 90; project-documents/user/architecture/100-arch.behavior-engine.md:43",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "Configuration validation ignores the project's stated Pydantic convention",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:86",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Error handling is asserted rather than designed, and shutdown is skipped on crash",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:45, 65, 82; src/migratory_server/server.py:104-107",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "Operational logging, replay logging, and metrics are conflated, and their costs are unstated",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:21, 31, 65, 74, 88-90",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Named interfaces are undefined, including the environment layer, and the two docs disagree on the engine's lifecycle role",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:33, 41, 62-63, 70, 72; project-documents/user/architecture/100-arch.behavior-engine.md:64, 68, 81",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "The scope runs well past the v1 target in the concept",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:25-35, 92-112",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Current State and the cross-references do not match the repository or each other",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:9, 51, 116-118, 132",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Slice ordering leaves the serialization contract unowned and the cross-document dependencies unmapped",
+      "location": "project-documents/user/architecture/300-arch.worldserver-foundation.md:80, 114-128",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/300-arch.worldserver-foundation.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-300-arch"
+  },
+  "timestamp": "2026-12-23T00:43:16.809022",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 19,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/300-arch.worldserver-foundation.md",
+      "chars": 17520,
+      "sha256": "21252a7a67ad54f264e7d0e8045cffe0bd82548cd9a175551b647d75377157f7",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "project-documents/user/architecture/100-arch.behavior-engine.md",
+    "project-documents/user/project-guides/000-concept.migratory.md",
+    "CLAUDE.md",
+    ".claude/rules/python.md",
+    "pyproject.toml",
+    "src/migratory_server/server.py",
+    "src/migratory_server/tick.py",
+    "src/migratory_server/config.py",
+    "src/migratory/engine/state.py",
+    "src/migratory/spatial/interface.py",
+    "src/migratory_server/simulation.py",
+    "src/migratory_server/entities.py",
+    "src/migratory/spatial/brute_force.py",
+    "src/migratory/__init__.py",
+    "src/migratory/engine/tick.py"
+  ],
+  "searches": [
+    "list_files **/{001-concept.migratory,100-arch.behavior-engine}.md in /Users/manta/.config/squadron/reading-20261122/wt/migratory-300-arch/project-documents",
+    "list_files **/*concept* in /Users/manta/.config/squadron/reading-20261122/wt/migratory-300-arch",
+    "list_files {CLAUDE.md,.claude/**/*.md,pyproject.toml,package.json,README.md} in /Users/manta/.config/squadron/reading-20261122/wt/migratory-300-arch",
+    "list_files {src,tests}/**/*.py in /Users/manta/.config/squadron/reading-20261122/wt/migratory-300-arch"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 20,
+    "in_fences": 0,
+    "in_section": 20,
+    "surviving": 20
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 20,
+  "prompt_tokens": 340220,
+  "cached_tokens": 271631,
+  "cache_write_tokens": 68573,
+  "completion_tokens": 94523,
+  "reasoning_tokens": null,
+  "duration_seconds": 397.822969583096,
+  "cost_usd": 0.06442811,
+  "cost_basis": "provider"
+}

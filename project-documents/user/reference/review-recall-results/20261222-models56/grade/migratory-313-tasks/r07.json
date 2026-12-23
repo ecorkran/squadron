@@ -1,0 +1,75 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "No task changes `config_to_yaml`, so the round-trip criterion (5) fails and replaying simulation logs breaks",
+   "description": "The plan's file list (line 31) limits `config.py` changes to \"enum + field + loader validation\". It relies on the slice's claim (slice line 225) that \"`StrEnum` subclasses `str` so `yaml.dump` will serialize it as a plain string automatically\". That claim is false:\n- PyYAML's default `Representer` looks up the exact type `BoundsPolicy` first. Failing that, it walks the MRO looking for multi-representers, and the only match is `object`, which goes to `represent_object`.\n- The result is `!!python/object/apply:migratory_server.config.BoundsPolicy [wrap]`.\n- `load()` reads files with `yaml.safe_load` (`config.py:630`). That raises `ConstructorError`, which `config.py:631-632` turns into `ConfigError(\"Malformed YAML\u2026\")`.\n\nWhat this breaks:\n- `test_bounds_policy_yaml_round_trip` (Task 1.4, line 88) fails, so the commit in Task 1.5 is made with a failing test.\n- `SimulationLogger` writes its header with `config_to_yaml` (`logging_sim.py:69`), and the replay reader loads it back through `config.load()` (`logging_sim.py:216-229`). Once Section 4 ships `policy: wrap`, every log written with `sim_logging.enabled` can no longer be replayed. That is data the user cannot get back.\n\nThe code in the repo confirms this: the implementer had to add `_serialize_for_yaml` (`config.py:657-669`) to turn `StrEnum` values into strings, and the plan has no task for it.\n\nFix: add a step to Task 1.3 that converts `StrEnum` values to `.value` inside `config_to_yaml`, and add `config_to_yaml` to the file list. Also make the round-trip test assert `cfg2 == cfg`, since criterion 5 asks for \"an equal `ServerConfig`\". Line 88 only checks the policy field.",
+   "location": "src/migratory_server/config.py:672-681"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The reflect velocity-flip test cannot cross the edge with the setup the plan gives",
+   "description": "`test_reflect_policy_flips_velocities_at_edges` (Task 3.4, line 231) places an agent at `(99, 50)` with velocity `(10, 0)` and asserts `vx < 0` after one step.\n- The integrator clamps speed to the profile's `max_speed` before moving the agent (`integration.py:42-44`).\n- The shared `_profile()` fixture has `max_speed=5.0` (`test_simulation.py:89`), and every existing construction uses `dt=0.05`.\n- So the agent moves 0.25 units to `x=99.25`, never crosses 100, and `vx` stays at `+5`. The assertion fails.\n\nThe 50-step tests (lines 228-230) also leave \"near the edges\" undefined. At 0.25 units per step, agents travel only 12.5 units in 50 steps. An agent placed 20 units from the edge never leaves, and `test_open_policy_allows_drift_out_of_bounds` fails.\n\nFix: have the task pin the values, for example a profile with `max_speed=20`, `dt=0.1`, and agents within 2 units of each edge.",
+   "location": "tests/test_simulation.py:86-100"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 5.2 hands the bounds check to a person and leaves `config/test.yaml` edited in place",
+   "description": "Steps 5\u20137 (lines 303-305) ask a person to watch a viewer. That needs no money, credentials, release or scope change, so an agent can do it. Instead, run `python -m migratory_server --config <cfg>` with `sim_logging.enabled: true` for each policy, or use a short `websockets` client that collects snapshots for about 30 seconds. Then assert that every position is inside `[0, 300]` for `wrap` and `reflect`, and that at least one is outside for `open`.\n\nSteps 6\u20137 also edit the shipped `config/test.yaml` to `reflect` and then `open`. Step 8 says \"restore \u2026 to whichever policy you want to keep\". If the run is killed between steps 6 and 8, or someone picks a different policy, the file is left in a state that breaks criterion 12, and Task 5.5's `git add` does not stage it. Fix: write throwaway configs (for example `sed 's/policy: wrap/policy: reflect/' config/test.yaml > \"$TMPDIR/313-reflect.yaml\"`) and never touch the shipped file.",
+   "location": "config/test.yaml:12"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes, set up as separate tasks",
+   "description": "Lines 96, 179, 249, 286 and 325 are written as `- [ ] **Commit:** \u2026`, and each sits in its own \"Task N.x: Commit\". Commit markers must be plain `**Commit**:` lines, never checkboxes. Fix: fold them into the end of Tasks 1.4, 2.3, 3.5, 4.2 and 5.4 as plain lines. That also removes five filler tasks. The placement points themselves are fine once the round-trip fix above makes Section 1 green.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The file says `status: complete`, but no box is checked and the Task 3.4 integration tests do not exist",
+   "description": "Frontmatter line 9 says `status: complete`, but every checkbox is unchecked. `tests/test_simulation.py` has no `TestBoundsPolicyIntegration` and no `test_*_policy_*` tests. A grep for `apply_bounds_policy` or `allows_drift` finds matches only in `tests/test_bounds_enforcement.py`. That leaves criterion 10 (the mock or spy check that `OPEN` skips the call) and criterion 11 (the 50-tick integration test) with no tests in the repo. Fix: set the status back to in-progress until Task 3.4 is done, or record the gap.",
+   "location": "tests/test_simulation.py"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "The code does not match Task 3.1: `world_bounds` is optional with a fallback, not required",
+   "description": "Task 3.1 (line 186) and slice line 272 make `world_bounds` a required keyword argument. That forces updates to about 22 call sites in `tests/test_simulation.py` plus `tests/test_force_builder.py:201`, which the rules in Tasks 3.4 and 3.5 do cover. The code instead uses `world_bounds: WorldBoundsConfig | None = None` and falls back to `entity_manager.world_bounds` (`entities.py:63`). Existing tests such as `test_simulation.py:137` don't pass the argument. The fallback is the cheaper design. Update the plan and slice to match, or note the deviation.",
+   "location": "src/migratory_server/simulation.py:64-76"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Task 3.2 claims zero import-time overhead, which contradicts the import it adds",
+   "description": "Line 209 asks to confirm \"zero import-time \u2026 overhead\" on the `OPEN` path. The same task adds a module-level import (line 195), and the Notes (line 329) say \"No import of `apply_bounds_policy` is avoided\". The claim should cover per-tick cost only.",
+   "location": "src/migratory_server/simulation.py:10"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "`np.mod` can return exactly `width` for a tiny negative overshoot",
+   "description": "For example, `np.mod(-1e-17, 100.0) == 100.0` because of floating-point rounding. That breaks the half-open interval in criterion 7 and the `x < width` assertion in Task 3.4 (line 229). It needs a sub-ULP overshoot, so it is rare in normal use and loses no data. A follow-up `positions[positions[:,0] >= width, 0] = 0.0` would close it.",
+   "location": "src/migratory_server/bounds_enforcement.py:59-60"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Task 1.4 names a test class that does not exist",
+   "description": "There is no `TestWorldBounds` class. The world-bounds checks live in `TestRangeValidation`. The task's \"or nearest equivalent\" hedge covers this, so it is minor.",
+   "location": "tests/test_config.py:139"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "No test checks that the inactive tail of the arrays is left alone",
+   "description": "Task 2.2's success criterion (line 143) says the helpers \"do not touch the inactive tail\", but neither Task 2.3 nor Task 3.4 tests it. A single case passing `arr[:count]` and checking `arr[count:]` afterwards would cover it. This is not a numbered slice criterion.",
+   "location": "tests/test_bounds_enforcement.py"
+  }
+ ]
+}

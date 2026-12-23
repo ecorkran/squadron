@@ -1,0 +1,280 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Admin and Account UI message switched to MessageFormat syntax that i18next cannot interpolate",
+      "description": "`error-invalid-multivalued-size` changed from `{{0}}`/`{{1}}`/`{{2}}` to `{0}`/`{1}`/`{2} {2,choice,...}`. The same change was made at `js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188`.\n\nBoth UIs format this message in the browser with i18next, not Java `MessageFormat`:\n- **Interpolation config:** `js/apps/admin-ui/src/i18n/i18n.ts:16` and `js/apps/account-ui/src/i18n.ts:27` set only `escapeValue: false`, so the default `{{ }}` delimiters apply.\n- **Server output:** `UserResource.java:272` and `AccountRestService.java:171` return the raw message key and parameters. `ThemeResource` returns the message values without converting them.\n- **Client formatting:** `setUserProfileServerError` in `js/libs/ui-shared/src/user-profile/utils.ts:64` passes the parameters to `t()`.\n\nEnglish users, and locales that fall back to English, will see the literal text `Attribute {0} must have at least {1} and at most {2} {2,choice,0#values|1#value|1<values}.` Neighbouring keys in both files still use `{{0}}`.\n\nRestore the `{{n}}` form in these two files. If pluralisation is needed, use i18next's own plural support. The `choice` form is appropriate in the server-side `themes/.../base/login` bundle, where the arguments are `Long` values.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Lithuanian TOTP instructions replaced with Italian text",
+      "description": "`loginTotpStep1` in the Lithuanian bundle is now `Installa una delle seguenti applicazioni sul tuo cellulare:`, which is Italian. `login-config-totp.ftl` renders this key in both the `base` and `keycloak.v2` login themes, so Lithuanian users see Italian during OTP setup.\n\nThe same error is at `themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101` (`totpStep1`). Replace both with a Lithuanian translation, or remove the keys so they fall back to English.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Simplified Chinese bundle now contains Traditional Chinese text",
+      "description": "`totpStep1` is now `\u5728\u60a8\u7684\u624b\u6a5f\u4e0a\u5b89\u88dd\u4ee5\u4e0b\u61c9\u7528\u7a0b\u5f0f\u4e4b\u4e00\uff1a`, which is Traditional Chinese. The surrounding `zh_CN` entries, such as `totpStep2` and `totpStep3`, are Simplified. The login bundle already has a Simplified equivalent at `messages_zh_CN.properties:123`: `\u5728\u60a8\u7684\u79fb\u52a8\u8bbe\u5907\u4e2d\u5b89\u88c5\u4ee5\u4e0b\u4efb\u610f\u4e00\u4e2a\u5e94\u7528\uff1a`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Diff trimming can throw StringIndexOutOfBoundsException instead of reporting the violation",
+      "description": "The common prefix (`start`) and common suffix (`end`) are computed independently, and nothing stops them overlapping. When removed or added markup repeats adjacent text, `start + end` exceeds the string length and `substring` throws.\n\nFor example, take the value `<b>x</b></b>` where English allows HTML. If the sanitizer drops the stray closing tag, the result is `<b>x</b>`, giving `start = 8` and `end = 4`. `sanitized.substring(8, 4)` then throws.\n\nA duplicated closing tag is a typical mistake this check should catch. The exception is not caught by `verify()`, so the build aborts without naming the key or file, and all collected messages are lost. Bound the suffix loop with `end < Math.min(sanitized.length(), value.length()) - start`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:101-111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Anchor violation message omits the key and file",
+      "description": "The message is only `Didn't find anchor tag <a ...> in original string`. `ThemeVerifierMojo` combines messages from every file into one exception (`ThemeVerifierMojo.java:51-55`) and adds no file context.\n\nMany email messages share the same tag, such as `<a href=\"{0}\">`, so this output does not identify the faulty translation. The `key` parameter is already passed to `santizeAnchors` but never used. Include `key` and `file`, as the \"Illegal HTML\" message does.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Tests cover only rejected input",
+      "description": "All the new tests assert that a violation is reported. None asserts that valid input returns an empty list, so a verifier that flagged everything would still pass. Useful additions:\n- a translation with allowed tags and matching anchors\n- the `normalizeValue` exceptions, such as `choice` formats and `CLAIM.<NAME>`\n- a duplicated closing tag, which covers the overlap crash above",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java:36-52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stray \"n\" characters remain on edited email lines",
+      "description": "The edited line still contains `<p>nHvis du ikke vil...`, where the `n` appears to be left over from a `\\n`. The same defect is at `themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3` (`<p>nJei paskyros...`). Both predate this change, but these lines were being repaired here.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_da.properties:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Naming and field declarations in the verifier",
+      "description": "`POLICY_SOME_HTML`, `POLICY_NO_HTML` and `HTML_TAGS` (line 139) are named as constants but are mutable, package-private instance fields, rebuilt for every file. `ANCHOR_PATTERN` (line 145) is correctly `private static final`, and the others should match it. There are also typos: `santizeAnchors` at line 150 and `numberic` at line 94.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:58-63",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Malformed email markup and the Slovak plural argument are fixed correctly",
+      "description": "The change corrects several real defects:\n- broken `href=LT\"{0}\"` attributes in the Lithuanian emails\n- malformed closing tags in the Dutch, Turkish, Ukrainian and Persian emails\n- the `***`-prefixed key in the Hungarian bundle, which made that translation unreachable\n- the Slovak `choice` format, which now uses `{2}` for the maximum (`themes/src/main/resources-community/theme/base/login/messages/messages_sk.properties:501`)",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3-12",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Admin and Account UI message switched to MessageFormat syntax that i18next cannot interpolate",
+      "location": "js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Lithuanian TOTP instructions replaced with Italian text",
+      "location": "themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Simplified Chinese bundle now contains Traditional Chinese text",
+      "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Diff trimming can throw StringIndexOutOfBoundsException instead of reporting the violation",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:101-111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Anchor violation message omits the key and file",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Tests cover only rejected input",
+      "location": "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java:36-52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Stray \"n\" characters remain on edited email lines",
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_da.properties:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Naming and field declarations in the verifier",
+      "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:58-63",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Malformed email markup and the Slovak plural argument are fixed correctly",
+      "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:3-12",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429",
+    "diff": "ea94b5d50e6de265cb7ddcd13f76a1cff31232cf...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:08:25.338481",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 30,
+  "injected": [],
+  "files_read": [
+    "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java",
+    "misc/theme-verifier/pom.xml",
+    "js/apps/admin-ui/src/i18n/i18n.ts",
+    "js/apps/account-ui/src/i18n.ts",
+    "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/ThemeVerifierMojo.java",
+    "services/src/main/java/org/keycloak/userprofile/validator/MultiValueValidator.java",
+    "services/src/main/java/org/keycloak/services/resources/admin/UserResource.java",
+    "js/apps/admin-ui/src/user/CreateUser.tsx",
+    "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java"
+  ],
+  "searches": [
+    "grep error-invalid-multivalued-size|choice, in .",
+    "grep theme-verifier|VerifyMessageProperties in .",
+    "grep interpolation|i18next|IntlMessageFormat|MessageFormat in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/js",
+    "grep ^(totpStep1|loginTotpStep1)= in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/themes/src/main",
+    "grep \\{\\{0\\}\\} in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/js/apps",
+    "grep theme-verifier-maven-plugin in .",
+    "grep errorMessage|isUserProfileError|setUserProfileServerError|params in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/js/libs/ui-shared/src/user-profile/utils.ts",
+    "grep error-invalid-multivalued-size=.*choice|1<|MESSAGE_INVALID_SIZE|error-invalid-multivalued-size\" in .",
+    "grep owasp-java-html-sanitizer|owasp.html.sanitizer in .",
+    "grep ^(webauthn-error-|impersonateTitleHtml|identityProviderLinkBodyHtml) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/themes/src/main/resources/theme/base",
+    "list_files **/messages/messages_en.properties in .",
+    "grep getMessages|KeySource|replace|MessageFormat in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/services/src/main/java/org/keycloak/services/resources/ThemeResource.java",
+    "grep getMessageParameters|formatMessage\\( in .",
+    "grep error-invalid-multivalued-size in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/themes",
+    "grep \\{[0-9]\\} in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties",
+    "grep setUserProfileServerError|error-invalid-multivalued in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/js",
+    "grep <[a-zA-Z/][^>]*> in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/js/apps",
+    "grep \\bp>nHvis|<p>n[A-Z\u00c4\u00d6\u00c5] in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/themes/src/main/resources-community",
+    "grep ^(totp|configureAuthenticators|revoke) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties",
+    "grep totpStep1|loginTotpStep1 in .",
+    "grep <a [^>]*> in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-ke37429/themes/src/main/resources/theme/base"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 77585,
+  "diff_chars_injected": 77585,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 31,
+  "prompt_tokens": 379206,
+  "cached_tokens": 283648,
+  "cache_write_tokens": 95548,
+  "completion_tokens": 10206,
+  "reasoning_tokens": null,
+  "duration_seconds": 80.40433091716841,
+  "cost_usd": 1.0290626,
+  "cost_basis": "provider"
+}

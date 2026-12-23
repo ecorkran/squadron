@@ -1,0 +1,54 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 0 stops for the Project Manager when an integration branch is configured",
+   "description": "Line 37 says \"If not empty, stop and ask the Project Manager\", and line 38 hard-codes `main` as the fork point. A non-empty value is a supported configuration. `packages/core/src/config/ConfigKeys.ts:146-150` defines it as the branch that work branches \"fork from and merge into instead of main\".\n\nNothing here needs a person's decision, and Task 23x-style precedent exists in `213-tasks.cf-check-fix-worktree-aware-writes.md:78`: \"the target is its value, or `main` if empty\". Replace the stop with the command the agent runs: `git checkout -b 214-slice.native-slice-design-validation <value, or main if empty>`.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37-38"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkbox tasks, two of them conditional",
+   "description": "Tasks 2C, 3C, 4C, 5C and 6C (lines 71, 94, 117, 126 and 134) are `- [ ] **Task NC: Commit**` items. Commit markers must be plain `**Commit**:` lines, never checkboxes.\n\nThis has a practical effect. `packages/core/src/introspection/parsers/taskFileParser.ts:58-70` counts every checkbox and infers `Complete` only when all are ticked. Tasks 5C and 6C are \"only if \u2026 changed files\". If nothing changed, the agent must either tick a commit that never happened or leave the file permanently in progress.\n\nConvert all five to plain lines such as `**Commit**: feat(core): add slice design heading validator`. Their positions, after tested work, are good.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Task 3's \"wrap any unexpected fs error\" cannot work through `parseFrontmatter`",
+   "description": "Task 3 (task file lines 78-79) parses frontmatter first with `parseFrontmatter`, then says to wrap unexpected `fs` errors so \"all I/O failures surface as that one type\". `parseFrontmatter` takes a path, does its own `readFile`, and returns `{ found: false, data: {} }` on any error. It never throws.\n\nIf a file passes preflight but then fails to read, it is reported as `reason: 'doctype'` with exit 1. The design requires that \"every I/O failure exits 2, never with some other code\" (design line 78).\n\nThe task should have the file layer read each document's text itself first, wrapping any failure in `SliceDesignValidationError`. It should call `parseFrontmatter` only after that read succeeds, then match headings on the text already read.",
+   "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:63-65"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Task 4T's worktree test can be satisfied without testing a worktree",
+   "description": "The step accepts \"`--project` **or** a worktree checkout fixture\". With `--project` alone, `resolveProjectWorktree` sets a `worktreeId` only when the current directory is inside a registered worktree (`packages/cli/src/utils/project.ts:104-107`). Otherwise `resolveOperationPath` returns the main `projectPath`.\n\nA `--project`-only test would therefore pass even if the command ignored worktrees. That leaves the criterion \"a worktree uses its own guide copy\" (design line 173) unproven.\n\nRequire the worktree fixture:\n- Write different templates into the main checkout and the worktree. The fixture in `validate-worktree-scope.test.ts` writes only slice documents, so it has no template today.\n- Change directory into the worktree.\n- Assert both the `template` path and a result that only the worktree's template produces.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:114"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "No task adds a CHANGELOG entry for the new command",
+   "description": "`CHANGELOG.md` states that \"All notable changes to Context Forge will be documented in this file\" and answers \"What can I do now that I couldn't do before?\". It has an empty `[Unreleased]` section. A new user-facing `cf validate design` command meets that rule, but Task 6 covers only the README files.\n\nRecent slices each carry this step, for example `213-tasks\u2026md:318-321`, `932-tasks\u2026md:50` and `934-tasks\u2026md:151`. Add an `[Unreleased]` \u2192 Added entry to Task 6. The Task 6 commit then becomes unconditional, which also removes one of the conditional markers above.",
+   "location": "CHANGELOG.md:8-16"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "Task 4T's named setup does not fit unmocked runs against real files",
+   "description": "Task 4T says to follow the setup in `validate.test.ts`. That file sets `projectPath: '/tmp/test'`, so the design command would look for the template there and every test would exit 2. It also mocks `console.log` and `process.stdout.write` separately, so an \"empty stdout\" assertion has to check both.\n\n`validate-worktree-scope.test.ts` is the closer model, since it uses real directories and a `process.exit` mock that throws. The task should say to set `projectPath` to the repo root and to pass absolute design paths, because the CLI tests run from `packages/cli`.",
+   "location": "packages/cli/tests/commands/validate.test.ts:23-29"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "Unreadable files and an unreadable template have no test",
+   "description": "Design line 171 lists a \"missing, non-regular or unreadable file\" and a \"missing or unreadable template\" as exit 2 cases. Task 3 implements all of them, but Tasks 3T and 4T test only the missing and directory cases and the template with no markers. One `chmod 000` case for a file and one for the template in Task 3T would close this. Skip them when running as root.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:91"
+  }
+ ]
+}

@@ -1,0 +1,103 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "`cf config unset` cannot remove the stale shared copy and deletes the personal value instead",
+   "description": "Line 89 says delete mirrors write, so `unset` on a personal key at project scope deletes from `.context-forge.local.toml`. Line 146 and walkthrough step 9 (line 259) say `cf config unset <key> --project` clears the stale copy in the shared file.\n\nAs designed, that command:\n- deletes the developer's correct personal value;\n- leaves the stale shared value in place, which then takes effect through the read fallback;\n- leaves the `cf check` warning, so step 9 cannot pass.\n\n`git.integration_branch` controls fork and merge targets, so a silently restored stale value is harmful. Before migration, `unset` also reports success (`config.ts:148`) while the shared value still resolves.\n\nFix:\n- Have `migrate-personal` remove the shared copy when a personal value already exists. Keep the personal value and print the discarded shared one.\n- Decide what `unset` does for a personal key that is present in the shared file. Removing it from both files matches \"unset\".\n- Update line 89, line 146 and step 9 to match.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:89"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Existing projects never get `.context-forge.local.toml` gitignored",
+   "description": "Only `cf init` adds the ignore line. A project initialized before this slice has no reason to run it again. There, `cf config set git.integration_branch \u2026 --project`, MCP `config_set` and `migrate-personal` all create an untracked file that is not ignored. The next `git add .` commits it, which is the leak this slice exists to close. Migration makes it worse, because it moves the value into that file and suggests the problem is solved.\n\nThe success criterion at line 216 covers only fresh projects.\n\nFix: make \"ensure ignored\" a core helper that runs on every write to the local file, so `set` and migration both use it. `cf init` can call the same helper. Add a success criterion for an existing project.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:157-159"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Git worktrees will not see the gitignored personal value",
+   "description": "A gitignored file does not appear in other worktrees, while a committed `.context-forge.toml` does. Callers also disagree about which root they read:\n\n| Caller | Root passed to `ConfigManager` in a registered cf worktree |\n|---|---|\n| `cf config` (`config.ts:23-25`), `cf next` (`next.ts:20-26`) | Worktree path, through the overlay |\n| `cf check` (`check.ts:185`), MCP `workflow_check`, guide commands and the branch guard (`guides.ts:139-171`) | Main `projectPath` |\n\nAfter migration, `cf config get git.integration_branch` from a worktree returns empty. Agents read this value to choose fork and merge targets, so they would fall back to `main`. A value set from inside a worktree is also invisible to the branch guard.\n\nThe slice plan says each developer or worktree needs their own value. The design should say which file a worktree reads and writes, and whether it falls back to the main checkout's local file. Add a success criterion for it.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:83-89"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Teammates silently lose the value once a migration is committed",
+   "description": "One developer runs `migrate-personal` and commits the cleaned shared file. Everyone else who relied on that value pulls, has no local file, and resolves to empty. The `cf check` warning disappears at the same moment, and the branch guard then treats `main` as trunk (`branchGuard.ts:82-88`). Line 264 says nothing breaks silently, but this does.\n\nFix: have the command output and the finding's `suggestedFix` state that teammates must set their own value. Record this in Risk Assessment.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:138-146"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "No core API lets the checker or `migrate-personal` work on a specific file",
+   "description": "- `readToml`, `writeToml`, `resolveKey`, `setKey` and `deleteKey` are module-private (`ConfigManager.ts:21-89`), so the CLI cannot call them.\n- The public `get`, `set` and `delete` route by key scope, so none of them can delete a personal key from the shared file.\n- Line 181 says `ConfigManager` has no signature changes and names no new method.\n\nName the new core methods, for example one that lists personal keys found in the shared file and one that migrates them. The checker and the CLI command should both use them, which keeps file logic in core.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:93"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The verification walkthrough cannot run as written",
+   "description": "- **Leftover personal value:** step 1 writes `dev/erik` to the local file, and step 4 leaves that file untouched. Step 4 then resolves `dev/erik` with `source: project-personal`, not `legacy/value`. Step 6 reports \"skipped\" instead of \"moved\", and steps 7 and 8 fail too. Add `cf config unset git.integration_branch --project` before step 4.\n- **Wrong TOML:** adding `git.integration_branch = \u2026` under `[git]` creates `git.git.integration_branch`, which does not resolve. Under `[git]` the line must be `integration_branch = \"legacy/value\"`.\n- **File shape:** line 93 calls the files \"flat dotted-key TOML tables\". `setKey` writes nested tables (`ConfigManager.ts:48-59`; `ConfigManager.test.ts:396` expects `[workflow.review_gates.code]`).",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:241-259"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Appending to a `.gitignore` with no trailing newline corrupts it",
+   "description": "A plain append turns a last line `.env` into `.env.context-forge.local.toml`. That stops ignoring `.env` and does not ignore the new file either. Missing trailing newlines are common.\n\nAdd this Test Cases line: \"existing `.gitignore` without a trailing newline \u2192 newline inserted first; prior patterns unchanged\".",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:159"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Existing `cf init` tests will write a real `.gitignore` into the working tree",
+   "description": "The suite mocks only `existsSync`, which returns true just for paths ending in `.git` (line 68). `init.ts` uses `process.cwd()` as the project root. With the new step, `.gitignore` looks absent, and the unmocked write creates or modifies a real file wherever vitest runs. The `--lite` walkthrough shows the step must run even with `--lite`.\n\nThe design should list `init.test.ts` as needing changes: mock the write or the core helper, or run in a temp directory. Add tests for the gitignore behavior, which line 222 omits.",
+   "location": "packages/cli/tests/commands/init.test.ts:20-30"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The verification walkthrough is specified as manual",
+   "description": "Line 281 calls for a \"manual\" walkthrough, and lines 241 and 259 say to edit files manually. None of this needs a person. The agent should run it itself:\n- build the branch and invoke that build's `cf`, not an installed one;\n- work in a `mktemp -d` directory with `CONTEXT_FORGE_DATA_DIR` set to another temp directory, so the real project store is untouched;\n- write the legacy TOML with `printf`.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:281"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Placement of the new checker rule is unstated",
+   "description": "There are no \"existing config-hygiene-style checks\" in `ConsistencyChecker.ts` to sit beside. State whether the rule runs in `checkAll()` only, or also in `check()`, which `--slice` and `sliceIndex` use (`check.ts:217-222`). With registered worktrees, each view has its own root, so \"exactly one finding\" (line 217) may become one per worktree.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:142"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Some statements about existing code are inaccurate",
+   "description": "- **Line 151:** other `cf init` write steps do not abort through `handleError`. Guides, commands and IDE setup catch errors, warn and continue (`init.ts:87-116`).\n- **Line 32:** there is no \"pattern already used for personal ignores\" in the packages, and line 159 says so itself.\n- **Line 49:** the list of callers omits MCP `guideTools.ts` and `workflowTools.ts`. Neither needs a change for signatures.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:151"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "MCP description and response field are not specified",
+   "description": "The `config_get` description says \"project config \u2192 user config \u2192 built-in default\" and should mention the personal file. The design should also name the new `configPaths` field, for example `projectPersonal`.",
+   "location": "packages/mcp-server/src/tools/configTools.ts:15"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Minor cases for a Test Cases list",
+   "description": "- `migrate-personal` with no resolvable project \u2192 error, not \"No personal keys found\".\n- `.gitignore` containing only `# .context-forge.local.toml` \u2192 the line is still added. A substring check (line 159) would skip it.\n- `migrate-personal -p` should probably accept a bare flag, like `set` and `unset` (`config.ts:140`).",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:191-200"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Small proportionality and consistency points",
+   "description": "There is only one personal key, so continue-past-failure handling across keys (line 149) can be dropped. The collision prose shrinks to Test Cases lines with the first fix above. Frontmatter lists `dependencies: [914]`, while the slice plan entry says none. 914 is complete, so nothing is blocked.",
+   "location": "project-documents/user/slices/915-slice.config-key-scope-classification-shared-vs-personal.md:146-149"
+  }
+ ]
+}

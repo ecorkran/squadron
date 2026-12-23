@@ -1,0 +1,222 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Base selection falls back to the host default when `cf` is unreachable, the silent retarget D1 forbids",
+   "description": "Line 122 says both \"Do not degrade an unreachable `cf` to a default base\" and \"When `cf` is unavailable the key is treated as unset and the chain proceeds to the host default.\" The second clause is what the code would do. `ContextForgeClient.get_config` returns `\"\"` only for an unset key (`src/squadron/integrations/context_forge.py:201-215`). An absent `cf` raises `ContextForgeNotAvailable` (`:23`). Treating that as \"unset\" means a planned repo with `git.integration_branch` set to `dev/erik` opens its PR against `main` whenever `cf` is down. Design lines 215-221 and 238-244 say that must not happen (\"silently retargeting a PR is a write\"). Test 5.2 (line 126) asserts \"`cf` unavailable \u2192 host default, no raise\", which locks the behavior in.\n\nThe obvious fix, refusing on any `cf` failure, would break the unplanned-repository criterion (design lines 537-538), since an unplanned repo has no configured integration branch. The plan has to pick a rule. One option: refuse when the checkout is planned (a `project-documents/user/` tree or a slice-named branch exists) and the `cf` read fails, and use the host default only for unplanned repos. Design lines 238-244 also contradict their own preceding sentence and need the same correction.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:122"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Refusal and error types are never named, and the obvious type lives in codehost, which breaks the review import rule",
+   "description": "Task 3.1 (line 79) says `current_branch` should \"match `github_cli._branch_for`'s existing behavior.\" That raises `TargetUnresolvableError` (`src/squadron/codehost/github_cli.py:188`, defined at `src/squadron/codehost/errors.py:95`). `review/` may not import `squadron.codehost` (`tests/codehost/test_import_boundaries.py:27`, enforced at lines 74-87), so following that reference fails `test_review_does_not_import_codehost[git_utils.py]`.\n\nNo other refusal names a type either: detached HEAD (line 79), git failure (82), base refusal (119), precondition refusals (138-140), ls-remote timeout (147), presence-check failure (281-282), and composer failure (221). The degradation paths in 7.1 (160-161) and 8.1 (181) name no types either, though line 221 states the rule that narrower handlers name theirs. The CLI in 13.1 cannot map these to exit 1 consistently.\n\nFix: name a refusal type in `pr/` that carries a `fix_hint`, as `CodeHostError` does (`errors.py:26-28`). Give `current_branch` a review-side type. Name the concrete types the degradations catch: `ValueError` from `resolve_slice_info` (`src/squadron/review/persistence.py:97`), and `ContextForgeNotAvailable` and `ContextForgeError` (`context_forge.py:23-28`).",
+   "location": "src/squadron/review/git_utils.py"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The ls-remote timeout escapes the `except CodeHostError` pattern",
+   "description": "`ProcessTimedOutError` subclasses `Exception`, not `CodeHostError` (`src/squadron/core/process_runner.py:49`). The git-query helpers do not translate it: `_rev_parse` (`refs.py:149-158`) and `list_remotes` (`src/squadron/codehost/remotes.py:63-76`) both let it through. Only the gh path translates it, in `_run_gh` (`src/squadron/codehost/github_cli.py:493-495`).\n\nTask 6.1 (lines 141-142) names the timeout constant but says nothing about translation. Test 14.1 (lines 320-324) scripts a `ProcessTimedOutError` at the ls-remote site and expects exit 1 via `except CodeHostError`, so as written it raises a bare exception. Line 324 states the handler pattern for all five sites, but no implementation task (5.1, 6.1, 13.1) says where the wrap goes.\n\nFix: in 6.1, catch `ProcessTimedOutError` and `ProcessNotFoundError` at the ls-remote call and raise a `CodeHostError` subclass. `HostCommandTimeoutError` takes `argv` and `seconds` (`errors.py:46-55`). Assign the call-site wraps to 13.1.",
+   "location": "src/squadron/codehost/refs.py:149"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "An empty commit range is called impossible rather than refused, and the title fallback then fails",
+   "description": "Line 158 says an empty range \"is impossible here, since a PR with no commits cannot be opened.\" It is reachable. Running `sq pr create` on the integration branch itself gives base equal to head. That passes the precondition checks when the branch is pushed and in sync, and `commits_in_range` returns `[]` (3.2 expects this). The title fallback in 10a.1 (line 242) then indexes an empty list. The composer also spends model tokens before GitHub rejects the request. The design's rule (lines 204-205) says refusals decidable without a model call happen before the call.\n\nFix: refuse in 7.1 when the range is empty, naming base and head, before compose.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:158"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The git helpers bypass the injected runner, so fake-runner command tests cannot script them",
+   "description": "Tasks 3.1 (lines 80-82) and 8.1 (line 179) route `current_branch`, `commits_in_range`, and `git rev-list` through `run_git`, which calls `subprocess.run` directly (`git_utils.py:27-59`). `GitHubCli.runner` (`src/squadron/codehost/github_cli.py:145-154`) documents the project rule that git work must travel the same seam as host calls. Test 13.2 (line 309) says \"against the fake runner,\" yet its branch and commit reads would run real git in the test's working directory. The git-unavailable and git-refused cases in 3.2 cannot be scripted there.\n\nFix: pass `host.runner` into these helpers, or pass branch and commit values into the command. Say which in 3.1 and 8.1.",
+   "location": "src/squadron/review/git_utils.py:27"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`gather_inputs`, `PrInputs`, and the verdict are never assigned",
+   "description": "Task 7.1 builds \"the commit and slice halves of `gather_inputs`\" (line 157). Task 8.1 adds `find_latest_in_range_review(...)` (line 176), with its signature elided and no statement of how it joins `gather_inputs`. No task defines `PrInputs`, which 9.1 consumes (line 198). Line 199 puts a verdict in `PrFacts`, and design D4 (lines 339-341) requires it under review provenance. But 8.1 reads only `reviewedSha` (line 178). Nothing reads the verdict, though the frontmatter key is `verdict` (`src/squadron/review/resolution_evidence.py:136`).\n\nFix: assign the `PrInputs` definition, the review half of `gather_inputs`, and verdict extraction, each with a test.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:157"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The body prompt and the model-call shape are unassigned",
+   "description": "The design's scope names \"the prompt\" as part of body composition (design line 77). D4 says squadron \"requests prose per section\" (lines 337-338). No task writes the prompt. Task 10.1 is \"prompt in, text out\" (line 213). Task 11.1 (lines 258-262) does not say one call or five. Test 11.2 (line 269) tests \"a model response containing its own `##` headings,\" which implies one whole-body response.\n\nPer-section calls multiply token cost by five. A single call changes what the composer returns. Decide the call shape, write the prompt contract (facts only, no headings, the no-input rule), and give it a task and a test.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:216"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "\"Give the model no tools\" is not met by the default argument on the sdk profile",
+   "description": "The SDK provider sets `tools` and `allowed_tools` only when `config.allowed_tools is not None` (`provider.py:64-75`). When it is `None`, the CLI's full default tool set stays reachable; the comment ties this to issue #69. `summary_oneshot`'s parameter defaults to `None` (`src/squadron/pipeline/summary_oneshot.py:23`) and becomes `[]` only through `resolve_effective_tools` (lines 71-73).\n\nTask 10.1 says \"give the model no tools\" (line 218) and \"build an AgentConfig\" (line 216) without saying to pass `[]` or which fields to carry. `summary_oneshot.py:85-107` shows the profile fields a bare config would miss: `base_url`, and `credentials` with `api_key_env` and `default_headers`. Test 10.2 (line 225) says \"no tools are requested\" without asserting the value.\n\nFix: specify `allowed_tools=[]` via `resolve_effective_tools`, copy the profile fields as `summary_oneshot` does, and assert `allowed_tools == []` on the built config.",
+   "location": "src/squadron/providers/sdk/provider.py:64"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The composer's error path has no mechanism to exit, no command-level test, and no lint allowance",
+   "description": "Line 221 says the composer's broad catch \"become[s] a non-zero exit.\" The composer is a library function, and the CLI command is the process boundary. Nothing says what the composer raises for the command to map to exit 1. Test 10.2 (line 227) asserts \"exits non-zero\" at the composer, which cannot exit. No command-level test covers a failing provider: 13.2 (line 309) and 14.1 (lines 320-324) both omit it, though design line 562 requires it.\n\n`pyproject.toml:75` selects `BLE`, and only `project-documents/` is exempt (line 79). The broad catch therefore needs `# noqa: BLE001`, as `src/squadron/pipeline/actions/summary.py:265` carries. Ruff is a merge blocker (line 350).\n\nFix: raise a typed error from the composer, catch it in `create` with `logger.exception` and exit 1, carry the noqa, and test the command.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:221"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The presence check cannot strip the deterministic block it is told to strip",
+   "description": "Line 280 defines \"filled\" as content \"after stripping whitespace and the squadron-written deterministic block.\" Task 11.1 (lines 260-262) never defines how that block is delimited, so the check has nothing to strip by. This matters. \"What changed\" always carries the commit list, so a model that returns empty prose passes unless the block is excluded, and that is the failure D5 exists to catch. Test 12.2 (line 286) has no case for \"deterministic facts present, prose empty.\"\n\nFix: define the delimiter in 11.1, for example marker lines, and add that case to 12.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:280"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Checked and unchecked items are never listed deterministically, though the success criterion requires it",
+   "description": "The design's functional criterion says the body \"lists checked task items under 'how it was verified' and unchecked items under 'known gaps'\" (design lines 534-536). Task 11.1 names \"checked items\" (line 260), but the deterministic list at line 261 covers only commits, design path, artifact path, verdict, and sha. The items are therefore left to model prose. Test 11.2 (line 268) asserts a commit sha and nothing about items, the design path, or the reviewed sha.\n\nFix: render the checked and unchecked items as deterministic blocks, and assert their text in 11.2.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:260"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Several success criteria have no command-level test",
+   "description": "Uncovered criteria, all from the design:\n- An unpushed branch \"fails before any host write and prints the push command\" (design lines 545-546). Test 6.2 checks messages only, and 13.2 has no precondition case with a zero-write assertion.\n- The printed base source (design lines 543-544). Test 5.2 checks the row, and nothing asserts stderr.\n- The identity refusal \"names the reason\" (design lines 553-554). Test 13.2 asserts exit and zero writes only.\n- The provider-failure exit (design line 562; see the composer finding).\n\nFix: add these to 13.2 with explicit assertions.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:309"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The dry-run/real equality criterion cannot hold across two invocations, and 13.2 tests the wrong property",
+   "description": "The criterion (design line 552) and walkthrough step 5 (design lines 613-621; task line 355) require the created title and body to match `sq pr create --dry-run`. Each invocation composes through a live model, so two runs produce different prose, and byte equality cannot hold. Within one process, the design asks for a structural test: the body object is bound once and passed to both paths, \"rather than comparing two separately composed strings\" (design lines 672-673). Test 13.2 (line 309) asserts \"dry-run output equals the body the next real run sends,\" which is the comparison the design rejects.\n\nFix: rewrite the criterion and step 5 to compare the created PR with the body that run posted. In 13.2, assert one composer call and one object passed to both paths.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:355"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Multi-task-file slices are read from the first file only",
+   "description": "Line 159 says \"read the first task file.\" `resolve_slice_info` returns `task_files` as a list (`src/squadron/review/persistence.py:38-47`, `:108`), and `_tasks_input` reads `task_files[0]` (`src/squadron/review/template_inputs.py:40-43`). Initiative slices with several task files exist: `project-documents/user/tasks/381-tasks.code-host-adapter-and-pr-target-resolution-1.md` and `-2.md`, and `382-tasks.review-a-pr-1.md` through `-3.md`. For those slices, \"how it was verified\" and \"known gaps\" omit every other file's items, and nothing warns. Line 161's WARNING covers only missing or unreadable files. The body would say nothing is unchecked for work that has unchecked items.\n\nFix: read every task file in order, and warn for any listed file that cannot be read. The review template's `[0]` is an existing limitation, not a reason to copy it.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:159"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Degraded inputs publish absence claims the inputs do not support",
+   "description": "Lines 160-161 degrade a `cf` failure to no-slice and an unreadable task file to no items. Line 181 skips a malformed review. Each path then writes a no-input line that asserts absence: \"No task records for this branch.\" and \"No squadron review covers this branch's commits\" (design lines 333-335). A `cf` outage therefore produces a PR that claims the records do not exist. The design treats the no-input line as \"a fact\" (design lines 44-46), and the traceability rule forbids asserting what the inputs do not support (design line 61). The WARNING goes to the operator's terminal, not into the PR.\n\nFix: refuse when a read failed, rather than publishing an absence line, or make the no-input line say the input could not be read. Decide which, and test it.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:160"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "The walkthrough never pushes the slice branch or confirms `squadron-pr` is on the host",
+   "description": "Steps 1, 4, and 5 need the head branch on the host with a matching sha, which is the precondition under test (design lines 172-175). Step 1 also needs `squadron-pr` as the base with source `integration-branch` (design lines 582-583), which requires `branch_exists` to be true. The design says that branch \"may or may not have been pushed\" (lines 39-40). Nothing in 16.2 pushes `385-slice.create-a-pr-with-a-good-message` or checks that `squadron-pr` is on the remote.\n\nFix: add an agent step, `git push -u <remote> 385-slice.create-a-pr-with-a-good-message`, and confirm `squadron-pr` with `git ls-remote <remote> refs/heads/squadron-pr` before step 1.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:355"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The walkthrough's config change and scratch branches are not undone when a step fails",
+   "description": "Line 357 says to restore `git.integration_branch` \"after step 2.\" If step 2 fails or the run is killed, the shared config stays at `dev/does-not-exist`, and step 5's live creation is refused by the very base check under test. Step 3 (design lines 599-605) creates a local `385-scratch` branch with an empty commit and pushes it, and nothing deletes either copy.\n\nFix: chain the restore in the same command and verify it (`cf config get git.integration_branch` returns `squadron-pr`) before step 3. Delete `385-scratch` locally and on the remote, and verify both are gone before close.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:357"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "The close-out merges the slice branch into `squadron-pr`",
+   "description": "Line 373 makes the merge a task. The tasks are not complete until it is done, and it cannot be done until they are. Remove the bullet. The merge belongs to the close-out after the tasks and review are finished.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:373"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "Code review is handed to the Project Manager",
+   "description": "\"Ask the Project Manager how they want it run\" needs none of the reasons that justify waiting on the PM. The agent runs `sq review code` (`src/squadron/cli/commands/review.py:1032`) on the slice branch, using the model the design review used (`z-ai/glm-5.2`, design line 677), and records the outcome. Replace the bullet with that command and the outcome required: findings addressed or recorded.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:372"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "Skipped items are marked `[x]`",
+   "description": "Line 371 says to mark \"any dropped or skipped item\" `[x]` because the visualizer reads checkbox state. A skipped item is not done, so `[x]` reports work that did not happen. Leave skipped items unchecked, and record each skip and its reason in the DEVLOG entry (line 368) and the walkthrough note (line 363).",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:371"
+  },
+  {
+   "i": 20,
+   "severity": "CONCERN",
+   "title": "Status is set to complete before the review that gates closing",
+   "description": "Line 369 sets `status: complete`, and line 372 says review must happen \"before the slice closes.\" The listed order marks the slice complete before its own gate. A review FAIL would then leave the frontmatter wrong. Move the status change to after review and fixes, as the last step before close.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:369"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "The design has no \"Test Cases\" section",
+   "description": "I checked coverage against the Success Criteria (Functional and Technical) and Implementation Notes \u2192 Testing, which is where the design states its test expectations.",
+   "location": "project-documents/user/slices/385-slice.create-a-pr-with-a-good-message.md:530"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Header dependency notes are wrong",
+   "description": "Line 37 says Task 1 is \"needed by Task 9,\" but 7.1 (line 159) calls `parse_slice_branch`. Line 55 says Task 2 is \"needed by Tasks 9 and 10.\" 7.1 and 9 use `parse_task_items`, and 10 does not. The order is still valid, since both precede their users.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:37"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "The \"exercised once, live\" claim is inaccurate",
+   "description": "Line 22 says the model is \"exercised once, live, in Task 16,\" and line 31 says no test calls a model. Unit tests do use a fake composer. But the walkthrough runs the live model several times: each `sq pr create --dry-run` in steps 1, 4, and 5 composes through it, and step 6 runs the reviewer. Reword to say unit tests never call a model and the walkthrough makes several live calls.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:22"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "The local head sha has no named source",
+   "description": "`check_head_pushed` takes `local_sha` (line 138), but 3.1 adds only `current_branch` and `commits_in_range`. `persistence.resolve_reviewed_sha(cwd)` (`src/squadron/review/persistence.py:129`) already returns HEAD. Name it.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:138"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "Review-directory and \"newest\" rules are underspecified",
+   "description": "8.1 says to scan \"both the project's and ... the configured external directory\" (line 177). But `resolve_reviews_dir` returns one directory by precedence (`reviews_dir.py:56-93`). The signature of `find_latest_in_range_review(...)` is elided (line 176). \"Newest in the range\" (line 180) is undefined; use `git rev-list` order, which 8.2 already needs.",
+   "location": "src/squadron/review/reviews_dir.py:56"
+  },
+  {
+   "i": 26,
+   "severity": "NOTE",
+   "title": "\"First three steps\" of `resolve_and_fetch_pull_request` is ambiguous",
+   "description": "The function builds the host, parses the target, lists remotes, selects the remote, resolves, then fetches (lines 47-58). Its docstring numbers four steps. Line 97 should name the lines that move into `resolve_locator`.",
+   "location": "src/squadron/cli/commands/pr.py:33"
+  },
+  {
+   "i": 27,
+   "severity": "NOTE",
+   "title": "Test 1.2 omits the empty-name case that 1.1 requires",
+   "description": "1.1 (line 42) requires a non-empty name. Add `385-slice.` \u2192 `None` to the 1.2 cases.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:47"
+  },
+  {
+   "i": 28,
+   "severity": "NOTE",
+   "title": "Test 4.2's first bullet is an extra test beyond the criteria",
+   "description": "The criterion is that `show` behaves identically and its existing tests pass unchanged (line 99). The per-form locator assertions are useful but not required. The file's overall size and task count fit a six-module package. Tasks 4 and 15 are each two effort-1 tasks that could be merged into neighbors if the file needs trimming.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:103"
+  },
+  {
+   "i": 29,
+   "severity": "NOTE",
+   "title": "`read_frontmatter` returns `None` for malformed input and can still raise on read",
+   "description": "It returns `None` for a missing block or bad YAML (lines 71-77). So 8.1 must treat `None` as a skip with WARNING, which 8.2 covers for malformed files only. `read_text` can still raise `OSError` or `UnicodeDecodeError` on an unreadable or binary artifact, and the scan should skip those too.",
+   "location": "src/squadron/documents/frontmatter.py:60"
+  },
+  {
+   "i": 30,
+   "severity": "NOTE",
+   "title": "Step 4 names no way to get an unplanned repository on the host",
+   "description": "The walkthrough step (design lines 608-611) needs a clone with no `project-documents/` and a served host remote. The plan does not say how to get one. Either name the setup, or record in 16.3 (line 363) that the step is covered by 11.2 and 13.2 instead.",
+   "location": "project-documents/user/tasks/385-tasks.create-a-pr-with-a-good-message.md:355"
+  }
+ ]
+}

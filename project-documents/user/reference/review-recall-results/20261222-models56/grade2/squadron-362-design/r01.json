@@ -1,0 +1,117 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Design is written against 361 output that is not on this branch",
+   "description": "The design calls the 361 contract \"shipped\" and says the corrections \"change existing text in `understand.md`\" (115-117). It also says the graph was probed (92-94), that the 943 sample \"exists\" (367-369), and that this repo has 17 active `.understandignore` lines (234-235). In this tree:\n- `commands/analysis/understand.md` does not exist; `commands/analysis/` holds only `tech-debt-audit.md`.\n- `.understand-anything/` does not exist, so there is no graph, `meta.json`, `config.json`, or `.understandignore`.\n- `project-documents/user/analysis/` holds 940\u2013942 only.\n- `.git/refs/heads/` contains only `main`.\n\nSlice 361 is `status: not_started` (361 slice:10). The project DEVLOG says 361 implementation is next and that graph generation (Task 0.1) is PM-gated (project-documents/DEVLOG.md:48, 57). The \"shipped 361 contract\" wording (DEVLOG.md:19) is therefore unsupported. The \"verified\" facts (92-109), the \"leave 943 in place\" instruction (466-469), the expected index 944 (367-369), and the 17-line claim cannot be checked here. Fix: state the precondition (361 merged, graph generated, 943 present) and reframe the corrections as amendments to 361's slice and tasks, applied before 361 is built. Otherwise 361 is built from its current, ambiguous text.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:113-117"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The 361 text quoted for Corrections 1 and 2 does not say what the design attributes to it",
+   "description": "The design says \"The 361 skill states that `nodeIds` mixes file, function, and class nodes and instructs intersecting with `type == \"file\"`\" (121-122), and that 361 \"collapsed\" file-level to `select(.type == \"file\")` (146-147). Neither appears in the 361 documents. 361's layer count is \"file count, from `layers[]`\" with no method (361 tasks:297). The only `type == \"file\"` in 361 is the open selector `select(.type == \"file\" or ...)` (361 slice:108), which is an allow-list left unfinished, not a collapse. The DEVLOG repeats the attribution (DEVLOG.md:21). The fix (`nodeIds | length`) may still be right, but the design should quote what 361 says, and this is a change to 361's spec.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:119-122"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The \"file-level\" definition contradicts its own selector and departs from the architecture's nine-type set",
+   "description": "The heading defines file-level as \"carries a `filePath`\", but the fix selects by type exclusion. These differ. The architecture makes `filePath` optional (360-arch:94) and gives function ids the form `function:path:name` (360-arch:95), so function nodes may carry `filePath`. If they do, the heading's definition selects all 925 nodes, not 238. The design's own measurement (row 99) counts nodes with `filePath` and `complexity`, which does not settle it. The architecture enumerates nine file-level types (360-arch:108-110). The design departs from that set deliberately (158-161), and 364 consumes the same term. Fix: define the selector once, by type; state whether function nodes carry `filePath`; then either adopt the nine-type allow-list or record the exclusion as an amendment to the architecture.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:143-152"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Section 6 reads function and class endpoints that the design forbids reading",
+   "description": "Lines 218-220 resolve function- and class-level edge endpoints to their owning file's layer. Layers contain only file-level ids (102, 138-141), so a function endpoint cannot be found in a layer. Resolving it needs either the function node's `filePath`, which is a function-node read the design forbids (332-333; 360-arch:110), or parsing the path from `function:path:name` (360-arch:95). The design states neither. Lines 215-216 select only `imports` and `depends_on`, yet 219-220 says a `calls` edge counts as an inter-layer signal. Fix: state the id-parse rule and test it, or drop function-endpoint edges. Reconcile the edge-type list.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:215-220"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The \"closing observation\" is interpretive prose that the design's own test rejects",
+   "description": "The design allows a closing observation per section and gives \"complexity concentrates in the seams where squadron meets an external SDK\" as an example (246-247). That sentence is not derivable from any row of the mapping table, so it fails the test the design sets (247-248). No mapping column produces it, and Success Criteria 2-3 require no inferred prose and claims that trace to fields. As written this is a loophole for the inference the section prohibits. Fix: remove closing observations. If a summary is wanted, define it as a template filled only from table values such as counts and tiers.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:245-248"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Two mapping rows omit node fields that their own rules need",
+   "description": "Row 2 binds only `layers[]` (`name`, `description`, `nodeIds`), but Success Criterion 4 and the Correction 1 cross-check need `nodes[].id` and `nodes[].type` for the type breakdown and the `filePath` check. Row 7 binds `analyzedFiles`, but its reconciliation (224-225) needs the file-level node count from `nodes[]`. Each row is declared binding (169-170), so these rows are incomplete. Fix: add the node fields to rows 2 and 7.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:172-180"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Integration with 363 is narrower than the architecture requires",
+   "description": "The architecture's 363 table (360-arch:219-221) names `tour[]` node ordering for Solution Approach, `config` nodes for Initial Technical Direction, and test/CI config nodes for Development Approach. This mapping binds `tour[]` as `order`, `title`, `description` only (178), so tour `nodeIds` are not bound. `config` nodes are bound nowhere, and Development Approach has no row. The design still says 363 \"reuses the extraction mapping verbatim\" (36-38) and that tour feeds Solution Approach (300-301). The slice plan says tour ordering is \"the signal for which components matter most\" (360-slices:89-90), but the design uses tour only for reading order. Fix: bind `tour[].nodeIds` and the config-node selection, or state that 363 reads them directly. Also say where in `understand.md` the mapping lives, so 363 and 364 have something stable to reference.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:299-301"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The analysis-template description is wrong, and the reuse decision rests on it",
+   "description": "The design says the reference's \"ten-part structure\" includes \"security, performance, operations\". The reference has eight numbered sections (user/reference/analyze-codebase-prompt.md:49-183: Identity & Stack, Architecture, Build/Test/Deploy, Code Quality, Issue Tracker, AI Agent Integration, Risks, Deep-Dive Plan). Its own diagram says \"8-section\" (358). None of the sections is security, performance, or operations. The decision to adopt no template may still hold, but its justification misstates the source. Fix: say eight sections and cite them, and drop the invented list.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:266-267"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The identity section is outside the architecture's comprehension output",
+   "description": "The architecture's comprehension document lists \"layers, complexity hotspots, entry points, dependency observations\" (360-arch:161-163). Identity is not listed, and it is not in the slice plan's 362 criteria (360-slices:97-105). Its only named consumer is 363, which reads `project.languages` and `project.frameworks` through the mapping (360-arch:220), not from this document. Either cut the rendered section and keep the `project.*` row in the mapping if 363 needs it, or name it as a deliberate extension with its reason.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:195-198"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Proportionality: the design is heavier than a 3/5 slice needs",
+   "description": "Cuts, heaviest first:\n- (a) The \"Verified graph facts\" table (90-109) is a measurement log. Move it to the DEVLOG, or let walkthrough step 1 carry it, since that step re-measures anyway. Drop rows nothing consumes, such as `languageLesson` 9/15.\n- (b) \"Interfaces Required\" (80-88) restates fields that the mapping and section detail already bind.\n- (c) \"Read discipline, unchanged\" (282-293) restates 361, and its heading contradicts its own widening. Reduce it to one sentence.\n- (d) Success Criteria 1-3 and 9 restate the mapping and read discipline.\n- (e) Walkthrough runs 5-6 re-test 361's empty-tour and missing-key cases. Keep only the entry-point and coverage-discrepancy paths.\n- (f) The template discussion (266-271) can be one sentence.\n\nKeep the mapping table, the corrections, and the coverage section.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md#verified-graph-facts"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Walkthrough steps 5 and 6 never exercise the path they name",
+   "description": "- Step 5 runs `cd \"$S/real/.understand-anything\"`. Root resolution is the git toplevel, falling back to the working directory (361 slice:104-105), so the skill looks for `.understand-anything/.understand-anything/knowledge-graph.json` and takes the absent-graph path.\n- Step 5 writes the tampered graphs to `kg-empty-tour.json` and `kg-no-entrypoints.json` but never moves them over `knowledge-graph.json`, so the skill reads the untampered graph and no gap marker appears.\n- `$S` is never set.\n- `config.json` and `.understandignore` are not copied, so the coverage section shows gap markers in every run, contrary to \"every other section is unaffected\".\n- Step 6 writes `meta-wrong.json` (416) but never replaces `meta.json`, so the skill reads 238 and reports no discrepancy. It also does not say to use a scratch copy, though step 5 forbids touching the real graph.\n\nFix: run from the scratch root without `cd`, set `S`, copy the two other files, move each tampered file into place in the scratch copy, and state that step 6 runs in scratch.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:394-419"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Existing installations keep the old skill, and no step refreshes it",
+   "description": "`sq skills install` copies every pack `*.md` with `shutil.copy2` (src/squadron/skills/installer.py:87-88). A user who installed after 361 keeps the 361 skill after 362 merges, which produces the layer counts the design calls wrong (1 and 2 instead of 34 and 6). The walkthrough runs the repo file directly, so it never tests the installed copy, and the design has no reinstall step. Fix: add a step that runs `sq skills install analysis`, reads the receipt, and confirms the installed `understand.md` matches the repo file. Or state the reinstall requirement in the design.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md#verification-walkthrough"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The Risk Assessment says 361 preflight handles drift, but preflight never validates the fields this slice reads",
+   "description": "The design says upstream drift \"is handled by the unchanged 361 preflight\". Preflight checks only the five top-level keys and the non-empty arrays (361 slice:123-130). The design reads at least eight more fields: `project.*`, `tags`, `languageNotes`, `tour[].description`, `edges[].weight` and `direction`, `analyzedFiles`, `config.json`, and `.understandignore`. A renamed subfield becomes a `[GAP]` identical to a genuinely empty value, although the architecture separates absence from malformation (360-arch:130-136). Fix: state that subfield drift surfaces only as gaps, with a Test Case line for it, or add shape checks for the fields the design reads.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:447-448"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Edge cases that belong as one-line Test Cases",
+   "description": "The design does not say what happens when:\n- a file-level node lacks `complexity` or `tags`. Slice 361 names this as the likely gap case (361 slice:253). A null value is not \"outside the observed ordinal set\" (210-213), so the node drops out of the tier count without a marker;\n- `meta.json` is present but the `analyzedFiles` key is absent (the row 7 fallback names only \"the unreadable file\", 180);\n- `.understandignore` is missing (a gap) versus comment-only (defaults), which resolve the same \"no patterns\" state two ways (232-235).\n\nEach is one Test Case line.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:224-235"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Some listed fields are unused, and some ordering ties are undefined",
+   "description": "`edges[].direction` is listed as used (86), but no mapping row or section uses it. Rows 2 and 3 leave ties and layer order undefined (175-176). Row 6's \"ties by weight\" does not say whether weight is summed or maxed (179).",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:86"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "\"Unchanged\" conflicts with the edits the same sections make",
+   "description": "Lines 258 and 282 say the reference document and the read discipline are \"unchanged\". The same sections add a cross-reference line (279-280) and widen the node filter (286-289). Say \"changed only by\" in both places.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:258"
+  }
+ ]
+}

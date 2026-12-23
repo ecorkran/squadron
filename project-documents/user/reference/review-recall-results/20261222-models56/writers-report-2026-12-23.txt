@@ -1,0 +1,56 @@
+Producer replay - design   reviewer: haiku-xhigh   judge: fable-high (prompt 
+1d37ac)
+  config                                               n  failed  accepted  rounds  cost (priced)            time    BT     W-L-T   pairs
+  ───────────────────────────────────────────────────  ─  ──────  ────────  ──────  ───────────────────────  ──────  ─────  ──────  ───────────────────
+  opus-high (claude-opus-5-6, sdk, effort high)        5  0/5     5/5       1       $4.29 (15 of 15 priced)  17m09s  24.33  19-0-1  20 (1 inconsistent)
+  opus5-high (claude-opus-5-5, sdk, effort high)       5  0/5     5/5       1       $3.12 (15 of 15 priced)  17m26s  1.08   10-8-2  20 (2 inconsistent)
+  fable-medium (claude-fable-5-2, sdk, effort medium)  5  0/5     5/5       1       $5.57 (19 of 19 priced)  16m59s  0.76   9-10-1  20 (1 inconsistent)
+  sonnet-high (claude-sonnet-5-6, sdk, effort high)    5  0/5     5/5       1       $2.53 (17 of 17 priced)  16m12s  0.60   8-11-1  20 (1 inconsistent)
+  original                                             —  —       —         —       —                        —       0.08   1-18-1  20 (1 inconsistent)
+slices: 924, 926, 929, 930, 931 · position consistency 94% (47 of 50) · prompt 
+identity: squadron 0.25.20, cf 0.19.34, guide v0.18.1; squadron 0.25.20, cf 
+0.19.34, guide v0.19.1
+warning: the judge's model (claude-fable-5-2) is also a contestant's model
+
+Producer replay - design   reviewer: haiku-xhigh   judge: opus5-high (prompt 
+1d37ac)
+  config                                               n  failed  accepted  rounds  cost (priced)            time    BT    W-L-T   pairs
+  ───────────────────────────────────────────────────  ─  ──────  ────────  ──────  ───────────────────────  ──────  ────  ──────  ───────────────────
+  opus-high (claude-opus-5-6, sdk, effort high)        5  0/5     5/5       1       $4.29 (15 of 15 priced)  17m09s  4.18  14-0-6  20 (6 inconsistent)
+  fable-medium (claude-fable-5-2, sdk, effort medium)  5  0/5     5/5       1       $5.57 (19 of 19 priced)  16m59s  1.06  7-6-7   20 (7 inconsistent)
+  opus5-high (claude-opus-5-5, sdk, effort high)       5  0/5     5/5       1       $3.12 (15 of 15 priced)  17m26s  0.97  7-7-6   20 (6 inconsistent)
+  sonnet-high (claude-sonnet-5-6, sdk, effort high)    5  0/5     5/5       1       $2.53 (17 of 17 priced)  16m12s  0.56  6-12-2  20 (2 inconsistent)
+  original                                             —  —       —         —       —                        —       0.42  3-12-5  20 (5 inconsistent)
+slices: 924, 926, 929, 930, 931 · position consistency 74% (37 of 50) · prompt 
+identity: squadron 0.25.20, cf 0.19.34, guide v0.18.1; squadron 0.25.20, cf 
+0.19.34, guide v0.19.1
+warning: the judge's model (claude-opus-5-5) is also a contestant's model
+
+Producer replay - tasks   reviewer: haiku-xhigh   judge: fable-high (prompt 
+1d37ac)
+  config                                               n  failed  accepted  rounds  cost (priced)            time    BT    W-L-T   pairs
+  ───────────────────────────────────────────────────  ─  ──────  ────────  ──────  ───────────────────────  ──────  ────  ──────  ───────────────────
+  opus-high (claude-opus-5-6, sdk, effort high)        4  0/4     4/4       1.5     $4.07 (14 of 16 priced)  19m30s  7.08  13-2-1  16 (1 inconsistent)
+  sonnet-high (claude-sonnet-5-6, sdk, effort high)    4  0/4     3/4       1       $2.33 (14 of 15 priced)  16m52s  3.18  11-5-0  16
+  fable-medium (claude-fable-5-2, sdk, effort medium)  4  0/4     3/4       2       $4.49 (16 of 17 priced)  19m49s  2.36  9-5-2   16 (2 inconsistent)
+  opus5-high (claude-opus-5-5, sdk, effort high)       4  0/4     1/4       2       $1.97 (14 of 17 priced)  13m39s  0.44  4-10-2  16 (2 inconsistent)
+  original                                             —  —       —         —       —                        —       0.04  0-15-1  16 (1 inconsistent)
+slices: 924, 929, 930, 934 · position consistency 92% (37 of 40) · prompt 
+identity: squadron 0.25.20, cf 0.19.34, guide v0.19.1; squadron 0.25.20, cf 
+0.19.34, guide v0.20.3
+warning: the judge's model (claude-fable-5-2) is also a contestant's model
+
+Producer replay - tasks   reviewer: haiku-xhigh   judge: opus5-high (prompt 
+1d37ac)
+  config                                               n  failed  accepted  rounds  cost (priced)            time    BT     W-L-T   pairs
+  ───────────────────────────────────────────────────  ─  ──────  ────────  ──────  ───────────────────────  ──────  ─────  ──────  ───────────────────
+  opus-high (claude-opus-5-6, sdk, effort high)        4  0/4     4/4       1.5     $4.07 (14 of 16 priced)  19m30s  29.79  15-0-1  16 (1 inconsistent)
+  sonnet-high (claude-sonnet-5-6, sdk, effort high)    4  0/4     3/4       1       $2.33 (14 of 15 priced)  16m52s  2.10   10-6-0  16
+  fable-medium (claude-fable-5-2, sdk, effort medium)  4  0/4     3/4       2       $4.49 (16 of 17 priced)  19m49s  1.47   9-7-0   16
+  opus5-high (claude-opus-5-5, sdk, effort high)       4  0/4     1/4       2       $1.97 (14 of 17 priced)  13m39s  0.34   4-10-2  16 (2 inconsistent)
+  original                                             —  —       —         —       —                        —       0.03   0-15-1  16 (1 inconsistent)
+slices: 924, 929, 930, 934 · position consistency 95% (38 of 40) · prompt 
+identity: squadron 0.25.20, cf 0.19.34, guide v0.19.1; squadron 0.25.20, cf 
+0.19.34, guide v0.20.3
+warning: the judge's model (claude-opus-5-5) is also a contestant's model
+

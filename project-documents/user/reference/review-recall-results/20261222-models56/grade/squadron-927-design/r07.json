@@ -1,0 +1,82 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "D6 rests on a state the parser never produces, and its fix mislabels every derived-verdict review",
+   "description": "D6 assumes \"a PASS parsed with `fallback_used=True` (verdict read, findings not)\". `parse_review_output` sets `fallback_used=True` in exactly two branches:\n- `src/squadron/review/parsers.py:972-993`: the verdict was UNKNOWN and is derived from findings that did parse, so `findings` is non-empty.\n- `src/squadron/review/parsers.py:1023-1025`: the mismatch branch, which fires only for `CONCERNS`/`FAIL` with no findings.\n\nSo a PASS with `fallback_used=True` always has findings, and the case D6 protects can only come from a hand-built result. SC7 (line 292) tests that unreachable state.\n\nThe fix itself does harm. If the notice renders \"whenever `fallback_used` is set, after any findings\", every derived-verdict review would carry `## Findings Not Parsed` with the text \"A verdict of X was parsed, but no findings could be extracted\" (`src/squadron/review/persistence.py:533-539`) directly under the findings that were parsed. That would be true or not regardless of truncation. The same applies to `_display_terminal` (`src/squadron/cli/commands/review.py:180-207`), which would print \"verdict parsed, findings did not.\"\n\n**Fix:** drop D6, SC7, and the D6 rows in `persistence.py`/`cli/commands/review.py` from the Component Structure table (lines 74\u201375). `fallback_used` with empty findings, the one case the notice exists for, can't reach the cap.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:158-162"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The cap on a derived PASS writes a false statement and erases `verdictSource: derived`",
+   "description": "D4 applies to any `verdict is PASS`, and that includes a PASS that `_verdict_from_findings` derived (`verdict_source = DERIVED`, `parsers.py:991-993`). Derived verdicts are normal: they happen whenever the model reshapes its `## Summary`. For those, the synthetic finding's sentence \"The model's own verdict was PASS\" (line 148) is false, because the model stated no verdict. D5 also overwrites `DERIVED` with `IMPOSED`, which drops the fact slice 919 put into frontmatter for gates to read.\n\n**Fix:** add Test Cases lines:\n- \"truncated + derived PASS + no successful tool call \u2192 CONCERNS, `verdictSource: imposed`, finding text says 'The verdict derived from the findings was PASS'\".\n- \"truncated + stated PASS \u2192 text says 'The model's own verdict was PASS'\".\n\nParameterize the finding text on the prior `verdict_source`.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:127-152"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The synthetic finding names the wrong limit and the wrong remedy on the D3 (total-injection) path",
+   "description": "There is one finding template. It hard-codes \"(review.max_file_size_bytes)\" and the advice \"Raise review.max_file_size_bytes\". Under D3 (lines 123\u2013125) the diff was dropped by `max_total_injection_bytes` (`review_client.py:378-384`), and 0 characters reached the model. Overview line 19 calls this \"the second, worse path\". The artifact would tell the operator to raise a limit that wasn't the cause.\n\nThis happens in normal use on the no-tools path: file bodies are injected before the diff (`review_client.py:392-424`) and use up the 500 KB default budget.\n\n**Fix:** carry which limit applied on `DiffInjection` (for example a `limit_key` field), and add a Test Cases line: \"diff skipped by total limit \u2192 finding says 0 of N characters reached the model (review.max_total_injection_bytes) and advises raising that key\".",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:141-150"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 6 runs only the SDK profile and leaves out gemini, so D9's capture can't happen as written",
+   "description": "Step 6 says \"for each profile (sdk, openai, openrouter, local)\", but every run uses `--model sonnet`. `sonnet` resolves to `profile = \"sdk\"` (`src/squadron/data/models.toml:45-47`), so the step runs the SDK four times. D9 (line 185) and the only mitigation for the slice's one named risk (lines 359\u2013363) depend on this capture.\n\nThe list also leaves out `gemini`, an OpenAI-provider profile with its own base URL (`src/squadron/providers/profiles.py:61-67`). D8's `chunk.model` stamping will apply to it, so it can false-positive just like openrouter.\n\n**Fix:** name one command per profile, for example `sq review slice 927 --model gpt54` (openai), `--model glm52` (openrouter), `--model flash3` (gemini), and a local alias. Add gemini to D9's capture list and to the Risk section.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:348-353"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 1's expected result depends on the model choosing PASS",
+   "description": "The cap only fires on a stated PASS. With a 20 KB cap, the model sees `_truncate`'s marker \"[truncated at 20KB \u2014 file too large for API review]\" (`review_client.py:331-332`), and it may well return CONCERNS on its own. Then there's no synthetic finding and no `verdictSource: imposed`, even though the implementation is correct. Step 3 handles the same kind of nondeterminism with \"Record which occurred\". Steps 1 and 2 don't.\n\n**Fix:** have steps 1\u20132 record the model's own verdict. When it wasn't PASS, mark the run as not exercising Part B and rely on SC4's stubbed-provider unit test. Or re-run until a PASS is observed and record how many attempts it took.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:315-320"
+  },
+  {
+   "i": 5,
+   "severity": "NOTE",
+   "title": "Wrong call-site and caller claims in Development Approach step 2",
+   "description": "- \"Its two `review_client` call sites\": there is one, at `review_client.py:154`.\n- `test_injection_decision.py` has no direct call to `_inject_file_contents`. Line 283 is a comment, and the tests there go through `run_review_with_profile`.\n\nThe listed direct callers that do need updating are `test_content_injection.py` (around 20 sites doing `\"x\" in result`, which turn into silent `False` against a tuple), `test_convention_root.py:39,58-59`, and `test_review_client.py:224`. That last one is a patch whose `side_effect=lambda p, *a, **k: p` returns a `str` and will break tuple unpacking.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:370"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "The OpenAI accumulation point is under-specified",
+   "description": "State Management says both agents reset their model list at the top of `handle_message` \"like `_tool_calls_made`\". In the OpenAI agent, `tool_calls_made` is a local in `_run_agentic_loop` (`providers/openai/agent.py:410`), not an instance attribute.\n\n`_stamp_tool_telemetry` receives only the last `turn` (`agent.py:531-538`). Stamping a value accumulated across turns means either adding a parameter or adding instance state. The no-tools branch (`agent.py:238`) also calls the stamp and has to pass the single turn's model.\n\nThe model read also has to move above the `if not chunk.choices: continue` at `agent.py:287`, which D8 implies but Component Structure (line 73) doesn't say.\n\n**Fix:** state the mechanism in one line.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:105"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Diff key present but `_run_git_diff` returns None: `DiffInjection` is undecided",
+   "description": "D2 defines only \"no `diff` key\" (None) and \"diff part of the review\". If `_run_git_diff_filenames` succeeds (the EmptyDiffError guard passes) but the second `git diff` fails (`review_client.py:422-424`, which returns None), there's nothing to measure. Writing `DiffInjection(0, 0)` would render `diffTruncated: false`, which falsely says the model saw the whole diff. This is rare, so it's a NOTE.\n\n**Fix:** add a Test Cases line, \"diff key present, git diff fails \u2192 `diffTruncated: true`, `diff_chars: null`\", or whatever the decided result is.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:117-119"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Prepending the synthetic finding renumbers the model's findings, and it skips 904's location convention",
+   "description": "`structured_findings` assigns `F###` by position (`models.py:253-256`). The parser's location warnings already logged `F001\u2026` for the model's own findings (`parsers.py:844`), so after a prepend the persisted ids no longer match the logs. Every parser-produced finding carries `location` (normalized to `unverified` per slice 904). The synthetic finding at line 152 carries none.\n\n**Fix:** append the synthetic finding instead of prepending it. That keeps the model's ids stable, and SC4 would then say \"the synthetic finding present\". Set `location=\"unverified\"`.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:132"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The `sq review pr` comment surface isn't mentioned",
+   "description": "`review/pr_comment.py:48-64` posts `result.verdict`, `result.structured_findings`, and `result.model` to the code host. After this slice, a PR comment will show the imposed CONCERNS, the synthetic finding, and the answering model, but neither the `requested` id nor the diff counts.\n\nPR diffs are the large-diff case, so it's worth one line in Data Flow saying the comment follows `ReviewResult` and gets no truncation line.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:96-101"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Small inaccuracies in examples and claims",
+   "description": "- The Artifact Contract shows `toolsGiven: [Read, Grep, Glob]`. `code.yaml:57` declares `[read_file, list_files, grep]`, and both agents stamp canonical squadron names (`providers/sdk/agent.py:74-78`).\n- Line 46 says `round_diff` \"never passes through `_truncate`\". It's an ordinary `inputs` key (`review/addressed/judge.py:102`). When it holds a single changed path that is a real file and bodies are injected, `_inject_file_contents` reads that file through `_add_injection`/`_truncate` (`review_client.py:392-416`). This is harmless to this slice's scope.\n- D4's `(tool_calls_made or 0)` (line 131) contradicts the \"never `or 0`, for counts\" rule at line 216. The None-as-zero choice is deliberate (line 135), so reword the convention to say so.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:231"
+  }
+ ]
+}

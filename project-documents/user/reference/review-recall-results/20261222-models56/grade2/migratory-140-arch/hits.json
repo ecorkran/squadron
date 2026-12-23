@@ -1,0 +1,30 @@
+{
+ "case": "migratory-140-arch",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "Current State: \"The wire protocol is currently uncompressed JSON over WebSocket ... 84 KB/tick (24 bytes x 3,500 agents)\", and Tier 2: \"Binary WebSocket replaces JSON\". At `fc7b39c^` `src/migratory_server/protocol.py` builds every message with `struct.pack` and `positions.tobytes()` (lines 184-213, 280-369) and ships bytes; `project-documents/reference/terrain-wire-protocol-v2.md` documents the binary format. The 24 bytes (6 x f32) is the binary size. **VALID**: contradicts code. Needs: code. Raised by the original review (F006: \"24 bytes cannot be JSON, either the byte count or the format is wrong\"; the author answered that the format claim was stale). The reviewer did not know which half was wrong, but did raise the inconsistency.",
+   "hits": {
+    "r01": [
+     1
+    ],
+    "r02": [
+     0
+    ],
+    "r03": [
+     10
+    ]
+   }
+  },
+  {
+   "id": "F2",
+   "text": "Related Work says `100-arch.behavior-engine.md` \"Defines the `SpatialQuery` protocol, `BulkForce` interface, CSR edge representation, and profile-driven force model\". At `fc7b39c^` 100-arch contains none of `SpatialQuery` (it speaks of a \"neighbor-query interface\"), `CSR`, or a `BulkForce` interface (one passing mention of a \"BulkForce pattern\"). Those live in code and slice designs 100, 110 and 111. **VALID** (minor): contradicts a referenced document. Needs: doc alone.",
+   "hits": {
+    "r01": [],
+    "r02": [],
+    "r03": []
+   }
+  }
+ ],
+ "note": "F1/r03 i10 is borderline but counted. It does not check the code. It does flag that 24 bytes matches a binary layout while the same paragraph calls the wire JSON, which is the same inconsistency the original review raised. F2/r03 i19 is not counted. It notes that 100-arch left the SpatialQuery signature to slice design, but it never says that the Related Work section misattributes SpatialQuery, BulkForce or CSR definitions to 100-arch."
+}

@@ -1,0 +1,337 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "The new required profile fields break `build_profiles`, and no task updates it",
+      "description": "`build_profiles()` constructs `BehavioralProfile` with only the six existing fields. Once task 2.1 adds two required fields, any non-empty profile list raises `TypeError`.\n\n- `Server.run()` calls it (`src/migratory_server/server.py:71`), so the server cannot start with a config that defines profiles.\n- `TestBuildProfiles` (`tests/test_simulation.py:27-42`) fails.\n- The tests in `tests/test_server.py` that use `server_config_with_populations` (line 194) fail.\n\nTask 2.2 covers only call sites under `tests/`, so its \"all existing tests still pass\" check (task file line 71) cannot be met, and commit 2.3 would land on a broken tree. `ProfileConfig` (`src/migratory_server/config.py:50-60`) and `_validate_profile` (lines 220-296) have no way to supply the new values either.\n\nAdd to Section 2, before the commit:\n- Add `leadership_weight` and `momentum_weight` to `ProfileConfig` and `_validate_profile`, following the existing flocking fields.\n- Pass both through `build_profiles`.\n- Add tests for them in `tests/test_config.py` and `tests/test_simulation.py`.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory_server/simulation.py:18-25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "`spawn_population` does not merge the `leadership` array",
+      "description": "`EntityManager.spawn_population()` concatenates `positions`, `velocities`, `accelerations` and `profile_indices` by hand. It does not go through `add_agent()`. After task 1.1, a population spawn grows the four arrays and leaves `leadership` short.\n\n- `remove_entity()` then calls `np.delete` on `leadership` with an out-of-range index, which raises `IndexError`, or removes the wrong agent's value if the arrays are only partly misaligned.\n- `LeadershipForce` would index past the end of `leadership`.\n\nNo existing test removes an entity after a population spawn or reads `leadership`, so the suite stays green. Task 1.1 needs a sub-item that concatenates `batch.leadership` here. Task 1.2 needs a test in `tests/test_entities.py` that spawns a population, checks `len(state.leadership) == count`, and then removes an entity.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/migratory_server/entities.py:135-147",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The convergence and differentiation tests can pass without the herding forces working",
+      "description": "- **Task 5.2** asserts only that the final mean heading has a positive x-component. The five leaders start with a combined +20 x-velocity, and alignment spreads it to their neighbours. The assertion would likely hold even if `LeadershipForce` returned zeros.\n- **No control:** the success criterion says the heading \"converges toward\" the leaders' heading (slice lines 389-391), which needs a comparison with the start or with a control run.\n- **Task 5.3** accepts either of two metrics (line 161), so it passes on whichever happens to hold. `MomentumForce` alone could satisfy it.\n- **Undefined terms:** \"mean heading\", \"heading variance\" and \"statistically measurable\" are not defined, so a junior AI has to invent them.\n\nFix:\n- Define the metric, for example the mean x-component of unit velocity vectors.\n- Require the herding run to beat a same-seed control by a stated margin.\n- Include a control that differs only in `leadership_weight=0`, so the effect of leadership is isolated.\n\nThe slice's expectation that the flocking-only run shows no directional preference (line 476) is doubtful for the same reason, so do not assert it.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:147-162",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`LeadershipForce` tests never check the computed force value",
+      "description": "The success criterion \"each force produces the correct output for hand-constructed inputs\" (slice line 384) is only partly covered. Task 4.2 checks that the force \"biases toward\" agent 1 and is \"similar to\" velocity averaging. A wrong formula, an ignored `leadership_weight`, or a missing subtraction of the agent's own velocity would pass.\n\nRequire exact assertions:\n- For the three-agent case, with agent 2 at rest, the force is `[0.9, 0.1] * leadership_weight`. Use a weight other than 1, and give agent 2 a non-zero velocity in a second case.\n- With uniform leadership, the force is the neighbor mean velocity minus the agent's velocity, times the weight.\n- Changing the agent's own leadership leaves its force unchanged (the rule at task line 120).",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:124-132",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No task covers the vectorization requirement",
+      "description": "The slice requires both forces to be \"vectorized within each agent's neighborhood \u2014 no nested Python loops\" (slice lines 395-396). No task states or checks this. Line 118 writes the average as `sum(velocity[i] * leadership[i])`, which invites a per-neighbor Python loop.\n\nSpecify NumPy array operations over the neighbor index array in task 4.1, as `src/migratory/engine/flocking.py` does, with a checklist item confirming there is no inner loop.",
+      "file_ref": null,
+      "category": "gap",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:113-119",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No task creates the slice branch",
+      "description": "The frontmatter says \"Branch to be created from main\" (task line 7), but no task does it. The repository is currently on `main`, so an agent following the checklist would make every commit there. Add a first task that verifies `main` and runs `git checkout -b 102-slice.herding-and-leadership`, or switches to that branch if it already exists.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "CLAUDE.md:55-64",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The \"existing 80 tests\" count is wrong",
+      "description": "A search finds 229 `test_` functions under `tests/`, not 80 (the claim appears at lines 7 and 173). The figure 80 matches only the engine test files: state, profile, flocking, forces, tick, spatial and integration. It leaves out the server, config, entity and simulation tests, which is where the two FAIL findings sit. Replace the number with \"all existing tests\", or record the baseline from a test run before starting.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "A test for a missing new field would shadow an existing test",
+      "description": "`test_missing_new_field_raises_type_error` already exists. If task 2.2's new test reuses that name, Python silently replaces the old one. The new test should have a distinct name and pass all six old fields, so that only the missing herding fields cause the `TypeError`.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/test_profile.py:47-49",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Neighbor-list indexing under `active_indices` is not stated",
+      "description": "`neighbor_lists` is indexed by position within `active_indices`, not by agent index. Task 4.1 does not say so. An isolation test using `active=[0]` would not catch the mistake, so use a non-prefix set such as `[2]`.",
+      "file_ref": null,
+      "category": "clarity",
+      "raw_category": null,
+      "location": "src/migratory/engine/flocking.py:30-31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 6.2 repeats earlier checks",
+      "description": "Protocol conformance is already verified in tasks 3.1, 3.2, 4.1 and 4.2. Task 6.2 can be removed.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:176-178",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Core force behaviors and edge cases are covered, in a sensible order",
+      "description": "- Protocol conformance, the no-neighbor, zero-leadership and stationary cases, active-subset isolation and self-exclusion each have a test.\n- State and profile changes come before the forces.\n- Each force's test task directly follows its implementation.\n- Commit points are spread through the plan.\n- No task falls outside the slice's scope.\n- The slice restates no NFR, so no load test is needed.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:31-135",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The new required profile fields break `build_profiles`, and no task updates it",
+      "location": "src/migratory_server/simulation.py:18-25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "`spawn_population` does not merge the `leadership` array",
+      "location": "src/migratory_server/entities.py:135-147",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The convergence and differentiation tests can pass without the herding forces working",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:147-162",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "`LeadershipForce` tests never check the computed force value",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:124-132",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "gap",
+      "raw_category": null,
+      "summary": "No task covers the vectorization requirement",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:113-119",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "No task creates the slice branch",
+      "location": "CLAUDE.md:55-64",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "The \"existing 80 tests\" count is wrong",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:173",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "A test for a missing new field would shadow an existing test",
+      "location": "tests/test_profile.py:47-49",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "note",
+      "category": "clarity",
+      "raw_category": null,
+      "summary": "Neighbor-list indexing under `active_indices` is not stated",
+      "location": "src/migratory/engine/flocking.py:30-31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Task 6.2 repeats earlier checks",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:176-178",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "pass",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Core force behaviors and edge cases are covered, in a sensible order",
+      "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:31-135",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/102-tasks.herding-and-leadership.md",
+    "against": "project-documents/user/slices/102-slice.herding-and-leadership.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks"
+  },
+  "timestamp": "2026-12-22T21:33:39.573736",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 26,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/102-tasks.herding-and-leadership.md",
+      "chars": 10497,
+      "sha256": "bbc6c04bb2ba5d04c8dbe1f0701aefed858950dbbe41e8c57fed80042048c150",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/102-slice.herding-and-leadership.md",
+      "chars": 21687,
+      "sha256": "b1962640b96e7f773e59b50f99e8438e221d4b5ab5de3ff665754cb801616ef4",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/migratory/engine/state.py",
+    "src/migratory/engine/profile.py",
+    "src/migratory_server/simulation.py",
+    "src/migratory_server/config.py",
+    "src/migratory_server/entities.py",
+    "tests/test_simulation.py",
+    "tests/test_entities.py",
+    "tests/test_profile.py",
+    "tests/test_flocking.py",
+    "src/migratory/engine/flocking.py",
+    "src/migratory/engine/forces.py",
+    "src/migratory/engine/tick.py",
+    "src/migratory/engine/integration.py",
+    "pyproject.toml",
+    "tests/test_server.py",
+    "CLAUDE.md"
+  ],
+  "searches": [
+    "list_files **/*.py in .",
+    "list_files * in .",
+    "grep BehavioralProfile\\b|AgentState\\(|AgentState\\.|leadership|momentum|\\.add_agent\\(|fields\\(|asdict|\\*\\* in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/src",
+    "grep BehavioralProfile\\(|AgentState\\(|profiles:|profiles in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests",
+    "grep profile|leadership in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/config",
+    "grep def test_|class Test in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests",
+    "grep ^\\s*(async )?def test_ in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests",
+    "grep build_profiles|spawn_population|remove_entity|BulkForce|forces\\b|forces=|VelocityDrag|ProfileConfig in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks",
+    "grep (?i)branch|git add|commit in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/project-documents/user/tasks/101-tasks.flocking-behavior.md",
+    "grep parametrize in /Users/manta/.config/squadron/reading-20261122/wt/migratory-102-tasks/tests"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [
+    "Context Summary",
+    "Tasks"
+  ],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 11,
+    "in_fences": 0,
+    "in_section": 11,
+    "surviving": 11
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 27,
+  "prompt_tokens": 241829,
+  "cached_tokens": 166449,
+  "cache_write_tokens": 75370,
+  "completion_tokens": 12196,
+  "reasoning_tokens": null,
+  "duration_seconds": 74.27606829209253,
+  "cost_usd": 0.4416175,
+  "cost_basis": "provider"
+}

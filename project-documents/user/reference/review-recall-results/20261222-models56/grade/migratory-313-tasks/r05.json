@@ -1,0 +1,75 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "No task makes `config_to_yaml` serialize the enum (SC5)",
+   "description": "SC5 requires `config_to_yaml` to emit `policy` as a plain string. The task file limits `config.py` changes to \"enum + field + loader validation\" (line 31), and Tasks 1.1\u20131.3 never touch `config_to_yaml`.\n\nThe slice design (lines 224\u2013227) says `yaml.dump` serializes a `StrEnum` as a plain string automatically. That is wrong. PyYAML matches `str` by exact type, so a `StrEnum` member is written as a `!!python/object/apply:` tag, which `yaml.safe_load` in `load()` rejects.\n\n`policy` defaults to `OPEN`, itself an enum member, so every config is affected:\n- The new round-trip test in Task 1.4 fails.\n- The existing `TestConfigToYaml` tests (`tests/test_config.py:764-817`) fail.\n- The header-parsing tests in `tests/test_logging_sim.py` (lines 127 and 341) fail.\n- `SimulationLogger` writes this YAML into log headers (`logging_sim.py:69`), so replay of new logs breaks.\n\nThe current code needed a `_serialize_for_yaml` helper (`config.py:657-669`) that the plan never mentions. Add a sub-item to Task 1.3 that converts `StrEnum` values to `.value` before dumping, and run `tests/test_logging_sim.py` in Task 1.4. The round-trip test should also compare the whole `ServerConfig`, since SC5 asks for equality and Task 1.4 checks only the policy.",
+   "location": "src/migratory_server/config.py#config_to_yaml"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Marked complete, but the Task 3.4 integration tests do not exist (SC10, SC11)",
+   "description": "The frontmatter says `status: complete` (line 9), yet every checkbox is `[ ]`.\n\n- **Missing tests:** `tests/test_simulation.py` has no `TestBoundsPolicyIntegration` class and never references `BoundsPolicy` or `apply_bounds_policy`. The only other `SimulationManager` tests that set a policy cover `SOFT`. No test covers the 50-step OPEN/WRAP/REFLECT check (SC11) or the check that `OPEN` skips the call (SC10).\n- **Unmet criterion:** Task 3.1 says `SimulationManager(...)` requires `world_bounds`. The code has `world_bounds: WorldBoundsConfig | None = None` with a fallback to the entity manager (`simulation.py:64-75`).\n\nReopen Task 3.4 and add the tests. Then either make the parameter required or change the design and Task 3.1 to describe the fallback. Check off only the items that are done.",
+   "location": "tests/test_simulation.py"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The plan no longer matches the code it describes",
+   "description": "Sections 1\u20134 are written as new work, but most of it is already in the tree, and slice 314 has since extended it. Following the text literally would undo slice 314:\n- Task 1.1 defines `BoundsPolicy` with three members. The enum now also has `SOFT`.\n- Task 1.2 makes `policy` the third field, with nothing after it. `WorldBoundsConfig` now also has `soft_bounds`.\n- Task 1.3 ends with `WorldBoundsConfig(...)` receiving only `policy=policy`. The loader now also validates and passes `soft_bounds`.\n- Tasks 2.1 and 2.3 say to create `bounds_enforcement.py` and its test file, which both exist. The three-way `match` in Task 2.1 omits the current `SOFT` case.\n\nThe line references are also stale. `WorldBoundsConfig` is at line 47, not 25, and `_validate_world_bounds` is at line 180, not 156. Mark the finished tasks as done and limit the open work to what is missing.",
+   "location": "src/migratory_server/config.py:17-23"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The reflect velocity-flip test cannot pass with the file's normal setup",
+   "description": "`test_reflect_policy_flips_velocities_at_edges` places an agent at `(99, 50)` with velocity `(10, 0)` in a 100-wide world, steps once and expects `vx < 0`. The task gives neither `dt` nor `max_speed`.\n\nMost of `tests/test_simulation.py` uses `dt=0.05`, and its `_profile()` helper sets `max_speed=5.0`. The integrator clamps speed before moving the agent (`integration.py:42-44`), so the agent only reaches `x = 99.25`. Even without the clamp it reaches 99.5. It never crosses the edge, so the velocity does not flip.\n\nState values that force a crossing, such as `max_speed=10.0` with `dt=0.2`, or start the agent at `x = 99.9`. Also note that `spawn_entity` sets velocity to zero, so the test must write `em.state.velocities` directly.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:231"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The final verification needs a person and a viewer that is not in the repo",
+   "description": "Task 5.2 is a \"Manual viewer walkthrough\", and Steps 5\u20137 require someone to watch agents on screen. I found no WebSocket client for the server under `reference/`, so the implementing agent cannot complete it. Nothing here needs human access or approval.\n\nThe agent can check SC14 directly:\n- Run `python -m migratory_server --config <file>` in the background.\n- Connect a short `websockets` client to `ws://localhost:8765`.\n- Decode frames with `migratory_server.protocol.deserialize_message`.\n- Assert that positions stay in range for `wrap` and `reflect`, and eventually leave it for `open`.\n- Stop the server with SIGINT and check for a clean shutdown.\n\nReplace Steps 5\u20137 with that script.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:295-306"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The walkthrough edits a tracked config and can leave it in the wrong state",
+   "description": "Steps 6 and 7 hand-edit `config/test.yaml` to `reflect` and then `open`, and Step 8 restores it by hand. If the run stops between those steps, the file keeps the wrong policy and no command in the plan restores it.\n\nStep 8 also allows \"whichever policy you want to keep\", which contradicts SC12's requirement that `config/test.yaml` use `wrap`. No later task checks the value.\n\nWrite the `reflect` and `open` variants to temporary files and pass them with `--config`, so the tracked file never changes.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:304-306"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Commit points are checkbox tasks instead of marker lines",
+   "description": "Tasks 1.5, 2.4, 3.6, 4.3 and 5.5 are numbered tasks whose commit steps are checkboxes. Commit markers should be plain `**Commit**:` lines, never checkboxes. The commits are at sensible, tested points, so only the form needs changing. Replace each with a plain line at the end of the preceding task, which also removes five of the 20 numbered tasks.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:93-96"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Some steps are redundant for a 2/5 slice",
+   "description": "- The full suite runs in Task 3.5, Task 5.1 and Step 2 of Task 5.2. Task 5.1 can go.\n- Tasks 4.1 and 4.2 are the same one-line YAML edit and can be one task.\n- The parametrized \"does not raise\" test in Task 2.3 (line 171) adds nothing beyond the per-policy tests.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:238-302"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "`np.mod` can return exactly `width` for tiny negative positions",
+   "description": "Task 2.2 says `np.mod` produces values in `[0, width)`, and SC7 requires that range. For a very small negative position such as `-1e-17`, floating-point rounding gives exactly `width`. The next tick wraps it, so nothing is lost, but the claim is not strictly true. If the half-open range matters, set results equal to `width` to `0.0` after the modulo.",
+   "location": "src/migratory_server/bounds_enforcement.py:59-60"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Task 3.2 asks for something its own import rules out",
+   "description": "The task asks to confirm that the `OPEN` path has zero \"import-time\" overhead, but its first step adds a module-level import of `apply_bounds_policy`. The Notes section (line 329) admits the import is not avoided. Drop \"import-time\" from the check.",
+   "location": "project-documents/user/tasks/313-tasks.world-bounds-policy.md:209"
+  }
+ ]
+}

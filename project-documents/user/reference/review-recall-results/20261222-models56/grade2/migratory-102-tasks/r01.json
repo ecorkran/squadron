@@ -1,0 +1,138 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "`build_profiles()` raises TypeError after task 2.1, breaking server startup and untracked tests",
+   "description": "`build_profiles()` builds each `BehavioralProfile` from six explicit keyword arguments. Task 2.1 (lines 57-59) makes `leadership_weight` and `momentum_weight` required, so every call fails. `server.py:71` calls it on every `run()`, before the tick loop and before `_shutdown()` at `server.py:107`. The server therefore cannot start with any profile configured.\n\nThe affected tests are not named in the file. The catch-all at line 70 searches `tests/` only for literal `BehavioralProfile(` text, and these tests call `build_profiles` or run the server instead:\n- `tests/test_simulation.py:27-42` (`TestBuildProfiles`, two tests)\n- `tests/test_server.py:231-238`, `246-262`, `277-285`\n- `tests/test_main.py:69-74` (runs `config/default.yaml`, asserts \"Shutdown complete\", which is never logged)\n\nThe verify step in 2.2 (line 71) therefore fails, and 2.3 would commit a tree where the server does not start. Fix: add a step to 2.2 that passes `leadership_weight=0.0, momentum_weight=0.0` in `build_profiles`. `ProfileConfig` has no herding fields and the slice puts no config change in scope. If you extend `ProfileConfig` instead, name that choice in the task.",
+   "location": "src/migratory_server/simulation.py:18-25"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "`spawn_population` never extends `leadership`, so the array desyncs on startup and `remove_entity` crashes",
+   "description": "`spawn_population` concatenates positions, velocities, accelerations, and profile_indices by hand. It does not merge `batch.leadership`, which task 1.1 does not mention. `server.py:77-78` calls `spawn_population` for every configured population at startup, and `config/default.yaml:21-28` has one population of 100. After startup, `state.leadership` has length 0 while `positions` has 100 rows.\n\nTwo failures follow:\n- `remove_entity` (`entities.py:157-165`) calls `remove_agent`, which runs `np.delete(leadership, index)` on an empty array. numpy raises `IndexError`. Depending on where that delete sits in `remove_agent`, positions, velocities, accelerations, and profile_indices have already shrunk, and the ID maps are never updated.\n- `spawn_entity` \u2192 `add_agent` (`entities.py:73`) appends to the wrong-length array, so the mismatch persists.\n\nNo existing test catches this. `tests/test_entities.py:110-141` checks counts and positions only. Fix: add a step to 1.1 that merges `batch.leadership` in `spawn_population`. Specify that `remove_agent` computes all deletions before assigning. Add a test to 1.2: `spawn_population` followed by `remove_entity` leaves `leadership.shape[0] == positions.shape[0]`.",
+   "location": "src/migratory_server/entities.py:135-147"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "No task creates the slice branch, so commits 1.3 through 6.3 land on `main`",
+   "description": "The projectState says \"Branch to be created from main\", but no task creates it. `.git/HEAD` in this checkout reads `ref: refs/heads/main`. Every commit task (1.3, 2.3, 3.3, 4.3, 5.4, 6.3) would therefore commit to `main`. Fix: add a first step before 1.1 that runs `git switch -c <slice branch> main` and confirms `git branch --show-current` before any commit. The file contains no merge or push, which is correct.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:7"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The \"80 tests\" baseline does not match the suite",
+   "description": "Line 173 says \"existing 80\", and projectState (line 7) says \"80 tests passing\". A grep of `tests/` finds at least 201 `def test_` functions, and `pyproject.toml` sets `testpaths = [\"tests\"]`. I could not run pytest for the collected count. Replace the hard-coded number with a step that records the collected count and pass/fail state before 1.1, then requires no regressions and an increase equal to the herding tests added.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:173"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The MomentumForce formula is parallel to velocity and does not resist turning",
+   "description": "Step 3.1 implements `force = heading * speed * momentum_weight`, which equals `momentum_weight * velocity`. The force is parallel to velocity, so it never changes direction on its own. `integrate()` (`integration.py:36-44`) turns it into `v \u2190 v(1 + w\u00b7dt)` per tick, and the clamp (`integration.py:62-73`) caps speed at `max_speed`. With the slice's herding weight 0.03 and dt 0.05, speed grows about 0.15% per tick, roughly \u00d71.57 over 300 ticks before clamping.\n\nThe slice's claim that the force \"resists any heading change regardless of source\" (slice lines 151-154) and its corridor claim (lines 161-165) do not follow from this formula. Any turning effect is indirect: higher speed reduces the heading change from a given perpendicular push, and the clamp removes that effect at max speed. Test 3.2 checks only the formula (expected `[3.0, 0.0]`), so every test can pass while the stated behavior is absent. This is a design question for the slice owner. The options are a different force law or a corrected rationale, plus a test that measures heading change under a perpendicular push with and without momentum.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:88"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Corridor movement is in scope but never asserted",
+   "description": "Slice Technical Scope (slice line 54) says the integration test shows \"directional bias and corridor movement\". No task asserts corridor movement. Task 5.2 asserts only that the mean heading has a positive x-component. Either add an assertion for the momentum effect (for example, heading persistence over a window) or remove \"corridor movement\" from the scope line.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:147-154"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The 5.2 assertion is sign-only, its metric is undefined, and it has no baseline",
+   "description": "\"Mean heading\" is not defined. If it is the mean of unit velocity vectors, the five leaders contribute `5\u00b7[1,0]/50 = 0.1` to the x-mean at t=0. The 45 random followers contribute noise with standard deviation about `sqrt(45\u00b70.5)/50 \u2248 0.095`. By this estimate, `x > 0` would pass about 85% of the time with no leadership at all. This is an initial-state calculation and the dynamics over 300 ticks may change it. I did not run the test.\n\nThe success criterion (slice lines 389-391) asks that the mean heading \"converges toward the leaders' initial heading\", which a sign test does not check. Fix: define the metric (for example, the direction of the mean velocity vector). Run the same seed with `leadership_weight=0` and `momentum_weight=0` as the baseline. Assert that the herding run exceeds the baseline by a threshold fixed in advance.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:152-153"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The 5.3 differentiation test uses an OR assertion on one seed and is not statistical",
+   "description": "The assertion is a disjunction: heading variance lower, or eastward mean higher. Either branch passing satisfies it, so the test can pass for the wrong reason. The slice (lines 403-405) asks for \"statistically different\" patterns, but this is one seed and one run per arm with no spread estimate. The walkthrough (slice lines 474-476) also says the flocking-only run should show \"no directional preference\", and 5.3 does not check that.\n\nFix: choose one metric and define it. Run several seeds (for example 5 to 10), using the same seeds on both arms. Assert on the mean difference with a stated threshold, and add the flocking-only \"no preference\" check.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:161"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "LeadershipForce's known-geometry and uniform-leadership tests assert direction, not exact output",
+   "description": "The success criteria (slice line 384) require each force to \"produce the correct output for hand-constructed inputs\". Step 4.2 asserts only that agent 2 \"biases toward\" agent 1's heading. The uniform-leadership case asserts \"similar to\" AlignmentForce. Both can be exact.\n\nThe slice walkthrough inputs (slice lines 436-444) give `[0.9, 0.1]` for agent 2, using its own formula: `(0.1\u00b7[0,1] + 0.9\u00b7[1,0]) / 1.0`, with agent 2's velocity at zero and `leadership_weight = 1.0`. With uniform leadership and `leadership_weight == alignment_weight`, LeadershipForce equals AlignmentForce exactly, so the test can use `assert_allclose`. Fix: state the expected vectors in 4.2.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:126-127"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "`neighbor_lists` alignment with `active_indices` is not stated",
+   "description": "`neighbor_lists` is aligned with evaluation order, not agent index. `tick.py:48-52` builds one entry per element of `eval_indices`, and `flocking.py:30-31` reads `neighbor_lists[list_idx]` while iterating `enumerate(eval_indices)`. Step 4.1 says \"for each active agent\" and \"filter self from neighbors\" and does not say this.\n\nA junior who writes `neighbor_lists[agent_idx]` gets the wrong neighbors whenever `active_indices` is a strict subset. The active-isolation test in 4.2 checks only inactive rows, so it still passes. Fix: add \"`neighbor_lists[k]` belongs to the k-th entry of `active_indices` (or agent k when None), as in `flocking.py:30-31`\". Add a 4.2 check that an active agent's force with a subset equals its force with all agents active.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:113-121"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "`remove_agent`'s behavior after a partial failure is not specified",
+   "description": "Task 1.1 (line 37) says to delete from the leadership array in `remove_agent()` but gives no order. Existing `remove_agent` deletes four arrays one after another. If the leadership delete raises (see the FAIL on `spawn_population`), the other arrays have already shrunk. Making `remove_agent` compute all deletions before assigning removes that window. Add this requirement to 1.1.",
+   "location": "src/migratory/engine/state.py:93-98"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The vectorization requirement has no step or check",
+   "description": "Slice lines 395-396 require forces \"vectorized within each agent's neighborhood \u2014 no nested Python loops\". No step says this. The per-agent loop in 4.1 (line 113) is allowed by the criterion, since flocking.py uses the same pattern. One sentence in 4.1 and 3.1 would close the gap.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:108-122"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The steps do not say how to look up each agent's profile",
+   "description": "Steps 3.1 (line 88) and 4.1 (line 119) use `profile.momentum_weight` and `profile.leadership_weight` without saying how to get the agent's profile. `flocking.py:37` uses `profiles[state.profile_indices[agent_idx]]`. Add that expression, since a single-profile test would not catch a wrong lookup.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:88"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Whether `AgentState.__init__` requires `leadership` is not stated",
+   "description": "Task 1.1 says to \"accept and store\" the parameter but not whether it is required or defaulted. If it is required, the `cls(positions, velocities, accelerations, p_indices)` call in `create()` (`state.py:68`) fails until it is updated. No direct `AgentState(` construction exists in `src/` or `tests/`, so the signature change breaks no test on its own. State the choice in 1.1.",
+   "location": "src/migratory/engine/state.py:22-28"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Existing test `test_missing_new_field_raises_type_error` does not test the new fields",
+   "description": "The test omits `max_speed` and `query_radius`, not the herding fields, so it passes already. The \"add test for missing new field\" step in 2.2 (line 65) would duplicate its name. Change the test to omit only `leadership_weight`, and separately only `momentum_weight`, and remove or rename the current one.",
+   "location": "tests/test_profile.py:47-49"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Task 5.1 has no assertion and overlaps 5.2",
+   "description": "The only check in 5.1 is that the run completes without error. \"Confirm forces interact correctly\" has no assertion. Merge 5.1 into 5.2, or give it a concrete check, for example finite positions and velocities after 10 steps, and that each herding force changes the output when its weight is non-zero.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:141-145"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "6.2 repeats earlier checks, and 6.3 has an unscoped `git add`",
+   "description": "6.2 repeats the `isinstance` checks already in 3.1 and 4.1. 6.3 says \"git add any remaining changes\", which can sweep unrelated files. It also names a `docs:` commit, but the plan defines no docs change. Name the files to stage, or drop the commit.",
+   "location": "project-documents/user/tasks/102-tasks.herding-and-leadership.md:176-182"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Leadership values in [0, 1] are not validated",
+   "description": "Slice line 283 says leadership values are in [0, 1]. Nothing enforces that. A negative value flips the force and a value above 1 amplifies it. The slice requires no validation and this is not a normal-use path, so this is informational only.",
+   "location": "src/migratory/engine/state.py:75-79"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "The slice has no Test Cases section",
+   "description": "The review's Test Cases check does not apply. I checked coverage against the Functional and Technical Requirements sections instead.",
+   "location": "project-documents/user/slices/102-slice.herding-and-leadership.md:379"
+  }
+ ]
+}

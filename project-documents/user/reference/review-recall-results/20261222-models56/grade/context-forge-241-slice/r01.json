@@ -1,0 +1,124 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "The `arch` gate cannot work through the status and reserved branch as described",
+   "description": "The design says the no-active-slice path sets the new statuses, and the reserved `review-gate` branch maps them to recommendations. The code does not allow this for the `arch` boundary:\n- **Unreachable branch:** with no `fileSlice`, `deriveSliceStatus()` returns `no-active-slice` (`WorkflowNavigator.ts:453-455`). `getNext()` then returns inside the guard at `:98-166`, long before the reserved slot at `:248`.\n- **Earlier exits:** `detectFirstRunContext()` runs first in that guard. In Phase 2 (`:413-421`) and Phase 3 (`:424-441`) it already returns \"advance to Phase 3\" or \"create a slice plan\". A gate placed at the later \"architecture exists but no slice plan\" branch (`:134`) would never fire in the normal phases.\n- **Slice status with no slice:** setting `activeSlice.status = 'pending-review'` with an empty name and null index skips the guard. `buildSummary()` (`:545-551`) then prints a blank slice label.\n- **Missing inputs:** arch file existence is computed only in `getNext()`, and the slice plan is parsed after `deriveSliceStatus()` (`:68-71`). The existing \"no slice plan\" signal is `status.slicePlan === null`, which is also true for an empty or unparseable plan. It is not the \"file presence\" stated at line 136.\n\nThe fix is to state where the `arch` gate is evaluated (before `detectFirstRunContext`), which index it uses (from `fileArch`), and how `getStatus()` represents it without an active slice.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:222"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Recommendation strings contradict the `review` / `blocked` contract",
+   "description": "The slice plan requires the branch to return `review`/`blocked` recommendations. The initiative architecture shows `recommendation: \"review\"` and `recommendation: \"blocked\"` as a stable vocabulary for runners (`240-arch...md:118,124,173`). TD-7 instead returns sentences such as \"Review required before advancing\" and leaves \"exact strings finalized in implementation\". Line 286 still promises \"the stable strings runners route on\", so a runner matching `review` or `blocked` would never match. Set `recommendation` to the literal tokens and put the prose in `rationale` and `summary`. The TD-7 examples also omit `summary`, which `NextAction` requires (`types.ts:287`).",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:257-268"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "`getNext()` has no source for the review type, verdict or threshold it must report",
+   "description": "The gate runs in `deriveSliceStatus()`, and `getNext()` \"only routes\" from the status. TD-7 requires the rationale to name the review type, and for failures the verdict and threshold. The design adds only two values to the `SliceStatus.status` union, and `getNext()` sees nothing but the returned `WorkflowStatus`. All four boundaries also collapse to the same two values, so a `workflow_status` reader cannot tell which review is owed. Add an optional structured field to `SliceStatus`, for example `reviewGate?: { reviewType, verdict, threshold }`, and list it in the scope and component table.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:218-222"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The review path is relative, so `parseFrontmatter(path)` fails silently",
+   "description": "`detectDocuments().review` is relative to the project root (`documentDetector.ts:34-38,91-96`). The data flow passes it straight to `parseFrontmatter(path)`, which reads relative to the process working directory. From the MCP server, a subdirectory or `--project`, the read fails. The parser never throws, so a `PASS` review becomes `UNKNOWN` and then `review-failed`. Specify `join(projectPath, path)`, as the task-file code does at `WorkflowNavigator.ts:479`. Add a test that runs with a working directory other than the project root.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:157-161"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "A config read error is swallowed and reported as \"no active slice\"",
+   "description": "`ConfigManager.get()` rethrows every error except a missing file, including malformed TOML and permission errors (`ConfigManager.ts:21-31`). The body of `deriveSliceStatus()` is wrapped in `catch { return base; }`, and `base.status` is `no-active-slice` (`WorkflowNavigator.ts:459,497-499`). Resolving the gate there means a broken `.context-forge.toml` makes `cf next` tell a user mid-slice to pick their first slice. Projects that never enabled gating are affected too, which breaks the \"identical to pre-241\" guarantee. The design names no handling for this new I/O path. Resolve config outside that `try` and let the error surface, with a test for malformed TOML.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:145-155"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Invalid hand-edited config values are not caught on read",
+   "description": "Enum and type checks run only in `ConfigManager.set()` (`ConfigManager.ts:145`). `get()` returns whatever the TOML holds, cast to the expected type (`:101-107`). With the planned `=== true` check, `review_enabled = \"true\"` silently disables gating. A value such as `review_threshold = \"PASS\"` reaches the matrix with no defined outcome. The architecture requires invalid threshold and per-gate values to surface immediately, \"not a silent pass or silent block\" (`240-arch...md:48`). `resolveGateConfig` should validate the values it reads and throw an error naming the key.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:275"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "`resolveGateConfig` is specified inconsistently and cannot do its job as typed",
+   "description": "- **No boundary parameter:** it is typed `resolveGateConfig(config): ResolvedGate | null`, yet it must resolve \"the boundary-specific threshold\". The camelCase `Boundary` names also need mapping to the shipped `pre_advance`-style keys.\n- **Not async:** `ConfigManager.get()` returns `Promise<ConfigResult>`, so the function must be async and unwrap `.value`. Line 275 describes config values as bare scalars, and a `=== true` check on the result object would always be false.\n- **Two owners:** line 109 says the navigator calls `config.get(...)` and hands over raw values. Lines 56 and 191 say `reviewGate` reads the config.\n- **Unsettled wording:** line 191 says \"if per-gate threshold overrides are retained\", although TD-4 already retains them.\n\nSlice 242 imports this function, so the signature should be settled here.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:191"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The pre-implementation gate fires throughout implementation",
+   "description": "The signal is \"task file exists, not complete\", which matches a slice with 9 of 10 tasks checked. Turning gating on in an existing project would replace \"Continue implementation \u2014 1 task remaining\" with \"review required\" for work already past that boundary. Lines 25 and 306 describe this gate as applying before implementation. `completedTasks === 0` is available from the parsed task file and matches that intent. Use it, or state explicitly that mid-implementation blocking is wanted, and add a case for a partly complete slice.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:138"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "New review fixtures break a pinned document count",
+   "description": "`scanDirectory` is asserted to return exactly 15 documents from the shared `fixtures/introspection/project` tree, and that count includes review files. Adding verdict-bearing reviews there fails the test. A lexicographically later `100-review.code.*` file would also break the \"last match\" assertion in `documentDetector.test.ts:71-75`. The design (line 317) mentions neither. Put the new fixtures in a separate project root or temporary directories, or name the pins to update.",
+   "location": "packages/core/tests/introspection/ProjectModelBuilder.test.ts:16"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Verification step 7 cannot produce its stated output",
+   "description": "Step 6 moves to a slice that has a design, no tasks and no `slice` review. Step 7 then tightens the threshold and expects \"verdict CONCERNS does not clear\". The active slice has no review at that point, so the result is still `pending-review`. Move step 7 directly after step 5, or add a command switching back to the earlier slice. The walkthrough also never registers the scratch project or sets its slice and plan, which `cf status` and `cf next` need. In `cf config set`, `--project` is a directory path (`config.ts:59`), while in `cf next` it is a project ID or name (`options.ts:10`).",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:357-367"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "TD-4 hands an already-made decision to the Project Manager",
+   "description": "The design decides to leave the `review_type` keys defined but unread, then flags an alternative removal \"for the PM at implementation\". The slice plan assigns this call to this design (`240-slices...md:28`), and no spending, access or irreversible action is involved. Delete the parenthetical and keep the stated decision.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:228"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The rationale does not name a parse failure",
+   "description": "The architecture requires that, for an existing but unparseable review file, \"the rationale returned to the caller names the parse failure explicitly\" (`240-arch...md:149`). The design treats an unreadable file and a missing `verdict` as the same `UNKNOWN`, and TD-7 requires only type, verdict and threshold. `parseFrontmatter` already returns `found: false` for unreadable or malformed frontmatter and `found: true` when only the field is missing. Carry that distinction into the rationale.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:79"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "`evaluateVerdict` is described as returning `pending`, which it cannot",
+   "description": "The text says the function returns `clears`/`pending`/`failed`, then says the navigator supplies `pending` for the absent case. Narrowing its return type to `'clears' | 'failed'` makes the exhaustive switches accurate.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:218"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "`STATUS` does not cover the slice statuses this slice adds",
+   "description": "`STATUS` holds only the four `NormalizedStatus` values. `pending-review`, `review-failed`, `needs-tasks` and `in-implementation` belong to the separate `SliceStatus.status` union, so \"status values via `STATUS`\" cannot be followed for the new values. Limit the rule to `NormalizedStatus`, or define a const for the slice statuses.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:276"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "User-visible descriptions become wrong after this slice",
+   "description": "The `workflow_status` tool description lists the possible statuses as \"needs-design, needs-tasks, in-implementation, complete\" (`workflowTools.ts:127-128`), and agents read it at runtime. The four `review_type` descriptions say \"gate logic added in slice 241\" (`ConfigKeys.ts:59,72,85,98`), but the keys will be inert. These are one-line edits in this slice or an explicit hand-off to 243.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:64"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "A task file with no tasks is not assigned to a boundary",
+   "description": "Existing code reports `needs-tasks` when the task file exists but has zero tasks (`WorkflowNavigator.ts:482-484`). The table defines pre-tasks as \"no task file\" and pre-implementation as \"task file exists\", so this case matches the wrong row. One test line with the expected review type settles it.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:137-138"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "The position-derived model is restated many times",
+   "description": "The mechanisms fit the slice. The model is explained in the Overview, the core mechanism section, TD-4 and the success criteria, and the slice plan states it too. \"Special Considerations\" mostly repeats TD-2, TD-3 and \"Patterns and Conventions\" and can be cut. `positionToReviewType()` only wraps a lookup in `BOUNDARY_REVIEW_TYPE`, so one of the two is enough.",
+   "location": "project-documents/user/slices/241-slice.gate-logic-in-workflownavigator.md:389-395"
+  }
+ ]
+}

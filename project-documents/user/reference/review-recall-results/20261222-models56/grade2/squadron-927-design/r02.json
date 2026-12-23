@@ -1,0 +1,159 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "SDK path never counts failed tool calls, so D4's \"successful call\" test misreads the default provider",
+   "description": "Description: D4 (design line 131, 135) defines a successful call as `tool_calls_made \u2212 failed_tool_calls`, and says a model whose every read failed read nothing. On the SDK path, `failed_tool_calls` is incremented only in `_translate_and_track` when a top-level `ToolResultBlock` with `is_error` arrives. Tool results arrive inside a user message's content. Neither `translate_sdk_message` (sdk/translation.py:26-42) nor `_translate_and_track` inspects `UserMessage`, so the counter stays at 0 and every errored call counts as successful. That is no cap, and a PASS, on the default provider. The SDK tests build the top-level shape by hand (tests/providers/sdk/test_agent.py:877, 900, 919), so SC4's \"== failed_tool_calls\" case would pass against a stub while production never triggers it. I could not open the installed `claude-agent-sdk` from this worktree; confirm against a captured stream. Fix: count `ToolResultBlock.is_error` from `UserMessage.content` in `_translate_and_track`, add a test built from a real user-message shape, and name that as the source of `failed_tool_calls` in D4.",
+   "location": "src/squadron/providers/sdk/agent.py:178-180"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "\"aiModel is the last model reported\" contradicts \"distinct, first-seen order\"",
+   "description": "Description: D8 (line 174) stamps `answering_models` as distinct, first-seen order, and State Management (line 105) deduplicates on append. D12 (line 206) and Data Flow (line 92) set `aiModel` to \"the last\" entry. With deduplication, the last element is the last *new* model, not the last reported one. A run that reports A, B, A produces `[A, B]`, so `aiModel` becomes B even though A wrote the review. That is the multi-model case this slice exists for, and it writes the wrong model into the artifact and into metrology identity. Fix: keep the last-reported model as its own value (or stamp it on the final message), and keep the deduplicated list for the digest only.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:206"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "A requested diff that reached the model as nothing is recorded as not truncated",
+   "description": "Description: D2 and D3 cover a diff that was added (truncated or not) and one dropped by the total budget. They do not cover `_run_git_diff` returning None (review_client.py:515-521: git failure, OSError, or whitespace-only output) after the `--name-only` check passed (review_client.py:108-117). Nothing is injected, so `total_chars=0, injected_chars=0`, `truncated` is `0 < 0 == False`, and the artifact says `diffTruncated: false` for a review that saw no diff. That contradicts the Value guarantee (line 27) and SC3's meaning of `false`. The existing test pins this path: tests/review/test_content_injection.py:248-259 (`test_diff_failure_is_skipped`) asserts a silent skip, and the design does not say what it becomes. The trigger is rare (git must fail between two calls), but the recorded fact is false. Fix: a requested diff that injected nothing records a state the gate reads as truncated (for example `diffTruncated: true` with `diff_chars: null`), with a test line for it.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:117-125"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The synthetic finding has no location, breaking the location contract every other finding meets",
+   "description": "Description: Line 152 says the synthetic finding \"has no location.\" Every parsed finding carries one: a missing value normalizes to `unverified` (review/parsers.py:242-256), and slice 904 makes `location:` mandatory on every finding, with `unverified` as the explicit \"I don't know\" token. Frontmatter writes `location:` only when set (review/persistence.py:494), and the findings-addressed layer reads a missing one as `\"\"` (review/addressed/models.py:147). So the one finding in a capped artifact without a location is a shape no consumer was written for, and ensemble dedup keyed on location (904's stated purpose) gets a null key. Fix: use the 904 token, or state the exception and what consumers should do with it.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:152"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Prepending the synthetic finding renumbers every other finding's ID",
+   "description": "Description: IDs are positional: `structured_findings` enumerates and assigns `F{i:03d}` at render time (review/models.py:253-256). Prepending (line 132; SC4 at line 289) shifts every real finding's ID by one whenever the cap fires. The findings-addressed layer joins prior and fresh findings by that ID (review/addressed/models.py:120-144), and verification keys residue by `finding_id` (review/addressed/verification.py:62). A round where the cap fired and a round where it did not give the same finding different IDs, so a judgment can attach to the wrong finding. Fix: append the synthetic finding after the real ones so their IDs stay stable, or state the ID rule and how the join handles it.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:132"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 6 cannot exercise the four profiles as written",
+   "description": "Description: The step says \"one per configured profile (sdk, openai, openrouter, local),\" but the command is `sq review slice 927 --model sonnet -v`, which runs only whatever profile `sonnet` resolves to. The CLI takes `--profile` (cli/commands/review.py:796), and nothing in the step names a model or profile per run. As written it captures one profile's `answering_models`, which feeds D9's captured-id rule. Fix: give the command per profile, for example `sq review slice 927 --model <alias-or-id> --profile <name> -v`, and say where each alias comes from.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:348-353"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Part B changes loop termination for shipped `until: review.pass` loops, and the design says nothing about it",
+   "description": "Description: \"All additive\" (line 273) is wrong for loops. `LoopCondition.REVIEW_PASS` requires `verdict == PASS` (pipeline/executor.py:244-246). `src/squadron/data/pipelines/test-loop.yaml:6-13` loops a `template: code` review until `review.pass` with `on_exhaust: fail`. A tools-less code review of a truncated diff now returns CONCERNS, never satisfies the loop, and runs to `max` before failing. That may be the right outcome, but it changes a shipped consumer, and the design should say so and add a test that the loop still exits when the diff is whole.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:273"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The #138 exclusion's rationale is wrong for the document under review",
+   "description": "Description: Line 45 excludes body truncation as \"same silent class, but not the one that approved unseen code.\" The `input` and `against` documents pass through the same `_add_injection` and `_truncate` (review_client.py:392-417, 325-333). A document review with bodies injected (no tools) can PASS on a truncated document that the model never saw, which is the #135 failure in the document class. The plan's scope for 927 covers only the diff, so deferring this is defensible, but the stated reason is not. Fix: correct line 45, then either extend the coverage cap to the injected document (the `DiffInjection` shape generalizes) or record the residual risk and link #138.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:45"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Metrology: the identity change also lapses graduations and changes the `--judge-config` filter, and neither is in the design",
+   "description": "Description: Line 274 and D10 (line 196) cover the identity change. Graduation matches on stored identity including `model` (metrology/graduation.py:43-45), so an OpenAI-direct judge's existing graduation stops matching from this slice on. `sq metrology list --judge-config 'template|model'` filters on the stored model (cli/commands/metrology.py:276-281), so a user who types the configured id finds no new samples. The design calls the change \"the correct calibration identity\" but never says that existing graduations lapse or what re-graduation costs. Fix: state the lapse, its effect on gating, and the filter behavior in the CHANGELOG and DEVLOG.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:274"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "D10's \"SDK runs are unchanged\" is false for runs with no requested model",
+   "description": "Description: With no requested model, `format_review_markdown` currently writes `aiModel: unknown` (review/persistence.py:431, `model or result.model or \"unknown\"`, where `result.model` is the requested value, None). Under this design `result.model` becomes the answering id, so `aiModel` changes from `unknown` to a real id for those runs, which is also a metrology identity change. `_resolve_model_and_profile` returns `str | None` (cli/commands/review.py:573-578), so the case is reachable. Fix: state it in D10 and D11 alongside the OpenAI case. The change is correct; the claim that SDK runs are unchanged is not.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:196"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "`verdictSource: imposed` extends a closed contract that a cross-repo reader may switch on, on an unverified claim",
+   "description": "Description: Line 156 says nothing outside squadron reads `verdictSource`, citing a grep of context-forge on 20260926. This review cannot verify that. The 919 design made `verdictSource` a closed two-value vocabulary (review/models.py:29-39 says \"A closed two-value vocabulary\"), and slice 919 treated frontmatter keys that external gates read as needing context-forge coordination. Adding a third value changes that contract. Part B also overwrites a `DERIVED` provenance with `IMPOSED`, so the #97 signal is lost on capped PASSes, and the design does not say so. Fix: cite the context-forge check and its result, state that `imposed` is a new value consumers must handle, and note the `DERIVED` overwrite.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:156"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Call-site inventory is off, and one mock will break",
+   "description": "Description: `_inject_file_contents` has one call site in `src/` (review_client.py:154), not two. `tests/review/test_injection_decision.py` never calls it by name (its only match is a comment at line 283), so it is not a direct caller to update. The stale mock is `tests/review/test_review_client.py:224`, which uses `side_effect=lambda p, *a, **k: p` and returns a bare string; once the function returns a tuple, the caller's unpack breaks. The design should say the mock must return `(prompt, None)`.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:370"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "\"Reset like `_tool_calls_made`\" is wrong for OpenAI, and the SDK's sibling counter leaks across the recovery turn",
+   "description": "Description: The OpenAI agent has no `_tool_calls_made` attribute (providers/openai/agent.py has none); its per-call counts are arguments to `_stamp_tool_telemetry`, so the per-message reset has to be added, not copied. On the SDK side, `_reasoning_chars` is set in `__init__` only (sdk/agent.py:81) and is not reset per message, while `handle_message` resets `_failed_tool_calls` (sdk/agent.py:109). `TurnCapture` sums per-turn values (turn_capture.py:118), so a #92 recovery turn double-counts reasoning on the SDK path. This predates the design (slice 918), but the reset block this slice edits should include it.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:105"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The `DiffInjection` counts need a caller-side computation the design does not name",
+   "description": "Description: `_add_injection` returns only a bool and truncates internally (review_client.py:373-387), and `_truncate` appends a marker. `injected_chars` therefore has to be computed in the caller as `min(len(diff), max_file_size)` after a True return. Line 115 implies the formula but does not say where it is computed. A test that checks the marker is excluded would catch a wrong value.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:115"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "`format_review_markdown`'s `model=` argument overrides `result.model`",
+   "description": "Description: `resolved_model = model or result.model or \"unknown\"` (review/persistence.py:431) means any caller that passes a requested id overrides the answering model. No success-path caller does today (`save_review_result` passes none), so this is latent. Since D10 makes `aiModel` the answering model, the design should make `result.model` authoritative and say what the `model=` parameter means afterward.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:191"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Internal contradiction on `or 0` versus `is None`",
+   "description": "Description: D4 uses `(tool_calls_made or 0) - (failed_tool_calls or 0)`. Patterns and Conventions (line 216) says \"`is None` checks, never `or 0`, for counts,\" and that `None` is never replaced by a plausible value. D4 maps `tool_calls_made` None to zero on purpose (no tools means no calls), which is a sound rule, but it contradicts line 216. Write it as an explicit `is None` branch and cite the exception.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:131"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "\"Phase 6\" refers to no step in the design",
+   "description": "Description: Development Approach has steps 1 to 5, and step 5 covers the walkthrough and D9 capture. \"Phase 6\" in D9 matches no numbered step. Rename it to the step.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:185"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "Illustrative numbers use 256000, which is not the shipped default",
+   "description": "Description: The default for `review.max_file_size_bytes` is 100_000 (config/keys.py:98-104). The synthetic-finding text (line 145), the header example (line 253), and SC1 (line 286) use 256000. They are examples, but a reader can take them as the default. Use 100000 or mark them as examples.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:145"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "Claims about the SDK and `<synthetic>` placeholder cannot be verified in this worktree",
+   "description": "Description: The lockfile confirms `claude-agent-sdk` 0.2.152 and `openai` 2.24.0 (uv.lock). The OpenAI test fixtures pass `model=` on every chunk, which fits \"required.\" But no installed SDK is present to confirm `AssistantMessage.model` and `parent_tool_use_id` (line 57). `pyproject.toml:29` pins a floor (`>=0.2.152`), not a pin. The `<synthetic>` placeholder (line 170) appears nowhere in `src/` or `tests/`. These claims rest on the design's own probe; cite the probe's output, or treat them as confirmed by walkthrough step 6.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:57"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "OpenRouter's routed forms are deferred to a live capture rather than decided",
+   "description": "Description: The plan (900 entry 25, Part C) asks the design to decide what \"differs\" means for OpenRouter's dated or routed variants. D9 handles dated forms (\"OpenRouter's dated forms under the same vendor/ prefix,\" line 181) without evidence, and leaves routed forms (a dropped prefix, a `:free` suffix) to walkthrough step 6 and the Risk section (lines 359-363). Until that capture runs, the rule is an assertion. State what happens if the capture finds a routed form before it is added, or mark the dated-form claim as unverified.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:181-185"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "PR-metadata truncation is not accounted for",
+   "description": "Description: `review/builders/code.py:60` truncates PR metadata with the same `_truncate`, which logs and cuts silently. The Excluded list covers file bodies, glob files, and CLAUDE.md (line 45) but not this path, so it is not accounted for. Say whether it belongs to #138 or stays outside it, since it is silent truncation of prompt content on the `sq review pr` path.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:40-47"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "Restatement across sections",
+   "description": "Description: The frontmatter and JSON key shapes are specified in Component Structure (lines 67-76), the Data Flow block (lines 80-99), D10 (lines 191-194), the Artifact Contract (lines 221-267), and Integration Points (line 273). The Data Flow block repeats D8, D11, and D12. Cut the Data Flow block to the pipeline order, and keep key shapes in the Artifact Contract only.",
+   "location": "project-documents/user/slices/927-slice.review-artifacts-state-what-happened-diff-truncation-and-the-model-that-answered.md:78-101"
+  }
+ ]
+}

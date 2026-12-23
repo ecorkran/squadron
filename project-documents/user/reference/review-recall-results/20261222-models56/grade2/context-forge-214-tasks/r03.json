@@ -1,0 +1,103 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 0 stops for the Project Manager on a config value the plan can read",
+   "description": "Task 0 says: if `cf config get git.integration_branch` is not empty, \"stop and ask the Project Manager.\" The key exists and defaults to `''` (`packages/core/src/config/ConfigKeys.ts:146-148`), so the check is valid. But a non-empty value is not one of the reasons that allow a wait: spending, credentials, a deploy or merge to `main`, an irreversible action, or a scope or contract change. The key's own description says work branches fork from the integration branch. The step should read the value and fork from it, for example `git checkout -b 214-slice.native-slice-design-validation <value or main>`, and report which base it used.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Exit-2 command tests skip four of the seven cases the criterion lists",
+   "description": "Slice design:171 requires exit 2, with a stderr message and empty stdout, including under `--json`, for: no arguments; a missing file; a non-regular file; an unreadable file; a missing template; an unreadable template; and a template with no required headings. Task 4T line 113 covers only no arguments, a nonexistent path, a valid file before a missing one, and a missing template. The directory case appears only at core level (Task 3T line 91). Unreadable file and unreadable template are not tested at any level. The markerless template appears only at core level. Add the missing cases to 4T, in both human and `--json` mode. Use `chmod 000` for the unreadable cases and skip them if the test runs as root.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:113"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "No test covers a file missing two or more sections",
+   "description": "Slice design:168 requires \"one `  missing: <heading>` line per missing section.\" Task 3T line 88 and Task 4T line 109 each use a copy missing exactly one heading. A bug that prints only the first missing heading passes every listed test. Add a copy missing two sections, such as `## Value` and `### Verification Walkthrough`. Assert both lines in template order, and assert both entries in the `--json` `missing` array.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:109"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "\"Original heading text\" is undefined; the output needs the `#` markers",
+   "description": "Task 2 line 48 says `RequiredHeading` keeps the \"original heading text.\" Task 3 line 75 and Task 4 line 101 use the same phrase. The design's output is `  missing: ## Value` (slice design:120), and the script prints the full template line, hashes included (`validate-slice-design:59` and `:126`). Read as heading text without the `#` markers, a junior would print `missing: Value`, which is wrong. Define the original as the full trimmed heading line, and assert `['## Value']` in the 3T test at line 88.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:48"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 4T names no fixtures and gives no path base",
+   "description": "Line 108 says \"run against several files in `project-documents/user/slices/` that pass the bash script today,\" but names none. Thirty-two slice designs contain `### Verification Walkthrough`, so the implementer would have to run the script to pick passing files. Relative paths resolve against `process.cwd()` (`packages/core/src/schema/frontmatterFileValidator.ts:93`), and a package's tests run from the package directory, so a relative `project-documents/...` path would not resolve from `packages/cli`. Name two or three files the script passes at task time, and resolve them from the repo root. The test also depends on live user documents that may be edited later, so keep one check on a copied fixture as well.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:108"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Task 5C commits possible code fixes under a `docs:` message",
+   "description": "Task 5 line 122 says any unexplained `DIFF` is a bug: \"fix it and add a test in the matching test task's file.\" Such a fix changes code and tests after the `feat(cli)` commit at 4C. Task 5C, however, is labelled `docs: record slice 214 parity sweep results`. Split it: any code or test fix gets its own `fix(core)` or `fix(cli)` commit, and the `docs:` commit covers only the Implementation Notes edit.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:126"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Commit steps are checkbox tasks, not `**Commit**:` lines",
+   "description": "The commit steps are written as `- [ ] **Task 2C: Commit** \u2014 ...` at lines 71, 94, 117, 126 and 134. The format requires plain `**Commit**: <message>` lines, never checkboxes. Their placement is correct: after 2T, 3T and 4T, with 5C and 6C conditional. Convert the five to plain lines under the test task each one closes.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Task 1 is a conditional step that could be folded into Task 2",
+   "description": "Task 1 has three steps for one constant. Its barrel step says \"add it there if the barrel lists names explicitly.\" The barrel does list names explicitly (`guides/index.ts:4-32`, `GUIDE_RELATIVE_PATH` at line 24), and `packages/core/src/node.ts:17` re-exports it with `export *`. So the constant must be added to the barrel, and the step should say so. Folding Task 1 into 2C would remove the conditional.",
+   "location": "packages/core/src/guides/index.ts:24"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Exit-2 tests must spy `process.exit`, and the test program never enters JSON error mode",
+   "description": "`handleError` calls `process.exit(exitCode)` (`packages/cli/src/utils/errors.ts:71`), not `process.exitCode`, so the exit-2 assertions must spy `process.exit` as `validate.test.ts:89-94` does. `setJsonMode()` runs only from argv at process start (`packages/cli/src/index.ts:178-180`). A test program built like `createProgram()` (`validate.test.ts:48-53`) never reaches it, so `--json` tests exercise the human stderr path. The criterion needs only empty stdout, which still holds. Say this in 4T so the implementer doesn't assume the JSON error envelope is tested.",
+   "location": "packages/cli/tests/commands/validate.test.ts:87-95"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "`parseFrontmatter` swallows read errors, so an I/O failure mid-run exits 1",
+   "description": "`parseFrontmatter` never throws. Its `catch` returns `found: false`. So if a file becomes unreadable after preflight passes, the per-file parse reports a doctype failure and the command exits 1. Slice design:78 promises that every I/O failure exits 2. Task 3 line 79 (\"wrap any unexpected fs error\") cannot catch this, because the error never leaves `parseFrontmatter`. This needs a race, so it is not normal use. Either read the file in the file layer and parse the text, or record the exception in the design.",
+   "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:63-65"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "`parseFrontmatter` accepts more than the design lists, and Task 5's rule would misclassify it",
+   "description": "The design (slice design:90) names only the quoted `docType` as a leniency. The reader also accepts `docType:slice-design` with no space, which the script rejects (`validate-slice-design:81-86`). It also rejects an unclosed frontmatter block that the script accepts when `docType` appears before end of file (`frontmatterParser.ts:61-62`). Task 5 line 122 allows only quoted `docType`, CRLF, `\\r` and heading syntax, so a `DIFF` from either case would be classed as a bug to fix, the opposite of slice design:90. No current slice design has an unspaced or quoted `docType` line, so the rule is not triggered today. Add the frontmatter reader's leniency, and the unclosed-block case, to Task 5's list.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:122"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "No CHANGELOG step for a user-facing command",
+   "description": "The repo has an `## [Unreleased]` section at line 16. Slice 926 adds a CHANGELOG entry for its `cf validate` change (`project-documents/user/slices/926-slice.worktree-scoped-validate-check-attribution-and-scope-reporting.md:280`). Slice 214 adds a new user-visible subcommand, but no task updates the CHANGELOG. The design does not require one, so this is a NOTE. Confirm whether the convention requires it.",
+   "location": "CHANGELOG.md:16"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The guide-side integration criterion has no task, by design",
+   "description": "Slice design:185-186 (\"the guide can replace every `scripts/validate-slice-design` reference\") is met only after the guide's own release. Slice design:38 and the task file's Context Summary (line 31) say that work is outside this plan. No task verifies it, which is correct. The design also has no \"Test Cases\" section, so the \"every test case is covered\" check has nothing to check.",
+   "location": "project-documents/user/slices/214-slice.native-slice-design-validation.md:185"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The empty-argument usage check comes after project resolution",
+   "description": "The frontmatter action resolves the project before it looks at its arguments (`packages/cli/src/commands/validate.ts:152-165`). If Task 4 follows that order, running `cf validate design` with no arguments in an unregistered checkout prints \"Project not found\" rather than the usage message. The exit code is still 2, so the criterion holds. Check the empty list first, so the usage error appears regardless.",
+   "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:99"
+  }
+ ]
+}

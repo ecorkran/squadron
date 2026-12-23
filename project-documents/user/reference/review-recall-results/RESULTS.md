@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261113
-dateUpdated: 20261222
+dateUpdated: 20261223
 status: draft
 ---
 
@@ -590,3 +590,77 @@ By document kind, all flaws found, stored to new:
 - **Sets, over those 78:** claude-haiku-5-5 (xhigh) twice 68 ($0.66); claude-haiku-5-5 (xhigh) + claude-sonnet-5-5 (high) 67 ($0.78); claude-haiku-5-5 (xhigh) + claude-fable-5-2 (high) 72 ($3.39); claude-fable-5-2 (high) alone 67 ($3.06).
 - **Precision is not measured.** Findings raised rose about 60% (claude-haiku-5-5 (xhigh) 14 to 22 a review, claude-sonnet-5-5 (high) 7 to 12). How many of the added findings are real is the open question.
 - **Limits:** one stored run against one or two new ones; two squadron versions, so it does not say which template change did the work; agent grades.
+
+## 24. Claude Opus 5.6 and Sonnet 5.6 (2026-12-22)
+
+Scripts, outputs, grades and the writer report: `20261222-models56/` (README there). All of it ran on the Claude plan with squadron 0.25.20; dollars are list-price equivalents.
+
+### Code review, 50 public PRs
+
+Method as section 21, titles only, judged by claude-sonnet-5-5 for every row, so the figures do not compare with section 21's (judge Claude Sonnet 4.5). The 5.5 reviews are the stored ones of 2026-12-07 and `haiku-line-pass` those of 2026-12-15.
+
+| Reviewer | Run | Recall | Precision | Critical + high (of 66) | False flags | $/review |
+|---|---|---|---|---|---|---|
+| claude-opus-5-6 (high) | 1 | 65.5% | 29.6% | 53 | 216 | $0.78 |
+| claude-opus-5-6 (high) | 2 | 63.3% | 28.4% | 53 | 222 | $0.67 |
+| claude-sonnet-5-6 (high) | 1 | 55.4% | 24.7% | 46 | 235 | $0.37 |
+| claude-sonnet-5-6 (high) | 2 | 58.3% | 25.6% | 47 | 236 | $0.31 |
+| claude-opus-5-5 (high) | 1 | 59.7% | 27.4% | 45 | 220 | $0.44 |
+| claude-opus-5-5 (high) | 2 | 59.7% | 27.3% | 46 | 221 | $0.31 |
+| claude-sonnet-5-5 (high) | 1 | 61.2% | 27.8% | 45 | 221 | $0.18 |
+| claude-sonnet-5-5 (high) | 2 | 57.6% | 27.2% | 50 | 214 | $0.13 |
+| `haiku-line-pass` | 1 | 63.3% | 33.0% | 50 | 179 | $0.13 |
+| `haiku-line-pass` | 2 | 66.2% | 33.9% | 49 | 179 | $0.13 |
+
+- claude-opus-5-6 (high) ties the shipped recipe on recall at about five times the cost and lower precision. It found 53 critical or high bugs in both runs against 50 and 49.
+- claude-opus-5-6 (high) is above claude-opus-5-5 (high) in both runs. claude-sonnet-5-6 (high) is not above claude-sonnet-5-5 (high).
+
+### Document review, 43 mined documents
+
+Method as section 23, on the current templates; the slice and tasks templates changed after section 23, so 5.5 was run again. Graded blind by claude-opus-5-5 (high), one call per document, all reviews of a document together.
+
+| Reviewer | Run | Flaws (of 82) | Need code (35) | Arch (19) | Slice (32) | Tasks (31) | Findings/review | $/review | Seconds |
+|---|---|---|---|---|---|---|---|---|---|
+| claude-sonnet-5-6 (high) | 1 | 68 | 31 | 13 | 32 | 23 | 11.4 | $0.75 | 128 |
+| claude-sonnet-5-6 (high) | 2 | 67 | 30 | 14 | 30 | 23 | 11.8 | $0.76 | 131 |
+| claude-opus-5-6 (high) | 1 | 64 | 30 | 13 | 32 | 19 | 12.8 | $1.45 | 125 |
+| claude-opus-5-6 (high) | 2 | 67 | 30 | 15 | 31 | 21 | 12.5 | $1.49 | 131 |
+| claude-haiku-5-5 (xhigh) | 1 | 65 | 28 | 15 | 29 | 21 | 16.3 | $0.36 | 468 |
+| claude-haiku-5-5 (xhigh) | 2 | 60 | 27 | 12 | 25 | 23 | 16.1 | $0.35 | 441 |
+| claude-opus-5-5 (high) | 1 | 64 | 28 | 15 | 28 | 21 | 11.0 | $1.34 | 211 |
+| claude-sonnet-5-5 (high) | 1 | 52 | 26 | 12 | 25 | 15 | 9.4 | $0.45 | 107 |
+
+- claude-sonnet-5-6 (high) gains 15 to 16 flaws on claude-sonnet-5-5 (high), far outside the run-to-run spread (1 to 5 here). It is level with claude-opus-5-6 (high) at half the cost, and with claude-haiku-5-5 (xhigh) at twice the cost, in under a third of the time and with about 30% fewer findings.
+- Pairs: claude-haiku-5-5 (xhigh) twice 70; claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74 over the four combinations; claude-sonnet-5-6 (high) twice 71. The gain over the shipped two claude-haiku-5-5 (xhigh) runs is 1 to 4 flaws for $1.11 against $0.71 a document.
+- claude-haiku-5-5 (xhigh) run 2 was graded in a second pile with claude-haiku-5-5 (xhigh) run 1 and claude-sonnet-5-6 (high) run 1 as anchors. The anchors got the same hits both times.
+- Four of the 82 flaws are in the two documents the task gate rejects before any model reads them (section 23).
+
+### Writers
+
+Method as section 17: `sq replay`, reviewer claude-haiku-5-5 (xhigh), one revision round, first drafts judged in both orders, the same slices as section 17. All drafts are new, because the pipelines' prompts changed. Two judges, both from a contestant's family.
+
+Designs (924, 926, 929, 930, 931), 20 pairs per writer:
+
+| Writer | W-L-T, judge claude-opus-5-5 (high) | W-L-T, judge claude-fable-5-2 (high) | Accepted | $/draft |
+|---|---|---|---|---|
+| **claude-opus-5-6 (high)** | **14-0-6** | **19-0-1** | 5 of 5 | $4.29 |
+| claude-fable-5-2 (medium) | 7-6-7 | 9-10-1 | 5 of 5 | $5.57 |
+| claude-opus-5-5 (high) | 7-7-6 | 10-8-2 | 5 of 5 | $3.12 |
+| claude-sonnet-5-6 (high) | 6-12-2 | 8-11-1 | 5 of 5 | $2.53 |
+| original | 3-12-5 | 1-18-1 | | |
+
+Task files (924, 929, 930, 934), 16 pairs per writer:
+
+| Writer | W-L-T, judge claude-opus-5-5 (high) | W-L-T, judge claude-fable-5-2 (high) | Accepted | $/draft |
+|---|---|---|---|---|
+| **claude-opus-5-6 (high)** | **15-0-1** | **13-2-1** | 4 of 4 | $4.07 |
+| claude-sonnet-5-6 (high) | 10-6-0 | 11-5-0 | 3 of 4 | $2.33 |
+| claude-fable-5-2 (medium) | 9-7-0 | 9-5-2 | 3 of 4 | $4.49 |
+| claude-opus-5-5 (high) | 4-10-2 | 4-10-2 | 1 of 4 | $1.97 |
+| original | 0-15-1 | 0-15-1 | | |
+
+- claude-opus-5-6 (high) is first under both judges for both kinds, and claude-fable-5-2 (high) prefers it to claude-fable-5-2 (medium)'s own drafts.
+- In section 17 claude-fable-5-2 (medium) led the designs. That was against 5.5 and on older prompts.
+- Position consistency: designs 74% (claude-opus-5-5 (high)) and 94% (claude-fable-5-2 (high)); tasks 95% and 92%.
+- 22 records were first stored as failed: `phase_accepted` read a design accepted on its first review, whose writer then answered the concerns, as not accepted. Their outcomes were corrected to accepted with one round.
+- Small sample: 5 designs and 4 task files, Claude judges only.

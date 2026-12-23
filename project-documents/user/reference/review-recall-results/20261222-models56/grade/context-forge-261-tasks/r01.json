@@ -1,0 +1,89 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Walkthrough steps 1\u20133 capture empty output, so the \"no differences\" check passes vacuously",
+   "description": "- **Problem:** Without `--json`, `cf build` writes only a summary to stderr and nothing to stdout. `build.test.ts:60` pins this. Task 15 (lines 262\u2013263) builds `/tmp/before.md` and `/tmp/after.md` with bare `cfl build`, as the design's walkthrough does.\n- **Step 1:** Both files are empty, so the diff always passes. This is the only task that checks the \"byte-identical prompts\" criterion for this repo.\n- **Steps 2\u20133:** The `sed` prints nothing. `grep -c 'Adoption Facts'` returns 0 in every case, so the `declined` check passes falsely and the `in_progress` check fails.\n- **Fix:** Use `cfl build --json` and extract `.context` in every walkthrough command.\n- **Also for step 1:** Add `--phase 0`. Any other phase short-circuits before the new code. Run both builds from this repo's directory, so that only the binary differs.",
+   "location": "packages/cli/src/commands/build.ts:99-114"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The live `/cf:build` run exercises the published `cf`, not the slice",
+   "description": "- **Problem:** The `/cf:build` command runs `cf build $ARGUMENTS --json`, which resolves to the global `cf`. The task file (line 40) says that is the published package. The `cfl` shell alias does not reach it.\n- **Effect:** `claude -p \"/cf:build\"` in `/tmp/bf` (line 264) gets a prompt from code without this slice. The CF-only-path observation then proves nothing.\n- **Fix:** Have Task 15 put a temporary directory first on `PATH`, holding a `cf` shim that runs `packages/cli/dist/index.js`. Remove it afterward.",
+   "location": "packages/cli/commands/cf/build.md:9"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The base guide fixture has no `context_profiles` block and no concept or architecture prompt",
+   "description": "- **Missing profiles block:** Task 9T builds the brownfield guide by adding a `brownfield-adoption: [...]` \"profile line\" to a copy of this file. The file has no profiles block. `ContextProfileParser.parseProfiles` returns `{}` unless it finds a `context_profiles:` key inside a fenced block. A bare line therefore makes every selected-path test throw `AdoptionError`.\n- **Missing phase prompts:** The only instruction prompts are implementation, design, review and Task Breakdown. Task 12 fixtures 1, 2, 5, 7 and 9 assert the \"concept prompt\", and fixture 10 asserts the \"Phase 2 prompt\". Both instructions would hit the custom-instruction fallback in `SectionBuilder.buildInstructionSection`.\n- **Fix:** Have Task 9T add a fenced `context_profiles:` block, plus short Concept, Architecture and Brownfield Adoption sections with distinct marker text.",
+   "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:1-30"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The parity test compares prompts that embed each copy's absolute path",
+   "description": "- **Problem:** Task 13 (line 248) builds two identical copies in different temp directories and asserts identical prompt strings. Two Adoption Facts bullets can carry absolute paths:\n  - **History:** in a non-git temp directory, the `unknown` reason is gitExec's message, `git \u2026 failed in ${cwd}: \u2026`.\n  - **CI:** `recognizeCi` returns absolute paths (`ciDetection.ts:27`).\n- **Effect:** The test fails on a plain temp fixture, or on any fixture with a CI file, even when both surfaces behave the same.\n- **Fix:** Build both prompts at the same path. Reset `adoption.state` to `\"\"` between the two builds, so both take the first-detection path.",
+   "location": "packages/core/src/guides/gitExec.ts:100"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "A local history timeout would put VPN and network advice into the prompt",
+   "description": "- **Wrong claim:** Task 5 (line 118) uses the raw error message as `reason`, saying gitExec's message \"already reads 'timed out after 5s'\". The real message is `git rev-list \u2026 failed in <path>: timed out after 5s`. `withNetworkErrorHint` then appends a second line: \"This looks like a network/DNS problem reaching the remote. Check your VPN/proxy connection\u2026\".\n- **Effect:** Both history calls are local, so the advice is wrong. It also breaks the single-line bullet. The design (D5) expects \"git timed out after 5s\".\n- **Hidden by the test:** Task 5T mocks a rejection with the bare text `timed out after 5s`, so it cannot catch this.\n- **Fix:** Have `readHistory` build a short, single-line reason without the hint. Make the mock reject with gitExec's real message shape.",
+   "location": "packages/core/src/guides/gitExec.ts:99-101"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Tests the design requires are missing from the test tasks",
+   "description": "The design's requirements (lines 333 and 336) name cases that no task tests:\n- **`renderAdoptionFacts` for every outcome:** Task 8T covers brownfield, adoption-in-progress and `NOT_EVALUATED`. It omits `adoption-closed`, `already-planned` and `greenfield`, although Task 8 requires an exhaustive switch over them.\n- **Write failure leaves state unchanged:** Task 9T (line 199) asserts only the error text, not the state.\n- **`AdoptionError` at the real surfaces:** `cf build` must exit non-zero and `context_build` must return an error.\n  - Tasks 10T and 12 stop at the integrator's rejection.\n  - Walkthrough step 4 covers only the CLI, and by hand.\n  - The missing-fragment tests in `build.integration.test.ts:133` and `mcpIntegration.test.ts:338` are ready patterns to copy.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:174"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Commit markers are written as checkbox tasks",
+   "description": "- **Problem:** All ten commit points (2C, 3C, 5C, 6C, 8C, 9C, 11C, 13C, 14C, 15C) are `- [ ] **Task NC: Commit**` items. Markers must be plain `**Commit**:` lines, never checkboxes. The guide's implementation prompt tells the agent to look for lines starting with `**Commit**:`, so these would not be found.\n- **Effect:** They also add ten non-work items to the task count.\n- **Fix:** Convert each to a plain `**Commit**: <message>` line. The commit positions themselves are sound.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:78"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Render-only fact errors surface after the state is written",
+   "description": "- **Problem:** `pathPresent` throws on a dangling symlink (for example `CLAUDE.md` pointing to a missing `AGENTS.md`) and on `ENOTDIR` (for example `docs` being a regular file). Task 9 gathers these facts in step 6, after step 5 writes `in_progress`.\n- **Effect:** The raw error becomes the error stub with exit code 0. Later builds resume without ever showing the \"set by this build\" notice. No data is lost, and fixing the path or setting `declined` recovers.\n- **Option:** Gathering the facts before the write would avoid it.",
+   "location": "packages/core/src/detection/pathPresent.ts:27-29"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "New state-reading tests need `CONTEXT_FORGE_DATA_DIR` isolation",
+   "description": "`ConfigManager.get` falls back to the user's config file. Tasks 2T, 9T and 12 assert that the state is `''` but mention only temp project directories. They should also point `CONTEXT_FORGE_DATA_DIR` at a temp directory, as `ConfigKeys.test.ts:54-69` does. Otherwise a developer's global `adoption.state` changes the results.",
+   "location": "packages/core/src/config/ConfigManager.ts:159-169"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "A non-existent `checkoutPath` does not prove \"no fs access\"",
+   "description": "Task 9T allows \"spy or a non-existent `checkoutPath`\". ENOENT means \"not present\" throughout detection. A resolver that wrongly did the I/O would still return greenfield and \"not selected\". Only the spy proves the short-circuit.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:195"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Mocks and timeouts that need care",
+   "description": "- **gitExec mock:** Task 5T's `vi.mock` applies to the whole file, and the other cases there use real git. The timeout case needs its own file or a pass-through mock.\n- **Entry-cap test:** Task 3T creates 20,001 files (line 101). `packages/core/vitest.config.ts` sets no `testTimeout`, so vitest's default applies. Give that test an explicit longer timeout.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:128"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "There is no format script to run",
+   "description": "Task 15 says \"Run format, lint, \u2026\". The root scripts are `build`, `test`, `lint` and `typecheck`, and the packages define no `format` script either. Drop \"format\" or name a real command.",
+   "location": "package.json:7-12"
+  }
+ ]
+}

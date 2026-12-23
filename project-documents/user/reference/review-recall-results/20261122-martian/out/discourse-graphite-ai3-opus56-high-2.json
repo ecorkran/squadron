@@ -1,0 +1,251 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Blocklist lookup is case- and whitespace-sensitive, so blocks are easy to bypass",
+      "description": "`should_block?` uses an exact `where(email: email)` match, and neither side is normalized:\n\n- **Signup input:** `User.new_from_params` (`app/models/user.rb:87`) assigns `params[:email]` raw. A block on `block@spamfromhome.org` is missed by `block@SpamFromHome.org`, `Block@spamfromhome.org`, or an address with a trailing space.\n- **Stored entries:** `BlockedEmail` (`app/models/blocked_email.rb:3-5`) doesn't normalize on save. An entry with capitals won't match the lowercase form, and the unique index allows case variants of one address.\n\nThe domain check in the same validator is case-insensitive (`lib/validators/email_validator.rb:20`), so the two restrictions disagree. Strip and downcase the address both when saving a `BlockedEmail` and in `should_block?`. The existing `Email.downcase` (`lib/email.rb:19`) only lowercases the domain, so it isn't enough alone. Add specs for the case and whitespace variants.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/blocked_email.rb:12",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Match statistics are written during validation, so counts are wrong",
+      "description": "Validating a user calls `BlockedEmail.should_block?`, which increments `match_count` and saves (`app/models/blocked_email.rb:14-16`). The count therefore depends on how often validation runs and whether its transaction commits:\n\n- **Double counting for `:do_nothing`:** `UsersController#create` calls `user.valid?` (`app/controllers/users_controller.rb:168`) and then `user.save` (line 172). Both validate, so one successful signup adds 2.\n- **Lost counts for `:block`:** ActiveRecord runs validations inside the `save` transaction and rolls back on failure. The increment is lost where `save!` is the only validation, as in `User.create_for_email` (`app/models/user.rb:103`) and `EmailToken.confirm` (`app/models/email_token.rb:53`). Signup records a blocked match only because of the separate `valid?` call.\n\nMake the predicate free of side effects. Record the match once from the signup flow, outside the user's save transaction. The current specs call `should_block?` directly, so they can't catch this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "lib/validators/email_validator.rb:13",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`match_count` update can lose increments and ignores save failures",
+      "description": "The code reads `match_count`, adds 1 in Ruby and saves. Two simultaneous signups with the same address can both read the same value and lose an increment. The return value of `record.save` is also ignored, so a failed update leaves no trace.\n\nThe codebase already uses atomic SQL for counters, for example `app/models/post_timing.rb:42` and `app/models/view.rb:27`. Use the same pattern here: `where(id: record.id).update_all([\"match_count = match_count + 1, last_match_at = ?\", Time.zone.now])`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/blocked_email.rb:14-16",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New signup failure response and client rejection logic are untested",
+      "description": "The `errors` and `values` keys are a new contract that the client depends on (`app/assets/javascripts/discourse/controllers/create_account_controller.js:274-275`). The `failed signup` examples in `spec/controllers/users_controller_spec.rb:471-481` only check `success`.\n\nNo spec covers a real blocked address going through `User` or `UsersController#create`, because `spec/components/validators/email_validator_spec.rb:11,17` stubs `should_block?`. The `rejectedEmails` behaviour has no JavaScript test either.\n\nAdd a controller spec that creates a `BlockedEmail`, posts a signup, and checks `errors.email`, `values.email` and `match_count`. That test would also have exposed the counting problem.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "app/controllers/users_controller.rb:198-199",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Rejected emails always show \"Please enter a valid email address\"",
+      "description": "Any server-side email error adds the address to `rejectedEmails`, including \"already taken\", \"not allowed from that email provider\" and \"blocked\". The field then shows `user.email.invalid`, which is misleading for a well-formed address. The flash message does show the real reason. Storing the server's message with the rejected address would let the field show it too.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:69-74",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`rejectedEmails` array is shared on the class prototype",
+      "description": "`Em.A([])` in the `extend` body is created once and shared by every instance, and `pushObject` changes it in place. This has little effect while the app uses a single controller instance, but state could leak between instances in tests. Setting the array in `init` avoids that.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Domain restriction regex has no end anchor",
+      "description": "`Regexp.new(\"@(#{domains})\", true)` matches prefixes. A whitelist of `vaynermedia.com` accepts `user@vaynermedia.com.evil.org`, and a blacklist of `mail.com` rejects `user@mail.com.br`. This logic was moved unchanged from `User`, so it isn't a regression. Ending the pattern with `\\z` would fix it.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "lib/validators/email_validator.rb:20",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Validator extraction preserves existing domain-check behaviour",
+      "description": "Moving the email checks into `EmailValidator` keeps the `email_changed?` condition, so existing users aren't revalidated. `lib/validators/` is on the autoload path (`config/application.rb:36`), and the existing whitelist and blacklist specs in `spec/models/user_spec.rb:488-566` still cover the moved logic. The `user.email.blocked` text exists at `config/locales/server.en.yml:734`.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/models/user.rb:45-47",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Blocklist lookup is case- and whitespace-sensitive, so blocks are easy to bypass",
+      "location": "app/models/blocked_email.rb:12",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Match statistics are written during validation, so counts are wrong",
+      "location": "lib/validators/email_validator.rb:13",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`match_count` update can lose increments and ignores save failures",
+      "location": "app/models/blocked_email.rb:14-16",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New signup failure response and client rejection logic are untested",
+      "location": "app/controllers/users_controller.rb:198-199",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Rejected emails always show \"Please enter a valid email address\"",
+      "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:69-74",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`rejectedEmails` array is shared on the class prototype",
+      "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Domain restriction regex has no end anchor",
+      "location": "lib/validators/email_validator.rb:20",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Validator extraction preserves existing domain-check behaviour",
+      "location": "app/models/user.rb:45-47",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3",
+    "diff": "2ff4f3124a6dab409f1cb60714c0fc7bbae546db...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:59:19.529537",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 21,
+  "injected": [],
+  "files_read": [
+    "app/controllers/users_controller.rb",
+    "app/assets/javascripts/discourse/controllers/create_account_controller.js",
+    "app/models/user.rb",
+    "app/models/email_token.rb",
+    "spec/controllers/users_controller_spec.rb",
+    "spec/models/user_spec.rb",
+    "app/models/blocked_email.rb",
+    "lib/validators/email_validator.rb"
+  ],
+  "searches": [
+    "grep email_validator|EmailValidator|BlockedEmail|blocked_email|email_in_restriction_setting|email_domains_(white|black)list|be_within_one_second_of|lib/validators|autoload_paths in .",
+    "grep not_allowed:|blocked:|def downcase|email\\.downcase|Email\\.downcase|\\.email =  in .",
+    "list_files lib/validators/* in .",
+    "grep new_user_params|post :create|xhr :post, :create|success.*false in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3/spec/controllers/users_controller_spec.rb",
+    "grep def self.downcase in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3/lib",
+    "grep ^\\s+email:$ in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3/config/locales/client.en.yml",
+    "grep \\.valid\\?|User\\.create_for_email|User\\.new\\(|User\\.new$|create_for_email in .",
+    "grep createAccountController|CreateAccountController|rejectedEmails in .",
+    "grep increment_counter|update_all.*\\+ 1|# == Schema Information in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3/app/models",
+    "grep class Enum in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3/lib/enum.rb",
+    "grep ^    (rails|activerecord|activemodel) \\(|^gem 'rails|^gem \"rails|RAILS4|rails4 in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3",
+    "list_files test/javascripts/controllers/* in .",
+    "list_files **/activerecord-*/lib/active_record/transactions.rb in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai3"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 9743,
+  "diff_chars_injected": 9743,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 8,
+    "in_fences": 0,
+    "in_section": 8,
+    "surviving": 8
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 22,
+  "prompt_tokens": 160070,
+  "cached_tokens": 115334,
+  "cache_write_tokens": 44728,
+  "completion_tokens": 6385,
+  "reasoning_tokens": null,
+  "duration_seconds": 50.22268991591409,
+  "cost_usd": 0.5091687,
+  "cost_basis": "provider"
+}

@@ -1,0 +1,82 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The comprehension flow still says `concept` is unrecognized, and 7.4 forbids fixing it",
+   "description": "The existing argument handling sits inside Flow: Comprehension Analysis:\n\n- \"This is the default flow and the only one this skill implements.\"\n- \"Any argument other than the comprehension default is **unrecognized**. Say so and stop.\"\n\nTask 1.1 (task lines 80\u201382) says to \"extend the argument handling\" but never says to remove or rewrite these two sentences. Task 7.4 (lines 291\u2013295) edits only the third sentence, and its success criterion is \"no other comprehension-flow text changed\". The finished skill would route `concept` to the new flow and also tell the executor to stop on it. That breaks SC1.\n\nOther text also goes stale and no task covers it:\n\n- Line 3: the frontmatter `description` names only comprehension analysis.\n- Line 291: \"**This flow** does not use `[INFERRED]`\" sits in the shared conventions, where \"this flow\" is now ambiguous. Task 7.1 updates only the pointer at lines 307\u2013309.\n- Lines 628\u2013629: \"Concept generation is slice 363 \u2026 neither is written here.\"\n\nTask 1.1 should replace lines 389\u2013393 with the selector, or with a pointer to it, and update the other three places. Task 7.4's \"no other text changed\" restriction needs to allow this.",
+   "location": "commands/analysis/understand.md:389-393"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The interaction inventory leaves out prompts the plan itself triggers",
+   "description": "Preflight asks \"proceed with the stale graph or stop?\" on any drift. The graph is at `1bfbca1` and the design commits came after it, so this prompt fires in 8.1, 8.2 and 8.4. Task 1.1 keeps preflight unchanged. Yet 5.3 states the inventory is \"exactly two questions plus one confirmation\", 8.1 requires \"nothing else asked\", and the PM interaction notice does not mention the prompt. As written, 8.1 cannot pass.\n\nThe augment-or-stop offer in 6.2 is another prompt outside that inventory.\n\nState in 5.1, 5.3 and 8.1 that the preflight staleness prompt and the re-run offer are not part of the flow's question count. Also say the staleness decision is recorded in provenance.",
+   "location": "commands/analysis/understand.md:180-182"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Re-run and augment behavior is underspecified",
+   "description": "- **When the existing-document check runs.** Task 5 places the questions after extraction and the confirmation before the write. Nothing places the existence check before them. A check made at write time would collect both answers and then default to stop, discarding them.\n- **Provenance and `dateUpdated` on augment.** If augment fills a `[GAP]` section, the provenance flagged-gaps and section-sourcing lines still report the gap. This contradicts the two-places marker rule at `understand.md:279-281`.\n- **Questions on augment.** 6.2 does not say whether augment asks the two questions again or runs the confirmation.\n\nTask 6.2 should check for the document before any question is asked. It should also say what augment asks and which metadata it updates.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:239-247"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Augment's gap refilling is never exercised",
+   "description": "SC8 requires \"mechanical refillability for augment\". Task 8.4 augments the 8.1 document, where both questions were answered. It checks only the append and that populated sections stay unchanged.\n\nRun augment against the 8.2 declined document, which has gap markers. Confirm that exactly the marker-only sections are filled and provenance is updated.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332-336"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "8.5 runs the comprehension flow live and leaves a stray analysis document",
+   "description": "Routing with no argument or with `comprehension` runs the whole flow, which writes a new `9nn-analysis.codebase-comprehension.md` on every run. Two live routes can leave two new files in `user/analysis/`.\n\n8.6 uses `git diff --name-only main`, which does not list untracked files. 9.3 then says \"commit remaining changes, confirm clean tree\", so the strays would likely be committed.\n\n8.5 should stop once routing is confirmed, before the write, or run in a scratch copy.",
+   "location": "commands/analysis/understand.md:353-356"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The scratch-copy runs may not get past the preconditions, and 8.3 does not isolate its check",
+   "description": "- **8.2.** Precondition 3 needs a cf project registration, and the repo holds no project-local registration file. A copy at a new path is likely unregistered (see `.githooks/pre-commit:32`), which would cause a terminal stop before the decline path runs. The task should say how to make the scratch copy, including the `ai-project-guide` submodule, and how its project name resolves.\n- **8.3.** The skill reads the guide from a fixed path, and \"point the check at it\" does not say how. If the real tree is used after 8.1, the existing concept also means \"no file written\" proves nothing. Run 8.3 in the scratch copy, renaming the heading in that copy's guide.\n\nSC7 also names the absent and unreadable guide cases, which this scratch copy could cover cheaply.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:320-330"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The walkthrough does not verify SC4, the SC10 marker rule, or SC12",
+   "description": "- **SC4.** No step checks that why-now, audience evolution and methodology preference are absent from the generated document.\n- **SC10.** 8.1 checks that the inferred-claims line exists. It does not check that each `[INFERRED]` sentence meets the rule.\n- **SC12.** No task addresses \"a concept a PM would edit rather than discard\".\n\nAdd these checks to 8.1. For SC12, the agent should assess the document against the repo and record the assessment, with evidence, in the 9.2 DEVLOG entry.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:308-318"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "8.1 waits on the PM for a test walkthrough",
+   "description": "8.1 and the PM interaction notice block on the PM being live. This needs no spending, credentials, deploy, merge or irreversible action.\n\nThe agent can run the flow itself by reading `commands/analysis/understand.md` and following the concept flow. It can supply two stated walkthrough answers and a correction drawn from the `README.md` lead, then diff those answers against the written section. The committed concept would then hold the agent's answers, so the document or DEVLOG should label them as walkthrough answers.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304-306"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "8.6's changed-file check cannot show the generated concept",
+   "description": "The concept file is still untracked when 8.6 runs, because the commit marker comes after the check. `git diff --name-only main` will not list it, so \"changed-file set as stated\" cannot be met. It also cannot detect stray files. Use `git status --porcelain` alongside the diff.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:346-347"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The concept guide anchor could not be verified here, and no task initializes the submodule",
+   "description": "`project-documents/ai-project-guide` is a submodule and is not checked out in this worktree. I could not confirm the claim that `## User-Provided Concept` appears exactly once. In a fresh worktree, 0.2 would hit its STOP condition for something `git submodule update --init` fixes. Adding that command to 0.1 would avoid it.",
+   "location": ".gitmodules:1-3"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Some verification is repeated, and two small details are off",
+   "description": "- The guide heading count is checked in 0.2 and again in 6.3. The `squadron-ai` name is checked in 0.2 and 2.2. 2.2 and 6.3 could be folded into 0.2.\n- 7.3's list omits the \"Generated on\" line from the 361 provenance shape (`understand.md:323`).\n- 7.1 cites design lines 278\u2013280, but the quoted rule is at lines 277\u2013279.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md"
+  }
+ ]
+}

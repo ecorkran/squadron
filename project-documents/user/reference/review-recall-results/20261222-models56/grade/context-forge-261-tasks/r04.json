@@ -1,0 +1,75 @@
+{
+ "review": "r04",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Walkthrough captures an empty prompt, so the \"planned project unchanged\" check passes vacuously",
+   "description": "Task 15 writes `/tmp/before.md` and `/tmp/after.md` from `cfl build` and diffs them.\n- Without `--json`, `cf build` never prints the prompt to stdout. It only writes a help message to stderr. `packages/cli/tests/commands/build.test.ts:60-76` pins stdout as `''`.\n- Both files would therefore be empty, and `diff` would report no differences whatever the slice changed. This diff is the plan's only direct check of the \"byte-identical prompts\" success criterion.\n- Steps 2\u20133 pipe the same command into `sed` and `grep -c 'Adoption Facts'`. They would print nothing and `0`, so the expected `1` can't occur.\n- Step 5's comparison with `context_build` has the same problem.\n\nTask 15 should use `cfl build --json | jq -r .context` in every step, and assert that `/tmp/before.md` is non-empty before diffing.",
+   "location": "packages/cli/src/commands/build.ts:99-114"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The live `/cf:build` run uses the published `cf`, not the slice build",
+   "description": "Task 15 runs `claude -p \"/cf:build\"` in `/tmp/bf` to confirm the CF-only path.\n- The slash command executes `cf build $ARGUMENTS --json`. The task file itself says the global `cf` is the published package, and the `cfl` shell alias does not affect the slash command.\n- The run would exercise a version without this slice and return the ordinary concept prompt.\n\nThe task should put a temporary directory first on `PATH`, holding an executable named `cf` that runs `node <repo>/packages/cli/dist/index.js \"$@\"`. It should confirm `cf config get adoption.state` works there before the live run.",
+   "location": "packages/cli/commands/cf/build.md:9"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The `test-project` guide fixture lacks the profiles block and phase prompts the tests need",
+   "description": "Task 9T builds `brownfield-guide` by copying this file and adding a `brownfield-adoption: [...]` profile line and a prompt section.\n- The file has no `context_profiles` YAML block. `ContextProfileParser.parseProfiles` returns `{}` unless it finds `context_profiles:` inside a fence, so a bare profile line would make every \"selected\" test throw `AdoptionError`.\n- The file has no Concept prompt and no Architecture prompt. Task 12 fixtures 1, 2, 5, 7 and 9 expect \"the concept prompt\", and fixture 10 expects \"the Phase 2 prompt\". `SectionBuilder` would fall back to the custom-instruction statement instead, so those assertions would fail or be weakened.\n\nTask 9T should specify a fenced `context_profiles:` block, plus short `##### Concept (Phase 0)` and `##### Architecture (Phase 2)` sections with distinctive text.",
+   "location": "packages/core/tests/fixtures/test-project/project-documents/ai-project-guide/project-guides/prompt.ai-project.system.md:1-30"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The parity test compares builds from two directories, but the facts contain absolute paths",
+   "description": "Task 13 builds \"twice from identical copies\" and asserts identical prompt strings. Copies in different directories can render different facts:\n- `recognizeCi` returns absolute paths, and design D5 keeps them absolute in the facts.\n- If the fixture is not a git repo, the history reason is the `gitExec` error, which includes `failed in ${cwd}` (`packages/core/src/guides/gitExec.ts:100`).\n\nThe test would fail with correct code, or pass only because the fixture leaves out CI and is a git repo. Task 13 should build both times at one path and restore the fixture between builds by removing `.context-forge.toml`. That also keeps the \"set by this build\" notice the same in both outputs.",
+   "location": "packages/core/src/detection/ciDetection.ts:25-29"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "A history timeout would put guide-install network advice into the Adoption Facts",
+   "description": "Task 5 uses the raw `gitExec` error message as `reason` and says it \"already reads 'timed out after 5s'\". That is incomplete.\n- `gitExec` passes every failure through `withNetworkErrorHint`, whose patterns include `/timed out after \\d+s/i`.\n- A local `rev-list` timeout therefore yields a multi-line message. It says this looks like a network/DNS problem and advises checking the VPN or setting `guide.source`. That text would appear in a facts-only bullet.\n- Task 5T mocks the rejection as just `timed out after 5s`, so the test would hide the problem.\n\nTask 5 should derive a short single-line reason, such as D5's \"git timed out after 5s\". Task 5T should reject with the real message shape and assert that the network hint is absent. That mock must also pass through to the real `gitExec` by default, because `vi.mock` applies to the whole file, including the real-repository tests.",
+   "location": "packages/core/src/guides/gitExec.ts:96-101"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Renderer tests omit three outcomes the design requires",
+   "description": "The design's Technical Requirements ask for `renderAdoptionFacts` tests on \"every outcome\". Task 8T covers only brownfield, adoption-in-progress and `NOT_EVALUATED`. The `adoption-closed`, `already-planned` and `greenfield` branches, which Task 8 requires in the exhaustive switch, have no test. One `it.each` over the outcome kinds would close the gap.",
+   "location": "project-documents/user/tasks/261-tasks.detection-and-adoption-state.md:173-176"
+  },
+  {
+   "i": 6,
+   "severity": "NOTE",
+   "title": "A required parameter cannot simply be appended to `generateContext`",
+   "description": "Task 11 adds a required `adoptionStateWrites` parameter, and Task 13 calls `generateContext(..., 'persist')` with it last. The existing `overrides`, `additionalInstructions` and `worktreeId` parameters are optional, and TypeScript rejects a required parameter after optional ones (TS1016). The task should say whether to place it second, use an options object, or change the earlier parameters to `T | undefined`.",
+   "location": "packages/mcp-server/src/tools/contextTools.ts:57-62"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "A fact-gathering error after the state write leaves `in_progress` with no notice",
+   "description": "Task 9 writes the state in step 5 and gathers the render-only facts in step 6. `pathPresent` throws on a dangling symlink (for example a broken `CLAUDE.md` link), and on `ENOTDIR` when `docs` is a regular file.\n- That plain error becomes the error stub with exit code 0. The state is already `in_progress`, and the user never sees the state-set notice.\n- Later Phase 0 builds hit the same error. `cf config set adoption.state declined` still gets the user out, but nothing in the message says so.\n\nGathering the facts before the write avoids this at no cost.",
+   "location": "packages/core/src/detection/pathPresent.ts:19-31"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "The entry-cap test may exceed the default Vitest timeout",
+   "description": "Task 3T creates and walks 20,001 files. The config sets no `testTimeout`, so the 5-second default applies and a slow CI disk could make the test flaky. Give this test an explicit timeout.",
+   "location": "packages/core/vitest.config.ts:3-8"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "Task 15 names a format step the repo does not have",
+   "description": "Task 15 says \"Run format, lint, ...\". No `package.json` defines a format script and no formatter config exists. CI runs build, typecheck, lint and test. Drop \"format\" from the step.",
+   "location": "package.json:7-12"
+  }
+ ]
+}

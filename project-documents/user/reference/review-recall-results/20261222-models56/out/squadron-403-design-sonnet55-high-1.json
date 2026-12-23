@@ -1,0 +1,444 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "PASS",
+      "title": "Scope matches the slice plan entry",
+      "description": "Every success criterion of the plan's 403 entry (`400-slices.code-quality-measurement.md:74-79`) has a design counterpart:\n- Topology and reflog resolution, persisted.\n- Export without writing to `.git`, with a lockfile gate.\n- Comparison only on full identity match.\n- Noise floors and sample sizes, with no composite score.\n- Unresolved slices shown at project level only.\n\nDependencies `[400, 402]` match the plan. The design adds no pipeline hook, which the architecture rules out.",
+      "file_ref": null,
+      "category": "alignment",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:47-66",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fast-forward `before_sha` is wrong when the slice branch synced the target, and D3's claim that the definitions agree is false",
+      "description": "For a fast-forward, the design sets `before = reflog \"Created from\" fork` and `after = tip`. D3 says \"a fast-forward is only possible if the target hadn't moved past the fork, so the two definitions agree.\" That is false whenever the slice branch merged the target into itself before the fast-forward.\n- Sync merges are real in this repo; D2 cites \"Merge branch 'squadron-pr' into 381-slice\u2026\" at line 191.\n- After such a sync, the fork is older than the target's state just before the landing.\n- `fork..tip` then contains the other slices' work, which is the over-broad range D2 and D3 say they avoid.\n- None of the six `RangeUnresolvedReason` checks at lines 114-120 detects it. `FORK_NOT_ANCESTOR` does not apply, because the fork is still an ancestor of the tip.\n- The landing is persisted and never corrected (D1, line 186).\n\nFix: refuse the fast-forward landing, with a new reason such as `SYNCED_BRANCH`, when `git rev-list --merges <fork>..<tip>` is non-empty. Alternatively require the fork to be the first-parent predecessor of the tip's first target-side ancestor. Add a throwaway-repo fixture to the resolver tests at line 347. Correct the D3 sentence.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:118-121, 199-201",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Unchanged\" claims about existing tests are false for the renames and the required `environment_root` field",
+      "description": "Three claims fail against the code.\n- **Renaming git helpers.** Line 77 renames `_find_slice_branch`, `_resolve_fork_point` and `_search_merge_commit` to public names. Line 351 says \"`sq review code`'s range-resolution tests pass unchanged.\"\n  - `tests/review/test_git_utils.py` imports `_find_slice_branch` at line 27.\n  - It patches `\"squadron.review.git_utils._find_slice_branch\"` and `\"\u2026_resolve_fork_point\"` by string at lines 217, 240, 273, 277, 282, 299, 304 and 312.\n  - `tests/pipeline/test_code_pipelines_branching.py:17` imports `_find_slice_branch`, and `src/squadron/pr/branch.py:3` refers to it.\n  - A rename makes every one of those patches raise `AttributeError`. This is a caller set the design does not account for.\n- **Required field with no default.** Line 211 makes `AdapterContext.environment_root` required with no default. Line 389 says \"the 400 tests pass unchanged.\" `tests/metrology/snapshot/builders.py:80` and `tests/metrology/snapshot/test_python_length.py:25` construct `AdapterContext` without it, and both would raise `TypeError`.\n- **Net effect.** Neither claim can hold as written.\n\nFix: either keep the old names as aliases (or don't rename and import the private names), or list the test edits as in scope. Either give `environment_root` a default of `repo_root` (a `__post_init__` or `None`-means-same), or list the builders as edited. A default weakens the \"never resolve from `repo_root`\" rule, so the conformance test must carry that rule.",
+      "file_ref": null,
+      "category": "existing-code",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:77, 211, 351, 389",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `uv` check at an export has no workable working directory",
+      "description": "Line 211 says the uv check is resolved from `environment_root`. Line 212 says \"Tools run with `cwd=repo_root`\", which is the export directory. The check in `python_types.py:92` is `uv sync --check --locked --offline` run with `cwd=ctx.repo_root`.\n- uv resolves the project environment from its cwd. The export has no `.venv`, so the check reports out-of-sync or missing.\n- Type errors would then be absent at every export, including a matching lockfile, which defeats D6 and criterion 6.\n- The design also says \"the live environment passes 400's D7 check\" (line 222). That requires running uv in the live root.\n\nFix: state that the uv check runs with `cwd=environment_root`, while pyright and ruff run with `cwd=repo_root`. Add a test case, \"export with matching lockfile \u2192 type errors present.\"",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:211-212, 222",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`take_snapshot_at` shares `_measure_all`, but `_measure_all` lists files with `git ls-files` and takes a `PreflightResult`",
+      "description": "`_measure_all` (`take.py:93-111`) calls `resolve_files(repo_root, exclusions)`. That runs `git ls-files` (`files.py:42`) in `repo_root`, which at an export is a temp tree with no `.git`. It also takes a `PreflightResult` carrying `head_sha`, which `read_snapshot_config` no longer produces.\n- Data Flow line 135 says the export supplies \"the archive's member names\" as the file list.\n- Neither the component table nor the Data Flow says `_measure_all` changes to accept a file list, an `environment_root`, and a config object rather than `PreflightResult`.\n- `export_commit` also yields the export directory and file list while `_measure_all` ignores it.\n\nFix: specify the new `_measure_all` signature and where the file set comes from in each path. State that the in-place path still uses `git ls-files`.",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:92, 133-138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`--commit` from a subdirectory exports a subtree under the commit's record id",
+      "description": "The in-place path rejects a non-root `--cwd` (`preflight.py:134-138`). The export path calls only `read_snapshot_config`, which skips `_head_sha`. `--cwd` defaults to the current directory, so this is normal use.\n- `git archive <sha> -- .` run from a subdirectory archives only that subtree.\n- `write_snapshot` then replaces the commit's whole-repo record at the same deterministic id (`store.py:429-444`) with a partial one.\n- `ensure_snapshot` would persist the same wrong data for report boundaries.\n\nFix: have `take_snapshot_at` (or `read_snapshot_config`) run the same toplevel check as `_head_sha`. Add a test case: \"`--commit` from a subdirectory \u2192 `SnapshotExportError`, nothing written.\"",
+      "file_ref": null,
+      "category": "data-integrity",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:129-133",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Git failure while resolving a range has no unresolved reason, conflates with `NO_LANDING`, and the exit-code contract contradicts the failure table",
+      "description": "- **No reason for a failed git call.** Line 164 says a `None` from a reflog read or merge search means the next path is tried. \"Every path failing gives an unresolved reason\", but `RangeUnresolvedReason` has no value for \"git could not answer\", such as a missing target ref in a clone or a timeout.\n- **`NO_LANDING` conflation.** Line 115 maps `_find_slice_branch` returning `None` to `NO_LANDING`. That helper returns `None` for both \"no such branch\" and a failed `run_git` (`git_utils.py:183-185`). This is the conflation the design forbids.\n- **Contradictory exit code.** Line 275 says `slice-ranges` \"exits 1 on a git or store error\", but line 164 says only an INFO line.\n- **Missing target ref.** `resolve_diff_base` can return an integration branch with no local ref in a fresh clone. Criterion 1 requires that case to work.\n\nFix: add a git-unavailable reason, which is data, not an exception. Make the branch lookup distinguish \"none\" from \"failed\". State which failures exit 1. Add a test case for a missing target ref.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:87, 115, 164, 275",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A wrong landing can only be corrected by hand-deleting the whole record, which also destroys fast-forward landings",
+      "description": "Landings are append-only and \"never changed\". The only correction offered (line 381) is that \"the project's record can be deleted by hand\", and the same line admits this also drops fast-forward landings whose reflog has expired.\n- The merge search uses `--grep` on the whole commit message (line 112). A merge whose body mentions another slice (\"depends on slice 400\") matches that slice.\n- Every false positive is written permanently.\n- The only exit is a hand edit that loses unrecoverable data. A state that only a person editing files can end is a finding.\n\nFix: add a per-slice command the agent can run, for example `slice-ranges --reset INDEX`, which drops only that slice's landings. Alternatively match the merge subject only (`--grep` with a subject anchor, or filter on `%s`) and say which is chosen.",
+      "file_ref": null,
+      "category": "operability",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:112, 186, 381",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`first_parent` argument on `_search_merge_commit` has no consumer",
+      "description": "`_search_merge_commit` returns the single newest match (`git_utils.py:236`, `-1`). The resolver's own command (line 112) lists all matches, oldest first, in `--first-parent --reverse --format=%H` form. It therefore can't call `_search_merge_commit`.\n- `sq review code` is \"unchanged\" (line 195), so nothing else uses a `first_parent` flag.\n- The flag is an abstraction nothing uses, and line 346 caps `git_utils.py` growth to include it.\n\nFix: cut the `first_parent` argument. Keep the public renames (or aliases) and `slice_merge_grep_pattern`, and have the resolver issue its own `git log`.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:90, 112, 195, 346",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Report-side git calls have no owner and no failure handling",
+      "description": "Line 99 says the report assembly modules use \"no git\". But two report paths need git:\n- `git cat-file -e` before each `ensure_snapshot` (line 165).\n- The target's first-parent history ordering for `report history`, with a count of off-line snapshots (line 298).\n\nNeither is in the component table or injected like the resolver (line 103). A `None` or non-zero result from either has no stated handling in the failure table. The history one is especially open: if the ordering can't be computed, the report would otherwise silently drop every snapshot as off-line.\n\nFix: name a git-facade argument for these two calls. Add failure-table rows, for example ERROR and exit 1 for history, and \"treat as not found\" for `cat-file` only on non-zero, never on `None`.",
+      "file_ref": null,
+      "category": "failure-modes",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:99, 165, 298",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Review attribution omits 402's rule that a missing `commit_sha` is project-level only",
+      "description": "402's contract to 403 (`402-slice\u2026md:279`) says records with `commit_sha is None` or `slice_index is None` roll up at project level only. 37 historical files have no `reviewedSha` (402 D6). 403 states only the `slice_index` half, at lines 243 and 298. Line 325 claims it consumes 402 \"under its contract\". As written, a review with a `slice_index` but no commit would be listed under a resolved slice.\n\nFix: add the `commit_sha is None` case to D9 and to the `report project` and `report history` rollups, with a test case.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:243, 298, 325",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Export of a commit measured by `--commit` replaces the stored record without recording how it was measured",
+      "description": "`sq metrology snapshot --commit HEAD` replaces an in-place record at the same id (`store.py:429-444`). The snapshot record does not say whether it came from an export. Once 401 lands, the in-place record may carry coverage while the export's is absent (line 74). Criterion 5, \"equals the in-place one\", then fails for any project with a coverage report. The replacement also loses coverage silently.\n\nFix: scope the equality test and criterion 5 to the 400 metrics, or say that the equality holds only for metrics an export can measure. Consider skipping the write, or logging at INFO, when an export would replace a record that has more present measurements.",
+      "file_ref": null,
+      "category": "data-integrity",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:174, 216, 336",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`git archive` timeout wording is not producible from `run_git`'s result",
+      "description": "`run_git` returns `None` for both a timeout and an `OSError` (`git_utils.py:50-67`). The error message \"naming the timeout\" at line 158 can't be told apart from the `None` row at line 157. The fixed 30-second bound also fails a large repository's valid archive. Pick one message (\"git archive did not finish\"), or give `run_git` an optional timeout.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:157-158",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Verification walkthrough step 2 does not exercise the store read it is labeled for",
+      "description": "`git clone . /tmp/sq-clone` makes `remote.origin.url` the local source path, so `derive_project_id` (`identity.py:141-145`) yields a different `ProjectId` than the original checkout. The clone resolves from topology alone and writes a second record under its own id. The step passes, but it shows topology resolution (criterion 1), not \"a range resolved in one checkout is read by a fresh clone\" (line 176). Fix: clone from the real remote URL, or state that this step covers criterion 1 only.",
+      "file_ref": null,
+      "category": "verification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:176, 364",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Audit pairing under multiple prompt hashes is unspecified",
+      "description": "Line 149 pairs \"baseline at `before_sha`, latest run at `after_sha`, same prompt hash\". `baseline_report` groups by `(project, commit, prompt_hash)` (`audit_report.py:46, 77-79`), so a commit can have several baselines. The design doesn't say which hash is chosen when both boundaries have several, or whether it reports each pair. Add a one-line rule, for example \"each hash present at both boundaries\".",
+      "file_ref": null,
+      "category": "under-specification",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:149, 236",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Stale decision reference for the preflight split",
+      "description": "Line 78 cites D4 for the `preflight` split, but D4 is `slice-ranges`. The `read_snapshot_config` split is described in D5 (line 214). Correct the reference.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:78",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "pass",
+      "category": "alignment",
+      "raw_category": null,
+      "summary": "Scope matches the slice plan entry",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:47-66",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Fast-forward `before_sha` is wrong when the slice branch synced the target, and D3's claim that the definitions agree is false",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:118-121, 199-201",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "existing-code",
+      "raw_category": null,
+      "summary": "\"Unchanged\" claims about existing tests are false for the renames and the required `environment_root` field",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:77, 211, 351, 389",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The `uv` check at an export has no workable working directory",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:211-212, 222",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "`take_snapshot_at` shares `_measure_all`, but `_measure_all` lists files with `git ls-files` and takes a `PreflightResult`",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:92, 133-138",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "data-integrity",
+      "raw_category": null,
+      "summary": "`--commit` from a subdirectory exports a subtree under the commit's record id",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:129-133",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Git failure while resolving a range has no unresolved reason, conflates with `NO_LANDING`, and the exit-code contract contradicts the failure table",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:87, 115, 164, 275",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "operability",
+      "raw_category": null,
+      "summary": "A wrong landing can only be corrected by hand-deleting the whole record, which also destroys fast-forward landings",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:112, 186, 381",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "`first_parent` argument on `_search_merge_commit` has no consumer",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:90, 112, 195, 346",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "failure-modes",
+      "raw_category": null,
+      "summary": "Report-side git calls have no owner and no failure handling",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:99, 165, 298",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Review attribution omits 402's rule that a missing `commit_sha` is project-level only",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:243, 298, 325",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "data-integrity",
+      "raw_category": null,
+      "summary": "Export of a commit measured by `--commit` replaces the stored record without recording how it was measured",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:174, 216, 336",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "`git archive` timeout wording is not producible from `run_git`'s result",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:157-158",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "verification",
+      "raw_category": null,
+      "summary": "Verification walkthrough step 2 does not exercise the store read it is labeled for",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:176, 364",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "under-specification",
+      "raw_category": null,
+      "summary": "Audit pairing under multiple prompt hashes is unspecified",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:149, 236",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Stale decision reference for the preflight split",
+      "location": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md:78",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "slice",
+  "input_files": {
+    "input": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md",
+    "against": "project-documents/user/architecture/400-slices.code-quality-measurement.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design"
+  },
+  "timestamp": "2026-12-22T21:45:47.103461",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 38,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/slices/403-slice.slice-ranges-and-rollup-reports.md",
+      "chars": 37735,
+      "sha256": "477b294c1c53b69f7e05963600b57ccd92b5ea49108298d1cb923f4906b49127",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/architecture/400-slices.code-quality-measurement.md",
+      "chars": 9887,
+      "sha256": "430f139babc62db413f67f5c9c54b7a44985c2f8577c72d55d61960d3a599f29",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/review/git_utils.py",
+    "src/squadron/metrology/snapshot/take.py",
+    "src/squadron/metrology/snapshot/preflight.py",
+    "src/squadron/metrology/snapshot/contract.py",
+    "src/squadron/metrology/snapshot/files.py",
+    "src/squadron/metrology/snapshot/python_types.py",
+    "src/squadron/metrology/snapshot/typescript_lint.py",
+    "src/squadron/metrology/snapshot/python_lint.py",
+    "src/squadron/metrology/snapshot/tool_support.py",
+    "src/squadron/metrology/snapshot/runner.py",
+    "src/squadron/cli/commands/metrology_snapshot.py",
+    "src/squadron/metrology/store.py",
+    "src/squadron/metrology/models.py",
+    "src/squadron/metrology/audit_delta.py",
+    "src/squadron/metrology/audit_report.py",
+    "project-documents/user/slices/402-slice.code-review-normalization-and-ingest.md",
+    "src/squadron/metrology/identity.py"
+  ],
+  "searches": [
+    "grep def (_find_slice_branch|_resolve_fork_point|_search_merge_commit|_find_merge_commit|resolve_diff_base|run_git)|GIT_COMMAND_TIMEOUT_SECONDS\\s*= in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src",
+    "list_files src/squadron/metrology/**/*.py in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design",
+    "grep repo_root in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src/squadron",
+    "grep repo_root in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src/squadron/metrology/snapshot",
+    "grep def (write_snapshot|list_snapshots|get_snapshot|_write_atomic|list_code_reviews|write_code_review|_scan|_iter_records|list_records)|snapshot_record_id|RECORD_TYPE_ in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src/squadron/metrology",
+    "grep report_app|def baseline|\"trend\"|\"baseline\"|help= in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src/squadron/cli/commands",
+    "grep ^def (baseline_report|compute_delta|is_within_floor)|commit_sha|^class AuditRun in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src/squadron/metrology",
+    "grep slice_ranges|SliceRanges|list_code_reviews|CodeReviewRecord|ReviewCategory in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design",
+    "grep ^(##|###) |slice_index|list_code_reviews|get_slice_ranges|write_slice_ranges|first.parent|rule_set_hash|noise|8 files|SliceReviewKey in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/project-documents/user/slices/402-slice.code-review-normalization-and-ingest.md",
+    "grep first.parent|durable|slice.range|export|environment_root|403 in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/project-documents/user",
+    "grep AdapterContext\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design",
+    "grep _find_slice_branch|_resolve_fork_point|_search_merge_commit|_find_merge_commit in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design",
+    "grep preflight\\(|from squadron.metrology.snapshot.preflight in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design",
+    "grep _find_slice_branch|_resolve_fork_point|_search_merge_commit|_find_merge_commit in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design",
+    "grep ^from|^import|_find_slice_branch|monkeypatch|patch\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/tests/review/test_git_utils.py",
+    "grep AdapterContext\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/tests/metrology/snapshot",
+    "grep ^ in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src/squadron/cli/commands/metrology.py",
+    "grep register_snapshot_command|register_.*command|add_typer in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/src/squadron/cli/commands/metrology.py",
+    "grep \\.squadron\\.toml in /Users/manta/.config/squadron/reading-20261122/wt/squadron-403-design/.gitignore"
+  ],
+  "sections_in_document": 40,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 16,
+    "in_fences": 0,
+    "in_section": 16,
+    "surviving": 16
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 39,
+  "prompt_tokens": 969176,
+  "cached_tokens": 871330,
+  "cache_write_tokens": 97818,
+  "completion_tokens": 28805,
+  "reasoning_tokens": null,
+  "duration_seconds": 209.33266966603696,
+  "cost_usd": 0.7684812,
+  "cost_basis": "provider"
+}

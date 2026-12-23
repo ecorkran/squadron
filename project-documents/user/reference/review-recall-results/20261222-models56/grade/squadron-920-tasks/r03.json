@@ -1,0 +1,96 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Pipeline dispatch can retry forever on a rejected event",
+   "description": "`dispatch` sets `progressed = True` (line 153) as the first statement of the loop, before the `ResultMessage.is_error` check. Task 7 only says to inspect \"before the existing `ResultMessage.is_error` check\", so the obvious placement is after line 153.\n\nThe rejected event then counts as progress. `retries` resets to 0 on every throttle (lines 190-191), and the budget is never exhausted.\n\n`test_dispatch_retries_on_rate_limit` raises only twice before succeeding, so it would not catch this.\n\nTask 7 should require inspection before `progressed = True`, and state that no `RateLimitEvent` of any status counts as progress. An `allowed_warning` event must not reset the budget either. Task 11 should add a test where every attempt yields only `rejected` and the call terminates after the retry budget.",
+   "location": "src/squadron/pipeline/sdk_session.py:152-191"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Task 6 contradicts itself on informational events, and yielding them leaks into four other consumers",
+   "description": "Task 6 says to \"continue the loop without yielding it to the caller\" and also to \"let it flow to translation as normal\". Translation only sees what `_skip_unparseable` yields, so both cannot be done. The design has the same conflict (D4 says informational events must not reach translation; D6 and the data flow suggest they do).\n\nIf the implementer yields them, Task 4 turns each into a system message with `sdk_type: \"rate_limit_event\"`. These consumers would then append it to prose, because their filters do not exclude that type:\n- `review/review_client.py:263`\n- `pipeline/summary_oneshot.py:139`\n- `pipeline/actions/dispatch.py:165`\n- `metrology/audit.py:542-559`\n\nIn client mode, the yielded event would also set `progressed = True` (agent.py:204) and reset the retry budget.\n\nTask 8 only asks the implementer to grep for other lists, and its success criterion covers only `dispatch`.\n\nThe fix is to follow D4: `_skip_unparseable` logs at DEBUG and `continue`s without yielding. Only the pipeline `dispatch` then reaches translation, where Task 8 covers it.",
+   "location": "src/squadron/providers/sdk/agent.py:121-140"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Client-mode exhaustion never raises `ProviderRateLimitError`, so the audit cannot report `RATE_LIMITED`",
+   "description": "Success Criterion 6 requires `ProviderRateLimitError` from the agent and `AuditRunFailure.RATE_LIMITED` from the audit.\n\nIn `_handle_client_mode`, an exhausted budget hits `raise` (line 228). The outer `except (..., ClaudeSDKError)` then converts it to a plain `ProviderError`. `RateLimitRejected` is a `ClaudeSDKError`, so it takes the same route.\n\nThe audit runs in client mode (`metrology/audit.py:647`). Its `except ProviderRateLimitError` (line 693) therefore never matches, the run is reported as `STREAM_ERROR`, and the campaign does not stop.\n\nNo task fixes this. The `test_audit_cli.py` tests Task 12 relies on construct the `RATE_LIMITED` result directly, so they cannot detect it. Task 6 needs to raise `ProviderRateLimitError` when a throttle exhausts the budget in client mode, and Task 10 needs a client-mode exhaustion test.",
+   "location": "src/squadron/providers/sdk/agent.py:228-238"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "`agent.py` has three marker gates, not two",
+   "description": "Task 6 says to replace \"both `RATE_LIMIT_MARKER in str(exc)` gates\". There are also two in `_handle_query_mode`: the retry gate (line 167) and the exhaustion classifier (line 180). With client mode (line 216) that makes three.\n\nIf line 180 keeps the substring test and the `RateLimitRejected` message lacks `rate_limit`, query-mode exhaustion raises plain `ProviderError`. Task 6 should name line 180 and replace it with `_is_throttle(exc)` too. `RATE_LIMIT_MARKER` then has no remaining use in `agent.py` or `sdk_session.py`, so remove both imports.",
+   "location": "src/squadron/providers/sdk/agent.py:180"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Task 10's grep criterion forbids the test Task 3 requires",
+   "description": "Task 3 adds `_is_throttle(ClaudeSDKError(\"rate_limit_event: slow down\"))`, suggesting `test_agent.py`. Task 10 then requires that grepping that file for `ClaudeSDKError(\"rate_limit_event` returns no matches. An implementer would likely delete the Task 3 assertion.\n\nTask 10 also converts every loop-level substring test to typed events. That leaves Success Criterion 7 (a plain 429 still triggers backoff) with no test through a retry loop.\n\nUse a realistic 429 string such as `ClaudeSDKError(\"429 rate_limit_error\")`, and add one loop-level backoff test with it.",
+   "location": "tests/providers/sdk/test_agent.py"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Commit points leave failing tests and lost backoff, and test tasks trail their implementation",
+   "description": "- **Task 1:** on 0.2.152, three tests fail. `test_the_shim_absorbs_informational_events`, `test_the_shim_lets_a_rejected_event_raise` and `test_the_shim_leaves_other_parse_failures_alone` all depend on the old parser. Production also silently loses backoff until Tasks 6 and 7.\n- **Task 6:** removing the `is_rate_limit_event` branch breaks `test_a_rejected_rate_limit_event_reaches_the_backoff`.\n- **Task 9:** deleting the shim breaks the imports in the shim tests.\n- **Task 4:** from here until Task 8, the new system message leaks into `dispatch` output.\n\nThe fixes for these tests sit in Tasks 10 and 11, several commits later. Move each test rewrite or deletion into the task that breaks it. Merge the floor bump with the re-keying and shim removal (or drop the intermediate commit markers), and merge Task 8 into Task 4 or 7.",
+   "location": "tests/providers/sdk/test_agent.py:647-762"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Criterion 3 requires `RateLimitStats` on a path that has none",
+   "description": "Success Criterion 3 says a rejected event on any of the three dispatch paths increments `RateLimitStats.throttles`. `SDKExecutionSession.dispatch` has no `RateLimitStats`; it only logs and sleeps.\n\nNo task adds one. Task 15's forced observation cannot be met if the chosen path is the pipeline. Either add a stats instance in Task 7 and assert on it in Task 11, or record that criterion 3's counter applies to the agent paths only.",
+   "location": "src/squadron/pipeline/sdk_session.py:192-202"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "At 0.2.152, unknown message types no longer raise `MessageParseError`",
+   "description": "Tasks 6 and 10 say a genuinely unknown type \"still raises `MessageParseError`\". In 0.2.152's `message_parser.py`, the `case _:` branch logs at DEBUG and returns `None`, and the message is skipped.\n\nSo the squadron WARNING required by Success Criterion 8 never fires for a real unknown type. The three \"still skipped\" tests inject an exception the SDK no longer raises for that case, which is the dead-path problem criterion 9 targets.\n\n`MessageParseError` now means a known type with missing fields. That includes a malformed `rate_limit_event`, which this branch would swallow, ending the stream as if successful.\n\nThe task should state the real behavior. It should also decide what the retained branch does for malformed messages, and how criterion 8 is satisfied or restated.",
+   "location": "src/squadron/providers/sdk/agent.py:127-139"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Importing private `_is_throttle` across modules fails strict pyright",
+   "description": "Task 2 defines `_is_throttle` in `rate_limit.py`, and Tasks 6 and 7 use it from `agent.py` and `sdk_session.py`. `pyproject.toml:96` sets `typeCheckingMode = \"strict\"`, which reports `reportPrivateUsage` on that import. Task 13's zero-error requirement would fail. Name it `is_throttle`.",
+   "location": "src/squadron/providers/sdk/rate_limit.py"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The audit verification command does not run",
+   "description": "Task 15 runs `uv run sq metrology audit run -v`. `project_paths` is a required argument, and the command has no `-v` option (the app callback has none either). It exits with a usage error.\n\nUse `uv run sq metrology audit run .`.",
+   "location": "src/squadron/cli/commands/metrology.py:784-791"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "Live verification is effectively handed to a person",
+   "description": "Tasks 14 and 15 require \"a straight CLI terminal, not \u2026 a Claude Code session\". An implementing agent inside Claude Code cannot do that as written.\n\nThe agent can run the commands itself with the session marker removed:\n- `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT uv run sq review code --diff HEAD~1 -v`\n- `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT uv run sq metrology audit run .`\n\nI did not run these.",
+   "location": "src/squadron/cli/commands/run.py:150"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Version check and `-k` filter can give misleading results",
+   "description": "- Task 1's bare `python -c` may report a different interpreter's SDK version. Use `uv run python -c`.\n- Task 3's `-k \"classif or throttle or RateLimitRejected\"` can miss new tests named for `event_blocks`, and still pass. Run the whole file instead.",
+   "location": "project-documents/user/tasks/920-tasks.claude-agent-sdk-upgrade-and-rate-limit-parser-shim-retirement.md"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Minor redundancy and one stale conditional",
+   "description": "- Task 12 only re-runs tests that Task 13 already runs, and could be a line inside Task 13.\n- Task 13's first two pytest runs are subsets of its full-suite run.\n- Task 5 says to create `test_translation.py` \"if it does not exist\". It does exist.",
+   "location": "tests/providers/sdk/test_translation.py"
+  }
+ ]
+}

@@ -1,0 +1,103 @@
+{
+ "review": "r05",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The read-side principle cannot supply the keystone's join key or judge-configuration identity",
+   "description": "Lines 46 and 102 commit 320 to reading 300's record without changing \"the result models' write semantics.\" Line 75 requires each human verdict to \"attach unambiguously to the specific persisted judge result.\" Line 79 requires every record to identify \"template identity/version, model.\" 300 supplies neither. 300-arch line 95 gives a queryable score and line 55 gives a provenance discriminator, but there is no result ID and no template version or content hash. `model` is already on `ReviewResult` (tasks/119 line 126), but template identity is not. The executor tracks `iteration` (slices/149 line 132), and nothing in 300 says it is persisted onto the judge result.\n\nLine 46 also says 320 may \"populate\" the reserved `criteria` map. 300-arch line 59 defines that map as the judge's own per-criterion output. Populating it from 320 changes the judging path that line 102 excludes.\n\nThe keystone therefore needs a write-side change to 300's model while the doc says it needs none. Resolve it one of two ways. Either verify whether `run_id`, `step_name`, `iteration`, and an artifact content hash are already persisted on the judge result and define a read-side composite key from them, or name a scoped change to 300's contract and say 300 is being reopened. Either way, state how a template revision is detected: a hash of the template text, or an explicit version field.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:46"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Calibration cannot produce the gate-loosening decision it exists for",
+   "description": "Line 52 expects \"a handful of human spot-checks per artifact level,\" about five. Five agreements give a one-sided 95% lower bound of about 0.55 (0.05^(1/5)). Thirty agreements with no misses give about 0.90. Loosening a gate needs a different number: the false-PASS rate, P(human disagrees | judge PASS at the candidate floor). Keeping that under 5% at 95% confidence takes about 59 judge-PASS labels with zero misses. For an illustrative three levels by two judge configurations, that is roughly 350 human-labeled PASS results before the first floor change. Line 52's own rule, to \"refuse to imply precision they don't have,\" is violated by the auto-gate path as written.\n\nThe doc also leaves these undefined:\n- **Label form.** Does the operator record a 0\u2013100 score, a verdict, or agree/disagree? Agreement on verdicts at current bands says nothing about where the bands should move. A human absolute 0\u2013100 score has the uncalibrated-number problem that 300-arch line 29 attributes to judges.\n- **Decision metric.** The false-PASS rate needs random sampling of PASS-routed results. The escalation-triggered sampling in line 75 excludes exactly those results.\n- **Minimum-evidence floor.** Line 77 says the feedback \"must define\" one and does not.\n- **Mapping to config.** \"Artifact level\" (lines 30, 48) is never defined as data. 300's threshold locus is template plus step override (300-arch line 85). 300-arch line 45 names a fourth level (\"arch concept vs. initiative blurb\") that 320 omits. Crossing levels with judge configuration (line 79) produces cells too sparse to report.\n\nThe keystone's capture schema depends on these metric decisions, which line 94 places in a later slice.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:52"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Judge-vs-judge dispersion cannot establish \"overreaches\" or \"rubber-stamps\"",
+   "description": "Lines 32 and 71 promise to show \"systematic bias between models\" and answer \"X overreaches, Y rubber-stamps.\" Dispersion is symmetric. When two judges disagree, it shows that they differ, not which one is biased. Overreach and rubber-stamping are bias against a reference, and the only reference in 320 is the human sample (line 42). Dispersion can flag an outlier, but direction requires human labels, which are sparse. Line 81 also limits dispersion data to runs where multi-sample \"ran anyway,\" and 300-arch line 87 makes multi-sample only an option. For most judges most of the time, the question in line 32 has no data. Reword the goal as \"judge disagreement,\" and report direction only from human-labeled samples.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:32"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Sampling is anchored, single-rater, and circular with the thresholds it sets",
+   "description": "Line 75 calls capture \"the make-or-break design problem,\" and it has three flaws.\n1. **Anchoring.** The capture point shows the operator the judge's verdict and score. Agreement is then inflated by design. Nothing requires blind-first recording, where the operator's verdict is entered before the judge's is shown.\n2. **Single rater.** The operator is the only rater and also wrote much of the ground truth. There is no inter-rater or intra-rater measure, so judge error and rater error cannot be separated. At the weakest level (line 30), the \"oracle\" measures agreement with one person's judgment.\n3. **Circularity.** Escalation-triggered and disagreement-triggered sampling draw from populations that the thresholds define (lines 67, 95) and that calibration is meant to set. Calibration changes the sample, and the sample changes calibration. The doc does not break this loop or name the direction of the bias it introduces.\n\n\"Taking seconds\" (line 75) covers recording only. Assessing a judge verdict means re-reading the artifact and its parent, which for a slice design plus its arch doc is not seconds. Line 34's \"cheap sampling\" goal should be measured in human minutes per label.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The metrology store is pointed at a 280 that does not fit this use",
+   "description": "Line 87 requires the store to \"aggregate across projects\" and leaves 280 as \"a leading slice-design decision.\" 280 is not started, and its design conflicts with this requirement.\n- **Location.** The default is `{cwd}/.squadron/artifacts.db` (280-arch line 75), which is per-project. An env override could point at a shared file, but 280 has no cross-project model and the doc does not say so.\n- **Schema.** The `artifacts` table has no iteration or result-identity column (280-arch lines 128\u2013137). Each loop iteration of a judge repeats the same `run_id` and `step_name`, so 280 cannot key a judge result.\n- **Migrations.** 280-arch line 144 says \"no migrations in v1.\" Metrology needs schema evolution for judge-configuration fields and label kinds. The project's SQL rules require sequentially numbered, reversible migrations (`.claude/rules/sql.md` lines 49, 92).\n- **Failure policy.** 280-arch line 152 says a failed write is logged at WARNING and \"artifact loss is preferable to execution failure.\" For human labels, silent loss biases calibration. `CLAUDE.md` line 8 forbids silent fallbacks.\n\nMake the store location, schema, and failure policy keystone decisions. A failed label write should fail the capture command, not drop the label.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:87"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Three initiatives share one component, and the dispatch prompt is an intervention, not measurement",
+   "description": "Line 20 says \"This component is that measurement layer.\" Line 22 and the Scope line (24) add a dispatch-side prompt that changes what agents produce. That is a write-side intervention, which lines 46 and 102 exclude for the judging path and which the \"reads and annotates\" principle implies for the whole component. Lines 26 and 69 justify the bundling with \"one metrology shape ... the reporting layer is built once.\" The shapes differ: judge calibration is agreement statistics on sampled human labels, the code-quality baseline is a count over time per project, and the pre-emption check is a before/after delta.\n\nThe scope is also heavy for what the doc's own principles allow: five slices, two oracles, a cross-project store, dispersion, and a dispatch change, against \"a handful\" of samples. What to cut or split:\n- Move the baseline harness and pre-emption prompt to their own initiative. Their real precondition is the audit's noise floor (see the pre-emption finding), not judge calibration. The plan assigns them to entry 10 (001 plan line 30), so this needs the plan owner's decision.\n- Defer dispersion until one judge at one level has a calibrated baseline.\n- Keep the store per-project until a cross-project query is actually needed.\n- Make the keystone (capture plus a per-cell agreement report with n) the first deliverable.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:20-26"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The code-quality baseline has no workable invocation path",
+   "description": "Line 96 says the harness \"runs the audit across squadron-managed projects.\" The audit is a Claude Code slash command, not a squadron template. `commands/analysis/tech-debt-audit.md` lines 4\u20135 mark it user-invoked with `disable-model-invocation: true`, and 340-arch line 18 says invocation is handled by \"Claude Code's existing slash command system.\" The harness must therefore drive a Claude Code session per project. That conflicts with the rest of the stack.\n- Judges are one-shot with front-loaded injection (300-arch line 57). The audit reads a whole repo, runs `git log`, runs package audits that hit the network (line 48), and runs test coverage \"if available\" (line 46). It cannot run through the provider-agnostic path, and 320 never says so.\n- It ties the baseline to Claude auth, which initiative 240 exists to decouple (plan entry 6).\n- Each run writes `analysis/nnn-analysis.{project}.md` into the target repo, numbered from 940 (tech-debt-audit.md line 62). The harness would write into every managed repo, and reruns advance the numbering and dirty the working tree. Line 96 does not mention this.\n- The cost of a whole-repo agentic run, multiplied by projects and repeats, is not estimated.\n- The harness is Python with async code. Any subprocess or SQLite write inside an `async def` must not block the loop (`.claude/rules/python.md` line 91). The doc does not describe the harness's structure.\n\nSpecify the invocation (an asyncio subprocess to the Claude CLI, or a re-hosted prompt on a squadron review template, with the trade-off stated), where output lands (outside the target repo), and a per-project cost estimate.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:96"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The code-quality count is anchored by the skill's prompt, has no identity across runs, and is unvalidated",
+   "description": "- **Anchoring.** The audit tells the model to \"Aim for 30\u201380 findings\" (tech-debt-audit.md line 68). The count partly reflects that target rather than the codebase, so \"audit-findings-per-project\" (line 22) measures output size as much as debt.\n- **Identity.** IDs are assigned per run, and file:line references drift with any edit. A count cannot distinguish \"fixed\" from \"moved\" or \"reworded.\" Plan entry 3 specifies a \"findings ledger with cross-iteration identity matching\" (001 plan line 23). 320 neither depends on it nor defines its own, so it either reinvents that work or ships a count it cannot defend.\n- **Denominator.** Findings are not normalized by size (LOC, files, or churn). Line 85 names project differences as a confounder and leaves them unnormalized.\n- **Oracle validity.** Line 83 says the audit \"has the same reliability questions as the judges,\" yet nothing in 320 samples audit findings against human judgment. The instrument that is supposed to measure the pre-emption prompt's effect is never checked.\n- **Description mismatch.** Line 83 calls the audit output \"prose-shaped.\" The skill emits a table with ID, Category, File:Line, and Severity (tech-debt-audit.md line 68), so normalization is a parse. The hard part is identity, which the doc does not name.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:83"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "The pre-emption delta is presented as proof, has no noise floor, and leaves the empty-baseline behavior unstated",
+   "description": "Line 38 says the baseline proves \"the metrology can detect an intervention's effect.\" Line 85 says the before/after is \"observational, not a controlled experiment\" and \"not causal proof.\" The design goal overclaims against the doc's own technical section.\n\nLine 50 requires a baseline before intervention but no noise floor: how much findings-per-project varies between two audit runs on an unchanged project. Line 83 says the audit is non-deterministic. Without that test-retest measurement, a before/after drop smaller than the run-to-run spread cannot be told apart from noise. State the smallest effect the design can detect before any delta is reported.\n\nThe prompt is built from the baseline (\"front-loads avoidance of the issue classes the audit actually finds,\" line 22). The doc does not say what the prompt contains when a project has no baseline or the query returns nothing. A default issue list would be the hardcoded example that the prompt rules warn against (`CLAUDE.md` lines 44\u201358), and \"never use silent fallback values\" (`CLAUDE.md` line 8) applies. The absent-baseline case should fail loudly.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:38"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Dependencies are undeclared, and one is mis-attributed",
+   "description": "Frontmatter line 8 and the plan entry (001 plan line 30) declare `[100, 140, 300]`. The doc needs more.\n- **Fan-out.** Line 110 says initiative 140 supplies `fan_out`. The fan-out step moved out of 140 and now lives in 180 as slice 182 (180-slices line 107). 240-arch lines 178\u2013179 also class fan-out/fan-in aggregation as 180-band. Line 81 relies on it for dispersion.\n- **Median reducer.** Per the process journal (entry dated 20260716, line 30), the only reducers registered today are `collect` and `first_pass`. `merge_findings` and `unanimous` are planned in 189. No median reducer exists. Multi-sample judging, which needs the median, is Future Work item 1 with dependencies [301, 302] and is not built (300-slices line 118). Line 81 says \"300's multi-sample option ... exists,\" and it does not. The journal (line 31) says multi-sample belongs to the fan-in registry as a median reducer, not as a 300 or 320 mechanism. 320 should consume that registry rather than describe it as present.\n- **Analysis pack.** Line 22 says the audit ships \"in the 340 analysis pack,\" which is 340's deliverable. 320 does not declare 340. Plan line 45 says 340 is independent and 320 is a consumer, and that relationship is missing from 320's list.\n- **Skill name.** 340-arch (lines 20, 43, 62) calls the skill `tech-debt-analyze`. The shipped file is `commands/analysis/tech-debt-audit.md`, which is the name 320 uses. Fix 340-arch when this is revised.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:8"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The capture surface is conditional on interface parity, but parity is already a convention",
+   "description": "Line 75 says \"CLI at minimum, honoring interface parity if other surfaces are added.\" Interface parity is already a project convention. Slice 118 (line 179) states that CLI and slash commands \"should produce identical artifacts,\" and slice 119 (line 44) requires parity across CLI, slash commands, and MCP \"per the interface parity principle.\" Squadron already ships `/sq:*` slash commands (340-arch line 16). Sample capture therefore needs a slash-command surface now. The doc should say that instead of leaving it open. The operator is often already inside a Claude Code session when they see a verdict, so the slash command is likely the cheapest capture point, and the doc should say so.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "No failure-mode section, though the metrology has its own failure paths",
+   "description": "320 has no failure-mode section. 300 enumerates its judge failure modes and maps each to a verdict (300-arch line 89), and 280 has a failure table (280-arch lines 148\u2013156). The metrology's own failures are unaddressed.\n- **Superseded results.** A review\u2192fix\u2192re-review cycle (303) produces several judge results per artifact. A label attached to an early result describes a version that no longer exists. The doc does not say which result a label refers to, or whether it is also tied to the artifact's content hash.\n- **Partial dispersion.** If N\u22121 of N judges return (timeout, provider down), does the reducer record a partial set, drop it, or fail? A silently partial set biases dispersion, which is the same silent-pass problem 300-arch line 89 forbids for gates.\n- **Template edits.** Line 79 says reports must not blend configurations, but it does not say what happens to labels already recorded under the old configuration: archive, relabel, or discard.\n- **Store unavailable.** See the store finding; 280's policy would drop labels silently.\n\nAdd a failure table in the same form 300 and 280 use.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75-81"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Lifecycle and ownership of labels, reports, and thresholds are unstated, and \"closes the loop\" overstates the design",
+   "description": "Line 36 says \"Measurement closes the loop.\" Line 103 says calibration informs threshold config and that loosening is \"an operator decision.\" The loop is open by design, with a human editing config. State that directly.\n\nAlso unstated:\n- **Labels.** Can an operator correct a label? If so, is the old label kept (280's append-only principle, 280-arch line 40, would suggest yes), and which one counts?\n- **Derived reports.** Line 87 says derived calibration reports need a durable home. The doc does not say when a report is recomputed or what marks it stale after new labels arrive. A stale report that drives a threshold is a silent fallback.\n- **Threshold config.** 300-arch line 85 says thresholds are operator-edited. Calibration output is \"configuration\" (line 36), but no file, owner, or format is named, so nothing links a threshold change to the report that justified it. The precision discipline in line 52 needs that link.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:36"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Load-bearing decisions are deferred, and the keystone depends on them",
+   "description": "Line 91 makes the data layer the keystone, and line 93 says it \"de-risks the storage/join/ergonomics decisions in isolation.\" Those decisions are not isolated. The keystone's capture schema must encode the label form, which results are offered for sampling (line 75), judge-configuration identity (line 79), and the store location (line 87). The metric that determines the schema is set in slice 2 (line 94), and the floor is set in slice 3 (line 95). The doc calls metric choice (line 77), normalization (line 83), and location (line 87) \"slice-design detail.\" The ordering assumption is that slice 1 can fix a schema whose requirements are decided later. Either move the metric and label decisions into the keystone's design, or mark the keystone's schema provisional and list the decisions it must revisit.",
+   "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:91-95"
+  }
+ ]
+}

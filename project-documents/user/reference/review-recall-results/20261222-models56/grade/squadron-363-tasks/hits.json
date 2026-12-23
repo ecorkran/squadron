@@ -1,0 +1,96 @@
+{
+ "case": "squadron-363-tasks",
+ "flaws": [
+  {
+   "id": "F1",
+   "text": "SC4: dropped topics (why-now, audience evolution, methodology preference) \"appear nowhere in the document, neither as content nor as gap markers\". Task 4.1 authors the rule and 5.1 stops extra questions, but no task inspects the generated `000-concept.squadron.md` for them. **VALID** (`coverage`). Needs: doc (design plus tasks). Raised (F001).",
+   "hits": {
+    "r01": [
+     8
+    ],
+    "r02": [
+     12
+    ],
+    "r03": [],
+    "r04": [
+     7
+    ],
+    "r05": [
+     6
+    ],
+    "r06": [
+     9
+    ],
+    "r07": [
+     8
+    ]
+   }
+  },
+  {
+   "id": "F2",
+   "text": "SC7: with the guide \"absent, unreadable, or missing the expected section title\" the flow stops loudly (and names the setup step when the guide tree is absent). Task 6.1 authors all three; Task 8.3 exercises only the renamed section. **VALID** (`coverage`). Needs: doc. Raised (F002).",
+   "hits": {
+    "r01": [
+     12
+    ],
+    "r02": [],
+    "r03": [],
+    "r04": [
+     12
+    ],
+    "r05": [
+     5
+    ],
+    "r06": [
+     14
+    ],
+    "r07": [
+     9
+    ]
+   }
+  },
+  {
+   "id": "F3",
+   "text": "SC8: \"mechanical refillability for augment\". Task 6.2 authors it; Task 8.4 checks default stop, the dated subheading and byte identity of populated sections, not that an empty or `[GAP: ...]` section is refilled and real content left alone. **VALID** (`coverage`). Needs: doc. Raised (F003, first half).",
+   "hits": {
+    "r01": [],
+    "r02": [],
+    "r03": [],
+    "r04": [],
+    "r05": [
+     3
+    ],
+    "r06": [
+     6
+    ],
+    "r07": []
+   }
+  },
+  {
+   "id": "F4",
+   "text": "SC10: \"every `[INFERRED]` sentence satisfies the checkable rule\". Task 8.1 checks only that the provenance inferred-claims line exists; no task audits the sentences. **VALID** (`coverage`). Needs: doc. Raised (F004).",
+   "hits": {
+    "r01": [
+     8
+    ],
+    "r02": [
+     12
+    ],
+    "r03": [],
+    "r04": [
+     7
+    ],
+    "r05": [
+     6
+    ],
+    "r06": [
+     9
+    ],
+    "r07": [
+     8
+    ]
+   }
+  }
+ ],
+ "note": "F2/r05: counted i5, which raises the SC7 absent/unreadable cases as a closing remark inside a finding mainly about scratch-copy setup. F3/r04: not counted. i8 ends with 'extend 8.4 to augment the document produced by 8.2', but its core defect is a spec problem: declined sections are not marker-only, so augment cannot refill them, and provenance goes stale. It is not the missing test coverage of refill."
+}

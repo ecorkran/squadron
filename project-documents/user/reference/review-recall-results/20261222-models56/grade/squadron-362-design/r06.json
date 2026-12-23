@@ -1,0 +1,75 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The 361 skill and sample the design builds on do not exist",
+   "description": "The design says it only edits \"the existing `commands/analysis/understand.md`\" (lines 22, 42), and that a `943` sample carries two wrong layer counts (lines 136, 466-470).\n\n**What is actually there:**\n- `commands/analysis/` holds only `tech-debt-audit.md`.\n- `user/analysis/` stops at `942`.\n- The only branch ref is `main`.\n- The 361 design and tasks are `status: not_started`, with every task unchecked.\n- The latest 361 implementation note in `DEVLOG.md` still lists Phase 6 as \"Next\".\n\n**Claims about the 361 text that nothing here supports:**\n- That it says `nodeIds` mixes file, function and class nodes (line 121). Neither the 361 design nor its tasks say this.\n- That it collapsed the file-level selector to `select(.type == \"file\")` (lines 146-147). The 361 design at line 108 reads `select(.type == \"file\" or ...)`.\n\n**What would break:**\n- Implementation step 1 (line 456) has nothing to correct.\n- \"Preflight is executed unchanged\" (line 65) has no preflight to execute.\n- The walkthrough's \"943 exists, so expect 944\" (line 368) is wrong: the next free index is 943.\n- Success criterion 11 assumes a modified file, not a new one.\n\n**Fix:** Either implement 361 first and re-check every \"361 says / 361 reported\" statement against the shipped file and sample, or point the design at where they live. If 361 has not shipped, restate the two \"corrections\" as requirements on 361's comprehension flow and drop the 943/944 narrative.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:22-27"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The file-level selector contradicts itself and widens the architecture's type list",
+   "description": "Line 151 says the selector \"becomes an explicit type allow-list\". The code block and line 158 then make it an exclusion, \"deliberately\" not an allow-list.\n\nThe architecture (lines 107-109) names nine file-level types, and the slice plan says to read only file-level node types. An exclusion admits any type other than `function` and `class`. That includes non-file types a future graph might add, which would enter context before the \"no `filePath`\" check could report them.\n\n**Fix:** Use the architecture's nine-type allow-list. Report any type outside those nine plus `function` and `class` as drift, so a new type is still never dropped silently. Update success criterion 5 to match.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:151-161"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Function-level edge endpoints must be resolved without reading function nodes",
+   "description": "Function and class endpoints are to be \"resolved to their owning file's layer\", but no method is given. `layers[].nodeIds` contains no function or class nodes. The options are reading those nodes' `filePath`, joining through `contains` edges, or parsing the node `id`.\n\nThe first conflicts with success criterion 9 (\"no function- or class-level node is read\") and walkthrough step 7. The layer cross-check (lines 138-141) has the same tension, since it needs the type of any `nodeIds` entry.\n\nThe scope is also unclear. Line 216 limits inter-layer connections to `imports` and `depends_on`, while line 219 says a `calls` edge between functions \"still counts\".\n\n**Fix:**\n- Name the resolution method. It should be a `jq` join that returns only layer-pair aggregates.\n- Reword criterion 9 to say that no function or class content enters context.\n- State whether `calls` edges are counted in the inter-layer table.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:215-220"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "The mapping drops `tour[].nodeIds`, which slice 363 needs",
+   "description": "Row 5 sources reading order from `order`, `title` and `description` only. The architecture's concept table (line 219) derives Solution Approach from \"`layers[]`, `tour[]` node ordering\". It also calls the tour's node-ID ordering the signal for which components matter most, and the slice plan repeats that for 362. The 361 design already read `tour[]` order/title/nodeIds (line 109).\n\nAs written, reading order never names the components each step covers, and 363 cannot reuse the mapping for this.\n\nThe architecture (line 220) also names `config` nodes as input to Initial Technical Direction. The design's 363 hand-off (lines 299-301) omits them.\n\n**Fix:** Add `tour[].nodeIds` to row 5, resolved to file paths. Name `config` nodes in the 363 hand-off.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:178"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The `.understandignore` rule contradicts its own example",
+   "description": "\"An all-comments file (this repo's current state has 17 active lines) is reported as 'defaults only'\". A file with 17 active lines is not all comments, and line 108 also records 17 active lines. An implementer could report this repo as \"defaults only\", which would hide 17 exclusions. That is the coverage limit this section exists to state.\n\n**Fix:** Replace with test-case lines:\n- 17 active lines: report the count 17 and list the patterns.\n- Zero active lines: report \"defaults only\".",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:232-235"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The tampered-graph walkthrough never feeds the tampered files to the flow",
+   "description": "Steps 5 and 6 write `kg-empty-tour.json`, `kg-no-entrypoints.json` and `meta-wrong.json` beside the originals. The flow reads `knowledge-graph.json` and `meta.json`, so it would see untampered data and none of the expected gaps would appear.\n\nThere are also these problems:\n- `$S` is never set.\n- `config.json` and `.understandignore` are not copied, so \"every other section is unaffected\" cannot hold.\n- The `cd` leaves later commands, including step 8's `git diff` and `pytest`, running inside the scratch directory.\n\n**Fix:**\n- Set `S=$(mktemp -d)`.\n- Copy all four input files.\n- For each case, write the variant over the scratch `knowledge-graph.json` or `meta.json` from a saved original, then run.\n- Wrap the scratch commands in a subshell.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:397-417"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "The walkthrough depends on a graph that is not there, and success criteria pin its counts",
+   "description": "Walkthrough step 1 reads `.understand-anything/knowledge-graph.json`, which is absent from this checkout. No step produces it. Line 73 only names it as an external dependency.\n\nA regenerated graph may not reproduce 238 nodes or the other measured counts. Criteria 4 and 5 (lines 322-326) require the literal values 34, 6 and 238, so they could fail on a correct implementation.\n\n**Fix:**\n- Add a step 0: if the graph is absent, the agent runs `/understand` (the spend is pre-authorized).\n- State the criteria as relations: each layer count equals `nodeIds | length`, and the file-level count equals `analyzedFiles`.\n- Keep 34, 6 and 238 as observations from `1bfbca1`.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:346-365"
+  },
+  {
+   "i": 7,
+   "severity": "NOTE",
+   "title": "Some edge cases have no expected result",
+   "description": "These are uncommon, and each needs only one test-case line:\n- Some, but not all, file-level nodes lack `complexity`: report an \"unrated\" count.\n- `edges` is non-empty but has no inter-layer `imports` or `depends_on`: state that or emit a gap marker.\n- `meta.json` exists without `analyzedFiles`: emit a gap marker, not a discrepancy against null.\n- A `nodeIds` entry is a function or is unresolved: say whether it is included in the layer count.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:172-180"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "Dependency ordering inputs are loosely defined",
+   "description": "`edges[].direction` is listed for \"Dependency ordering\", but neither row 6 nor the section detail uses it. \"Ties by `weight`\" does not say whether a layer pair's weight is a sum, maximum or mean. `nodes[].tags` is also listed for \"section grouping\", which no section does.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:86"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "The example closing observation may fail the design's own test",
+   "description": "\"Complexity concentrates in the seams where squadron meets an external SDK\" reads as interpretation. A table of paths, tiers and layers does not establish which files are SDK seams. An example that stays within the table, such as a count by layer, would be a safer model under a zero-`[INFERRED]` rule.",
+   "location": "project-documents/user/slices/362-slice.comprehension-analysis-and-graph-extraction.md:245-250"
+  }
+ ]
+}

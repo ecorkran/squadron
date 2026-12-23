@@ -1,0 +1,375 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Migration crashes when `embed_category` has no matching row",
+      "description": "The code indexes `[0]` directly on the query result. `PG::Result#[]` raises `IndexError` when there are no rows. That happens on fresh installs, on sites that never set `embed_category`, and when the stored name matches no category. The `category_id == 0` fallback at lines 14-16 is never reached in those cases.\n\nCheck that the result has a row before indexing it. Add a test or a manual migration run for the unset case.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:9-11",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Migrated hosts are not normalized, so existing embeds can stop working",
+      "description": "The raw `INSERT` skips the model's `before_validation`. The old matcher accepted entries such as `http://example.com` or `https://example.com/1234`, as the removed specs in `site_setting_spec.rb` show. These are now stored verbatim, and `lower(host) = uri.host` (`app/models/embeddable_host.rb:17`) never matches them.\n\nSurrounding whitespace, `\\r` characters and blank lines are also inserted as they are. Line 31 then deletes the original settings.\n\nStrip the whitespace, scheme and path, and skip blank entries before inserting.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:22-26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Setting values are interpolated into SQL in the migration",
+      "description": "`'#{h}'` is built into the statement unescaped. A host entry containing an apostrophe breaks the migration, and a crafted value would run as SQL. Use `ActiveRecord::Base.connection.quote(h)`.",
+      "file_ref": null,
+      "category": "security-hygiene",
+      "raw_category": null,
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Hosts saved with a port can never match",
+      "description": "The validation on line 2 accepts `example.com:8080`, but the lookup compares only `uri.host`, which has no port. An admin can save such a host successfully and every embed from it is then rejected.\n\nThe query also lowercases the column but not `uri.host`. A mixed-case `embed_url` or referer therefore fails to match. Downcase the input, and either match on host and port or reject ports.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/embeddable_host.rb:14-17",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Host validation rejects legitimate hosts",
+      "description": "`[a-z]{2,5}` rejects top-level domains longer than five characters, such as `.online` or `.museum`. It also rejects `localhost` and IP addresses. Rows like these that the migration copies across would then fail validation when edited.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/embeddable_host.rb:2",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Bad admin requests raise 500 errors instead of 4xx",
+      "description": "- `update` (line 10) and `destroy` (line 15) use `where(...).first`, so an unknown id leads to `NoMethodError` on `nil`. Use `find`.\n- Lines 23-24 assume `params[:embeddable_host]` exists. Use `params.require`.\n- A missing `host` value reaches `self.host.sub!` (`app/models/embeddable_host.rb:6-7`) and crashes before validation can report it.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:9-25",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A failed host delete is silent in the UI",
+      "description": "`destroyRecord().then(...)` has no `.catch(popupAjaxError)`, although `save` has one.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:46-48",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The edit form can show stale values after a save",
+      "description": "`save` never discards the buffer. The server strips the scheme and path, but `buffered.host` keeps what the user typed, so reopening the editor shows the old input. Call `this.rollbackBuffer()` on success.\n\nLine 38 also sets the category from the client's `categoryId`. When that is blank, the server assigns \"uncategorized\" but the row shows no category. Use the `category_id` returned by the server.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:33-40",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The new `_ids` hydration can silently lose data",
+      "description": "This applies to every `*_ids` key in any `__rest_serializer` response:\n\n- If there is no sideloaded collection, the result is an array of `undefined` and the original ids are deleted. The singular branch keeps the id in that case.\n- A `null` value throws on `.map`.\n- `hydrated || []` does nothing, because `map` always returns an array.\n- `category_ids` would be stored as `categorys`, since I found no pluralization registered for `category`.\n\nI found no current rest-serialized response that triggers this apart from the embedding one, so the risk is to future callers. Delete the original key only when the lookups succeed.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/assets/javascripts/discourse/models/store.js.es6:196-201",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Feed imports can lose their configured category",
+      "description": "The category now comes only from a host record that matches the item's URL. The migration deletes `embed_category` even when no host rows are created. A site that only uses feed polling, or whose feed links use a different host, will start posting to \"uncategorized\".",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/topic_embed.rb:36-43",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New behavior is largely untested, and some tests mislead",
+      "description": "- Both new controller specs (including `embedding_controller_spec.rb`) only check the superclass. Create, update, destroy, show, the uncategorized default and invalid input are untested.\n- There are no tests for the migration or the new admin component.\n- `spec/models/topic_spec.rb:1403` says \"is false if embeddable_host is blank\", but `expandable_first_post?` no longer looks at hosts. It passes for unrelated reasons.\n- `test/javascripts/models/store-test.js.es6` requests fruit 2, but the pretender always returns `fruits[0]`. The color assertions are really about fruit 1.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "spec/controllers/admin/embeddable_hosts_controller_spec.rb:3-9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fabricator file contents are swapped",
+      "description": "This file now holds the category fabricators, and `category_fabricator.rb` holds the `:embeddable_host` one. Swap them back.",
+      "file_ref": null,
+      "category": "consistency-rot",
+      "raw_category": null,
+      "location": "spec/fabricators/embeddable_host_fabricator.rb:1-27",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Duplicate hosts are allowed",
+      "description": "Nothing enforces uniqueness. Two rows for one host with different categories make `.first` pick between them unpredictably.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "app/models/embeddable_host.rb:1-3",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused and redundant code",
+      "description": "- `update` only re-renders. Its route and the `saveChanges` action in `admin-embedding.js.es6` are not used by any template.\n- `resources :embeddable_hosts` (`config/routes.rb:153`) creates routes with no actions. Limit it to `only: [:create, :update, :destroy]`.\n- `before_filter :ensure_logged_in, :ensure_staff` repeats what `AdminController` already does, in both new controllers.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "app/controllers/admin/embedding_controller.rb:9-11",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Migration crashes when `embed_category` has no matching row",
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:9-11",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Migrated hosts are not normalized, so existing embeds can stop working",
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:22-26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "security-hygiene",
+      "raw_category": null,
+      "summary": "Setting values are interpolated into SQL in the migration",
+      "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Hosts saved with a port can never match",
+      "location": "app/models/embeddable_host.rb:14-17",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Host validation rejects legitimate hosts",
+      "location": "app/models/embeddable_host.rb:2",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Bad admin requests raise 500 errors instead of 4xx",
+      "location": "app/controllers/admin/embeddable_hosts_controller.rb:9-25",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "A failed host delete is silent in the UI",
+      "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:46-48",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The edit form can show stale values after a save",
+      "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:33-40",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The new `_ids` hydration can silently lose data",
+      "location": "app/assets/javascripts/discourse/models/store.js.es6:196-201",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Feed imports can lose their configured category",
+      "location": "app/models/topic_embed.rb:36-43",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "New behavior is largely untested, and some tests mislead",
+      "location": "spec/controllers/admin/embeddable_hosts_controller_spec.rb:3-9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "consistency-rot",
+      "raw_category": null,
+      "summary": "Fabricator file contents are swapped",
+      "location": "spec/fabricators/embeddable_host_fabricator.rb:1-27",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Duplicate hosts are allowed",
+      "location": "app/models/embeddable_host.rb:1-3",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused and redundant code",
+      "location": "app/controllers/admin/embedding_controller.rb:9-11",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10",
+    "diff": "7922902c7f148c6ed71d530b47565a9c106175f1...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:20:46.340587",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 25,
+  "injected": [],
+  "files_read": [
+    "app/assets/javascripts/discourse/models/store.js.es6",
+    "app/assets/javascripts/discourse/adapters/rest.js.es6",
+    "config/locales/client.en.yml",
+    "app/models/topic_embed.rb",
+    "lib/topic_retriever.rb",
+    "app/assets/javascripts/discourse/models/rest.js.es6",
+    "app/controllers/application_controller.rb",
+    "app/assets/javascripts/discourse/mixins/buffered-content.js.es6",
+    "app/controllers/admin/admin_controller.rb"
+  ],
+  "searches": [
+    "grep embeddable_hosts|embed_category|allows_embeddable_host|embeddableHosts in .",
+    "grep embeddable_hosts|embed_category|admin\\.embedding|^\\s+embedding: in .",
+    "grep embed in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/config/site_settings.yml",
+    "grep embed in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/app",
+    "grep rest_serializer|def render_serialized|def serialize_data|def render_json_error|def success_json in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10",
+    "list_files app/assets/javascripts/admin/{templates,routes,controllers}/*{permalink,embed,customize}* in .",
+    "grep bufferedProperty|rollbackBuffer|commitBuffer in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/app/assets/javascripts",
+    "list_files app/assets/javascripts/discourse/models/{rest,result-set}.js.es6 in .",
+    "grep BufferedProxy in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/vendor/assets/javascripts",
+    "grep permalink|adminEmbedding|customize in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/config/routes.rb",
+    "grep embeddable_host|:category\\b.*Fabricator|Fabricator\\(:(category|diff_category|private_category|happy_category) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/spec/fabricators",
+    "grep opts\\[:category\\]|@opts\\[:category\\] in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/lib",
+    "grep _ids\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/app/serializers",
+    "grep addPluralization|'category', *'categories' in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/app/assets/javascripts",
+    "grep embed_category|uncategorized_category_id' in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/db",
+    "grep class QueuedPostSerializer|class SimilarTopicSerializer|attributes|has_one|has_many in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/discourse-graphite-ai10/app/serializers"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 32611,
+  "diff_chars_injected": 32611,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 26,
+  "prompt_tokens": 220616,
+  "cached_tokens": 162977,
+  "cache_write_tokens": 57629,
+  "completion_tokens": 16008,
+  "reasoning_tokens": null,
+  "duration_seconds": 102.63918129098602,
+  "cost_usd": 0.4084462,
+  "cost_basis": "provider"
+}

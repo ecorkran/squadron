@@ -1,0 +1,230 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "`UsernameForm` calls a no-argument `isConditionalPasskeysEnabled()` that does not exist",
+      "description": "`UsernameForm.authenticate` calls `isConditionalPasskeysEnabled()` with no arguments. The only declaration in the repository is `isConditionalPasskeysEnabled(UserModel user)`, at `UsernamePasswordForm.java:160`. `UsernameForm` has no overload, and neither do its superclasses. This is a compile error that breaks the whole `services` module. The call should be `isConditionalPasskeysEnabled(context.getUser())`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Reversed null check turns off passkeys on the normal login page",
+      "description": "`isConditionalPasskeysEnabled` returns true only when `user != null`. On a first login no user is selected yet, so `context.getUser()` is null and the helper returns false.\n\nThe old code did the opposite. It called `webauthnAuth.fillContextForm(context)` specifically when the user was not yet set. The change therefore enables passkeys for re-authentication but removes them from ordinary login.\n\nAffected call sites:\n- **`UsernamePasswordForm.java:115`**: the initial username/password page no longer gets the passkey attributes. `passkeys.ftl` renders nothing unless `enableWebAuthnConditionalUI` is set, so the passkey button and the conditional UI both disappear. `UsernameForm` inherits this through `super.authenticate(context)`.\n- **`UsernamePasswordForm.java:137`**: after a failed first login (unknown user or wrong password), the user is still null in the context, so the redisplayed form also loses passkeys.\n\nExisting and new tests contradict this behaviour. `PasskeysUsernamePasswordFormTest.java:105-108`, `:145-146` and `:195-196`, and `PasskeysUsernameFormTest.java:183-185`, all expect passkeys on the first login page.\n\nThe helper must return true when `user == null`. For a known user, see the next finding.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Re-authentication offers passkeys to users who have none registered",
+      "description": "The helper takes a `UserModel` but only checks it for null. It never checks whether that user has a passwordless credential. In a realm with passkeys enabled, this affects known users without a passkey in two ways:\n- **`UsernamePasswordForm.java:115` and `:137`**: the re-authentication page shows a passkey button that this user cannot use successfully.\n- **`UsernameForm.java:47`**: the shortcut that skipped this form for a known user is now bypassed whenever passkeys are enabled. The username field is hidden in this case, so `login-username.ftl` shows only a submit button and the unusable passkey button. The user must click through this extra page before reaching the password step.\n\nBoth problems are resolved by a condition such as `user == null || user.credentialManager().isConfiguredFor(webauthnAuth.getCredentialType())`, combined with the existing enabled checks.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:160-162",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No test covers re-authentication without a passkey in a passkey-enabled realm",
+      "description": "`reauthenticationOfUserWithoutPasskey` sets `setWebAuthnPolicyPasskeysEnabled(Boolean.FALSE)`, so it only shows that passkeys are hidden when the realm disables them. The comment at line 304 says they are hidden \"as this user does not have passkey\", which is not what the test exercises.\n\nThe case the name describes is untested, so the previous finding would go unnoticed. Add a test with the realm policy enabled and a password-only user. Cover both `UsernamePasswordForm` and the `UsernameForm` plus `PasswordForm` flow, where the username step should still be skipped.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java:279",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Re-authentication flag check is duplicated and creates a circular class dependency",
+      "description": "`setupReauthenticationInUsernamePasswordFormError` repeats the auth-note parsing already in `AbstractUsernameFormAuthenticator.isUserAlreadySetBeforeUsernamePasswordAuth` (`AbstractUsernameFormAuthenticator.java:257-260`). `AuthenticatorUtils` now also imports a constant from `AbstractUsernameFormAuthenticator`, which itself imports `AuthenticatorUtils`. Moving the constant and the check into the utility class, and having the authenticator delegate to it, would remove both issues.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/util/AuthenticatorUtils.java:125-133",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Missing `@Override` on `shouldShowWebAuthnAuthenticators`",
+      "description": "This method overrides the hook added at `WebAuthnAuthenticator.java:128` but has no `@Override`, unlike the other overrides in the class. If the parent method is renamed or its signature changes, this override would silently stop applying. For a known user with no passkey, `fillContextForm` would then return early without setting `isUserIdentified`, which `passkeys.ftl` needs.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Failed re-authentication keeps the correct form state",
+      "description": "Both the wrong-password path (`AbstractUsernameFormAuthenticator.java:222`) and the failed-passkey path now use the shared helper. The username stays hidden and registration stays disabled after an error. The password path behaves as it did before the refactor. `WebAuthnAuthenticator.action` still rejects a passkey whose user handle belongs to a different user (lines 201-211).",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:53",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`UsernameForm` calls a no-argument `isConditionalPasskeysEnabled()` that does not exist",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java:47",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Reversed null check turns off passkeys on the normal login page",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:161",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Re-authentication offers passkeys to users who have none registered",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java:160-162",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "No test covers re-authentication without a passkey in a passkey-enabled realm",
+      "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java:279",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Re-authentication flag check is duplicated and creates a circular class dependency",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/util/AuthenticatorUtils.java:125-133",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Missing `@Override` on `shouldShowWebAuthnAuthenticators`",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "Failed re-authentication keeps the correct form state",
+      "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java:53",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1",
+    "diff": "c851f7883d229dd2a940a77cd49220ecb126ec84...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:11:30.651218",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 20,
+  "injected": [],
+  "files_read": [
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernamePasswordForm.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/UsernameForm.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnConditionalUIAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/AbstractUsernameFormAuthenticator.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/PasswordForm.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/browser/WebAuthnPasswordlessAuthenticator.java",
+    "services/src/main/java/org/keycloak/organization/authentication/authenticators/browser/OrganizationAuthenticator.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernamePasswordFormTest.java",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysUsernameFormTest.java",
+    "services/src/main/java/org/keycloak/authentication/authenticators/broker/IdpUsernamePasswordForm.java",
+    "themes/src/main/resources/theme/base/login/passkeys.ftl",
+    "themes/src/main/resources/theme/keycloak.v2/login/login-username.ftl",
+    "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/webauthn/passwordless/PasskeysOrganizationAuthenticationTest.java"
+  ],
+  "searches": [
+    "grep isConditionalPasskeysEnabled|isPasskeysEnabled\\(|USER_SET_BEFORE_USERNAME_PASSWORD_AUTH|isUserAlreadySetBeforeUsernamePasswordAuth|shouldShowWebAuthnAuthenticators|setupReauthenticationInUsernamePasswordFormError|fillContextForm in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1",
+    "list_files services/src/main/java/org/keycloak/**/{OrganizationAuthenticator,PasswordForm,WebAuthnPasswordlessAuthenticator}.java in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1",
+    "grep extends (UsernamePasswordForm|UsernameForm|PasswordForm|WebAuthnConditionalUIAuthenticator|WebAuthnPasswordlessAuthenticator|WebAuthnAuthenticator)\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1",
+    "grep enableWebAuthnConditionalUI|isUserIdentified|usernameHidden in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1/themes/src/main/resources/theme",
+    "grep passkeys\\.ftl|conditionalUIData in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1/themes/src/main/resources/theme",
+    "grep isConditionalPasskeysEnabled\\(|new UsernameForm\\(|new UsernamePasswordForm\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/keycloak-greptile-ai1"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 35663,
+  "diff_chars_injected": 35663,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 21,
+  "prompt_tokens": 221480,
+  "cached_tokens": 146164,
+  "cache_write_tokens": 75308,
+  "completion_tokens": 7289,
+  "reasoning_tokens": null,
+  "duration_seconds": 53.020241083111614,
+  "cost_usd": 0.7790621,
+  "cost_basis": "provider"
+}

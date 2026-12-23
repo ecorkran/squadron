@@ -1,0 +1,103 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Per-agent neighbor query contradicts the bulk, vectorized hot-loop requirement",
+   "description": "The Envisioned State describes the tick per agent: \"for each active agent, queries nearby neighbors\" (line 65), \"evaluates forces from the agent's behavioral profile\" (line 66). Line 87 also frames the query as \"within radius R of agent A\".\n\nLines 33 and 99 demand the opposite: no object-by-object iteration, \"bulk array-in/array-out\", \"no Python-level per-agent branching, no dynamic allocation\". The document never defines the data structure that carries variable-length neighborhoods from the spatial query to the forces. That structure is the hard part of vectorizing boids.\n\nThe gap has already propagated:\n- `SpatialQuery.query_radius(position, radius)` takes one agent at a time.\n- `BulkForce` receives `list[NDArray]`.\n- `tick()` and all three flocking forces loop over agents in Python and allocate on every iteration.\n\nAt 20K agents and 20 Hz, the 50 ms budget leaves 2.5 \u00b5s per agent for all queries and forces. A few small NumPy calls per agent exceed that. Slice 105 cannot fix this by swapping the index, because the per-agent call and ragged list are the interface itself. The \"replaceable without touching the force computation code\" claim (line 87) therefore fails for both the spatial hash and the GPU path.\n\n**Fix:** Specify a batch query over all active agents with per-agent radii. Return a flat representation, either CSR offsets plus indices or an (i, j) pair list. Define forces as segment reductions over it. Do this before slices 102\u2013104 add more forces to the current protocol.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:62-68"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "Agent state schema cannot represent the promised archetypes",
+   "description": "The document says the engine is stateless and \"all state lives in the arrays passed to it\" (line 70). The only arrays it names are positions, velocities and profile indices (line 39). Most of the listed archetypes need more per-agent data:\n- **Territorial:** \"home-range attraction\" needs a home center per agent. Profiles are shared, so it cannot live there.\n- **Herding:** \"leadership tendency\" by experienced individuals needs a per-agent leadership value, or separate leader profiles.\n- **Pack hunting:** \"target selection\" needs a persistent target reference. Otherwise targets can flip every tick as distances change. Prototype 1's predator also had hunt/rest cycles, which need a timer or energy value.\n\nA target reference raises a further problem. `remove_agent` compacts the arrays, so stored indices go stale, and stable IDs exist only in the server's `EntityManager`.\n\nThe document does not say who declares, initializes, resizes or serializes extra per-agent columns. Each archetype slice would have to change `AgentState`, `EntityManager` spawning and the serialization format, which is the stable contract the 300 initiative depends on.\n\n**Fix:** Define an extensible per-agent attribute mechanism, its owner, and the identity rule for agent-to-agent references.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:70-79"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "\"Forces, not decisions\" and \"no archetype-specific code\" conflict with the planned slices",
+   "description": "Line 29 says a new species means \"defining a new profile, not writing new simulation logic\", and line 79 says profiles \"just change which forces dominate\". Yet the herding, predator-prey and territorial slices (lines 109\u2013113) each add new force logic. Target selection and hunt/pursuit are discrete decisions, which line 41 excludes.\n\nThe document also omits the force registry entirely. In the code, the caller passes `forces` into `tick()`, so the world server must know which engine forces a profile needs. `Server.run()` as designed in slice 303 passes an empty list. A profile with a non-zero cohesion weight then silently does nothing.\n\n**Fix:** State the real rule: a fixed engine-owned force library, with profiles selecting by weight. Assign force composition to the engine, and say where target selection sits.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:29"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Inter-profile interaction model is named as a problem but not designed",
+   "description": "Line 91 notes that profile-to-profile rules add \"a combinatorial dimension\" and stops there. Line 43 defines a profile as a flat set of weights, ranges and thresholds, which cannot express \"flee wolves, align with elk\".\n\nThe implemented flocking forces already show the consequence. They average over all neighbors regardless of profile, so an elk would cohere and align with a nearby wolf. Predator-prey therefore requires changing completed forces, not just adding new ones.\n\n**Fix:** Choose a representation now, such as a dense P\u00d7P interaction matrix or category tags (predator, prey, conspecific) on profiles. Require every neighbor force to apply it. Tags avoid most of the combinatorial growth.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:91"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Subset ticking does not define timestep or snapshot semantics",
+   "description": "The subset interface is called \"the foundation\" for ticking agents at 1/4 or 1/16 rate, but the document never says what `dt` those agents use. The implemented `tick()` takes one scalar `dt`. An agent evaluated every fourth tick with the base `dt` moves at a quarter of its speed.\n\nCalling `tick()` once per rate group with a scaled `dt` causes a second problem. State mutates in place and the index is rebuilt per call, so later groups see earlier groups' new positions and results depend on call order. A 16\u00d7 step also weakens the integration stability discussed at line 93.\n\n300-arch expects \"interpolated positions between evaluations\", while the engine leaves inactive agents frozen for neighbor queries. Neither document says who moves them.\n\n**Fix:** Specify per-agent `dt` within a single snapshot-based call, or state that inactive agents coast on their current velocity and who applies that. Bound the maximum step.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:49"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "State mutation and lifecycle ownership are contradictory",
+   "description": "The document says the engine \"returns the updated state array\" and is testable as \"feed in state, get back state\". The concept likewise asks to \"keep the tick function pure\". The implementation mutates `AgentState` in place and returns `None`.\n\nThis matters across the boundary. 300-arch defines a tick as an atomic read/compute/commit transaction, and in-place mutation leaves partial state if a force raises mid-tick or integration fails.\n\nLine 81 also lists \"query agent state, register/remove agents\" as engine interface. That contradicts both the stateless claim and 300-arch, where the server assigns IDs, allocates arrays and removes entities.\n\n**Fix:** Pick in-place or double-buffered output and document the failure guarantee. Remove registration from the engine interface, or limit it to array helpers used by the server.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:68-81"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Environment interface is load-bearing but undefined and has no slice",
+   "description": "Terrain, resources, threat zones and seasons are said to arrive through a read-only interface, and tick step 1 receives \"environmental context\". No operations, units or batch semantics are given, and no anticipated slice defines the interface. The implemented `tick()` has no environment parameter.\n\nThe Environment Layer is initiative 500, which depends on 300, which depends on 100. The engine must therefore own the protocol for the dependency direction to hold. If it does not, slice 304 will change the tick signature that the initiative plan says 300 needs to be stable. Herding's \"corridor movement\" (line 109) also has no defined source of corridors.\n\n**Fix:** Define an engine-owned environment protocol with bulk sampling (positions in, arrays out) and a null implementation. Say whether corridors are environmental or emergent.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:47"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Swarm intelligence and migration are promised but absent from the slices",
+   "description": "The Overview claims migration, and Design Goals and line 89 commit to all five archetypes including swarm intelligence. The initiative plan also assigns swarm intelligence to initiative 100. The Anticipated Slices contain neither, and the document records no deferral. Only the slice plan does, as future slices 106 and 107.\n\nThere is also a design gap. Swarm agents reinforce paths (line 77), which means writing to the environment. The environment is read-only to the engine (line 47), and the tick returns only agent state, so stigmergic deposits have no output channel.\n\n**Fix:** Record the deferral and its Environment Layer dependency here. Reserve a tick output for environmental deposits that the server applies.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:101-115"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Aggregates do not fit the neighbor query interface, and the work is premature",
+   "description": "The document claims aggregates can be presented \"through the same neighbor query interface\". That interface returns indices into the agent arrays, and aggregates have no row there. They also carry a population count and dispersion that forces would need. A 5,000-agent aggregate treated as one neighbor has the weight of a single bird in the cohesion mean. Every force would need aggregate-aware weighting.\n\nThe initiative plan assigns aggregation to 620 and says it \"need not be designed proactively\". No current requirement uses it.\n\n**Fix:** Cut the Aggregation interface support slice (line 115) from this architecture and drop the \"same interface\" claim. The slice plan has already moved this work to Future Work. Keep only the subset parameter.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:97"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Determinism is asserted without the rules needed to achieve it",
+   "description": "The goal covers replay and regions agreeing on shared boundary results, but the document never says whether that means bitwise or tolerance-based equality. Floating-point sums depend on order. A spatial hash that returns neighbors in a different order than brute force will change low-order bits, and chaotic flocking amplifies them. The same applies to GPU reductions and to array reordering.\n\nSlice 105 nonetheless requires \"identical\" output after the index swap. There is also no policy for randomness, though the server's spawn path falls back to an unseeded generator.\n\n**Fix:** Define the equality level per use case: same build, index swap, cross-device. Require canonical neighbor ordering where bitwise equality is needed, and require seeded generators as explicit inputs.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:31"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "No failure model for the numerical core",
+   "description": "The only numerical risk discussed is energy drift. The document says nothing about coincident agents, non-finite values, unbounded forces, or invalid profile and active indices.\n\nOne case is already reachable. `SeparationForce` divides by squared distance and excludes only the agent itself. Two agents at the same position therefore produce 0/0 = NaN. The speed clamp does not catch it, because `NaN > limit` is false, and alignment and cohesion then spread it to neighbors. This violates the project's explicit-failure rule.\n\n**Fix:** Require a minimum-distance or softening rule, a maximum force per agent, and a defined response to non-finite output before state is committed.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:93"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Dimensionality and world-boundary behavior are never decided",
+   "description": "The document does not say whether agents live in 2D or 3D, although it cites starlings, jellyfish and terrain elevation. Slice 100 chose `DIMS = 2` and calls 3D a \"single-point change\", but `flocking.py` already hardcodes `(n, 2)` arrays. The choice also affects spatial hash design, terrain-following and the client format.\n\nEdge behavior is equally undefined. 300-arch declares finite world bounds that affect the engine's spatial indexing. This document never mentions bounds, and `tick()` takes no bounds, so agents can leave the world. Wrapping, reflecting and soft repulsion each change distance calculations and neighbor queries differently.\n\n**Fix:** State the dimensionality, including how elevation is treated, and assign an owner and policy for boundaries.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:17-21"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "Profile schema evolution breaks the server on every archetype slice",
+   "description": "Profiles are described as data that can be \"loaded from configuration, and swapped at runtime\", but the document assigns no owner for the schema, validation or versioning. In practice the engine dataclass and the server's `ProfileConfig` duplicate it.\n\nThey have already diverged. `BehavioralProfile` requires six fields, while `ProfileConfig` has only `max_speed` and `query_radius`. As written, `build_profiles()` raises `TypeError` for any configured profile. Each later archetype adds required fields and repeats the break, and a flat record forces flocking profiles to supply territorial parameters.\n\n**Fix:** Make the engine the single owner of the schema and its parsing. Group parameters by force so a profile declares only what it uses. Define when a runtime swap takes effect relative to a tick.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:43"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Document is stale and its world server reference is broken",
+   "description": "- Line 122 links to `200-arch.world-server-foundation.md`, which does not exist. The file is `300-arch.worldserver-foundation.md`, which line 21 correctly calls 300-arch.\n- Line 53 says \"No engine exists\", but slices 100 and 101 are complete and integrated with the server.\n- Lines 85, 93 and 95 leave array layout, integrator and precision open. Slice 100 settled them as SoA, semi-implicit Euler and float64.\n- Line 107 lists the spatial query abstraction after flocking, but it shipped in slice 100.\n\nA reader planning slice 102 from this document would reopen settled decisions.\n\n**Fix:** Correct the link, record the settled decisions, and align the slice list with the slice plan.",
+   "location": "project-documents/user/architecture/100-arch.behavior-engine.md:51-122"
+  }
+ ]
+}

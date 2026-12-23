@@ -1,0 +1,200 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "PASS",
+      "title": "Module split is clean and existing tests still reach the code",
+      "description": "`mark_failed.py` now only updates check-in timing and hands off to `try_incident_threshold`. Threshold and incident handling live in `incidents.py`, and occurrence building lives in `incident_occurrence.py`. The imports run one way, so I saw no cycle among these modules.\n\nThe callers (`check_missed.py`, `check_timeout.py`, `monitor_consumer.py`) still use `mark_failed` with the same signature. `tests/sentry/monitors/logic/test_mark_failed.py` goes through that entry point. Its patch target, `sentry.issues.producer.produce_occurrence_to_kafka`, still works because the import stays inside the function.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Converted monitor config is built and then thrown away",
+      "description": "`get_monitor_environment_context` copies the config and replaces `schedule_type` with its display name (lines 160-162). It then returns the original `monitor_environment.monitor.config`, so the event context carries the integer (`2`) instead of `\"interval\"`.\n\nThe fix is to return `\"config\": config`. The expectation `\"schedule_type\": 2` at `tests/sentry/monitors/logic/test_mark_failed.py:119` locks in the current behaviour and would need to change too. This bug predates the change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:168",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failure threshold checks for \"no OK check-in\", not for N failures",
+      "description": "The code takes up to `failure_issue_threshold` recent check-ins and opens an incident unless one of them is `OK`. This can open an incident too early in two ways:\n- **Short history:** nothing checks that there are at least N rows. A new environment with a threshold of 8 whose first check-in is `ERROR` opens an incident immediately.\n- **Unfinished check-ins:** `IN_PROGRESS` and `UNKNOWN` rows count towards the threshold. With a threshold of 2, the history `OK, IN_PROGRESS, ERROR` opens an incident after one failure. An occurrence is also sent for the unfinished check-in (lines 93-100).\n\nThe tests always put an `OK` check-in before the threshold sequences, so the short-history case isn't covered. If this isn't intended, require N rows with failing statuses and add tests for both cases. This behaviour also predates the change.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:48-53",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "One set of queries per check-in when sending occurrences",
+      "description": "Each check-in in the loop loads its `monitor_environment` again (`incident_occurrence.py:38`). It also repeats the last-successful-check-in query (`incident_occurrence.py:47`). The count grows with the threshold. You could pass in the `monitor_env` that's already loaded and run that lookup once. The queryset also has no explicit `order_by`, so don't rely on the order in which occurrences are sent.",
+      "file_ref": null,
+      "category": "performance-resource",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`get_failure_reason` docstring doesn't match its output",
+      "description": "- The docstring shows \"2 missed check-ins, 1 timeout check-in and 1 error check-in were detected\". The code produces the form \"2 missed, 1 timeout and 1 error check-ins detected\".\n- It shows \"A failed check-in was detected\", but no such string exists.\n- \"humam readible\" is misspelled.\n- If no status is `ERROR`, `MISSED` or `TIMEOUT`, the result has an empty status list (\" check-ins detected\"). The production callers I checked pass only those three statuses as the failing check-in.",
+      "file_ref": null,
+      "category": "documentation-drift",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-137",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unused module loggers",
+      "description": "`logger` is defined but never used here, at `incident_occurrence.py:25`, or at `mark_failed.py:11`. Remove them, or log the early returns if you want to trace why no incident was created.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "pass",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Module split is clean and existing tests still reach the code",
+      "location": "src/sentry/monitors/logic/mark_failed.py:79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Converted monitor config is built and then thrown away",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:168",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Failure threshold checks for \"no OK check-in\", not for N failures",
+      "location": "src/sentry/monitors/logic/incidents.py:48-53",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "note",
+      "category": "performance-resource",
+      "raw_category": null,
+      "summary": "One set of queries per check-in when sending occurrences",
+      "location": "src/sentry/monitors/logic/incidents.py:93-100",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "documentation-drift",
+      "raw_category": null,
+      "summary": "`get_failure_reason` docstring doesn't match its output",
+      "location": "src/sentry/monitors/logic/incident_occurrence.py:130-137",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "Unused module loggers",
+      "location": "src/sentry/monitors/logic/incidents.py:11",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "diff": "b695d416e601becddb96a381968cc3b5c8f1bd40...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:53:42.670755",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 10,
+  "injected": [],
+  "files_read": [
+    "src/sentry/monitors/types.py",
+    "src/sentry/monitors/logic/mark_failed.py",
+    "tests/sentry/monitors/logic/test_mark_failed.py"
+  ],
+  "searches": [
+    "grep mark_failed_threshold|create_issue_platform_occurrence|SimpleCheckIn|try_incident_threshold|create_incident_occurrence|get_failure_reason|get_monitor_environment_context|HUMAN_FAILURE|logic\\.mark_failed|logic\\.incident in .",
+    "list_files {tests,src}/**/monitors/**/*{mark_failed,incident,occurrence}*.py in .",
+    "grep def active_incident|def grouphash|class MonitorIncident\\b|def get_last_successful_checkin|def is_muted|def owner_actor|def get_environment|trace_id|unique_together|UniqueConstraint|def get_schedule_type_display in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/models.py",
+    "grep mark_failed_threshold|SimpleCheckIn|monitors\\.logic\\.mark_failed\\.|mark_failed\\.(create|get_|HUMAN|SINGULAR) in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep mark_failed\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors",
+    "grep contexts\\??\\.monitor|monitor\\??\\.config\\??\\.schedule_type|\\[\"monitor\"\\]\\[\"config\"\\] in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528",
+    "grep class ScheduleType\\b in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge80528/src/sentry/monitors/models.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 21046,
+  "diff_chars_injected": 21046,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 6,
+    "in_fences": 0,
+    "in_section": 6,
+    "surviving": 6
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 11,
+  "prompt_tokens": 112538,
+  "cached_tokens": 88184,
+  "cache_write_tokens": 24346,
+  "completion_tokens": 7544,
+  "reasoning_tokens": null,
+  "duration_seconds": 49.27435512491502,
+  "cost_usd": 0.1825774,
+  "cost_basis": "provider"
+}

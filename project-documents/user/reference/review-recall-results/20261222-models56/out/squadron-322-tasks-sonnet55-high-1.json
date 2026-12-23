@@ -1,0 +1,374 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "GraduatedConfig placement creates a circular import between models.py and calibration_models.py",
+      "description": "T3 puts `GraduatedConfig` in `calibration_models.py`. That module imports `GroupKey` from `report_models`, which imports `JudgeConfigId` from `models`. T11 then adds `graduated_config: GraduatedConfig | None` to `MetrologyRecord` in `models.py`, so `models.py` must import `calibration_models`. That is a cycle (`models` \u2192 `calibration_models` \u2192 `report_models` \u2192 `models`). Pydantic needs the real type at class-definition time, so `TYPE_CHECKING` won't fix it. The plan needs to say where `GraduatedConfig` and `EvidenceSnapshot` live. They could go in `models.py`, or in a small module that depends only on `models` and `levels`. T3, T4 and T11 should then follow that.",
+      "file_ref": null,
+      "category": "data-model",
+      "raw_category": null,
+      "location": "src/squadron/metrology/models.py:100-111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "New float config keys: the config manager only coerces int and str",
+      "description": "T5 adds three `float` keys. `_coerce_value` raises `ValueError(\"Unsupported config type\")` for any type other than int or str. `sq config set metrology.graduate_match_rate 0.8` therefore fails. T5 and T6 don't mention `manager.py`. T5 also gives no default values for any of the three keys, although its success line says `sq config list` shows defaults. The plan should add float coercion in `manager.py` with a test. It should give concrete defaults, and a rule for a TOML integer given where a float is expected (for example `1`). It should also say how a bad or out-of-range value (not in 0..1, or `graduate` \u2264 `tighten`) is handled. T6's \"reads back as float\" check would otherwise fail on `1`.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/squadron/config/manager.py:54-61",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T7 precedence list contradicts its own stated behavior",
+      "description": "The numbered precedence puts `n < floor` \u2192 `INSUFFICIENT_EVIDENCE` first. Item 4 says a below-floor, low-match-rate cell must return `TIGHTEN`. Implemented in the stated order, item 1 returns before item 4 is reached, which fails the task's own success criterion and T8's \"tightening is not floor-gated\" test. The task leaves the resolution to the junior (\"implement so\u2026\"). The design table doesn't say what an unversioned cell with a low match rate returns. The plan should give one explicit order, for example: tighten check first, then floor, then unversioned, then graduate, else hold. It should also say what an unversioned low-rate cell returns and what happens when `tighten_rate >= graduate_rate`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified (task file lines 115-123)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "T13 relies on a result-discovery surface that does not exist, and hands the gap to a person",
+      "description": "T13 says to \"reuse 320's existing result-discovery surface\". None exists. `capture.py` only has `resolve_target` (one index or path) and `_candidates_by_type`. Its fallback is \"scope to store-recorded samples only\", which can't work: unsampled results are by definition not in the store. It then says to \"ask the Project Manager\", which is a hand-off with no valid trigger. The task needs to specify the discovery. That means walking `project-documents/user/reviews/*-review.*` (`_REVIEWS_SUBDIR`) and calling `derive_judge_config_id` and `derive_result_ref` per file. It also means subtracting stored `result_ref`s by path and content hash. The reviews directory contains non-judge reviews, and `derive_judge_config_id` raises `MetrologyTargetError` on those (`_require_judge_fields`). That is normal use, so the walk must skip them. `select_residual_offers` also has no project filter, yet `offers --project` (T15) needs one.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "src/squadron/metrology/capture.py:68-161",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Lapsed and pruned cases have no return signal and no definition",
+      "description": "`select_residual_offers` returns `list[OfferTarget]`. T13 requires the lapse to be \"distinguishable\" from exhausted, and T14 requires pruned targets to be \"counted\". A bare list can carry neither. T14 punts with \"assert on whatever signal T13 produces\", so the test has no defined target. \"Lapsed\" is defined as \"no longer matches any current judge result\", which also describes an exhausted config whose results are all sampled. The plan should pick a definition (for example, the graduated `template_content_hash` differs from the current `_template_content_hash(template_name)`). It should also pick a return type, such as an `OfferSelection` with `offers`, `lapsed` and `skipped_count`. The pruned-file case is also unreachable if discovery walks the directory: a deleted file is never found. T13 has no pruned-handling bullet, yet T14 tests one. The plan should say how a pruned file is detected, for example from a stored `result_ref` whose path no longer exists.",
+      "file_ref": null,
+      "category": "design",
+      "raw_category": null,
+      "location": "unverified (task file lines 200-206, 217-218)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`rate` selection can break the non-empty-offers guarantee",
+      "description": "T13 and T14 require both \"unsampled results \u2192 non-empty offers\" and \"rate=0.5 over 4 \u2192 2\". The rounding rule is unspecified. With `rate=0.1` and 3 unsampled results, floor or round gives 0 offers and violates the architecture's explicit guarantee. The plan should state `max(1, ceil(rate \u00d7 n))` (or similar). It should also say how selection is made deterministic so repeated `offers` calls don't change, and add a test for a small rate.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "unverified (task file lines 202-206, 219)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"Idempotent re-graduate\" cannot work as specified",
+      "description": "`write_graduation` \"returns a generated record id\", and the store keys files by id (`_record_path`). `find_graduation` returns a `GraduatedConfig`, not a record id or path. T15 and T16 require an in-place update with record count staying at 1. The plan gives no way to reach the existing file, so a second `graduate` writes a second record. It should use a deterministic id derived from `(JudgeConfigId, level)`, or have the find function return the id. T11 also contradicts itself on location. It puts `write_graduation(store, \u2026)` in `graduation.py` and also says to \"extend `MetrologyStore`\u2026 mirroring `write_sample`\". The scan helpers need the store's private `_load_raw`, and the \"extract a shared helper\" note doesn't say where it goes.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/store.py:100-101",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`graduate` is ambiguous when one (template, model, level) has several JudgeConfigIds",
+      "description": "Agreement cells are grouped by the full `(template, model, hash)` key. After a prompt edit, one `(template, model, level)` has two or more cells: the old hash, the new hash, and possibly an unversioned `None` cell. T15's `graduate` \"filtered to this template/model/level\" doesn't say which cell to use. It could graduate a stale instrument, or one that doesn't match the current template. The plan should say to graduate only the cell whose hash equals the current `_template_content_hash(template)`. It should also say what to do when none exists. T16 needs a test for this.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/report.py:199-204",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Malformed-judge-block handling is claimed covered but isn't",
+      "description": "The design's Failure Modes table has a malformed `judge:` block row. `resolve_thresholds` does `float(...)` and raises `ValueError` on a non-numeric floor. It does not fall back. T7's success criterion says `read_current_thresholds` \"never raises\". The Coverage Check says the malformed case is \"exercised in T8\", but T8 has no such test. `ThresholdTarget` (T3) also has no field to flag a malformed target. The plan should catch the `ValueError` in `read_current_thresholds`, log a WARNING, and return a flagged target. It should add the model field and the T8 test.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/pipeline/actions/judge.py:54-57",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Runtime-drawn-model limitation is not required in the note",
+      "description": "The success criterion says the runtime-drawn-model limitation is \"stated where the recommendation is produced\" and is asserted in `--json`. T9 describes `model_dimension_note` as only \"this template paired with this model\u2026 choose model and threshold together\". The 180-pool limitation is absent. T10 only checks the note is non-empty, and T16 only checks that `--json` parses. Add the limitation text to T9. Add an assertion on its content in T10, and one in T16 that the note is present in the `--json` output.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "unverified (task file lines 147, 243)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commit markers sit after every task, including untested implementation states",
+      "description": "All 17 tasks carry a `**Commit:**` marker. For T1, T3, T5, T7, T9, T11, T13 and T15 the implementation is committed before its tests exist, so those are not working, tested points. Place markers after each implementation-plus-test pair (T1+T2, T3+T4, and so on).",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "unverified (task file lines 39, 69, 97, 125, 153, 181, 208, 236)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Plan is heavier than the slice needs",
+      "description": "Cuts and merges to make:\n- Merge T5/T6, which are three key definitions plus one small test.\n- Fold T4 (JSON round-trip of every Pydantic model, which no success criterion needs) into T3. Keep only the version-scoping assertion.\n- Merge `test_calibration.py` and `test_calibration_recommend.py` (T8/T10) into one file.\n- T16 re-tests no-mutation at the CLI that T10 already tests, and T17 step 4 repeats it again.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "unverified (task file lines 56-83, 86-109, 129-169)",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "T2 and T17 hedges and unverified claims",
+      "description": "T2 says \"or add if 320 didn't create a dedicated file\". The file exists, and it has no template or hash references. The new fixtures must patch `get_template` or construct `ReviewTemplate` instances; `ReviewTemplate` has many required fields. T17 says the suite passes \"unchanged except the deliberate re-key\", but no existing test pins a template content hash, so there is nothing to re-key. T17's last bullet also edits status in two documents (\"if this completes it\"); keep that to the slice's own file.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "tests/metrology/test_identity.py",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "data-model",
+      "raw_category": null,
+      "summary": "GraduatedConfig placement creates a circular import between models.py and calibration_models.py",
+      "location": "src/squadron/metrology/models.py:100-111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "New float config keys: the config manager only coerces int and str",
+      "location": "src/squadron/config/manager.py:54-61",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "T7 precedence list contradicts its own stated behavior",
+      "location": "unverified (task file lines 115-123)",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "T13 relies on a result-discovery surface that does not exist, and hands the gap to a person",
+      "location": "src/squadron/metrology/capture.py:68-161",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "design",
+      "raw_category": null,
+      "summary": "Lapsed and pruned cases have no return signal and no definition",
+      "location": "unverified (task file lines 200-206, 217-218)",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`rate` selection can break the non-empty-offers guarantee",
+      "location": "unverified (task file lines 202-206, 219)",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "\"Idempotent re-graduate\" cannot work as specified",
+      "location": "src/squadron/metrology/store.py:100-101",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`graduate` is ambiguous when one (template, model, level) has several JudgeConfigIds",
+      "location": "src/squadron/metrology/report.py:199-204",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Malformed-judge-block handling is claimed covered but isn't",
+      "location": "src/squadron/pipeline/actions/judge.py:54-57",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Runtime-drawn-model limitation is not required in the note",
+      "location": "unverified (task file lines 147, 243)",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Commit markers sit after every task, including untested implementation states",
+      "location": "unverified (task file lines 39, 69, 97, 125, 153, 181, 208, 236)",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Plan is heavier than the slice needs",
+      "location": "unverified (task file lines 56-83, 86-109, 129-169)",
+      "location_verified": null,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "T2 and T17 hedges and unverified claims",
+      "location": "tests/metrology/test_identity.py",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md",
+    "against": "project-documents/user/slices/322-slice.calibration-to-threshold-feedback.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks"
+  },
+  "timestamp": "2026-12-22T21:51:40.914548",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 26,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/322-tasks.calibration-to-threshold-feedback.md",
+      "chars": 31902,
+      "sha256": "4c4257ef9fbdfd55114caf6e6edcd3ca2b33c14c6ce5d06a650ca56da689d2fc",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/322-slice.calibration-to-threshold-feedback.md",
+      "chars": 38932,
+      "sha256": "d1cdbf21b7e79ee0da3e0397bd2d4dc8cbb8d7c78fd1dcf23d59aaf5b3b94067",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/metrology/identity.py",
+    "src/squadron/metrology/models.py",
+    "src/squadron/metrology/store.py",
+    "src/squadron/metrology/report_models.py",
+    "src/squadron/metrology/report.py",
+    "src/squadron/metrology/capture.py",
+    "src/squadron/cli/commands/metrology.py",
+    "src/squadron/config/keys.py",
+    "src/squadron/pipeline/actions/judge.py",
+    "tests/metrology/test_config.py",
+    "src/squadron/config/manager.py"
+  ],
+  "searches": [
+    "list_files src/squadron/metrology/*.py in .",
+    "list_files tests/metrology/*.py in .",
+    "grep metrology\\. in src/squadron/config/keys.py",
+    "grep judge in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/tests/metrology/test_identity.py",
+    "grep template_content_hash|_template_content_hash|min_evidence_n|CONFIG_KEYS|metrology\\. in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/tests",
+    "grep template_content_hash|_template_content_hash|judge in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/tests/metrology/test_identity.py",
+    "grep len\\(CONFIG_KEYS|metrology\\.|== \\d+|--help|commands|registered_commands in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/tests/config/test_keys.py",
+    "grep help|commands|record_type|\\.glob|json\\\"\\)|len\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/tests/metrology/test_cli.py",
+    "grep import|^from in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/src/squadron/pipeline/actions/__init__.py",
+    "grep typer|import in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/tests/metrology/test_report_cli.py",
+    "grep template|hash in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/tests/metrology",
+    "grep class ReviewTemplate in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/src/squadron/review",
+    "grep float|type_ in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/src/squadron/config",
+    "grep def get_template|def list_templates|_REGISTRY|judge-tasks-vs-slice|^name: in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/src/squadron/review/templates/__init__.py",
+    "grep type_|float|bool in /Users/manta/.config/squadron/reading-20261122/wt/squadron-322-tasks/src/squadron/config/keys.py"
+  ],
+  "sections_in_document": 20,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 13,
+    "in_fences": 0,
+    "in_section": 13,
+    "surviving": 13
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 27,
+  "prompt_tokens": 551039,
+  "cached_tokens": 478879,
+  "cache_write_tokens": 72142,
+  "completion_tokens": 16380,
+  "reasoning_tokens": null,
+  "duration_seconds": 118.3564300420694,
+  "cost_usd": 0.5032088,
+  "cost_basis": "provider"
+}

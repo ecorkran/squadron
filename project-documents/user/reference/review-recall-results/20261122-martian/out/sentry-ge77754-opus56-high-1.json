@@ -1,0 +1,226 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "`queued` default is evaluated once at import, so every source gets the same timestamp",
+      "description": "`queued: datetime = timezone.now()` runs once, when the class body is executed. `from_integration` (lines 21-25) never passes `queued`, so every `AssignmentSource` built in a process carries that process's module import time, not the time the sync was queued. In a long-lived web or worker process this can be hours or days off.\n\nNothing reads `queued` yet, but it is serialized into every `sync_assignee_outbound` payload. Any later use for latency, staleness or debugging would get wrong data. Use `queued: datetime = field(default_factory=timezone.now)`.\n\n`test_to_dict` (`tests/sentry/integrations/services/test_assignment_source.py:36`) only asserts that `queued` is not `None`, so it cannot catch this. A test that freezes time and compares two instances would.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Loop guard also blocks syncing to other issues linked through the same integration",
+      "description": "The guard compares only `integration_id`, but a Sentry group can be linked to several external issues in one integration. `GroupLink` is unique on `(group, linked_type, linked_id)` (`src/sentry/models/grouplink.py:82`). The link endpoint rejects only a duplicate link to the same external issue (`src/sentry/api/endpoints/group_integration_details.py:212-220`).\n\n`sync_group_assignee_outbound` queues one task per linked issue (`src/sentry/integrations/utils/sync.py:135`). Suppose a group is linked to Jira issues `APP-1` and `APP-2`, and `APP-1` is reassigned in Jira:\n- **Before this change:** the new assignee was pushed to both issues.\n- **After this change:** the `APP-2` task is also skipped because it shares the integration ID, so `APP-2` keeps its old assignee.\n\nTo suppress only the echo, carry the originating external issue key in `AssignmentSource`. `sync_group_assignee_inbound` already has it as `external_issue_key`. Then skip only when both the integration and the issue key match. If skipping the whole integration is intended, state that in the comment at lines 387-389 and cover it with a test.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:390",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Inbound source wiring and the deassign guard are untested",
+      "description": "The fix depends on `sync_group_assignee_inbound` passing `assignment_source` to `deassign` (line 98) and `assign` (line 115). No test checks either call. The new test, `test_assignee_sync_outbound_assign_with_matching_source_integration`, calls `GroupAssignee.objects.assign` directly with a hand-built source.\n\nThe existing inbound tests (`tests/sentry/models/test_groupassignee.py:289` and `:349`) check only the resulting `GroupAssignee` rows, not whether an outbound sync was attempted. Removing the argument from either inbound call would bring the sync cycle back with all of these tests still passing.\n\nThese cases are also uncovered:\n- `deassign` with a matching source.\n- A source from a different integration, which should still propagate outward as the comment in `should_sync` promises.\n\nAdd inbound assign and deassign tests that run under `self.tasks()` with `sync_assignee_outbound` mocked and assert it is not called. Add one test with two integrations that asserts the other one is called.",
+      "file_ref": null,
+      "category": "test-debt",
+      "raw_category": null,
+      "location": "src/sentry/integrations/utils/sync.py:96-115",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "An unparseable source silently disables the loop guard",
+      "description": "`from_dict` catches `TypeError`/`ValueError` and returns `None` without logging. In `sync_assignee_outbound` (`src/sentry/integrations/tasks/sync_assignee_outbound.py:53-56`), `None` also means \"no source\", so the task goes on to sync outbound.\n\nIf the dataclass fields change between enqueue and execution, such as a field added or renamed during a rolling deploy, the unknown key raises `TypeError`. The guard is then skipped with no trace, and the sync cycle this change prevents can recur. Log a warning when a non-empty dict fails to parse, so this case can be told apart from a missing source.",
+      "file_ref": null,
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "location": "src/sentry/integrations/services/assignment_source.py:34-35",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`assignment_source` on `sync_status_outbound` is never used",
+      "description": "The abstract `sync_status_outbound` gains an `assignment_source` parameter, but its only production caller does not pass it (`src/sentry/integrations/tasks/sync_status_outbound.py:43-46`). That caller also calls `should_sync(\"outbound_status\")` without a source, so status syncs have no cycle protection even though the signature suggests they do.\n\n`ExampleIntegration.sync_status_outbound` (`src/sentry/integrations/example/integration.py:161`) accepts neither this parameter nor `**kwargs`, so it would raise `TypeError` if a caller started passing it. Remove the parameter until status sync is wired up, or finish the wiring.",
+      "file_ref": null,
+      "category": "architectural-decay",
+      "raw_category": null,
+      "location": "src/sentry/integrations/mixins/issues.py:416",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Task payload follows the project's Celery conventions",
+      "description": "The source is converted to a plain dict before it is queued, so it passes the \"do not pickle custom classes\" check in `src/sentry/celery.py:55-56`. The `datetime` value is safe because the configured task serializer is pickle (`src/sentry/conf/server.py:739`). The new task argument defaults to `None`, so tasks queued before the deploy still run on new workers.",
+      "file_ref": null,
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "location": "src/sentry/integrations/utils/sync.py:136-145",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Existing integrations accept the new keyword argument",
+      "description": "The Jira, Jira Server, VSTS and Example implementations of `sync_assignee_outbound` all accept `**kwargs`, so passing `assignment_source` does not break them. The only two `should_sync` definitions, both in `src/sentry/integrations/mixins/issues.py`, were updated together, and existing single-argument callers still work.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/sentry/integrations/tasks/sync_assignee_outbound.py:59-61",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`queued` default is evaluated once at import, so every source gets the same timestamp",
+      "location": "src/sentry/integrations/services/assignment_source.py:18",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Loop guard also blocks syncing to other issues linked through the same integration",
+      "location": "src/sentry/integrations/mixins/issues.py:390",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "test-debt",
+      "raw_category": null,
+      "summary": "Inbound source wiring and the deassign guard are untested",
+      "location": "src/sentry/integrations/utils/sync.py:96-115",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling-observability",
+      "raw_category": null,
+      "summary": "An unparseable source silently disables the loop guard",
+      "location": "src/sentry/integrations/services/assignment_source.py:34-35",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "note",
+      "category": "architectural-decay",
+      "raw_category": null,
+      "summary": "`assignment_source` on `sync_status_outbound` is never used",
+      "location": "src/sentry/integrations/mixins/issues.py:416",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "pass",
+      "category": "type-contract-debt",
+      "raw_category": null,
+      "summary": "Task payload follows the project's Celery conventions",
+      "location": "src/sentry/integrations/utils/sync.py:136-145",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Existing integrations accept the new keyword argument",
+      "location": "src/sentry/integrations/tasks/sync_assignee_outbound.py:59-61",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "code",
+  "input_files": {
+    "cwd": "/Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754",
+    "diff": "06c700a98875e34e9df100fea94d322611e118d0...HEAD",
+    "diff_exclude_patterns": "*.md,*.yaml,*.yml,*.toml,*.json,*.txt,*.lock,*.csv,*.svg,*.png,*.jpg,*.gif,*.ico"
+  },
+  "timestamp": "2026-12-22T21:13:53.419088",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 16,
+  "injected": [],
+  "files_read": [
+    "src/sentry/models/groupassignee.py",
+    "src/sentry/integrations/utils/sync.py",
+    "src/sentry/integrations/mixins/issues.py",
+    "tests/sentry/models/test_groupassignee.py",
+    "src/sentry/celery.py",
+    "src/sentry/integrations/services/assignment_source.py",
+    "src/sentry/integrations/tasks/sync_assignee_outbound.py",
+    "src/sentry/integrations/jira/utils/api.py"
+  ],
+  "searches": [
+    "grep def should_sync\\b|def sync_assignee_outbound|def sync_status_outbound|should_sync\\(|\\.sync_status_outbound\\(|\\.sync_assignee_outbound\\(|sync_group_assignee_outbound\\( in .",
+    "grep CELERY_TASK_SERIALIZER|CELERY_ACCEPT_CONTENT|CELERY_RESULT_SERIALIZER|pickle|CELERY_COMPLAIN in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754/src/sentry",
+    "list_files {src,tests}/sentry/integrations/{services/,}__init__.py in .",
+    "grep AssignmentSource|assignment_source|sync_group_assignee_inbound|\\.queued\\b in .",
+    "grep GroupAssignee\\.objects\\.(de)?assign\\( in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754/src",
+    "grep sync_assignee_outbound in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754/tests",
+    "grep GroupLink\\.objects\\.|IntegrityError|ExternalIssue\\.objects|unique_together|already linked in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754/src/sentry",
+    "grep class RpcOrganizationIntegration\\b|integration_id: int|^    name: str in /Users/manta/.config/squadron/martian-20261122/martian-work/sandbox/sentry-ge77754/src/sentry/integrations/services/integration/model.py"
+  ],
+  "categories_normalized": true,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": 17215,
+  "diff_chars_injected": 17215,
+  "diff_truncated": false,
+  "diff_cut_files": [],
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 7,
+    "in_fences": 0,
+    "in_section": 7,
+    "surviving": 7
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 17,
+  "prompt_tokens": 151100,
+  "cached_tokens": 103098,
+  "cache_write_tokens": 47994,
+  "completion_tokens": 5618,
+  "reasoning_tokens": null,
+  "duration_seconds": 42.942819375079125,
+  "cost_usd": 0.5177175,
+  "cost_basis": "provider"
+}

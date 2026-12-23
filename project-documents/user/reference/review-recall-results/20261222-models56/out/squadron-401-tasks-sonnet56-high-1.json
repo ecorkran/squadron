@@ -1,0 +1,388 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Task 2 breaks three existing tests and forbids changing them",
+      "description": "Task 2 requires that \"the full `tests/metrology/` suite passes unchanged\". It cannot, once the enum has eight members:\n\n- **`test_render.py:31-65`:** `python_snapshot()` builds a `LanguageSnapshot` with four measurements. The validator (`snapshot_models.py:190-193`) raises \"missing metrics\", so both render tests fail.\n- **`test_snapshot_models.py:229-246`:** `test_json_round_trip_is_lossless` also lists exactly four measurements and fails the same way.\n- **`test_python_length.py:60`:** this asserts `adapter.metrics == set(SnapshotMetric)`. Task 2 narrows `PythonAdapter.metrics` to four, so it fails until Task 25.\n\nNo rule in the task file covers these edits, and \"unchanged\" forbids them. Every commit from Task 2 to Task 24 would carry a failing test.\n\nTask 2 should name these changes:\n- Add the four new measurements (absent is enough) to the two hand-built snapshots.\n- Change `test_python_length.py:60` to the explicit set, then update it as Tasks 8, 12 and 25 add metrics.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/metrology/snapshot/test_render.py:31-65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The `Tokenizer` type has no path, so `.tsx` files cannot be tokenized correctly",
+      "description": "Task 10 defines `Tokenizer` as \"file text in, ordered (token text, line number) pairs out\". The TypeScript side picks its grammar from the file suffix (`_parser(Path(path).suffix.lower() == _TSX_SUFFIX)`).\n\nA text-only tokenizer cannot choose. With the TypeScript grammar, JSX produces an error node. Task 14 then raises `TypeScriptParseError`, and every JSX file lands in `unparsed_files`. Task 15's \"a `.tsx` file with a shared JSX block does too\" cannot pass.\n\nDefine the type as `(path, text)`, matching `FunctionExtractor`. Update Tasks 10, 11 and 12 to match.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "src/squadron/metrology/snapshot/typescript_length.py:119-120",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A TypeScript `MemoryError` would give a partial duplication figure",
+      "description": "Task 14 lists `MemoryError` among the TypeScript `token_errors`. Task 10 says any `token_errors` exception marks only that file unparsed and continues. It also says a `MemoryError` during the pass gives `tool_failed`, \"never a partial figure\".\n\nAs written, the per-file handler catches the TypeScript `MemoryError` first, and the metric is reported from the remaining files. That contradicts D3. Task 11's `MemoryError` test uses a fake tokenizer and test `token_errors`, so it would not catch this.\n\nRemove `MemoryError` from the TypeScript token errors, or have Task 10 handle it before `token_errors`.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:160",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "A deep TypeScript complexity walk can crash the snapshot",
+      "description": "The design's failure-mode table says a complexity-walk `RecursionError` is \"already one of the adapter's parse errors\". That is true for Python, but TypeScript passes only `(TypeScriptParseError, MemoryError)`.\n\nThe existing `_extract_functions` walk uses an explicit stack. Task 5 does not require the new walk to do the same, so a recursive implementation is likely. A long `a + b + \u2026` or `&&` chain, as found in generated code, nests deeply enough to raise an uncaught `RecursionError`.\n\nTask 5 should require an iterative walk, with a deeply nested test in Task 6. Adding `RecursionError` to the TypeScript parse errors would also work.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "src/squadron/metrology/snapshot/typescript_length.py:151",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The \"edited only for the rename\" criterion cannot be met",
+      "description": "Task 7 renames `FunctionLength` and also adds a required `complexity: int`. Existing tests construct it positionally with four arguments, at `test_lengths.py:104-106` and `test_render.py:36`. Both raise `TypeError` after a pure rename.\n\nTask 7 should say these constructors also gain a `complexity` argument, with expected values unchanged. Otherwise a junior may add a default to the field to satisfy the criterion.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "tests/metrology/snapshot/test_lengths.py:103-107",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Fixture saved under its written name would be gitignored",
+      "description": "Task 18 says to keep the coverage.py report \"as it was written\" and gives no fixture filename. The written name is `coverage.xml`, and `.gitignore` ignores that name in every directory.\n\n`git add` would silently skip it. The success check \"tree is clean apart from the new fixtures\" would not show the omission, and tests would pass locally but fail in a fresh clone.\n\nName both fixtures in Task 18, for example `cobertura_coveragepy.xml` and `cobertura_istanbul.xml`. Add `git ls-files` on those paths to the success criteria.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": ".gitignore:56",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No test shows other metrics unchanged when duplication hits the ceiling",
+      "description": "Success Criterion 10 requires `tool_failed` with a WARNING \"and its other metrics are unchanged\". The failure-mode table says the same. Task 11 tests only `measure_duplication`, which returns one measurement, so it cannot show the second half.\n\nAdd an adapter-level test, in Task 13 or Task 26. It should lower `DUPLICATION_MAX_TOKENS` and compare the other measurements with a normal run.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:138",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The `RecursionError` row has no signal assertion",
+      "description": "The design's Technical Requirements say failure-mode tests assert both the signal and the outcome for each row. The complexity `RecursionError` row requires a WARNING per file. Task 9 asserts only where the file appears.\n\nAdd a `caplog` WARNING assertion for both the parse-error and `RecursionError` cases.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:111",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 28 leaves existing documentation wrong",
+      "description": "Task 28 adds the new metrics and the config key, but misses text that becomes false or incomplete:\n\n- **Line 505:** says each language gets four metrics, Python measures all four, and TypeScript measures only length and lint.\n- **Lines 520-526:** the absence-reason table would lack `coverage_not_configured`, `report_missing` and `report_stale`.\n- **`cli/commands/metrology_snapshot.py:51-52`:** the command help lists the same four metrics.\n\nAdd all three to Task 28.",
+      "file_ref": null,
+      "category": "documentation",
+      "raw_category": null,
+      "location": "docs/COMMANDS.md:505-526",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Some test instructions can mislead",
+      "description": "- **Task 11, repeated-token run:** \"doesn't count\" holds only for runs under 200 tokens. A longer run contains two windows that do not overlap, which correctly count. State the fixture length.\n- **Task 13, \"function length is unaffected\":** an unterminated string or bad indentation also fails `ast.parse`. Those files are therefore unparsed for function length too, exactly as in 400. Say what to assert.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:134",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Small points on helpers and rendering",
+      "description": "- **`command=` argument:** `tool_failed` requires it, but duplication and coverage run no command. Tasks 10 and 23 could say what to pass.\n- **Repeated warnings:** Task 21 logs each coverage failure, and `tool_failed` logs it again for each metric.\n- **Unparsed files hidden:** the \"N in M file(s)\" branch (`render.py:54-63`) does not show `unparsed_files`. Files that failed to tokenize will not appear in the `duplicated_lines` summary line.",
+      "file_ref": null,
+      "category": "maintainability",
+      "raw_category": null,
+      "location": "src/squadron/metrology/snapshot/tool_support.py:42-54",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Walkthrough setup details are missing",
+      "description": "- **Step 9:** the scratch vitest project also needs `node_modules/` gitignored, and an origin remote or `metrology.project_id`. Without them the snapshot exits 1.\n- **Step 10:** re-snapshotting an old commit should use the slice code with `--cwd` on a worktree of that commit. Checking that commit out in place could run the 400 code again.",
+      "file_ref": null,
+      "category": "documentation",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:279-280",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Traceability, sequencing and commit points",
+      "description": "- Each functional success criterion has at least one task, with the Criterion 10 gap noted above.\n- Every task traces to the design.\n- Dependencies are in order, and tests follow their implementation tasks.\n- Commit markers are spread sensibly, though the Task 2 finding affects whether those points are green.\n- No task merges or pushes, and none hands a step to a person.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 2 breaks three existing tests and forbids changing them",
+      "location": "tests/metrology/snapshot/test_render.py:31-65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "The `Tokenizer` type has no path, so `.tsx` files cannot be tokenized correctly",
+      "location": "src/squadron/metrology/snapshot/typescript_length.py:119-120",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "A TypeScript `MemoryError` would give a partial duplication figure",
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:160",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "A deep TypeScript complexity walk can crash the snapshot",
+      "location": "src/squadron/metrology/snapshot/typescript_length.py:151",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The \"edited only for the rename\" criterion cannot be met",
+      "location": "tests/metrology/snapshot/test_lengths.py:103-107",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Fixture saved under its written name would be gitignored",
+      "location": ".gitignore:56",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "No test shows other metrics unchanged when duplication hits the ceiling",
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:138",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "The `RecursionError` row has no signal assertion",
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:111",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "documentation",
+      "raw_category": null,
+      "summary": "Task 28 leaves existing documentation wrong",
+      "location": "docs/COMMANDS.md:505-526",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Some test instructions can mislead",
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:134",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "maintainability",
+      "raw_category": null,
+      "summary": "Small points on helpers and rendering",
+      "location": "src/squadron/metrology/snapshot/tool_support.py:42-54",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "documentation",
+      "raw_category": null,
+      "summary": "Walkthrough setup details are missing",
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:279-280",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "pass",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Traceability, sequencing and commit points",
+      "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md",
+      "location_verified": null,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md",
+    "against": "project-documents/user/slices/401-slice.complexity-duplication-and-coverage.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks"
+  },
+  "timestamp": "2026-12-22T21:11:24.675120",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 40,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md",
+      "chars": 27509,
+      "sha256": "0140fe138470636527919ab6cb5da4e5020cfd344e0167cfebbed1754fee4fdd",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/401-slice.complexity-duplication-and-coverage.md",
+      "chars": 28404,
+      "sha256": "a4463f25f83a4c09f39ff7d41f477bd6608c766850fbc0e187998a0561c66b1f",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/metrology/snapshot/lengths.py",
+    "src/squadron/metrology/snapshot/python_adapter.py",
+    "src/squadron/metrology/snapshot/typescript_length.py",
+    "src/squadron/metrology/snapshot/typescript_adapter.py",
+    "src/squadron/metrology/snapshot/tool_support.py",
+    "src/squadron/metrology/snapshot_models.py",
+    "src/squadron/metrology/snapshot/preflight.py",
+    "src/squadron/metrology/snapshot/render.py",
+    "src/squadron/metrology/snapshot/contract.py",
+    "src/squadron/metrology/snapshot/take.py",
+    "tests/metrology/snapshot/test_take.py",
+    "tests/metrology/snapshot/conftest.py",
+    "tests/metrology/snapshot/builders.py",
+    "tests/metrology/snapshot/test_python_length.py",
+    "tests/metrology/snapshot/test_typescript_length.py",
+    "tests/metrology/snapshot/test_render.py",
+    "tests/metrology/snapshot/test_snapshot_cli.py",
+    "tests/metrology/snapshot/test_snapshot_store.py",
+    "tests/metrology/fixtures/snapshot/README.md",
+    "tests/metrology/snapshot/test_lengths.py",
+    "tests/metrology/snapshot/test_snapshot_models.py",
+    ".gitignore",
+    "docs/COMMANDS.md"
+  ],
+  "searches": [
+    "list_files src/squadron/metrology/**/*.py in .",
+    "list_files tests/metrology/**/* in .",
+    "grep measure_length_metrics|FunctionLength|SnapshotMetric|AbsenceReason|_measure_source|_extract_functions|_collect_functions|measure_typescript_lengths|_is_counted in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks",
+    "grep measure_length_metrics|FunctionLength\\b|_measure_source|_extract_functions|_collect_functions|measure_typescript_lengths|measure_lengths|PythonAdapter|TypeScriptAdapter|\\.metrics\\b|SnapshotMetric\\b|AbsenceReason\\b|len\\(.*measurements|tool_ignored in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/tests",
+    "grep metrology\\.|FIXTURE_ROOT_TOKEN|def read_fixture in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks",
+    "grep metrology|snapshot in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/docs/COMMANDS.md",
+    "grep _iter_records|list_snapshots|def write_snapshot|SNAPSHOT|snapshot in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/src/squadron/metrology/store.py",
+    "grep list_snapshots|\"list\"|def list_|_iter_records|\\.command\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/src/squadron",
+    "grep coverage|pytest-cov|^\\.squadron|cov in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks",
+    "grep LanguageSnapshot\\(|take_snapshot|default_registry|PythonAdapter\\(|TypeScriptAdapter\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/tests",
+    "grep \\[tool\\.pyright\\] in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/pyproject.toml",
+    "grep CONFIG_KEYS in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/tests",
+    "grep def run_git in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/src/squadron/review/git_utils.py",
+    "grep TEXT_DECODING\\s*[:=]|GIT_COMMAND_TIMEOUT_SECONDS\\s*= in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/src/squadron",
+    "grep ^from|^import in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/src/squadron/metrology/snapshot/runner.py",
+    "grep four|all metrics|length in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/src/squadron/cli/commands/metrology_snapshot.py",
+    "grep fixtures|glob\\( in /Users/manta/.config/squadron/reading-20261122/wt/squadron-401-tasks/tests/metrology/snapshot/test_scaffolding.py"
+  ],
+  "sections_in_document": 31,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 13,
+    "in_fences": 0,
+    "in_section": 13,
+    "surviving": 13
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 41,
+  "prompt_tokens": 549894,
+  "cached_tokens": 434001,
+  "cache_write_tokens": 115879,
+  "completion_tokens": 27134,
+  "reasoning_tokens": null,
+  "duration_seconds": 160.5670606668573,
+  "cost_usd": 0.7807161000000001,
+  "cost_basis": "provider"
+}

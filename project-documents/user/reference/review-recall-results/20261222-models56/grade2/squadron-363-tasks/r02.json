@@ -1,0 +1,159 @@
+{
+ "review": "r02",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "The skill's own protocol rejects `concept`, and the plan forbids the edit that fixes it",
+   "description": "The comprehension section calls itself \"the only one this skill implements\" (:389) and says \"Any argument other than the comprehension default is unrecognized. Say so and stop\" (:392). Task 1.1 needs `concept` to route to a new flow (task :80\u201383), which makes both sentences false. But 1.1 says only \"extend the argument handling\" without naming lines, and Task 7.4 names only :393 and forbids any other comprehension-flow change (\"no other comprehension-flow text changed\", task :295). The design also excludes \"the comprehension flow\" from change (design :68\u201369), while its own selector section narrows that flow's argument handling (design :137\u2013141). As written, the executed skill contradicts itself on SC1 (design :348\u2013349), and no step resolves it. Fix: name the exact comprehension lines 1.1 may change (:389, :392, and the frontmatter description at :3), carve them out of the design exclusion and of 7.4's rule, and move the :393 edit into the same task so the section is edited once.",
+   "location": "commands/analysis/understand.md:389"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The preflight staleness question is a third interaction, which breaks SC2",
+   "description": "Task 2.1 runs the 361 preflight unchanged (task :104\u2013105). Its staleness step, on any drift, asks the PM whether to proceed with the stale graph or refresh it (:180\u2013182). The graph's `gitCommitHash` is `1bfbca1` (.understand-anything/meta.json:3). This checkout's reflog has one entry, `68c4cb8` (.git/logs/HEAD:1), so the hash is not reachable here, which is outcome 3 and therefore a question. Any commit after `1bfbca1` produces the same question, including the 998ab97 and dfce803 commits the task file cites (task :8). That is an interaction before extraction. SC2 allows only the two engagement questions and one confirmation, and requires extraction to precede all interaction (design :350\u2013352). SC8's augment-or-stop offer (design :365\u2013366) is a further question. The walkthrough's \"nothing else asked\" check (task :309\u2013310) will fail whenever the graph is behind HEAD. The plan must either name the staleness prompt and the augment-or-stop prompt as exceptions and have 8.1 expect them, or the design must settle it. \"Unchanged\" cannot be the answer.",
+   "location": "commands/analysis/understand.md:180"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The guide submodule is not initialized, so Task 0.2 stops on a fixable condition",
+   "description": "`project-documents/ai-project-guide` is a git submodule (.gitmodules:1\u20133). In this worktree the directory is empty, and a Glob for `guide.ai-project.000-concept.md` returns nothing. Task 0.1 creates the branch but never initializes submodules (task :59\u201363). So Task 0.2's guide check (task :68\u201369) fails and its STOP fires (:72\u201374). The anchor row (task :45) says the guide is present without qualification. Tasks 2.2, 6.3, 8.1, 8.2, and 8.3 all need the guide. Reporting to the PM is the wrong response to something the agent can fix. Add `git submodule update --init project-documents/ai-project-guide` to 0.1 (CI does the equivalent with `submodules: true`, .github/workflows/ci.yml:19), and limit the STOP to the case where the guide is still absent after that.",
+   "location": ".gitmodules:1"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Preconditions and the re-run check run after the operator has answered",
+   "description": "Task 2.1 says the guide is \"read at write time\" (lines 106\u2013108), and Task 6.1 is titled \"write-time contract\". The interview runs after extraction and before drafting (lines 189\u2013191), and the confirmation runs before the write (lines 202\u2013205). So a missing guide (precondition 2), an unresolved registration (precondition 3, lines 110\u2013113), or an existing `000-concept` (6.2, lines 240\u2013241) stops after the operator has answered two questions and confirmed a description. A stop writes nothing (8.3, line 330), so the verbatim answers that the design calls the user-provided concept (design :221\u2013224) are lost. This is the normal path for a raw repo, which the design names as the target (design :80\u201382). Fix: run preconditions 2 and 3 and the existing-document check before the interview, keep only the heading check at write time, and add one ordered step list to the flow section (preflight \u2192 preconditions \u2192 extraction \u2192 interview \u2192 draft \u2192 confirm \u2192 checks \u2192 write \u2192 provenance). SC2's \"extraction precedes all interaction\" can only be checked against such a list, and no task writes one.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:106"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "No recovery path for a truncated concept document",
+   "description": "No task says how the document is written, whether as one write or as temp file then rename. If the run is killed mid-write, `000-concept.squadron.md` exists truncated. On re-run, 6.2 treats it as an existing document and defaults to stop (lines 240\u2013241). Augment fills only sections that are \"empty or hold exactly a `[GAP: \u2026]` marker\" (lines 243\u2013244). A missing section is neither, so augment cannot repair it, and only a person deleting the file ends the state. Fix: require writing to a temp file in the same directory and then renaming it, so a kill leaves either the old file or none. Also state what the re-run does with a document that exists but lacks required headings.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:225"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Commit markers are checkboxes, not plain lines",
+   "description": "The eight markers are written as checkbox items, `- [ ] Commit: \u2026`, at lines 99, 125, 164, 185, 221, 254, 296, and 351. The required form is a plain `**Commit**:` line, never a checkbox. Task 361's file also uses checkboxes (361-tasks\u2026:107), so this copies a precedent that does not match the rule. Convert each to a plain `**Commit**: \\`\u2026\\`` line.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:99"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Commit markers sit at states that do not work or are not tested",
+   "description": "There is one marker in each of Tasks 1\u20138. The marker at line 99 sits after 1.2, where `concept` routes to an empty shell section (task :89\u201390), so that commit is not a working state. The flow first runs end to end in Task 8. The \"verify\" steps in Tasks 1\u20137 are reading checks, not tests. Keep the marker at 8.6 (the first tested state), and optionally one after 7.4 (complete but untested). Drop the other six.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:99"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Dropped topics, [INFERRED] sentences, and structural attribution are not checked in the walkthrough",
+   "description": "SC4 says dropped topics appear nowhere in the document (design :356\u2013357). Task 4.1 states the rule (task :172\u2013174), but no Task 8 step checks the written document for why-now, audience-evolution, or methodology-preference content. SC10 requires every `[INFERRED]` sentence to satisfy the checkable rule, and provenance to hold the full outcome set (design :370\u2013371). 8.1 checks only that the inferred-claims line exists (task :315\u2013316). SC3 requires every structural claim to name its graph field (design :353\u2013355), and 8.1 spot-checks three sections. Fix: add to 8.1 a search for the dropped-topic content, an audit of each `[INFERRED]` sentence against the rule in 7.1, and a per-section attribution check.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:304"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "SC7's absent and unreadable cases are never run, and precondition 3's stop is untested",
+   "description": "SC7 names three failures: guide absent, guide unreadable, and missing title (design :362\u2013364). 8.3 (lines 326\u2013330) covers only the renamed heading. The absent and unreadable cases (task lines 106\u2013109 and 226\u2013228), including the whole-tree-absent setup message, are never run. Precondition 3's stop (lines 110\u2013113) is never run either. Fix: add one scratch run for each case: the guide removed, the guide made unreadable (`chmod 000` in the scratch copy), and no registration. Each must stop, name the path or setup step, and write nothing.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:326"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "The augment refill rule is not tested",
+   "description": "SC8 requires augment to fill only empty or `[GAP]`-only Refined Concept sections (design :365\u2013366). 8.4 (lines 332\u2013336) checks only that populated sections stay byte-identical. No step runs augment against a gap-marked section and checks that it is filled. 8.4 re-runs against the 8.1 happy-path document, which is unlikely to carry gap markers. Fix: run augment against the 8.2 decline document, which carries gap markers, and check that the gap sections are filled while populated ones stay identical.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:332"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The 8.3 \"guide only\" scratch copy cannot reach the heading check",
+   "description": "8.3 says to copy the guide to scratch, rename its heading, and \"point the check at it.\" The guide path is fixed (task :106\u2013108; design :81). The flow runs preflight (the graph, task :104\u2013105) and the registration check (:110\u2013113) before the heading check, so a guide-only scratch tree stops at the graph check and never reaches the heading check. The plan also gives no way to point the check at another path. Fix: specify a scratch repo root that holds the graph, the registration, and the renamed guide at the fixed path, and say so.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:326"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "The 8.4 byte-identity check via `git diff` passes vacuously",
+   "description": "\"populated sections stay byte-identical (`git diff`)\" is checked before the 8.6 commit (lines 343\u2013351). The 8.1 document is new and nothing in the plan stages it, so it is untracked when 8.4 runs. `git diff` prints nothing for an untracked file, so the check passes whatever augment did. Fix: copy the document before the re-run and `diff` afterward, or commit it before 8.4.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:335"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The README claims are wrong, and Target Users and Problem & Motivation depend on them",
+   "description": "Task 3.4 says to confirm the README lead answers what-is-this, what-problem, and who-reaches-it (lines 159\u2013160). The anchor row (line 44) says the lead states what squadron is, what problem it addresses, and how it is reached. README.md:3\u20135 says what it is (\"Repeatable AI workflows from the terminal \u2026\") and what it does (point `sq` at a document or diff and get a verdict). It never states a problem or an audience. The design's own Verified-facts row says \"what it is, what it does, how it is reached\" (design :119), and its prose says \"what problem \u2026 who reaches it\" (design :129\u2013131). Problem & Motivation and Target Users (design rows 3\u20134) depend on those two answers. 3.4 has no outcome for a failed check. Fix: correct line 44 and 3.4 to match the README. State what Problem & Motivation and Target Users emit when the README is silent (a gap marker, or an `[INFERRED]` derivation from graph fields), so 8.1's citation check (line 312) has an expected result.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:159"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "The task list is overweight for one markdown file",
+   "description": "There are 31 sub-items over 10 groups for a single file that the design rates 3/5 (design :438). Six verification groups re-check facts that 0.2 or Task 8 already checks: 1.2 (selector, which 8.5 covers), 2.2 (guide, registration, and project name, which 0.2 and 8.1 cover), 3.4 (graph and signals, which 8.1 covers), 4.2 (table, which 8.1 covers), 5.3 (question text), and 6.3 (real-guide run, which 8.3 covers). Cut: fold 1.2 into 8.5, 2.2 into 0.2, 3.4 into 8.1, and 6.3 into 8.3. Keep 4.2 and 5.3 as the two fidelity checks. Several authoring steps restate design paragraphs word for word (3.3, 5.1, 6.1). The design is binding, so this costs reading time rather than decisions.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "The `[INFERRED]` governance has no target location in the skill",
+   "description": "7.1 says to record the `[INFERRED]` governance and point the shared Gap markers section \"at the actual subsection\" (lines 266\u2013267). It never names the subsection or where it goes in the skill. The pointer to update is at commands/analysis/understand.md:307\u2013309, which ends \"Governance for that use belongs to 363.\" with no target. Fix: name the heading, for example `### [INFERRED] governance` under `## Flow: Concept Generation`, create it in 7.1, and point the :309 sentence at it.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:258"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Provenance omits \"Generated on\" and \"Graph identity\"",
+   "description": "7.3 says \"361's shape\" but lists fewer lines. The shared block has eight lines, including \"Generated on\" (commands/analysis/understand.md:323) and \"Graph identity\" (:325). Say \"all of 361's lines\" or add both.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:281"
+  },
+  {
+   "i": 16,
+   "severity": "NOTE",
+   "title": "Precondition 3's mechanism is not named",
+   "description": "2.1 says \"from the cf project registration\" without naming a mechanism. The repo's existing read is `cf get --json` and then `name` (src/squadron/integrations/context_forge.py:154; src/squadron/cli/commands/review.py:568). Name it in 2.1. 2.2 uses `cf get` only in verification.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:110"
+  },
+  {
+   "i": 17,
+   "severity": "NOTE",
+   "title": "The \"graph v2.8.1\" claim does not match the graph file",
+   "description": "Task line 8 and design line 107 say \"graph v2.8.1\". The graph's `version` is `\"1.0.0\"`, and \"2.8.1\" appears only in project documents. If 2.8.1 is the plugin version, say so. The flow's graph-identity line reports `.version`, so provenance will read 1.0.0.",
+   "location": ".understand-anything/knowledge-graph.json:2"
+  },
+  {
+   "i": 18,
+   "severity": "NOTE",
+   "title": "The anchors cite commits that are not in this checkout",
+   "description": "\"traced on `main` at `dfce803`\" (line 36) and \"998ab97\" (line 8) do not appear in this checkout's history, whose reflog has one entry, 68c4cb8 (.git/logs/HEAD:1). This may be an artifact of how the worktree was built. Re-trace the anchors against full history before 0.2 relies on them.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:36"
+  },
+  {
+   "i": 19,
+   "severity": "NOTE",
+   "title": "`prompt.ai-project.system.md` is not in this tree",
+   "description": "9.2 cites \"`prompt.ai-project.system.md` \u2192 Session State Summary.\" A search of the tree finds no such file. It probably lives in the guide submodule (see the submodule finding), so confirm after initialization.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:365"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "The filesystem checklist's \"tool tables\" wording is ambiguous",
+   "description": "\"tool tables in `pyproject.toml`\" would also match `[tool.hatch.build\u2026]` (pyproject.toml:64\u201368) and `[tool.pyright]` (:87), which are not lint, format, or test configuration. Name `[tool.ruff]` (:70) and `[tool.pytest.ini_options]` (:80), since 3.4 expects exactly those.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:150"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "No Overview source when both the description and the README are missing",
+   "description": "If `project.description` is missing and there is no README, the Overview has no source, and 5.2 does not say what to confirm. The comprehension flow handles a missing description with a gap marker (commands/analysis/understand.md:446). Say the Overview becomes a gap marker and no confirmation is asked. This is unlikely in normal use, because a real graph always carries a description.",
+   "location": "project-documents/user/tasks/363-tasks.concept-generation.md:204"
+  }
+ ]
+}

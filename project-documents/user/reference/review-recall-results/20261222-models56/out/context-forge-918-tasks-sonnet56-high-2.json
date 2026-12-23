@@ -1,0 +1,447 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Task 1's unindexed fixture line has no bold name, so it never parses",
+      "description": "Task 1 (task file line 40) gives the unindexed line as `7. [~] Feature Epsilon without explicit index \u2014 cut for scope.`.\n\n`PLAN_UNINDEXED_RE` requires `\\*\\*([^(].*?)\\*\\*` after the checkbox. Widening the checkbox class does not change that, so the line is still dropped.\n\nTask 5 then cannot pass. It expects a `fallback` entry, `totalSlices: 7` and `completedSlices: 5`, but would get 6 and 4. The design's form is `N. [~] **Name** \u2014 rationale`, so the line should be `7. [~] **Feature Epsilon** \u2014 cut for scope.`.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/parsers/slicePlanParser.ts:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Adding entries to the shared fixture breaks existing tests that no task or rule covers",
+      "description": "Once the unindexed line parses, it gets `index: 1` from the fallback counter and sorts ahead of 101. These tests then fail:\n\n- `slicePlanParser.test.ts:12-30`: `entries[0]` is no longer 101, and `entries[2]` is no longer 103.\n- `slicePlanParser.test.ts:127-129`: \"every entry `indexSource: explicit`\" is false.\n- `slicePlanParser.test.ts:166-167`: the positional description assertions shift.\n- `ArtifactIntrospector.test.ts:52`: `totalSlices` is pinned to 5. No task names this file.\n\nTask 5 names only the count test and the length. Its \"existing parsing is unchanged\" requirement, and design success criterion 7 (existing fixture tests keep passing unchanged), cannot be met by editing this fixture.\n\nPut the `[~]` lines in a sibling fixture, which the design allows (design lines 220\u2013224). Task 5 then adds tests against it and leaves the existing assertions alone.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "packages/core/tests/introspection/slicePlanParser.test.ts:127-129",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Two other consumers of plan entries will show `[~]` slices as not started",
+      "description": "- `ProjectModelBuilder.ts:445` calls `deriveEntryStatus({ isChecked: entry.isChecked })` for planned slices with no design doc. That is exactly this slice's case. Today the entry is absent; after Task 3 it appears as `not-started`.\n- `packages/cli/src/commands/arch.ts:99-115` does the same for `[~]` initiative-plan entries in `cf list arch`, with or without an arch file that lacks a deprecated status.\n\nNo task updates either caller. Pass `planLineStatus` at both (and use it for the `arch.ts:99` default), with a test for each.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/ProjectModelBuilder.ts:440-447",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The MCP slice-plan tool recomputes `completedSlices` without deprecated entries",
+      "description": "When a worktree has an `indexRange`, `introspection_slice_plan` overwrites `completedSlices` with `entries.filter(e => e.isChecked).length`. An all-resolved plan then reports fewer completed than total, contrary to success criterion 3.\n\nThe design assumes the count is computed once, in the parser. Add a task that applies the Task 4 predicate here, with a test.",
+      "file_ref": null,
+      "category": "integration",
+      "raw_category": null,
+      "location": "packages/mcp-server/src/tools/introspectionTools.ts:113-121",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`cf check` will offer fixes on `[~]` lines that always fail",
+      "description": "`[~]` entries become visible to the per-entry rules, which look only at `isChecked`. Three of them can emit a fixable `update-checkbox` finding:\n\n- `task-vs-plan` (`ConsistencyChecker.ts:302-315`): all tasks are complete.\n- `plan-vs-frontmatter` (`ConsistencyChecker.ts:498-511`): the design frontmatter says complete.\n- `initiative-entry-vs-arch` (`ConsistencyChecker.ts:905-918`): the arch doc says complete.\n\n`updateCheckbox` accepts only `[ ]` or `[x]`, so it throws on `[~]`. `--fix` counts a failure every time, and only a hand edit clears the finding.\n\nA slice descoped partway through also gets a permanent \"tasks in progress but unchecked\" warning (`ConsistencyChecker.ts:338-347`).\n\nAdd a task, with tests, that makes these rules skip entries whose `status` is `Deprecated`. The design's \"out of scope\" line for `ConsistencyChecker` (design lines 233\u2013236) needs adjusting to match.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/writers/markdownWriter.ts:21-26",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 8 misstates the caller, and the build fails as written",
+      "description": "Task 8 says the only caller of `resolveEntryStatus` passes a full `SlicePlanEntry`. In fact the only caller is `resolveEntryStatusSafe`, whose parameter is also typed `Pick<SlicePlanEntry, 'index' | 'isChecked'>` (line 736).\n\nWidening only the `Pick` at line 694 gives a type error at line 740, because `status` is missing. The task needs to widen both.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:734-740",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 9's fallback reasoning is wrong, and broken signals still override `[~]`",
+      "description": "The `catch` at line 125 sets `derivedStatus = 'degraded'`. Every path reassigns the line 91 initializer, so it is never a fallback. The initializer edit has no effect, and the claim that a filesystem error would report `not-started` is false.\n\nThe real gap is that an unreadable task file or an unrecognized frontmatter status yields `degraded`:\n\n- in `slice.ts:122-124`, before `deriveEntryStatus` is called;\n- in `resolveEntryStatus`, through the parse or throw at `WorkflowNavigator.ts:699-716`.\n\nA `[~]` entry in that state is offered as next, although Decision 4 says the plan line wins regardless of those signals. Drop the initializer sub-item. Instead, return `Deprecated` for a `[~]` entry before resolving signals at both sites, with a test.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/slice.ts:91-127",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`cf next` behaviour for an active or last-remaining `[~]` slice is unhandled",
+      "description": "- **Active slice is `[~]`** (selected, then descoped) with no design doc: `deriveSliceStatus` ignores the plan line and returns `needs-design`. `cf next` then tells the user to design a deprecated slice.\n- **No active slice and only `[~]` entries remain:** lines 239\u2013248 return \"Pick your first slice\" with `cf set slice <index>`, not a completion message.\n\nSuccess criterion 5 requires skipping the entry, or reporting the plan complete. Task 11 assumes no production change and lets the test check either outcome, so neither path need be exercised. Add a task to fix both, with one test each.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:588-591",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No task covers `arch-status-vs-plans`",
+      "description": "Success criterion 6 names both `plan-status-vs-entries` and `arch-status-vs-plans`. Task 12 tests only the first. Add an arch case with frontmatter `status: complete` and a plan whose only unchecked entry is `[~]`.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/ConsistencyChecker.ts:828-846",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 12, following the existing tests, would prove nothing",
+      "description": "The existing Rule 7 tests mock `parseSlicePlan` and hard-code `completedSlices`. A new case in that pattern passes even without Task 4. Require the real parser on a scratch plan file that contains a `[~]` line.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "packages/core/tests/introspection/ConsistencyChecker.test.ts:795-849",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 8's test is three tasks later, after a commit that includes Task 8",
+      "description": "Task 8 changes `WorkflowNavigator`, and Task 11 is its test. Tasks 9 and 10 sit between them, and Task 10's commit includes the untested wiring. Move Task 11 directly after Task 8 and commit the two together.",
+      "file_ref": null,
+      "category": "task-sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:137-197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 11 stops for the Project Manager on a test failure",
+      "description": "A failing test here needs no money, credentials, release or scope change to fix. Replace the stop with this: the agent debugs the failure in `WorkflowNavigator.ts`, fixes it, and reruns `pnpm --filter @context-forge/core test -- WorkflowNavigator`.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:192-194",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 13 asks for manual verification",
+      "description": "The walkthrough can be run by the agent. Against a scratch project, after `pnpm -r build`, run:\n\n- `node packages/cli/dist/index.js list slices --json`\n- `node packages/cli/dist/index.js list slices`\n- `node packages/cli/dist/index.js next`\n- `node packages/cli/dist/index.js check`\n\nState the expected output for each and remove \"manually\".",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:218-223",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "`cf check` messages will call deprecated entries \"checked\"",
+      "description": "Lines 738, 754, 853, 990 and 1006 say \"entries are checked\". With Task 4, that count includes `[~]` entries.",
+      "file_ref": null,
+      "category": "usability",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/ConsistencyChecker.ts:738",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "A second initiative-plan regex still drops `[~]`",
+      "description": "`INITIATIVE_ENTRY_RE` uses `[ xX]`, so a `[~]` initiative cannot be resolved to a stem by index. This is outside the design's stated scope.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/project.ts:31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Parser and derivation tasks match the design",
+      "description": "Tasks 2\u20134 and 6 cover Decisions 1\u20134 for the regexes, status assignment, `completedSlices` and the precedence branch. The cited line numbers are accurate.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/parsers/slicePlanParser.ts:54-93",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Task 1's unindexed fixture line has no bold name, so it never parses",
+      "location": "packages/core/src/introspection/parsers/slicePlanParser.ts:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Adding entries to the shared fixture breaks existing tests that no task or rule covers",
+      "location": "packages/core/tests/introspection/slicePlanParser.test.ts:127-129",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "Two other consumers of plan entries will show `[~]` slices as not started",
+      "location": "packages/core/src/introspection/ProjectModelBuilder.ts:440-447",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "integration",
+      "raw_category": null,
+      "summary": "The MCP slice-plan tool recomputes `completedSlices` without deprecated entries",
+      "location": "packages/mcp-server/src/tools/introspectionTools.ts:113-121",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "`cf check` will offer fixes on `[~]` lines that always fail",
+      "location": "packages/core/src/introspection/writers/markdownWriter.ts:21-26",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Task 8 misstates the caller, and the build fails as written",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:734-740",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Task 9's fallback reasoning is wrong, and broken signals still override `[~]`",
+      "location": "packages/cli/src/commands/slice.ts:91-127",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "`cf next` behaviour for an active or last-remaining `[~]` slice is unhandled",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:588-591",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "No task covers `arch-status-vs-plans`",
+      "location": "packages/core/src/introspection/ConsistencyChecker.ts:828-846",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 12, following the existing tests, would prove nothing",
+      "location": "packages/core/tests/introspection/ConsistencyChecker.test.ts:795-849",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "task-sequencing",
+      "raw_category": null,
+      "summary": "Task 8's test is three tasks later, after a commit that includes Task 8",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:137-197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 11 stops for the Project Manager on a test failure",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:192-194",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 13 asks for manual verification",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:218-223",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "note",
+      "category": "usability",
+      "raw_category": null,
+      "summary": "`cf check` messages will call deprecated entries \"checked\"",
+      "location": "packages/core/src/introspection/ConsistencyChecker.ts:738",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "A second initiative-plan regex still drops `[~]`",
+      "location": "packages/cli/src/commands/project.ts:31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "pass",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Parser and derivation tasks match the design",
+      "location": "packages/core/src/introspection/parsers/slicePlanParser.ts:54-93",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md",
+    "against": "project-documents/user/slices/918-slice.sliceplanparser-deprecated-entry-handling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks"
+  },
+  "timestamp": "2026-12-23T00:07:05.110483",
+  "model": "claude-sonnet-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 43,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md",
+      "chars": 13605,
+      "sha256": "c34a4f705c793355c638d6f6e3ca768b16731e2188f91ad7af820e5bbb88f9d7",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/918-slice.sliceplanparser-deprecated-entry-handling.md",
+      "chars": 16369,
+      "sha256": "a9901a0a48f1183d9f49322670fdde537fd26f5d4b6c108aceea2bf96f2c0522",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/introspection/parsers/slicePlanParser.ts",
+    "packages/core/src/introspection/statusDerivation.ts",
+    "/Users/manta/.claude/projects/-Users-manta--config-squadron-reading-20261122-wt-context-forge-918-tasks/4bb644b3-17b8-464e-8264-4342e0e66124/tool-results/toolu_012aJEjhm8uwxjbbytwVGkxd.txt",
+    "packages/cli/src/commands/slice.ts",
+    "packages/core/src/introspection/WorkflowNavigator.ts",
+    "packages/core/tests/fixtures/introspection/sample-slice-plan.md",
+    "packages/core/tests/introspection/ArtifactIntrospector.test.ts",
+    "packages/core/tests/introspection/slicePlanParser.test.ts",
+    "packages/core/tests/introspection/futureWorkParser.test.ts",
+    "packages/core/tests/introspection/overviewParser.test.ts",
+    "packages/mcp-server/src/tools/introspectionTools.ts",
+    "packages/cli/src/commands/arch.ts",
+    "packages/core/src/introspection/ProjectModelBuilder.ts",
+    "packages/core/src/introspection/ConsistencyChecker.ts",
+    "packages/core/src/introspection/writers/markdownWriter.ts",
+    "packages/core/tests/introspection/statusDerivation.test.ts",
+    "packages/core/tests/introspection/ConsistencyChecker.test.ts",
+    "packages/core/tests/introspection/WorkflowNavigator.test.ts",
+    "packages/cli/tests/commands/list-derived-status.test.ts"
+  ],
+  "searches": [
+    "grep parseSlicePlan|deriveEntryStatus|resolveEntryStatus|completedSlices|sample-slice-plan in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep \\.isChecked|\\[ xX\\]|\\[ ?x ?X?\\] in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep sample-slice-plan|SLICE_PLAN|slice-plan\\.md' in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep isChecked|findFirstNotCompleteEntry|totalSlices|completed\\b|\\.completed|plan-complete|initiative-complete in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/src/introspection/WorkflowNavigator.ts",
+    "grep deprecated|deferred|writeSlicePlan|function writeSliceDesign in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/cli/tests/commands/list-derived-status.test.ts",
+    "grep plan-status-vs-entries|arch-status-vs-plans in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/tests",
+    "grep is recognized.*skipped by getNext|skipped by getNext like deprecated in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/tests/introspection/WorkflowNavigator.test.ts",
+    "grep \\[~\\] in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep \"(test|build)\"\\s*: in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks",
+    "list_files {CHANGELOG.md,DEVLOG.md,CLAUDE.md,project-documents/user/DEVLOG.md} in .",
+    "grep @context-forge/core in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/cli",
+    "grep \"name\"\\s*:\\s*\"@?context-forge in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep dist|alias in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/package.json",
+    "list_files packages/cli/vite*.config.* in .",
+    "grep deriveSliceStatus|needs-design|STATUS\\.Deprecated|'deprecated' in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/src",
+    "grep \"bin\"|\"cf\" in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/cli/package.json",
+    "grep 918|920|919 in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md",
+    "grep updateCheckbox|async fix|catch|update-checkbox|failed|errors in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/src/introspection/ConsistencyFixer.ts",
+    "grep updateCheckbox\\( in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep INITIATIVE_ENTRY_RE in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/cli/src/commands/project.ts"
+  ],
+  "sections_in_document": 2,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 1,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-6",
+  "answering_models": [
+    "claude-sonnet-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 16,
+    "in_fences": 0,
+    "in_section": 16,
+    "surviving": 16
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 44,
+  "prompt_tokens": 956390,
+  "cached_tokens": 856765,
+  "cache_write_tokens": 99601,
+  "completion_tokens": 20361,
+  "reasoning_tokens": null,
+  "duration_seconds": 123.82296158303507,
+  "cost_usd": 0.6892043,
+  "cost_basis": "provider"
+}

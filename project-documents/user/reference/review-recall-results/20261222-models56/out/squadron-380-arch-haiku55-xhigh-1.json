@@ -1,0 +1,541 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "PR-head content becomes trusted reviewer context",
+      "description": "Lines 177-179 treat only the PR title, body, and threads as untrusted. Lines 84-87 put a tool-enabled review in a scratch worktree of the PR head, and the existing review path reads trusted context from that worktree:\n- **Rules:** `resolve_rules_dir(review_cwd)` checks `{cwd}/rules/` and `{cwd}/.claude/rules/` (`src/squadron/review/rules.py:41-45`). The result is appended to the system prompt (`src/squadron/review/review_client.py:113-114`).\n- **Conventions:** `_inject_file_contents` injects `CLAUDE.md` or `.claude/CLAUDE.md` from `inputs[\"cwd\"]` as \"project conventions\" on every path. It is not gated by `include_bodies` (`review_client.py:408-421`).\n- **Settings:** `code.yaml:53-56` sets `permission_mode: bypassPermissions` and `setting_sources: [project]`. `review_client.py:191` passes that through, so project-scope configuration is read from the agent's cwd.\n\nA fork PR can therefore supply review rules, conventions, and project settings to a reviewer running with bypassed permissions on the operator's machine. Required before implementation: rules and conventions for a PR review come from the operator's trusted tree or squadron's own config, never from the PR head. Project setting sources are disabled for runs whose cwd is a PR-head worktree. The design states both as principles.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:84-87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "PR metadata passed as `inputs` can send local files to the model",
+      "description": "Lines 127-129 say PR metadata is \"available to the prompt as additional inputs.\" `run_review_with_profile` takes `inputs: dict[str, str]`. On the no-tool path (`include_bodies=True`), `_inject_file_contents` iterates every key not in `_SKIP_KEYS` and calls `Path(value).is_file()` (`review_client.py:368-373`). If the value names an existing file, its contents are read and injected (`review_client.py:387`). The check resolves against the process working directory, not the review cwd. A fork PR with a title such as an absolute path to a key file or `.env` would cause that file's contents to be sent to the model provider. Fix: PR metadata uses keys that are excluded from file injection, or the loop reads only declared file-input keys (`FILE_INPUT_KEYS`, `review_client.py:378`). Add a test with a title that names an existing file.",
+      "file_ref": null,
+      "category": "other",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:177-179",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Non-tool PR reviews still read the operator's files",
+      "description": "The statement \"a review without tools needs only the fetched ref\" is false. Non-tool runs still read `CLAUDE.md`, rules, and `files`-glob bodies from `inputs[\"cwd\"]` (`review_client.py:403-421`; `rules.py:41-45`). Only the diff is derived from the ref. Either the non-tool path also needs a worktree at the head, or it reads the operator's current checkout, which brings back the diff-versus-file disagreement that lines 109-110 say this design fixes. The doc must say which cwd each mode uses.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:84-87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "PR-keyed filenames collide with index-keyed readers",
+      "description": "The PR-keyed name is never specified. If it follows the existing `{N}-review.{type}.{name}.md` shape, a PR number equal to a slice index is read as that slice's review evidence. `metrology/capture.py:97` globs `{index}-review.*`, and `review/resolution_evidence.py:105` globs `{index}-review.{review_type}.*.md`. Choose a prefix that cannot match `^\\d+-review\\.`, such as `pr{N}`. Include the head sha in the name so that re-reviews of different heads do not archive each other through `archive_existing_review` (`persistence.py:441`). Also decide the write root: `_save_and_report` passes no cwd (`src/squadron/cli/commands/review.py:362-369`).",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:133-136",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`sq pr create` cannot key the review it cites",
+      "description": "`sq pr create` runs before a PR exists, so the \"latest saved review\" cannot be keyed by PR number, and lines 133-136 define only PR-keyed names. For a slice branch the only key is the slice index (`persistence.py:438`). For a non-slice branch there is no key at all. The doc does not say how \"review provenance\" is looked up, and it does not say whether the review file must be committed or whether its content is embedded in the body. A PR reader cannot open a file that is not in the repository.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:143-146",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The \"generic save target already exists\" claim is wrong",
+      "description": "The doc says \"the save path already accepts a generic save target in the CLI\" (76-77). It does not. `_save_and_report` takes `slice_info: SliceInfo` (`review.py:342-346`), and so does `save_review_result` (`persistence.py:454-457`). The only non-slice save, arch, fabricates a `SliceInfo` (`review.py:789-808`) and falls back to `project_name = \"unknown\"` (`review.py:796-799`). `save_review_file` hard-codes `slice_name` and `slice_index` (`persistence.py:412-419`). The generic target is unbuilt. Changing these signatures touches every slice review save, which line 42-44 says must not change. Define the target's fields, naming rule, frontmatter, and write root, and acknowledge the shared-path change.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:76-79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Current State misdescribes behavior outside a planned project",
+      "description": "The doc says \"Outside such a project the rules and persistence steps have no defined behavior.\" Rules do have defined behavior. `resolve_rules_dir` falls back to `~/.config/squadron/rules/` and then returns None silently (`rules.py:47-51`). A PR review in an unplanned repo would therefore apply the operator's user-level rules, which contradicts \"the template's rules and language auto-detection only\" at lines 174-176. Persistence also has a defined fallback (`review.py:796-799`). State current behavior accurately before specifying the new explicit degradation.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:106-108",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"One boundary and nothing else\" is contradicted",
+      "description": "The overview says the three capabilities \"share one new boundary and nothing else\" (18-19). Scope (29-31) lists four items. Posting (138-140) and `sq pr create` (143-145) both consume the review artifact and the PR identity record produced by capability 1. Restate the sharing: capability 1 produces the artifact and identity, and 2 and 3 consume them.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:18-19",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The adapter protocol is incomplete and listed inconsistently",
+      "description": "Design Goals list six operations: resolve, fetch head, read threads, post comment, create PR, identify operator. Other sections need operations missing from that list:\n- fetch PR title, body, and linked issues (127-129);\n- list comments to find squadron's prior comment, and update or supersede it (141, 180-183);\n- read the base sha and detect base movement (91-93);\n- push the head branch before creating the PR (143-148);\n- find the PR for the current branch (156-158);\n- compare the head sha at fetch with the resolved sha.\n\nEnumerate the protocol once with every operation, or label the list as illustrative. Two lists will drift.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:52-53",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Ownership of the range, worktree, and refs is unclear",
+      "description": "Line 68-70 says the adapter ends after producing \"a local diff range.\" Lines 124-127 put the merge-base range computation in the review path. Lines 84-87 say squadron owns the scratch worktree, but no component creates, registers, or removes it. Lines 164-168 defer \"cleanup on failure\" as a \"slice-level question.\" The namespaced fetch and `git worktree add` also write to the operator's repository (`refs/`, `.git/worktrees/`). Assign ownership: the adapter fetches refs, the review command owns the worktree lifecycle with try/finally cleanup, and range computation lives in `review/git_utils`.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:68-70",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Base freshness and head identity are underspecified",
+      "description": "The PR record holds a base ref but no base sha. The range is computed by merge-base against local refs (`review/git_utils.py:355-368`, `515-520`). A stale local `main` yields a different merge-base from the one the host displays, which lines 160-163 require to match. The doc never says the base is fetched. \"Base moved since resolution\" (91-93) cannot be detected without a base sha in the record. The head fetch has the same race: the head sha from resolution must be checked against the sha actually fetched. Add both shas to the record and fetch the base explicitly.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:72-75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "`sq pr create` silently falls back to `main`",
+      "description": "The doc says the PR targets the integration branch when one is set. If the implementation reuses `resolve_diff_base`, it returns `DEFAULT_DIFF_BASE` whenever `cf` is absent or the key is unset, and it logs only at DEBUG (`review/git_utils.py:293-336`, with the DEBUG call at 325). In an unplanned repo whose default branch is `develop` or `master`, `sq pr create` would silently target `main`. CLAUDE.md forbids this kind of silent fallback. Take the base from the host's default branch when `cf` provides none, and fail if neither source gives one.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:194-197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The branch push is missing",
+      "description": "`sq pr create` creates a PR through the adapter, but a PR needs the head branch on the remote, and the doc never mentions pushing. A push is an outward-facing write. Lines 80-83 say writes are explicit and have dry-run forms, but nothing says whether `--dry-run` pushes, whether the push is implicit, which remote is used, or what happens when the branch is unpushed or the remote is ambiguous. Specify the push: an explicit flag or a refusal, the dry-run behavior, and the remote.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:143-148",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "\"How it was verified\" has no input",
+      "description": "The section contract (145-146) includes \"how it was verified\" and \"known gaps,\" and composition is a model call (189-193). Lines 62-64 say nothing is asserted without an input, and lines 233-234 adopt that rule. The named inputs (commits, slice design and tasks, latest review) carry no verification evidence: no test output, CI status, or command log. A model asked to write \"how it was verified\" will invent it. Either name an input that carries verification evidence, or make the section deterministic and print \"not provided\" when no evidence exists.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:189-193",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "GitHub transport details are unspecified",
+      "description": "Three issues:\n- **Threads and linked issues.** I believe `gh pr view --json` does not expose review-thread resolution or closing-issue references. Those need `gh api graphql` against `reviewThreads` and `closingIssuesReferences`, with cursor pagination. The doc says only \"JSON parsing per call.\" Confirm against the gh version you target.\n- **Timeouts.** \"Host unreachable\" (91-93) needs a bounded timeout on every `gh` subprocess. The existing `run_git` already handles `TimeoutExpired` (`review/git_utils.py:40-49`).\n- **Sync versus async.** The adapter is sync or unspecified, while `run_review_with_profile` and the description model call are async. Blocking subprocess calls inside the event loop will hit the pipeline input when it arrives. State that the adapter is sync and that async callers wrap it in `asyncio.to_thread`.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:184-188",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Failure modes are incomplete",
+      "description": "The enumerated list omits cases the design creates:\n- **Partial post:** the comment is created but the marker update fails, so a retry duplicates it (180-183).\n- **Failed reviews:** the posting path does not say it refuses failure artifacts or invalid verdicts. Related Work (226-227) says 917 adds such artifacts.\n- **State changes mid-review:** the PR is closed, merged, or pushed between fetch and post. Lines 160-163 say the review \"must say so,\" but describe no mechanism.\n- **Rate limits:** GitHub's 403 and 429 responses are not covered.\n- **Crashes:** a scratch worktree and namespaced refs are left behind.\n- **Multiple remotes:** see the target grammar finding.\n\nEach needs a named error and a test, per 91-94.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:91-94",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The target grammar's fail-loud rules hit common setups",
+      "description": "The doc says resolution must fail when the repository has \"more than one\" host remote. Fork workflows routinely have `origin` and `upstream`, so every `sq review pr 123` would fail in such a clone unless the design uses gh's default-repo selection (`gh repo set-default`) and says so. \"Unambiguous\" is also not achieved: a branch named `482` collides with PR 482, and the doc does not rank them. Specify the resolution order and an override flag.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:156-159",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Posting leaves update-versus-supersede open",
+      "description": "Line 141 says a later invocation \"updates or supersedes,\" which are two different behaviors. Update-in-place drops an earlier head's verdict from the PR. Supersede keeps history. Pick one. Lines 180-183 rely on a marker in the comment body, which a human can edit or delete. The author match needs an identity call and a list-comments call, neither of which is in the protocol. Findings are model output derived from untrusted PR text and are posted under the operator's identity (183), so say whether the body is escaped or length-capped.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:138-141",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The unplanned-repo save root and tool-run saves are unspecified",
+      "description": "\"A configured squadron data directory\" introduces a config key the doc does not name. It also creates a second review root that metrology and judge discovery never read (`metrology/capture.py:39`, `metrology/discovery.py:41`). A tool-enabled PR review's cwd is a scratch worktree that is deleted afterward (84-87), so the save root cannot be the worktree. The doc does not say where the artifact goes. Recommend: in unplanned repos, refuse with an explicit message unless a data directory is configured, or require `--no-save`.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:169-173",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Slice sequencing contradicts itself",
+      "description": "Slice 2 (`sq review pr`) requires \"full parity with the existing review flags\" (208). Those flags include saving: `--no-save`, output path, and persistence. Persistence is slice 3 (209-211), and posting (212-213) renders \"the saved review\" (138-140). Slice 2 therefore has no defined save path, and slice 4 depends on slice 3 without saying so. Either move the PR-keyed save contract into slice 2 or state that slice 2 ships without saving.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:203-216",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The design is overweight for what must ship",
+      "description": "Cut or defer the following:\n1. **Host protocol for a second host.** Design Goal 2 justifies the protocol with \"a second host is a new implementation,\" but no second host is in scope. Ship a concrete GitHub module with a narrow set of functions and extract a protocol when a second host exists. CLAUDE.md says \"always resist adding complexity.\"\n2. **Model-composed body (189-193).** Ship deterministic assembly from commits, slice link, review provenance, and reviewed sha. That satisfies the traceability rule by construction. Add model prose later, only if the deterministic version falls short.\n3. **Linked issues and unresolved threads as prompt inputs (177-179).** These add GraphQL pagination and a second untrusted-text channel (see the `inputs` finding), and the doc gives the reviewer no use for them. Defer.\n4. **\"Configured squadron data directory\" (169-173).** Refusing with an explicit error in unplanned repos meets the explicit-degradation rule without a new config key.\n\nSix slices and an LLM composition path are a lot for a PR wrapper.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:52-55",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No test seam or fixture policy for `gh`",
+      "description": "Each failure mode \"has a test asserting that signal\" (91-94), but the doc names no seam for `gh`: no injected transport, no fake `gh` on PATH, no recorded fixtures. CLAUDE.md's parsing rules require parser fixtures to match the format production consumes, and the doc does not require captured `gh --json` or GraphQL output. The only live check is \"a live run against a real PR\" (217-218). That is an outward-facing post or PR creation with no named target repo and no cleanup step. Specify the seam and fixture policy, and name a throwaway repo for the live run.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:217-218",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "PR-head content becomes trusted reviewer context",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:84-87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "other",
+      "raw_category": null,
+      "summary": "PR metadata passed as `inputs` can send local files to the model",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:177-179",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Non-tool PR reviews still read the operator's files",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:84-87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "PR-keyed filenames collide with index-keyed readers",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:133-136",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "`sq pr create` cannot key the review it cites",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:143-146",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "The \"generic save target already exists\" claim is wrong",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:76-79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Current State misdescribes behavior outside a planned project",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:106-108",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "\"One boundary and nothing else\" is contradicted",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:18-19",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "The adapter protocol is incomplete and listed inconsistently",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:52-53",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "Ownership of the range, worktree, and refs is unclear",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:68-70",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Base freshness and head identity are underspecified",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:72-75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "`sq pr create` silently falls back to `main`",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:194-197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The branch push is missing",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:143-148",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "\"How it was verified\" has no input",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:189-193",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "GitHub transport details are unspecified",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:184-188",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Failure modes are incomplete",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:91-94",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The target grammar's fail-loud rules hit common setups",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:156-159",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Posting leaves update-versus-supersede open",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:138-141",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F019",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The unplanned-repo save root and tool-run saves are unspecified",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:169-173",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F020",
+      "severity": "concern",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "Slice sequencing contradicts itself",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:203-216",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F021",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "The design is overweight for what must ship",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:52-55",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F022",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No test seam or fixture policy for `gh`",
+      "location": "project-documents/user/architecture/380-arch.pull-request-workflow.md:217-218",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/380-arch.pull-request-workflow.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-380-arch"
+  },
+  "timestamp": "2026-12-22T22:48:44.958031",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 26,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/380-arch.pull-request-workflow.md",
+      "chars": 16392,
+      "sha256": "81a81c1e8a8fc73709aaebdd24a181a2e6c8fdb86a3214f6750b4b5bd286f01f",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "src/squadron/review/review_client.py",
+    "src/squadron/metrology/discovery.py",
+    "src/squadron/cli/commands/review.py",
+    "src/squadron/review/git_utils.py",
+    "CLAUDE.md",
+    "src/squadron/review/persistence.py",
+    "src/squadron/review/rules.py",
+    "src/squadron/integrations/context_forge.py"
+  ],
+  "searches": [
+    "grep \\bgh\\b in src/squadron",
+    "list_files src/squadron/review/**/*.py in .",
+    "grep def run_review_with_profile|class SliceInfo|minimal SliceInfo|not persistable|-review\\. in src/squadron",
+    "grep doctor in src/squadron",
+    "grep merge-base|def |subprocess|worktree in src/squadron/review/git_utils.py",
+    "grep def _resolve_review_cwd|def _run_git_diff_filenames|jail|def resolve_rules|REVIEWS_SUBDIR\\s*=|def save_review|def _save_and_report in src/squadron",
+    "list_files **/{CLAUDE.md,AGENTS.md,*guide*ai-project*} in /Users/manta/.config/squadron/reading-20261122/wt/squadron-380-arch",
+    "grep persistable|not persist|SliceInfo\\( in src/squadron",
+    "grep allowed_tools\\s*[:=]|read_file|bash in src/squadron/review/templates",
+    "list_files src/squadron/integrations/**/*.py in .",
+    "grep allowed_tools in src/squadron/data/templates",
+    "grep setting_sources|bypassPermissions in src/squadron",
+    "grep def _inject_file_contents|def _run_git_diff_filenames|cwd in src/squadron/review/review_client.py"
+  ],
+  "sections_in_document": 8,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 22,
+    "in_fences": 0,
+    "in_section": 22,
+    "surviving": 22
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 27,
+  "prompt_tokens": 477530,
+  "cached_tokens": 406979,
+  "cache_write_tokens": 70527,
+  "completion_tokens": 61747,
+  "reasoning_tokens": null,
+  "duration_seconds": 259.0044910418801,
+  "cost_usd": 0.04979929,
+  "cost_basis": "provider"
+}

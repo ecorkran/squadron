@@ -1,0 +1,89 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Overwrite guard is added to a function the CLI review path never calls",
+   "description": "T12 (lines 233-252) guards only `save_review_file`. `sq review code/slice/arch/tasks` all call `save_review_result` (`cli/commands/review.py:451, 523, 610, 746`), which calls `path.write_text` directly at `persistence.py:300` and `:303` and never goes through `save_review_file`. The pipeline review action also uses `save_review_result` whenever `slice_info` exists (`pipeline/actions/review.py:253-263`). `save_review_file` is only the fallback for pipeline reviews without slice info.\n\nSo the success criterion \"Re-running `sq review code <N>` \u2026 archives the prior content and warns\" is unmet, and T13 would still pass. The design's Part D names the same wrong function, so the task must correct it:\n- **Shared guard:** put archive-and-verify in one helper used by both writers, for both markdown and JSON.\n- **Archive location:** use `path.parent / \"archive\"`, so a caller-supplied `reviews_dir` (as in `tests/cli/test_review_save.py:117`) does not write into the real repository.\n- **Failure contract:** `save_review_result` returns `Path`, not `Path | None`. Specify the new abort behavior and update the four CLI callers, which would otherwise print \"Saved review to None\". Update the pipeline caller too, which would store `str(None)` as `review_file`.\n- **Test:** T13 needs a case that overwrites through `save_review_result`.",
+   "location": "src/squadron/review/persistence.py:257-314"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "A second overwrite destroys the first archived copy",
+   "description": "T12 (lines 235-237) archives to `archive/{original filename}`. The next re-review of the same slice writes to that same archive path.\n\nFor example, you hand-edit a review and re-run, so the edit is archived. You re-run again, and the archive is replaced by the machine-generated second version. The hand-written content is gone, with only the routine WARNING. This is normal use, including every round of a pipeline loop, and it breaks \"nothing is silently destroyed\".\n\nRequire a non-colliding archive name (a sequence number or timestamp added to the original name), never overwrite an existing archive file, and add a T13 case that saves three times.",
+   "location": "src/squadron/review/persistence.py:220-254"
+  },
+  {
+   "i": 2,
+   "severity": "FAIL",
+   "title": "Relocation as written creates a review \u2194 pipeline circular import",
+   "description": "T3 (lines 109-113) keeps `verification.py` importing `RoundDiff` from `pipeline.actions.findings_addressed.screens`, and calls this the \"pipeline\u2192review direction\". It is the reverse, review\u2192pipeline. T5's `judge_residue_core` takes a `RoundDiff` as well.\n\nImporting that submodule first runs `findings_addressed/__init__.py`, which imports `policy.py`. `policy.py` imports from `review.addressed.verification` (and the wrapper `judge.py` from `review.addressed.judge`), which is still partially initialized, so this raises `ImportError`. The 305 tests import the pipeline package first, so they can pass while the cycle stays hidden. It would surface when file 2's `resolution.py` imports `review.addressed` first.\n\nT1 has a related problem. `models.py:14` imports `squadron.pipeline.models.ActionResult` for `read_findings`, so a \"verbatim\" move carries another review\u2192pipeline import.\n\nThe tasks should:\n- move `RoundDiff` into `review/addressed/` and have `screens.py` import it from there;\n- remove the runtime `ActionResult` dependency (a `TYPE_CHECKING` import, or leave `read_findings` behind a list-of-dicts core);\n- add a check that `python -c \"import squadron.review.addressed\"` succeeds in a fresh interpreter.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/verification.py:17"
+  },
+  {
+   "i": 3,
+   "severity": "FAIL",
+   "title": "T6 requires judge tests to pass unchanged, but T5 removes their patch target",
+   "description": "This file and `tests/pipeline/test_findings_addressed_e2e.py:27` both patch `squadron.pipeline.actions.findings_addressed.judge.run_review_with_profile`. After T5 the call lives in `review/addressed/judge.py`.\n- If the wrapper module drops the import, `patch` raises `AttributeError`.\n- If the import is kept, the mock no longer intercepts the call and the tests reach the real transport.\n\nT6 (lines 149-151) forbids changing any test and says to stop, so the task cannot be completed. State a rule that import paths and patch-target strings are updated in the task that moves the code, with assertions unchanged, and apply it to T2, T4 and T6.",
+   "location": "tests/pipeline/test_findings_addressed_judge.py:32"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "The importer grep and expected-importer list in T1 and T3 are wrong",
+   "description": "- **T3 grep misses importers:** the T1 pattern `findings_addressed.models\\|findings_addressed import` does not match `findings_addressed.parsing import` or `findings_addressed.verification import`. After T1's edits, rerunning it does not find those lines in `__init__.py`, `judge.py` or `policy.py`.\n- **T5 and T7 importers:** `policy.py:13` imports `JudgeLegResult` from the pipeline `judge` module, and the pattern misses that too.\n- **T1's expected list:** `test_findings_addressed_e2e.py` has no matching import. `tests/metrology/test_capture_discovery.py:100` matches but is not listed, and needs no change because `GateEvidence` stays.\n- **T1's rewrite instruction:** the tests import mixed names from the package (`RoundDiff`, `judge_residue`, `verify_outcomes`, `GateEvidence`). \"Import from `squadron.review.addressed.models`\" is wrong for those, so redirect only the names that moved.\n\nUse a pattern such as `findings_addressed(\\.(models|parsing|verification|judge))? import`.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/policy.py:12-29"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "T5 misdescribes `judge_residue` and leaves the wrapper's guards unspecified",
+   "description": "T5 says the template load is part of the body \"from `_resolve_model` onward\". It actually comes before (lines 106-113), and `_resolve_model` needs `template.model`. So the wrapper must load the template before it can call a core that also loads it.\n\nThe instruction \"resolve \u2026 then call core\" also omits two existing behaviors:\n- the empty-residue early return, without which the resolver runs for nothing;\n- the `except ModelResolutionError` that returns a failed leg, without which the exception escapes the gate.\n\nSpell out both, and say where the template is loaded and how a missing template still fails closed.",
+   "location": "src/squadron/pipeline/actions/findings_addressed/judge.py:103-119"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "T10 assumes a `cwd` that `save_review_result` does not have",
+   "description": "`save_review_result` has no `cwd` parameter and no `reviewed_sha` parameter, so `cwd=...` in T10 is undefined. Falling back to the process directory would stamp the wrong repository's HEAD under `sq review --cwd` or a pipeline `context.cwd`.\n\nThe task should name the parameter change, have the four CLI callers and the pipeline caller pass their resolved cwd, and say that both pipeline branches (`save_review_result` and the `format_review_markdown` fallback) get the stamp. A shared HEAD-resolving helper would avoid writing the logic twice.",
+   "location": "src/squadron/review/persistence.py:257-267"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "T11 tests only one of the two persistence paths",
+   "description": "The success criterion requires `reviewedSha` from both the CLI and the pipeline paths. T11 (lines 219-222) allows testing either one, \"whichever is more directly testable\". Require one test for each.",
+   "location": "src/squadron/pipeline/actions/review.py:244-280"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "T13 does not test the unverifiable-copy abort",
+   "description": "The criterion says \"A failed or unverifiable archive copy aborts the overwrite\". T13 covers only a copy that cannot be created. Add a case where the copy succeeds but the read-back differs, and assert the original is unchanged.",
+   "location": "src/squadron/review/persistence.py:220-254"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "T14 is sequenced after the work and commit it gates",
+   "description": "The design's Phase 5 note requires the cf scanning check before Part D lands. T14 (line 275) follows T12 and T13, and T13's commit marker (line 272) commits the guard before the answer is known. Move T14 ahead of T12, which also removes the \"do not mark done until T14\" workaround.\n\nThe example fallback `{original}.archived` also keeps the `-review.` segment, so it may still match the pattern it is meant to avoid.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "T14 hands an answerable question to the Project Manager",
+   "description": "Lines 280-284 say to ask the Project Manager if the guide does not answer. I found no `ai-project-guide/tool-guides/context-forge/` in this worktree. The agent can answer this itself:\n- Locate the installed tool (`which cf`, `npm root -g`) and read its review and artifact enumeration code.\n- Or place a probe file under `reviews/archive/` in a scratch project and run `cf status` or `cf next`.\n\nReplace the hand-off with those steps.",
+   "location": "unverified"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "Test-count baselines cannot be compared as written",
+   "description": "T2 asks for the \"same count as before the move\", but no step records that count before T1. T8 (lines 178-180) mentions \"this slice's later additions\", but none exist at T8. Add a step before T1 that records the baseline.",
+   "location": "project-documents/user/tasks/306-tasks.review-resolution-recording-that-findings-were-addressed-1.md"
+  }
+ ]
+}

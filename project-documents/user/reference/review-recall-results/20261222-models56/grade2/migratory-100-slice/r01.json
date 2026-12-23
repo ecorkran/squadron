@@ -1,0 +1,187 @@
+{
+ "review": "r01",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Neighbor gathering is a per-agent Python loop, and BulkForce takes Python lists",
+   "description": "Step 3 calls `query_radius` once per active agent (line 88). `BulkForce` takes `neighbor_lists: list[...]` and `profiles: list[BehavioralProfile]` (lines 145\u2013146). Line 247 requires \"No Python-level per-agent loops in the hot path,\" so the design fails its own criterion. The parent says the hot loop must be vectorized over arrays (arch line 33) and that the force interface must be bulk array-in/array-out with \"no Python-level per-agent branching, no dynamic allocation, and no callbacks into Python during the hot loop\" (arch line 99). The full-population zero-filled return (line 152) also allocates on every tick. Slices 101\u2013104 implement against the force signature and 105 against `query_radius`, so this is cheap to fix now and expensive later. Fix: use a batch neighbor query that returns flat neighbor indices with offsets for all active agents. Pass per-agent profile parameters as arrays gathered by `profile_indices`. State whether `neighbor_lists` is indexed by agent or by position in `active_indices`. The task file repeats the loop at `100-tasks...md:182`.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:88"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "Subset integration contradicts itself and would move inactive agents",
+   "description": "Line 152 says integration adds force to velocity for all agents, and that this keeps the step simple. Line 90 then advances `position += velocity * dt` with no mask. An inactive agent with nonzero velocity would have its position changed, which violates lines 91 and 241. Line 215 specifies fancy indexing on active agents only. Fix: delete the \"add force to velocity for all\" rationale. State that integration writes only the active rows, and that the zero-filled return is a convenience for the force sums.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:152"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "`active_indices` duplicates, negatives, and out-of-range values are unspecified",
+   "description": "`velocities[idx] += ...` applies the increment once per unique index, so duplicates silently under-integrate. Negative indices wrap to the end of the array with no error. The world server builds these arrays, so a scheduler bug corrupts state silently. Integration also mutates velocities, then clamps, then mutates positions, with no validation first. Fix: validate `active_indices` (1-D, integer, unique, `0 <= i < N`) and raise before any array is mutated. Add Test Cases lines for duplicate, negative, and out-of-range input, each with its expected error and unchanged state. The design has no Test Cases section.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:186"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Return contract: `-> None` versus \"return updated state\"",
+   "description": "Line 39 says \"return updated state.\" The signature at line 187 returns `None`, and the docstring says in-place. The parent says the tick \"Returns the updated state array\" (arch line 68) and \"feed in state, get back state\" (arch line 70). Callers written to either contract break. Recommendation: return `state` (the same object, mutated in place). That satisfies the parent and does not break callers that ignore the return.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:39"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "`Force` is defined but the tick never calls it; \"prefers the bulk variant\" has no mechanism",
+   "description": "Line 124 says the per-agent `Force` is \"used for testing, reference implementations.\" Line 152 says \"the tick loop prefers the bulk variant when available.\" The tick signature (line 185) accepts only `list[BulkForce]`, and no adapter is described. Criterion 248 (\"exercise both the Force and BulkForce protocol paths\") therefore has no defined path. The plan's entry for (100) names only \"basic force integration\" (plan line 17). Fix: cut the per-agent `Force` protocol and `ConstantDriftSingle`, and drop the \"prefers bulk\" sentence and the Force clause of criterion 248. If it is kept, specify the adapter that wraps a `Force` into a `BulkForce`.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:185"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`query_radius` returns the querying agent itself",
+   "description": "`query_radius` takes a position, not an index, and returns all agents within the radius (line 168). The active agent is at distance 0, so it appears in its own neighbor list on every tick. A cohesion force that averages neighbors would include self. A separation force that divides by distance would divide by zero. Fix: specify self-exclusion, either by querying with the agent's index or by filtering `i` from its own list. Add a Test Cases line: \"a query from agent i does not return i.\"",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:168"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Neighbor result ordering is unspecified, so slice 105 cannot prove identical output",
+   "description": "Force sums over neighbors are floating-point, so a different neighbor order produces different bits. The plan's entry for (105) requires output \"identical before and after the swap\" (`project-documents/user/architecture/100-slices.behavior-engine.md:34`). This contract gives 105 no ordering to match. Fix: specify that results are sorted ascending and that the tick sums in that order. Add a Test Cases line.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:165"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Velocity clamp is unspecified: magnitude or component, zero velocity, and per-agent `max_speed`",
+   "description": "`clamp(velocity_new, max_speed)` does not say whether it clamps magnitude or components. Agents start at rest, and the velocity-drag placeholder (line 154) is zero at rest. A normalize-then-scale clamp divides by zero there and propagates NaN into positions. The design also does not say how a per-agent `max_speed` array is built from the profile list. Fix: specify a magnitude clamp, `v * min(1, max_speed / |v|)`, with zero-speed vectors left unchanged. Specify the gather as `np.array([p.max_speed for p in profiles])[profile_indices]`. Add a Test Cases line for zero velocity under clamp.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:90"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Remove semantics are unspecified, and index shifts silently retarget caller state",
+   "description": "\"Remove ... resizes arrays\" does not say whether later agents shift down or the last agent is swapped into the hole. Either way, an index the caller holds (`active_indices`, neighbor lists, a world-server agent map) silently refers to a different agent after a removal. Fix: choose one. Document that indices are invalidated on removal, or return the moved agent's old index. Validate the index before touching any array so the four arrays cannot diverge. Add Test Cases lines for removing first, middle, and last agents, and for an out-of-range index.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:98"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "`AgentState.create` is never defined, and initial state is unspecified",
+   "description": "The walkthrough calls `AgentState.create(n=100, profiles=[profile])`, but the design never defines it. Initial positions, velocities, and `profile_indices` are not stated. The determinism check (line 283) needs identical initial states. Step 4 (line 287) needs agents at the origin. Step 5 (line 290) needs agents 0 and 50 at known distances. Fix: define the `create` signature and the zero or explicit initial values. Test placement should be explicit (`state.positions[...] = ...`). Do not add defaults, per `CLAUDE.md` lines 6\u20137.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:275"
+  },
+  {
+   "i": 10,
+   "severity": "CONCERN",
+   "title": "The operator walkthrough cannot run as written",
+   "description": "Step 1 runs `cd migratory`. The tree (lines 56\u201380) and the repo layout (`CLAUDE.md`, `project-documents/` at the root) make the repo root the Python project root, so `cd migratory` fails from there. The snippet at lines 268\u2013283 uses `np` without importing NumPy (line 283). It also has `forces=[...]` placeholders (lines 280\u2013281), which are not runnable. Fix: state the project root and drop the `cd`. Add the NumPy import. Name a real placeholder force (for example `ConstantDrift`).",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:256"
+  },
+  {
+   "i": 11,
+   "severity": "CONCERN",
+   "title": "Package tooling uses pip, but project rules require uv",
+   "description": "`.claude/rules/python.md:57` says \"Use uv for all projects.\" The walkthrough uses `pip install -e \".[dev]\"`, and the Technology Choices section does not mention uv. Fix: use `uv sync --extra dev`, `uv run pytest tests/ -v`, and `uv python install 3.12` to satisfy the Python 3.12 requirement, and name uv in Technology Choices.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:257"
+  },
+  {
+   "i": 12,
+   "severity": "CONCERN",
+   "title": "The `accelerations` array has no writer or reader and is not in the plan",
+   "description": "The plan's entry for (100) lists \"positions, velocities, profile indices\" (plan line 17). The design adds `accelerations` (lines 35, 96). No step writes or reads it, and integration uses force directly as acceleration with unit mass (line 208). Cut it, and remove the matching task at `100-tasks...md:63`. If it is kept, state what writes it and what reads it.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:96"
+  },
+  {
+   "i": 13,
+   "severity": "CONCERN",
+   "title": "Required (no-default) profile fields conflict with \"field addition trivial\"",
+   "description": "Line 118 requires fields with no defaults. Line 308 says field addition should be trivial. When slice 101 adds a required field, every existing `BehavioralProfile(...)` construction breaks: the walkthrough (line 274), this slice's tests, and the conftest. Fix: keep the no-default rule, and route test construction through one conftest factory such as `make_profile(**overrides)`, so a new field changes one place.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:118"
+  },
+  {
+   "i": 14,
+   "severity": "CONCERN",
+   "title": "Environment input surface is omitted from the tick",
+   "description": "The parent says the tick receives \"environmental context\" (arch line 64) and evaluates forces against the environment (arch line 66). It also names the environment as an input surface (arch line 47). The design's tick has no environment parameter, yet line 225 says later slices add forces \"without modifying the tick loop.\" Slices 106 and 107 need environment state (plan lines 47\u201348). Fix: add an optional read-only environment argument now, or state in Excluded that environment is a later change to `tick()` and that 101\u2013105 do not need it. This is an omission, so no conflicts-with tag.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:186"
+  },
+  {
+   "i": 15,
+   "severity": "CONCERN",
+   "title": "The parent's scale NFR is not restated; the slice targets \"hundreds\"",
+   "description": "The parent requires \"tens of thousands of agents at full behavioral fidelity on a single CPU process\" (arch line 33). The tick is the hot path this slice builds. The design sets a \"hundreds-of-agents\" target without restating the parent NFR or naming the slice that closes the gap. Fix: restate the NFR. Say the tick is vectorized now and the 10K-agent target is met by slice 105, not by brute force.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:173"
+  },
+  {
+   "i": 16,
+   "severity": "CONCERN",
+   "title": "The parent says the engine provides the serialization conversion path; the design defers it",
+   "description": "Arch line 95 says \"the engine should define its internal precision and provide an efficient conversion path at the serialization boundary.\" The design defines float64 (line 100) but excludes the conversion path (line 49) and hands it to the world server. No slice in the plan (entries 100\u2013108) owns it. Fix: add the conversion path to this slice, or name the owning slice and its contract. The conflicts-with tag applies because the fix changes this slice's scope.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:49"
+  },
+  {
+   "i": 17,
+   "severity": "CONCERN",
+   "title": "Walkthrough step 4 expects t\u00b2, but the scheme gives n(n+1)/2",
+   "description": "From rest under constant acceleration `a`, semi-implicit Euler gives `x_N = a\u00b7dt\u00b2\u00b7N(N+1)/2`, not `a\u00b7t\u00b2/2`. At N=10 the ratio to `a\u00b7t\u00b2/2` is 1.1. A literal \"proportional to t\u00b2\" check fails a correct implementation. For example, `x(20)/x(10) = 210/55 \u2248 3.82`, not 4. Fix: assert `x_N \u2248 a * dt**2 * N*(N+1)/2` with `numpy.testing.assert_allclose`, and make `max_speed` large enough that the clamp does not engage.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:287"
+  },
+  {
+   "i": 18,
+   "severity": "CONCERN",
+   "title": "The brute-force precomputes an N\u00d7N matrix per tick",
+   "description": "`build()` precomputes all pairwise distances, so each tick stores N\u00b2 values. Storing a copy of positions in `build()` and computing one distance vector per query costs the same for an all-active tick (n queries \u00d7 n distances). It uses O(n) memory instead of O(n\u00b2). At 10,000 agents, the precompute is 10\u2078 \u00d7 8 bytes \u2248 800 MB per tick. Cut: store positions in `build()` and compute distances in `query_radius`.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:173"
+  },
+  {
+   "i": 19,
+   "severity": "CONCERN",
+   "title": "Restated sections and duplicated criteria",
+   "description": "Cuttable scope:\n- The Value section (lines 23\u201329) restates the parent's principles and the world server's scaling tiers.\n- \"Development Approach\" (lines 294\u2013304) duplicates the task file.\n- \"2D now, 3D later\" is stated three times (lines 102, 120, 309) for a case the slice does not have. The parent does not require 3D.\n- Success criteria at lines 239\u2013241 duplicate walkthrough steps 3\u20135 (lines 267\u2013290).\n\nFix: cut Value to two sentences. Delete Development Approach. Keep `DIMS` once, with no 3D prose. Keep the checks in the walkthrough and have the criteria refer to it.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:23"
+  },
+  {
+   "i": 20,
+   "severity": "NOTE",
+   "title": "The scaling claim overstates the subset path",
+   "description": "Line 27 claims variable-rate ticking and graceful degradation \"all without any engine changes later.\" `build()` always indexes all N agents (line 87). The parent names neighbor finding as the dominant cost (arch line 87). Subset evaluation therefore saves only force and integration cost. Say so, and name slice 105 as where the spatial cost falls.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:27"
+  },
+  {
+   "i": 21,
+   "severity": "NOTE",
+   "title": "Aggregate neighbors and the `interfaces` frontmatter",
+   "description": "The plan's entries 106 and 108 depend on (100) (plan lines 47, 49), but `interfaces` (line 7) lists only 101\u2013105. The parent says aggregates come through \"the same neighbor query interface\" (arch line 97). Query results are indices into `AgentState`, which cannot name an aggregate. The plan says interfaces \"must not preclude it\" (plan line 43). Decide now how a query result can name an aggregate, so 108 can extend without changing 105's contract.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:7"
+  },
+  {
+   "i": 22,
+   "severity": "NOTE",
+   "title": "Integration section is mis-indented and renders as literal code",
+   "description": "Lines 205\u2013215 are indented four spaces. The heading and the fenced formula therefore render as literal indented text, not as a heading and a code block. Remove the indentation.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:205"
+  },
+  {
+   "i": 23,
+   "severity": "NOTE",
+   "title": "Input validation for profile values and `dt` is not specified",
+   "description": "The design does not say what happens for negative or non-finite `max_speed`, non-positive `query_radius`, or non-positive or non-finite `dt`. This is not normal use, so it is a NOTE. Add Test Cases lines with the expected errors.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:194"
+  },
+  {
+   "i": 24,
+   "severity": "NOTE",
+   "title": "Static analysis is absent from verification",
+   "description": "`.claude/rules/python.md:53` requires strict mypy or pyright with zero errors, and `python.md` names ruff for linting. The design requires annotations only (line 245). Add a verification line for the type checker and ruff.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:245"
+  },
+  {
+   "i": 25,
+   "severity": "NOTE",
+   "title": "Status metadata mismatch",
+   "description": "The slice is `not_started`, while the plan's entry for (100) is `in_progress` (plan lines 17\u201318). Align them when work starts.",
+   "location": "project-documents/user/slices/100-slice.agent-state-and-tick-function.md:10"
+  }
+ ]
+}

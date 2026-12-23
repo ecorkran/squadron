@@ -1,0 +1,117 @@
+{
+ "review": "r07",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "D5 renames a field and changes a signature that existing tests use; \"pure refactor, existing tests stay green\" is false",
+   "description": "D5 (line 134) and the component table (line 72) rename `TargetDelivery.receipt_base` to `receipt_suffix` and change `receipt_name(target, *, local)` to `receipt_name(base, target, *, local)`. These existing tests break:\n- `tests/skills/test_targets.py:58` asserts `claude.receipt_base != agents.receipt_base`, which becomes an AttributeError.\n- `tests/skills/test_targets.py:63` and `:74` call `receipt_name(target, local=...)`, which becomes a TypeError.\n\nLine 184 (\"pass without edits other than the moved fixture paths\") and line 302 (\"existing tests stay green\") are therefore wrong. The Migration Plan should list these three tests as rewritten. The new receipt-name table test (line 233) replaces them.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:302"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "D4's move breaks the 925 drift guards, which are logic, not \"fixture paths\"",
+   "description": "The helper `_agents_root()` in `tests/cli/test_install_commands.py:478-481` is hardcoded to `get_commands_source() / \"agents\"`. `_claude_twins()` (`:502-509`) expects an `analysis-<stem>` twin for every `commands/analysis/*.md`. After the move:\n- `test_every_claude_command_has_an_agents_twin` (`:512`) fails.\n- `test_openai_yaml_mirrors_disable_model_invocation` (`:559`) fails, because both analysis twins carry `openai.yaml`.\n- `test_agents_aliases_produce_identical_results` (`:669-676`) fails, because the installed set now includes files that `_agents_root().rglob` no longer lists.\n- The name, description and `$ARGUMENTS` guards (`:532-585`) quietly stop covering the two analysis skills.\n\nThe Migration Plan needs to say how the bijection works across two agent roots: `_agents_root` iterates `DELIVERIES[AGENTS].bundle_subdirs`, and each Claude subdir maps to its agents root.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:182-184"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "Uninstall `--commands-dir` must \"match the receipt's destination\", but Claude pack receipts record `<dir>/<prefix>` or `<dir>/sq`",
+   "description": "For Claude packs, `installer.py:83-91` and `:103-111` record `destination = commands_dir/prefix` or `commands_dir/sq`, not `commands_dir`. Today `skills uninstall` computes `commands_dir` and never uses it (`skills.py:95`). Under line 194, `sq skills uninstall analysis --commands-dir X` would compare `X` to `X/analysis` and exit 1.\n\nThese tests do exactly that and would fail:\n- `tests/skills/test_cli_skills.py:115-130`\n- `tests/skills/test_cli_skills.py:138-154`\n- `tests/skills/test_cli_skills.py:180-194`\n\nThis contradicts criterion 6 (line 226) and line 184.\n\nFix: compare `--commands-dir` against the layout's root. Either have `PackLayout` expose the root it derives the destination from, or compare against `destination.parent` for Claude. Add a Test Cases line for each layout.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:194"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "D3's frontmatter rule rejects the bundled reference pack",
+   "description": "`commands/agents/analysis-tech-debt-audit/SKILL.md:1` is an HTML attribution comment, and the `---` fence starts on line 2. The existing guard (`tests/cli/test_install_commands.py:484-499`) deliberately tolerates this. D3 says only \"has YAML frontmatter\". A validator that expects the fence on line 1 makes criterion 1 (`sq skills install analysis --ide codex`) exit 1 on squadron's own pack.\n\nState the parse rule: frontmatter is the first `---` block, after optional leading comments. Add a Test Cases line: \"SKILL.md with leading HTML comment \u2192 valid\".",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:127"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "D8 \"pack ships no Codex content\" needs the pack source, which doctor cannot resolve without cloning",
+   "description": "To report \"ships no Codex content\", doctor has to know whether `<source>/agents` exists. That has several problems:\n- `installed_path(entry, root)` (line 104) takes no source.\n- `check_skill_packs` is documented as pure (`doctor_checks.py:434`).\n- `resolve_source` refuses `github:` sources (`resolver.py:27-28`), so the only route there is a `git clone` from doctor. That is a network call, and the very call the Codex sandbox blocks.\n- A local source path that no longer exists raises `SkillSourceError` (`resolver.py:98-112`). That would turn the whole Skill Packs section into the synthetic \"check failed\" row (`doctor_checks.py:618-628`).\n\nThis is a hidden dependency, and it is the heaviest part of D8 for an informational row.\n\nCut it to: resolve only `bundled` and local sources, never clone, and report unresolvable or GitHub sources as \"not installed\" with the hint. Or defer the WARN entirely. Add Test Cases lines for a GitHub source and a missing local path.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:140"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "`check_skill_packs` ignores setup's `ide`, and its `commands_dir` parameter has no stated fate",
+   "description": "`run_all_checks` takes `ide`, and `sq setup --ide codex` passes it (`setup.py:195`, `:243`). The command rows honor it (`doctor_checks.py:631`), but line 78 and D8 hardcode `_command_targets_to_check(None)`. So setup's Codex pass would show Claude skill-pack rows, and agents rows only if `codex` is on PATH.\n\nAlso, `check_skill_packs(commands_dir=...)` is called in `tests/cli/test_doctor_checks.py:412`, `:422` and `:433`. The design does not say whether that parameter becomes a per-target root or stays Claude-only. Those tests do not stub `shutil.which`, so after the change their row set depends on the host.\n\nFix: pass `ide` through to `check_skill_packs`, define the parameter's meaning, and stub `which` in those tests.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:78"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Reinstalling an agents pack orphans skills the new version dropped",
+   "description": "`install_pack` overwrites the receipt with no stale removal (`installer.py:44`, `receipts.py:25-26`). Suppose a GitHub pack's next version drops `mypack-old/`. On reinstall, the new receipt omits it, so `~/.agents/skills/mypack-old/` stays active in Codex and no receipt names it. Only a person deleting files can end that state.\n\nThis is normal use (pack upgrades), it happens in the shared root, and it contradicts line 176 (\"receipts remain the only authority\"). `install_for_target` already does stale removal with a same-destination guard (`install.py:139-175`). Apply the same to `PACK_LAYOUTS[...].install`, and add a Test Cases line: \"reinstall after a skill is removed from the pack \u2192 old skill dir removed; user files in it kept\".",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:93-97"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "Walkthrough steps 10\u201311 are framed as a person in an interactive Codex session",
+   "description": "\"In a Codex session: $sq-review \u2026\" and \"Remove the rule, repeat 10\" read as manual steps, and step 7 of the Development Approach (line 308) depends on them. Neither needs anything an agent lacks: Codex auth is on the machine, and model spend is pre-authorized.\n\nWrite them as commands the agent runs from a terminal, outside Codex. For example: `codex exec --sandbox workspace-write '$sq-review code 928 --model <alias>'`, then check that the review file exists. Then `rm ~/.codex/rules/squadron.rules` and re-run, checking that the output names Codex's sandbox and the README section.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:292-295"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "`install_pack(..., target)` cannot name the receipt without the honored scope",
+   "description": "The receipt file name is `InstallReceipt.pack_name` (`receipts.py:39`), which is filled from `result.pack_name` (`installer.py:52`). `receipt_name(\"mypack\", AGENTS, local)` (line 97) needs `local` after the `--commands-dir` override is applied, but the stated signature carries only `target`. `tests/skills/test_installer.py:120` pins `result.pack_name == \"analysis\"`. Say whether `install_pack` takes `local`, or takes a precomputed receipt name.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:74"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "D12 hint placement interacts with the #126 waiting-rule guard",
+   "description": "`_waiting_section` (`tests/cli/test_install_commands.py:594-598`) captures everything after `## Waiting on the command` up to the next `\\n---\\n`. In `commands/agents/sq-pr/SKILL.md` that section is last and runs to the end of the file (line 81). If the hint is appended after it, the guard compares it against `sq-task`, which gets no hint, and the test fails. Put the hint before the waiting section, or behind a `---` separator, and add a presence test for criterion 9.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:170"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "D10's probe table omits several top-level commands, and D12's skill list does not follow the probe",
+   "description": "`cli/app.py:47-70` also registers `pools`, `config`, `events`, `doctor`, `setup`, `serve`, `install-commands`, the `skills` subcommands other than a GitHub install, and the hidden `_summary-*` and `_dispatch-run`. Line 155 says every top-level command is probed, so the DEVLOG table should list them all. If the daemon rows come back \"yes\", `sq-spawn` and `sq-task` should get the D12 hint too, not only review, run and pr.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:155-170"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "D5 creates new pack-to-pack receipt collisions",
+   "description": "Pack `x` installed for agents and pack `x-agents` installed for Claude now share `x-agents.toml`; the same goes for a `-local` suffix. Before this change, receipt names were unique per manifest key. Line 52 excludes only collisions with squadron's own names, and this case is new. Reject pack names ending in `-agents` or `-local`, or record it as an accepted limit.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:134"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "\"Existing receipts are identical\" after the move is not literally true",
+   "description": "`install_for_target` concatenates the writer output per subdir (`install.py:158-162`). After the move, `squadron-commands-agents.toml` lists the `sq-*` entries before the `analysis-*` ones, where today they are fully sorted, and the printed list changes order too. Stale removal compares sets, so nothing breaks, but the claim should read \"same set of paths\".",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:132"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "Moving the removal loop loses its CLI message unless specified",
+   "description": "`uninstall_commands` prints \"Skipping receipt entry outside the install destination\" (`install.py:279-282`). `remove_receipt_files(receipt) -> int`, living in a non-CLI module, has no way to keep that message, yet line 76 promises \"no behavior change\". Return the skipped entries, or log them.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:75-76"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "No Test Cases section; edge cases sit in prose",
+   "description": "D3's bullets and the error lines in Data Flow (lines 94-95) would fit as one-liners in a Test Cases section. Cases currently missing:\n- a skill dir with no `SKILL.md`\n- a `name` longer than 64 characters (a Codex limit the existing test enforces at `test_install_commands.py:544`, but which line 64 omits)\n- an install killed mid-copy, which leaves files and no receipt (recovery: re-run install)",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:123-130"
+  },
+  {
+   "i": 15,
+   "severity": "NOTE",
+   "title": "Walkthrough is not re-runnable and is BSD-specific",
+   "description": "`/tmp/p928` lives outside the disposable HOME and persists between runs. On a second run, step 4's `mv \u2026/hello \u2026/demo-hello` moves `hello` into the existing `demo-hello/`. `sed -i ''` fails on GNU sed. Start with `rm -rf /tmp/p928`, or put it under `$HOME`.",
+   "location": "project-documents/user/slices/928-slice.codex-parity-for-skill-packs-and-provider-access.md:256-266"
+  }
+ ]
+}

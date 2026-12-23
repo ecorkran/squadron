@@ -1,0 +1,393 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Task 1's unindexed `[~]` fixture line has no `**bold**` and would be silently dropped",
+      "description": "Task 1 (lines 40-41) gives the unindexed example as `7. [~] Feature Epsilon without explicit index \u2014 cut for scope.` `PLAN_UNINDEXED_RE` requires `\\*\\*([^(].*?)\\*\\*`, so a line without bold never matches, even after Task 2 widens the checkbox class. This reproduces the bug the slice fixes. Task 5's unindexed assertions (`status: 'deprecated'`, `indexSource: 'fallback'`) would fail. The Task 1 success line (lines 42-45) asks for the bold wrap only \"for the indexed form\", so it doesn't catch this. The example needs to be `7. [~] **Feature Epsilon** \u2014 cut for scope.`",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/parsers/slicePlanParser.ts:9",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Adding the unindexed `[~]` line to `sample-slice-plan.md` breaks several existing tests that nothing in the plan updates",
+      "description": "`unindexedCounter` starts at 0, and the Future Work unindexed lines are skipped. So the new unindexed entry gets `index: 1`, and entries are sorted by index ascending (`slicePlanParser.ts:91`). The result is `[1, 101, 102, 103, 104, 105, 106]`. These tests then fail, and Task 1 forbids editing the fixture lines they depend on:\n- `slicePlanParser.test.ts:12` expects `entries[0]` to be index 101, and `:22` expects `entries[2]` to be 103.\n- `slicePlanParser.test.ts:126-129` asserts every entry in this fixture is `indexSource: 'explicit'`. The new unindexed entry is `'fallback'`, and this contradicts Task 5's own assertion about the same fixture.\n- `slicePlanParser.test.ts:164-168` expects `entries[0].description` to be \"Initialize data models\u2026\" and `entries[1].description` to be \"Persistent configuration layer.\"\n- `ArtifactIntrospector.test.ts:52` asserts `totalSlices` is 5 against this fixture. Task 5 updates only `slicePlanParser.test.ts`, so this file is never named.\n\nNo rule in the task file covers these changes. The slice design allows \"or add a sibling fixture\". The plan should put the unindexed `[~]` case in a sibling fixture, or otherwise stop it perturbing the shared fixture. Either way, it should name every test that needs a change.",
+      "file_ref": null,
+      "category": "test-impact",
+      "raw_category": null,
+      "location": "packages/core/tests/introspection/slicePlanParser.test.ts:8-31",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 8's `Pick` widening misses `resolveEntryStatusSafe`, and its claim about callers is wrong",
+      "description": "Task 8 (lines 146-149) says the only caller of `resolveEntryStatus` passes a full `SlicePlanEntry`. The only caller is `resolveEntryStatusSafe` (`:740`), whose parameter is also `Pick<SlicePlanEntry, 'index' | 'isChecked'>` (`:736`). If only `resolveEntryStatus` is widened to include `'status'`, `this.resolveEntryStatus(projectPath, entry)` fails to type-check. The \"builds clean\" success criterion would fail. Task 8 must widen both signatures.",
+      "file_ref": null,
+      "category": "build-break",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:734-740",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 9's `derivedStatus` initializer change is dead code, and its rationale is wrong",
+      "description": "Task 9 says the initializer is \"the fallback used if `detectDocuments` throws\". But the `catch` at `:125-127` unconditionally assigns `derivedStatus = 'degraded'`. The initializer is never the final value: the try block assigns it, or the catch overwrites it. So a filesystem error never reports `not-started`, and the claimed benefit doesn't exist. The slice design doesn't ask for this change either. Drop that sub-item.",
+      "file_ref": null,
+      "category": "scope-creep",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/slice.ts:91-127",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 12 would use mocked `parseSlicePlan` results, so it can't prove the criterion",
+      "description": "The existing `plan-status-vs-entries` and `arch-status-vs-plans` tests mock `parseSlicePlan` with hardcoded `completedSlices`/`totalSlices`. A test in that style, with `completedSlices === totalSlices` supplied by hand, passes today. It exercises neither Task 4's arithmetic nor the parser. The task should require a real plan file parsed through the real `ArtifactIntrospector` or `parseSlicePlan`. Otherwise the slice's checker success criterion is unverified. The criterion (design line 277) covers both rules, but Task 12 only tests `plan-status-vs-entries`. The `arch-status-vs-plans` rule (`ConsistencyChecker.ts:828,848`) has no test.",
+      "file_ref": null,
+      "category": "test-quality",
+      "raw_category": null,
+      "location": "packages/core/tests/introspection/ConsistencyChecker.test.ts:795-849",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Other consumers of `completedSlices`, `isChecked` and entry status that the plan leaves inconsistent",
+      "description": "Once `[~]` lines parse into entries, they appear in every consumer. Several of those consumers disagree with Decision 3 or with the new status:\n- `introspectionTools.ts:117-121` recomputes `completedSlices` as `entries.filter(e => e.isChecked)` when a worktree `indexRange` is applied. A deprecated entry is then counted as incomplete, which contradicts the parser's total. The MCP `introspection_slice_plan` result for a worktree gives a different count from the unfiltered one.\n- `ProjectModelBuilder.ts:445` derives planned-slice status with `deriveEntryStatus({ isChecked })` and no plan-line signal. A `[~]` planned slice shows as `not-started`, where before it was absent.\n- `ConsistencyChecker.ts:905-921` (initiative entry vs arch) treats a `[~]` entry as unchecked. It can emit an `update-checkbox` fix, and `markdownWriter.ts:21-28` matches only `[ ]` and `[x]`, so it can't apply that fix to a `[~]` line.\n\nThe plan needs to either fix these or explicitly scope them out. Any scope-out should be recorded in the task file so the inconsistency is a decision rather than an oversight.",
+      "file_ref": null,
+      "category": "gap",
+      "raw_category": null,
+      "location": "packages/mcp-server/src/tools/introspectionTools.ts:117-121",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 11 hands a failure to the Project Manager",
+      "description": "\"If the test fails, stop and report to the Project Manager rather than guessing at a fix\" is a hand-off to a person without one of the allowed reasons. If the test fails, the agent should debug and fix it. The failure would most likely come from Task 8's wiring, which is inside this slice's scope.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:189-194",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 13's walkthrough is a \"manual\" step with no commands",
+      "description": "\"Manually verify\u2026 walkthrough confirmed manually\" can be done by the agent on a scratch project. The task should name the commands it runs: `cf list slices --json`, `cf list slices`, `cf next` and `cf check` against a scratch plan.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:218-223",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commit markers are written as checkbox sub-items",
+      "description": "Lines 105, 135, 179, 197, 212 and 224-225 use `- [ ] Commit:`. Commit markers should be plain `**Commit**:` lines, not checkboxes. Placement is otherwise reasonable. One problem: the commit after Task 5 sits at a point where `ArtifactIntrospector.test.ts` would fail (see the fixture finding), so it is not a working, tested point.",
+      "file_ref": null,
+      "category": "format",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:105",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Wiring tasks are not followed by their tests",
+      "description": "Task 8 (navigator wiring) is tested only by Task 11, after the CLI work in Tasks 9 and 10. Tasks 6 and 7 follow the test-with pattern correctly. Move Task 11 directly after Task 8, then do Tasks 9 and 10. The Task 10 commit message already bundles the core and CLI wiring, so the commit could move to after the reordered Task 11.",
+      "file_ref": null,
+      "category": "sequencing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:137-197",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Proportionality: Task 5's regression test and Task 7's \"omitting `planLineStatus`\" case add little",
+      "description": "The \"byte-identical\" regression test duplicates the existing tests that already assert the `[ ]`/`[x]` entries. The design's own success criterion (lines 280-282) says those existing tests passing unchanged is the proof. The \"omit `planLineStatus`\" case in Task 7 (lines 131-132) is not a new test at all. Dropping both would trim the plan without losing coverage.",
+      "file_ref": null,
+      "category": "proportionality",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:99-102",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "A bad frontmatter or task file makes a `[~]` entry `degraded`",
+      "description": "Design Decision 4 calls the plan-line signal \"definitionally true\". But `resolveEntryStatus` throws on an unrecognized frontmatter status before `deriveEntryStatus` runs, and `slice.ts:122` gives `degraded` priority over everything. A `[~]` entry that has a bad design doc therefore surfaces as degraded, not deprecated. This is rare. It's worth stating as accepted behaviour, with or without a test.",
+      "file_ref": null,
+      "category": "edge-case",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:709-714",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 13 names the wrong package",
+      "description": "The MCP package is `@context-forge/mcp`, not \"mcp-server\". `pnpm -r test` is unaffected.",
+      "file_ref": null,
+      "category": "accuracy",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:216",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Success-criteria coverage for parser, derivation, `cf list slices` and `cf next`",
+      "description": "Criteria for indexed and unindexed `[~]` parsing, `completedSlices` arithmetic, `\u2298 deprecated` display, `isNext` and `getNext` skipping are all covered. Line references in Tasks 2, 3, 6 and 7 are accurate: regexes at `:6,9`, branches at `:55,72`, and the existing deprecated test at lines 6-22. No NFR is restated, so no load test is needed. The remaining coverage gap is `arch-status-vs-plans`, noted above.",
+      "file_ref": null,
+      "category": "coverage",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:52-212",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Task 1's unindexed `[~]` fixture line has no `**bold**` and would be silently dropped",
+      "location": "packages/core/src/introspection/parsers/slicePlanParser.ts:9",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "test-impact",
+      "raw_category": null,
+      "summary": "Adding the unindexed `[~]` line to `sample-slice-plan.md` breaks several existing tests that nothing in the plan updates",
+      "location": "packages/core/tests/introspection/slicePlanParser.test.ts:8-31",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "build-break",
+      "raw_category": null,
+      "summary": "Task 8's `Pick` widening misses `resolveEntryStatusSafe`, and its claim about callers is wrong",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:734-740",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "scope-creep",
+      "raw_category": null,
+      "summary": "Task 9's `derivedStatus` initializer change is dead code, and its rationale is wrong",
+      "location": "packages/cli/src/commands/slice.ts:91-127",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "test-quality",
+      "raw_category": null,
+      "summary": "Task 12 would use mocked `parseSlicePlan` results, so it can't prove the criterion",
+      "location": "packages/core/tests/introspection/ConsistencyChecker.test.ts:795-849",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "gap",
+      "raw_category": null,
+      "summary": "Other consumers of `completedSlices`, `isChecked` and entry status that the plan leaves inconsistent",
+      "location": "packages/mcp-server/src/tools/introspectionTools.ts:117-121",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 11 hands a failure to the Project Manager",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:189-194",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 13's walkthrough is a \"manual\" step with no commands",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:218-223",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "format",
+      "raw_category": null,
+      "summary": "Commit markers are written as checkbox sub-items",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:105",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "sequencing",
+      "raw_category": null,
+      "summary": "Wiring tasks are not followed by their tests",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:137-197",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "note",
+      "category": "proportionality",
+      "raw_category": null,
+      "summary": "Proportionality: Task 5's regression test and Task 7's \"omitting `planLineStatus`\" case add little",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:99-102",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "note",
+      "category": "edge-case",
+      "raw_category": null,
+      "summary": "A bad frontmatter or task file makes a `[~]` entry `degraded`",
+      "location": "packages/core/src/introspection/WorkflowNavigator.ts:709-714",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "note",
+      "category": "accuracy",
+      "raw_category": null,
+      "summary": "Task 13 names the wrong package",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:216",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "pass",
+      "category": "coverage",
+      "raw_category": null,
+      "summary": "Success-criteria coverage for parser, derivation, `cf list slices` and `cf next`",
+      "location": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md:52-212",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md",
+    "against": "project-documents/user/slices/918-slice.sliceplanparser-deprecated-entry-handling.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks"
+  },
+  "timestamp": "2026-12-22T21:58:34.809377",
+  "model": "claude-sonnet-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 24,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/918-tasks.sliceplanparser-deprecated-entry-handling.md",
+      "chars": 13605,
+      "sha256": "c34a4f705c793355c638d6f6e3ca768b16731e2188f91ad7af820e5bbb88f9d7",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/918-slice.sliceplanparser-deprecated-entry-handling.md",
+      "chars": 16369,
+      "sha256": "a9901a0a48f1183d9f49322670fdde537fd26f5d4b6c108aceea2bf96f2c0522",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/core/src/introspection/parsers/slicePlanParser.ts",
+    "packages/core/src/introspection/statusDerivation.ts",
+    "packages/cli/src/commands/slice.ts",
+    "packages/core/tests/fixtures/introspection/sample-slice-plan.md",
+    "packages/core/src/introspection/WorkflowNavigator.ts",
+    "packages/core/tests/introspection/slicePlanParser.test.ts",
+    "packages/core/tests/introspection/overviewParser.test.ts",
+    "packages/core/tests/introspection/ArtifactIntrospector.test.ts",
+    "packages/core/tests/introspection/statusDerivation.test.ts",
+    "packages/mcp-server/src/tools/introspectionTools.ts",
+    "packages/core/src/introspection/ProjectModelBuilder.ts",
+    "packages/core/src/introspection/ConsistencyChecker.ts",
+    "packages/core/tests/introspection/ConsistencyChecker.test.ts",
+    "packages/core/tests/introspection/WorkflowNavigator.test.ts"
+  ],
+  "searches": [
+    "grep resolveEntryStatus in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep sample-slice-plan in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep sample-slice-plan|slicePlan|totalSlices|entries in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/tests/introspection/ArtifactIntrospector.test.ts",
+    "grep isChecked|completedSlices|\\.status === STATUS|totalSlices in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep function |writeSlicePlan|describe\\(|it\\(|isNext in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/cli/tests/commands/list-derived-status.test.ts",
+    "grep plan-status-vs-entries|arch-status-vs-plans in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/tests",
+    "grep update-checkbox|\\\\\\[\\[ xX in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages",
+    "grep \\[\\[|checked in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages/core/src/introspection/writers/markdownWriter.ts",
+    "grep \"name\": in /Users/manta/.config/squadron/reading-20261122/wt/context-forge-918-tasks/packages"
+  ],
+  "sections_in_document": 2,
+  "sections_not_covered": [
+    "Tasks"
+  ],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 192,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "derived",
+  "statedVerdict": "CONCERNS",
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-sonnet-5-5",
+  "answering_models": [
+    "claude-sonnet-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 14,
+    "in_fences": 0,
+    "in_section": 14,
+    "surviving": 14
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 25,
+  "prompt_tokens": 340236,
+  "cached_tokens": 286217,
+  "cache_write_tokens": 54003,
+  "completion_tokens": 13471,
+  "reasoning_tokens": null,
+  "duration_seconds": 89.77176437503658,
+  "cost_usd": 0.380839,
+  "cost_basis": "provider"
+}

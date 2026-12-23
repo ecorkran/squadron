@@ -1,0 +1,310 @@
+{
+  "verdict": "CONCERNS",
+  "findings": [
+    {
+      "severity": "CONCERN",
+      "title": "Task 0 stops for the Project Manager when an integration branch is configured",
+      "description": "Line 37 says \"If not empty, stop and ask the Project Manager\", and line 38 hard-codes `main` as the fork point. A non-empty value is a supported configuration. `packages/core/src/config/ConfigKeys.ts:146-150` defines it as the branch that work branches \"fork from and merge into instead of main\".\n\nNothing here needs a person's decision, and Task 23x-style precedent exists in `213-tasks.cf-check-fix-worktree-aware-writes.md:78`: \"the target is its value, or `main` if empty\". Replace the stop with the command the agent runs: `git checkout -b 214-slice.native-slice-design-validation <value, or main if empty>`.",
+      "file_ref": null,
+      "category": "process",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37-38",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Commit markers are written as checkbox tasks, two of them conditional",
+      "description": "Tasks 2C, 3C, 4C, 5C and 6C (lines 71, 94, 117, 126 and 134) are `- [ ] **Task NC: Commit**` items. Commit markers must be plain `**Commit**:` lines, never checkboxes.\n\nThis has a practical effect. `packages/core/src/introspection/parsers/taskFileParser.ts:58-70` counts every checkbox and infers `Complete` only when all are ticked. Tasks 5C and 6C are \"only if \u2026 changed files\". If nothing changed, the agent must either tick a commit that never happened or leave the file permanently in progress.\n\nConvert all five to plain lines such as `**Commit**: feat(core): add slice design heading validator`. Their positions, after tested work, are good.",
+      "file_ref": null,
+      "category": "structure",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 3's \"wrap any unexpected fs error\" cannot work through `parseFrontmatter`",
+      "description": "Task 3 (task file lines 78-79) parses frontmatter first with `parseFrontmatter`, then says to wrap unexpected `fs` errors so \"all I/O failures surface as that one type\". `parseFrontmatter` takes a path, does its own `readFile`, and returns `{ found: false, data: {} }` on any error. It never throws.\n\nIf a file passes preflight but then fails to read, it is reported as `reason: 'doctype'` with exit 1. The design requires that \"every I/O failure exits 2, never with some other code\" (design line 78).\n\nThe task should have the file layer read each document's text itself first, wrapping any failure in `SliceDesignValidationError`. It should call `parseFrontmatter` only after that read succeeds, then match headings on the text already read.",
+      "file_ref": null,
+      "category": "error-handling",
+      "raw_category": null,
+      "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:63-65",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Task 4T's worktree test can be satisfied without testing a worktree",
+      "description": "The step accepts \"`--project` **or** a worktree checkout fixture\". With `--project` alone, `resolveProjectWorktree` sets a `worktreeId` only when the current directory is inside a registered worktree (`packages/cli/src/utils/project.ts:104-107`). Otherwise `resolveOperationPath` returns the main `projectPath`.\n\nA `--project`-only test would therefore pass even if the command ignored worktrees. That leaves the criterion \"a worktree uses its own guide copy\" (design line 173) unproven.\n\nRequire the worktree fixture:\n- Write different templates into the main checkout and the worktree. The fixture in `validate-worktree-scope.test.ts` writes only slice documents, so it has no template today.\n- Change directory into the worktree.\n- Assert both the `template` path and a result that only the worktree's template produces.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:114",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No task adds a CHANGELOG entry for the new command",
+      "description": "`CHANGELOG.md` states that \"All notable changes to Context Forge will be documented in this file\" and answers \"What can I do now that I couldn't do before?\". It has an empty `[Unreleased]` section. A new user-facing `cf validate design` command meets that rule, but Task 6 covers only the README files.\n\nRecent slices each carry this step, for example `213-tasks\u2026md:318-321`, `932-tasks\u2026md:50` and `934-tasks\u2026md:151`. Add an `[Unreleased]` \u2192 Added entry to Task 6. The Task 6 commit then becomes unconditional, which also removes one of the conditional markers above.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "CHANGELOG.md:8-16",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Task 4T's named setup does not fit unmocked runs against real files",
+      "description": "Task 4T says to follow the setup in `validate.test.ts`. That file sets `projectPath: '/tmp/test'`, so the design command would look for the template there and every test would exit 2. It also mocks `console.log` and `process.stdout.write` separately, so an \"empty stdout\" assertion has to check both.\n\n`validate-worktree-scope.test.ts` is the closer model, since it uses real directories and a `process.exit` mock that throws. The task should say to set `projectPath` to the repo root and to pass absolute design paths, because the CLI tests run from `packages/cli`.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "packages/cli/tests/commands/validate.test.ts:23-29",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "Unreadable files and an unreadable template have no test",
+      "description": "Design line 171 lists a \"missing, non-regular or unreadable file\" and a \"missing or unreadable template\" as exit 2 cases. Task 3 implements all of them, but Tasks 3T and 4T test only the missing and directory cases and the template with no markers. One `chmod 000` case for a file and one for the template in Task 3T would close this. Skip them when running as root.",
+      "file_ref": null,
+      "category": "testing",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:91",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Success criteria trace to tasks, and sequencing is sound",
+      "description": "The output and exit contract, multi-file order, preflight, JSON shape, real-template test, real-design test and parity sweep each have an implementation task and a test or verification step. Work runs constant \u2192 pure validator \u2192 file layer \u2192 CLI \u2192 sweep \u2192 docs, with tests directly after each implementation. No task merges or pushes a branch. The design restates no NFR, so no load test is needed, and it has no Test Cases section to cover.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:34-134",
+      "conflicts_with": null
+    },
+    {
+      "severity": "PASS",
+      "title": "Claims about existing code are accurate, and no existing test breaks",
+      "description": "- `validate.ts` is 258 lines, the bash script is 168 lines, and the README row at line 355 lists no subcommands.\n- `guides/index.ts` lists its exports by name, which Task 1 anticipates.\n- The new exported names do not collide with any existing declaration in `packages/`.\n- Existing `validate` tests spread the real `core/node` module into their mocks, so the added imports resolve.\n- The 214 design contains all 11 required headings, so it should pass against the real template.",
+      "file_ref": null,
+      "category": "correctness",
+      "raw_category": null,
+      "location": "packages/cli/src/commands/validate.ts:234-258",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "concern",
+      "category": "process",
+      "raw_category": null,
+      "summary": "Task 0 stops for the Project Manager when an integration branch is configured",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:37-38",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "concern",
+      "category": "structure",
+      "raw_category": null,
+      "summary": "Commit markers are written as checkbox tasks, two of them conditional",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:71",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "concern",
+      "category": "error-handling",
+      "raw_category": null,
+      "summary": "Task 3's \"wrap any unexpected fs error\" cannot work through `parseFrontmatter`",
+      "location": "packages/core/src/introspection/parsers/frontmatterParser.ts:63-65",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 4T's worktree test can be satisfied without testing a worktree",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:114",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No task adds a CHANGELOG entry for the new command",
+      "location": "CHANGELOG.md:8-16",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Task 4T's named setup does not fit unmocked runs against real files",
+      "location": "packages/cli/tests/commands/validate.test.ts:23-29",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "note",
+      "category": "testing",
+      "raw_category": null,
+      "summary": "Unreadable files and an unreadable template have no test",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:91",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "pass",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Success criteria trace to tasks, and sequencing is sound",
+      "location": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md:34-134",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "pass",
+      "category": "correctness",
+      "raw_category": null,
+      "summary": "Claims about existing code are accurate, and no existing test breaks",
+      "location": "packages/cli/src/commands/validate.ts:234-258",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "tasks",
+  "input_files": {
+    "input": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md",
+    "against": "project-documents/user/slices/214-slice.native-slice-design-validation.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/context-forge-214-tasks"
+  },
+  "timestamp": "2026-12-22T21:24:16.002660",
+  "model": "claude-opus-5-6",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 40,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/tasks/214-tasks.native-slice-design-validation.md",
+      "chars": 12695,
+      "sha256": "87155cbb0f5c578fc113faf557788e8caf65ba493cef947ff358e4a0d81207a5",
+      "whole": true
+    },
+    {
+      "key": "against",
+      "path": "project-documents/user/slices/214-slice.native-slice-design-validation.md",
+      "chars": 14710,
+      "sha256": "bd688be4953dc08270a60ad5582972b1329230b82e11a5314f9d918e23dfc4d8",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "packages/cli/src/commands/validate.ts",
+    "packages/core/src/guides/types.ts",
+    "packages/core/src/node.ts",
+    "packages/core/src/index.ts",
+    "project-documents/ai-project-guide/scripts/validate-slice-design",
+    "project-documents/ai-project-guide/project-guides/templates/slice-design.md",
+    "packages/cli/tests/commands/validate.test.ts",
+    "packages/cli/tests/commands/validate-worktree-scope.test.ts",
+    "packages/core/src/guides/index.ts",
+    "packages/core/src/introspection/parsers/frontmatterParser.ts",
+    "packages/cli/src/utils/errors.ts",
+    "packages/cli/src/utils/worktree-overlay.ts",
+    "packages/cli/src/utils/project.ts",
+    "packages/cli/src/options.ts",
+    ".github/workflows/ci.yml",
+    "package.json",
+    "packages/cli/package.json",
+    "packages/core/package.json",
+    "CHANGELOG.md",
+    "packages/cli/src/index.ts",
+    "packages/core/src/introspection/parsers/taskFileParser.ts",
+    "packages/core/src/config/guideExclude.ts"
+  ],
+  "searches": [
+    "list_files project-documents/ai-project-guide/{scripts,project-guides/templates}/** in .",
+    "grep validate frontmatter|cf validate|validate-slice-design|GUIDE_RELATIVE_PATH|registerValidateCommand in .",
+    "list_files packages/*/tests/**/*valid* in .",
+    "list_files project-documents/user/slices/* in .",
+    "list_files {package.json,packages/*/package.json,packages/*/vitest.config.*,vitest.config.*,packages/*/README.md,.gitmodules,.github/workflows/*,.gitignore,.context-forge.toml,tests/**} in .",
+    "grep ai-project-guide/project-guides|project-documents/user/ in packages",
+    "grep . in .",
+    "grep templates/slice-design|PROTECTED_GUIDE_PATHS|templates/ in packages",
+    "grep ^\\s*docType:.*|^---\\s+$ in project-documents/user/slices",
+    "grep \\*\\*Commit|Commit\\*\\*|: Commit in project-documents/user/tasks",
+    "grep setJsonMode|preAction|handleError in packages/cli/src/index.ts",
+    "grep CHANGELOG|integration_branch in project-documents/user/tasks",
+    "grep integration_branch in packages/core/src/config",
+    "grep src/index\\.js|dist/index\\.js|\\.commands\\b in packages/cli/tests",
+    "grep export (class|const|interface|type|function) (RequiredHeading|HeadingKey|DesignValidationResult|requiredHeadings|documentHeadingKeys|missingHeadings)\\b in packages",
+    "grep \\bvalidate\\b in packages",
+    "grep ^(# Slice Design|## (Overview|Value|Technical Scope|Dependencies|Architecture|Technical Decisions|Integration Points|Success Criteria|Implementation Notes)|### Verification Walkthrough) in project-documents/user/slices",
+    "grep \\r$ in project-documents/user/slices"
+  ],
+  "sections_in_document": 2,
+  "sections_not_covered": [
+    "Tasks"
+  ],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-opus-5-6",
+  "answering_models": [
+    "claude-opus-5-6"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 9,
+    "in_fences": 0,
+    "in_section": 9,
+    "surviving": 9
+  },
+  "effort": "high",
+  "profile": "sdk",
+  "turns": 41,
+  "prompt_tokens": 310500,
+  "cached_tokens": 221787,
+  "cache_write_tokens": 88703,
+  "completion_tokens": 13595,
+  "reasoning_tokens": null,
+  "duration_seconds": 105.8598891668953,
+  "cost_usd": 1.0271961,
+  "cost_basis": "provider"
+}

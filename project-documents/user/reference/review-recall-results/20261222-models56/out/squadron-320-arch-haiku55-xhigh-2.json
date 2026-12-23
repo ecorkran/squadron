@@ -1,0 +1,466 @@
+{
+  "verdict": "FAIL",
+  "findings": [
+    {
+      "severity": "FAIL",
+      "title": "Sampling options cannot observe the PASS band that auto-gate promotion depends on",
+      "description": "Line 75 offers \"random sample, disagreement-triggered, escalation-triggered\" and defers the choice to slice design. Two of the three options surface only results that escalated (CONCERNS/FAIL/UNKNOWN). But the question the doc must answer is whether a judge's PASS verdicts are trustworthy enough to auto-gate (lines 36, 67, 95). Under escalation- or disagreement-triggered sampling, no PASS verdict is ever offered, so the false-pass rate is unobserved by construction.\n\nThe problem persists after promotion. Once a gate auto-passes, nothing in the design shows the operator those results, so the sample for the auto-gated band drops to zero and drift goes undetected. Escalated results already get a human decision at the checkpoint (`--step-done --verdict`, 300-arch line 67). That decision is made after reading the judge output and for reasons beyond judge quality, so it is a biased label.\n\nThe architecture must commit to a standing random sample drawn from all verdict bands, including PASS, that continues after promotion. Without it, Design Goal 4 (line 36) is not achievable.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "The sample sizes the doc anticipates cannot support the decisions attached to them",
+      "description": "Line 52 expects \"a handful of human spot-checks per artifact level,\" and line 77 requires a minimum-evidence floor but gives no value. The arithmetic: with zero observed false-passes in n samples, the 95% upper bound on the false-pass rate is about 3/n. Bounding it below 5% takes n = 59. Three levels (line 20) at 59 each is 177 verdicts per judge configuration. Per-judge/model reporting (lines 32, 67) multiplies that; three models is about 530.\n\nLine 75 calls the act \"seconds,\" but recording is not the cost. Judging the artifact against its ground truth is. At an assumed two minutes per judgment, 177 verdicts is about six hours of reading.\n\nOnly two of the three levels have judge templates today (`src/squadron/data/templates/judge-tasks-vs-slice.yaml`, `judge-slice-vs-arch.yaml`), so arch-vs-concept has nothing to calibrate yet.\n\nThe doc needs a stated minimum n per reported cell. It also needs an explicit \"insufficient\" state for reports. Line 77 applies the floor only to threshold recommendations, not to reports. And it needs an honest list of which level-by-model cells can reach that floor at all.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:52",
+      "conflicts_with": null
+    },
+    {
+      "severity": "FAIL",
+      "title": "Judge results are not a stable record; human labels can attach to the wrong result",
+      "description": "Lines 46, 75, and 87 assume judge results are a queryable, joinable record that a human sample can attach to \"unambiguously.\" Current code does not provide that. Review results are markdown files under `project-documents/user/reviews` (`src/squadron/review/persistence.py:17`). They are named `{slice_index}-review.{review_type}.{slice_name}.{ext}` (persistence.py:238) and written with `write_text` and no existence check (persistence.py:243). A re-run of the same slice and review type overwrites the file, so a label keyed to the path quietly attaches to a result the human never reviewed. There is no result ID.\n\nThe markdown writer states provenance is \"never emitted here\" (persistence.py:147). The JSON variant (`save_review_result`, persistence.py:288; `to_dict`, review/models.py:116) carries it. The \"self-describing\" record that 320 depends on (line 46) is therefore split across two formats with different fields. Cross-project aggregation (line 87) means scanning each project's working tree, and the doc names no registry of projects.\n\nNeeded: a result identity minted at persist time, an explicit re-run policy (new record, old one superseded, labels pinned to the record), and a decision on whether the metrology store copies results or indexes the markdown.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The calibration-to-threshold feedback has no defined computation",
+      "description": "Line 67 says \"a judge with demonstrated agreement at an artifact level is configured toward auto-gate,\" and line 36 says calibration feeds the gates. Nothing says how (score, human label) pairs become a band value in 300's config. Missing pieces:\n- The estimator, for example the lowest score cut at which the observed false-pass rate is below a stated tolerance.\n- The tolerance itself, which the doc never states per level.\n- The CONCERNS band.\n- The evidence floor (line 77, no value).\n- Where the value lives. Template defaults ship in the package (`src/squadron/data/templates`), but the evidence is per project. Line 87 lists cross-project aggregation as a new requirement, not yet built, so a global default cannot yet be justified.\n\nConfiguration also has no link back to its evidence. Line 79 invalidates measurements when a template or model changes, but nothing invalidates the thresholds that were set from them. This is rated CONCERN rather than FAIL because it blocks only the feedback slice (line 95), not the keystone.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:95",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The human oracle is undefined as a label, unblinded, and its own reliability is unmeasured",
+      "description": "Line 20 says \"the ground truth for judge quality is the human, sampled,\" but never defines what the human records. Categorical PASS/CONCERNS/FAIL, a 0\u2013100 score, or both lead to different metrics. Categorical agreement needs chance-corrected statistics that line 77 says behave badly at small n. A score needs correlation or limits-of-agreement. The label schema is persisted by the keystone and determines every downstream report, so it must be decided at keystone design, not left to slice design.\n\nTwo further gaps:\n- The operator sees the judge verdict while labeling (line 75 attaches the label to the judge result). That anchors the label toward the judge and inflates agreement. The doc has no blinding rule.\n- One operator is the oracle, and nothing measures that operator's self-consistency, for example by re-labeling a subset.\n\nThe doc holds the audit oracle to a variance standard (line 83: \"The audit's own variance is itself a calibration concern\") but not the human oracle, which is the primary one.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:20",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Inter-judge dispersion cannot show which model overreaches; the headline claim needs a human anchor per model",
+      "description": "Design Goal 2 (line 32) and the Overview's \"is model X an overreacher while Y rubber-stamps?\" (line 20) say judge-vs-judge dispersion makes systematic bias visible. Two judges that disagree are symmetric. Dispersion shows they differ, not which one is biased. Direction needs a reference, which here is the human sample. So each model compared needs its own human-labeled sample at each level, which multiplies the cost in the small-n finding above.\n\nDispersion also mixes two things the doc should report separately. Line 81 counts \"multiple judges (or multiple runs)\" as one dispersion measure, but run-to-run noise from one judge and between-model bias answer different questions. Dedicated dispersion runs are the only data source today, so their token cost (line 81) needs a number before this is a goal.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:32",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Judge configuration identity cannot be recorded as specified",
+      "description": "Line 79 requires measurements to be keyed by \"template identity/version, model\" and calls the granularity a slice-design question. The data for that key does not exist. Judge templates have a `name:` (for example `judge.tasks-vs-slice`) and no version key; none of `src/squadron/data/templates/*.yaml` has one.\n\nThe model is recorded as an alias. Aliases are resolved through a registry (140-arch line 132), and nothing in the doc records the resolved model, so the same alias can point at different models without the judge's configuration changing. Pools are worse. 140-arch line 180 makes the resolver boundary opaque, and line 719 says \"the rest of the system never knows a pool was involved.\" A judge configured as `pool:review` produces results whose measured identity cannot be recovered.\n\nArtifact level is also not a field anywhere. It is implicit in the template name, so the reporting grain (line 48) has no defined key.\n\nNeeded: record the resolved (provider, model_id) per call, add a template version or content hash, and either forbid pool-configured judges for calibrated gates or record the resolved model per call.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:79",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Two oracles conflated under one component; the \"reporting layer built once\" claim is unsupported",
+      "description": "Line 69 says the two oracles \"share one metrology shape ... so the reporting layer is built once.\" They differ on nearly every axis that matters. The judge oracle is a per-artifact verdict with a human label, sampled and graded per artifact level. The audit oracle is an LLM-produced, whole-repo, per-project findings table with no human label, run in bulk. Their reliability sources, units, sampling, and time grain all differ. What they share is a row with a count and a sample size, which is too thin to justify coupling.\n\nThe coupling has a cost. The calibration keystone (line 93) is not independent of the code-quality half's harness and cross-project store (lines 87, 96). The plan has the two as one entry (`001-initiative-plan.squadron.md` line 30), which is why the doc reads as one design. The calibration half could ship alone.",
+      "file_ref": null,
+      "category": "abstraction",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:69",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Overweight for what the initiative must deliver; name the cuts",
+      "description": "The design has five slices, two oracles, a cross-project store, a sampling policy, a statistical reporting layer, trend reporting, dedicated dispersion runs, a repo-wide audit harness with LLM normalization, a prompt intervention, and before/after attribution. Recommended cuts:\n- **Trend reporting** (line 94; 300-arch line 95 defers time-series to 320). Trend over \"a handful\" of samples per level (line 52) is noise, and the doc's own honest-statistics principle forbids reporting it. Defer until samples can show a trend.\n- **Dedicated dispersion runs** (line 81). Defer. Opportunistic dispersion is not available either (see the write-path finding below).\n- **The code-quality baseline and pre-emption prompt** (lines 22, 38, 96\u201397). Move to their own initiative, gated on calibration results. Line 50's \"baseline before intervention\" is a sequencing rule that belongs in that plan.\n- **The cross-project store** (line 87). Keep per-project reads until the calibration data needs aggregation.\n\nWhat remains is the smallest slice that answers \"how much can I trust these judges?\": label capture, a join to the judge result, and agreement per level with n.\n\nThis departs from the plan entry (`001-initiative-plan.squadron.md` line 30), which assigns the code-quality oracle to 320. The plan would need updating if the cut is taken.",
+      "file_ref": null,
+      "category": "antipattern",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:94",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The code-quality delta measures the wrong unit and has no noise floor",
+      "description": "Line 85 accepts an observational before/after. The intervention, however, changes only code that dispatch produces after the prompt ships (line 97), while the audit (line 96) measures the whole repo, including code written before the prompt. Findings-per-project will be diluted by legacy code the prompt never touched. A real effect can be invisible, and unrelated churn can look like one.\n\nThe unit of measurement has to match the unit of intervention. Restrict the audit to paths or commits produced by dispatch after a cut-off commit, or count findings per change.\n\nThe doc also omits the noise floor. The skill is LLM-driven and the doc says so (line 83), but \"baseline before intervention\" (line 50) captures one baseline, not the test-retest variance on an unchanged codebase. Without that variance, a before/after delta on a handful of projects cannot be read as a signal. Measure it first.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:85",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Findings count and category are prompt- and environment-determined; the audit is not \"prose-shaped\"",
+      "description": "Line 83 calls the audit output \"prose-shaped\" and says normalization needs interpretation. The shipped skill (`commands/analysis/tech-debt-audit.md`) specifies a findings table with ID, Category, File:Line, Severity (Critical/High/Medium/Low), Effort, Description, and Recommendation (line 68). That is easier to parse than the doc implies, but:\n- The skill says \"Aim for 30\u201380 findings\" (line 68). Raw count is partly a constant set by the prompt, so \"audit-findings-per-project drops\" (line 22) can move without any change in code quality.\n- The Category column is free text chosen from nine dimensions the skill says can be extended (lines 40\u201356, 203). \"Issue classes\" (line 97) needs a closed taxonomy before it can be measured.\n- The required \"looks bad but is actually fine\" section (line 71) is prose and count-invariant.\n- Phase 2 tools run only if installed; otherwise the skill says to note it and continue (line 93). Findings therefore depend on each project's toolchain and documentation (Phase 1 reads project docs, line 26). That confounds the cross-project baseline (line 96) and must be recorded with each run.\n\nFix: map findings to a closed category set, record the tool inventory per run, and report counts only alongside that inventory.",
+      "file_ref": null,
+      "category": "feasibility",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:83",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The harness contract is undefined, and the skill is not built for unattended batch runs",
+      "description": "Line 96 says to run the audit \"across squadron-managed projects, normalize and persist findings.\" The skill is `disable-model-invocation: true` (`commands/analysis/tech-debt-audit.md:5`), so it runs only as a user-invoked slash command. It writes `analysis/nnn-analysis.{project}.md` with nnn starting at 940 (line 62), uses TodoWrite (line 32), may spawn subagents on large repos (line 97), and in repeat-run mode reads the previous audit and tags findings RESOLVED/NEW (lines 101\u2013103). A run takes 5\u201320 minutes (line 143).\n\nThe harness therefore needs:\n- A headless invocation path, with tool permissions specified.\n- A number allocator for `nnn`.\n- Repeat-run mode disabled for measurement runs. Otherwise run N+1 is anchored on run N, which breaks independence for both the noise floor and the before/after comparison.\n- A concurrency, timeout, and partial-output policy. A 20-minute run that dies at minute 15 should not produce a finding count.\n\nThe async pattern from 140 (`asyncio.to_thread` for subprocess calls, 140-arch line 625) is the obvious fit, but the doc does not say the harness uses it. Also, the skill is named inconsistently: 340-arch calls it `tech-debt-analyze` (lines 20, 75), while the shipped file and this doc say `tech-debt-audit`. Pin the source fork and commit.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:96",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The read-side principle conflicts with the proposed work; \"opportunistic dispersion\" requires a change to 300's write path",
+      "description": "Line 46 says 320 \"does not modify the judging path, the parser, or the result models' write semantics,\" then says 320 may \"populate\" the reserved `criteria` map. Populating `criteria` is a write into 300's result. In code, the parser reads it from model output (`src/squadron/review/parsers.py:152\u2013187`).\n\nLine 81 says dispersion can be taken \"opportunistically (when multi-sample ran anyway)\" and that \"the execution machinery exists \u2014 300's multi-sample option.\" Neither holds. 300-slices Future Work item 1 (line 118) is unchecked and not built. A grep for multi-sample or median logic in `src/squadron` finds no judge multi-sample code. The only existing piece is `fan_out` (140).\n\nWorse, that design reduces N samples to a median through fan-in, so individual sample scores are discarded unless 300 persists them. Persisting them is a 300 write-path change, which 320 says it will not make. Either 300 Future Work 1 persists per-sample scores (owned by 300, and declared as a dependency), or opportunistic dispersion does not exist.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:81",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "Dependency declarations do not match what the design needs",
+      "description": "Frontmatter line 8 declares `dependencies: [100, 140, 300]`. The body also depends on 340 (the skill the code-quality oracle runs; lines 22, 111) and on 280 (lines 87, 112: \"a candidate relationship for the metrology store decision\"). The plan entry (`001-initiative-plan.squadron.md` line 44) says 320 is \"Independent of 180, 200, 260, 280.\"\n\nThe doc makes the keystone's data-layer decision depend on 280. That initiative is not started and, as designed, is a per-project store: `{project_root}/.squadron/artifacts.db` (280-arch lines 42, 75). That cannot provide the cross-project aggregation line 87 requires. So 280 is not a viable candidate, and the doc leaves the keystone waiting on an unstarted initiative. Decide the store in this doc, declare 340, and drop 280 from the keystone's critical path.",
+      "file_ref": null,
+      "category": "dependencies",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:8",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "The parser's score extraction is the calibration input, and it is loose",
+      "description": "Calibration uses the score the parser extracts. `src/squadron/review/parsers.py:56` matches any line that begins with `score:` (multiline, case-insensitive). `_extract_score` takes the first match anywhere in the raw output (parsers.py:138\u2013149). A `score:` line inside a finding body or example block, if it precedes the real score, is picked up silently.\n\nIn 320 that shows up as judge-vs-human disagreement, and the metrology is the layer that would have to detect it. Add capture-time checks: store the matched line and its position, verify the match lies in the structured block, and count ambiguous parses as a metrology signal.",
+      "file_ref": null,
+      "category": "technology",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:46",
+      "conflicts_with": null
+    },
+    {
+      "severity": "CONCERN",
+      "title": "No failure-mode strategy for the metrology path",
+      "description": "Technical Considerations covers ergonomics, small-n, comparability, dispersion, normalization, attribution, and data location, but has no failure modes. 300 (300-arch line 89) and 280 (its Failure Modes table, lines 148\u2013156) both do. 320 needs at least these:\n- A label write that fails after the operator has already judged.\n- A judge result overwritten after labeling (see the stable-record finding).\n- A dispersion run where some judge calls fail or time out. If failed calls are dropped, dispersion is biased toward the cases that parse, which is the opposite of what calibration needs.\n- An audit run that fails partway, or produces a table the normalizer cannot parse.\n- A missing or corrupt metrology store.\n- A project in the cross-project scan with no reviews directory, or a moved or deleted repo.\n\nEach needs a stated behavior and a metric or log that makes it visible, so that missing data does not quietly shift the numbers.",
+      "file_ref": null,
+      "category": "completeness",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:73-87",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"No curated dataset\" is stated absolutely, but the accumulating human labels are a labeled dataset",
+      "description": "Lines 44 and 101 forbid a curated dataset, and the rationale (manufactured pairs, line 101) is sound. But the sampled human-verdict store (line 93) is a growing labeled set of judge inputs and outcomes. The distinction the doc needs is that these labels are intrinsic (taken from real artifacts) rather than manufactured. Say so explicitly, or a reader will take the store as the thing 300 rejected.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:44",
+      "conflicts_with": null
+    },
+    {
+      "severity": "NOTE",
+      "title": "\"Prompt-chaining\" describes a single prepended prompt",
+      "description": "Lines 22 and 97 call the intervention \"prompt-chaining.\" The description is one dispatch-side prompt that front-loads avoidance guidance, which is prompt prefixing. A real chain is multiple calls, with different cost and pipeline shape. If the intent is a chain, say so and cost it. If not, rename it.",
+      "file_ref": null,
+      "category": "consistency",
+      "raw_category": null,
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:22",
+      "conflicts_with": null
+    }
+  ],
+  "outside_change": [],
+  "structured_findings": [
+    {
+      "id": "F001",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Sampling options cannot observe the PASS band that auto-gate promotion depends on",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:75",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F002",
+      "severity": "fail",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The sample sizes the doc anticipates cannot support the decisions attached to them",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:52",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F003",
+      "severity": "fail",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "Judge results are not a stable record; human labels can attach to the wrong result",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F004",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The calibration-to-threshold feedback has no defined computation",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:95",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F005",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "The human oracle is undefined as a label, unblinded, and its own reliability is unmeasured",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:20",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F006",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Inter-judge dispersion cannot show which model overreaches; the headline claim needs a human anchor per model",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:32",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F007",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "Judge configuration identity cannot be recorded as specified",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:79",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F008",
+      "severity": "concern",
+      "category": "abstraction",
+      "raw_category": null,
+      "summary": "Two oracles conflated under one component; the \"reporting layer built once\" claim is unsupported",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:69",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F009",
+      "severity": "concern",
+      "category": "antipattern",
+      "raw_category": null,
+      "summary": "Overweight for what the initiative must deliver; name the cuts",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:94",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F010",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "The code-quality delta measures the wrong unit and has no noise floor",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:85",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F011",
+      "severity": "concern",
+      "category": "feasibility",
+      "raw_category": null,
+      "summary": "Findings count and category are prompt- and environment-determined; the audit is not \"prose-shaped\"",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:83",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F012",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "The harness contract is undefined, and the skill is not built for unattended batch runs",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:96",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F013",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "The read-side principle conflicts with the proposed work; \"opportunistic dispersion\" requires a change to 300's write path",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:81",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F014",
+      "severity": "concern",
+      "category": "dependencies",
+      "raw_category": null,
+      "summary": "Dependency declarations do not match what the design needs",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:8",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F015",
+      "severity": "concern",
+      "category": "technology",
+      "raw_category": null,
+      "summary": "The parser's score extraction is the calibration input, and it is loose",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:46",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F016",
+      "severity": "concern",
+      "category": "completeness",
+      "raw_category": null,
+      "summary": "No failure-mode strategy for the metrology path",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:73-87",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F017",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "\"No curated dataset\" is stated absolutely, but the accumulating human labels are a labeled dataset",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:44",
+      "location_verified": true,
+      "conflicts_with": null
+    },
+    {
+      "id": "F018",
+      "severity": "note",
+      "category": "consistency",
+      "raw_category": null,
+      "summary": "\"Prompt-chaining\" describes a single prepended prompt",
+      "location": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md:22",
+      "location_verified": true,
+      "conflicts_with": null
+    }
+  ],
+  "template_name": "arch",
+  "input_files": {
+    "input": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md",
+    "cwd": "/Users/manta/.config/squadron/reading-20261122/wt/squadron-320-arch"
+  },
+  "timestamp": "2026-12-23T00:23:22.952617",
+  "model": "claude-haiku-5-5",
+  "score": null,
+  "criteria": null,
+  "provenance": null,
+  "tools_given": [
+    "read_file",
+    "list_files",
+    "grep"
+  ],
+  "tool_calls_made": 26,
+  "injected": [
+    {
+      "key": "input",
+      "path": "project-documents/user/architecture/320-arch.judge-calibration-quality-metrology.md",
+      "chars": 16279,
+      "sha256": "dfa1eaedf7feb8897ce2358a33d58ec846ec701aa27be0957756fab27f7317e7",
+      "whole": true
+    }
+  ],
+  "files_read": [
+    "project-documents/user/architecture/300-arch.eval-actions-llm-as-judge-scoring.md",
+    "project-documents/user/architecture/340-arch.skill-pack-infrastructure.md",
+    "project-documents/user/architecture/140-arch.pipeline-foundation.md",
+    "project-documents/user/architecture/280-arch.shared-agent-artifact-store.md",
+    "commands/analysis/tech-debt-audit.md",
+    "pyproject.toml",
+    "src/squadron/review/persistence.py",
+    "project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "src/squadron/review/parsers.py"
+  ],
+  "searches": [
+    "list_files project-documents/**/{300-arch*,300-slices*,140-arch*,340-arch*,001-initiative-plan*} in .",
+    "list_files project-documents/**/280* in .",
+    "grep Measuring whether a judge actually is reliable|criteria|fan_out|multi-sample|tech-debt-audit in .",
+    "grep 320|judge-calibration|tech-debt in project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "grep (?i)future work|multi-sample|dispersion|calibrat in project-documents/user/architecture/300-slices.eval-actions-llm-as-judge-scoring.md",
+    "list_files {commands/analysis/*.md,src/squadron/review/*.py,src/squadron/pipeline/actions/checkpoint.py,src/squadron/pipeline/steps/review.py,pyproject.toml,CLAUDE.md} in .",
+    "grep \\b320\\b|Judge Calibration|tech-debt-audit|criteria|score in project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "grep score|criteria|provenance|class ReviewResult|class ActionResult|sqlite|Column|persist in src/squadron/review",
+    "grep provenance in src/squadron",
+    "grep (?i)sqlite|\\.db\\b|uuid in src/squadron",
+    "grep (?i)version|^name:|^id:|^template in src/squadron/data/templates",
+    "grep ^.*\\b(300|301|302|303|304|320)\\b.*(complete|done|\\[x\\]|\\[ \\]|not_started|in-progress|status) in project-documents/user/project-guides/001-initiative-plan.squadron.md",
+    "grep _REVIEWS_DIR|write_text|def |filename|strftime|exists\\( in src/squadron/review/persistence.py",
+    "grep (?i)(303|304)[^\\n]{0,200}(status|complete|not_started|in.progress|draft|\\[x\\]|\\[ \\])|(status|complete|not_started|draft)[^\\n]{0,40}(303|304) in project-documents/user/architecture/300-slices.eval-actions-llm-as-judge-scoring.md",
+    "grep ^(status|dateUpdated):|^status in project-documents/user/slices/303-slice.judge-gated-cycle-conventions.md",
+    "grep ^(status|dateUpdated):|^status in project-documents/user/slices/304-slice.gate-composition.md",
+    "grep (?i)multi.?sample|samples?\\s*[:=]|median in src/squadron"
+  ],
+  "sections_in_document": 9,
+  "sections_not_covered": [],
+  "coverage_reported": true,
+  "categories_normalized": false,
+  "stop_reason": "end_turn",
+  "reasoning_chars": 0,
+  "failed_tool_calls": 0,
+  "recovery_turn_used": false,
+  "output_budget_exhausted": false,
+  "max_output_tokens": null,
+  "system_prompt_mode": "preset+append",
+  "setting_sources": "none",
+  "fallback_used": false,
+  "verdictSource": "stated",
+  "statedVerdict": null,
+  "diff_chars": null,
+  "diff_chars_injected": null,
+  "diff_truncated": null,
+  "diff_cut_files": null,
+  "requested_model": "claude-haiku-5-5",
+  "answering_models": [
+    "claude-haiku-5-5"
+  ],
+  "model_substituted": false,
+  "run_id": null,
+  "squadron_version": "0.25.20",
+  "finding_scan": {
+    "total": 18,
+    "in_fences": 0,
+    "in_section": 18,
+    "surviving": 18
+  },
+  "effort": "xhigh",
+  "profile": "sdk",
+  "turns": 27,
+  "prompt_tokens": 561722,
+  "cached_tokens": 462687,
+  "cache_write_tokens": 99017,
+  "completion_tokens": 73134,
+  "reasoning_tokens": null,
+  "duration_seconds": 304.2388109997846,
+  "cost_usd": 0.14657958999999998,
+  "cost_basis": "provider"
+}

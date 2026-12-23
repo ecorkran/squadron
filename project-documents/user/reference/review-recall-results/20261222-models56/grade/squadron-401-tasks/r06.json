@@ -1,0 +1,103 @@
+{
+ "review": "r06",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "FAIL",
+   "title": "Task 2 breaks four existing tests but requires the suite to pass unchanged",
+   "description": "Task 2 adds four `SnapshotMetric` members, narrows `PythonAdapter.metrics` to the four 400 metrics, and states \"the full `tests/metrology/` suite passes unchanged\". It can't:\n- `test_python_length.py:60` asserts `adapter.metrics == set(SnapshotMetric)`. That is false from Task 2 until Task 25 adds the last metrics.\n- `test_render.py:61-63` builds a `LanguageSnapshot` with only the four old metrics. `_one_measurement_per_metric` (`snapshot_models.py:190-193`) then raises \"missing metrics\", so both render tests fail.\n- `test_snapshot_models.py:229-246` (`test_json_round_trip_is_lossless`) hard-codes the same four metrics and fails the same way.\n\nNo rule in the task file covers these edits, and Task 2's wording forbids them. Task 2 should name them:\n- Pin the adapter assertion to the explicit declared set, extended in Tasks 8, 12 and 25.\n- Fill the remaining metrics in the two test helpers.",
+   "location": "tests/metrology/snapshot/test_python_length.py:60"
+  },
+  {
+   "i": 1,
+   "severity": "FAIL",
+   "title": "The Python complexity fixture scores 7 under D2, not 6",
+   "description": "Task 3 says a comprehension adds 1 per `for` plus 1 per `if` (line 54, matching D2). A comprehension `if` can't exist without its `for`. The fixture `if`, `elif`, `and`, a comprehension `if`, an `except` therefore scores 1 + 1 + 1 + 1 + (1 + 1) + 1 = 7.\n\nTask 4 requires 6, so a correct implementation fails the test. A junior AI would probably \"fix\" the counter by dropping the comprehension `for`.\n\nLine 63 has the same problem. It says each decision point scores 2, but a comprehension `if` scores 3, and so does an `elif` with its `if`. The TypeScript fixture does score 6.\n\nCorrect the expected value to 7 in Task 4 and in the design's Success Criterion 3, or remove a construct from the fixture. Fix line 63's exceptions too.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:65"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "`lengths.py` and `complexity.py` would import each other",
+   "description": "Task 8 has the new `complexity.py` build a measurement from `MeasuredFunction`s using `distribution`. Both live in `lengths.py`. It also has `measure_parse_metrics`, in `lengths.py`, return that measurement, so `lengths.py` must import `complexity.py`.\n\n`distribution` is needed at runtime, so a `TYPE_CHECKING` import doesn't solve it. Module-level `from \u2026 import` lines in both files raise `ImportError`.\n\nThe task should state the way out. For example, move `MeasuredFunction` and `distribution` to a small shared module, or have the builder take what it needs from the caller. If a module is added, update the design's module table.",
+   "location": "src/squadron/metrology/snapshot/lengths.py#measure_length_metrics"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "A `RecursionError` in the TypeScript walks would abort the whole snapshot",
+   "description": "The design's failure table says `RecursionError` is \"already one of the adapter's parse errors\". That is true for Python (`python_adapter.py:81`). TypeScript declares only `(TypeScriptParseError, MemoryError)`. The existing TypeScript walk avoids the problem by being iterative (lines 125-138).\n\nTask 5 (complexity walk) and Task 14 (leaf tokenizer) don't require an iterative walk, and Task 14's token errors also omit `RecursionError`. A recursive implementation over a long `a + b + \u2026` chain or `else if` ladder would raise an exception nothing catches, and no record would be written.\n\nTask 9's `RecursionError` test doesn't say which language it covers. Require explicit-stack walks in Tasks 5 and 14, or add `RecursionError` to both error tuples. Add a TypeScript deep-nesting test.",
+   "location": "src/squadron/metrology/snapshot/typescript_length.py:151"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Existing tests need more than the rename that Task 7 allows",
+   "description": "Task 7 adds `complexity: int` to `MeasuredFunction` and says 400's length tests are \"edited only for the rename\". `test_lengths.py:104-106` and `test_render.py:36` construct the dataclass with four positional arguments. With a required fifth field they raise `TypeError` after a pure rename.\n\nThe file's own rule forbids the edit these tests need. State that these constructor calls also gain a complexity argument, with expected values unchanged. A default value would hide a missed assignment.",
+   "location": "tests/metrology/snapshot/test_lengths.py:103-107"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "Multi-line tokens are recorded on one line, so duplicated lines are under-counted",
+   "description": "Task 10's tokenizer returns (token text, line number) pairs, and Task 14 uses only the leaf's start row. A Python docstring or triple-quoted string is one token spanning many lines. A TypeScript template-string fragment can be too.\n\nOnly the token's first line would be marked, although D3 says \"every line under both occurrences is marked duplicated\". A copied function with a 15-line docstring would lose 14 lines. This is normal code, and Task 13's \"report the function's lines in both\" would fail on any fixture containing a docstring.\n\nCarry a start and end line per token, mark the non-blank lines in that span, and add a multi-line string test.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:119"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Joining every `<source>` with every filename can merge two files' coverage",
+   "description": "Task 19 joins each `<class filename>` with each `<source>` and drops only results outside the repo. A coverage.py run with two roots, such as `--cov=src --cov=tests`, writes two sources, and filenames are relative to their own root. `__init__.py` or `utils.py` under both roots gives two classes with the same filename.\n\nEach class then resolves to both real files, and their line sets are unioned into both. The counts are wrong and nothing signals it.\n\nSpecify the multi-source rule:\n- Keep only candidates that exist as files.\n- When a filename still resolves to more than one file, return a failure naming it.\n\nAdd a two-source test to Task 20.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:196"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "The Python tokenizer-failure test can't show that function length is unaffected",
+   "description": "Task 13 uses an unterminated triple-quoted string and bad indentation, then asserts \"their function length is unaffected\". `ast.parse` raises `SyntaxError` on both files. Function length therefore lists them in `unparsed_files` whatever duplication does.\n\nThe assertion is either vacuous or, if read as \"function length is present for them\", failing. The design requires each failure-mode test to assert its outcome, and this row's outcome is that function length and complexity still work.\n\nAdd a case where only the tokenizer fails: patch the tokenizer to raise `tokenize.TokenError` on a valid file, then assert its functions are still measured.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:154"
+  },
+  {
+   "i": 8,
+   "severity": "NOTE",
+   "title": "TypeScript handles a tokenizer `MemoryError` differently from Python",
+   "description": "Task 10 says a `MemoryError` during the pass gives `tool_failed`, \"never a partial figure\". Task 14 lists `MemoryError` as a TypeScript token error, so the same failure marks one file unparsed and the pass continues. Task 12 doesn't list it for Python. Either choose one behaviour or state that the difference is intended.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:160"
+  },
+  {
+   "i": 9,
+   "severity": "NOTE",
+   "title": "One coverage failure would log three warnings per language",
+   "description": "Task 21 logs each failure at WARNING inside `read_coverage`. Task 23 then builds both metrics with `tool_failed`, which logs again for each. The design says a coverage warning appears once per language. For failures, let `tool_failed` do the logging, or build the two measurements with `absent` after one log line.",
+   "location": "src/squadron/metrology/snapshot/tool_support.py:51"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "The coverage key's non-string values and re-parse errors aren't specified",
+   "description": "`get_config` returns raw TOML values, so `\"metrology.coverage_report\" = 5` reaches the parser as an int. Task 16 lists only empty, absolute and `..` values, while `_read_exclusions` (`preflight.py:111`) already rejects non-strings.\n\n`read_coverage` also parses the key again, and that parser raises `SnapshotPreflightError`. This conflicts with Task 21's \"the only exception `read_coverage` raises is `SnapshotIntegrityError`\".",
+   "location": "src/squadron/config/manager.py:107"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The repeated-token test needs a length bound",
+   "description": "\"A run of one repeated token (overlapping windows) doesn't\" count holds only for runs under 200 tokens. At 200 or more, the windows at 0 and 100 don't overlap, so they are a valid duplicate under D3. State a length, such as 150.",
+   "location": "project-documents/user/tasks/401-tasks.complexity-duplication-and-coverage.md:134"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "Task 28 leaves parts of the snapshot docs out of date",
+   "description": "Task 28 adds the four metrics and the config key. It doesn't mention these:\n- The sentence \"gets four metrics \u2026 Python measures all four\".\n- The absence-reason table, which needs `coverage_not_configured`, `report_missing` and `report_stale`.\n- The command's help text in `metrology_snapshot.py:51-53`, which also lists only the four old metrics.",
+   "location": "docs/COMMANDS.md:505-526"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The walkthrough has two unstated setup needs",
+   "description": "- The scratch vitest project in step 9 needs an `origin` remote or `metrology.project_id`. Otherwise `derive_project_id` raises `MetrologyIdentityError`.\n- Results go into the slice design, a tracked file. Writing them between steps makes squadron's tree dirty, so the next snapshot fails preflight. Task 29 should collect outputs first and write them at the end.",
+   "location": "src/squadron/metrology/identity.py:131-139"
+  }
+ ]
+}

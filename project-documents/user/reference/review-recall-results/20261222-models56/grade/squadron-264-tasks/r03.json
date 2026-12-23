@@ -1,0 +1,110 @@
+{
+ "review": "r03",
+ "findings": [
+  {
+   "i": 0,
+   "severity": "CONCERN",
+   "title": "Task 6 breaks `test_package.py`, and no task or rule updates it",
+   "description": "`test_exactly_the_three_builtin_tools_are_registered` asserts `set(tools.list_tools()) == {\"read_file\", \"write_file\", \"bash\"}` (line 11), and `test_materialize_binds_every_registered_tool` asserts `len(executors) == 3` (line 22). Task 6.4 adds the `cf_tools` import to `src/squadron/tools/__init__.py`. That registers five more tools, so both tests fail at the Task 6 commit. This contradicts the Context Summary's \"Each task leaves the suite green\" (line 55). The task file has no rule for which existing tests may change, and Task 7 creates a new module instead of updating this one. Task 6 should update both assertions in place: the exact set becomes the three builtins plus the five `cf_*` names, and the count becomes 8. The `materialize` test will then also build the cf factories, which is fine because the factories do not spawn anything.",
+   "location": "tests/tools/test_package.py:10-23"
+  },
+  {
+   "i": 1,
+   "severity": "CONCERN",
+   "title": "The protocol/transport-error row has no test, though the design requires one per row",
+   "description": "The design says \"Each row above has a test asserting the observable signal.\" Task 5.4 lists WARNING assertions only for timeout, server isError and spawn failure. The `McpError` / closed-stream row (Task 4.3's third bullet) has no test. `test_unknown_tool_name` (5.1) does not cover it either: an SDK-built server normally answers an unknown tool name with an `isError` result, not a protocol error, so that test exercises the isError path. Fix:\n- Add a `crash` tool to the Task 3 fake server that calls `os._exit(1)` mid-call.\n- Add a test that asserts `is_error is True`, that no exception escapes, and that a WARNING appears in `caplog`.\n\nThis test also shows whether the SDK's anyio task groups wrap the error in an `ExceptionGroup`, which the specific `except` clauses in Task 4.3 would otherwise miss.",
+   "location": "project-documents/user/slices/264-slice.context-forge-mcp-tool-bridge.md:146-150"
+  },
+  {
+   "i": 2,
+   "severity": "CONCERN",
+   "title": "The result-mapping rules in SC2 are only partly tested",
+   "description": "SC2 (design line 221-222) requires results to be mapped \"per the Result mapping rules\". Task 4.2 implements four rules. Only the isError rule and the zero-text-blocks rule are tested (5.1). Two rules have no test:\n- **Multi-block join:** no fake tool returns two text blocks.\n- **Non-text blocks noted by type:** no fake tool returns an image or resource block.\n\nFix: add tools to the Task 3 fake server that return two `TextContent` blocks and one `ImageContent` (alone and mixed with text). Add Task 5 tests asserting the `\\n` join and that the block type name appears in the content.",
+   "location": "project-documents/user/slices/264-slice.context-forge-mcp-tool-bridge.md:130-137"
+  },
+  {
+   "i": 3,
+   "severity": "CONCERN",
+   "title": "Executor config reads use the process CWD, not the bound project",
+   "description": "`get_config(key, cwd=\".\")` and `get_typed_config(key, type_, cwd=\".\")` read the project config from `cwd`, which defaults to the process working directory. Task 6.3 says to read both keys \"through the config manager at execute time\" but never says to pass `cwd=str(bound_cwd)`. As written, a `.squadron.toml` override of `cf.mcp_command` in the dispatched project is ignored whenever the process runs from elsewhere, so the per-project local-dev override from design D5 silently does nothing. Task 6.3 should pass the factory-bound cwd to both calls. Task 7.3's config test should set the override through `patch_config_paths` project config and assert it is used.",
+   "location": "src/squadron/config/manager.py:87-109"
+  },
+  {
+   "i": 4,
+   "severity": "CONCERN",
+   "title": "Executors can raise on bad config, breaking \"errors are values\"",
+   "description": "Task 6.3 builds `StdioServerParameters` outside `call_mcp_tool`, so none of Task 4.3's handling applies to these errors:\n- `shlex.split` raises `ValueError` on an unbalanced quote (e.g. `sq config set cf.mcp_command 'node \"/path'`).\n- An empty `cf.mcp_command` gives `[]`, so indexing the command raises `IndexError`.\n- `get_typed_config` raises `ValueError` when the TOML holds a non-int timeout (line 104-105).\n\nThe design's failure table lists \"command misconfigured\" as a spawn failure that must return `is_error=True` telling the model why (line 143). The agentic loop's catch-all (`src/squadron/providers/openai/agent.py:280-286`) only stops the crash. The model gets a generic \"raised an unexpected exception\" message, logged as an exception, not a WARNING. Fix:\n- Task 6.3 catches `ValueError` around the config read and split, and rejects an empty command explicitly. Both return `ToolResult(is_error=True)` naming the key, with a `logger.warning`.\n- Task 7.3 adds one test per case.",
+   "location": "src/squadron/config/manager.py:103-105"
+  },
+  {
+   "i": 5,
+   "severity": "CONCERN",
+   "title": "The live contract test runs in this repo's CI; the \"CI without node stays green\" claim is wrong",
+   "description": "CI installs node 22 (`actions/setup-node@v4`), runs `npm i -g @context-forge/cli` and `cf init --lite --no-ide`, then runs the full `uv run pytest`. Task 8's skip gate will therefore pass, and in every CI run:\n- **Network fetch:** `npx -y @context-forge/mcp` fetches from npm.\n- **Live round-trip:** 8.2 runs against a `--lite` project whose status may not \"mention the project\" the way the local repo does.\n\nThe gate is also described as module-level (8.1), so it spawns a subprocess while tests are being collected, with no time limit stated. Fixes:\n- Mark the module `@pytest.mark.network`. The marker already exists at `pyproject.toml:83-85`.\n- Move the launch attempt into a module-scoped fixture with an explicit timeout (e.g. `cf.mcp_timeout_s`).\n- Make 8.2's assertion concrete: non-error, non-empty content, not \"mentions the project\".\n- Correct the summary to say that CI, which has node, does run the contract test.",
+   "location": ".github/workflows/ci.yml:20-32"
+  },
+  {
+   "i": 6,
+   "severity": "CONCERN",
+   "title": "Task 9.4 merges the slice branch; remove it",
+   "description": "Task 9.4 merges `264-slice.context-forge-mcp-tool-bridge` into the target. The Task 9 success criteria require \"All gates green at the merge commit\" and \"committed/merged \u2026 (plus the merge commit)\". The tasks cannot be complete until the merge happens, and the merge cannot happen until the tasks are complete. Remove 9.4 and the merge wording from the Task 9 success criteria. Keep the gate in 9.2 as \"all gates green at the close-out commit\".",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:293-300"
+  },
+  {
+   "i": 7,
+   "severity": "CONCERN",
+   "title": "SC6's live non-SDK demo is left open while the slice is marked complete",
+   "description": "SC6 (design line 229-231) has two parts:\n- **Part one** (a materialized `cf_workflow_status` returns real status) is covered by 8.2 and 9.1 step 2.\n- **Part two** (a tool-capable non-SDK model dispatch calls `cf_build_context`, walkthrough step 4) has no task.\n\nTask 9.3 says it \"remains open\" with no owner, and in the same step sets `status: complete` on the slice and the task file. The guard that blocks it is only an environment check (`src/squadron/cli/commands/run.py:148`), and LLM spend is pre-authorized. Add a 9.x step in which the agent writes the scratch pipeline from walkthrough \u00a74 and runs `env -u CLAUDECODE uv run sq run <scratch-pipeline> <slice> -v`. The agent then records whether the transcript shows the `cf_*` tool calls and real CF state. Alternatively, leave the slice `in_progress` until that run is done.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:289-292"
+  },
+  {
+   "i": 8,
+   "severity": "CONCERN",
+   "title": "Success criteria for Tasks 3 and 4 depend on \"by hand\" / \"manual\" checks",
+   "description": "Task 3's criterion says \"calling `echo` by hand (or via a trivial smoke test)\" (line 118). Task 4's says \"Manual smoke against the fake server (`echo`) returns the text\" (line 151). Neither names a command, so neither can be checked reliably. Replace each with something the agent runs:\n- **Task 3:** a smoke test such as `tests/tools/test_fake_mcp_server.py::test_echo_smoke`, run with `uv run pytest tests/tools/test_fake_mcp_server.py -q`.\n- **Task 4:** `uv run python -c \"import asyncio; from tests.tools.conftest import fake_server_params; from squadron.tools.mcp_bridge import call_mcp_tool; print(asyncio.run(call_mcp_tool(fake_server_params(), 'echo', {'text': 'hi'}, 5)))\"`, or merge Task 4's check into Task 5.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:118-119"
+  },
+  {
+   "i": 9,
+   "severity": "CONCERN",
+   "title": "Every task commits, including untested implementation; Tasks 1 and 2 are too granular",
+   "description": "The commit protocol makes every task commit (\"a task is not done until committed\", line 61). So Tasks 1, 4 and 6 each commit implementation before its tests exist, and the Task 6 commit is red (see the `test_package.py` finding). Commits should sit at working, tested points. Fix:\n- Merge Task 1 and Task 2 (each Effort 1/5) into one task with one commit.\n- Commit Task 4 together with Task 5, and Task 6 together with Task 7.\n\nThis cuts nine commits to about six and puts each at a green, tested state.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:57-61"
+  },
+  {
+   "i": 10,
+   "severity": "NOTE",
+   "title": "Tasks 4.1 and 6.3 disagree about who sets the spawned process env",
+   "description": "Task 4.1 says the bridge uses `get_default_environment()` as the spawn env, but also that callers construct `StdioServerParameters`. Task 6.3 has the caller pass `env=get_default_environment()`. Pick one owner. The caller is consistent with \"the bridge does not read config\". The Task 3.2 helper should then follow the same rule. When `env` is `None`, the SDK already falls back to its default environment.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:129-131"
+  },
+  {
+   "i": 11,
+   "severity": "NOTE",
+   "title": "The timeout test checks only the direct child, not the process-group reaping it claims to pin",
+   "description": "Context fact 6 says the timeout test asserts that `npx` grandchildren are reaped. The fake server is launched directly via `sys.executable`, so 5.2 only shows that the direct child dies. To actually pin `killpg`, have the fake `sleep` tool fork a grandchild, write its PID to the temp file, and assert that PID is gone. The design itself only asks about the child, so this is optional.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:167-169"
+  },
+  {
+   "i": 12,
+   "severity": "NOTE",
+   "title": "The package docstring and import cost change once `cf_tools` is imported",
+   "description": "The docstring says importing the package \"registers the built-in tools and does nothing else\". After Task 6.4 it also registers the CF tools and imports the `mcp` SDK. `validate_allowed_tools` imports `squadron.tools` lazily to avoid import-order effects (`src/squadron/pipeline/steps/utils.py:66-69`), so every pipeline validation will now load `mcp`. Have Task 6.4 update the docstring, and consider importing `mcp` lazily inside `call_mcp_tool`, using `TYPE_CHECKING` for the type in the signature.",
+   "location": "src/squadron/tools/__init__.py:1-10"
+  },
+  {
+   "i": 13,
+   "severity": "NOTE",
+   "title": "The dependency floor `mcp>=1.0.0` is lower than the SDK behavior the plan relies on",
+   "description": "The plan relies on `StdioServerParameters.cwd` and on the 1.26.0 behavior of `start_new_session` / `killpg`. The lock pins 1.26.0 (`uv.lock:1318`), but the declared floor would accept older versions without those guarantees. Consider raising the floor in Task 4.",
+   "location": "pyproject.toml:29"
+  },
+  {
+   "i": 14,
+   "severity": "NOTE",
+   "title": "Walkthrough step 3 erases any existing user override",
+   "description": "`sq config set` followed by `sq config unset` writes to the user config. If a `cf.mcp_command` local-dev override was already set, it is deleted rather than restored. That is unlikely, since the key is new in this slice. Running the step with `--project` from a scratch directory avoids touching user config at all.",
+   "location": "project-documents/user/tasks/264-tasks.context-forge-mcp-tool-bridge.md:283"
+  }
+ ]
+}
