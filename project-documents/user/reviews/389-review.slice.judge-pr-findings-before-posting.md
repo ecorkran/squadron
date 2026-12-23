@@ -336,3 +336,24 @@ Confirmed in code and data: `call_comb`, `parse_decisions` with `DecisionParse.i
 - Finding-shaped matches — inside fences: 0
 - Finding-shaped matches — in findings section: 18
 - Finding-shaped matches — surviving validation: 18
+
+## Resolution
+
+- F001: changed. The complete-aware verdict is applied in `apply_judgement` only; `drop_findings` keeps 387's rule, so `--drop` without `--judge` is as 387 left it. The `--drop` gap is deferred to issue #424.
+- F002: changed. D5 names the rule: `verdict_from_severities(f.level for f in kept)`, then FAIL when not PASS, otherwise UNKNOWN, and says `merged_verdict` cannot be called. One Test Case added for a kept concern.
+- F003: changed. D5 and Component Structure name the writer: the save step in `review_pr.py` adds `complete` to the keys it passes as `json_fields`; `PrTarget.json_fields()` is unchanged.
+- F004: changed. D7 has `apply_judgement` call `archive_existing_review` on the record path before writing over a record. One Test Case added.
+- F005: changed. When the review was saved, a record that cannot be archived or written raises `JudgeError` and nothing is posted. With no saved review (`--no-save`, or a failed save) there is no record and the post goes ahead with a WARNING.
+- F006: changed. `run_judge` converts `ProcessTimedOutError` as well as `WorktreeError`; D6 says any other exception is not caught and ends the command with the review saved and nothing posted. One Test Case added.
+- F007: changed. The Data Flow call passes `list(recall_findings(sent))`.
+- F008: changed. API Contracts says 388 calls `check_judge_options`, `run_judge` and `apply_judgement`, not `judge_review`; `run_judge` is synchronous on `asyncio.run`, a caller with a running loop uses `asyncio.to_thread`, and it makes its own run id.
+- F009: changed. D10 names the 50 cases in `cases.json` as the input and rules out the glob; `judge_pr.py` sets `complete` true; the sandbox is both the worktree and `convention_root`.
+- F010: changed. D6 says a `--json` review is retried with `--from FILE --judge`, and a markdown review's retry is a new review a session starts only when the operator asks. `commands/sq/review.md` adds `--judge` to the only-when-typed flags and keeps its pinned sentence.
+- F011: changed. Trimmed the Risk figures to a citation, D6's duplicate and unknown-id paragraph, D2's recipe paragraph and the rejected-alternative text in D1, D3 and D6; removed `schema_version` and `profile` from the record.
+- F012: changed. D7 now reads "A dry run writes no record file."
+- F013: rejected. A note; the refusal table already assigns the unknown-alias row to `check_judge_options`, and the mapping is an implementation detail.
+- F014: rejected. A note asking for added text in RESULTS.md; D10 already defines `kept` for the judged entries.
+- F015: rejected. A note; where the wiring sits in `review_pr.py` is for the task breakdown.
+- F016: rejected. A note; the plan entry accepts the count line, and the architecture's 389 entry records the judged post.
+- F017: rejected. A note; the risk is recorded, with the instruction to 388's design.
+- F018: no change. A pass.
