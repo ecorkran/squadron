@@ -48,6 +48,11 @@ class Judgement:
     duplicate_decisions: int
     unknown_ids: int
 
+    @classmethod
+    def nothing_to_judge(cls, model: StageModel) -> Judgement:
+        """The judgement of a review with no finding to send: no decision, no spend."""
+        return cls(model.alias, model.model, {}, RunCost(), 0, 0)
+
     @property
     def dropped_ids(self) -> list[str]:
         return [
@@ -84,7 +89,7 @@ async def judge_review(
     """
     sent = judged_findings(review)
     if not sent:
-        return Judgement(model.alias, model.model, {}, RunCost(), 0, 0)
+        return Judgement.nothing_to_judge(model)
     findings = recall_findings_from_structured(sent)
     # The template is read from a file.
     template = await asyncio.to_thread(builtin_template, COMB_TEMPLATE_NAME)
@@ -143,7 +148,7 @@ class JudgeRecord(BaseModel):
     judged_at: AwareDatetime
     judge: JudgeModelRef
     #: ``RunCost.json_fields()``: the keys a saved review's JSON has, null when not reported.
-    cost: dict[str, int | float | str | None]
+    cost: dict[str, object]
     duplicate_decisions: int
     unknown_ids: int
     decisions: list[JudgeDecision]
@@ -152,6 +157,26 @@ class JudgeRecord(BaseModel):
     @classmethod
     def _utc_seconds(cls, value: datetime) -> datetime:
         return value.astimezone(UTC).replace(microsecond=0)
+
+    @classmethod
+    def of(
+        cls, judgement: Judgement, *, review_file: str, review_sha256: str, reviewed_sha: str
+    ) -> JudgeRecord:
+        """The record of *judgement* about that review file, judged now."""
+        return cls(
+            review_file=review_file,
+            review_sha256=review_sha256,
+            reviewed_sha=reviewed_sha,
+            judged_at=datetime.now(UTC),
+            judge=JudgeModelRef(alias=judgement.alias, model=judgement.model),
+            cost=judgement.cost.json_fields(),
+            duplicate_decisions=judgement.duplicate_decisions,
+            unknown_ids=judgement.unknown_ids,
+            decisions=[
+                JudgeDecision(id=finding_id, verdict=decision.verdict, reason=decision.reason)
+                for finding_id, decision in judgement.decisions.items()
+            ],
+        )
 
 
 def judge_record_path(review_file: Path) -> Path:

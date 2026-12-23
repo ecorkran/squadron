@@ -257,66 +257,70 @@ usageByModel:
 
 ## Task 10 — `run_judge` (D4)
 
-- [ ] **10.1 Implement** in `review_pr_judge.py`, with the LLD's signature
-  - [ ] Nothing in `judged_findings(review)` → the empty `Judgement`, with no worktree
-  - [ ] The review call is `run_review_with_profile` with `convention_root=checkout_cwd` and
+- [x] **10.1 Implement** in `review_pr_judge.py`, with the LLD's signature
+  - [x] Nothing in `judged_findings(review)` → the empty `Judgement`, with no worktree
+  - [x] The review call is `run_review_with_profile` with `convention_root=checkout_cwd` and
         `setting_sources_override=[]` bound, looked up when called so a test can patch the module's name
-  - [ ] With `worktree` given, run there. Without, make a `ScratchWorktree` from `runner`, `record`,
+  - [x] With `worktree` given, run there. Without, make a `ScratchWorktree` from `runner`, `record`,
         `fetched.head_ref`, a run id made as `review_pr` makes its own, and `checkout_cwd`
-  - [ ] Turn `WorktreeError` and `ProcessTimedOutError` into `JudgeError` **only around entering the
+  - [x] Turn `WorktreeError` and `ProcessTimedOutError` into `JudgeError` **only around entering the
         worktree** (the `ExitStack` pattern of `review_pr`). Leave the error's `fix_hint` out: it names
         `--no-tools`, which does not help the judge
-  - [ ] Run `judge_review` with `asyncio.run`, passing `fetched.changed_paths` as `changed_paths`
-  - [ ] Effort: 2
-- [ ] **10.2 Tests** (new `tests/cli/test_review_pr_judge_run.py`: Task 1's real checkout and runner,
+  - [x] Run `judge_review` with `asyncio.run`, passing `fetched.changed_paths` as `changed_paths`
+  - [x] Effort: 2
+- [x] **10.2 Tests** (new `tests/cli/test_review_pr_judge_run.py`: Task 1's real checkout and runner,
       `run_review_with_profile` patched in `review_pr_judge` with a fake that records its arguments)
-  - [ ] The call carries `convention_root` equal to the checkout, `setting_sources_override=[]`, and a
+  - [x] The call carries `convention_root` equal to the checkout, `setting_sources_override=[]`, and a
         `cwd` that exists during the call, holds the PR head's `app.py` and is not the checkout. Its
         `changed_files` input is `fetched.changed_paths`, one per line
-  - [ ] That worktree is gone after success, after a provider error and after an answer with no
+  - [x] That worktree is gone after success, after a provider error and after an answer with no
         decision; a given `worktree` is used and not removed, with no `git worktree add`
-  - [ ] `git worktree add` failing, and timing out → `JudgeError`, no call
-  - [ ] Nothing to judge → no `git worktree add`, no call
+  - [x] `git worktree add` failing, and timing out → `JudgeError`, no call
+  - [x] Nothing to judge → no `git worktree add`, no call
 
 ## Task 11 — `apply_judgement` and the failure exit (D5-D8)
 
-- [ ] **11.1 Implement** in `review_pr_judge.py`
-  - [ ] `apply_judgement(review, judgement, *, review_file, dry_run) -> PostableReview`, in this order:
+- [x] **11.1 Implement** in `review_pr_judge.py`
+  - [x] `apply_judgement(review, judgement, *, review_file, dry_run) -> PostableReview`, in this order:
         print D8's lines; write the record; print `Saved judge verdicts to PATH`; return the review
         without the dropped findings
-  - [ ] No decisions → only `Judge (ALIAS): nothing to judge`, no record and no warning. Dry run → no
+  - [x] No decisions → only `Judge (ALIAS): nothing to judge`, no record and no warning. Dry run → no
         record and no warning. `review_file` `None` otherwise → a WARNING, logged and printed, that the
         verdicts were not saved, and go on
-  - [ ] The record: digest over the review file's bytes, then `archive_existing_review(record_path)`,
+  - [x] The record: digest over the review file's bytes, then `archive_existing_review(record_path)`,
         then `write_new_file(..., force=True)`. A false return or an `OSError`, including from reading
         the review file → `JudgeError` naming the record's path
-  - [ ] Drop with `drop_findings(review, judgement.dropped_ids)`. When `review.complete` is false, set
+  - [x] Drop with `drop_findings(review, judgement.dropped_ids)`. When `review.complete` is false, set
         D5's verdict on what is returned, whether or not anything was dropped
-  - [ ] `judge_failure(error, *, retry) -> typer.Exit` for the two command paths: one WARNING log line
+  - [x] `judge_failure(error, *, retry) -> typer.Exit` for the two command paths: one WARNING log line
         and one red message through `refuse`: the error, that nothing was posted, and `retry`
-  - [ ] One function builds `retry` for a new review from the saved path or `None`, the PR's URL and
+  - [x] One function builds `retry` for a new review from the saved path or `None`, the PR's URL and
         `inline`. A `.json` review: where it is and the whole command, `sq review pr URL --post --from
         FILE --judge`, with `--inline` when it was given and FILE shell-quoted. A markdown one: where
         it is, and that a retry is a new review. None: that it was not saved. The `--from` path names
         FILE and says to run the same command again, so its `--drop` is not lost
-  - [ ] Effort: 3
-- [ ] **11.2 Tests** (new `tests/cli/test_review_pr_judge_apply.py`)
-  - [ ] Two of five dropped: stderr has the counts and one line per dropped or undecided finding; the
+  - [x] Effort: 3
+
+  Decision: `new_review_retry` also takes `dry_run` and appends `--dry-run`, so a preview is not
+  retried as a real post (LLD D6 says so now).
+
+- [x] **11.2 Tests** (new `tests/cli/test_review_pr_judge_apply.py`)
+  - [x] Two of five dropped: stderr has the counts and one line per dropped or undecided finding; the
         record validates through `JudgeRecord` from the bytes on disk, with ids, verdicts, reasons, alias,
         model, cost and the review file's digest; the review file is byte-identical; the returned review
         lacks the two and keeps `total_findings`
-  - [ ] No cost → `cost_usd` null and `cost not reported`
-  - [ ] Verdicts: an incomplete review with every concern and fail dropped → `UNKNOWN`; one of two
+  - [x] No cost → `cost_usd` null and `cost not reported`
+  - [x] Verdicts: an incomplete review with every concern and fail dropped → `UNKNOWN`; one of two
         concerns dropped → `FAIL`; nothing judged and a PASS left by `--drop` → `UNKNOWN`; the coverage
         finding beside two dropped concerns → `CONCERNS`
-  - [ ] Judged twice → the first record in `archive/`, the second beside the review. The review
+  - [x] Judged twice → the first record in `archive/`, the second beside the review. The review
         replaced by a new one → the old record's digest does not match it
-  - [ ] The `.md` and `.json` reviews of one PR, each judged → two records
-  - [ ] `os.replace` failing with an earlier record present → `JudgeError` naming the path, the earlier
+  - [x] The `.md` and `.json` reviews of one PR, each judged → two records
+  - [x] `os.replace` failing with an earlier record present → `JudgeError` naming the path, the earlier
         bytes unchanged, no temporary file left. `archive_existing_review` returning false → the same
         error
-  - [ ] Dry run → lines printed, no record. `review_file=None` → a WARNING, no record
-  - [ ] `judge_failure` exits 1. The three retry texts: the `.json` one has the URL, `--post`, the file
+  - [x] Dry run → lines printed, no record. `review_file=None` → a WARNING, no record
+  - [x] `judge_failure` exits 1. The three retry texts: the `.json` one has the URL, `--post`, the file
         name and `--judge`, and `--inline` only when given
 
 **Commit**: `feat: run the PR judge and save its verdicts beside the review`

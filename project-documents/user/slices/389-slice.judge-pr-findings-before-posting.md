@@ -272,7 +272,9 @@ The operator asked for a judged post. When the judge fails, nothing is written t
 command exits 1. A new review is still saved first, as without `--judge`. The message names the
 saved review and the retry. One saved with `--json` is retried with `--post --from FILE --judge`,
 with no second review; the message gives the whole command. A markdown review cannot be read by
-`--from`, so its retry is a new review. A session runs either only when the operator asks. Posting everything unjudged was rejected: an
+`--from`, so its retry is a new review. A retry command built for a `--dry-run` call ends in
+`--dry-run`, so a preview is not retried as a real post. A session runs either only when the
+operator asks. Posting everything unjudged was rejected: an
 outage would put every false finding on every PR 388 watches.
 
 Refused by `check_judge_options` before any host call or model call (so a new review is not paid
