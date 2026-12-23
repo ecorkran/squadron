@@ -24,8 +24,8 @@ class PostableReview:
     ``total_findings`` is the review's own count, so a post that left findings out
     (``--drop``) can say how many it kept of how many.
 
-    ``complete`` is false for a recipe review with a failed stage, which must never be
-    posted as PASS (389 D5), and ``None`` for a saved file that does not say.
+    ``complete`` is false for a recipe review with a failed stage, which a judged post never
+    shows as PASS (389 D5), and ``None`` for a saved file that does not say.
     """
 
     reviewed_sha: str
