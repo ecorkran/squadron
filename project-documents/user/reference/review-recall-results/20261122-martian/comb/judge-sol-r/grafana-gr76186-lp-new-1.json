@@ -1,0 +1,27 @@
+{
+ "case": "grafana-gr76186",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The fake\u2019s `FromContext` returns a separate recorder, so the completion log never reaches the `TestLogger` instance passed to the middleware."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "cost_usd": 0.0059697
+}

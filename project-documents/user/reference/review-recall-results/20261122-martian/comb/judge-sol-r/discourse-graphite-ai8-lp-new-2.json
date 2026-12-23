@@ -1,0 +1,76 @@
+{
+ "case": "discourse-graphite-ai8",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Exact multiples produce an extra empty page, and deleting the final page\u2019s only member reloads the now-invalid offset."
+  ],
+  "F2": [
+   "KEEP",
+   "The add loop inserts duplicate memberships without checking the unique key or rolling back earlier inserts."
+  ],
+  "F3": [
+   "KEEP",
+   "The public members page loads only the first 50 members and has no pagination controls."
+  ],
+  "F4": [
+   "KEEP",
+   "The changed create flow submits the selected alias level, but the server ignores it and the client never sends a follow-up update."
+  ],
+  "F5": [
+   "KEEP",
+   "Deleting through `group.users` bypasses the join-row destroy callbacks, leaving the stored `user_count` stale."
+  ],
+  "F6": [
+   "KEEP",
+   "The endpoint passes negative pagination values to PostgreSQL without validation, so invalid input can cause a 500."
+  ],
+  "F7": [
+   "DROP",
+   "Ember\u2019s named `each member in members` preserves the outer group context, so `automatic` resolves to the group\u2019s flag."
+  ],
+  "F8": [
+   "KEEP",
+   "Neither member-management action handles a rejected request or displays an error to the admin."
+  ],
+  "F9": [
+   "DROP",
+   "Routes declared directly inside `resources :groups`, outside a `member` block, supply the identifier as `group_id`."
+  ],
+  "F10": [
+   "DROP",
+   "With 60 members and a limit of 50, `showingLast` is already true at offset 50, so `next` returns before changing the offset."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "cost_usd": 0.21921039999999997
+}

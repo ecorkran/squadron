@@ -1,0 +1,53 @@
+{
+ "case": "keycloak-ke37038",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The top-level group creation guard accepts an all-groups VIEW grant without requiring MANAGE."
+  ],
+  "F2": [
+   "KEEP",
+   "The V2 lookup skips untyped per-group resources and can pass the all-groups resource UUID where user search and count expect actual group IDs."
+  ],
+  "F3": [
+   "DROP",
+   "The evaluator labels each returned permission with the evaluated resource\u2019s ID, so the extra ID filter does not change the result."
+  ],
+  "F4": [
+   "KEEP",
+   "Groups without individual resource rows can pass the all-groups member-view check but are omitted from the IDs used to filter user searches."
+  ],
+  "F5": [
+   "DROP",
+   "`toRepresentation` still filters each user through `usersEvaluator.canView` before mapping."
+  ],
+  "F6": [
+   "DROP",
+   "No callers of the removed methods were found; the remaining `canManageDefault` references belong to `RolePermissions`."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "cost_usd": 0.14995390000000003
+}

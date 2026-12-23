@@ -1,0 +1,51 @@
+{
+ "case": "discourse-graphite-ai7",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The mobile hint reverses the desktop color values, although the desktop `h5` rule does not match the rendered username."
+  ],
+  "F2": [
+   "KEEP",
+   "The 50% light-theme values reduce contrast and erase the color distinction between mobile headings and between group-member names and titles on both platforms."
+  ],
+  "F3": [
+   "KEEP",
+   "The mobile hint uses 30% versus desktop\u2019s 70% in the light theme, and the dark-theme values differ too."
+  ],
+  "F4": [
+   "KEEP",
+   "Group-member names use the same 50% color as titles on desktop and mobile, removing their color distinction."
+  ],
+  "F5": [
+   "DROP",
+   "The cited rule targets an `h5` link, but the username is rendered as a link inside a `span` with no `h5` ancestor."
+  ],
+  "F6": [
+   "KEEP",
+   "The mobile heading uses 50% instead of desktop\u2019s 20% in the light theme, reducing contrast; in the dark theme it is darker, not lighter."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  5,
+  6,
+  7
+ ],
+ "cost_usd": 0.10398770000000002
+}

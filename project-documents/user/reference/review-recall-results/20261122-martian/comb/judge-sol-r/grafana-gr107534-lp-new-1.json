@@ -1,0 +1,28 @@
+{
+ "case": "grafana-gr107534",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Reapplying interpolation to already-transformed targets sends parsed-label ad hoc filters to Loki twice on the time-split path and three times on the shard path."
+  ],
+  "F2": [
+   "KEEP",
+   "A target that interpolates to an empty expression now reaches shard processing and can make `runSplitQuery` crash if it has no other targets."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "cost_usd": 0.1055591
+}

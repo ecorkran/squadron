@@ -227,6 +227,45 @@ class TestSavedJsonCarriesPrIdentity:
             "reviewed_sha": _PR_HEAD_SHA,
         }
 
+    @pytest.mark.parametrize(
+        ("recipe_complete", "expected"), [(None, True), (True, True), (False, False)]
+    )
+    def test_a_json_review_file_says_whether_the_review_is_complete(
+        self,
+        cli_runner: CliRunner,
+        patched_host: dict[str, object],
+        pr_review_repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        recipe_complete: bool | None,
+        expected: bool,
+    ) -> None:
+        """A single-model review has no recipe; a recipe says for itself (389 D5)."""
+        from squadron.review.models import RecipeReviewInfo
+        from tests.cli.pr_post_support import arm, stub_review_result
+
+        recipe = (
+            None
+            if recipe_complete is None
+            else RecipeReviewInfo(name="duo", complete=recipe_complete, stage_section="")
+        )
+        result = stub_review_result(recipe=recipe)
+
+        def _fake(*_args: object, **kwargs: object) -> object:
+            kwargs["persist"].run(result)  # type: ignore[attr-defined]
+            return result
+
+        monkeypatch.setattr("squadron.cli.commands.review_pr._run_review_command", _fake)
+        out = tmp_path / "saved"
+        arm(patched_host)
+        run = cli_runner.invoke(
+            app, ["review", "pr", "83", "--no-tools", "--json", "--reviews-dir", str(out)]
+        )
+
+        assert run.exit_code == 0, run.output
+        (saved,) = out.glob("pr-83-review.code*.json")
+        assert json.loads(saved.read_text())["complete"] is expected
+
     def test_a_json_review_file_carries_pr_reviewed_sha_and_descriptions(
         self,
         cli_runner: CliRunner,

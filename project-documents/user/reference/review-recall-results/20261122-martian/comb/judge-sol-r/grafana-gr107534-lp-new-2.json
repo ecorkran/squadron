@@ -1,0 +1,30 @@
+{
+ "case": "grafana-gr107534",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Shard splitting now retains targets that interpolate to empty, and if one is the only target in its group, `runSplitQuery` filters it out and crashes on the empty request list."
+  ],
+  "F2": [
+   "KEEP",
+   "Split requests are templated again in `super.query`, which can expand literal variable references in substituted values and append duplicate post-parser ad hoc filters."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "cost_usd": 0.0885412
+}

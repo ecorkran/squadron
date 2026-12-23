@@ -1,0 +1,32 @@
+{
+ "case": "cal.com-ca22345",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The public type accepts team scope without a `teamId`, and the constructor silently turns that invalid input into a deny-all authorization condition."
+  ],
+  "F2": [
+   "KEEP",
+   "The returned SQL leaves the top-level `OR` ungrouped, so an additional `AND` constraint can apply to only one branch."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "cost_usd": 0.0131799
+}

@@ -1,0 +1,41 @@
+{
+ "case": "cal.com-ca22345",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Without filters, the org and team SQL fragments can let the second `OR` branch match rows that fail an added `AND` predicate."
+  ],
+  "F2": [
+   "DROP",
+   "The raw column names match the current view, so the loss of compile-time checking does not establish a behavior defect."
+  ],
+  "F3": [
+   "KEEP",
+   "The public type accepts team scope without `teamId`, but runtime validation silently turns it into a no-match condition."
+  ],
+  "F4": [
+   "DROP",
+   "The different API and caller-supplied view name do not break an existing caller or establish incorrect behavior."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  2,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "cost_usd": 0.023065899999999997
+}

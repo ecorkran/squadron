@@ -13,6 +13,35 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261223
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: CONCERNS)
+- revise-code:commit-2: PASS
+- revise-code:dispatch-3: PASS
+- revise-code:review-4: PASS (verdict: CONCERNS)
+- revise-code:commit-5: PASS
+
+### Slice 389: Judge PR Findings Before Posting — Complete
+
+- **Delivered:** `sq review pr --post --judge`, on a new review or `--from`, and the config key `review.pr_judge_model` (no default). Docs, CHANGELOG `[Unreleased]`. On `389-slice.judge-pr-findings-before-posting`, not merged.
+- **Commits:** `7ac867e3` test helpers; `c0823b48` saved review records completeness; `7d25297d` config key and shared pieces; `bb7ef484` judge call; `38dd7d1f` option checks; `61b64534` run and record; `4310d545` `--judge` on both paths; `7a0f161c`, `406feaec`, `89093c28` benchmark; `50a69c01` result and docs; then the live-run and closing commits.
+- **Benchmark:** `sol-r` (`openai/gpt-6.2-sol`) over two `haiku-line-pass` runs on 50 PRs raised precision 33.3%→37.9% and 33.7%→37.6% and lowered recall 61.9%→53.2% and 63.3%→56.8%; 26 of 121 dropped findings matched a golden comment; $8.97. No default for 388 is stated.
+- **Live run:** draft PR #426 (closed, branch deleted). Posted https://github.com/ecorkran/squadron/pull/426#issuecomment-8001471311 and https://github.com/ecorkran/squadron/pull/426#pullrequestreview-6483587835: 6 judged, 0 dropped, 6 threads; the one-command run judged 4, dropped 0. One false finding added to a copy of the saved review was dropped (`_Posted 7 of 8 findings._`).
+- **Deviations:** `new_review_retry` takes `dry_run`, so a preview is not retried as a real post (LLD D6 updated); `e16.py` matches dropped findings to golden comments by nearest title, not exact title, because the harness rewords about half.
+- **Tests:** format, lint and pyright clean; 13,303 passed, 8 skipped. Two timing tests in `tests/benchmark/test_testbed_relay.py` (untouched here) failed once on a loaded machine and passed on rerun.
+- **Seen:** every comb-template call, the judge included, logs a parser WARNING that the output has no `## Summary` verdict. It predates this slice.
+
 ### Slice 389: Judge PR Findings Before Posting — task breakdown complete
 
 - **Document:** `project-documents/user/tasks/389-tasks.judge-pr-findings-before-posting.md`, 20 tasks in one file. Tasks 1-8 are shared pieces and the judge call, 9-13 the CLI, 14-17 the benchmark measurement, 18-20 docs, validation and the live run.

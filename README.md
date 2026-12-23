@@ -332,6 +332,8 @@ sq review pr 42 --post --dry-run                  # preview the review comment
 sq review pr 42 --post                            # post it; re-posting updates the same comment
 sq review pr 42 --post --inline                   # also open each placeable concern as a review thread
 sq review pr 42 --post --from pr-42-review.code.json --drop F002   # post a saved --json review, minus F002
+sq config set review.pr_judge_model {model-alias}  # the model --judge calls (no default)
+sq review pr 42 --post --judge                    # post only the findings that model does not drop
 sq pr create --dry-run                            # open a PR from this branch, built from its slice, tasks, and commits
 ```
 

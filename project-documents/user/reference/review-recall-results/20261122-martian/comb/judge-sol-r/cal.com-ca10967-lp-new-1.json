@@ -1,0 +1,63 @@
+{
+ "case": "cal.com-ca10967",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Without a reference calendar ID, Google update and delete ignore the configured destination, and creation for legacy destinations with a null credential ID falls back to primary."
+  ],
+  "F2": [
+   "KEEP",
+   "Google Meet creation dereferences the first destination before it can fall back to Cal Video, throwing when no destination exists."
+  ],
+  "F3": [
+   "KEEP",
+   "Creation strips video credential IDs needed for cancellation, and location edits persist calendar references without routing IDs because the update result omits them."
+  ],
+  "F4": [
+   "KEEP",
+   "CalDAV, Office365, and Lark creation use the first destination for member credentials, and a null organizer destination prevents member destinations from being added at all."
+  ],
+  "F5": [
+   "KEEP",
+   "The catch maps known Prisma request errors to HTTP 400 and turns an empty dynamic user list into a generic HTTP 500."
+  ],
+  "F6": [
+   "KEEP",
+   "Disabling billing leaves the organization with neither slug field, causing subsequent team creation to reject it."
+  ],
+  "F7": [
+   "DROP",
+   "Prisma selects `users` as an array relation, and the default event also defines it as an array."
+  ],
+  "F8": [
+   "KEEP",
+   "If the new-booking lookup throws before references are loaded, the catch returns an empty result without logging the error, making failure indistinguishable from no calendar work."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  8,
+  9
+ ],
+ "cost_usd": 0.1415116
+}

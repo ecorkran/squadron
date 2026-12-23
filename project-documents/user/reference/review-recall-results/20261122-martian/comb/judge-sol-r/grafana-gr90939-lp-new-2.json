@@ -1,0 +1,15 @@
+{
+ "case": "grafana-gr90939",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {},
+ "decisions": {},
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2
+ ],
+ "cost_usd": 0.0
+}

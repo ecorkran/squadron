@@ -14,6 +14,7 @@ from squadron.recipes.model_ref import (
     ReviewModelError,
     classify_review_model,
     resolve_review_model_ref,
+    unusable_alias_reason,
     validate_recipe_review,
 )
 from squadron.recipes.recipe_search import production_recipe_dirs
@@ -290,3 +291,52 @@ def test_a_verifier_on_a_profile_with_no_key_variable_passes(
     monkeypatch.delenv(KEY_VARIABLE, raising=False)
 
     _validate("checked", dirs, "code", has_diff=True)
+
+
+# --- Slice 389: the shared alias check, as the PR judge uses it ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("alias", "reason"),
+    [
+        ("ver-blind", "judge 'ver-blind' has tool_use = false"),
+        ("ver-ghost", "judge 'ver-ghost' has no provider profile"),
+        ("ver-lost", "judge 'ver-lost': Profile 'no-such-profile' not found"),
+    ],
+)
+def test_an_alias_that_cannot_judge_gets_a_reason_naming_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, alias: str, reason: str
+) -> None:
+    _verified(tmp_path, "ver-1", monkeypatch)
+    monkeypatch.setenv(KEY_VARIABLE, "key")
+
+    assert str(unusable_alias_reason("judge", alias)).startswith(reason)
+
+
+@pytest.mark.parametrize("value", [None, ""], ids=["unset", "empty"])
+def test_a_judge_without_its_key_is_told_the_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    _verified(tmp_path, "ver-1", monkeypatch)
+    if value is None:
+        monkeypatch.delenv(KEY_VARIABLE, raising=False)
+    else:
+        monkeypatch.setenv(KEY_VARIABLE, value)
+
+    assert unusable_alias_reason("judge", "ver-1") == (
+        f"judge 'ver-1' needs {KEY_VARIABLE}, which is unset or empty"
+    )
+
+
+@pytest.mark.parametrize("alias", ["ver-1", "ver-sdk"])
+def test_a_usable_judge_alias_has_no_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, alias: str
+) -> None:
+    """``ver-sdk`` is on a profile with no key variable."""
+    _verified(tmp_path, "ver-1", monkeypatch)
+    if alias == "ver-1":
+        monkeypatch.setenv(KEY_VARIABLE, "key")
+    else:
+        monkeypatch.delenv(KEY_VARIABLE, raising=False)
+
+    assert unusable_alias_reason("judge", alias) is None

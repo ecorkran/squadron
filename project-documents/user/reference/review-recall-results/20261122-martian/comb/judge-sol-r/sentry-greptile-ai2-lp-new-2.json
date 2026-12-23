@@ -1,0 +1,77 @@
+{
+ "case": "sentry-greptile-ai2",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The advanced branch passes negative offsets directly to Django queryset slicing, which raises and returns a 500."
+  ],
+  "F2": [
+   "KEEP",
+   "The optimized paginator applies numeric rounding to audit-log datetimes and passes nonzero numeric cursor values into timestamp comparisons."
+  ],
+  "F3": [
+   "KEEP",
+   "The shared paginator clamps the forward query offset but still uses the original negative offset to build pagination links."
+  ],
+  "F4": [
+   "KEEP",
+   "The new gate grants the superuser-only option based on the stored flag without requiring an active superuser session."
+  ],
+  "F5": [
+   "KEEP",
+   "An organization API key with `org:write` can pass permissions without a member, and the handler then dereferences `None` even without opting in."
+  ],
+  "F6": [
+   "KEEP",
+   "Both unions use Redis\u2019s default SUM aggregation, so a duplicate payload gains an inflated score and can survive eviction ahead of newer spans."
+  ],
+  "F7": [
+   "KEEP",
+   "The same Redis keys now hold sorted sets, so workers and buffered data from different versions can trigger WRONGTYPE errors."
+  ],
+  "F8": [
+   "KEEP",
+   "The Lua cap silently discards spans, and the loader no longer enforces the configured span-count limit or reports over-limit segments."
+  ],
+  "F9": [
+   "KEEP",
+   "The shorter redirect walk can stop at an intermediate span and queue its data as a separate segment."
+  ],
+  "F10": [
+   "KEEP",
+   "The changed slice logic clamps forward offsets only, leaving negative previous-page offsets to raise in Django."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "cost_usd": 0.20024450000000002
+}

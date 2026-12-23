@@ -7,6 +7,7 @@ loader is tested against what the saver writes.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -191,3 +192,26 @@ def test_the_file_is_not_rewritten(tmp_path: Path) -> None:
     drop_findings(load(path).review, [load(path).review.findings[0].id])
 
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(("stored", "expected"), [(True, True), (False, False), (None, None)])
+def test_complete_is_read_from_the_file(
+    tmp_path: Path, stored: bool | None, expected: bool | None
+) -> None:
+    path = _saved(tmp_path, _result(_finding("one", Severity.CONCERN)))
+    data = json.loads(path.read_text())
+    if stored is not None:
+        data["complete"] = stored
+    path.write_text(json.dumps(data))
+
+    assert load(path).review.complete is expected
+
+
+def test_dropping_findings_keeps_complete_and_387s_verdict(tmp_path: Path) -> None:
+    """``--drop`` alone may still turn an incomplete review into PASS (issue #424)."""
+    review = replace(_loaded(tmp_path), complete=False)
+
+    dropped = drop_findings(review, [f.id for f in review.findings[:3]])
+
+    assert dropped.complete is False
+    assert dropped.verdict is Verdict.PASS

@@ -5,8 +5,14 @@ from __future__ import annotations
 import pytest
 
 from squadron.metrology.recall_run_models import StageKind, StageOutcome
-from squadron.recipes.recipe_outcome import RecipeProgress, RecipeStageResult
-from tests.recipes.support import stage
+from squadron.recipes.recipe_outcome import (
+    RecipeProgress,
+    RecipeStageResult,
+    recall_findings,
+    recall_findings_from_structured,
+)
+from squadron.review.models import Severity
+from tests.recipes.support import review_finding, review_result, stage
 
 FAILED = StageOutcome.HARNESS_FAILURE
 
@@ -48,3 +54,23 @@ def _repeat(n: int, outcome: StageOutcome = StageOutcome.OK) -> RecipeStageResul
 )
 def test_complete(stages: list[RecipeStageResult], complete: bool) -> None:
     assert RecipeProgress(stages=stages).complete is complete
+
+
+def test_structured_findings_recall_as_the_reviews_own_findings_do() -> None:
+    """389: the PR judge is sent the text a comb is, under the review's own ids."""
+    result = review_result(
+        [
+            review_finding("a fail", Severity.FAIL, "logic"),
+            review_finding("a historical one", category="error-handling"),
+            review_finding("an untagged one"),
+        ]
+    )
+
+    structured = recall_findings_from_structured(result.structured_findings)
+    original = recall_findings(result.findings)
+
+    assert [f.finding_id for f in structured] == [f.id for f in result.structured_findings]
+    assert [f.model_copy(update={"finding_id": ""}) for f in structured] == [
+        f.model_copy(update={"finding_id": ""}) for f in original
+    ]
+    assert original[1].category is not None and original[2].category is None

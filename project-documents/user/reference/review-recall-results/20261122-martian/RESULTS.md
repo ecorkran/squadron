@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261122
-dateUpdated: 20261217
+dateUpdated: 20261223
 status: draft
 ---
 
@@ -576,3 +576,64 @@ From stored entries, `e15.py`; 139 bug-type golden comments.
 - Adding those eight in the best order, picked with the key in hand, gives 90, 110, 118, 119 and then 120 for the last four.
 - Over every stored squadron entry and both judges, 132 of 139 were matched at least once. Many entries and two judges also give more chances of a lenient match.
 - Two overlapping runs understate what is left: 96 and 93 hits sharing 84 estimate 106 bugs by capture-recapture, against 139 in the key.
+
+## Added 2026-12-23: the PR judge on the 50 public PRs (slice 389)
+
+`sq review pr --judge` sends a review's CONCERN and FAIL findings, the coverage finding excepted, to a judge in one call with the shipped comb prompt, and posts without the ones it drops. It was measured on the two stored `haiku-line-pass` runs of 2026-12-15 (`lp-new` 1 and 2): `judge_pr.py` ran the judge over each review through the shipped functions, `e16.py` lists what it dropped, and `e14.py` scored the entries. The judge was `openai/gpt-6.2-sol` through the `sol-r` alias. Earlier `sol-r` numbers in this file are GPT-6.1 Sol and do not carry over.
+
+Harness judge Sonnet 5.5 through `judge_sdk_proxy.py`, strict profile, titles only, CONCERN and FAIL, without `--outside`, so the unjudged rows differ slightly from the 2026-12-15 ones, which used it. All four entries have 50 PRs, none missing and none with an error. 139 bug-type golden comments, 66 critical or high.
+
+| Entry | PRs | Recall | Precision | Hits | False flags | Critical+high |
+|---|---|---|---|---|---|---|
+| `sq-lpnew1-gate-t`, unjudged | 50 | 61.9% | 33.3% | 86 | 172 | 48/66 |
+| `sq-lpnew1-judged-t` | 50 | 53.2% | 37.9% | 74 | 121 | 41/66 |
+| `sq-lpnew2-gate-t`, unjudged | 50 | 63.3% | 33.7% | 88 | 173 | 46/66 |
+| `sq-lpnew2-judged-t` | 50 | 56.8% | 37.6% | 79 | 131 | 42/66 |
+
+**Judge calls**
+
+| Run | Findings sent | Dropped | Dropped FAIL | Undecided | Dropped that matched a golden comment | Judge cost |
+|---|---|---|---|---|---|---|
+| 1 | 264 | 64 | 5 | 0 | 12 | $4.60 |
+| 2 | 263 | 57 | 5 | 0 | 14 | $4.36 |
+| both | 527 | 121 | 10 | 0 | 26 | $8.97, $0.09 a review |
+
+- No judge call failed.
+- The judge raised precision by about 4 points (4.6 and 3.9) and lowered recall by 6.5 to 8.7 points. It removed 51 and 42 false flags and, net, 12 and 9 golden comments, of them 7 and 4 critical or high.
+- About one dropped finding in five (26 of 121) matched a golden comment.
+- In run 1 all 12 of those comments are lost in the judged entry. In run 2, 12 of the 14 are lost and 2 are still hit by another finding. The net change in run 2 is 9 and not 12 because the two entries were judged in separate harness calls, which do not match identically.
+- A dropped finding is matched to a golden comment by the nearest title (`e16.py`), because the harness's extract step rewords about half the titles. The two matches under 0.6 in the whole set were read by hand and are correct.
+- Whether each reason below is right was not checked against the code.
+- One run of the judge per review, one judge model, one benchmark of public PRs that newer models may have seen in training. The judge was not run over `sol-r`'s own reviews or on our own code.
+- No default for slice 388 follows from this section. Its design decides that.
+
+**Every dropped finding that matched a golden comment** ("Still hit" means another finding of the judged entry still matched that comment):
+
+| Run | PR | Finding | Golden comment | Title | Judge's reason | Still hit |
+|---|---|---|---|---|---|---|
+| 1 | keycloak-ke36880 | CONCERN | High, bug | V2-only realms: role and group cleanup on removal is now skipped | The guard skips those branches, but they clean up legacy role and group permission records that the V2 schema does not create. | no |
+| 1 | sentry-ge80528 | CONCERN | High, bug | Occurrence context discards the computed `schedule_type` display value | The refactor moves the helper without changing its behavior: the occurrence still emits the numeric `schedule_type` that the existing test expects. | no |
+| 1 | sentry-ge77754 | CONCERN | Low, style | Test name contains a typo: "inalid" | The typo in the test name does not affect test discovery or behavior. | no |
+| 1 | sentry-ge77754 | CONCERN | Medium, bug | `to_dict()` returns a datetime that is passed as Celery task kwargs | The task uses the configured pickle serializer, which supports `datetime` values. | no |
+| 1 | grafana-gr103633 | CONCERN | High, security | Cache-hit denials are also counted as cache misses in `Check` | `Check` records a hit only when cached permissions allow access or an explicit cached denial returns early, so no request increments both counters. | no |
+| 1 | discourse-graphite-ai10 | CONCERN | High, bug | Fabricators are in the wrong files | The fabricator filenames are swapped, but that does not change how the fabricators load or behave. | no |
+| 1 | discourse-graphite-ai3 | CONCERN | Medium, concurrency | Blocklist lookup mutates stats inside a validator, so one signup attempt is counted twice | Both validations run, but the failed `user.save` rolls back the second increment, leaving only one persisted count. | no |
+| 1 | discourse-graphite-ai5 | CONCERN | Low, bug | `align-items` mixin emits a nonexistent `-ms-align-items` property | `-ms-align-items` is ignored, but `-ms-flex-align` already provides the IE10 fallback, so the extra declaration causes no behavior defect. | no |
+| 1 | discourse-graphite-ai4 | CONCERN | Critical, security | Layout puts `request.referer` into a JavaScript string with HTML escaping | The finding shows neither a script breakout nor a broken target-origin check; `postMessage` ignores the referrer’s path and query. | no |
+| 1 | cal.com-ca11059 | FAIL | High, bug | Computed schema keys from `z.string().toString()` never match real token fields | The optional computed property overwrites the numeric one, so the schema does not require the placeholder property as claimed. | no |
+| 1 | cal.com-ca7232 | CONCERN | High, data | Immediate-delete email branch returns without removing or updating the reminder row | The immediate callers delete the parent workflow, step, or original booking, which cascades to the reminder rows. | no |
+| 1 | cal.com-ca10600 | CONCERN | Low, style | Default export in `BackupCode.tsx` is named `TwoFactor` instead of `BackupCode` | The mismatched function name does not affect how the default-exported component is imported or rendered. | no |
+| 2 | keycloak-ke33832 | CONCERN | Low, perf | `concatenatedRSToASN1DER` computes two ASN1 encodings and discards them | The discarded encodings duplicate work but do not change the result or cause an identified failure. | no |
+| 2 | sentry-greptile-ai5 | CONCERN | High, bug | Mutual-exclusion check is bypassed when age or timestamp is 0 | When one field is zero and the other is nonzero, the zero-valued field’s validator still rejects the pair. | no |
+| 2 | sentry-ge80528 | CONCERN | High, bug | `get_monitor_environment_context` computes a `schedule_type` display value and then returns the unmodified config | The display conversion is unused, but the event payload test explicitly expects a numeric `schedule_type`. | no |
+| 2 | sentry-ge77754 | CONCERN | Medium, bug | `to_dict()` returns a raw datetime that is then passed as a Celery task kwarg | The task uses Sentry’s configured pickle serializer, which preserves `datetime` values across the round trip. | no |
+| 2 | grafana-gr106778 | CONCERN | Medium, bug | FilterView's grafana branch lost its React key | The missing key triggers a React warning, but results only append and filter changes remount the list, so row state cannot migrate as claimed. | no |
+| 2 | grafana-gr76186 | CONCERN | Low, bug | Trace ID field removed from the request-completed log line | The tracing service registers a contextual log provider that adds `traceID` when the request context contains a valid span. | no |
+| 2 | discourse-graphite-ai10 | CONCERN | High, bug | Category fabricators are in the wrong file | The fabricator filenames are swapped, but the definitions still register by name, so the mismatch does not change behavior. | no |
+| 2 | discourse-graphite-ai7 | FAIL | Medium, bug | Desktop topic-post `.username a` light lightness changed from 30% to 70% | The cited rule targets an `h5` link, but the username is rendered as a link inside a `span` with no `h5` ancestor. | yes |
+| 2 | discourse-graphite-ai8 | CONCERN | Medium, bug | Offset is clamped to `user_count` instead of `user_count - limit`, which can request an empty last page | With 60 members and a limit of 50, `showingLast` is already true at offset 50, so `next` returns before changing the offset. | yes |
+| 2 | discourse-graphite-ai8 | FAIL | High, bug | Member add/remove controller actions read `group_id`, but the nested routes likely supply `:id` | Routes declared directly inside `resources :groups`, outside a `member` block, supply the identifier as `group_id`. | no |
+| 2 | discourse-graphite-ai5 | CONCERN | Low, bug | `align-items` mixin emits a nonexistent `-ms-align-items` property | Browsers ignore the invalid declaration, while `-ms-flex-align` already provides the intended legacy alignment. | no |
+| 2 | discourse-graphite-ai4 | CONCERN | Medium, security | `X-Frame-Options` is set to a non-standard value | `ALLOWALL` is nonstandard, but browsers that ignore it still permit the intended framing, so the finding establishes no behavior defect. | no |
+| 2 | cal.com-ca7232 | CONCERN | High, data | Immediate-delete branch skips the database cleanup that the other branches perform | Cron deletes expired email reminders regardless of `cancelled`, and workflow or step deletion removes their reminders by cascade. | no |
+| 2 | cal.com-ca10600 | CONCERN | Low, style | New BackupCode component is named `TwoFactor`, not `BackupCode` | The default export’s internal name is misleading, but it does not change how consumers import or render the component. | no |

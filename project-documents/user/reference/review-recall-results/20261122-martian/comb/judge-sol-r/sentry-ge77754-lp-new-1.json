@@ -1,0 +1,47 @@
+{
+ "case": "sentry-ge77754",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The default timestamp is computed at import time and reused instead of recording when each source is created."
+  ],
+  "F2": [
+   "KEEP",
+   "Invalid payloads can silently bypass the loop guard because parse failures become `None` and string IDs do not match integer IDs."
+  ],
+  "F3": [
+   "KEEP",
+   "The integration-wide check skips other linked issues on the same integration, leaving their assignees stale after an inbound change."
+  ],
+  "F4": [
+   "DROP",
+   "The task uses the configured pickle serializer, which supports `datetime` values."
+  ],
+  "F5": [
+   "DROP",
+   "The typo in the test name does not affect test discovery or behavior."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "cost_usd": 0.037668900000000005
+}

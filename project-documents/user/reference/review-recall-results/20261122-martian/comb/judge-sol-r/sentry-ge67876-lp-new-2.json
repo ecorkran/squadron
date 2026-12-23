@@ -1,0 +1,51 @@
+{
+ "case": "sentry-ge67876",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Reinstalling an active Integration with no organization link or `sender` metadata raises `KeyError`."
+  ],
+  "F2": [
+   "KEEP",
+   "The OAuth callback checks a constant shared across sessions rather than a value tied to the initiating request."
+  ],
+  "F3": [
+   "KEEP",
+   "If the webhook has not created the Integration row, setup can link the installation without verifying that the authenticated user installed it."
+  ],
+  "F4": [
+   "KEEP",
+   "The second lookup excludes inactive rows and reports an authenticity error even though no sender comparison took place."
+  ],
+  "F5": [
+   "KEEP",
+   "The parsing block silently swallows exceptions, while token-request failures and GitHub `/user` HTTP errors escape without rendering the setup error page."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "cost_usd": 0.0677723
+}

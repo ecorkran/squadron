@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError, field_validator
@@ -60,6 +60,8 @@ class _SavedFile(BaseModel):
     model: str | None = None
     verdict: Verdict
     structured_findings: list[_SavedFinding]
+    #: Absent in a file saved before 389: whether that review was whole is not known.
+    complete: bool | None = None
 
     @field_validator("reviewed_sha")
     @classmethod
@@ -131,6 +133,7 @@ def load(path: Path) -> SavedPrReview:
         verdict=saved.verdict,
         findings=findings,
         total_findings=len(findings),
+        complete=saved.complete,
     )
     pr = saved.pr
     return SavedPrReview(pr.host, pr.owner, pr.repository, pr.number, pr.url, review)
@@ -152,10 +155,6 @@ def drop_findings(review: PostableReview, ids: Iterable[str]) -> PostableReview:
     if not wanted:
         return review
     kept = [finding for finding in review.findings if finding.id not in set(wanted)]
-    return PostableReview(
-        reviewed_sha=review.reviewed_sha,
-        model=review.model,
-        verdict=verdict_from_severities(finding.level for finding in kept),
-        findings=kept,
-        total_findings=review.total_findings,
+    return replace(
+        review, verdict=verdict_from_severities(finding.level for finding in kept), findings=kept
     )

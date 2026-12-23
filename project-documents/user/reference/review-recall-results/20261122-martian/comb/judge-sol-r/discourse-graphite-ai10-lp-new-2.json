@@ -1,0 +1,103 @@
+{
+ "case": "discourse-graphite-ai10",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9,
+  "F11": 10,
+  "F12": 11,
+  "F13": 12,
+  "F14": 13,
+  "F15": 14
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Both category queries index the first row without checking whether the result is empty, so the migration can abort before reaching its fallback."
+  ],
+  "F2": [
+   "KEEP",
+   "The migration inserts legacy host text directly into SQL, so an apostrophe can break the statement and a trailing carriage return is preserved."
+  ],
+  "F3": [
+   "DROP",
+   "The fabricator filenames are swapped, but the definitions still register by name, so the mismatch does not change behavior."
+  ],
+  "F4": [
+   "KEEP",
+   "Unknown IDs leave update and destroy dereferencing nil, and a missing `embeddable_host` parameter is indexed before it is checked."
+  ],
+  "F5": [
+   "KEEP",
+   "A rejected delete skips row removal and has no handler to show the administrator an error."
+  ],
+  "F6": [
+   "DROP",
+   "`EmbeddingSerializer` inherits `embed :ids, include: true` from `ApplicationSerializer`, so the association does not need to repeat `include: true`."
+  ],
+  "F7": [
+   "KEEP",
+   "For REST-marked payloads, hydration calls `.map()` on every `_ids` value without checking that it is an array."
+  ],
+  "F8": [
+   "DROP",
+   "The type spellings differ, but the cited add-and-save path never puts the new host in the identity map, so it does not create the claimed duplicate entries."
+  ],
+  "F9": [
+   "KEEP",
+   "Imports from unlisted hosts now pass no category and fall back to Uncategorized instead of honoring the former global embed category."
+  ],
+  "F10": [
+   "KEEP",
+   "Neither the model nor the migration prevents duplicate hosts or nonexistent category IDs, and lookup silently takes the first match."
+  ],
+  "F11": [
+   "KEEP",
+   "The new format validation rejects legacy hostnames such as `example.technology`, so migrated rows with those values cannot be saved unchanged."
+  ],
+  "F12": [
+   "KEEP",
+   "Lookup lowercases the stored host but not the parsed referer host, so a mixed-case referer can be rejected."
+  ],
+  "F13": [
+   "DROP",
+   "The replacement affects only the first underscore, but no current admin model name requires replacing more than one."
+  ],
+  "F14": [
+   "KEEP",
+   "An omitted host reaches the validation callback as nil, and `sub!` raises before a validation error can be returned."
+  ],
+  "F15": [
+   "DROP",
+   "The stale test description does not change which method the spec exercises."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4,
+  6,
+  8,
+  9,
+  10,
+  11,
+  13,
+  15,
+  16,
+  17,
+  18
+ ],
+ "cost_usd": 0.12042150000000001
+}

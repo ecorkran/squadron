@@ -1,0 +1,33 @@
+{
+ "case": "keycloak-ke37634",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The matcher reads across the token-type/grant boundary and rejects equality, so it can accept IDs with the wrong grant and throw on short prefixes."
+  ],
+  "F2": [
+   "KEEP",
+   "The constructor checks `grantType` twice and accepts a null `rawTokenId`, which the encoder then renders as the literal `null`."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "cost_usd": 0.0178614
+}

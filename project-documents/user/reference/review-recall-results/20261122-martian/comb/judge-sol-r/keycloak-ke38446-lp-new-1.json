@@ -1,0 +1,61 @@
+{
+ "case": "keycloak-ke38446",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The helper sends raw recovery codes to user storage, and the test provider stores them verbatim rather than hashing them as the local path does."
+  ],
+  "F2": [
+   "KEEP",
+   "The test provider accepts matching recovery codes without consuming them, so an accepted code remains valid."
+  ],
+  "F3": [
+   "KEEP",
+   "A successful federated update leaves the old local credential in place, and validation still falls back to it if the federated validator rejects the code."
+  ],
+  "F4": [
+   "KEEP",
+   "The rebuilt credential loses its ID, and exhaustion cleanup targets Keycloak\u2019s own store rather than the external provider."
+  ],
+  "F5": [
+   "DROP",
+   "The authenticator already imports `org.keycloak.models.utils.RecoveryAuthnCodesUtils`."
+  ],
+  "F6": [
+   "DROP",
+   "The alias is misspelled, but the execution resolves its configuration by ID, not by alias."
+  ],
+  "F7": [
+   "DROP",
+   "The literal matches the factory\u2019s provider ID, and `CredentialProvider` is already imported."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "cost_usd": 0.0978132
+}

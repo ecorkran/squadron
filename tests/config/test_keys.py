@@ -19,6 +19,7 @@ from squadron.config.keys import (
     CONTEXT_WARN_SHARE_KEY,
     DOCUMENT_MAX_LINES_KEY,
     FOREGROUND_IDLE_TIMEOUT_KEY,
+    REVIEW_PR_JUDGE_MODEL_KEY,
     REVIEW_RECIPE_STAGE_SLOW_KEY,
     RUN_HEARTBEAT_INTERVAL_KEY,
     get_default,
@@ -351,3 +352,13 @@ class TestDocumentMaxLinesKey:
     def test_a_set_value_round_trips(self, patch_config_paths: dict[str, Path]) -> None:
         set_config(DOCUMENT_MAX_LINES_KEY, "300")
         assert get_config(DOCUMENT_MAX_LINES_KEY) == 300
+
+
+class TestPrJudgeModelKey:
+    """389 D9: the PR judge's model, unset until an operator sets it."""
+
+    def test_it_is_a_string_key_with_no_default(self, patch_config_paths: dict[str, Path]) -> None:
+        key = CONFIG_KEYS[REVIEW_PR_JUDGE_MODEL_KEY]
+
+        assert (key.name, key.type_, key.default) == (REVIEW_PR_JUDGE_MODEL_KEY, str, None)
+        assert get_config(REVIEW_PR_JUDGE_MODEL_KEY) is None

@@ -1,0 +1,66 @@
+{
+ "case": "cal.com-ca10600",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The new backup-code branch can authenticate a password-protected account without verifying its password."
+  ],
+  "F2": [
+   "KEEP",
+   "The unconditional array write lets concurrent logins accept the same code or restore a code another login consumed."
+  ],
+  "F3": [
+   "KEEP",
+   "Escape or overlay dismissal bypasses the settings refresh, leaving the switch stale and unsaved codes unrecoverable through the UI after reload."
+  ],
+  "F4": [
+   "KEEP",
+   "The handler shows a success toast before the clipboard write resolves, so a rejected write still appears successful."
+  ],
+  "F5": [
+   "KEEP",
+   "Both verification paths strip dashes but reject otherwise matching codes entered in uppercase or with surrounding whitespace."
+  ],
+  "F6": [
+   "DROP",
+   "The omission affects the context type, but the runtime session query does not select `backupCodes`, so the finding identifies no current leak."
+  ],
+  "F7": [
+   "DROP",
+   "The mismatched function name does not affect how the default-exported component is imported or rendered."
+  ],
+  "F8": [
+   "DROP",
+   "The full modal contains no remaining `TextField` references."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "cost_usd": 0.0667491
+}

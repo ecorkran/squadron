@@ -1,0 +1,62 @@
+{
+ "case": "keycloak-ke37429",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Both Lithuanian bundles contain Italian TOTP setup instructions."
+  ],
+  "F2": [
+   "KEEP",
+   "The `zh_CN` account bundle uses Traditional Chinese characters in its TOTP setup instruction."
+  ],
+  "F3": [
+   "KEEP",
+   "The independent prefix and suffix scans can overlap, causing the diagnostic\u2019s substring call to throw instead of reporting illegal HTML."
+  ],
+  "F4": [
+   "KEEP",
+   "The account and admin UIs pass the English message to i18next, which leaves the Java MessageFormat placeholders and choice expression literal."
+  ],
+  "F5": [
+   "KEEP",
+   "Normalization removes entire matched choice blocks for the specified keys, so the HTML policy never inspects their branch text."
+  ],
+  "F6": [
+   "KEEP",
+   "Bundle-loading I/O failures become unchecked exceptions and bypass `verify()`\u2019s `MojoExecutionException` wrapper."
+  ],
+  "F7": [
+   "KEEP",
+   "Both edited HTML email bodies contain a literal stray `n` at the start of a paragraph."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "cost_usd": 0.0739973
+}

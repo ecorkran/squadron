@@ -213,6 +213,12 @@ answers:
     confidence: medium
     caveats: "Judge changed mid-run (OpenRouter credits ran out): all four entries were judged again by Sonnet 5.5 through the Claude subscription, so these figures do not compare with the Sonnet 4.5 entries. The ten cases' labels are an agent's, blind to template, and were not checked by a person. Two public runs per template."
     evidence: [20261122-martian/RESULTS.md, 20261122-martian/e13.py, 20261122-martian/ten_case_hits.py]
+  - id: pr_judge_before_posting
+    question: Does a judge over a PR review's CONCERN and FAIL findings before posting (sq review pr --judge, slice 389) remove false findings without losing real ones?
+    answer: "It removes false findings and loses real ones with them. Judge openai/gpt-6.2-sol, default effort, one call a review with the shipped comb prompt, over two stored haiku-line-pass runs on the public benchmark, unjudged to judged, recall / precision: run 1 61.9% / 33.3% to 53.2% / 37.9% (86 to 74 hits of 139, 172 to 121 false flags, critical or high 48 to 41 of 66); run 2 63.3% / 33.7% to 56.8% / 37.6% (88 to 79 hits, 173 to 131 false flags, critical or high 46 to 42 of 66). 527 findings sent, 121 dropped (10 of them FAIL), 0 undecided, no failed call; 26 dropped findings matched a golden comment. Judge cost $8.97 over 100 reviews, $0.09 a review."
+    confidence: medium
+    caveats: two review runs, one judge run each, one harness judge (Claude Sonnet 5.5), titles only and without --outside, one public benchmark that newer models may have seen; the judge's reasons for dropping real findings were not checked against the code; not measured on our own code or with other judge or reviewer models; earlier sol-r numbers in this file are GPT-6.1 Sol and do not carry over; no default for slice 388 follows from it
+    evidence: [20261122-martian/RESULTS.md, 20261122-martian/judge_pr.py, 20261122-martian/e16.py, 20261122-martian/e14.py]
 
 ideas:   # recipes and results not to lose
   line_pass_pair:

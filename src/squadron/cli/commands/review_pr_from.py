@@ -6,22 +6,31 @@ and its ``reviewed_sha`` is the reviewed sha everywhere the post step uses one.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 from pathlib import Path
 
 import click
 import typer
-from rich.console import Console
-from rich.markup import escape
 
 from squadron.cli.commands.pr import render_code_host_error, resolve_and_fetch_pull_request
+from squadron.cli.commands.refusal import refuse
+from squadron.cli.commands.review_pr_judge import (
+    apply_judgement,
+    judge_failure,
+    run_judge,
+    saved_review_retry,
+)
 from squadron.cli.commands.review_pr_post import post_review
 from squadron.codehost.errors import CodeHostError
 from squadron.codehost.models import pr_key
-from squadron.review.saved_pr_review import SavedReviewError, drop_findings, load
-
-_logger = logging.getLogger(__name__)
+from squadron.recipes.comb_call import StageModel
+from squadron.recipes.pr_judge import JudgeError
+from squadron.review.saved_pr_review import (
+    SAVE_HINT,
+    SavedReviewError,
+    drop_findings,
+    load,
+)
 
 #: The options that only shape a review run or its output and save, as (parameter name,
 #: flag). Nothing is reviewed or saved under ``--from``, so each would be silently ignored.
@@ -40,13 +49,6 @@ REVIEW_RUN_OPTIONS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _refuse(message: str) -> typer.Exit:
-    """Log ``message`` at WARNING, print it in red on stderr, and return the exit to raise."""
-    _logger.warning(message)
-    Console(stderr=True).print(f"[red]{escape(message)}[/red]")
-    return typer.Exit(code=1)
-
-
 def _was_passed(ctx: typer.Context, name: str) -> bool:
     source = ctx.get_parameter_source(name)
     return source is not None and source is not click.core.ParameterSource.DEFAULT
@@ -57,14 +59,14 @@ def check_from_options(
 ) -> None:
     """The refusals that need no host call and no file read (D14's first two rows)."""
     if drop and from_file is None:
-        raise _refuse("--drop requires --from")
+        raise refuse("--drop requires --from")
     if from_file is None:
         return
     if not post:
-        raise _refuse("--from requires --post")
+        raise refuse("--from requires --post")
     for name, flag in REVIEW_RUN_OPTIONS:
         if _was_passed(ctx, name):
-            raise _refuse(f"{flag} cannot be used with --from: no review runs, so it would do nothing")
+            raise refuse(f"{flag} cannot be used with --from: no review runs, so it would do nothing")
 
 
 def drop_ids(values: Sequence[str] | None) -> list[str]:
@@ -80,13 +82,19 @@ def post_saved_review(
     drop: Sequence[str] | None,
     dry_run: bool,
     inline: bool,
+    judge_model: StageModel | None,
 ) -> None:
-    """Load, drop, fetch the PR, check it is the file's, then the post step unchanged."""
+    """Load, drop, fetch the PR, check it is the file's, then the post step unchanged.
+
+    With *judge_model*, the judge checks what is left before the post step (389).
+    """
     try:
         saved = load(from_file)
         review = drop_findings(saved.review, drop_ids(drop))
     except SavedReviewError as exc:
-        raise _refuse(str(exc)) from exc
+        raise refuse(str(exc)) from exc
+    if judge_model is not None and review.complete is None:
+        raise refuse(f"{from_file} does not say whether its review is complete. {SAVE_HINT}")
 
     try:
         host, resolved, fetched = resolve_and_fetch_pull_request(target, checkout_cwd)
@@ -97,13 +105,32 @@ def post_saved_review(
     record = resolved.record
     file_key = pr_key(saved.host, saved.owner, saved.repository, saved.number)
     if file_key != record.key:
-        raise _refuse(f"{from_file} is a review of {file_key}, not of {record.key}")
+        raise refuse(f"{from_file} is a review of {file_key}, not of {record.key}")
+    if judge_model is not None and fetched.head_sha != review.reviewed_sha:
+        # The judge checks claims against the code, so it must be the code that was reviewed.
+        raise refuse(
+            f"--judge needs the pull request at the reviewed commit: {from_file} reviewed "
+            f"{review.reviewed_sha}, the pull request is at {fetched.head_sha}. Run a new review."
+        )
     if inline and fetched.head_sha != review.reviewed_sha:
-        raise _refuse(
+        raise refuse(
             f"--inline needs the pull request at the reviewed commit: {from_file} reviewed "
             f"{review.reviewed_sha}, the pull request is at {fetched.head_sha}. "
             "Run a new review, or post without --inline."
         )
+    if judge_model is not None:
+        try:
+            judgement = run_judge(
+                review,
+                model=judge_model,
+                runner=host.runner,
+                record=record,
+                fetched=fetched,
+                checkout_cwd=checkout_cwd,
+            )
+            review = apply_judgement(review, judgement, review_file=from_file, dry_run=dry_run)
+        except JudgeError as exc:
+            raise judge_failure(exc, retry=saved_review_retry(from_file)) from exc
     post_review(
         host,
         record,

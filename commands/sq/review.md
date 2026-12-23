@@ -268,6 +268,8 @@ Optional flags:
 - `--post`: post the review to the pull request as one comment
 - `--inline`: with `--post`, also open each placeable `concern`/`fail` finding as a review thread
   on its line (requires `--post`)
+- `--judge`: with `--post`, have the model in `review.pr_judge_model` check each `concern`/`fail`
+  finding against the code first, and post only what it does not drop (requires `--post`)
 - `--dry-run`: print the comment that `--post` would write, without writing it (requires
   `--post`)
 - `--from FILE`: with `--post`, post the review saved by `sq review pr --json` instead of
@@ -280,10 +282,13 @@ Optional flags:
   never re-run a finished review with it.
 - **On a non-zero exit from `--post`, show the output.** Do not re-run the review to retry the
   post: a re-run is a second paid review.
-- **Pass `--inline`, `--from` and `--drop` only when the operator typed them.** `--inline`
-  writes review threads to the pull request. A post that failed after the summary was written
-  leaves the summary there: show the output, and do not retry it.
+- **Pass `--inline`, `--judge`, `--from` and `--drop` only when the operator typed them.**
+  `--inline` writes review threads to the pull request. A post that failed after the summary was
+  written leaves the summary there: show the output, and do not retry it.
 - **`--from` posts a review already saved by `--json`.** It runs no review and saves nothing.
+- **A failed judge posts nothing.** A review saved with `--json` is retried with `--post --from
+  FILE --judge`, with no second review; a markdown review can only be retried by a new review.
+  Run either only when the operator asks for it.
 
 Example: `sq review pr 116 --model glm53 --post`
 

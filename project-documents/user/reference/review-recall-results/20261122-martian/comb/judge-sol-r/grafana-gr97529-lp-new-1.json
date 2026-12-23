@@ -1,0 +1,32 @@
+{
+ "case": "grafana-gr97529",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Concurrent cache misses can build separate indexes for the same key, and the last build can overwrite an index that has already received a watch update."
+  ],
+  "F2": [
+   "KEEP",
+   "The new startup log calls `TotalDocs` after launching the watcher, so its unlocked cache iteration can race with a watcher-triggered cache write and crash the process."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "cost_usd": 0.0199388
+}

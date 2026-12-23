@@ -266,6 +266,7 @@ def captured_review(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
 
     class _Result:
         verdict = "PASS"
+        recipe = None
 
     def _fake(*args: object, **kwargs: object) -> _Result:
         calls.append({"args": args, **kwargs})
@@ -623,6 +624,7 @@ def test_a_recipe_review_saves_once_through_the_persist_step(
 
     class _Result:
         verdict = "PASS"
+        recipe = None
 
     calls: list[dict[str, object]] = []
 
