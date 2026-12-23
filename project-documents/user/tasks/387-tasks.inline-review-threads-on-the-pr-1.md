@@ -362,17 +362,17 @@ Commits with Task 6.
 
 A read-only capture. Follow `tests/codehost/fixtures/gh/README.md`: real responses only.
 
-- [ ] **9.1 Capture**
-  - [ ] Find a public PR with at least one resolved and one outdated thread: list recently merged
+- [x] **9.1 Capture**
+  - [x] Find a public PR with at least one resolved and one outdated thread: list recently merged
         PRs of a busy public repository (`gh pr list --repo cli/cli --state merged --limit 30`),
         run the new `REVIEW_THREADS_QUERY` on each with `gh api graphql`, and keep the first
         answer that has both `isResolved: true` and `isOutdated: true`. Save it as
         `reviewthreads-with-state.json`
-  - [ ] Add a README table row: the file, the command, and the source repository and PR in
+  - [x] Add a README table row: the file, the command, and the source repository and PR in
         Notes. If `gh --version` differs from the README's, add the version to that row's Notes
-  - [ ] Effort: 1
-- [ ] **9.2 Check**
-  - [ ] The fixture has thread-level `id`, `isResolved`, `isOutdated`, and a first comment with
+  - [x] Effort: 1
+- [x] **9.2 Check**
+  - [x] The fixture has thread-level `id`, `isResolved`, `isOutdated`, and a first comment with
         `line: null` on the outdated thread. If a field name differs from the query, fix the
         query (D7: shapes are confirmed against fixtures)
 
@@ -383,22 +383,22 @@ Commits with Task 10, whose tests read the fixture.
 
 ## Task 10 — `list_marked_threads` (D4, D7)
 
-- [ ] **10.1 Implement**
-  - [ ] Parsing in new `codehost/github_reviews.py`: raw page nodes → `ReviewThread`. The first
+- [x] **10.1 Implement**
+  - [x] Parsing in new `codehost/github_reviews.py`: raw page nodes → `ReviewThread`. The first
         comment's `body`, author and `url`. `line` is `None` when the thread is outdated or the
         host sends `null`
-  - [ ] `CodeHost.list_marked_threads(record, *, marker)` on the protocol. `GitHubCli` delegates
+  - [x] `CodeHost.list_marked_threads(record, *, marker)` on the protocol. `GitHubCli` delegates
         to `github_reviews` and the shared pager. It returns the threads whose first comment's
         `body` **starts with** `marker`, any author, resolved or not
-  - [ ] Truncation at `MAX_DISCUSSION_PAGES` logs one WARNING and raises
+  - [x] Truncation at `MAX_DISCUSSION_PAGES` logs one WARNING and raises
         `ReviewThreadsTruncatedError`
-  - [ ] Effort: 2
-- [ ] **10.2 Tests** (`tests/codehost/test_github_reviews.py`, new)
-  - [ ] The captured fixture parses: resolved, outdated, `line None`, author, body, url
-  - [ ] A thread whose first comment quotes the marker after line one is not returned. A
+  - [x] Effort: 2
+- [x] **10.2 Tests** (`tests/codehost/test_github_reviews.py`, new)
+  - [x] The captured fixture parses: resolved, outdated, `line None`, author, body, url
+  - [x] A thread whose first comment quotes the marker after line one is not returned. A
         `…#42` marker is not returned for PR #4 (design test cases)
-  - [ ] A thread by another login with the marker is returned
-  - [ ] A full last page → `ReviewThreadsTruncatedError` and one WARNING
+  - [x] A thread by another login with the marker is returned
+  - [x] A full last page → `ReviewThreadsTruncatedError` and one WARNING
 
 **Commit**: `feat: list squadron-marked review threads over gh`
 

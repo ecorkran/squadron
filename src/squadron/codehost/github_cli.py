@@ -31,6 +31,7 @@ from squadron.codehost.errors import (
     PullRequestCreationRejectedError,
     PullRequestNotFoundError,
     ReferenceIsPullRequestError,
+    ReviewThreadsTruncatedError,
     TargetUnresolvableError,
 )
 from squadron.codehost.github_config import read_gh_hosts
@@ -50,6 +51,7 @@ from squadron.codehost.github_queries import (
     PR_QUERY,
     REVIEW_THREADS_QUERY,
 )
+from squadron.codehost.github_reviews import marked_threads
 from squadron.codehost.models import (
     FetchedRange,
     HostComment,
@@ -59,6 +61,7 @@ from squadron.codehost.models import (
     RepositoryLocator,
     ResolvedPullRequest,
     ReviewDiscussion,
+    ReviewThread,
 )
 from squadron.codehost.refs import fetch_and_range
 from squadron.codehost.targets import PullRequestTarget
@@ -410,6 +413,23 @@ class GitHubCli:
                 len(discussions),
             )
         return discussions
+
+    def list_marked_threads(self, record: PullRequestRecord, *, marker: str) -> list[ReviewThread]:
+        """Every thread whose first comment starts with ``marker``, resolved or not.
+
+        Raises ``ReviewThreadsTruncatedError`` at the page limit: a short list here would
+        post duplicate threads.
+        """
+        pages, truncated = self._review_thread_pages(record)
+        if truncated:
+            _log_and_raise(
+                ReviewThreadsTruncatedError(
+                    f"stopped at {MAX_DISCUSSION_PAGES} pages of review threads for "
+                    f"{record.key}; more remain, so already-posted threads cannot be ruled out",
+                    fix_hint="Resolve or delete old review threads, or post without --inline.",
+                )
+            )
+        return marked_threads(pages, marker)
 
     def _review_thread_pages(self, record: PullRequestRecord) -> tuple[list[dict[str, Any]], bool]:
         """Every page of ``reviewThreads`` up to ``MAX_DISCUSSION_PAGES``, and whether more remained.

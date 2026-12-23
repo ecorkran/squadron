@@ -1,6 +1,6 @@
 """The code-host contract.
 
-Eleven operations, exactly as the design's listing gives them. An implementation
+Twelve operations, exactly as the design's listing gives them. An implementation
 serves one or more hosts and answers questions about repositories on them; it
 never decides *which* repository — that is the job of the target grammar and
 remote selection, which stay host-agnostic.
@@ -19,6 +19,7 @@ from squadron.codehost.models import (
     RepositoryLocator,
     ResolvedPullRequest,
     ReviewDiscussion,
+    ReviewThread,
 )
 
 if TYPE_CHECKING:
@@ -93,6 +94,15 @@ class CodeHost(Protocol):
         ...
 
     def list_unresolved_discussions(self, record: PullRequestRecord) -> list[ReviewDiscussion]: ...
+
+    def list_marked_threads(self, record: PullRequestRecord, *, marker: str) -> list[ReviewThread]:
+        """Every review thread whose first comment's raw body starts with ``marker``.
+
+        Any author, resolved or not; filtering by author is the caller's, as with
+        ``find_marked_comments``. Raises ``ReviewThreadsTruncatedError`` rather than
+        returning a short list, which would post duplicates.
+        """
+        ...
 
     def find_marked_comments(self, record: PullRequestRecord, *, marker: str) -> list[HostComment]:
         """Every comment on the pull request whose body contains ``marker``.
