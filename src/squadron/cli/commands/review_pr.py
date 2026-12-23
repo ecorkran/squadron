@@ -45,6 +45,7 @@ from squadron.review.git_utils import EmptyScopeError, assert_reviewable_scope
 from squadron.review.models import ReviewResult
 from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview
+from squadron.review.pr_markers import THREAD_MARKER_PREFIX
 from squadron.review.reviews_dir import resolve_reviews_dir
 from squadron.review.rules import ReviewRules, RulesSource, resolve_rules_dir
 from squadron.review.save_target import TargetKind
@@ -66,7 +67,13 @@ def assemble_pr_metadata(resolved: ResolvedPullRequest, host: CodeHost) -> str:
         issue_list = ", ".join(f"#{n}" for n in resolved.linked_issue_numbers)
         lines += ["", f"Linked issues: {issue_list}"]
 
-    discussions = host.list_unresolved_discussions(record)
+    # D13: squadron's own threads are the output of an earlier review, not discussion a
+    # reviewer should weigh; a marked thread is left out whoever posted it.
+    discussions = [
+        d
+        for d in host.list_unresolved_discussions(record)
+        if not d.body.startswith(THREAD_MARKER_PREFIX)
+    ]
     if discussions:
         lines += ["", "Unresolved discussions:"]
         for d in discussions:

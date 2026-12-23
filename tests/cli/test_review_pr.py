@@ -218,6 +218,33 @@ def test_worktree_creation_failure_renders_as_an_error_panel_not_a_traceback(
     assert "boom" in result.stderr
 
 
+def _discussion(body: str, *, author: str = "someone") -> object:
+    from squadron.codehost.models import ReviewDiscussion
+
+    return ReviewDiscussion(
+        path="src/x.py", line=12, author_login=author, body=body, url="https://example/1"
+    )
+
+
+def test_a_squadron_thread_is_left_out_and_a_persons_thread_on_the_line_stays() -> None:
+    """387 D13: a marked thread is dropped whoever posted it; its neighbour is kept."""
+    marked = "<!-- squadron-finding: github.com/ecorkran/squadron#83 sha=abc id=def -->\ntext"
+    metadata = assemble_pr_metadata(
+        _resolved(),
+        _FakeHost([_discussion(marked, author="ecorkran"), _discussion("a human remark")]),
+    )
+
+    assert "a human remark" in metadata
+    assert "squadron-finding" not in metadata
+
+
+def test_only_squadron_threads_leave_no_discussions_heading() -> None:
+    marked = "<!-- squadron-finding: github.com/ecorkran/squadron#83 sha=abc id=def -->\ntext"
+    metadata = assemble_pr_metadata(_resolved(), _FakeHost([_discussion(marked)]))
+
+    assert "Unresolved discussions" not in metadata
+
+
 def test_assemble_pr_metadata_no_discussions_has_no_discussions_section() -> None:
     resolved = _resolved()
     metadata = assemble_pr_metadata(resolved, _FakeHost([]))

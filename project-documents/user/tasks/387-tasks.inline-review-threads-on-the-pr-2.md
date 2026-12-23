@@ -128,12 +128,12 @@ status: in_progress
 
 ## Task 14 — Leave squadron's threads out of the prompt (D13)
 
-- [ ] **14.1 Implement**
-  - [ ] `assemble_pr_metadata` skips a discussion whose body starts with
+- [x] **14.1 Implement**
+  - [x] `assemble_pr_metadata` skips a discussion whose body starts with
         `THREAD_MARKER_PREFIX`, any author
-  - [ ] Effort: 1
-- [ ] **14.2 Tests** (`tests/cli/test_review_pr.py`)
-  - [ ] A marked thread is absent from "Unresolved discussions". A person's thread on the same
+  - [x] Effort: 1
+- [x] **14.2 Tests** (`tests/cli/test_review_pr.py`)
+  - [x] A marked thread is absent from "Unresolved discussions". A person's thread on the same
         line is present. Only marked threads → no heading
 
 **Commit**: `feat: leave squadron's own threads out of the PR review prompt`
