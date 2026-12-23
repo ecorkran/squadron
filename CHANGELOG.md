@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `opus5`, `opus5-high`, `sonnet5` and `sonnet5-high` keep the Claude 5.5 models available for comparison.
 
 ### Changed
-- `opus`, `opus-high`, `sonnet` and `sonnet-high` now resolve to Claude Opus 5.6 and Sonnet 5.6.
+- `opus`, `opus-high`, `sonnet` and `sonnet-high` now resolve to Claude Opus 5.6 and Sonnet 5.6. They need `claude-agent-sdk` 0.2.204, now the minimum: the Claude Code bundled with 0.2.179 refuses both models.
 - `sq benchmark recall report` and the slice-case `sq benchmark report` print the model and effort each alias was run as, in text and in `--json`.
 
 ### Fixed
