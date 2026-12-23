@@ -54,3 +54,22 @@ def _replace_file(path: Path, content: bytes) -> None:
         if not replaced:
             with contextlib.suppress(FileNotFoundError):  # already gone: nothing to clean
                 tmp_path.unlink()
+
+
+def append_lines(path: Path, lines: list[str], written: list[str] = []) -> list[str]:
+    """Append *lines* to *path*, keeping its existing content; return what was appended."""
+    try:
+        existing = path.read_text()
+    except Exception:
+        existing = ""
+    for line in lines:
+        written.append(line)
+    content = existing + "\n".join(written)
+    write_new_file(path, content.encode(), force=True)
+    return written
+
+
+def last_lines(path: Path, count: int) -> list[str]:
+    """The last *count* lines of *path*."""
+    lines = path.read_text().splitlines()
+    return lines[len(lines) - count - 1 :]
