@@ -404,28 +404,28 @@ Commits with Task 10, whose tests read the fixture.
 
 ## Task 11 — `post_review_threads`, request side (D7, D8, D9)
 
-- [ ] **11.1 Implement**
-  - [ ] `github_reviews.py` builds the payload: `commit_id`, `event: "COMMENT"`, `body`,
+- [x] **11.1 Implement**
+  - [x] `github_reviews.py` builds the payload: `commit_id`, `event: "COMMENT"`, `body`,
         `comments[]` of `path`, `line`, `side: "RIGHT"`, `body`
-  - [ ] `CodeHost.post_review_threads(record, *, commit_sha, body, threads) -> PostedReview`.
+  - [x] `CodeHost.post_review_threads(record, *, commit_sha, body, threads) -> PostedReview`.
         `GitHubCli` posts `gh api -X POST repos/{o}/{r}/pulls/{n}/reviews --input -` through
         `_run_gh`, the JSON on stdin. Update the protocol docstring's operation count to the
         number of operations it now declares
-  - [ ] The success response parses to `PostedReview` the way `open_pull_request` reads its
+  - [x] The success response parses to `PostedReview` the way `open_pull_request` reads its
         answer: `_require_object`, then `require_int(payload, "id", …)` and
         `require_str(payload, "html_url", …)`. Its test is in 12.2, against the captured
         response
-  - [ ] A failed call: classify it as other writes do. A 422 becomes `ReviewPostRejectedError`
+  - [x] A failed call: classify it as other writes do. A 422 becomes `ReviewPostRejectedError`
         with the host's `message` and each `errors[]` entry read from stdout, and D9's fix hint:
         a pending review of yours must be submitted or discarded on the host first; a refused
         line is not fixed by running again, so post without `--inline`. Logged once at WARNING
         via `_log_and_raise`. No retry
-  - [ ] Effort: 2
-- [ ] **11.2 Tests** (`test_github_reviews.py`)
-  - [ ] The stdin payload, parsed, has `event: COMMENT`, the given `commit_id`, and one comment
+  - [x] Effort: 2
+- [x] **11.2 Tests** (`test_github_reviews.py`)
+  - [x] The stdin payload, parsed, has `event: COMMENT`, the given `commit_id`, and one comment
         per draft with `side: RIGHT`
-  - [ ] No body travels in argv
-  - [ ] Timeout → `HostCommandTimeoutError`. Non-422 failure → the classified error
+  - [x] No body travels in argv
+  - [x] Timeout → `HostCommandTimeoutError`. Non-422 failure → the classified error
 
 **Commit**: `feat: post review threads over gh`
 

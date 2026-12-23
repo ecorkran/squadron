@@ -7,11 +7,23 @@ runs a process.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from squadron.codehost.github_parse import dig_list
-from squadron.codehost.models import ReviewThread
+from squadron.codehost.errors import HostRequestRejectedError, ReviewPostRejectedError
+from squadron.codehost.github_parse import dig_list, error_entry_text
+from squadron.codehost.models import ReviewThread, ThreadDraft
+
+#: The status a refused review post carries (D9).
+REVIEW_REJECTED_STATUS = 422
+
+#: D9's remedy: the two causes a re-run cannot fix.
+REVIEW_REJECTED_HINT = (
+    "A pending review of yours on this pull request must be submitted or discarded on "
+    "the host first. A line the host refuses is not fixed by running again: post "
+    "without --inline."
+)
 
 
 def _nested_str(node: Mapping[str, Any], key: str, inner: str) -> str:
@@ -55,3 +67,37 @@ def marked_threads(pages: Sequence[Mapping[str, Any]], marker: str) -> list[Revi
     return [
         thread for page in pages for thread in to_review_threads(page) if thread.body.startswith(marker)
     ]
+
+
+def review_payload(commit_sha: str, body: str, threads: Sequence[ThreadDraft]) -> str:
+    """The JSON body of a comment-type review with one line comment per thread (D7)."""
+    return json.dumps(
+        {
+            "commit_id": commit_sha,
+            "event": "COMMENT",
+            "body": body,
+            "comments": [
+                {"path": t.path, "line": t.line, "side": "RIGHT", "body": t.body} for t in threads
+            ],
+        }
+    )
+
+
+def review_rejection(error: HostRequestRejectedError, stdout: str) -> ReviewPostRejectedError:
+    """A refused review post as ``ReviewPostRejectedError``, with each ``errors[]`` entry.
+
+    The classified error keeps only the host's top-level message ("Validation Failed"); the
+    entries that say which line or state was refused are read from ``stdout`` here.
+    """
+    entries: list[str] = []
+    try:
+        parsed = json.loads(stdout)
+    except json.JSONDecodeError:
+        # Not JSON: gh wrote prose, so there are no entries to read and the host's
+        # message alone is reported.
+        parsed = None
+    if isinstance(parsed, dict):
+        raw = cast(dict[str, Any], parsed).get("errors")
+        if isinstance(raw, list):
+            entries = [error_entry_text(entry) for entry in cast(list[object], raw)]
+    return ReviewPostRejectedError(str(error), entries, fix_hint=REVIEW_REJECTED_HINT)

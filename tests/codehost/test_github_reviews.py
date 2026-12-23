@@ -9,11 +9,16 @@ from typing import Any
 
 import pytest
 
-from squadron.codehost.errors import ReviewPostRejectedError, ReviewThreadsTruncatedError
+from squadron.codehost.errors import (
+    HostCommandTimeoutError,
+    HostUnreachableError,
+    ReviewPostRejectedError,
+    ReviewThreadsTruncatedError,
+)
 from squadron.codehost.github_cli import MAX_DISCUSSION_PAGES, GitHubCli
 from squadron.codehost.github_parse import error_entry_text
-from squadron.codehost.models import PullRequestRecord
-from squadron.core.process_runner import ProcessResult
+from squadron.codehost.models import PullRequestRecord, ThreadDraft
+from squadron.core.process_runner import ProcessResult, ProcessTimedOutError
 from tests.codehost.fake_runner import FakeProcessRunner
 
 FIXTURES = Path(__file__).parent / "fixtures" / "gh"
@@ -147,3 +152,50 @@ def test_a_full_last_page_raises_and_warns_once(caplog: pytest.LogCaptureFixture
         with pytest.raises(ReviewThreadsTruncatedError):
             cli.list_marked_threads(_record(), marker=KEY_PREFIX)
     assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+
+
+# --- post_review_threads, request side (Task 11) -------------------------------------
+
+_SHA = "d" * 40
+_DRAFTS = [ThreadDraft("src/a.py", 3, "body one\n```x```"), ThreadDraft("src/b.py", 9, "body two")]
+
+
+def _post_cli(outcome: ProcessResult | Exception) -> tuple[GitHubCli, FakeProcessRunner]:
+    runner = FakeProcessRunner([(["gh", "api", "-X", "POST"], outcome)])
+    return GitHubCli(runner, frozenset({"github.com"})), runner
+
+
+def test_the_stdin_payload_is_a_comment_review_on_the_given_commit() -> None:
+    cli, runner = _post_cli(_ok(json.dumps({"id": 5, "html_url": "https://example/r5"})))
+    posted = cli.post_review_threads(_record(), commit_sha=_SHA, body="one line", threads=_DRAFTS)
+    payload = json.loads(runner.calls[0].stdin or "")
+    assert payload["event"] == "COMMENT"
+    assert payload["commit_id"] == _SHA
+    assert payload["body"] == "one line"
+    assert [(c["path"], c["line"], c["side"], c["body"]) for c in payload["comments"]] == [
+        ("src/a.py", 3, "RIGHT", "body one\n```x```"),
+        ("src/b.py", 9, "RIGHT", "body two"),
+    ]
+    assert (posted.id, posted.url) == (5, "https://example/r5")
+
+
+def test_no_body_travels_in_argv() -> None:
+    cli, runner = _post_cli(_ok(json.dumps({"id": 5, "html_url": "u"})))
+    cli.post_review_threads(_record(), commit_sha=_SHA, body="SECRET-BODY", threads=_DRAFTS)
+    argv = runner.calls[0].argv
+    assert "--input" in argv and "-" in argv
+    assert not any("SECRET-BODY" in a or "body one" in a for a in argv)
+    assert "repos/ecorkran/squadron/pulls/4/reviews" in argv
+
+
+def test_a_timeout_is_the_classified_timeout_error() -> None:
+    cli, _ = _post_cli(ProcessTimedOutError(("gh", "api"), 30.0))
+    with pytest.raises(HostCommandTimeoutError):
+        cli.post_review_threads(_record(), commit_sha=_SHA, body="b", threads=_DRAFTS)
+
+
+def test_a_non_422_failure_is_the_classified_error() -> None:
+    failed = ProcessResult(argv=(), returncode=1, stdout="", stderr="no route")
+    cli, _ = _post_cli(failed)
+    with pytest.raises(HostUnreachableError):
+        cli.post_review_threads(_record(), commit_sha=_SHA, body="b", threads=_DRAFTS)

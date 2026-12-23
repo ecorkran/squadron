@@ -1,6 +1,6 @@
 """The code-host contract.
 
-Twelve operations, exactly as the design's listing gives them. An implementation
+Thirteen operations, exactly as the design's listing gives them. An implementation
 serves one or more hosts and answers questions about repositories on them; it
 never decides *which* repository — that is the job of the target grammar and
 remote selection, which stay host-agnostic.
@@ -8,6 +8,7 @@ remote selection, which stay host-agnostic.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Protocol
 
 from squadron.codehost.models import (
@@ -15,11 +16,13 @@ from squadron.codehost.models import (
     HostComment,
     IssueSnapshot,
     OperatorIdentity,
+    PostedReview,
     PullRequestRecord,
     RepositoryLocator,
     ResolvedPullRequest,
     ReviewDiscussion,
     ReviewThread,
+    ThreadDraft,
 )
 
 if TYPE_CHECKING:
@@ -112,6 +115,21 @@ class CodeHost(Protocol):
         rather than assumed. Partitioning by author — and choosing which of
         the operator's own matches is canonical — is the caller's job,
         because the caller is what reports the non-own matches (D1).
+        """
+        ...
+
+    def post_review_threads(
+        self,
+        record: PullRequestRecord,
+        *,
+        commit_sha: str,
+        body: str,
+        threads: Sequence[ThreadDraft],
+    ) -> PostedReview:
+        """Post one comment-type review holding a line comment per thread.
+
+        ``commit_sha`` is the commit the lines belong to. One refused line rejects the
+        whole review (``ReviewPostRejectedError``); there is no retry.
         """
         ...
 

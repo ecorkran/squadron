@@ -51,17 +51,24 @@ from squadron.codehost.github_queries import (
     PR_QUERY,
     REVIEW_THREADS_QUERY,
 )
-from squadron.codehost.github_reviews import marked_threads
+from squadron.codehost.github_reviews import (
+    REVIEW_REJECTED_STATUS,
+    marked_threads,
+    review_payload,
+    review_rejection,
+)
 from squadron.codehost.models import (
     FetchedRange,
     HostComment,
     IssueSnapshot,
     OperatorIdentity,
+    PostedReview,
     PullRequestRecord,
     RepositoryLocator,
     ResolvedPullRequest,
     ReviewDiscussion,
     ReviewThread,
+    ThreadDraft,
 )
 from squadron.codehost.refs import fetch_and_range
 from squadron.codehost.targets import PullRequestTarget
@@ -386,6 +393,29 @@ class GitHubCli:
             head_ref=head,
             head_sha=_nested_sha(payload),
             url=require_str(payload, "html_url", argv),
+        )
+
+    def post_review_threads(
+        self,
+        record: PullRequestRecord,
+        *,
+        commit_sha: str,
+        body: str,
+        threads: Sequence[ThreadDraft],
+    ) -> PostedReview:
+        """Post one comment-type review holding ``threads``, the JSON over stdin."""
+        path = f"repos/{record.owner}/{record.repository}/pulls/{record.number}/reviews"
+        args = ["api", "-X", "POST", path, "--input", "-"]
+        result = self._run_gh(args, host=record.host, stdin=review_payload(commit_sha, body, threads))
+        if result.returncode != 0:
+            error = _classify_failure(result, record.host)
+            if isinstance(error, HostRequestRejectedError) and error.status == REVIEW_REJECTED_STATUS:
+                _log_and_raise(review_rejection(error, result.stdout))
+            _log_and_raise(error)
+        payload = _require_object(result, ("gh", *args))
+        argv = ("gh", "api", path)
+        return PostedReview(
+            id=require_int(payload, "id", argv), url=require_str(payload, "html_url", argv)
         )
 
     def identify_operator(self, hostname: str) -> OperatorIdentity:
