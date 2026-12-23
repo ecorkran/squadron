@@ -121,3 +121,10 @@ def test_codehost_may_import_core() -> None:
         "github_cli.py should import squadron.core — if this fails the walker "
         "is not seeing imports and the prohibitions above prove nothing"
     )
+
+
+def test_pr_judge_imports_neither_the_host_nor_the_cli() -> None:
+    """389: the judge is called by the CLI, which makes its worktree and review call."""
+    for imported in _imported_modules(_SRC / "recipes" / "pr_judge.py"):
+        for forbidden in ("squadron.codehost", "squadron.cli", "typer"):
+            assert not _is_or_is_under(imported, forbidden), imported

@@ -173,56 +173,56 @@ usageByModel:
 
 ## Task 6 — `recipes/pr_judge.py`: the judge call (D2, D3, D5, D6)
 
-- [ ] **6.1 Implement**
-  - [ ] `judged_findings(review)`: findings whose level is in `SCORED_SEVERITIES` and whose category
+- [x] **6.1 Implement**
+  - [x] `judged_findings(review)`: findings whose level is in `SCORED_SEVERITIES` and whose category
         is not `COVERAGE_CATEGORY` (`review/coverage.py`), in the review's order. `comb_input` cannot
         serve: it takes recall findings, where the coverage category is already mapped to `other`
-  - [ ] `JudgeError(Exception)`, the one failure type
-  - [ ] `Judgement` (frozen): alias, model (the model id sent), decisions as review id →
+  - [x] `JudgeError(Exception)`, the one failure type
+  - [x] `Judgement` (frozen): alias, model (the model id sent), decisions as review id →
         `CombDecision` in the review's order, `RunCost`, the duplicate and unknown-id counts, and
         `dropped_ids`
-  - [ ] Rename `RunCost._cost` (`review/run_cost.py`) to `cost_text` and use it here and in Task 11:
+  - [x] Rename `RunCost._cost` (`review/run_cost.py`) to `cost_text` and use it here and in Task 11:
         `cost {cost_text()}`. No new cost helper
-  - [ ] `judge_review(...)` with the LLD's signature. Nothing to judge → a `Judgement` with no
+  - [x] `judge_review(...)` with the LLD's signature. Nothing to judge → a `Judgement` with no
         decisions and an empty `RunCost`, no call. Otherwise load `builtin_template(COMB_TEMPLATE_NAME)`
         with `asyncio.to_thread` (it reads a file), call `call_comb`, and map `F1..Fn` back with
         `decisions_by_finding` (`recipes/kept_findings.py`), which Task 5's ids make return review ids
-  - [ ] `ProviderError` → `JudgeError` with the provider's message and the cost text of
+  - [x] `ProviderError` → `JudgeError` with the provider's message and the cost text of
         `RunCost.from_error`. No finding sent is `KEEP` or `DROP` → `JudgeError` with the cost. Check the
         decisions themselves: `is_empty` misses an answer that names unknown ids only (D6). No other
         exception is caught
-  - [ ] No import from `squadron.codehost`, `squadron.cli` or `typer`
-  - [ ] Effort: 3
-- [ ] **6.2 Tests** (new `tests/recipes/test_pr_judge.py`, with `ScriptedReviewCall`,
+  - [x] No import from `squadron.codehost`, `squadron.cli` or `typer`
+  - [x] Effort: 3
+- [x] **6.2 Tests** (new `tests/recipes/test_pr_judge.py`, with `ScriptedReviewCall`,
       `decisions_text` and the provider error builders of `tests/recipes/support.py`)
-  - [ ] Notes, passes and the coverage finding are not in the text sent; a review with only those
+  - [x] Notes, passes and the coverage finding are not in the text sent; a review with only those
         makes no call
-  - [ ] One call: the `comb` template, its three tools, `cwd` equal to the worktree, and the changed
+  - [x] One call: the `comb` template, its three tools, `cwd` equal to the worktree, and the changed
         paths one per line
-  - [ ] Ids `F001`, `F004`, `F009` are sent as F1..F3; `F2: DROP` drops `F004`
-  - [ ] F1 and F3 of three answered → the second is `UNDECIDED` and not dropped
-  - [ ] `F1: KEEP` and `F9: DROP` → no error, `unknown_ids` is 1. `F1: KEEP` then `F1: DROP` → kept,
+  - [x] Ids `F001`, `F004`, `F009` are sent as F1..F3; `F2: DROP` drops `F004`
+  - [x] F1 and F3 of three answered → the second is `UNDECIDED` and not dropped
+  - [x] `F1: KEEP` and `F9: DROP` → no error, `unknown_ids` is 1. `F1: KEEP` then `F1: DROP` → kept,
         `duplicate_decisions` is 1
-  - [ ] Only `F9: KEEP`, and prose with no decision line → `JudgeError` with the cost
-  - [ ] A provider error with spend → `JudgeError` whose text has the cost; one without → `cost not
+  - [x] Only `F9: KEEP`, and prose with no decision line → `JudgeError` with the cost
+  - [x] A provider error with spend → `JudgeError` whose text has the cost; one without → `cost not
         reported`. A `RuntimeError` from the call is not converted
-  - [ ] `tests/codehost/test_import_boundaries.py` gains one case for this file (nothing from
+  - [x] `tests/codehost/test_import_boundaries.py` gains one case for this file (nothing from
         `squadron.codehost` or `squadron.cli`); its existing cases are unchanged
 
 ## Task 7 — The judge record model and its path (D7)
 
-- [ ] **7.1 Implement** in `recipes/pr_judge.py`
-  - [ ] `JudgeRecord`, a Pydantic model with the LLD's keys. `judged_at` is UTC to the second and
+- [x] **7.1 Implement** in `recipes/pr_judge.py`
+  - [x] `JudgeRecord`, a Pydantic model with the LLD's keys. `judged_at` is UTC to the second and
         serializes with `Z`; `cost` is `RunCost.json_fields()` as it is
-  - [ ] `judge_record_path(review_file)`: the whole file name with the first `-review.` replaced by
+  - [x] `judge_record_path(review_file)`: the whole file name with the first `-review.` replaced by
         `-judge.`, plus `.json`, in the same directory
-  - [ ] Effort: 1
-- [ ] **7.2 Tests**
-  - [ ] Paths: `pr-42-review.code.md` → `pr-42-judge.code.md.json`; the `.json` review of the same PR
+  - [x] Effort: 1
+- [x] **7.2 Tests**
+  - [x] Paths: `pr-42-review.code.md` → `pr-42-judge.code.md.json`; the `.json` review of the same PR
         gives a different path; a name with owner and repository keeps that segment; `saved.json` →
         `saved.json.json`
-  - [ ] A record path does not match `*-review.*`
-  - [ ] Dumped to bytes and validated back, a record is equal, with a null `reason` and null cost
+  - [x] A record path does not match `*-review.*`
+  - [x] Dumped to bytes and validated back, a record is equal, with a null `reason` and null cost
 
 **Commit**: `feat: judge a review's findings with the shipped comb`
 
