@@ -248,37 +248,37 @@ status: in_progress
 
 ## Task 18 — Documentation (D4, D12, D15; Technical Scope)
 
-- [ ] **18.1 `docs/PR-MARKERS.md`** (new)
-  - [ ] The four markers as a contract: 384's summary marker, the thread marker, the unthreaded
+- [x] **18.1 `docs/PR-MARKERS.md`** (new)
+  - [x] The four markers as a contract: 384's summary marker, the thread marker, the unthreaded
         list, the reviewed marker. For each: the exact shape, where it sits, and its match rule
         as the code applies it: the thread marker, the first comment's raw `body` **starts
         with** it (D4); 384's summary marker and the reviewed marker, the comment's raw `body`
         **contains** it (`find_marked_comments`); the unthreaded block, inside the summary
         comment, found by its first-line prefix. Rendered forms drop all four
-  - [ ] Also: ignoring unknown fields/keys, `\u003c`/`\u003e` escaping, `omitted=`, "a reply
+  - [x] Also: ignoring unknown fields/keys, `\u003c`/`\u003e` escaping, `omitted=`, "a reply
         must not copy the marker", and that a plain `--post` (no `--inline`) rewrites the summary
         without the unthreaded block and the reviewed marker
-  - [ ] One example of each in a fenced block
-  - [ ] Effort: 2
-- [ ] **18.2 Test** (`tests/review/test_pr_markers_doc.py`, new)
-  - [ ] Each example in `docs/PR-MARKERS.md` parses: `parse_thread_marker`,
+  - [x] One example of each in a fenced block
+  - [x] Effort: 2
+- [x] **18.2 Test** (`tests/review/test_pr_markers_doc.py`, new)
+  - [x] Each example in `docs/PR-MARKERS.md` parses: `parse_thread_marker`,
         `parse_reviewed_marker`, the unthreaded JSON with `json.loads`, and the summary marker
         equal to `marker_for` of a record with the example's key
-- [ ] **18.3 Command docs and the LLD**
-  - [ ] `docs/COMMANDS.md` `sq review pr` table and examples: `--inline`, `--from`, `--drop`,
+- [x] **18.3 Command docs and the LLD**
+  - [x] `docs/COMMANDS.md` `sq review pr` table and examples: `--inline`, `--from`, `--drop`,
         their requirements, the options `--from` refuses, the counts line, the `--from` exit
         code
-  - [ ] README PR examples: one `--post --inline` line, one `--from … --drop …` line
-  - [ ] `commands/sq/review.md` and its agent twin `commands/agents/sq-review/SKILL.md`
+  - [x] README PR examples: one `--post --inline` line, one `--from … --drop …` line
+  - [x] `commands/sq/review.md` and its agent twin `commands/agents/sq-review/SKILL.md`
         (`## Subcommand: pr`): the three options in the option list and prose under the existing
         `--post` rules (pass `--inline` only when the operator typed it; never retry)
-  - [ ] LLD: the module split (Part 1, Module layout) in Component Structure, and in D12 that a
+  - [x] LLD: the module split (Part 1, Module layout) in Component Structure, and in D12 that a
         plain `--post` clears the reviewed marker and the hidden list. Reword the criterion and
         the Migration Plan line that say 384's two post test files pass "unchanged": their
         assertions are unchanged, their helper imports move to `pr_post_support.py` (Task 13.2)
-  - [ ] Confirm the 380 architecture and slice plan still match what was built (D1 edits are
+  - [x] Confirm the 380 architecture and slice plan still match what was built (D1 edits are
         in already). Edit only where the implementation diverged
-- [ ] **18.4 CHANGELOG** under `[Unreleased]`, in a new `### Added` section: `--inline`,
+- [x] **18.4 CHANGELOG** under `[Unreleased]`, in a new `### Added` section: `--inline`,
       `--from`, `--drop`
 
 **Commit**: `docs: document inline review threads, saved-review posting and PR markers`

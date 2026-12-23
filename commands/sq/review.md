@@ -280,6 +280,10 @@ Optional flags:
   never re-run a finished review with it.
 - **On a non-zero exit from `--post`, show the output.** Do not re-run the review to retry the
   post: a re-run is a second paid review.
+- **Pass `--inline`, `--from` and `--drop` only when the operator typed them.** `--inline`
+  writes review threads to the pull request. A post that failed after the summary was written
+  leaves the summary there: show the output, and do not retry it.
+- **`--from` posts a review already saved by `--json`.** It runs no review and saves nothing.
 
 Example: `sq review pr 116 --model glm53 --post`
 
