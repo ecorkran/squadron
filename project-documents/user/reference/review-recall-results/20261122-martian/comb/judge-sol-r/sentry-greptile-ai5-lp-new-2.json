@@ -1,0 +1,63 @@
+{
+ "case": "sentry-greptile-ai5",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The flagged branch discards the query results and passes empty rows and columns, bypassing column inference."
+  ],
+  "F2": [
+   "KEEP",
+   "Nodestore appends cache hits after uncached results, so zipping values with the original IDs can mispair events."
+  ],
+  "F3": [
+   "DROP",
+   "When one field is zero and the other is nonzero, the zero-valued field\u2019s validator still rejects the pair."
+  ],
+  "F4": [
+   "KEEP",
+   "The merged-PR template inserts unescaped issue titles into Markdown link text, allowing titles to alter the rendered links."
+  ],
+  "F5": [
+   "KEEP",
+   "The catch-all suppresses unexpected lookup failures and logs them as missing environments without a traceback."
+  ],
+  "F6": [
+   "KEEP",
+   "The AI tab renders \u201cProject not found\u201d before checking loading state, even when the project list is still loading."
+  ],
+  "F7": [
+   "KEEP",
+   "The empty-search branch returns the sorted attributes before applying the hidden-attribute filter."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "cost_usd": 0.2220408
+}

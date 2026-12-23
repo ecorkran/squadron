@@ -1,0 +1,58 @@
+{
+ "case": "keycloak-ke36880",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "DROP",
+   "`Profile.configure()` makes FGAP V1 and V2 mutually exclusive, so the claimed client-deletion exception is unreachable."
+  ],
+  "F2": [
+   "KEEP",
+   "The method skips untyped per-client grants and returns `\"Clients\"` instead of client IDs for a global grant, although the cited endpoint cannot reach that branch under V2."
+  ],
+  "F3": [
+   "KEEP",
+   "Initialization skips existing admin-permissions clients, so realms without the `Clients` resource pass `null` to a policy lookup that dereferences it."
+  ],
+  "F4": [
+   "KEEP",
+   "Legacy token exchange can run with FGAP V2 and return HTTP 500 when `canExchangeTo()` throws instead of denying the request with HTTP 403."
+  ],
+  "F5": [
+   "KEEP",
+   "Per-client resources have no display name, leaving their labels blank in the admin permissions UI."
+  ],
+  "F6": [
+   "KEEP",
+   "The V1-only guard skips cleanup in V2-only deployments, leaving per-client permission resources behind after client deletion."
+  ],
+  "F7": [
+   "DROP",
+   "The unfiltered `findAll()` returns an empty list when no permissions exist; the cited null comes from filtering on a deleted resource."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  8,
+  9,
+  10
+ ],
+ "cost_usd": 0.34629
+}

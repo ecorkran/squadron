@@ -1,0 +1,44 @@
+{
+ "case": "sentry-greptile-ai1",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Authorized callers without an organization member hit an `AttributeError` before the endpoint checks whether optimized pagination was requested."
+  ],
+  "F2": [
+   "KEEP",
+   "`BasePaginator` clamps negative forward offsets for slicing but still uses the original negative offset to build page cursors, which can repeat rows."
+  ],
+  "F3": [
+   "KEEP",
+   "The advanced path passes a negative slice bound to a Django `QuerySet`, which rejects it and causes a 500."
+  ],
+  "F4": [
+   "KEEP",
+   "Building cursors for a nonempty optimized audit-log page applies numeric rounding to a `datetime`, raising `TypeError`."
+  ],
+  "F5": [
+   "KEEP",
+   "The advanced-pagination gate treats the stored superuser flag as sufficient even when an otherwise authorized caller has not activated superuser mode."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "cost_usd": 0.2876276
+}

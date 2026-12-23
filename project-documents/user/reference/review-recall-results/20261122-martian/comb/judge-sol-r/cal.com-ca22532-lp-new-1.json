@@ -1,0 +1,60 @@
+{
+ "case": "cal.com-ca22532",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The event-type tab supplies no success callback, and deleting the cache does not invalidate the query that drives the timestamp and delete action."
+  ],
+  "F2": [
+   "KEEP",
+   "The migration stamps existing cache rows with the migration time, which the menu displays as their last update."
+  ],
+  "F3": [
+   "KEEP",
+   "Running the script from the repository root targets the parent directory\u2019s `.env` instead of the repository\u2019s `.env`."
+  ],
+  "F4": [
+   "KEEP",
+   "The handler bypasses the feature-gated factory, so existing cache rows can still make the cache controls appear when the flag is off."
+  ],
+  "F5": [
+   "KEEP",
+   "The timestamp formatter hardcodes `en-US` instead of using the active UI locale."
+  ],
+  "F6": [
+   "KEEP",
+   "The wrapper\u2019s input type permits nested relation updates that Prisma rejects at runtime when forwarded to `updateMany`."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15
+ ],
+ "cost_usd": 0.0659271
+}

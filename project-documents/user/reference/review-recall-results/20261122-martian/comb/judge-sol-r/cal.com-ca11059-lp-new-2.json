@@ -1,0 +1,110 @@
+{
+ "case": "cal.com-ca11059",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9,
+  "F11": 10,
+  "F12": 11,
+  "F13": 12,
+  "F14": 13,
+  "F15": 14,
+  "F16": 15
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "When parsing succeeds without a refresh token, the helper inserts the literal `\"refresh_token\"`, which Zoom uses to replace the stored token."
+  ],
+  "F2": [
+   "KEEP",
+   "The sync branch returns an unread `Response`, so Google, HubSpot, and both Zoho integrations cannot read the token fields they expect."
+  ],
+  "F3": [
+   "KEEP",
+   "Zoho Bigin sends the credential\u2019s ID as `calcomUserId`, causing the sync request to identify the wrong user or no user at all."
+  ],
+  "F4": [
+   "KEEP",
+   "The computed keys collapse to one property rather than matching arbitrary fields, and Zod strips expiry and other undeclared token fields."
+  ],
+  "F5": [
+   "KEEP",
+   "Salesforce rejects successful refresh responses when their reason phrase is empty or differs from `\"OK\"`."
+  ],
+  "F6": [
+   "KEEP",
+   "Salesforce\u2019s credential update references an unimported `prisma` global that the Prisma module does not initialize in production."
+  ],
+  "F7": [
+   "KEEP",
+   "Google saves the SafeParse wrapper as the credential key, so subsequent reads fail validation because the token fields are nested under `data`."
+  ],
+  "F8": [
+   "KEEP",
+   "Team credentials bypass sync but still use the minimal schema, which strips Zoom\u2019s refresh token and expiry and leaves the expiry calculation with `NaN`."
+  ],
+  "F9": [
+   "KEEP",
+   "Zoom sends the directory name `zoomvideo` instead of the registered slug `zoom`, so the webhook\u2019s slug lookup fails if the value is forwarded unchanged."
+  ],
+  "F10": [
+   "DROP",
+   "Invalid responses still throw explicitly; less detailed diagnostics and a redundant success check do not introduce a separate refresh failure."
+  ],
+  "F11": [
+   "KEEP",
+   "The webhook checks its authentication secret using ordinary string equality, which does not guarantee constant-time comparison."
+  ],
+  "F12": [
+   "KEEP",
+   "The webhook leaves body validation, decryption, and JSON parsing exceptions uncaught, so malformed requests can produce a 500."
+  ],
+  "F13": [
+   "KEEP",
+   "The webhook writes decrypted JSON directly to the credential key, allowing valid JSON with an invalid credential shape to be stored."
+  ],
+  "F14": [
+   "DROP",
+   "The loose types obscure the defects reported elsewhere but do not cause a separate runtime failure."
+  ],
+  "F15": [
+   "DROP",
+   "`appConfig` still supplies the app slug and OAuth scope, and the hardcoded callback path matches the configured slug."
+  ],
+  "F16": [
+   "DROP",
+   "All current consumers test truthiness, so returning an environment string instead of a boolean does not change their behavior."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  10,
+  11,
+  12,
+  16,
+  17,
+  18,
+  19
+ ],
+ "cost_usd": 0.10110449999999999
+}

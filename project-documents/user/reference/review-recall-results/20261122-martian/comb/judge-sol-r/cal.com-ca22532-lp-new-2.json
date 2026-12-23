@@ -1,0 +1,64 @@
+{
+ "case": "cal.com-ca22532",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Both tunnel setup failure paths call `cleanup`, which exits with status 0 and reports success to callers."
+  ],
+  "F2": [
+   "KEEP",
+   "The Advanced tab supplies no `onChanged` callback, and cache deletion does not invalidate `connectedCalendars`, so the old timestamp remains until a refetch."
+  ],
+  "F3": [
+   "KEEP",
+   "The handler bypasses the feature-gated initializer, so existing cache rows can still surface cache status and deletion controls when the flag is off."
+  ],
+  "F4": [
+   "KEEP",
+   "The plain `Error` makes tRPC report a missing or inaccessible credential as `INTERNAL_SERVER_ERROR`."
+  ],
+  "F5": [
+   "KEEP",
+   "The timestamp always uses U.S. English formatting, regardless of the active UI locale."
+  ],
+  "F6": [
+   "KEEP",
+   "When run from the repository root, `../.env` targets the parent directory instead of the app\u2019s environment file."
+  ],
+  "F7": [
+   "KEEP",
+   "The method\u2019s input type permits nested relation updates that Prisma\u2019s `updateMany` rejects at runtime."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "cost_usd": 0.0925021
+}

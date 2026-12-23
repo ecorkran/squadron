@@ -1,0 +1,25 @@
+{
+ "case": "sentry-ge80168",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Processing a `metric_alert_fire` detector raises `TypeError` when it tries to instantiate the registered handler, which leaves four abstract members unimplemented."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "cost_usd": 0.0322907
+}

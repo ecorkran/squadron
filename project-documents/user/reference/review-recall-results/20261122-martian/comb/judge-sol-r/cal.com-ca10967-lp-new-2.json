@@ -1,0 +1,75 @@
+{
+ "case": "cal.com-ca10967",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7,
+  "F9": 8,
+  "F10": 9
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The new condition omits `slug` when billing is off and assigns it immediately when billing is on."
+  ],
+  "F2": [
+   "KEEP",
+   "Google creation ignores legacy destinations without a credential ID, and updates and deletes without an explicit calendar ID no longer fall back to the configured destination."
+  ],
+  "F3": [
+   "KEEP",
+   "Creating a Google Meet booking throws when the destination calendar array is null or empty because the first element is dereferenced without a guard."
+  ],
+  "F4": [
+   "KEEP",
+   "`loadUsers` turns empty dynamic-user input into a 500 and wraps raw Prisma messages in a 400 that bypasses database-error redaction."
+  ],
+  "F5": [
+   "KEEP",
+   "`CalendarManager.updateEvent` returns neither binding field, so location edits append calendar references without an external calendar ID or credential ID."
+  ],
+  "F6": [
+   "KEEP",
+   "Office365, Lark, and CalDAV creation use the organizer\u2019s calendar ID even when called with a teammate\u2019s credential."
+  ],
+  "F7": [
+   "KEEP",
+   "Each bound reference with a valid credential reruns the same recurring-delete batch instead of limiting deletion to that reference."
+  ],
+  "F8": [
+   "KEEP",
+   "When neither the event type nor the organizer has a destination calendar, the optional `push` silently discards the collected teammate calendars."
+  ],
+  "F9": [
+   "KEEP",
+   "The default `BOOKING_REJECTED` webhook now sends an array where consumers previously received a calendar object or `null`."
+  ],
+  "F10": [
+   "DROP",
+   "The string literals match the enum values, and the `null` convention adds no separate behavior defect beyond the dropped calendars in F8."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  10,
+  11
+ ],
+ "cost_usd": 0.20046719999999998
+}

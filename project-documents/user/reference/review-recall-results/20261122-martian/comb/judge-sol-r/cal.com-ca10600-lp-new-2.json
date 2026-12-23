@@ -1,0 +1,65 @@
+{
+ "case": "cal.com-ca10600",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Backup-code consumption updates the whole array by user ID alone, so concurrent logins can reuse a code or restore one already consumed."
+  ],
+  "F2": [
+   "KEEP",
+   "Escape or an outside click dismisses the dialog without calling `onEnable`, leaving the settings view stale after 2FA is enabled."
+  ],
+  "F3": [
+   "KEEP",
+   "The modal\u2019s `type=\"password\"` prop overrides the visibility toggle\u2019s computed input type, so the password stays masked."
+  ],
+  "F4": [
+   "KEEP",
+   "A truthy non-string backup code reaches `replaceAll` without validation, causing the disable endpoint to return a 500 instead of a 400."
+  ],
+  "F5": [
+   "KEEP",
+   "The copy handler shows a success toast without waiting for the clipboard write and does not catch rejection."
+  ],
+  "F6": [
+   "KEEP",
+   "Existing 2FA users without backup codes are told to generate them in settings, but setup rejects accounts that already have 2FA enabled."
+  ],
+  "F7": [
+   "DROP",
+   "The default export\u2019s internal name is misleading, but it does not change how consumers import or render the component."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16
+ ],
+ "cost_usd": 0.04651319999999999
+}

@@ -434,21 +434,21 @@ Run its scripts with the slice branch's Python (`uv run python`), from the squad
 
 ## Task 15 — Judge and score the 50 PRs (D10)
 
-- [ ] **15.1 Judge** both runs with `sol-r` and the label `judge-sol-r`, in the background
-  - [ ] 100 output files. Start the script again for failed calls until none is left
-- [ ] **15.2 Score**
-  - [ ] Extend `../20261222-models56/judge.sh` so an entry may name a comb folder
+- [x] **15.1 Judge** both runs with `sol-r` and the label `judge-sol-r`, in the background
+  - [x] 100 output files. Start the script again for failed calls until none is left
+- [x] **15.2 Score**
+  - [x] Extend `../20261222-models56/judge.sh` so an entry may name a comb folder
         (`ENTRY=LABEL:RUN@COMB`), passed to `convert.py` in place of `-`. The old form does the same as
         before
-  - [ ] Score four entries, titles only, `CONCERN,FAIL`, without `--outside`: `sq-lpnew1-gate-t`,
+  - [x] Score four entries, titles only, `CONCERN,FAIL`, without `--outside`: `sq-lpnew1-gate-t`,
         `sq-lpnew2-gate-t` (unjudged) and `sq-lpnew1-judged-t`, `sq-lpnew2-judged-t`. The stored
         `sq-lpnew1-t` and `sq-lpnew2-t` include findings outside the change, so they are not the
         unjudged entries
-  - [ ] `e14.py` over the four: 50 PRs each, 0 missing, 0 errors. The harness skips what it has
+  - [x] `e14.py` over the four: 50 PRs each, 0 missing, 0 errors. The harness skips what it has
         done, so start `judge.sh` again after a failure
-  - [ ] Copy the three result files to `harness-results/claude-sonnet-5-5/`. Check first that they hold
+  - [x] Copy the three result files to `harness-results/claude-sonnet-5-5/`. Check first that they hold
         every entry the stored copies hold
-  - [ ] Effort: 2
+  - [x] Effort: 2
 
 **Commit**: `docs: judge and score the 50 public PRs with the PR judge`
 

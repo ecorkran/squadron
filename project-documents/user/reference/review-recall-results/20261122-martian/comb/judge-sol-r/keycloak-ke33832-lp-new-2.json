@@ -1,0 +1,59 @@
+{
+ "case": "keycloak-ke33832",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Auto-detection now picks one of the tied providers instead of rejecting the conflict, although Quarkus explicitly selects its provider by FIPS mode."
+  ],
+  "F2": [
+   "KEEP",
+   "The factory can install the fallback for a shared `CryptoIntegration` instance, and later `init` calls cannot replace it even with a loader that sees the full provider."
+  ],
+  "F3": [
+   "KEEP",
+   "The registered fallback throws `UnsupportedOperationException` for SPI operations that shared utilities such as `PemUtils` call."
+  ],
+  "F4": [
+   "KEEP",
+   "The new converter discards trailing bytes, so verification does not enforce the exact ES256 signature length."
+  ],
+  "F5": [
+   "KEEP",
+   "Malformed DER integers can trigger unchecked exceptions, and sequence parsing does not enforce the declared boundary or reject trailing bytes."
+  ],
+  "F6": [
+   "KEEP",
+   "The method returns the default keystore\u2019s provider, which need not be the Bouncy Castle provider promised by the SPI."
+  ],
+  "F7": [
+   "DROP",
+   "The discarded encodings duplicate work but do not change the result or cause an identified failure."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  8,
+  9,
+  10
+ ],
+ "cost_usd": 0.0835718
+}

@@ -1,0 +1,29 @@
+{
+ "case": "keycloak-ke36882",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1
+ },
+ "decisions": {
+  "F1": [
+   "DROP",
+   "Both commands inherit Keycloak\u2019s `Picocli` wrapper, whose `exit(int)` terminates the normal CLI process with the supplied code."
+  ],
+  "F2": [
+   "KEEP",
+   "The CLI now returns 3 instead of 4 for recreate-required results, breaking scripts that rely on the previous exit code."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "cost_usd": 0.027363600000000002
+}

@@ -1,0 +1,61 @@
+{
+ "case": "keycloak-ke33832",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The CLI filters out one provider family, but when equal-priority providers are discoverable together, detection picks one by discovery order instead of rejecting the tie."
+  ],
+  "F2": [
+   "KEEP",
+   "ServiceLoader can install the partial provider globally, and signature verification fails when it needs the provider\u2019s unimplemented `getSignature` fallback."
+  ],
+  "F3": [
+   "KEEP",
+   "Indefinite-length and empty INTEGERs throw unchecked exceptions, and `readSequence` silently accepts children that overrun the declared length."
+  ],
+  "F4": [
+   "KEEP",
+   "The conversion silently discards significant high-order bytes when a component exceeds the requested width."
+  ],
+  "F5": [
+   "KEEP",
+   "The method returns the default keystore\u2019s provider, which need not be the Bouncy Castle provider promised by the interface."
+  ],
+  "F6": [
+   "DROP",
+   "ServiceLoader provider names cannot contain `%`, and the trailing comma is cosmetic."
+  ],
+  "F7": [
+   "DROP",
+   "`KeystoreFormat` does not override `toString()`, so both calls produce the same keystore type string."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13
+ ],
+ "cost_usd": 0.0853682
+}

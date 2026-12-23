@@ -1,0 +1,33 @@
+{
+ "case": "cal.com-ca8087",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The changed async `forEach` callbacks leave calendar initialization failures unhandled, and the recurring cancellation branch omits its calendar deletes from the final `Promise.all`."
+  ],
+  "F2": [
+   "KEEP",
+   "`getCalendarCredentials` starts initialization before filtering by variant, so a Close.com constructor failure can reject a promise that was discarded."
+  ],
+  "F3": [
+   "DROP",
+   "Every repository lookup of the exported `appStore` awaits the entry, and TypeScript correctly infers the promise-valued type."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  3,
+  4
+ ],
+ "cost_usd": 0.070706
+}

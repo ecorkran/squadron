@@ -1,0 +1,57 @@
+{
+ "case": "cal.com-ca8330",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The working-hours check uses the slot\u2019s start for both bounds, so it can accept a slot that ends after closing."
+  ],
+  "F2": [
+   "KEEP",
+   "The two Dayjs objects are distinct even when their timestamps match, so the zero-length override check never fires."
+  ],
+  "F3": [
+   "KEEP",
+   "A matching override returns `true` before the busy-time check, so overlapping bookings and calendar events are ignored."
+  ],
+  "F4": [
+   "KEEP",
+   "Both searches can reject a valid slot because it falls outside another range on the same day."
+  ],
+  "F5": [
+   "KEEP",
+   "The override date is formatted in the runtime\u2019s local zone while the slot date is formatted in UTC, so the match can change with the runtime timezone."
+  ],
+  "F6": [
+   "KEEP",
+   "Overrides are assigned to an invitee day before conversion, so the converted time can be emitted on the wrong day."
+  ],
+  "F7": [
+   "DROP",
+   "The only caller that passes date overrides supplies a timezone for every override, and the client callers pass no overrides."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  7,
+  8
+ ],
+ "cost_usd": 0.0668898
+}

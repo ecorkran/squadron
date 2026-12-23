@@ -1,0 +1,33 @@
+{
+ "case": "sentry-ge93824",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Spawned workers fail the kill guard, so restarting a hung worker leaves it alive and untracked alongside its replacement."
+  ],
+  "F2": [
+   "KEEP",
+   "A shared `shard` filter misses `wait_produce` because that timer emits `shards` instead."
+  ],
+  "F3": [
+   "KEEP",
+   "The CLI accepts both values: zero falls back to one worker per shard, and a negative value raises `KeyError` when shards are assigned."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "cost_usd": 0.0477581
+}

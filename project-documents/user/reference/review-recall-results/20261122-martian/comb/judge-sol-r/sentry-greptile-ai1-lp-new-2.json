@@ -1,0 +1,60 @@
+{
+ "case": "sentry-greptile-ai1",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4,
+  "F6": 5,
+  "F7": 6,
+  "F8": 7
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The advanced branch passes a negative slice bound to Django\u2019s QuerySet, which rejects it and causes a 500."
+  ],
+  "F2": [
+   "KEEP",
+   "The optimized paginator applies numeric rounding to audit-log datetimes, so building cursors for a nonempty page raises `TypeError`."
+  ],
+  "F3": [
+   "KEEP",
+   "The base paginator clamps negative forward offsets for the query but uses the original offset to build the next cursor when the key is unchanged, which can repeat rows."
+  ],
+  "F4": [
+   "KEEP",
+   "A user who already has audit-log access can pass the optimized gate on the stored superuser flag alone, without an active superuser session."
+  ],
+  "F5": [
+   "DROP",
+   "The trim check only runs for previous cursors, where `start_offset` always equals `offset`."
+  ],
+  "F6": [
+   "DROP",
+   "Both pagination paths use the same organization-filtered queryset after the same permission check, so the query parameter does not widen read access."
+  ],
+  "F7": [
+   "DROP",
+   "`paginate` passes the extra keyword arguments through `get_paginator` to `OptimizedCursorPaginator`, whose constructor accepts the flag."
+  ],
+  "F8": [
+   "KEEP",
+   "An organization API key with `org:write` can pass permission checks without a member record, and the handler dereferences that missing member even without the optimization flag."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  7,
+  8
+ ],
+ "cost_usd": 0.23452420000000002
+}

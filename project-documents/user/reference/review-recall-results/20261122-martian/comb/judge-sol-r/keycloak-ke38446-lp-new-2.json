@@ -1,0 +1,42 @@
+{
+ "case": "keycloak-ke38446",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "The test storage provider persists raw codes as a JSON array and must rebuild the hashed credential model for Keycloak to read it."
+  ],
+  "F2": [
+   "KEEP",
+   "The federated test validator accepts matching codes without consuming them, so the same code remains valid after use."
+  ],
+  "F3": [
+   "DROP",
+   "The authenticator imports both `RecoveryAuthnCodesUtils` and `Optional`."
+  ],
+  "F4": [
+   "DROP",
+   "`CredentialHelper` imports `CredentialProvider` and declares a static `logger` field."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "cost_usd": 0.0439735
+}

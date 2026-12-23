@@ -1,0 +1,50 @@
+{
+ "case": "keycloak-ke37429",
+ "reviewer": "lp-new",
+ "comb": "sol-r",
+ "model": "openai/gpt-6.2-sol",
+ "refs": {
+  "F1": 0,
+  "F2": 1,
+  "F3": 2,
+  "F4": 3,
+  "F5": 4
+ },
+ "decisions": {
+  "F1": [
+   "KEEP",
+   "Both Lithuanian TOTP messages are Italian, and the Simplified Chinese account message uses Traditional Chinese."
+  ],
+  "F2": [
+   "KEEP",
+   "Both English UI bundles pass single-brace placeholders and a MessageFormat choice clause to i18next, which displays them literally."
+  ],
+  "F3": [
+   "KEEP",
+   "A missing English bundle throws an unchecked exception, stopping the file loop before accumulated validation errors are reported."
+  ],
+  "F4": [
+   "KEEP",
+   "The `zh_CN` account bundle uses Traditional characters in its TOTP setup message."
+  ],
+  "F5": [
+   "KEEP",
+   "The independently matched prefix and suffix can overlap, causing `substring` to throw instead of reporting the validation error."
+  ]
+ },
+ "unjudged": [],
+ "kept": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "cost_usd": 0.0410117
+}
