@@ -13,21 +13,21 @@ interfaces:
 dateCreated: 20261222
 dateUpdated: 20261223
 status: not_started
-turns: 39
-promptTokens: 4256488
-cachedTokens: 4045561
-cacheWriteTokens: 210863
-completionTokens: 66755
-durationSeconds: 648.4
-costUsd: 6.854032
-usageRounds: 3
-pricedRounds: 3
+turns: 54
+promptTokens: 4855174
+cachedTokens: 4577038
+cacheWriteTokens: 278054
+completionTokens: 76292
+durationSeconds: 744.9
+costUsd: 8.417364
+usageRounds: 4
+pricedRounds: 4
 usageByModel:
   claude-fable-5-2:
-    rounds: 3
-    costUsd: 6.8540320999999995
-    completionTokens: 66755
-revision_number: 2
+    rounds: 4
+    costUsd: 8.417364599999999
+    completionTokens: 76292
+revision_number: 3
 ---
 
 # Slice Design: Judge PR Findings Before Posting
@@ -43,9 +43,6 @@ between the review and the post. The judge reads each `concern` and `fail` findi
 code at the reviewed commit and answers keep or drop with a reason. Dropped findings are left out
 of everything posted, through the code `--drop` already uses. The saved review is not changed; the
 judge's answers, model and cost are written to a file beside it.
-
-The judge is the comb that slices 430 and 953 built and measured: the same template, call and
-parser. This slice adds no new prompt.
 
 ## Value
 
@@ -349,7 +346,9 @@ name, the name can never equal the review's, and the `-judge.` segment keeps it 
   it is written before the post, so a post that fails partway still has it. A record that cannot
   be written does not stop the post (D6).
 - Judging the same review file again overwrites its record. The summary is replaced by the same
-  post, so the record still matches what the summary shows.
+  post, so the record still matches what the summary shows. The record is written with
+  `write_new_file(..., force=True)` (`core/file_write.py`): a temporary file in the same
+  directory, moved over the target, so an interrupted write leaves the earlier record whole.
 - A dry run writes no file. A failed judge writes no file.
 
 Storing the verdicts inside the saved review was rejected: the review file must stay what the
@@ -431,9 +430,26 @@ async def judge_review(
 ) -> Judgement: ...          # raises JudgeError
 ```
 
-`run_judge` wraps it with the production review call of D4. `apply_judgement(review, judgement,
-*, review_file: Path | None, dry_run: bool) -> PostableReview` does the printing, the record and
-the drop.
+```python
+def check_judge_options(*, judge: bool, post: bool, checkout_cwd: str) -> StageModel | None: ...
+    # None without --judge. A row of D6's first table is logged at WARNING, printed, and
+    # raised as typer.Exit(1).
+
+def run_judge(
+    review: PostableReview, *, model: StageModel, runner: ProcessRunner,
+    record: PullRequestRecord, fetched: FetchedRange, checkout_cwd: str,
+    worktree: Path | None = None,
+) -> Judgement: ...          # raises JudgeError; not async, it runs judge_review to its end
+
+def apply_judgement(
+    review: PostableReview, judgement: Judgement, *, review_file: Path | None, dry_run: bool,
+) -> PostableReview: ...     # prints, writes the record, drops
+```
+
+`run_judge` passes `fetched.changed_paths`, and as the review call `run_review_with_profile`
+with `convention_root=checkout_cwd` and `setting_sources_override=[]` bound; `call_comb` passes
+neither. With `worktree=None` it makes the `ScratchWorktree` of D4 from `runner`, `record`,
+`fetched.head_ref` and `checkout_cwd`, and a `WorktreeError` becomes `JudgeError`.
 
 ## Integration Points
 
@@ -603,6 +619,8 @@ deterministic, so ids and counts differ between runs.
 - New review with `--no-save --judge` → judged and posted, no record file, a WARNING says the
   verdicts were not saved.
 - Record directory is read-only → WARNING naming the path; the post goes ahead.
+- Record write fails after the temporary file is written, an earlier record present → the
+  earlier record's bytes are unchanged and no temporary file is left.
 - Judged post whose summary write fails → exit 1; the record file exists and holds the decisions.
 - Review whose only gating finding is the coverage finding, `--judge` → no model call; it is
   posted and the verdict stays `CONCERNS`.
