@@ -13,6 +13,13 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261223
 
+### Slice 389: Judge PR Findings Before Posting — task breakdown complete
+
+- **Document:** `project-documents/user/tasks/389-tasks.judge-pr-findings-before-posting.md`, 20 tasks in one file. Tasks 1-8 are shared pieces and the judge call, 9-13 the CLI, 14-17 the benchmark measurement, 18-20 docs, validation and the live run.
+- **Decided, with the design updated to match:** with `--judge` the review is saved just before the judge call through the run-once save step, and nothing moves without the flag; a review with nothing to judge makes no worktree, call or record and prints one line; an incomplete review never shows PASS even when nothing was judged; `_refuse` moves to a shared module; the Codex skill twin gets the same text as `commands/sq/review.md`.
+- **Checked:** all 100 stored benchmark reviews and the 50 sandboxes are on this machine (527 findings to judge). The stored `sq-lpnew*-t` scores include findings outside the change, so the unjudged entries are scored again. `sol-r` is now GPT-6.2 Sol; the earlier sol-r numbers are 6.1.
+- **Pending:** nothing blocks implementation. No code was written.
+
 ### Release 0.26.1
 
 - **Contents:** the reviewed marker is written after the threads and records the verdict, and marked comments match in any letter case (#425); `opus-high` writes slice designs by default; GLM price refresh; replay and stats count a first-review acceptance correctly.

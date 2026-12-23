@@ -64,9 +64,10 @@ needs the measurement in D10 to decide whether the pass is on by default.
   the shipped judge, recorded in
   `user/reference/review-recall-results/20261122-martian/RESULTS.md` and
   `user/reference/review-recall-results/ANSWERS.yaml`.
-- `docs/COMMANDS.md`, README and `commands/sq/review.md` gain `--judge` and the config key;
-  CHANGELOG line; DEVLOG entry with one recorded live post. `commands/sq/review.md` also adds
-  `--judge` to the flags passed only when the operator typed them, and D6's retry rule; its
+- `docs/COMMANDS.md`, README, `commands/sq/review.md` and its agent twin
+  `commands/agents/sq-review/SKILL.md` gain `--judge` and the config key;
+  CHANGELOG line; DEVLOG entry with one recorded live post. The two command files also add
+  `--judge` to the flags passed only when the operator typed them, and D6's retry rule; their
   sentence "Do not re-run the review to retry the post" stays.
 
 ### Excluded
@@ -110,8 +111,8 @@ recipes/pr_judge.py             new; no codehost import, no typer import
   judge_record_path(review_file)
 recipes/recipe_outcome.py
   recall_findings               gains a form taking StructuredFinding (summary as the title,
-                                severity upper-case as ReviewFinding has it), sharing the
-                                existing field building, so the comb is sent the same text
+                                severity upper-case as ReviewFinding has it, the review's
+                                own ids), sharing the existing field building, so the comb is sent the same text
 recipes/model_ref.py
   the two checks of 953 D5 (tool use, the profile's own key variable) become one function
   that returns the reason text for a role name and an alias; the verifier refusal wraps it
@@ -126,6 +127,8 @@ cli/commands/review_pr_judge.py   new
   apply_judgement(...)          prints (D8), writes the record (D7), returns
                                 drop_findings(review, judgement.dropped_ids) with the
                                 verdict of D5
+  judge_failure(...)            a JudgeError as the exit both sq review pr paths raise (D6)
+cli/commands/refusal.py         new; review_pr_from.py's _refuse, shared with the judge module
 review/postable_review.py       gains `complete` (D5)
 review/saved_pr_review.py       reads `complete`; drop_findings carries it through, its
                                 verdict rule unchanged
@@ -157,8 +160,9 @@ judge_review(review, worktree, changed_paths, model, review_call)
 ```
 
 The save always comes before the judge call, so a judge that fails or is interrupted cannot lose
-the review. On the tools path that means `persist.run(result)` moves inside the worktree block;
-it already saves only once. `apply_judgement` gets the saved review's path from the list the save step fills, or `None` when
+the review. On the tools path, with `--judge`, `persist.run(result)` is called inside the worktree
+block just before `run_judge`. It saves only once, so the call after the block, which stays where
+it is, returns the same outcome, and without `--judge` nothing moves. `apply_judgement` gets the saved review's path from the list the save step fills, or `None` when
 the review was not saved. `post_review` then runs exactly as 387 left it, on a review that has
 fewer findings.
 
@@ -245,7 +249,8 @@ the keys it passes as `json_fields`, and `PrTarget.json_fields()` is unchanged. 
 carries `complete` through and keeps 387's verdict rule, so `--drop` without `--judge` behaves
 as 387 left it; the same gap there is issue #424. `apply_judgement` sets the verdict of the
 review it returns when `complete` is false: with `verdict_from_severities(f.level for f in
-kept)`, FAIL when that is not PASS, otherwise UNKNOWN. `merged_verdict` itself cannot be called,
+kept)`, FAIL when that is not PASS, otherwise UNKNOWN. That holds when nothing was judged or
+dropped too, since `--drop` may already have made the verdict PASS. `merged_verdict` itself cannot be called,
 because it takes `ReviewFinding`s. A file saved before this version has no `complete` (`None`),
 and `--judge` refuses it (D6).
 
@@ -265,9 +270,9 @@ Status: decided
 
 The operator asked for a judged post. When the judge fails, nothing is written to the PR and the
 command exits 1. A new review is still saved first, as without `--judge`. The message names the
-saved review. One saved with `--json` is retried with `--from FILE --judge`, with no second
-review. A markdown review cannot be read by `--from`, so its retry is a new review, which a
-session starts only when the operator asks for it. Posting everything unjudged was rejected: an
+saved review and the retry. One saved with `--json` is retried with `--post --from FILE --judge`,
+with no second review; the message gives the whole command. A markdown review cannot be read by
+`--from`, so its retry is a new review. A session runs either only when the operator asks. Posting everything unjudged was rejected: an
 outage would put every false finding on every PR 388 watches.
 
 Refused by `check_judge_options` before any host call or model call (so a new review is not paid
@@ -364,14 +369,19 @@ Status: decided
 On stderr, from `apply_judgement`:
 
 ```
-Judge (ALIAS): 5 judged, 2 dropped, 0 undecided; cost $0.04
+Judge (ALIAS): 5 judged, 2 dropped, 0 undecided; cost $0.04 (provider)
   F002 DROP — the reason the judge gave
   F005 DROP — the reason the judge gave
 Saved judge verdicts to PATH
 ```
 
-Only `DROP` and `UNDECIDED` findings get a line. An unknown cost reads `cost not reported`. The
+Only `DROP` and `UNDECIDED` findings get a line. The cost is
+the text every review prints, with its basis; an unknown one reads `cost not reported`. The
 last line is absent on a dry run and when no record was written.
+
+A review with no finding to judge makes no worktree, no call and no record. It prints one line,
+`Judge (ALIAS): nothing to judge`, and no warning about an unsaved record. A dry run does not
+print that warning either, since it never writes a record.
 
 `--dry-run` with `--judge` makes the judge call, prints the lines above and then what 387's dry
 run prints. Stdout is still exactly the summary and thread bodies. It writes nothing to the host
@@ -409,7 +419,9 @@ it as it reads a comb's.
 - **What counts as kept.** `convert.py` posts only the indexes in `kept`. `kept` is therefore every
   finding D5 posts: `KEEP`, `UNDECIDED`, and those not sent. Findings in `outside_change` are not
   posted on a PR and are in neither entry.
-- **Judge.** `sol-r`, the first verifier of the shipped verified recipe (953 D6).
+- **Judge.** `sol-r`, the first verifier of the shipped verified recipe (953 D6). It now resolves
+  to `openai/gpt-6.2-sol`; the earlier sol-r numbers in RESULTS.md and `ANSWERS.yaml` are GPT-6.1
+  Sol. The new entries therefore name the model id, not only the alias.
 - **Scoring.** Four harness entries, unjudged and judged for each run, through `convert.py` and the
   harness's judge step with `claude-sonnet-5-5` through `judge_sdk_proxy.py`, as every entry since
   2026-12-15 was scored. A run's two entries differ only by the judge, so reviewer run-to-run
@@ -538,8 +550,9 @@ run their calls. A caller that already has a running event loop calls it through
 The implementing agent opens a scratch draft PR on this repository for these steps, as 387 did
 (its PR #420 is closed): a scratch branch with a small change to one `.py` file, pushed and opened
 with `gh pr create --draft`. `<n>` is that PR's number. When the steps are done the agent closes
-the PR and deletes the branch. `OPENROUTER_API_KEY` must be set for `sol-r`. A review run is not
-deterministic, so ids and counts differ between runs.
+the PR, deletes the branch, and puts `review.pr_judge_model` back to what it was before step 1.
+`sq` below is the slice branch's (`uv run sq`), not the installed one. `OPENROUTER_API_KEY` must be
+set for `sol-r`. A review run is not deterministic, so ids and counts differ between runs.
 
 1. The refusal with no model configured:
    ```
