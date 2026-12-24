@@ -37,7 +37,7 @@ VERSION_FILE = FIXTURES / "command_stream_version.json"
 MODEL = "claude-sonnet-5-6"
 EFFORT = Effort.high
 SCRATCH_PATH = "/scratch/repo"
-_LOGIN_VARIABLES = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+LOGIN_VARIABLES = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
 
 GOOD, UNREAD, TOP_LEVEL, LOGIN = "good", "diff_not_read", "top_level", "login_failure"
 STREAMS = (GOOD, UNREAD, TOP_LEVEL, LOGIN)
@@ -251,10 +251,10 @@ def without_answer(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _set_environment(name: str, empty_config: Path) -> None:
     """The caller's own Claude Code session must not reach the recorded one."""
     for key in list(os.environ):
-        if key.startswith(("CLAUDE_CODE_", "CLAUDECODE")) and key not in _LOGIN_VARIABLES:
+        if key.startswith(("CLAUDE_CODE_", "CLAUDECODE")) and key not in LOGIN_VARIABLES:
             del os.environ[key]
     if name == LOGIN:
-        for key in _LOGIN_VARIABLES:
+        for key in LOGIN_VARIABLES:
             os.environ.pop(key, None)
         os.environ["CLAUDE_CONFIG_DIR"] = str(empty_config)
 

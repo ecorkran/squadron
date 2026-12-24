@@ -76,7 +76,8 @@ async def command_review(tmp_path: Path) -> AgentConfig:
     template = get_template("code")
     assert template is not None
     inputs = {"diff": "HEAD~1..HEAD", "cwd": str(tmp_path)}
-    with patch.object(run, "changed_paths", return_value=["a.py"]):
+    # tmp_path is no git repository, so the range cannot be checked there.
+    with patch.object(run, "assert_reviewable_scope"):
         return await capture_config(
             lambda: run.run_command_review(template, inputs, profile="sdk", effort=Effort.high)
         )

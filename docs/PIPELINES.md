@@ -320,7 +320,7 @@ With `changes`:
 
 A review step's `model`, a pipeline's `review-model`, and `sq review --model` also take a **recipe** name. A recipe runs several reviewers on the same work, then has comb models mark each reviewer's CONCERN and FAIL findings KEEP or DROP; the kept findings become one review with one verdict, one review file and the same revise loop. The review file's frontmatter has `aiModel: <recipe>` and `aiRecipe: true`, and its body has a "Recipe" table with each stage's outcome, counts and cost. Every recipe review also writes a `recipe_review` record to the metrology store; `sq benchmark recall report --real-work` summarizes them.
 
-Squadron finds a recipe by name in `project-documents/user/recipes/<name>.yaml`, then in the shipped recipes: `sonnet-high-behavior`, `haiku-line-pass`, `haiku-line-pass-verified` (needs `OPENROUTER_API_KEY`; no pipeline uses it by default), `ember-deepseek` (needs `OPENROUTER_API_KEY`; no pipeline uses it by default), `haiku-xhigh-x2`, `haiku-solr-luna` (needs `OPENROUTER_API_KEY`) and `haiku-sol-luna` (needs Codex credits and `OPENROUTER_API_KEY`). `sonnet-high-behavior` runs one `sonnet-high` review and has a category filter but no comb. `haiku-xhigh-x2` runs `haiku-xhigh` twice and has plain `haiku` merge the duplicate findings. `haiku-solr-luna` and `haiku-sol-luna` run two reviewers and one `luna-r` comb. `haiku-line-pass` needs neither `OPENROUTER_API_KEY` nor Codex credits: it runs `haiku-xhigh` with tools and a no-tools `haiku` line pass with its own rules file, has plain `haiku` merge the findings both raised, and has no comb. `haiku-line-pass-verified` is `haiku-line-pass` with two [verifiers](#recipe-verifiers), `sol-r` then `opus-high`; select it with `--model haiku-line-pass-verified`, or `--param review-model=haiku-line-pass-verified` on a pipeline run. `ember-deepseek` runs two cheap OpenRouter reviewers, `muse-ember` and `deepseek4-flash`, and has plain `haiku` merge the findings both raised. A project file with a shipped name overrides it, with a WARNING naming both files. To add one, write a YAML file whose `name` matches its file name:
+Squadron finds a recipe by name in `project-documents/user/recipes/<name>.yaml`, then in the shipped recipes: `sonnet-high-behavior`, `claude-code-review` (needs a Claude login; no pipeline uses it by default), `haiku-line-pass`, `haiku-line-pass-verified` (needs `OPENROUTER_API_KEY`; no pipeline uses it by default), `ember-deepseek` (needs `OPENROUTER_API_KEY`; no pipeline uses it by default), `haiku-xhigh-x2`, `haiku-solr-luna` (needs `OPENROUTER_API_KEY`) and `haiku-sol-luna` (needs Codex credits and `OPENROUTER_API_KEY`). `sonnet-high-behavior` runs one `sonnet-high` review and has a category filter but no comb. `claude-code-review` runs [Claude Code's own `/code-review`](#claude-codes-code-review-as-a-reviewer) in place of squadron's review. `haiku-xhigh-x2` runs `haiku-xhigh` twice and has plain `haiku` merge the duplicate findings. `haiku-solr-luna` and `haiku-sol-luna` run two reviewers and one `luna-r` comb. `haiku-line-pass` needs neither `OPENROUTER_API_KEY` nor Codex credits: it runs `haiku-xhigh` with tools and a no-tools `haiku` line pass with its own rules file, has plain `haiku` merge the findings both raised, and has no comb. `haiku-line-pass-verified` is `haiku-line-pass` with two [verifiers](#recipe-verifiers), `sol-r` then `opus-high`; select it with `--model haiku-line-pass-verified`, or `--param review-model=haiku-line-pass-verified` on a pipeline run. `ember-deepseek` runs two cheap OpenRouter reviewers, `muse-ember` and `deepseek4-flash`, and has plain `haiku` merge the findings both raised. A project file with a shipped name overrides it, with a WARNING naming both files. To add one, write a YAML file whose `name` matches its file name:
 
 ```yaml
 name: my-recipe
@@ -329,6 +329,7 @@ reviewer_options:               # optional, per reviewer alias
   haiku:
     tools: false                # a review with no tools (default true)
     rules: my-rules.md          # a file beside this recipe, added to the step's rules
+                                # or command: code-review, without tools or rules (see below)
 combs: [luna-r]                 # optional list; each comb filters what the previous kept
 keep_categories: [correctness]  # optional; not with combs
 verifiers: [sol-r, opus-high]   # optional list; not with combs
@@ -349,6 +350,44 @@ dedupe: haiku                   # optional
 `reviewer_options` gives one reviewer `tools: false` (the `--no-tools` review) and a `rules` file, a bare file name in the recipe's own directory whose content is added after the step's rules for that reviewer only. Editing the rules file or `tools` gives the recipe and that reviewer's stage a new identity. `keep_categories` is a category filter with no model call: only a CONCERN or FAIL finding whose category is listed (or that has no category) sets the verdict and is sent to the reviser. The others stay in the review file, in a "Not gating" table in the Recipe section, and are counted in `sq benchmark recall report --real-work`. When nothing else gates, the review's "Findings" section says `No gating findings; <n> not gating (listed above).`, and `<n>` also counts the findings in the "Outside the change" table (see [Round scope](#round-scope)). A recipe with both `keep_categories` and `combs` is refused when it loads ([#392](https://github.com/ecorkran/squadron/issues/392)). `sq benchmark recall run` calls a reviewer with its options, and the report scores a reviewer that has options only from outputs that ran with the same ones, never from an imported output.
 
 `haiku-xhigh-x2` is the first review of each design and task file in `P4`, `P5`, `P45`, `P456` and `P56`, through their `first-review-model` param; the revise loops review with `review-model` (`haiku-xhigh`). To use one reviewer for every document review, set both. `sonnet-high-behavior` is the default code review of `P6`, `implement`, `implement-plan`, `P56`, `P456` and the `review` pipeline. `P56` and `P456` name it in `code-review-model`, because their `review-model` reviews the design and tasks documents and stays `haiku-xhigh`. `sq review code` with no `--model` runs it too when the review has a diff; with `--files` alone, `--no-tools` or `--profile` it runs `haiku-xhigh`. To give a pipeline the previous code reviewer, set `review-model: haiku-line-pass` (`code-review-model: haiku-line-pass` on `P56` and `P456`).
+
+##### Claude Code's `/code-review` as a reviewer
+
+`command: code-review` in `reviewer_options` makes that reviewer run Claude Code's built-in `/code-review` on the review's diff. Its findings then go through everything any reviewer's do: the merge, the round rules, the review file, the records and the revise loop. The shipped recipe is:
+
+```yaml
+name: claude-code-review
+reviewers: [sonnet-high]        # the alias gives the model and the effort
+reviewer_options:
+  sonnet-high:
+    command: code-review
+```
+
+It is a choice, not a default: squadron's own reviewer stays the default everywhere. On the same model the two tie on bugs found ([RESULTS, section 25](../project-documents/user/reference/review-recall-results/RESULTS.md#25-code-reviewers-scored-on-whole-findings-2026-12-24)). Name it where any recipe can be named:
+
+- for one run: `sq run P6 <slice> -p review-model=claude-code-review`; the param is `code-review-model` in `P56` and `P456`, and `model` in `review`;
+- in a pipeline file of your own: as the `model` of a code review step, or the default of its param;
+- on the command line: `sq review code --model claude-code-review`, and [`sq review pr`](COMMANDS.md#review-pr).
+
+Sonnet and Opus are the measured models. In a recipe of your own, `opus-high` can take the place of `sonnet-high`.
+
+**What gates.** The command's `important` and `pre_existing` findings become CONCERN and its `nit` findings NOTE. A CONCERN outside the changed lines moves to "Outside the change", as for any reviewer. This reviewer alone never gives a FAIL verdict, so a loop that runs out of rounds with a real finding open ends at CONCERNS.
+
+**Rules.** The command reads the project's CLAUDE.md files by itself. Squadron sends it no other project rules, so the review file has `projectRules: []`. It reports a broken rule as a `nit`, which does not gate. If your project needs its rules to gate, keep squadron's reviewer.
+
+**What it is given.** The review's diff range without the files the `code` template excludes, except that YAML, TOML and JSON files are included, and without `project-documents/` unless every reviewable file is there. It runs with no limit on the number of findings. A later round gets that round's range, the earlier findings and any ruling.
+
+**Tool limits.** It can read the checkout and run the shell commands Claude Code classes as read-only. Writes, network commands and reads outside the checkout are refused. A step's `allowed_tools` does not change this and logs a WARNING.
+
+**Refused before any model call:**
+
+- `command` with `tools: false` or `rules` on the same reviewer;
+- an alias that is not on a Claude SDK profile, has `tool_use = false`, or sets no effort;
+- a review that is not a code review, or has no diff;
+- rules of your own for the review: `--rules`, `--rules-dir`, the `default_rules` config key or a step's `rules_content`;
+- `sq benchmark recall run`, `label` and the case-set report.
+
+A run that did not review the diff, for example without a Claude login, is a failed review and never a PASS. The review file says what ran, with the effort, the model that answered and the Claude Code version.
 
 ##### Recipe verifiers
 

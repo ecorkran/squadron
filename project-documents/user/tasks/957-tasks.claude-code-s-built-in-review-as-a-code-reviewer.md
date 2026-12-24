@@ -307,26 +307,45 @@ revision_number: 1
 
 ## Task 15 — Live checks
 
-- [ ] **15.1 `tests/providers/sdk/test_command_limits_live.py`**, skipped unless `SQ_LIVE_SDK=1`, with the marks and `HOME` handling of `test_tool_less_live.py`
-  - [ ] Its config comes from Task 3's `command_agent_config`, in a scratch repository. It asks for one network command, one write and one outside read from D7's list
-  - [ ] It asserts that each was tried and refused, and that `git status` and the file list are unchanged. A command that was never tried fails the test with a message that says so
+- [x] **15.1 `tests/providers/sdk/test_command_limits_live.py`**, skipped unless `SQ_LIVE_SDK=1`, with the marks and `HOME` handling of `test_tool_less_live.py`
+  - [x] Its config comes from Task 3's `command_agent_config`, in a scratch repository. It asks for one network command, one write and one outside read from D7's list
+  - [x] It asserts that each was tried and refused, and that `git status` and the file list are unchanged. A command that was never tried fails the test with a message that says so
 
   When the reviewer does not follow the added text, ask with a plain prompt in place of the command line and keep the rest of the config: the limits are the config's.
-- [ ] **15.2 Run steps 1 to 6** of the design's Verification Walkthrough with the branch's own `sq`; step 4 is the test of 15.1, step 5 the live pipeline run. Record the verdict, the finding count, the cost, the time and the Claude Code version here
-  - [ ] Each step gives what the design says. When a step finds a bug in this slice's code, fix it with a test and run the step again
-  - [ ] Put back slice 955's review file and delete the archived copies steps 1 and 5 made; `git status` shows none of them
-  - [ ] Correct the walkthrough in the design to what was run
-  - [ ] Effort: 2
+
+  Result: passes in 15 s. The reviewer followed the added text, so the test sends the real command line.
+
+  Found: three tests in `test_settings_policy.py` failed since Task 14, whose scope check the shared `agent_config_sites.command_review` did not fake. It does now.
+- [x] **15.2 Run steps 1 to 6** of the design's Verification Walkthrough with the branch's own `sq`; step 4 is the test of 15.1, step 5 the live pipeline run. Record the verdict, the finding count, the cost, the time and the Claude Code version here
+  - [x] Each step gives what the design says. When a step finds a bug in this slice's code, fix it with a test and run the step again
+  - [x] Put back slice 955's review file and delete the archived copies steps 1 and 5 made; `git status` shows none of them
+  - [x] Correct the walkthrough in the design to what was run
+  - [x] Effort: 2
+
+  Results, 20261224, Claude Code 2.1.357, claude-sonnet-5-6 at high effort:
+
+  | Step | Result | Findings | Cost | Time |
+  |---|---|---|---|---|
+  | 1. `sq review code 955` | CONCERNS | 11 | $1.19 | 228 s |
+  | 2. `git status` | only the review file and the archive copies | | | |
+  | 3. No login | UNKNOWN, exit 1, the login text | 0 | $0.00 | 3 s |
+  | 4. Tool limits | passed | | | 15 s |
+  | 5. `sq run review 955`; `P6` dry run | CONCERNS; the param is `claude-code-review` | 7 | $1.18 | 218 s |
+  | 6. `P6` dry run, nothing named | the param is `sonnet-high-behavior` | | | |
+
+  Step 3 was wrong as written: `sq` loads `.env`, which gave back the login variable that `env -u` removed, so a normal review ran ($0.99). The variables are now set to nothing. The code needed no change.
+
+  The findings are about slice 955's code. The one all three reviews raised is already #417.
 
 ## Task 16 — Docs for the option and the recipe
 
-- [ ] **16.1 `docs/PIPELINES.md`**, Recipe reviews
-  - [ ] The `command` option and what it refuses; the recipe in the shipped list; severity mapping and that this reviewer alone never gives FAIL; only CLAUDE.md rules are read, so other project rules do not gate with it; what is excluded; Sonnet and Opus as the measured models
-  - [ ] The tool limits (D7): it reads the checkout, runs only the shell commands Claude Code classes as read-only, and is refused writes, network commands and reads outside the checkout. A step's `allowed_tools` does not change them and logs a WARNING
-  - [ ] How to choose it in a pipeline: a run's `-p review-model=` (`code-review-model` in `P56` and `P456`) and a pipeline file's own `model`; that it is not a default, and that it ties squadron's reviewer on bugs found, with a link to RESULTS 25
-- [ ] **16.2 `docs/COMMANDS.md`**: `--model claude-code-review` in `sq review code`; in `sq review pr`, that the command reads CLAUDE.md from the pull request's own checkout, so its author can steer the result, even to a PASS that `--post` would publish, and that the title and discussion are not sent
-- [ ] **16.3 `README.md`** and **`CHANGELOG.md`** `[Unreleased]`: one entry each for the recipe and the option. They say no default changed
-  - [ ] Effort: 2
+- [x] **16.1 `docs/PIPELINES.md`**, Recipe reviews
+  - [x] The `command` option and what it refuses; the recipe in the shipped list; severity mapping and that this reviewer alone never gives FAIL; only CLAUDE.md rules are read, so other project rules do not gate with it; what is excluded; Sonnet and Opus as the measured models
+  - [x] The tool limits (D7): it reads the checkout, runs only the shell commands Claude Code classes as read-only, and is refused writes, network commands and reads outside the checkout. A step's `allowed_tools` does not change them and logs a WARNING
+  - [x] How to choose it in a pipeline: a run's `-p review-model=` (`code-review-model` in `P56` and `P456`) and a pipeline file's own `model`; that it is not a default, and that it ties squadron's reviewer on bugs found, with a link to RESULTS 25
+- [x] **16.2 `docs/COMMANDS.md`**: `--model claude-code-review` in `sq review code`; in `sq review pr`, that the command reads CLAUDE.md from the pull request's own checkout, so its author can steer the result, even to a PASS that `--post` would publish, and that the title and discussion are not sent
+- [x] **16.3 `README.md`** and **`CHANGELOG.md`** `[Unreleased]`: one entry each for the recipe and the option. They say no default changed
+  - [x] Effort: 2
 
 The trial README already says that about half the summaries began with a severity, so that correction needs no task.
 
