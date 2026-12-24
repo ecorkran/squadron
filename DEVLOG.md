@@ -13,6 +13,14 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261223
 
+### Slice 957: Claude Code's Built-In Review as a Code Reviewer — Design Complete
+
+- **Document:** `project-documents/user/slices/957-slice.claude-code-s-built-in-review-as-a-code-reviewer.md`; `cf validate design` passes. No `pending-pm` decision. Plan entry 50 now also names `sq review code` as getting the new default.
+- **Checked by running `/code-review` through the SDK** (2.1.357, bundled): the answer arrives in the message stream from a subagent; severity, category and "was the diff read" work as schema fields; `--max-findings all` lifts the 10-finding limit; text after the range reaches the reviewer and a system prompt does not; a `--fix` anywhere in that text is obeyed, so flags in added text are broken up; `dontAsk` with Bash not pre-approved refused writes, `git add` and `git fetch`.
+- **Decided:** the command is a recipe reviewer option (`command: code-review`), shipped as the recipe `claude-code-review` on `sonnet-high`. `important` and `pre_existing` become CONCERN, `nit` becomes NOTE, so this reviewer alone never gives FAIL. Project rules beyond CLAUDE.md are not sent. Config files are reviewed, `.md` files and the docs root are not. No shipped two-reviewer recipe.
+- **Default changes last**, and only if two runs on the 123 pull requests hold the trial's 254 bugs within the resampled range and slice 946 runs through `P6` with it.
+- **Found:** the trial README says every summary began with its severity; 315 of 637 did not. The correction is in the slice's docs work.
+- **Pending:** nothing blocks the task breakdown. No code was written.
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
