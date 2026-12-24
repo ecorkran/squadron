@@ -21,6 +21,14 @@ MODEL = "claude-sonnet-5-6"
 #: What the recorded good stream cites: ``totals.py``, line 5.
 CITED_FILE = "totals.py"
 
+#: The shipped recipe whose one reviewer runs the command, and the alias it runs on.
+RECIPE = "claude-code-review"
+REVIEWER = "sonnet-high"
+#: The start of the review file's line about a command run (D8).
+RAN_LINE = f"> `{REVIEWER}` ran Claude Code's `/code-review` at high effort on {MODEL} (Claude Code "
+#: Lines in the file ``commit_one_line_change`` edits; the last is far from the edited one.
+FILE_LINES = 60
+
 _TOTALS = "".join(f"line_{n} = {n}\n" for n in range(1, 21))
 
 
@@ -32,6 +40,24 @@ def commit_files(repo: Path, *paths: str) -> None:
         path.write_text(_TOTALS)
     run_test_git(repo, "add", "-A")
     run_test_git(repo, "commit", "-q", "-m", "change")
+
+
+def commit_one_line_change(repo: Path) -> None:
+    """``CITED_FILE`` as it was, then a commit that changes only the line the stream cites."""
+    path = repo / CITED_FILE
+    lines = [f"line_{n} = {n}" for n in range(1, FILE_LINES + 1)]
+    for changed in ("line_5 = 5", "line_5 = 50"):
+        lines[4] = changed
+        path.write_text("\n".join(lines) + "\n")
+        run_test_git(repo, "add", "-A")
+        run_test_git(repo, "commit", "-q", "-m", "edit")
+
+
+def write_python_rule(directory: Path) -> Path:
+    """A rules directory with one rule file for Python, in *directory*."""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "python.md").write_text("---\npaths: ['**/*.py']\n---\nUse tabs everywhere.\n")
+    return directory
 
 
 def code_template() -> ReviewTemplate:

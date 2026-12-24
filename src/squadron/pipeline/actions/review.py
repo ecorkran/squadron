@@ -777,7 +777,8 @@ class ReviewAction:
         judge_usages: list[UsageRecord | None] = []
 
         async def save(result: ReviewResult) -> str | None:
-            result.project_rules = list(settings.rules.language_rules)
+            rules = settings.rules.language_rules if ref.recipe.sends_rules else []
+            result.project_rules = list(rules)
             judge_usages.append(await self._finish_scoped(settings, context, result))
             return await self._save_part(settings, context, result, inputs, None, name_suffix, position)
 

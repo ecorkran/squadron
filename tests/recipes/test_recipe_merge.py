@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
 
 from squadron.core.finding_categories import ReviewCategory
+from squadron.core.models import Effort
 from squadron.metrology.recall_run_models import (
     CombDecision,
     CombVerdict,
@@ -31,7 +33,7 @@ from squadron.recipes.recipe_outcome import (
     ReviewerOutcome,
 )
 from squadron.recipes.recipe_search import shipped_recipes_dir
-from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
+from squadron.review.models import CommandRun, ReviewFinding, ReviewResult, Severity, Verdict
 from squadron.review.parsers import parse_review_output
 from squadron.review.persistence import NO_GATING_FINDINGS_LINE, format_review_markdown
 from tests.recipes.support import (
@@ -568,3 +570,49 @@ def test_a_finding_raised_once_carries_its_reviewer(recipe: Recipe, tmp_path: Pa
     assert result.recipe is not None
     assert result.recipe.finding_reviewers == (("rev-a",), ("rev-b",), ("rev-a",))
     assert len(result.recipe.finding_reviewers) == len(result.findings)
+
+
+# --- A reviewer that is a Claude Code command (slice 957 D8) ------------------------------
+
+_COMMAND_RUN = CommandRun("code-review", Effort.high, "2.1.357")
+
+
+def _command_stage(
+    *, run: CommandRun | None = _COMMAND_RUN, outcome: StageOutcome = StageOutcome.OK, **fields: int
+) -> RecipeStageResult:
+    result = review_result([])
+    result.command = run
+    result.answering_models = ["claude-sonnet-5-6"]
+    built = stage(StageKind.REVIEW, "sonnet-high", outcome=outcome, **fields)
+    return dataclasses.replace(built, result=result)
+
+
+def _command_lines(*stages: RecipeStageResult) -> list[str]:
+    outcome = RecipeOutcome(stages=stages, reviewers=(), complete=True, planned=())
+    return _lines(merge_recipe(outcome, "r", "code", {}), ">")
+
+
+def test_a_finished_command_run_has_one_line() -> None:
+    assert _command_lines(_command_stage(), _command_stage(run=None)) == [
+        "> `sonnet-high` ran Claude Code's `/code-review` at high effort on claude-sonnet-5-6 "
+        "(Claude Code 2.1.357)."
+    ]
+
+
+def test_a_repeated_command_reviewers_lines_name_the_run() -> None:
+    lines = _command_lines(*(_command_stage(repeat=n, repeat_count=2) for n in (1, 2)))
+
+    assert [line.split(" ran ")[0] for line in lines] == [
+        "> `sonnet-high`, run 1,",
+        "> `sonnet-high`, run 2,",
+    ]
+
+
+def test_a_failed_command_run_has_no_line() -> None:
+    assert _command_lines(_command_stage(outcome=StageOutcome.CONFIG_FAILURE)) == []
+
+
+def test_a_version_the_cli_did_not_report_is_said_to_be_missing() -> None:
+    (line,) = _command_lines(_command_stage(run=CommandRun("code-review", Effort.high, None)))
+
+    assert line.endswith("(Claude Code version not reported).")

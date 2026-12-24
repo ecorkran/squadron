@@ -205,7 +205,13 @@ async def run_recipe_review(
             slow_after_s=request.slow_after_s,
             progress=progress,
         )
-        result = merge_recipe(outcome, request.recipe.name, template.name, request.input_files)
+        result = merge_recipe(
+            outcome,
+            request.recipe.name,
+            template.name,
+            request.input_files,
+            sends_rules=request.recipe.sends_rules,
+        )
     except asyncio.CancelledError:
         _logger.warning("recipe %s: cancelled; writing the aborted record", request.recipe.name)
         writer.write(writer.aborted(progress, CANCELLED_REASON))

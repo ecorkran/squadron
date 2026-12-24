@@ -201,9 +201,26 @@ def _not_gating_tables(outcome: RecipeOutcome) -> list[str]:
     return ["", NOT_GATING_HEADING, *tables] if tables else []
 
 
+def _command_lines(outcome: RecipeOutcome) -> list[str]:
+    """One line per finished run of a reviewer that is a Claude Code command (957 D8)."""
+    lines: list[str] = []
+    for stage in outcome.stages:
+        run = stage.result.command if stage.result is not None else None
+        if run is None or stage.outcome is not StageOutcome.OK:
+            continue
+        repeat = f", run {stage.repeat}," if stage.repeat_count > 1 else ""
+        version = run.cli_version or "version not reported"
+        lines += [
+            "",
+            f"> `{stage.reviewer}`{repeat} ran Claude Code's `/{run.command}` at {run.effort.value} "
+            f"effort on {_answering_model(stage)} (Claude Code {version}).",
+        ]
+    return lines
+
+
 def render_stage_section(outcome: RecipeOutcome, recipe_name: str, verdict: Verdict) -> str:
-    """The review file's "Recipe" section: one row per stage, the not-gating tables, then
-    failures."""
+    """The review file's "Recipe" section: one row per stage, what each command reviewer ran,
+    the not-gating tables, then failures."""
     lines = [
         RECIPE_SECTION_HEADING,
         "",
@@ -223,6 +240,7 @@ def render_stage_section(outcome: RecipeOutcome, recipe_name: str, verdict: Verd
             _cost(stage),
         )
         lines.append("| " + " | ".join(cells) + " |")
+    lines.extend(_command_lines(outcome))
     lines.extend(_not_gating_tables(outcome))
     failed = [s for s in outcome.stages if s.outcome is not StageOutcome.OK]
     if failed:
@@ -248,9 +266,17 @@ def _stage_tool_calls(results: list[ReviewResult]) -> list[ToolCallRecord] | Non
 
 
 def merge_recipe(
-    outcome: RecipeOutcome, recipe_name: str, template_name: str, input_files: dict[str, str]
+    outcome: RecipeOutcome,
+    recipe_name: str,
+    template_name: str,
+    input_files: dict[str, str],
+    *,
+    sends_rules: bool = True,
 ) -> ReviewResult:
-    """One ``ReviewResult`` for the whole recipe: kept findings, verdict, summed usage."""
+    """One ``ReviewResult`` for the whole recipe: kept findings, verdict, summed usage.
+
+    *sends_rules* is the recipe's own (``Recipe.sends_rules``).
+    """
     findings, finding_reviewers = merged_findings(outcome)
     verdict = merged_verdict(findings, outcome.complete)
     section = render_stage_section(outcome, recipe_name, verdict)
@@ -277,5 +303,6 @@ def merge_recipe(
             stage_section=section,
             not_gating=not_gating_count(outcome),
             finding_reviewers=finding_reviewers,
+            sends_rules=sends_rules,
         ),
     )

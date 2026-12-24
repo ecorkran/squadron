@@ -35,6 +35,7 @@ from squadron.review.rounds.sections import (
     earlier_findings_section,
     outside_change_section,
 )
+from squadron.review.rules import RULES_SOURCE_FIELD, RulesSource
 from squadron.review.run_cost import NOT_COMPUTED, RunCost
 from squadron.review.section_coverage import section_coverage_lines
 from squadron.review.turn_capture import describe_budget, describe_effort, ended_mid_task
@@ -688,6 +689,8 @@ def format_review_markdown(
     slice_name = slice_info["slice_name"] if slice_info else "unknown"
     resolved_project = project_name or (slice_info["project"] if slice_info else "unknown")
     target_fields = target.frontmatter_fields() if target is not None else {"slice": slice_name}
+    if recipe is not None and not recipe.sends_rules and RULES_SOURCE_FIELD in target_fields:
+        target_fields = {**target_fields, RULES_SOURCE_FIELD: RulesSource.NONE.value}
     # The target names itself. The `slice_info` fallback is the pipeline path
     # that passes no target. With neither, the heading carries no identifier:
     # the "slice 0" that stood here was written on every targeted save, because

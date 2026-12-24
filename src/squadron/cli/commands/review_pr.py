@@ -59,7 +59,7 @@ from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview, review_complete
 from squadron.review.pr_markers import THREAD_MARKER_PREFIX
 from squadron.review.reviews_dir import resolve_reviews_dir
-from squadron.review.rules import ReviewRules, RulesSource, resolve_rules_dir
+from squadron.review.rules import RULES_SOURCE_FIELD, ReviewRules, RulesSource, resolve_rules_dir
 from squadron.review.save_target import TargetKind
 from squadron.review.templates import get_template, load_all_templates
 
@@ -184,7 +184,7 @@ class PrTarget:
         return {
             "pr": self._pr_identity(),
             "targetKind": TargetKind.PR.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def json_fields(self) -> dict[str, object]:

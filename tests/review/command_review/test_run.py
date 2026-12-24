@@ -12,7 +12,7 @@ import pytest
 from squadron.core.models import Effort
 from squadron.integrations.context_forge import DOCS_ROOT
 from squadron.review.command_review.run import run_command_review
-from squadron.review.git_utils import EmptyDiffError, EmptyScopeCase, EmptyScopeError
+from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError
 from squadron.review.models import CommandRun, Severity, Verdict, VerdictSource
 from squadron.review.review_client import run_review_with_profile
 from tests.providers.sdk.command_streams import CommandStream, command_stream, recorded_version
@@ -20,6 +20,7 @@ from tests.providers.sdk.scripted_client import ScriptedClient
 from tests.review.command_review.support import (
     CITED_FILE,
     MODEL,
+    RANGE,
     answered,
     commit_files,
     finding,
@@ -115,15 +116,30 @@ async def test_a_later_round_and_a_ruling_reach_the_command(
     assert "Keep it." in client.queries[0]
 
 
-async def test_a_range_with_nothing_in_it(changed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("changed", "diff", "case"),
+    [
+        (CITED_FILE, "HEAD..HEAD", EmptyScopeCase.NO_CHANGES),
+        (CITED_FILE, "nowhere..HEAD", EmptyScopeCase.UNCOMPUTABLE),
+        ("notes.md", RANGE, EmptyScopeCase.ALL_EXCLUDED),
+        ("config.yaml", RANGE, EmptyScopeCase.ALL_EXCLUDED),
+    ],
+)
+async def test_a_range_with_nothing_to_review(
+    temp_git_repo: Path,
+    patch_config_paths: dict[str, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    changed: str,
+    diff: str,
+    case: EmptyScopeCase,
+) -> None:
+    commit_files(temp_git_repo, changed)
     client = ScriptedClient().install(monkeypatch)
 
-    with pytest.raises(EmptyDiffError):
-        await review(changed_repo, {"diff": "HEAD..HEAD"})
     with pytest.raises(EmptyScopeError) as caught:
-        await review(changed_repo, {"diff": "nowhere..HEAD"})
+        await review(temp_git_repo, {"diff": diff})
 
-    assert caught.value.case is EmptyScopeCase.UNCOMPUTABLE
+    assert caught.value.case is case
     assert client.options == []
 
 

@@ -94,7 +94,7 @@ def run_recipe_cli(ref: RecipeRef, review: CliRecipeReview, *, json_stdout: bool
     cwd = review.inputs.get("cwd") or "."
 
     async def save(result: ReviewResult) -> Path | None:
-        result.project_rules = list(review.language_rules)
+        result.project_rules = list(review.language_rules) if ref.recipe.sends_rules else []
         await asyncio.to_thread(apply_code_diff_scope, review.template.name, review.inputs, result)
         review.persist.run(result)
         return review.persist.paths[0] if review.persist.paths else None

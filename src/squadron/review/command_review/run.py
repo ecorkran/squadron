@@ -33,7 +33,7 @@ from squadron.review.command_review.request import (
     command_exclusions,
     command_line,
 )
-from squadron.review.git_utils import EmptyDiffError, EmptyScopeCase, EmptyScopeError, changed_paths
+from squadron.review.git_utils import assert_reviewable_scope, changed_paths
 from squadron.review.models import CommandRun, ReviewResult, VerdictSource
 from squadron.review.parsers import verdict_from_findings
 from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT
@@ -144,27 +144,19 @@ async def run_command_review(
 
 
 def _exclusions(template: ReviewTemplate, diff_range: str, cwd: str) -> list[str]:
-    """What the command leaves out of *diff_range* (D5); raises when nothing is left.
+    """What the command leaves out of *diff_range* (D5).
 
-    The docs root is excluded unless every reviewable file is under it.
+    The docs root is excluded unless every reviewable file is under it. Raises
+    ``EmptyScopeError`` when the template's own, longer list leaves nothing: a pipeline checks
+    the range without that list, so a diff of only documents or config files gets this far.
     """
     patterns = template.diff_exclude_patterns
-    without_docs = command_exclusions(patterns, exclude_docs=True)
-    choices = [without_docs] if (Path(cwd) / DOCS_ROOT).is_dir() else []
-    for exclusions in (*choices, command_exclusions(patterns, exclude_docs=False)):
-        files = changed_paths(diff_range, cwd, exclusions)
-        if files is None:
-            _logger.warning("%s review: git could not list the files of %s", template.name, diff_range)
-            raise EmptyScopeError(
-                f"Cannot review {diff_range!r}: git could not compute that range.",
-                case=EmptyScopeCase.UNCOMPUTABLE,
-            )
-        if files:
-            return exclusions
-    raise EmptyDiffError(
-        f"{template.name} review resolved diff '{diff_range}' to no changed files; "
-        "refusing to run a review with nothing to review"
-    )
+    assert_reviewable_scope(diff_range, cwd, patterns)
+    if (Path(cwd) / DOCS_ROOT).is_dir():
+        without_docs = command_exclusions(patterns, exclude_docs=True)
+        if changed_paths(diff_range, cwd, without_docs):
+            return without_docs
+    return command_exclusions(patterns, exclude_docs=False)
 
 
 async def _attempt(

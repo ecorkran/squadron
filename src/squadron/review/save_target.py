@@ -33,7 +33,7 @@ from typing import Protocol, runtime_checkable
 
 from squadron.review.document_stamp import local_path
 from squadron.review.persistence import SliceInfo, resolve_reviewed_sha, slice_review_stem
-from squadron.review.rules import RulesSource
+from squadron.review.rules import RULES_SOURCE_FIELD, RulesSource
 
 
 @runtime_checkable
@@ -150,7 +150,7 @@ class SliceTarget:
         return {
             "slice": self._info["slice_name"],
             "targetKind": TargetKind.SLICE.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def source_document(self) -> str | None:
@@ -204,7 +204,7 @@ class ArchTarget:
         return {
             "slice": self.arch_name,
             "targetKind": TargetKind.ARCH.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def source_document(self) -> str | None:
@@ -255,7 +255,7 @@ class StepTarget:
         return {
             "slice": self._UNKNOWN,
             "targetKind": TargetKind.STEP.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def source_document(self) -> str | None:

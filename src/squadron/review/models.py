@@ -228,6 +228,8 @@ class RecipeReviewInfo:
     #: The aliases that raised each entry of ``ReviewResult.findings``, in that order,
     #: sorted, none twice (955 D6).
     finding_reviewers: tuple[tuple[str, ...], ...] = ()
+    #: False when no reviewer got the project's rules (957 D6): the review file then names none.
+    sends_rules: bool = True
 
 
 @dataclass(frozen=True)

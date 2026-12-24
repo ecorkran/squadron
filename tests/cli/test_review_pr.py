@@ -20,17 +20,29 @@ from squadron.cli.app import app
 from squadron.cli.commands.review_pr import assemble_pr_metadata
 from squadron.cli.commands.review_recipe import CliPersist
 from squadron.codehost.github_cli import GitHubCli
-from squadron.codehost.models import PullRequestState, ResolvedPullRequest, ReviewDiscussion
+from squadron.codehost.models import (
+    PullRequestState,
+    RefRole,
+    ResolvedPullRequest,
+    ReviewDiscussion,
+)
+from squadron.codehost.refs import local_ref
 from squadron.codehost.worktree import ScratchWorktree, WorktreeCreationError
 from squadron.config.manager import set_config
 from squadron.core.process_runner import ProcessResult
-from squadron.recipes.recipe_search import PROJECT_RECIPES_DIR
 from squadron.review.default_reviewer import CODE_REVIEW_MODEL, CODE_REVIEW_RECIPE
 from squadron.review.persistence import REVIEWS_DIR
 from squadron.review.reviews_dir import ReviewsDirRule
 from tests.codehost.fake_runner import FakeProcessRunner
+from tests.conftest import run_test_git
 from tests.providers.sdk.scripted_client import ScriptedClient
-from tests.review.command_review.support import answered
+from tests.review.command_review.support import (
+    RAN_LINE,
+    RECIPE,
+    answered,
+    commit_files,
+    write_python_rule,
+)
 
 GITHUB = "github.com"
 _FIXTURES = Path(__file__).parent.parent / "codehost" / "fixtures" / "gh"
@@ -363,17 +375,6 @@ def worktree_is_the_checkout(monkeypatch: pytest.MonkeyPatch, pr_review_repo: Pa
     return pr_review_repo
 
 
-def _command_recipe(repo: Path) -> str:
-    """A recipe in *repo* whose reviewer runs Claude Code's command (slice 957)."""
-    recipes = repo / PROJECT_RECIPES_DIR
-    recipes.mkdir(parents=True)
-    (recipes / "cmd.yaml").write_text(
-        "name: cmd\nreviewers: [sonnet-high]\nreviewer_options:\n"
-        "  sonnet-high: {command: code-review}\n"
-    )
-    return "cmd"
-
-
 @pytest.mark.parametrize("source", ["--rules", "--rules-dir", "default_rules"])
 def test_a_command_recipe_is_refused_the_callers_rules(
     cli_runner: CliRunner,
@@ -390,8 +391,7 @@ def test_a_command_recipe_is_refused_the_callers_rules(
     named = [source, str(rules if source == "--rules-dir" else rules / "python.md")]
     if source == "default_rules":
         set_config(*named)
-    recipe = _command_recipe(worktree_is_the_checkout)
-    base = ["review", "pr", "83", "--no-save", "--model", recipe]
+    base = ["review", "pr", "83", "--no-save", "--model", RECIPE]
     base += [] if source == "default_rules" else named
 
     _arm(patched_host)
@@ -404,6 +404,51 @@ def test_a_command_recipe_is_refused_the_callers_rules(
     suppressed = cli_runner.invoke(app, [*base, "--no-rules"])
     assert suppressed.exit_code == 0, suppressed.output
     assert len(client.queries) == 1
+
+
+def test_a_command_recipe_s_review_file_claims_no_rules(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    patch_config_paths: dict[str, Path],
+    worktree_is_the_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    write_python_rule(worktree_is_the_checkout / ".claude" / "rules")
+    ScriptedClient(answered(findings=[])).install(monkeypatch)
+    reviews = tmp_path / "pr-reviews"
+    _arm(patched_host)
+
+    result = cli_runner.invoke(
+        app, ["review", "pr", "83", "--model", RECIPE, "--reviews-dir", str(reviews)]
+    )
+
+    assert result.exit_code == 0, result.output
+    (saved,) = reviews.glob("*.md")
+    lines = saved.read_text(encoding="utf-8").splitlines()
+    assert "projectRules: []" in lines and "rulesSource: none" in lines
+    assert any(line.startswith(RAN_LINE) for line in lines)
+
+
+@pytest.mark.parametrize("changed", ["notes.md", "config.yaml"])
+def test_a_command_recipe_makes_no_call_for_a_diff_with_no_code(
+    cli_runner: CliRunner,
+    patched_host: dict[str, object],
+    worktree_is_the_checkout: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    changed: str,
+) -> None:
+    repo = worktree_is_the_checkout
+    run_test_git(repo, "reset", "-q", "--hard", "HEAD~1")
+    commit_files(repo, changed)
+    run_test_git(repo, "update-ref", local_ref("origin", 83, RefRole.HEAD), "HEAD")
+    client = ScriptedClient().install(monkeypatch)
+    _arm(patched_host)
+
+    result = cli_runner.invoke(app, ["review", "pr", "83", "--no-save", "--model", RECIPE])
+
+    assert result.exit_code == 1 and "Error" in result.output
+    assert client.options == []
 
 
 def test_no_rules_suppresses_rules_content(

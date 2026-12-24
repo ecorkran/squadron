@@ -26,6 +26,10 @@ from squadron.review.templates import user_templates_dir
 _logger = logging.getLogger(__name__)
 
 
+#: The review frontmatter key that holds a ``RulesSource``.
+RULES_SOURCE_FIELD = "rulesSource"
+
+
 class RulesSource(StrEnum):
     """Which source produced the resolved rules directory.
 

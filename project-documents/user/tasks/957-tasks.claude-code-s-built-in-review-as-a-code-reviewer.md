@@ -271,25 +271,30 @@ revision_number: 1
 
 ## Task 13 — What the review file says
 
-- [ ] **13.1 The line** (D8): `recipe_merge.render_stage_section` writes one line under the stage table for each finished run of a command reviewer, with D8's text and the model that answered. A repeated reviewer's line names its run
-- [ ] **13.2 Rules** (D6), when the recipe's `sends_rules` is false
-  - [ ] `cli/commands/review_recipe.py` and `pipeline/actions/review.py` set `projectRules` to an empty list
-  - [ ] `RecipeReviewInfo.sends_rules`, true by default, is set by `merge_recipe` from a new keyword, which its one caller fills from `request.recipe.sends_rules`. When it is false, `format_review_markdown` in `review/persistence.py` replaces `rulesSource` in what `target.frontmatter_fields()` returned with `none`. Every target's fields, `PrTarget`'s included, are rendered there, so the places that build the targets do not change
-- [ ] **13.3 Tests**
-  - [ ] `tests/recipes/test_recipe_merge.py`: the line with its values; none for a failed stage; sections of recipes without a command unchanged
-  - [ ] `sq review code`, `sq review pr` and a pipeline review: `projectRules: []` and `rulesSource: none` for a command recipe in a project with matching rules; the rule files and their source for a recipe that also has an ordinary reviewer
-  - [ ] Effort: 2
+- [x] **13.1 The line** (D8): `recipe_merge.render_stage_section` writes one line under the stage table for each finished run of a command reviewer, with D8's text and the model that answered. A repeated reviewer's line names its run
+- [x] **13.2 Rules** (D6), when the recipe's `sends_rules` is false
+  - [x] `cli/commands/review_recipe.py` and `pipeline/actions/review.py` set `projectRules` to an empty list
+  - [x] `RecipeReviewInfo.sends_rules`, true by default, is set by `merge_recipe` from a new keyword, which its one caller fills from `request.recipe.sends_rules`. When it is false, `format_review_markdown` in `review/persistence.py` replaces `rulesSource` in what `target.frontmatter_fields()` returned with `none`. Every target's fields, `PrTarget`'s included, are rendered there, so the places that build the targets do not change
+- [x] **13.3 Tests**
+  - [x] `tests/recipes/test_recipe_merge.py`: the line with its values; none for a failed stage; sections of recipes without a command unchanged
+  - [x] `sq review code`, `sq review pr` and a pipeline review: `projectRules: []` and `rulesSource: none` for a command recipe in a project with matching rules; the rule files and their source for a recipe that also has an ordinary reviewer
+  - [x] Effort: 2
+
+  Decided: a pipeline review of a slice writes no `rulesSource` at all today (it saves with no target), so only `projectRules` changes there. The pipeline test uses a step without a slice, whose target has the field.
 
 ## Task 14 — The shipped recipe, end to end
 
-- [ ] **14.1 `src/squadron/data/recipes/claude-code-review.yaml`** as in D1, with a comment on what it runs and what it needs (a Claude login). No `keep_categories`
-- [ ] **14.2** Add it to `SHIPPED` in `tests/benchmark/recall/test_recipe.py`
-- [ ] **14.3 Tests through both entry points**, with the scripted SDK client of Task 8
-  - [ ] `sq review code --diff ... --model claude-code-review`: the review file has the line, the findings and the verdict; the record has `command`
-  - [ ] `sq review code 957 --max 1 --model claude-code-review` starts the loop with the recipe as its reviewer
-  - [ ] A failed login: verdict UNKNOWN, exit 1, the login text in the output
-  - [ ] A diff of only `.md` files and one of only `.yaml` files are refused with no call in `sq review code`, `sq review pr` and a pipeline review; `sq review slice` with the recipe is refused
-  - [ ] Gating (D3): a `pre_existing` finding on a changed line gates; one far from the change moves to "Outside the change"; an `important` one far away moves too; one with `line: null` in a changed file gates
+- [x] **14.1 `src/squadron/data/recipes/claude-code-review.yaml`** as in D1, with a comment on what it runs and what it needs (a Claude login). No `keep_categories`
+- [x] **14.2** Add it to `SHIPPED` in `tests/benchmark/recall/test_recipe.py`
+- [x] **14.3 Tests through both entry points**, with the scripted SDK client of Task 8
+  - [x] `sq review code --diff ... --model claude-code-review`: the review file has the line, the findings and the verdict; the record has `command`
+  - [x] `sq review code 957 --max 1 --model claude-code-review` starts the loop with the recipe as its reviewer
+  - [x] A failed login: verdict UNKNOWN, exit 1, the login text in the output
+  - [x] A diff of only `.md` files and one of only `.yaml` files are refused with no call in `sq review code`, `sq review pr` and a pipeline review; `sq review slice` with the recipe is refused
+  - [x] Gating (D3): a `pre_existing` finding on a changed line gates; one far from the change moves to "Outside the change"; an `important` one far away moves too; one with `line: null` in a changed file gates
+
+  Decided: a pipeline checks the range without the template's exclusions, so a diff of only config files reached the command. `run_command_review` now checks the range with the full list itself, and D5 says so.
+
 **Commit**: `feat: ship the claude-code-review recipe`
 
 - [ ] **14.4 In a pipeline** (D10): `-p review-model=claude-code-review` on `P6`, `-p code-review-model=` on `P56` and `P456`, `-p model=` on `review`, and a user's own pipeline file with the recipe as a code review step's `model`, each load and resolve to the recipe. With nothing named, each shipped pipeline keeps its reviewer
