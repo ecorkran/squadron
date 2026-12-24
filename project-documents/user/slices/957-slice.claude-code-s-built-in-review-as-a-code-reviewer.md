@@ -35,13 +35,13 @@ usageByModel:
 
 A squadron code review can be done by Claude Code's own `/code-review` command. A recipe reviewer names the command; squadron runs it through the Claude Agent SDK on the diff range it resolved, takes the structured answer, and turns each finding into a squadron finding. Everything after that (merge, round rules, outcome records, revise loop) is what exists today.
 
-A shipped recipe, `claude-code-review`, runs it on claude-sonnet-5-6 at high effort. Once the shipped path is measured on the 123 pull requests, that recipe becomes the default code reviewer of `P6`, `P56`, `P456` and `sq review code`.
+A shipped recipe, `claude-code-review`, runs it on claude-sonnet-5-6 at high effort. It is chosen by name, on the command line or in a pipeline. It is not a default anywhere: squadron's own reviewer stays the default (D10).
 
 The slice plan places this work in the maintenance initiative (entry 50), as it did slices 953 to 955, whose work on the same code gate it continues. The architecture sends new feature areas elsewhere. Recipes began in the 420 initiative, but that one is for measuring models, so the plan's placement is kept.
 
 ## Value
 
-User-facing. The default code gate finds 88% of known bugs in place of 63%, and faster, for more money a review. Numbers: `user/reference/review-recall-results/20261223-gauntlet/README.md`.
+User-facing. Someone who prefers Claude Code's review, or wants it beside squadron's, can use it inside squadron: in a pipeline's gate and revise loop, with its findings saved and tracked like any other review's. On the same model the two tie on bugs found when the command has no finding limit (`user/reference/review-recall-results/RESULTS.md` sections 25 and 26), so this is a choice and not an upgrade.
 
 Effort: 3/5.
 
@@ -54,12 +54,12 @@ Included:
 - Turning its answer into a `ReviewResult`, and failing the review when the command did not review the diff.
 - Later rounds: the round's range and the earlier findings reach the command.
 - The shipped recipe `claude-code-review`, the review file line that says what ran, and docs.
-- The measurement, then the new defaults.
 
 Excluded:
 
 - Document reviews, `sq review pr` posting, and choosing effort or model by slice size (plan entry 50).
-- The defaults of `implement`, `implement-plan`, `fix-reviewed`, `review` and `sq review pr`. The first four set no `round_scope`, so a bug that predates the change would gate there.
+- Any change of default, and any new config key (D10).
+- A new measurement on the 123 pull requests: no decision here rests on one (D10).
 - A shipped two-reviewer recipe (D9), and `sq benchmark recall` runs of a command reviewer (D2).
 
 ## Dependencies
@@ -68,7 +68,6 @@ Excluded:
 
 - Slices 434, 435, 953, 954 and 955, all complete.
 - `claude-agent-sdk>=0.2.204`, already the minimum. It bundles Claude Code 2.1.357, the version the trial ran.
-- For the measurement: the sandboxes and bug set in `~/.config/squadron/gauntlet-20261223/`, and `OPENROUTER_API_KEY` for the judge.
 
 ### Interfaces Required
 
@@ -116,8 +115,6 @@ Checked on 20261223 with the SDK's bundled Claude Code 2.1.357, on a small test 
 | `cli/commands/review_recipe.py`, `pipeline/actions/review.py`, `review/models.py`, `review/persistence.py` | `projectRules` is empty and `rulesSource` is `none` when the recipe's `sends_rules` is false (D6). |
 | `benchmark/recall/recipe_dirs.py` | Refuses a recipe with `command` (D2). |
 | `data/recipes/claude-code-review.yaml` (new) | The shipped recipe. |
-| `review-recall-results/20261223-gauntlet/review.py`, `score.py` | The `--notes` flag, failed reviews run again, the count without NOTE findings (D10). |
-| `data/pipelines/P6.yaml`, `P56.yaml`, `P456.yaml`, `cli/commands/review.py` | The new defaults, last (D10). |
 
 `run_review_with_profile` behaves as before. Only its call lifecycle moves, so that the command review does not copy it; its prompt building does not apply to a command that brings its own.
 
@@ -251,7 +248,7 @@ Every `--` in added text gets a zero-width space between the dashes, the techniq
 
 **Project rules** beyond CLAUDE.md are not sent. The command reads the CLAUDE.md files that govern the changed code by itself. It is told to report a broken rule as a `nit`, which does not gate, so sending the rules files would mostly add cost and NOTE findings.
 
-This changes what the default gate does. Today `haiku-xhigh` gets the rules files, and a broken rule in one of the five gating categories can fail the review. With the command it no longer does, unless the broken rule is also a bug. A project that wants a rule checked by this reviewer puts it in CLAUDE.md; one that needs its rules to gate keeps `haiku-line-pass`. 
+So a pipeline that names this recipe gates differently from one that uses squadron's reviewer, which gets the rules files and can fail a review over a broken rule in one of the five gating categories. With the command a broken rule gates only when it is also a bug. A project that wants a rule checked by this reviewer puts it in CLAUDE.md; one that needs its rules to gate keeps the default.
 
 The review file must not claim rules the command never got: `projectRules` is empty and `rulesSource` is `none` when `Recipe.sends_rules` is false.
 
@@ -273,7 +270,7 @@ Tested in `dontAsk` mode with Bash not pre-approved, each refused:
 
 Rejected: Claude Code's OS sandbox, which the trial used. It is not available on every machine. Without it, Bash is limited by Claude Code's own judgment of what is read-only, so the walkthrough repeats this test.
 
-In `sq review pr` the command reads CLAUDE.md from the pull request's checkout, not from the trusted one as squadron's own reviewers do. The author of a pull request can therefore steer the findings and the verdict (see Technical Risks), within the limits above. The pull request's title and discussion are not sent. Docs say both. The default there does not change, so this applies only when someone names the recipe.
+In `sq review pr` the command reads CLAUDE.md from the pull request's checkout, not from the trusted one as squadron's own reviewers do. The author of a pull request can therefore steer the findings and the verdict (see Technical Risks), within the limits above. The pull request's title and discussion are not sent. Docs say both. This applies only when someone names the recipe.
 
 ### D8 — What the review file and the record say
 Status: decided
@@ -286,33 +283,29 @@ The model is the one that answered.
 
 The stage config gains `command`, and its template hash is a hash of what squadron adds (schema, flags, fixed sentences), since the `code` template is not sent. `command` enters the config key and the recipe hash only when set, so every existing key and hash stays the same.
 
-The CLI version changes only when `claude-agent-sdk` does, because the SDK runs its own bundled Claude Code and not the user's. A test compares the installed SDK's bundled version with the one the recorded message streams came from, and fails when they differ. Its message says to record the streams again and repeat D10's measurement.
+The CLI version changes only when `claude-agent-sdk` does, because the SDK runs its own bundled Claude Code and not the user's. A test compares the installed SDK's bundled version with the one the recorded message streams came from, and fails when they differ. Its message says to record the streams again and repeat the live checks (walkthrough steps 1 to 5).
 
 ### D9 — No shipped recipe adds a second reviewer
 Status: decided
 
 Together the two found 93% against 88%, but Sonnet without the 10-finding limit reaches 93% alone (D5), and `haiku-line-pass` then adds 6 bugs. A combined recipe needs three reviewer runs, `dedupe` takes exactly two, and it would bring back the three-minute wait. A user can write a recipe that pairs the command with one other reviewer and a `dedupe`.
 
-### D10 — The default changes only after the shipped path is measured
-Status: decided
+### D10 — It is chosen by name and changes no default
+Status: decided (Project Manager, 20261224)
 
-**Measurement.** `review.py` of the trial runs the recipe through `sq review code` on the 123 pull requests, twice. `judge.py` and `score.py` judge and score it as they did the trial. `review.py` today keeps only CONCERN and FAIL findings; it gains a `--notes` flag that adds NOTE, because the trial counted every finding. The flag is taken out of the arguments before the script reads its positional ones.
+Squadron's own reviewer on claude-sonnet-5-6 stays the one default for code and pull request reviews (`review/default_reviewer.py`). Measured the same way on the same model, the two tie when the command has no finding limit: 263 bugs against 271 of 289 on the 123 pull requests, 115 and 114 against 111 of 139 on our 50.
 
-**Rule**, fixed before the runs. It is the plan's criterion (g), with the run-to-run spread taken as the difference between the two runs' bug counts. The path passes when the mean of the two runs is at least `268 - abs(run 1 - run 2)`. 268 is the trial with its 11 capped reviews run again without the finding limit (D5), which is what ships; the plan's 254 was measured with it.
+**Where it can be named**, all through the one existing route, a recipe name:
 
-Both runs must have all 123 reviews. A review that fails is run again by calling the script again, which skips the ones that exist. A failed recipe review still writes its JSON, with verdict UNKNOWN, so the script counts that file, and one it cannot parse, as no review and deletes it. How many failed the first time is recorded.
+- `sq review code --model claude-code-review`, also with `--max`, and `sq review pr --model claude-code-review`;
+- a shipped pipeline's reviewer param for one run: `-p review-model=claude-code-review` (`code-review-model` in `P56` and `P456`, `model` in `review`);
+- a pipeline file, shipped or a user's own, as the `model` of a code review step or the default of its param.
 
-Recorded beside it, not part of the rule: each run's count, `score.py`'s 95% range against the published run, high-severity bugs missed, the count without NOTE findings (what gates), cost and time.
+This slice adds no config key and no second place that picks a reviewer. Whether a default set by config, for a user or a project, is worth having is left for later; if it comes, it belongs in the one place that decides the default.
 
-**Then one real slice.** `P6` runs slice 946 again with `-p review-model=claude-code-review -p merge=false`, in a registered worktree at the commit before its implementation. 946 is complete, its tasks touch nothing outside the repository, and nothing is merged. Its old slice branch still exists here, and `P6` would enter it and skip the implementation, so it is renamed for the run and renamed back afterwards. The run must reach its end or a normal loop pause, with every review file naming the command.
+An earlier version of this decision made the recipe the default of `P6`, `P56`, `P456` and `sq review code` when a new measurement and a full `P6` run of slice 946 passed. Both existed only to make that choice, so both are dropped. The tests of a `P6`-shaped loop and one live pipeline run (walkthrough step 5) cover the pipeline path.
 
-**Then the defaults:** `review-model` in `P6`, `code-review-model` in `P56` and `P456`, and `CODE_DIFF_REVIEW_MODEL`. The last is what `sq review code` and `sq review code --max` run, and it is documented as the review `P6` gates with; the plan entry names it. When the caller gives its own rules (D2) and no model, `sq review code` keeps running `haiku-line-pass`, and docs say so.
-
-If the measurement fails the rule, the defaults stay, the result is recorded, and the rest of the slice ships.
-
-If it cannot be finished (the sandboxes or the key are missing, the judge fails, or a review keeps failing), the defaults also stay. The trial README records how far it got and why it stopped, and the measurement and default tasks stay unchecked. Missing access gets a `BLOCKED:` line. The rest of the slice still ships.
-
-**A machine without a Claude login** gets a failed review with the CLI's login message (D4), as it does today: `haiku-line-pass` runs on the same login.
+**A machine without a Claude login** gets a failed review with the CLI's login message (D4).
 
 ## Integration Points
 
@@ -335,18 +328,17 @@ If it cannot be finished (the sandboxes or the key are missing, the judge fails,
 - Each condition of D4 fails the review and never gives a PASS.
 - The review file names the command, the effort, the model that answered and the Claude Code version.
 - In a loop, a later round sends the round's range and the earlier findings, and 954's tables and carried findings appear as for any reviewer.
-- `haiku-line-pass` runs as before by name.
-- The defaults of D10 change if the measurement passes, and only then.
+- No default changes: with no reviewer named, `sq review code`, `sq review pr` and every shipped pipeline run what they ran before.
 
 ### Technical Requirements
 
 - Severity is mapped in one table. The command's name, flags and tool name are each defined once.
 - The hash pins in `tests/recipes/test_identity_pins.py` pass without edits.
 - The shipped recipe is added to `SHIPPED` in `tests/benchmark/recall/test_recipe.py`.
-- Tests that pin the old defaults change in the commit that changes them, for example the `P6`, `P56` and `P456` rows of `tests/pipeline/test_builtin_pipelines.py`, `tests/review/test_model_resolution.py`, the two no-model tests in `tests/cli/test_review_recipe.py`, and the reviewer of the slice benchmark in `tests/benchmark/test_slice_pipeline_end_to_end.py`. If the defaults stay, so do they.
+- Tests that pin the defaults pass without edits: `tests/review/test_default_reviewer.py`, `tests/review/test_model_resolution.py` and the reviewer rows of `tests/pipeline/test_builtin_pipelines.py`.
 - The request and answer modules are tested without a model. The answer tests use message streams recorded from real runs: one good answer, one with `diff_read: false`, one with no answer, one top-level answer, one login failure. The bundled version test of D8 is part of the suite.
 - `ruff format`, `ruff check`, `pyright` and the tests pass.
-- README, `docs/COMMANDS.md`, `docs/PIPELINES.md` and CHANGELOG describe the option, the recipe, its limits and the new default. The trial README's line saying every summary began with its severity is corrected: about half did.
+- README, `docs/COMMANDS.md`, `docs/PIPELINES.md` and CHANGELOG describe the option, the recipe, its limits and how to choose it. They say it is not the default.
 
 ### Verification Walkthrough
 
@@ -389,49 +381,22 @@ SQ=$PWD/.venv/bin/sq
 
    Expected: passes. It asks the command to run one network command, one write and one outside read from D7's list in a scratch repository, and finds each refused and the repository unchanged.
 
-5. The measurement, with `W` the trial's work directory, `G` its clone of the bug set and `S` its script directory:
+5. A pipeline uses it when named:
 
    ```bash
-   python $S/review.py $SQ $W claude-code-review 1 8 --notes
-   python $S/review.py $SQ $W claude-code-review 2 8 --notes
-   python $S/judge.py $G $W/claude-code-review-1-comments.jsonl $W/judge-ccr-1.jsonl 10
-   python $S/judge.py $G $W/claude-code-review-2-comments.jsonl $W/judge-ccr-2.jsonl 10
-   python $S/score.py $G $W claude-code-review-1=$W/judge-ccr-1.jsonl claude-code-review-2=$W/judge-ccr-2.jsonl
+   $SQ run P6 955 -p review-model=claude-code-review --dry-run
+   $SQ run review 955 -p model=claude-code-review
    ```
 
-   Expected: 123 reviews scored in each run, and D10's rule computed from the output. The trial's judging of one run cost $3.42.
+   Expected: the dry run's Params line has `'review-model': 'claude-code-review'`. The second command makes one live review through the pipeline, and its review file has the line from step 1. Put slice 955's review file back as in step 2.
 
-6. A real slice through `P6`, from `3bf36b69e`, the commit that added 946's design and tasks:
-
-   ```bash
-   OLD=946-slice.run-params-and-pipeline-correctness-m-scope-multi-param-p-deprecated-slices-loop-history-judge-verdicts
-   git branch -m $OLD parked-957-946   # at 8f856b42, merged into main
-   git worktree add ../squadron-957-p6 -b scratch-957-p6 3bf36b69e
-   cd ../squadron-957-p6 && cf worktree init --name scratch-957-p6 --range 946-946 --override
-   cf config set git.integration_branch scratch-957-p6
-   $SQ run P6 946 -p review-model=claude-code-review -p merge=false
-   ```
-
-   Expected: every code review file has the line from step 1. If there is a second round, its file has an "Earlier findings" table. Afterwards, and after a run that was cut off, from the repository root with `OLD` set as above. A line whose object does not exist fails; go on to the next:
-
-   ```bash
-   cf worktree rm scratch-957-p6 -y
-   git worktree remove --force ../squadron-957-p6
-   git branch -D scratch-957-p6
-   # only while parked-957-946 exists is the branch named $OLD the run's own
-   if git show-ref --verify --quiet refs/heads/parked-957-946; then
-     git branch -D $OLD
-     git branch -m parked-957-946 $OLD
-   fi
-   ```
-
-7. The new default:
+6. Nothing changed for anyone who does not name it:
 
    ```bash
    $SQ run P6 955 --dry-run
    ```
 
-   Expected: the Params line has `'review-model': 'claude-code-review'`. This is run from the repository root again.
+   Expected: the Params line has `'review-model': 'sonnet-high-behavior'`.
 
 ### Test Cases
 
@@ -453,7 +418,7 @@ SQ=$PWD/.venv/bin/sq
 - The call passes its deadline: `ProviderTimeoutError`, and the stage fails.
 - The CLI process exits mid-review: `ProviderAPIError`, and the stage fails.
 - The stream ends after the answer but with no result message: not performed, and the command is not sent again.
-- `--rules FILE` with `--model claude-code-review`: refused. With no model, after the default changes: `haiku-line-pass` runs with the rules.
+- `--rules FILE` with `--model claude-code-review`: refused. With no model: squadron's reviewer runs with the rules, as today.
 - A two-reviewer recipe whose command reviewer fails: the recipe is incomplete and never PASS.
 - A rejected rate-limit event during a command run: handled as for any SDK review, not reported as a missing answer, and the command is not sent again.
 
@@ -461,18 +426,18 @@ SQ=$PWD/.venv/bin/sq
 
 ### Technical Risks
 
-- **The command changes with a Claude Code release**, and the default gate changes with it.
+- **The command changes with a Claude Code release**, and the gate of a pipeline that names the recipe changes with it.
 - **The answer's route is not a documented interface.** It is a tool call inside a subagent's messages, and a release could move it.
-- **Broken project rules stop gating** in every pipeline that takes the new default (D6).
+- **Broken project rules stop gating** in a pipeline that names the recipe (D6).
 - **A pull request's own CLAUDE.md can steer its review** when someone names the recipe in `sq review pr`. A file that says to report nothing can produce a PASS, and `--post` would publish it.
 - **More findings than the trial.** The trial capped each review at 10; a large slice will now return more, and some will be wrong. On the 11 reviews run again without the limit, 49% of the comments matched a known bug, against 42% over the whole trial.
 
 ### Mitigation Strategies
 
 - The version changes only when `claude-agent-sdk` is updated. Every review file records it, and a test fails on the update (D8).
-- `haiku-line-pass` still gets the rules files and stays available by name, and the default of `sq review pr` does not change. Docs name both limits.
-- If the route moves, D4 fails every review with a clear message. `review-model: haiku-line-pass` is the way back.
-- D10's measurement is made without the limit, so its share of matching comments shows the effect before the default changes.
+- Squadron's reviewer still gets the rules files and stays the default. Docs name both limits.
+- If the route moves, D4 fails every review with a clear message. Taking the recipe's name out of the pipeline or command is the way back.
+- The share of matching comments without the limit is known: 41% on the 123, the same as with it (RESULTS 25).
 
 ## Implementation Notes
 
@@ -483,10 +448,8 @@ SQ=$PWD/.venv/bin/sq
 3. The shared call lifecycle and location check, moved with no change in behavior; then `run_command_review`.
 4. The recipe option, refusals, identity, runner, record and review file line; the shipped recipe.
 5. Later rounds through a `P6`-shaped loop with a scripted agent.
-6. Docs for the option and the recipe. Walkthrough steps 1 to 4.
-7. The measurement, then the `P6` run, then the defaults with their docs and CHANGELOG, as the last commit.
+6. The live checks (walkthrough steps 1 to 5), then docs for the option and the recipe.
 
 ### Special Considerations
 
 - `sdk/agent.py`, `review_client.py` and `parsers.py` are over the file-size guideline. Put new logic in new modules and keep only the calls there.
-- Measured spend: about $35 list price per run of the 123 reviews on the Claude login, plus about $3.50 per run for the judge over OpenRouter.

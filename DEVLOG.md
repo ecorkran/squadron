@@ -13,6 +13,11 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Slice 957: changes no default
+
+- **Decided (PM):** Claude Code's built-in review ships as the recipe `claude-code-review`, chosen by name on the command line or in a pipeline. Squadron's reviewer stays the default. Whether config should be able to set a default is left for later.
+- **Dropped with it:** the measurement on the 123 pull requests, the `P6` run of slice 946 and the default switch. In their place, one live pipeline run. 17 tasks in place of 20; design, tasks and plan entry 50 updated. No code written.
+
 ### Release 0.26.2
 
 - **Contents:** slice 389 (`sq review pr --post --judge`, merged at 70aed072); #427 (`sq pr create` on non-slice branches); one default reviewer for code and pull request reviews, Sonnet 5.6 at high effort, with the `default_model_code` config key removed; Opus 5.6 as the pipelines' code writer; the fix step treats the plan as binding; benchmark grading fixes.

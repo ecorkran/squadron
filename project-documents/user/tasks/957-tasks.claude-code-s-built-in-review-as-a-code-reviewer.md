@@ -9,8 +9,8 @@ dependencies:
 - 953-a-verifier-decides-which-code-findings-gate
 - 954-later-review-rounds-look-only-at-what-changed
 - 955-review-precision-from-what-happened-to-each-finding
-projectState: 0.26.1 released; slice 957 design complete (review CONCERNS); no 957
-  code exists
+projectState: 0.26.2 released; slice 957 design complete (review CONCERNS), then changed
+  so that no default moves; no 957 code exists
 dateCreated: 20261223
 dateUpdated: 20261224
 status: not_started
@@ -37,19 +37,15 @@ revision_number: 1
 
 - A recipe reviewer can name `command: code-review`. Squadron then runs Claude Code's `/code-review` through the SDK provider on the resolved diff range, reads the structured answer from the message stream and turns it into a `ReviewResult`. Merge, round rules, records and the revise loop stay as they are.
 - The slice design (`lld` above) governs; a task that implements a decision cites it (D1–D10). Read that part first.
-- Order: request, answer and provider options (1–3), recorded streams (4), agent (5–6), shared pieces moved without a change in behavior (7), the command review (8–9), the recipe option and its refusals (10–12), the shipped recipe (13–14), live checks and docs (15–16), the measurement and the `P6` run (17–18), defaults (19), validation (20).
-- No shipped recipe uses the command until Task 14, and no default changes before Task 19.
+- Order: request, answer and provider options (1–3), recorded streams (4), agent (5–6), shared pieces moved without a change in behavior (7), the command review (8–9), the recipe option and its refusals (10–12), the shipped recipe (13–14), live checks and docs (15–16), validation (17).
+- No shipped recipe uses the command until Task 14. No default changes at all: the recipe is chosen by name (D10, Project Manager, 20261224).
 - `sdk/agent.py`, `review_client.py` and `parsers.py` are over the file-size guideline: put logic in the new modules and only calls there.
 - **Decided here, with the design updated to match:**
   - Also refused (D2): an alias with `tool_use = false`, and `--rules-dir`. A step's `allowed_tools` list does not reach the command; one WARNING says so.
   - `StructuredOutput` is not counted as a tool call; tokens come from the difference of `model_usage`, a running total per connection; turns are the subagent's distinct message ids (D3).
   - The "no tool call succeeded" check counts the calls of the attempt that answered. An error on the second attempt still carries the first one's cost (D4).
   - Backticks in added text become single quotes (D6).
-  - A failed recipe review still writes its JSON with verdict UNKNOWN, so `review.py` must not count that file as a review (D10).
-  - The old local branch of slice 946 is renamed for the `P6` run, or `P6` would enter it and skip the implementation (D10).
   - `rulesSource` is `none` when a recipe sends no rules, beside the empty `projectRules` (D6).
-  - The `review` pipeline keeps `haiku-line-pass`, as the design's scope says, so it no longer runs what `P6` runs once the default changes.
-- Consequence of the new default: a slice benchmark recorded with `haiku-line-pass` refuses new replays (`refuse_changed_reviewer` in `benchmark/replay_review_loop.py`), as it does after any reviewer change. The CHANGELOG says so.
 - **Existing tests:** mechanical updates (a moved name, a changed signature, a pinned set, count or text, a patch target) are made in the task that makes the change. A test changes what it asserts only where a named design decision reverses the behavior it pins; note each such test under the task. Tests named below are examples, not the whole list.
 - **Every task** ends with `ruff format`, `ruff check`, `pyright` (zero errors) and the touched area's tests passing. Markers sit at the working points between groups of tasks.
 - Next: whatever the maintenance plan names after entry 50. Slice 956 can use the recipe.
@@ -126,7 +122,7 @@ revision_number: 1
 - [ ] **4.4 A loader** in `tests/providers/sdk/command_streams.py` that parses a file with the SDK's own message parser and returns the messages
 - [ ] **4.5 `fixtures/README.md`** gains a section: how to record, the version, what was edited
 - [ ] **4.6 The version test** (D8), `tests/providers/sdk/test_command_stream_version.py`
-  - [ ] It compares the installed SDK's `_cli_version.__cli_version__` with the recorded version. Its failure message says to record the streams again and to repeat D10's measurement
+  - [ ] It compares the installed SDK's `_cli_version.__cli_version__` with the recorded version. Its failure message says to record the streams again and to repeat the live checks
   - [ ] Effort: 3
 
 **Commit**: `test: record code-review message streams`
@@ -286,7 +282,8 @@ revision_number: 1
   - [ ] A failed login: verdict UNKNOWN, exit 1, the login text in the output
   - [ ] A diff of only `.md` files and one of only `.yaml` files are refused with no call in `sq review code`, `sq review pr` and a pipeline review; `sq review slice` with the recipe is refused
   - [ ] Gating (D3): a `pre_existing` finding on a changed line gates; one far from the change moves to "Outside the change"; an `important` one far away moves too; one with `line: null` in a changed file gates
-- [ ] **14.4 Later rounds**, in `tests/pipeline/test_command_review_rounds.py`: a revise loop shaped like `P6`'s, with real git, a scripted client and a faked judge and reviser, as in `test_later_round_executor.py`
+- [ ] **14.4 In a pipeline** (D10): `-p review-model=claude-code-review` on `P6`, `-p code-review-model=` on `P56` and `P456`, `-p model=` on `review`, and a user's own pipeline file with the recipe as a code review step's `model`, each load and resolve to the recipe. With nothing named, each shipped pipeline keeps its reviewer
+- [ ] **14.5 Later rounds**, in `tests/pipeline/test_command_review_rounds.py`: a revise loop shaped like `P6`'s, with real git, a scripted client and a faked judge and reviser, as in `test_later_round_executor.py`
   - [ ] The second round's line has the round's range and the earlier finding's title; the file has the "Earlier findings" table, and a finding still open is carried
   - [ ] The outcome record (955) names the recipe and `sonnet-high`
   - [ ] Effort: 3
@@ -300,93 +297,33 @@ revision_number: 1
   - [ ] It asserts that each was tried and refused, and that `git status` and the file list are unchanged. A command that was never tried fails the test with a message that says so
 
   When the reviewer does not follow the added text, ask with a plain prompt in place of the command line and keep the rest of the config: the limits are the config's.
-- [ ] **15.2 Run steps 1 to 4** of the design's Verification Walkthrough with the branch's own `sq`; step 4 is the test of 15.1. Record the verdict, the finding count, the cost, the time and the Claude Code version here
+- [ ] **15.2 Run steps 1 to 6** of the design's Verification Walkthrough with the branch's own `sq`; step 4 is the test of 15.1, step 5 the live pipeline run. Record the verdict, the finding count, the cost, the time and the Claude Code version here
   - [ ] Each step gives what the design says. When a step finds a bug in this slice's code, fix it with a test and run the step again
-  - [ ] Put back slice 955's review file and delete the archived copy step 1 made; `git status` shows neither
+  - [ ] Put back slice 955's review file and delete the archived copies steps 1 and 5 made; `git status` shows none of them
   - [ ] Correct the walkthrough in the design to what was run
   - [ ] Effort: 2
 
 ## Task 16 — Docs for the option and the recipe
 
 - [ ] **16.1 `docs/PIPELINES.md`**, Recipe reviews
-  - [ ] The `command` option and what it refuses; the recipe in the shipped list; severity mapping and that this reviewer alone never gives FAIL; only CLAUDE.md rules are read, so other project rules no longer gate; what is excluded; Sonnet and Opus as the measured models
+  - [ ] The `command` option and what it refuses; the recipe in the shipped list; severity mapping and that this reviewer alone never gives FAIL; only CLAUDE.md rules are read, so other project rules do not gate with it; what is excluded; Sonnet and Opus as the measured models
   - [ ] The tool limits (D7): it reads the checkout, runs only the shell commands Claude Code classes as read-only, and is refused writes, network commands and reads outside the checkout. A step's `allowed_tools` does not change them and logs a WARNING
+  - [ ] How to choose it in a pipeline: a run's `-p review-model=` (`code-review-model` in `P56` and `P456`) and a pipeline file's own `model`; that it is not a default, and that it ties squadron's reviewer on bugs found, with a link to RESULTS 25
 - [ ] **16.2 `docs/COMMANDS.md`**: `--model claude-code-review` in `sq review code`; in `sq review pr`, that the command reads CLAUDE.md from the pull request's own checkout, so its author can steer the result, and that the title and discussion are not sent
-- [ ] **16.3 `README.md`** and **`CHANGELOG.md`** `[Unreleased]`: one entry each for the recipe and the option. No default is described as changed yet
+- [ ] **16.3 `README.md`** and **`CHANGELOG.md`** `[Unreleased]`: one entry each for the recipe and the option. They say no default changed
   - [ ] Effort: 2
 
 The trial README already says that about half the summaries began with a severity, so that correction needs no task.
 
 **Commit**: `docs: describe the claude-code-review recipe`
 
-## Task 17 — The measurement
+## Task 17 — Full validation
 
-- [ ] **17.1 `review.py`** (D10)
-  - [ ] `--notes` is taken out of the arguments before the positional ones are read. With it NOTE findings are written too; without it the output is as before
-  - [ ] Each comment row also has the finding's severity
-  - [ ] A review whose JSON is missing, cannot be parsed or has verdict UNKNOWN is not a review: its JSON is deleted, so `score.py` never reads it, it is run again by the next call, and its case is printed as failed with a total at the end
-- [ ] **17.2 `score.py`**: for a run whose rows have a severity, it also prints the count without NOTE findings. `judge.py` needs no change
-- [ ] **17.3 Check both without a model call**
-  - [ ] `score.py` on the stored runs still prints the README's 182 and 254. Their judged files are in `~/.config/squadron/gauntlet-20261223/`: `judge-haiku-line-pass-1.jsonl` and `judge-builtin-claude-sonnet-5-6-high-1.jsonl`
-  - [ ] `review.py` in a temporary work directory with three fake results (good, UNKNOWN, cut-off JSON) and a stub in place of `sq` runs only the last two again; when the stub fails too, only the good JSON is left
-
-**Commit**: `docs: score command reviews in the gauntlet scripts`
-
-- [ ] **17.4 Run** the design's walkthrough step 5: `W` is `~/.config/squadron/gauntlet-20261223/work`, `G` is `~/.config/squadron/gauntlet-20261223/repo`, `S` the script directory. Start the reviews in the background. Do not change `src/` while they run: the branch's `sq` runs from it
-  - [ ] After the first pass of each run, note how many reviews failed. Call the script again until both runs have all 123
-  - [ ] Judge both runs. `judge.py` keeps every reply, so a call that was cut off is continued by calling it again
-- [ ] **17.5 Score and decide** with D10's rule on the "found" counts `score.py` prints: `(run 1 + run 2) / 2 >= 268 - abs(run 1 - run 2)`
-- [ ] **17.6 Record in the trial README**: each run's count, the mean, the difference and the rule's outcome; the 95% range against the published run; high-severity bugs missed; the count without NOTE findings; cost and median time a review; failures of the first pass; what running it through squadron takes
-  - [ ] Counts, range, cost and time are the ones `score.py` printed
-  - [ ] Effort: 3
-
-  When it cannot be finished, D10 says what to do: record how far it got and why, leave 17.4 to 17.6 and Task 19 unchecked with the defaults as they are, write a `BLOCKED:` line only for missing access, and go on with Tasks 18 and 20.
-
-## Task 18 — One real slice through `P6`
-
-- [ ] **18.1 Clear what an earlier attempt left**: when `parked-957-946` or the `scratch-957-p6` worktree or branch exists, run the design's cleanup block (walkthrough step 6) first, line by line. A line fails when its object was never made; go on to the next, and always run the last one, which renames the old branch back
-  - [ ] Never delete the `946-slice...` branch while `parked-957-946` does not exist: it is then the original
-- [ ] **18.2 Run** the commands of walkthrough step 6 as written: rename the old branch, add the worktree at `3bf36b69e`, register it, set its integration branch, then, in the background, `$SQ run P6 946 -p review-model=claude-code-review -p merge=false`. Do not change `src/` in the main checkout while it runs
-  - [ ] The run reaches its end or a normal loop pause. Every code review file names the command, the effort, the model and the version. Nothing was merged into `scratch-957-p6`
-  - [ ] When there was a second round, its file has the "Earlier findings" table. When there was none, write that here; Task 14 covers it
-  - [ ] A failure in this slice's code is fixed with a test, and the run repeated from 18.1
-- [ ] **18.3 Record in the trial README**: rounds, verdicts, findings by outcome, review cost and time, and how the run ended
-- [ ] **18.4 Clean up** with the design's block
-  - [ ] `git worktree list` shows no `squadron-957-p6` and `cf worktree list` no `scratch-957-p6`; the `946-slice...` branch is at `8f856b42`; no `parked-957-946` or `scratch-957-p6` branch is left
-  - [ ] Effort: 2
-
-**Commit**: `docs: record the measurement and the P6 run of the built-in review`
-
-## Task 19 — Apply D10's decision
-
-- [ ] **19.1 Act on the outcome of Tasks 17 and 18**, and write here which case it was
-
-  Passed, when the rule of 17.5 holds and the first two checks of 18.2 do:
-  - `claude-code-review` becomes `review-model` in `P6.yaml`, `code-review-model` in `P56.yaml` and `P456.yaml` (all in `src/squadron/data/pipelines/`), and `CODE_DIFF_REVIEW_MODEL`
-  - `_code_review_model` also takes "own rules" from Task 12. When the caller gave rules and named no model it returns a second constant, `CODE_OWN_RULES_REVIEW_MODEL = "haiku-line-pass"`. `--max` passes false: `validate_max_options` refuses `--rules` and `--rules-dir` with it, and the loop does not read `default_rules`
-  - The YAML comments and the constants' comments say what the new default is, what it needs, and that `haiku-line-pass` is the way back. `P6.yaml` keeps its explanation of `haiku-line-pass`, because the comments in `implement.yaml` and `implement-plan.yaml` point to it. The comment in `review.yaml`, "The reviewer P6 runs", becomes "The reviewer `implement` runs"
-
-  Otherwise: no default, code or test changes. `docs/PIPELINES.md` says the recipe is not a default and why, and 19.2 and 19.3 are checked off with a note that nothing changed.
-- [ ] **19.2 Tests**
-  - [ ] Those that pin the old default change what they assert, by D10: the `P6`, `P56` and `P456` rows of `test_builtin_pipelines.py`, `test_model_resolution.py`, the two no-model tests in `tests/cli/test_review_recipe.py`, the reviewer in `tests/benchmark/test_slice_pipeline_end_to_end.py` (one reviewer, so no `+` in its model), and `test_review_pipeline_defaults_to_the_p6_code_reviewer` in `tests/pipeline/test_loader.py`, which compares `review` with `implement` instead and is renamed. List here every one that changed, any others included
-  - [ ] The rows of `implement`, `implement-plan` and `review` do not change
-  - [ ] New: own rules give the second constant; a flag or a config model wins over both; no diff still leaves the template's model. `sq review code --diff ... --rules FILE` with no model runs `haiku-line-pass` with the rules, and so does `default_rules` in config
-  - [ ] `sq run P6 955 --dry-run` shows `'review-model': 'claude-code-review'` (walkthrough step 7)
-- [ ] **19.3 Docs**: every place that names the default of these three pipelines or of `sq review code` in `README.md`, `docs/COMMANDS.md`, `docs/PIPELINES.md`, and the docstrings that say so. `CHANGELOG.md` gets a `### Changed` entry: the new default with its measured numbers, that rules outside CLAUDE.md no longer gate there, how to get the old one back, and that a slice benchmark started with the old reviewer needs a new one
-  - [ ] Where docs say `sq review code` runs `haiku-line-pass`, they now name the cases that still do
-  - [ ] Effort: 2
-
-**Commit**: `feat: review code with Claude Code's built-in review by default`
-
-When the defaults stay, the marker's message is `docs: keep haiku-line-pass as the default code review`.
-
-## Task 20 — Full validation
-
-- [ ] **20.1** `ruff format`, `ruff check` and `pyright` across the repository: zero errors. The full `pytest` passes
-- [ ] **20.2** `git diff main --stat` shows no change to `tests/recipes/test_identity_pins.py`, `src/squadron/data/templates/code.yaml`, or the `implement`, `implement-plan` and `fix-reviewed` pipelines, and at most the comment in `review.yaml`
-- [ ] **20.3** Each success criterion of the design was checked in the task that makes it true. Note any that was not, and check it now
-- [ ] **20.4** The design's walkthrough matches what was run, and `cf validate design` and `cf validate frontmatter` pass
-- [ ] **20.5** DEVLOG entry: what shipped, the measured numbers, whether the default changed, deviations
+- [ ] **17.1** `ruff format`, `ruff check` and `pyright` across the repository: zero errors. The full `pytest` passes
+- [ ] **17.2** `git diff main --stat` shows no change to `tests/recipes/test_identity_pins.py`, `src/squadron/data/templates/code.yaml`, `src/squadron/review/default_reviewer.py`, `src/squadron/config/keys.py` or any file in `src/squadron/data/pipelines/`
+- [ ] **17.3** Each success criterion of the design was checked in the task that makes it true. Note any that was not, and check it now
+- [ ] **17.4** The design's walkthrough matches what was run, and `cf validate design` and `cf validate frontmatter` pass
+- [ ] **17.5** DEVLOG entry: what shipped, the live checks' numbers, deviations
   - [ ] Effort: 1
 
 **Commit**: `docs: close slice 957 validation and walkthrough`
