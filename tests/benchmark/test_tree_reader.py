@@ -67,6 +67,16 @@ def test_content_that_is_not_utf8_raises_instead_of_being_replaced(
     assert any(r.levelno == logging.ERROR for r in caplog.records)
 
 
+def test_a_replacement_character_that_is_in_the_file_is_read(repo_sha: tuple[Path, str]) -> None:
+    repo, _ = repo_sha
+    content = 'assert text == "a\N{REPLACEMENT CHARACTER}b"\n'.encode()
+    (repo / "test_log.py").write_bytes(content)
+    run_test_git(repo, "add", "-A")
+    run_test_git(repo, "commit", "-q", "-m", "add a file that holds the character")
+    sha = run_test_git(repo, "rev-parse", "HEAD").strip()
+    assert GitTreeReader(SubprocessRunner(), repo, sha).read("test_log.py") == content
+
+
 class _HungRunner:
     """A runner whose every call outlives its timeout."""
 

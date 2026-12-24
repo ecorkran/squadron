@@ -76,7 +76,9 @@ class TestComparability:
         assert replay.prompt is not None
         world.replays[odd_prompt] = (
             record_id,
-            replay.model_copy(update={"prompt": replay.prompt.model_copy(update={"sha256": "9" * 64})}),
+            replay.model_copy(
+                update={"prompt": replay.prompt.model_copy(update={"guide_version": "v0"})}
+            ),
         )
         world.judge_all()
         kept = [rid for rid, _ in world.replays]
@@ -95,7 +97,20 @@ class TestComparability:
         assert kinds[NotComparableKind.GRADE] == 1
         by_kind = {item.kind: item for item in report.footer.not_comparable}
         assert "model 'other'" in by_kind[NotComparableKind.REPLAY_CONFIG].detail
-        assert "sha256" in by_kind[NotComparableKind.REPLAY_PROMPT].detail
+        assert "guide_version" in by_kind[NotComparableKind.REPLAY_PROMPT].detail
+
+    def test_replays_whose_prompts_differ_only_in_text_are_compared(self) -> None:
+        # The prompt names each replay's own sandbox branch and the date it ran.
+        world = complete_world(cases=1)
+        for index, (record_id, replay) in enumerate(world.replays):
+            assert replay.prompt is not None
+            prompt = replay.prompt.model_copy(update={"sha256": f"{index:064d}"})
+            world.replays[index] = (record_id, replay.model_copy(update={"prompt": prompt}))
+        world.judge_all()
+
+        report = build_h2h_report(world.inputs())
+
+        assert left_out_kinds(report)[NotComparableKind.REPLAY_PROMPT] == 0
 
     def test_a_replay_of_another_set_version_is_left_out(self) -> None:
         world = complete_world(cases=1)

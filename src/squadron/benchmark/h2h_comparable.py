@@ -2,10 +2,10 @@
 
 The report uses replays of the benchmark's case set version whose config identity is the same
 for every replay of that writer, whose review-loop reviewer is the benchmark's, and whose
-prompt identity is the same for every replay of a case; grades of one grader identity; and
-judgments of one judge model and prompt hash. A record that differs is left out and listed
-with what differed, never repaired. "The same" is the most common identity (ties: the one that
-sorts first), so a single odd record is the one left out.
+prompt identity (without the hash of its text) is the same for every replay of a case; grades
+of one grader identity; and judgments of one judge model and prompt hash. A record that
+differs is left out and listed with what differed, never repaired. "The same" is the most
+common identity (ties: the one that sorts first), so a single odd record is the one left out.
 """
 
 from __future__ import annotations
@@ -129,24 +129,34 @@ def _names_reviewer(replay: ImplementationReplay) -> bool:
     return replay.review_loop is not None or replay.absence is None
 
 
+def _without_hash(prompt: PromptIdentity) -> PromptIdentity:
+    return prompt.model_copy(update={"sha256": ""})
+
+
 def _by_prompt(
     replays: Sequence[tuple[str, ImplementationReplay]], out: list[NotComparable]
 ) -> list[tuple[str, ImplementationReplay]]:
-    """Per case, keep the replays of its most common prompt identity (a replay with none stays)."""
+    """Per case, keep the replays of its most common prompt identity (a replay with none stays).
+
+    The hash of the text is not compared: the prompt names the sandbox's base branch and the
+    date, so it differs between any two replays. The case fixes the tree the prompt was built
+    from; the rest of the identity fixes the tools that built it.
+    """
     prompts: dict[str, list[PromptIdentity]] = defaultdict(list)
     for _, replay in replays:
         if replay.prompt is not None:
-            prompts[replay.case_id].append(replay.prompt)
+            prompts[replay.case_id].append(_without_hash(replay.prompt))
     kept: list[tuple[str, ImplementationReplay]] = []
     for record_id, replay in replays:
         if replay.prompt is None:
             kept.append((record_id, replay))
             continue
         expected = _modal(prompts[replay.case_id])
-        if replay.prompt == expected:
+        prompt = _without_hash(replay.prompt)
+        if prompt == expected:
             kept.append((record_id, replay))
         else:
-            detail = f"prompt of case {replay.case_id}: {_differences(expected, replay.prompt)}"
+            detail = f"prompt of case {replay.case_id}: {_differences(expected, prompt)}"
             out.append(_left_out(NotComparableKind.REPLAY_PROMPT, record_id, detail))
     return kept
 

@@ -7,6 +7,7 @@ user's checkout, so the start and reference trees are read without being checked
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 from typing import NoReturn, Protocol
@@ -23,8 +24,11 @@ from squadron.core.process_runner import (
 PROCESS_FAILURES = (ProcessNotFoundError, ProcessCwdNotFoundError, ProcessTimedOutError)
 
 _logger = logging.getLogger(__name__)
-#: What ``errors="replace"`` decoding leaves where a byte was not valid UTF-8.
+#: What ``errors="replace"`` decoding leaves where a byte was not valid UTF-8. A file may also
+#: hold the character itself, so finding it is a reason to check, not an answer.
 _REPLACEMENT_CHARACTER = "\N{REPLACEMENT CHARACTER}"
+#: Object ids of this length are SHA-1; a longer one is from a SHA-256 repository.
+_SHA1_HEX_LENGTH = 40
 
 
 class TreeReader(Protocol):
@@ -64,9 +68,17 @@ class GitTreeReader:
     def read(self, path: str) -> bytes:
         action = f"git show {self._sha}:{path}"
         stdout = self._git(action, ["show", f"{self._sha}:{path}"])
-        if _REPLACEMENT_CHARACTER in stdout:
+        content = stdout.encode("utf-8")
+        if _REPLACEMENT_CHARACTER in stdout and not self._is_blob(path, content):
             self._fail(action, "content is not valid UTF-8 text")
-        return stdout.encode("utf-8")
+        return content
+
+    def _is_blob(self, path: str, content: bytes) -> bool:
+        """Whether *content* is the file git stores, by its object id."""
+        spec = f"{self._sha}:{path}"
+        object_id = self._git(f"git rev-parse {spec}", ["rev-parse", spec]).strip()
+        algorithm = hashlib.sha1 if len(object_id) == _SHA1_HEX_LENGTH else hashlib.sha256
+        return algorithm(b"blob %d\0" % len(content) + content).hexdigest() == object_id
 
     def list_paths(self) -> tuple[str, ...]:
         action = f"git ls-tree {self._sha}"
