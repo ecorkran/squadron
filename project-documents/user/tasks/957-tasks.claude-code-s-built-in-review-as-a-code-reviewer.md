@@ -131,35 +131,35 @@ revision_number: 1
 
 ## Task 5 — Readers of a command's answer
 
-- [ ] **5.1 `providers/sdk/command_answer.py`** (new)
-  - [ ] The tool name `StructuredOutput` is defined once, here
-  - [ ] It keeps the last `StructuredOutput` input from a message with `parent_tool_use_id` set, and forgets it when that call's result is an error. A top-level call is never kept
-  - [ ] It keeps the subagent's model ids (not `<synthetic>`), its distinct message ids for the turn count, and `claude_code_version` from the `init` message
-- [ ] **5.2 `usage.py`: tokens of a command run**
-  - [ ] A function sums `inputTokens`, `outputTokens`, `cacheReadInputTokens` and `cacheCreationInputTokens` over the models in `model_usage`, read as defensively as `read_result_usage`
-  - [ ] A per-connection meter returns the difference since the last result, reset like `SessionCostMeter`. The module docstring, which says `model_usage` is never read, is corrected
-- [ ] **5.3 `review/turn_capture.py`**: `TurnCapture` gains the command's answer, the CLI version and the text of the last result message, which `collect_turn` otherwise skips as a duplicate. All default to `None`; the prose parts do not change
-- [ ] **5.4 Tests** in `tests/providers/sdk/test_command_answer.py`, which feed Task 4's streams and edited copies of them to the reader, and in `test_usage.py` and `tests/review/test_turn_capture.py`
-  - [ ] Good stream: answer, model, version and message ids. The top-level, no-answer and login streams: no answer
-  - [ ] A subagent answer followed by a top-level one: the subagent's. Two subagent answers, the first with an error result: the second
-  - [ ] Two running totals: the second reports only its own tokens
-  - [ ] Each new `TurnCapture` field is read when stamped; an ordinary SDK review's `raw_output` is as before
-  - [ ] Effort: 2
+- [x] **5.1 `providers/sdk/command_answer.py`** (new)
+  - [x] The tool name `StructuredOutput` is defined once, here
+  - [x] It keeps the last `StructuredOutput` input from a message with `parent_tool_use_id` set, and forgets it when that call's result is an error. A top-level call is never kept
+  - [x] It keeps the subagent's model ids (not `<synthetic>`), its distinct message ids for the turn count, and `claude_code_version` from the `init` message
+- [x] **5.2 `usage.py`: tokens of a command run**
+  - [x] A function sums `inputTokens`, `outputTokens`, `cacheReadInputTokens` and `cacheCreationInputTokens` over the models in `model_usage`, read as defensively as `read_result_usage`
+  - [x] A per-connection meter returns the difference since the last result, reset like `SessionCostMeter`. The module docstring, which says `model_usage` is never read, is corrected
+- [x] **5.3 `review/turn_capture.py`**: `TurnCapture` gains the command's answer, the CLI version and the text of the last result message, which `collect_turn` otherwise skips as a duplicate. All default to `None`; the prose parts do not change
+- [x] **5.4 Tests** in `tests/providers/sdk/test_command_answer.py`, which feed Task 4's streams and edited copies of them to the reader, and in `test_usage.py` and `tests/review/test_turn_capture.py`
+  - [x] Good stream: answer, model, version and message ids. The top-level, no-answer and login streams: no answer
+  - [x] A subagent answer followed by a top-level one: the subagent's. Two subagent answers, the first with an error result: the second
+  - [x] Two running totals: the second reports only its own tokens
+  - [x] Each new `TurnCapture` field is read when stamped; an ordinary SDK review's `raw_output` is as before
+  - [x] Effort: 2
 
 ## Task 6 — The agent reads a command run
 
-- [ ] **6.1 `agent.py` and `api_error.py`**. A command run is one whose options have an `output_format`, which only a `command_output_schema` sets
-  - [ ] The reader of 5.1 is reset at the start of each `handle_message`, like the agent's own counters; the meter of 5.2 is created and replaced beside `SessionCostMeter`
-  - [ ] In a command run: `StructuredOutput` calls and their results are left out of the tool counts and the tool record; answering models, turns and tokens come from 5.1 and 5.2; the final message's metadata carries the answer and the CLI version
-  - [ ] In a command run `api_error_from_reply` also returns an error for a subagent's message; in every other run it still returns `None` for one
-- [ ] **6.2 Tests** in `tests/providers/sdk/test_agent_command_run.py`, with a client that replays Task 4's streams
-  - [ ] Good stream: the final message has the answer, version, tokens and turns above 0, and no `StructuredOutput` in the counts or the record
-  - [ ] A subagent message with a typed API error raises that error
-  - [ ] Two results on one connection: the second reports only its own tokens and cost, and still the CLI version, which only the connection's first `init` message may carry
-  - [ ] A rejected rate-limit event goes through the existing backoff without a second query, before the answer and after it, and the answer is stamped once. When the retries run out the error is the plain `ProviderError` that client mode raises for every review
-  - [ ] The stream ends after the answer with no result message: no answer is stamped
-  - [ ] The existing `test_agent.py` and `test_api_error_reply.py` pass unedited
-  - [ ] Effort: 2
+- [x] **6.1 `agent.py` and `api_error.py`**. A command run is one whose options have an `output_format`, which only a `command_output_schema` sets
+  - [x] The reader of 5.1 is reset at the start of each `handle_message`, like the agent's own counters; the meter of 5.2 is created and replaced beside `SessionCostMeter`
+  - [x] In a command run: `StructuredOutput` calls and their results are left out of the tool counts and the tool record; answering models, turns and tokens come from 5.1 and 5.2; the final message's metadata carries the answer and the CLI version
+  - [x] In a command run `api_error_from_reply` also returns an error for a subagent's message; in every other run it still returns `None` for one
+- [x] **6.2 Tests** in `tests/providers/sdk/test_agent_command_run.py`, with a client that replays Task 4's streams
+  - [x] Good stream: the final message has the answer, version, tokens and turns above 0, and no `StructuredOutput` in the counts or the record
+  - [x] A subagent message with a typed API error raises that error
+  - [x] Two results on one connection: the second reports only its own tokens and cost, and still the CLI version, which only the connection's first `init` message may carry
+  - [x] A rejected rate-limit event goes through the existing backoff without a second query, before the answer and after it, and the answer is stamped once. When the retries run out the error is the plain `ProviderError` that client mode raises for every review
+  - [x] The stream ends after the answer with no result message: no answer is stamped
+  - [x] The existing `test_agent.py` and `test_api_error_reply.py` pass unedited
+  - [x] Effort: 2
 
 **Commit**: `feat(sdk): read a command's structured answer from its subagent`
 

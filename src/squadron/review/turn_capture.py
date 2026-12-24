@@ -20,6 +20,7 @@ from typing import Any
 from squadron.config.keys import REVIEW_CALL_TIMEOUT_KEY
 from squadron.core.models import (
     NON_PROSE_SDK_TYPES,
+    SDK_RESULT_TYPE,
     Effort,
     Message,
     MessageType,
@@ -28,6 +29,8 @@ from squadron.core.tool_calls import TOOL_CALLS_KEY, ToolCallRecord
 from squadron.core.usage import TokenUsage, add_optional, add_optional_float
 from squadron.providers.base import (
     ANSWERING_MODELS_KEY,
+    CLI_VERSION_KEY,
+    COMMAND_ANSWER_KEY,
     COST_USD_KEY,
     FAILED_TOOL_CALLS_KEY,
     TOOL_CALLS_MADE_KEY,
@@ -96,6 +99,12 @@ class TurnCapture:
     turns: int | None = None
     usage: TokenUsage = field(default_factory=TokenUsage)
     cost_usd: float | None = None
+    # What a command run stamps (slice 957 D3): its subagent's structured answer and the
+    # Claude Code version. ``result_text`` is the SDK's last result message, which is
+    # otherwise skipped as a duplicate of the prose; None means none arrived.
+    command_answer: dict[str, Any] | None = None
+    cli_version: str | None = None
+    result_text: str | None = None
 
     @property
     def raw_output(self) -> str:
@@ -188,6 +197,12 @@ async def collect_turn(
                 for model in metadata.get(ANSWERING_MODELS_KEY) or ():
                     if model not in capture.answering_models:
                         capture.answering_models.append(model)
+                if metadata.get(COMMAND_ANSWER_KEY) is not None:
+                    capture.command_answer = metadata[COMMAND_ANSWER_KEY]
+                if metadata.get(CLI_VERSION_KEY) is not None:
+                    capture.cli_version = metadata[CLI_VERSION_KEY]
+                if metadata.get("sdk_type") == SDK_RESULT_TYPE:
+                    capture.result_text = response.content
                 if metadata.get("sdk_type") in NON_PROSE_SDK_TYPES:
                     continue
                 capture.text_parts.append(response.content)

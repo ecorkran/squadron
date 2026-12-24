@@ -27,13 +27,18 @@ _ERROR_TYPES: dict[AssistantMessageError, type[ProviderError]] = {
 }
 
 
-def api_error_from_reply(message: AssistantMessage) -> ProviderError | None:
+def api_error_from_reply(
+    message: AssistantMessage, *, subagent_answers: bool = False
+) -> ProviderError | None:
     """The provider error a top-level API-error reply stands for, or None for a real reply.
 
     A subagent's failed call (``parent_tool_use_id`` set) returns None: it reaches the
-    parent model as a tool result and the parent decides what to do.
+    parent model as a tool result and the parent decides what to do. In a command run no
+    parent model is there to decide, so with *subagent_answers* it is the run's own error.
     """
-    if message.error is None or message.parent_tool_use_id is not None:
+    if message.error is None:
+        return None
+    if message.parent_tool_use_id is not None and not subagent_answers:
         return None
     notice = " ".join(block.text for block in message.content if isinstance(block, TextBlock))
     detail = f"SDK returned an API error instead of a reply ({message.error}): {notice}"
