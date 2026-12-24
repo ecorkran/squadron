@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - `sq review pr --post --judge` has a second model check each `concern` and `fail` finding against the code, and posts without the ones it drops. Set the model with `sq config set review.pr_judge_model ALIAS`. It drops some real findings along with the false ones; the measured numbers are in [docs/COMMANDS.md](docs/COMMANDS.md#review-keys).
 
+### Changed
+- When a code review finding contradicts the slice design or task file, the fix step in `P6`, `P56`, `P456`, `implement` and `implement-plan` now keeps the code as planned and answers the finding `intended`.
+
 ### Fixed
 - `sq benchmark grade` reads a file that contains the `�` character instead of recording the grade as absent, and `sq benchmark report` ranks replays whose prompts differ only in the sandbox name or the date.
 

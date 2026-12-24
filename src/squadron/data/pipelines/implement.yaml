@@ -32,7 +32,11 @@ steps:
       commit_each_iteration: true
       on_exhaust: checkpoint
       steps:
-        - dispatch: { name: revise, model: "{model}", feedback: review }
+        - dispatch:
+            name: revise
+            model: "{model}"
+            feedback: review
+            prompt: "The slice design and task file are binding for this code. The current git branch name starts with the slice index; the design is in project-documents/user/slices/ and the task file(s) in project-documents/user/tasks/, in the files whose names start with that index. Before you change anything for a finding below, read what they say about the code it names. When the fix would contradict something they state (a signature, a field, an error behavior, a command, code they say to leave unchanged), keep the code as they state it and answer that finding `intended`, quoting the line it would contradict. If following that line causes a real failure, say so in the same answer. Fix every other real finding, including error handling and edge cases they do not mention. Never edit the design or task file to make a finding's fix fit. These rules come before the general guidance below."
         - review: { template: code, model: "{review-model}", slice: "{slice}" }
   - devlog: auto
   - branch: { op: merge, when: "{merge}" }
