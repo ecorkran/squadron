@@ -7,6 +7,7 @@ structured answer is read from its transcript, as Code Gauntlet's own runner doe
 import concurrent.futures, json, os, pathlib, subprocess, sys, time, uuid
 WORK, MODEL, EFFORT, RUN, JOBS = pathlib.Path(sys.argv[1]).resolve(), sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
 LIMIT = int(sys.argv[6]) if len(sys.argv) > 6 else None
+FLAGS = os.environ.get("REVIEW_FLAGS", "")  # more /code-review flags, e.g. "--max-findings all"; name the run after them
 LABEL = f"builtin-{MODEL}-{EFFORT}-{RUN}"; OUT = WORK / LABEL; OUT.mkdir(exist_ok=True)
 HOME = pathlib.Path.home(); PROJECTS = HOME / ".claude" / "projects"
 ENV = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY") and not k.startswith(("CLAUDE_CODE_", "CLAUDECODE"))}
@@ -28,6 +29,13 @@ def answers(envelope, session):
         for line in reversed(path.read_text().splitlines()):
             content = (json.loads(line).get("message") or {}).get("content")
             yield from (b["input"] for b in reversed(content if isinstance(content, list) else []) if isinstance(b, dict) and b.get("name") == "StructuredOutput")
+def from_text(text):
+    """The findings of a review that answered with a JSON block in its text and not with the structured-output tool."""
+    try:
+        rows = json.loads(text[text.index("["):text.rindex("]") + 1])
+    except ValueError:
+        return None
+    return findings({"findings": rows})
 def one(case):
     out = OUT / f"{case['name']}.json"
     if out.exists():
@@ -36,7 +44,7 @@ def one(case):
     try:
         p = subprocess.run(["claude", "-p", "--output-format", "json", "--model", MODEL, "--effort", EFFORT, "--session-id", session, "--setting-sources", "", "--strict-mcp-config",
             "--settings", settings(case["sandbox"]), "--permission-mode", "dontAsk", "--allowedTools", "Read,Grep,Glob,Agent,Skill,Bash", "--json-schema", json.dumps(SCHEMA)],
-            input=f"/code-review {EFFORT} {case['base_local']}...HEAD", cwd=case["sandbox"], env=ENV, capture_output=True, text=True, timeout=2400)
+            input=f"/code-review {EFFORT} {FLAGS} {case['base_local']}...HEAD", cwd=case["sandbox"], env=ENV, capture_output=True, text=True, timeout=2400)
     except subprocess.TimeoutExpired:
         return f"TIMEOUT {case['name']}"
     seconds = time.time() - start
@@ -46,6 +54,8 @@ def one(case):
     except ValueError:
         return f"NO OUTPUT {case['name']}: exit {p.returncode} {(p.stdout + p.stderr)[-200:]!r}"
     found = next((f for a in answers(envelope, session) if (f := findings(a)) is not None), None)
+    if found is None and not envelope.get("is_error"):
+        found = from_text(str(envelope.get("result")))
     if envelope.get("is_error") or found is None:
         return f"NO OUTPUT {case['name']}: {str(envelope.get('result'))[-200:]!r}"
     if any("NOT PERFORMED" in x["summary"].upper() for x in found):
