@@ -205,7 +205,7 @@ Status: decided
 
 The message says which one, then the CLI's own reply (for example "Not logged in · Please run /login"). It is a `ProviderError`, so the recipe path already does the rest: the stage fails, a recipe with no other reviewer is UNKNOWN and the step fails. An empty `findings` list with none of the above is a PASS.
 
-**One lifecycle for both kinds of review.** `agent_call.py` holds what `run_review_with_profile` does around its prompt: create the agent, apply the deadline, shut down, time and price the call, and put duration and cost on a `ProviderError`. The command review sends one turn through it, without the recovery turn. `ReviewNotPerformedError` is raised after the reply has ended, when the agent can no longer attach what the call spent. So the lifecycle fills the error's telemetry and tool-call count from its `TurnCapture` when the error has none, and a failed review's cost counts toward the run's cap.
+**One lifecycle for both kinds of review.** `agent_call.py` holds what `run_review_with_profile` does around its prompt: create the agent, apply the deadline, shut down, time and price the call, and put duration and cost on a `ProviderError`. The command review sends one turn through it for each attempt, without the recovery turn. `ReviewNotPerformedError` is raised after the reply has ended, when the agent can no longer attach what the call spent. So the lifecycle fills the error's telemetry and tool-call count from its `TurnCapture` when the error has none, and a failed review's cost counts toward the run's cap.
 
 **Other failures** are typed as for any SDK review, and each fails the stage and is logged at WARNING:
 
@@ -216,7 +216,7 @@ The message says which one, then the CLI's own reply (for example "Not logged in
 | The connection drops, or a message is not valid JSON | `ProviderError` |
 | The stream ends with no result message | `ReviewNotPerformedError`: the agent hands over the answer with the result message, so there is none |
 
-There is no second attempt. All 123 trial reviews on claude-sonnet-5-6 answered. One test on claude-haiku-5-5 wrote its findings as text and gave no structured answer, so docs name Sonnet and Opus as the measured models.
+When the review ended normally but no subagent gave a structured answer, the command is sent once more; a second miss is the failure above. No other failure is tried again here. All claude-sonnet-5-6 reviews so far answered (184), but one of 65 on claude-opus-5-6 wrote its findings as text, and so did one test on claude-haiku-5-5. The text is not parsed: at top level it cannot be told from a stand-in's answer. Both attempts count in the stage's cost. Docs name Sonnet and Opus as the measured models.
 
 ### D5 — The command gets squadron's range, its own exclusions, and no finding limit
 Status: decided
@@ -224,7 +224,7 @@ Status: decided
 - **Range:** the review's `diff` input, unchanged: the whole range in a first round, 954's round range in a later one. A range that ends at a tree sha, and exclusions after the range, were both tested.
 - **Exclusions:** the `code` template's `diff_exclude_patterns`, except the four config formats (`*.yaml`, `*.yml`, `*.toml`, `*.json`), plus the Context Forge docs root when it exists. The trial excluded nothing, and 6 of its 254 bugs were found only through comments on files the template excludes. None of the 254 was found only through a comment on a `.md` file. The planning documents of a squadron slice would otherwise be most of the diff.
 - **What is refused before the command runs** does not change. `assert_reviewable_scope` still uses the template's full list, so a diff of only documents or only config files is refused, as for every code reviewer. Any diff that passes it has a file left under the command's shorter list, unless all of them are under the docs root. In that case the docs root is not excluded.
-- **`--max-findings all`:** a slice is much larger than a pull request, and a later round only looks at what the last revise changed, so a finding cut at 10 would never be seen again. In the trial 11 of 123 reviews hit the limit. The flag is always sent, so a limit the user chose in their own sessions does not apply.
+- **`--max-findings all`:** a slice is much larger than a pull request, and a later round only looks at what the last revise changed, so a finding cut at 10 would never be seen again. In the trial 11 of 123 reviews hit the limit. Run again without it, those 11 found 79 of their 84 known bugs in place of 65 and lost none, with 14.4 comments a review; that puts the trial at 268 of 289 (92.7%). The flag is always sent, so a limit the user chose in their own sessions does not apply.
 - **`--include-nits --include-pre-existing`:** on Opus 5.5 and later the command leaves these out by default. Sending both flags makes every model report the same kinds.
 
 A later round that changed only config files still calls no reviewer: 954 decides that with the template's list, and this slice does not change it.
@@ -282,14 +282,14 @@ The CLI version changes only when `claude-agent-sdk` does, because the SDK runs 
 ### D9 — No shipped recipe adds a second reviewer
 Status: decided
 
-Together the two found 93% against 88%. A combined recipe needs three reviewer runs, `dedupe` takes exactly two, and it would bring back the three-minute wait. A user can write a recipe that pairs the command with one other reviewer and a `dedupe`.
+Together the two found 93% against 88%, but Sonnet without the 10-finding limit reaches 93% alone (D5), and `haiku-line-pass` then adds 6 bugs. A combined recipe needs three reviewer runs, `dedupe` takes exactly two, and it would bring back the three-minute wait. A user can write a recipe that pairs the command with one other reviewer and a `dedupe`.
 
 ### D10 — The default changes only after the shipped path is measured
 Status: decided
 
 **Measurement.** `review.py` of the trial runs the recipe through `sq review code` on the 123 pull requests, twice. `judge.py` and `score.py` judge and score it as they did the trial. `review.py` today keeps only CONCERN and FAIL findings; it gains a `--notes` flag that adds NOTE, because the trial counted every finding. The flag is taken out of the arguments before the script reads its positional ones.
 
-**Rule**, fixed before the runs. It is the plan's criterion (g), with the run-to-run spread taken as the difference between the two runs' bug counts. The path passes when the mean of the two runs is at least 254 minus that difference.
+**Rule**, fixed before the runs. It is the plan's criterion (g), with the run-to-run spread taken as the difference between the two runs' bug counts. The path passes when the mean of the two runs is at least 268 minus that difference. 268 is the trial without the finding limit (D5), which is what ships; the plan's 254 was measured with it.
 
 Both runs must have all 123 reviews. A review that fails is run again by calling the script again, which skips the ones that exist. How many failed the first time is recorded.
 
@@ -415,6 +415,8 @@ SQ=$PWD/.venv/bin/sq
 
 - An answer from a subagent followed by a top-level answer: the subagent's is used.
 - Two subagent answers, the first refused by the schema check: the second is used.
+- No structured answer, then a good one on the second attempt: the review is the second one's, and the cost is both.
+- No structured answer twice: failed review.
 - `diff_read: true`, no findings, tools used: PASS.
 - `diff_read: true`, no successful tool call: failed review.
 - An earlier finding titled "`--fix` is ignored": the sent text contains no `--fix`.
@@ -440,7 +442,7 @@ SQ=$PWD/.venv/bin/sq
 - **The answer's route is not a documented interface.** It is a tool call inside a subagent's messages, and a release could move it.
 - **Broken project rules stop gating** in every pipeline that takes the new default (D6).
 - **A pull request's own CLAUDE.md can steer its review** when someone names the recipe in `sq review pr`. A file that says to report nothing can produce a PASS, and `--post` would publish it.
-- **More findings than the trial.** The trial capped each review at 10; a large slice will now return more, and some will be wrong.
+- **More findings than the trial.** The trial capped each review at 10; a large slice will now return more, and some will be wrong. On the 11 reviews run again without the limit, 49% of the comments matched a known bug, against 42% over the whole trial.
 
 ### Mitigation Strategies
 
