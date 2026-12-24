@@ -4,3 +4,6 @@ permissiveness = "autonomous"
 
 [rules]
 exclude = "csharp.md,dart.md,electron.md,flutter.md,react.md,typescript.md"
+
+[git]
+pull_requests = "fixes"
