@@ -3,8 +3,10 @@ docType: review
 layer: project
 reviewType: tasks
 slice: claude-code-s-built-in-review-as-a-code-reviewer
+targetKind: slice
+rulesSource: project
 conventionsSource: none
-projectRules: [general.md]
+projectRules: []
 project: squadron
 verdict: CONCERNS
 verdictSource: stated
@@ -12,265 +14,246 @@ sourceDocument: project-documents/user/tasks/957-tasks.claude-code-s-built-in-re
 aiModel: claude-haiku-5-5
 aiProfile: sdk
 status: complete
-dateCreated: 20261223
-dateUpdated: 20261223
-reviewedSha: ac8f902dedc0dd6416e5c5960b6c0ff04cf8d3d7
-reviewedBlob: 1f902854c19e28b432f9960aa08039c4846d1a87
-reviewedBlobCurrent: false
-revision_number: 1
+dateCreated: 20261224
+dateUpdated: 20261224
+reviewedSha: 999ff971ad5b509ded96932f153e24c18dfebbd3
+reviewedBlob: 11536b3fa26b57f1fcb854f1e33f7f032e06e879
+reviewedBlobCurrent: true
 toolsGiven: [read_file, list_files, grep]
-toolCallsMade: 144
+toolCallsMade: 128
 injected:
   - key: input
     path: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md"
-    chars: 37464
-    sha256: a84172510e1bc7ba5614fc743fcb2bc5ec36a2ab27cdec477145d9674912dd45
+    chars: 31736
+    sha256: bcd463201cd9c609cced970c98a80327ad65d938c44e1d07d43307512773e9fd
     whole: true
   - key: against
     path: "project-documents/user/slices/957-slice.claude-code-s-built-in-review-as-a-code-reviewer.md"
-    chars: 38896
-    sha256: c5f520750dc5a2aa018fde1e045f6a737f5dbabbeeae9e2115de59ba6d076b09
+    chars: 35352
+    sha256: 606eee77aab37c54fba0ecf443b43c74a2bf77b6e1edff364b8ecd00a754e709
     whole: true
 filesRead:
-  - "src/squadron/review/parsers.py"
-  - "src/squadron/cli/commands/review.py"
-  - "src/squadron/cli/commands/review_revise.py"
-  - "src/squadron/recipes/model_ref.py"
-  - "src/squadron/recipes/recipe.py"
-  - "src/squadron/recipes/recipe_runner.py"
-  - "src/squadron/recipes/recipe_review.py"
-  - "src/squadron/recipes/reviewer_options.py"
-  - "src/squadron/review/review_client.py"
-  - "src/squadron/core/models.py"
-  - ".venv/lib/python3.13/site-packages/claude_agent_sdk/_cli_version.py"
-  - "src/squadron/providers/sdk/usage.py"
   - "src/squadron/providers/sdk/agent.py"
+  - "src/squadron/providers/sdk/usage.py"
   - "src/squadron/providers/sdk/api_error.py"
+  - "src/squadron/providers/sdk/provider.py"
   - "src/squadron/review/turn_capture.py"
-  - "tests/review/test_review_client.py"
-  - "tests/review/test_parsers.py"
-  - "tests/providers/agent_config_sites.py"
-  - "src/squadron/recipes/stage_config.py"
-  - "src/squadron/recipes/recipe_record.py"
-  - "src/squadron/recipes/recipe_merge.py"
-  - "src/squadron/review/save_target.py"
-  - "src/squadron/cli/commands/review_pr.py"
-  - "src/squadron/data/templates/code.yaml"
-  - "project-documents/user/reference/review-recall-results/20261223-gauntlet/review.py"
-  - "project-documents/user/reference/review-recall-results/20261223-gauntlet/score.py"
-  - "project-documents/user/reference/review-recall-results/20261223-gauntlet/judge.py"
-  - "/Users/manta/.config/squadron/gauntlet-20261223/judge-haiku-line-pass-1.jsonl"
-  - "/Users/manta/.config/squadron/gauntlet-20261223/judge-builtin-claude-sonnet-5-6-high-1.jsonl"
-  - "/Users/manta/.config/squadron/gauntlet-20261223/work/cases.json"
-  - "/Users/manta/.config/squadron/gauntlet-20261223/work/haiku-line-pass-1-comments.jsonl"
-  - "/Users/manta/.config/squadron/gauntlet-20261223/work/builtin-claude-sonnet-5-6-high-1-comments.jsonl"
-  - "tests/review/test_review_template_defaults.py"
-  - "src/squadron/pipeline/actions/review.py"
-  - "src/squadron/review/models.py"
-  - "src/squadron/config/keys.py"
   - "src/squadron/providers/sdk/tool_names.py"
-  - "tests/providers/test_profile_credentials_sites.py"
-  - "src/squadron/recipes/recipe_outcome.py"
-  - "src/squadron/data/pipelines/P6.yaml"
+  - "src/squadron/providers/errors.py"
+  - "src/squadron/review/review_client.py"
+  - "src/squadron/recipes/recipe_runner.py"
+  - "src/squadron/recipes/model_ref.py"
+  - "src/squadron/recipes/reviewer_options.py"
+  - "src/squadron/recipes/recipe_review.py"
+  - "src/squadron/recipes/recipe_record.py"
+  - "src/squadron/recipes/stage_config.py"
+  - "src/squadron/cli/commands/review.py"
+  - "src/squadron/data/templates/code.yaml"
+  - "src/squadron/benchmark/recall/recipe_dirs.py"
+  - "src/squadron/review/persistence.py"
+  - "src/squadron/review/models.py"
+  - "src/squadron/recipes/recipe_merge.py"
+  - "src/squadron/review/git_utils.py"
+  - "tests/providers/agent_config_sites.py"
+  - "src/squadron/metrology/recall_run_models.py"
+  - "src/squadron/review/default_reviewer.py"
+  - "src/squadron/data/pipelines/review.yaml"
+  - "src/squadron/review/rounds/earlier.py"
+  - "src/squadron/review/parsers.py"
+  - ".venv/lib/python3.13/site-packages/claude_agent_sdk/client.py"
+  - ".venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/transport/subprocess_cli.py"
+  - "src/squadron/pipeline/actions/review.py"
+  - "src/squadron/pipeline/actions/review_recipe.py"
+  - "src/squadron/pipeline/classification.py"
+  - "src/squadron/cli/commands/review_pr.py"
+  - "src/squadron/recipes/stage_run.py"
+  - "src/squadron/pipeline/loader.py"
+  - "src/squadron/pipeline/prompt_renderer.py"
+  - "src/squadron/providers/sdk/translation.py"
+  - "src/squadron/tools/effective.py"
+  - "tests/test_import_purity.py"
+  - "tests/recipes/test_import_boundary.py"
+  - "tests/pipeline/test_classification.py"
+  - "tests/recipes/test_identity_pins.py"
+  - "src/squadron/recipes/comb_call.py"
 searches:
-  - "grep _check_cited_paths|_resolve_under|_count_lines|_MAX_LINE_CHECK_BYTES|UNVERIFIED_LOCATION|def location_path|def location_span|def location_line in /Users/manta/source/repos/manta/squadron"
-  - "grep from squadron\\.review\\.parsers import|from \\.parsers import|from \\.\\.parsers import|review\\.parsers in /Users/manta/source/repos/manta/squadron"
-  - "list_files src/squadron/review/**/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep _check_cited_paths|_resolve_under|_count_lines|_MAX_LINE_CHECK_BYTES|def location_path|def location_span|def location_line|^UNVERIFIED_LOCATION|_LINE_|_PATH_|_SPAN in /Users/manta/source/repos/manta/squadron/src"
-  - "grep _check_cited_paths|_resolve_under|_count_lines|_MAX_LINE_CHECK_BYTES in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep review-model|code-review-model|haiku-line-pass|reviewer P6 runs|The reviewer in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
-  - "grep CODE_DIFF_REVIEW_MODEL|_code_review_model|validate_max_options|def _run_review_command|def _classify_or_exit|default_rules|--no-rules|--rules-dir|rules_dir in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep def run_review_revise|resolve_review_model_ref|recipe|rules|default_rules in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review_revise.py"
-  - "grep MAX_SUPPORTED_OPTIONS in /Users/manta/source/repos/manta/squadron/src"
-  - "grep _explicit_step_profile|def classify_for_run|rules_content in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline"
-  - "grep ^def |^class |no_tools|tool_use|allows_tools|verifiers|tools|has_diff|template\\.name|BuiltinReviewTemplate in /Users/manta/source/repos/manta/squadron/src/squadron/recipes/model_ref.py"
-  - "grep ^def |^class |^[A-Z_]+ =  in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
-  - "grep def failure_usage|def stage_usage|def stage_result|def timed|WARNING|_logger\\.(warning|error)|logger\\.(warning|error)|def repeat_count|async def timed in /Users/manta/source/repos/manta/squadron/src/squadron/recipes"
-  - "grep ^def |^async def |^class |^[A-Z_]+ = |^_[A-Z_]+ = |TestRunCost|time\\. in /Users/manta/source/repos/manta/squadron/src/squadron/review/review_client.py"
-  - "grep AgentConfig\\( in /Users/manta/source/repos/manta/squadron"
-  - "grep permission_mode|setting_sources|hooks|diff_exclude_patterns|allowed_tools|tool_use|model:|effort|^name:|tool_exclude in /Users/manta/source/repos/manta/squadron/src/squadron/data/templates/code.yaml"
-  - "grep def create_agent|allowed_tools|tools_given|tools=|output_format|claude_settings|auto_memory|setting_sources|#69|permission_mode|use_default_system_prompt|translate|def _sdk_tools in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/provider.py"
-  - "list_files src/squadron/providers/sdk/*.py in ."
-  - "list_files .venv/lib/python*/site-packages/claude_agent_sdk/*.py in /Users/manta/source/repos/manta/squadron"
-  - "grep claude_settings|auto_memory|pipeline\\.claude_settings in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep output_format|structured_output|model_usage|parent_tool_use_id|class ResultMessage|class AssistantMessage|class SystemMessage|class RateLimitEvent|__cli_version__|class TaskMessage|class ProcessError|class CLIConnectionError|class CLINotFoundError in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk"
-  - "grep output_format|structured_output|model_usage|parent_tool_use_id|class ResultMessage|class AssistantMessage|class RateLimitEvent|class SystemMessage in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
-  - "grep output_format|structured_output|model_usage|class ResultMessage|__cli_version__ in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/_internal"
-  - "grep ^def |^class |^    (async )?def |^[A-Z_]+ = |^_[A-Z_a-z]+ = |model_usage|SessionCostMeter|read_result_usage|api_error_from_reply|parent_tool_use_id|StructuredOutput|<synthetic>|num_turns|tool_calls|tools_given in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/agent.py"
-  - "grep class RateLimitRejected|def is_throttle|def event_blocks in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/rate_limit.py"
-  - "grep ProviderRateLimitError|ProviderError\\)|client.*exhaust|exhaust.*client|max_rate_limit_retries in /Users/manta/source/repos/manta/squadron/tests/providers/sdk"
-  - "grep class TestRunCost|patch\\(.*time|review_client\\.time|squadron\\.review\\.review_client\\.|received answers from more than one|was given tools|requested model|model_substituted|caplog.*review_client|name == \"squadron\\.review\\.review_client\"|getLogger\\(\"squadron\\.review\\.review_client\"\\) in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep r\\.name|\\.name ==|record\\.name|logger ==|\\.name in in /Users/manta/source/repos/manta/squadron/tests/review/test_review_client.py"
-  - "list_files tests/providers/agent_config_sites.py in /Users/manta/source/repos/manta/squadron"
-  - "grep _SITES|agent_config_sites|def test_|_CALLS|settings|credentials in /Users/manta/source/repos/manta/squadron/tests/providers/test_effort_inventory.py"
-  - "grep agent_config_sites|_agent_config_tool_sites|_SANCTIONED|sanctioned|def test_|_SITES in /Users/manta/source/repos/manta/squadron/tests/tools/test_effective_tools.py"
-  - "grep agent_config_sites in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep class StageConfig|def config_key|rules_hash|template_hash|tool_use|max_output_tokens|def stage_key|_CONFIG_KEY|config_key\\( in /Users/manta/source/repos/manta/squadron/src/squadron/metrology/recall_run_models.py"
-  - "grep RecipeReviewInfo|rulesSource|projectRules|rules_source|projectRules in /Users/manta/source/repos/manta/squadron/src"
-  - "grep rulesSource|projectRules|def _frontmatter|def render_frontmatter|def frontmatter|def _render in /Users/manta/source/repos/manta/squadron/src/squadron/review/persistence.py"
-  - "grep RulesSource|NONE =|FILE =|PROJECT|class RulesSource in /Users/manta/source/repos/manta/squadron/src/squadron/review/rules.py"
-  - "grep DOCS_ROOT|def changed_paths|def assert_reviewable_scope|class EmptyScopeError|UNCOMPUTABLE|class EmptyDiffError|def resolve_round|def verdict_from_findings|def render_earlier_findings|def resolve_effective_tools|def extract_diff_paths|def _run_git_diff_filenames|def normalize_result_categories in /Users/manta/source/repos/manta/squadron/src"
-  - "grep earlier_findings|\"\\(none\\)\"|\\(none\\)|ruling in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep u200b|200B|zero-width|ZWSP|\\\\u200 in /Users/manta/source/repos/manta/squadron/src/squadron/review/builders/code.py"
-  - "grep haiku-line-pass|review-model|code-review-model|P6 runs|reviewer P6|implement.yaml|implement-plan.yaml in /Users/manta/source/repos/manta/squadron/src/squadron/data/pipelines"
-  - "list_files project-documents/user/reference/review-recall-results/20261223-gauntlet/** in /Users/manta/source/repos/manta/squadron"
-  - "grep 182|254|268|289|92\\.7|88%|63% in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261223-gauntlet/README.md"
-  - "list_files * in /Users/manta/.config/squadron/gauntlet-20261223"
-  - "list_files judge-*.jsonl in /Users/manta/.config/squadron/gauntlet-20261223/work"
-  - "list_files * in /Users/manta/.config/squadron/gauntlet-20261223/repo/bench/final-test"
-  - "grep SHIPPED|def production|def load|verifiers|dedupe|keep_categories|refuse in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark/recall/recipe_dirs.py"
-  - "grep SHIPPED|def test_|claude|cwd|run_recipe|every shipped|for .* in SHIPPED in /Users/manta/source/repos/manta/squadron/tests/benchmark/recall/test_recipe.py"
-  - "grep haiku-line-pass|CODE_DIFF_REVIEW_MODEL|_code_review_model in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep haiku-line-pass|CODE_DIFF_REVIEW_MODEL|_code_review_model in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep test_review_pipeline_defaults_to_the_p6_code_reviewer|def test_.*p6 in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_loader.py"
-  - "grep language_rules|projectRules|rules_source|RulesSource\\. in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review_recipe.py"
-  - "grep class ReviewResult|def to_dict|def successful_tool_calls|def model_substituted|def __post_init__|^@dataclass|project_rules|recipe:|tool_calls:|failed_tool_calls in /Users/manta/source/repos/manta/squadron/src/squadron/review/models.py"
-  - "grep ^class |def __init__|self\\.(telemetry|cost_usd|cost_basis|duration_seconds|tool_calls_made|failed_tool_calls) in /Users/manta/source/repos/manta/squadron/src/squadron/providers/errors.py"
-  - "list_files tests/providers/sdk/{fixtures/**,test_tool_less_live.py,test_provider.py,test_agent.py,test_api_error_reply.py,test_settings_policy.py} in /Users/manta/source/repos/manta/squadron"
-  - "grep SQ_LIVE_SDK|HOME|pytest.mark|skipif|environ in /Users/manta/source/repos/manta/squadron/tests/providers/sdk/test_tool_less_live.py"
-  - "grep $ in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/agent.py"
-  - "grep $ in /Users/manta/source/repos/manta/squadron/src/squadron/review/review_client.py"
-  - "grep $ in /Users/manta/source/repos/manta/squadron/src/squadron/review/parsers.py"
-  - "grep $ in /Users/manta/source/repos/manta/squadron/src/squadron/cli/commands/review.py"
-  - "grep $ in /Users/manta/source/repos/manta/squadron/src/squadron/recipes/recipe_runner.py"
-  - "grep $ in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep ResultMessage|def translate_sdk_message|SDK_RESULT_TYPE|result\\b.*content|sdk_type|\\.result in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/translation.py"
-  - "grep class Effort|^    none|^    low|^    medium|^    high|^    xhigh in /Users/manta/source/repos/manta/squadron/src/squadron/core/models.py"
-  - "grep def model_allows_tools|def resolve_model_alias|def model_effort|def require_known_model|class UnknownModelAliasError|sdk|def model_max_output_tokens in /Users/manta/source/repos/manta/squadron/src/squadron/models/aliases.py"
-  - "grep sonnet-high|opus-high in /Users/manta/source/repos/manta/squadron/src/squadron/data"
-  - "grep class ModelUsage|inputTokens|outputTokens|cacheReadInputTokens|cacheCreationInputTokens|costUSD|contextWindow in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
-  - "grep PermissionMode = |dontAsk|bypassPermissions in /Users/manta/source/repos/manta/squadron/.venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
-  - "grep _DEFAULT_PERMISSION_MODE|_TOOL_LESS_PERMISSION_MODE|tools_given|TOOLS_GIVEN|unapproved in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/provider.py"
-  - "list_files tests/pipeline/test_later_round_executor.py in /Users/manta/source/repos/manta/squadron"
-  - "grep class VerdictSource|DERIVED|class Verdict\\b|UNKNOWN =  in /Users/manta/source/repos/manta/squadron/src/squadron/review/models.py"
-  - "list_files tests/{review/test_turn_capture.py,recipes/test_model_ref.py,benchmark/recall/test_repeat_dedupe_refusal.py,recipes/test_recipe_merge.py,pipeline/actions/test_review_recipe.py,cli/test_review_recipe.py,recipes/test_hand_run_entry.py} in /Users/manta/source/repos/manta/squadron"
-  - "list_files .git/refs/heads/{946-slice*,parked-957-946,scratch-957-p6} in /Users/manta/source/repos/manta/squadron"
-  - "list_files .git/worktrees/* in /Users/manta/source/repos/manta/squadron"
-  - "grep 946-slice|parked-957|scratch-957|3bf36b69e|8f856b42 in /Users/manta/source/repos/manta/squadron/.git/packed-refs"
-  - "grep ^(3bf36b69e|8f856b42) in /Users/manta/source/repos/manta/squadron/.git/logs/HEAD"
-  - "grep def test_.*(no_model|default|without_model|no_model_flag|shipped)|LINE_PASS in /Users/manta/source/repos/manta/squadron/tests/cli/test_review_recipe.py"
-  - "grep credentials|hooks|\\bmode\\b in /Users/manta/source/repos/manta/squadron/src/squadron/providers/sdk/provider.py"
-  - "grep def profile_credentials in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep ^_MOD|_MOD = |_MOD\\b in /Users/manta/source/repos/manta/squadron/tests/pipeline/test_usage_capture.py"
-  - "grep patch\\(\\s*f?\"?\\{?_?P\\}?\\.(\\w+)|patch\\(\"squadron\\.review\\.review_client\\.[a-zA-Z_]+|patch\\(f\"\\{_P\\}\\.[a-zA-Z_.]+\" in /Users/manta/source/repos/manta/squadron/tests/review/test_review_client.py"
-  - "grep review_client\\.(resolve_cost|TurnCapture|collect_turn|time|asyncio|budget_exhausted|_collect_review|impose_|SessionCostMeter)|\\{_P\\}\\.(resolve_cost|TurnCapture|collect_turn|time|_collect_review) in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep ^## \\[Unreleased\\]|^### Changed|^### Added|^## \\[0\\.26\\.1\\]|^## \\[0\\.26\\.0\\] in /Users/manta/source/repos/manta/squadron/CHANGELOG.md"
-  - "grep ^#+ .*(Recipe|recipe|Code review|sq review code|haiku-line-pass|Pipelines) in /Users/manta/source/repos/manta/squadron/docs/PIPELINES.md"
-  - "grep haiku-line-pass|CODE_DIFF|line-pass in /Users/manta/source/repos/manta/squadron"
-  - "grep summar|began with|severity tag|every summary|half in /Users/manta/source/repos/manta/squadron/project-documents/user/reference/review-recall-results/20261223-gauntlet/README.md"
-  - "grep allowed_tools in /Users/manta/source/repos/manta/squadron/src/squadron/pipeline/actions/review.py"
-  - "grep \\b(50|51|952|955|956|957)\\b.*(\\||\\.)|957|956 in /Users/manta/source/repos/manta/squadron/project-documents/user/architecture/900-slices.maintenance-and-refactoring.md"
-  - "grep def refuse_changed_reviewer|refuse_changed_reviewer in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "grep LoopReviewer\\(|def loop_reviewer|review-model|LOOP_PIPELINES|def _loop_reviewer|resolve_model_alias|model_effort|model_allows_tools in /Users/manta/source/repos/manta/squadron/src/squadron/benchmark"
-  - "list_files src/squadron/data/recipes/*.yaml in /Users/manta/source/repos/manta/squadron"
-  - "grep load_benchmark_recipes|load_recipes\\(|load_recipe\\( in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep rules_hash|\"tool_use\":|'tool_use':|config_key in /Users/manta/source/repos/manta/squadron/tests"
-  - "grep [\"']rules_content[\"']\\s*[:=]|\\\"rules_content\\\"|'rules_content'|rules_content= in /Users/manta/source/repos/manta/squadron/src/squadron"
-  - "grep assert_reviewable_scope|EmptyScopeError in /Users/manta/source/repos/manta/squadron/src/squadron"
-sectionsInDocument: 20
-sectionsCovered: 20
+  - "list_files src/squadron/review/**/*.py in ."
+  - "list_files src/squadron/providers/**/*.py in ."
+  - "list_files src/squadron/recipes/**/*.py in ."
+  - "list_files tests/providers/sdk/**/* in ."
+  - "list_files tests/recipes/**/*.py in ."
+  - "grep _check_cited_paths|_resolve_under|_count_lines|_MAX_LINE_CHECK_BYTES|^def |^UNVERIFIED_LOCATION|^_LOCATION|^location_|^_[A-Z_]+ *=|^[A-Z_]+ *=|^from|^import in src/squadron/review/parsers.py"
+  - "grep StructuredOutput|parent_tool_use_id|structured_output|model_usage|claude_code_version|command_output_schema|unapproved_tools|output_format in src/squadron"
+  - "grep class ReviewerOptions|class Recipe\\b|class Recipe\\(|tools|rules|sends_rules|allowed_tools in src/squadron/recipes/recipe.py"
+  - "grep class ReviewerOptions|class |def  in src/squadron/recipes/reviewer_options.py"
+  - "grep class AgentConfig|class |claude_settings|allowed_tools|permission_mode|system_prompt|setting_sources|mcp|auto_memory|memory|effort|output_budget|max_output|cwd|model:|profile in src/squadron/core/models.py"
+  - "grep NON_PROSE_SDK_TYPES|def translate_sdk_message|ResultMessage|sdk_type in src/squadron"
+  - "grep _KEY\\s*=|_KEY:|^[A-Z_]+_KEY in src/squadron/providers/base.py"
+  - "grep ^def |^async def |^class |^from |^import |time\\.|monotonic|perf_counter|shutdown|resolve_effective_tools|TestRunCost in src/squadron/review/review_client.py"
+  - "grep resolve_effective_tools in src"
+  - "grep TestRunCost|patch\\(|monkeypatch|_MAX_LINE_CHECK_BYTES|squadron\\.review\\.parsers|review\\.parsers in tests/review/test_review_client.py"
+  - "grep class RecipeReviewCall|def _run_reviewer|def run_recipe|dedupe_call|ProviderError|except |raise |command|def recipe_review_request|review_call|run_review_with_profile|run_review_with_profile in src/squadron/recipes"
+  - "grep def recipe_hash|def _options_content|def planned_stages|template|sha256|rules_hash|def config_key|command in src/squadron/recipes"
+  - "grep class StageConfig|def config_key|rules_hash|tool_use|max_output_tokens|template_hash in src/squadron/recipes/stage_config.py"
+  - "grep StageConfig|rules_hash|config_key in src/squadron"
+  - "grep def _explicit_step_profile|rules_content|def classify|profile in src/squadron/pipeline/classification.py"
+  - "grep def _run_review_command|def _classify_or_exit|_classify_or_exit\\(|rules_dir|default_rules|no_rules|--rules|rules_content|projectRules|project_rules in src/squadron/cli"
+  - "grep claude_settings|blockReadsOutside|setting_sources in src/squadron"
+  - "grep def assert_reviewable_scope|class EmptyScopeError|UNCOMPUTABLE|def resolve_round|class EmptyDiffError|def changed_paths|def render_earlier_findings|DOCS_ROOT\\s*=|def render_stage_section|class RecipeReviewInfo|def merge_recipe|sends_rules|rulesSource|def format_review_markdown|def frontmatter_fields\u2026 in src"
+  - "grep SHIPPED|def test_|claude-code|recipe_dirs in tests/benchmark/recall/test_recipe.py"
+  - "list_files src/squadron/data/recipes/* in ."
+  - "list_files {tests/tools/test_effective_tools.py,tests/providers/test_effort_inventory.py,tests/providers/agent_config_sites.py,tests/recipes/test_identity_pins.py,tests/benchmark/recall/recipe_dirs.py,src/squadron/benchmark/recall/recipe_dirs.py,tests/benchmark/recall/test_repeat_dedupe_refusal.py,tests/provid\u2026 in ."
+  - "list_files .venv/lib/*/site-packages/claude_agent_sdk/_cli_version.py in /Users/manta/source/repos/manta/squadron"
+  - "grep class RateLimitRejected|def is_throttle|def event_blocks in src/squadron/providers/sdk/rate_limit.py"
+  - "grep SQ_LIVE_SDK|HOME|skipif|mark\\.|CLAUDE_CONFIG_DIR|ANTHROPIC_API_KEY in tests/providers/sdk/test_tool_less_live.py"
+  - "grep \\\\u200b|\\\\u200B|zero-width|zero width|ZWSP in src/squadron/review/builders/code.py"
+  - "grep agent_config_sites|AgentConfig|def test_|SITES|_SITE|\\.py\" in tests/tools/test_effective_tools.py"
+  - "grep agent_config_sites|AgentConfig|def test_|SITES|_SITE|effort_inventory|command in tests/providers/test_effort_inventory.py"
+  - "grep rules_hash|config_key|class StageConfig|StageConfig\\( in src"
+  - "grep ^def |^class |_hash|tool_use in src/squadron/recipes/stage_config.py"
+  - "grep check_recipe_members|resolve_review_model_ref|classify_review_model|validate_recipe_review|code_review_model|recipe_can_run in src"
+  - "grep review-model|code-review-model|review_model|model:\\s*\\{|name: model|- name: model|default: in src/squadron/data/pipelines"
+  - "grep --max\\b|\"--max\"|max_flag|def code_review_model in src/squadron/cli/commands/review.py"
+  - "grep (location_path|location_span|location_line|UNVERIFIED_LOCATION|_check_cited_paths|_LOCATION_PATH_RE|_LOCATION_LINE_RE|_resolve_under|_count_lines|_MAX_LINE_CHECK_BYTES|_OUTSIDE_ROOT_REASON|_UNREADABLE_REASON) in src"
+  - "grep (location_path|location_span|location_line|UNVERIFIED_LOCATION|_check_cited_paths|_MAX_LINE_CHECK_BYTES|_resolve_under|_count_lines|review\\.parsers) in tests"
+  - "grep __cli_version__|def receive_response|ResultMessage|break|return in .venv/lib/python3.13/site-packages/claude_agent_sdk"
+  - "grep output_format|structured_output|StructuredOutput|json_schema in .venv/lib/python3.13/site-packages/claude_agent_sdk"
+  - "grep schema|extra_args|json-schema|jsonSchema in .venv/lib/python3.13/site-packages/claude_agent_sdk"
+  - "grep class ClaudeAgentOptions|^    [a-z_]+: .*=|extra_args|setting_sources|allowed_tools|tools: in .venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "grep class ClaudeAgentOptions in .venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "grep cmd.extend|--json|--setting|extra_args|--allowedTools|--tools|--permission-mode|--settings|--system-prompt in .venv/lib/python3.13/site-packages/claude_agent_sdk/_internal/transport/subprocess_cli.py"
+  - "grep output_format|structured_output in .venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "grep class ModelUsage|inputTokens|outputTokens|cacheReadInputTokens|cacheCreationInputTokens|costUSD|contextWindow in .venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "grep DOCS_ROOT|project-documents/\\*|docs_root in src/squadron"
+  - "grep model_usage|never read|modelUsage in tests/providers/sdk/test_usage.py"
+  - "grep rules_content|recipe_review_request|recipe_runner|options=|project_rules|language_rules|sends_rules|_explicit_step_profile in src/squadron/pipeline/actions/review.py"
+  - "grep recipe_review_request|run_recipe_review|options=|rules_content|language_rules in src/squadron/cli/commands/review_recipe.py"
+  - "grep recipe_review_request\\(|run_recipe_review\\(|RecipeReviewCall\\( in src"
+  - "grep _run_recipe_part|review_recipe|from squadron.pipeline.actions.review_recipe|project_rules|projectRules in src/squadron/pipeline/actions/review.py"
+  - "grep categories_normalized|class ReviewCategory|class Severity|location_verified:|def to_dict in src/squadron/review/models.py"
+  - "grep ReviewCategory in src/squadron/review/categories.py"
+  - "grep ^## |Recipe review|Recipe reviews|command in docs/PIPELINES.md"
+  - "grep ^## \\[|Unreleased in CHANGELOG.md"
+  - "list_files project-documents/user/reference/review-recall-results/* in ."
+  - "grep command|unknown|extra|forbid in tests/recipes/test_reviewer_options.py"
+  - "grep \\bcommand\\b in tests/recipes"
+  - "grep began with a severity|began with \\[|half .*summar|summaries? (began|start)|severity tag in project-documents/user/reference"
+  - "grep ^#+ .*(25|26)|^## 2[56]|^### 2[56]|Claude Code|code-review in project-documents/user/reference/review-recall-results/RESULTS.md"
+  - "grep warning|_logger|logger\\.|log\\.|def timed|def stage_result|def record in src/squadron/recipes/stage_run.py"
+  - "grep load_benchmark_recipes\\( in src"
+  - "grep ember-deepseek|sonnet-high-behavior|haiku-sol-luna in tests"
+  - "grep Known recipes|known_recipe_names|shipped_recipes_dir\\(\\) in tests"
+  - "grep max_lines|MAX_LINES|file.size|line count|len\\(.*splitlines|over the .* guideline|import-linter|forbidden|must not import|imports? .*recipes in tests"
+  - "grep rules_content|RULES_CONTENT_KEY|options\\[|\\.options|call_options in src/squadron/recipes"
+  - "grep claude_code_version in .venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "list_files {docs/COMMANDS.md,docs/PIPELINES.md,README.md,CHANGELOG.md,tests/providers/sdk/fixtures/README.md,project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md} in ."
+  - "grep PermissionMode\\s*=|dontAsk|bypassPermissions in .venv/lib/python3.13/site-packages/claude_agent_sdk/types.py"
+  - "grep import .*StageConfig|from squadron.metrology.recall_run_models import|StageConfig,|    StageConfig$ in src/squadron/recipes/stage_config.py"
+  - "grep model_usage|parent_tool_use_id|subagent in tests/providers/sdk"
+  - "grep Severity\\.|CONCERN|FAIL|NOTE|location_verified|Outside the change in src/squadron/review/rounds/gating_scope.py"
+sectionsInDocument: 18
+sectionsCovered: 18
 effort: xhigh
-turns: 145
-promptTokens: 21842139
-cachedTokens: 21429472
-cacheWriteTokens: 412483
-completionTokens: 217475
-durationSeconds: 908.2
-costUsd: 1.909509
+turns: 129
+promptTokens: 12223687
+cachedTokens: 11880469
+cacheWriteTokens: 343100
+completionTokens: 197149
+durationSeconds: 765.2
+costUsd: 1.315123
 costBasis: provider
-runId: run-20261224-p5-c0c3ae69
-squadronVersion: 0.26.1
+squadronVersion: 0.26.2
 findings:
   - id: F001
     severity: concern
-    category: correctness
-    summary: "Task 12.2 names the wrong place for `rulesSource`"
-    location: "src/squadron/review/save_target.py:149-154"
+    category: contradiction
+    summary: "Task 1.1 leaves open whether a later round with no earlier findings gets the instruction"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:59"
   - id: F002
     severity: concern
-    category: coverage
-    summary: "Task 12.2 leaves `sq review pr` out"
-    location: "src/squadron/cli/commands/review_pr.py:385-389"
+    category: missing-input
+    summary: "Task 3.3's builder is missing the alias capability that `resolve_effective_tools` requires"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:97-98"
   - id: F003
     severity: concern
-    category: correctness
-    summary: "Task 5.5 expects a rate-limit error that client mode never raises"
-    location: "src/squadron/providers/sdk/agent.py:352-382"
+    category: sequencing
+    summary: "Task 3.4 registers the command path in a helper that cannot reach it until Task 8"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:101"
   - id: F004
     severity: concern
-    category: correctness
-    summary: "Task 3.3 leaves out the builder's working directory and credentials"
-    location: "src/squadron/providers/sdk/provider.py:116-117"
+    category: wiring
+    summary: "`StageConfig.command` is never populated, yet Task 14.3 asserts the record carries it"
+    location: "src/squadron/recipes/stage_config.py:64-85"
   - id: F005
     severity: concern
-    category: correctness
-    summary: "Task 8.3 does not set the error's duration or priced cost"
-    location: "src/squadron/recipes/recipe_outcome.py:185-198"
+    category: coverage
+    summary: "A design test case has no task test: no model, so squadron's reviewer runs with the rules"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:259"
   - id: F006
     severity: concern
-    category: correctness
-    summary: "Task 4.2 may record a login stream that is not a login failure"
-    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:118-121"
+    category: fidelity
+    summary: "Task 4.2 lets synthetic streams stand in for recorded ones, against the design"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:118"
   - id: F007
     severity: concern
-    category: correctness
-    summary: "Task 11.2's refusal list misses the `rules_dir` config key"
-    location: "src/squadron/review/rules.py:85-88"
+    category: fixture-fidelity
+    summary: "Task 4.3's placeholders would collapse the message ids that Task 5 counts"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:120"
   - id: F008
     severity: concern
-    category: correctness
-    summary: "Task 16.2 leaves `score.py` counting failed reviews and crashing on cut-off JSON"
-    location: "project-documents/user/reference/review-recall-results/20261223-gauntlet/score.py:12"
+    category: boundary
+    summary: "Task 7.3 does not define the boundary between `agent_call.py` and `run_review_with_profile`"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:172-175"
   - id: F009
     severity: concern
-    category: sizing
-    summary: "Task 5 is too large for one task"
-    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:135-156"
+    category: size
+    summary: "Task 14 is too large to finish as one unit"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:276-291"
   - id: F010
     severity: note
     category: wiring
-    summary: "Task 3.2 does not say how the agent learns it is in a command run"
-    location: "src/squadron/providers/sdk/provider.py:155-166"
+    summary: "`RecipeReviewInfo.sends_rules` has no named caller"
+    location: "src/squadron/recipes/recipe_review.py:205"
   - id: F011
     severity: note
-    category: correctness
-    summary: "Task 12.2 does not say how `merge_recipe` learns `sends_rules`"
-    location: "src/squadron/recipes/recipe_merge.py:250-252"
+    category: coverage
+    summary: "D10 says the recipe also works with `--max`, and no task tests it"
+    location: "project-documents/user/slices/957-slice.claude-code-s-built-in-review-as-a-code-reviewer.md:300"
   - id: F012
     severity: note
-    category: correctness
-    summary: "Task 16.2 does not say how to join severity to judged rows"
-    location: "project-documents/user/reference/review-recall-results/20261223-gauntlet/score.py:16-21"
+    category: edge-case
+    summary: "D5's docs-root exclusion is conditional in the design but not in Task 1.2"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:62"
   - id: F013
     severity: note
-    category: coverage
-    summary: "Task 13.2 gives an unnamed check"
-    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:274"
+    category: edge-case
+    summary: "Task 6's per-call reset may drop the CLI version on a second attempt"
+    location: "src/squadron/providers/sdk/agent.py:136-145"
   - id: F014
     severity: note
-    category: sizing
-    summary: "Some tasks are finer than they need to be"
-    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:125-126"
+    category: edge-case
+    summary: "Task 9.1's \"no result text\" check depends on a translation fallback"
+    location: "src/squadron/providers/sdk/translation.py:102-103"
   - id: F015
     severity: note
-    category: sizing
-    summary: "Two more files that this task adds logic to are over the size guideline"
-    location: "src/squadron/cli/commands/review.py:1"
+    category: sequencing
+    summary: "Task 2.2 imports a name that Task 7.1 moves"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:78"
   - id: F016
     severity: note
-    category: correctness
-    summary: "`--max` drops `default_rules` silently under the new default"
-    location: "src/squadron/cli/commands/review.py:1468"
+    category: coverage
+    summary: "Task 12 leaves two other `resolve_review_model_ref` call sites unmentioned"
+    location: "src/squadron/pipeline/loader.py:550"
   - id: F017
-    severity: pass
-    category: coverage
-    summary: "Design test cases are all covered by tasks"
-    location: "project-documents/user/slices/957-slice.claude-code-s-built-in-review-as-a-code-reviewer.md:436-458"
+    severity: note
+    category: granularity
+    summary: "Task 2.3 is one function kept as its own sub-task"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:79"
   - id: F018
-    severity: pass
-    category: coverage
-    summary: "Default-change sites and the named pin tests exist"
-    location: "src/squadron/data/pipelines/P6.yaml:14"
+    severity: note
+    category: scope
+    summary: "Task 17.5 (DEVLOG) is not a design criterion"
+    location: "project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md:326"
 ---
 
 # Review: tasks — slice 957
@@ -280,120 +263,97 @@ findings:
 
 ## Findings
 
-### [CONCERN] Task 12.2 names the wrong place for `rulesSource`
+### [CONCERN] Task 1.1 leaves open whether a later round with no earlier findings gets the instruction
 
-`review/persistence.py` never writes `rulesSource`. It renders the `frontmatter_fields()` that each save target returns (persistence.py:517-523). The targets take `rulesSource` from the `rules_source` they were built with (save_target.py:153, 207, 258). Changing persistence.py therefore cannot produce `rulesSource: none`. The value has to change where the targets are built: `pipeline/actions/review.py:1020` and `:1026` (`settings.rules_source`), and `cli/commands/review.py:1597` (`SliceTarget(... rules_source=rules_source)`). Task 12.2 (task file lines 263–265) and the design's component table (design line 116) both name persistence.py. Task 12.3 (line 268) asserts `rulesSource: none`, which this change would not produce. The fix is to have 12.2 build the target with `RulesSource.NONE` when `sends_rules` is false, at those three sites.
+Line 59 says added text "appears only when there are earlier findings or a ruling", then says the `(none)` from `render_earlier_findings` "counts as no findings, but the instruction to report only defects in this diff's lines stays". For a later round with no earlier findings and no ruling, these two clauses disagree. Design D6 (slice lines 242–243) makes that instruction part of the later-round text. Task 1.3's "later round" case is therefore undecidable. State the rule for that case and add it to 1.3. `render_earlier_findings` returns `(none)` for an empty list (`src/squadron/review/rounds/earlier.py:131-132`).
 
-### [CONCERN] Task 12.2 leaves `sq review pr` out
+### [CONCERN] Task 3.3's builder is missing the alias capability that `resolve_effective_tools` requires
 
-`sq review pr` resolves rules from the PR checkout (review_pr.py:385–389), passes them to `_run_review_command` (review_pr.py:469), and writes `rulesSource` through `PrTarget` (review_pr.py:188, constructed at :450). Task 12.2 names only `review_recipe.py` and `pipeline/actions/review.py`, and 12.3 tests "both entry points" (line 268). A command recipe named in `sq review pr --model claude-code-review`, in a project with rules, would therefore write `rulesSource` as `project` or `file`. D6 forbids that (design line 256). Task 12.2 should add `PrTarget`, and 12.3 should add a `sq review pr` case.
+The builder's listed inputs are cwd, profile, model, effort and output budget, and the tools "pass through `resolve_effective_tools`". That function requires `model_allows_tools: bool` and `suppressed: bool` as keyword arguments with no defaults (`src/squadron/tools/effective.py:38-43`). The builder cannot call it without the alias's `tool_use` value, and "an emptied list raises" has no meaning without it. Existing callers pass the value (`src/squadron/review/review_client.py:258-265`), and `_run_reviewer` has it as `model.allows_tools` (`src/squadron/recipes/recipe_runner.py:155`). Add `model_allows_tools` to the builder's inputs and state that `suppressed` is False.
 
-### [CONCERN] Task 5.5 expects a rate-limit error that client mode never raises
+### [CONCERN] Task 3.4 registers the command path in a helper that cannot reach it until Task 8
 
-In client mode the exhausted retry re-raises the `ClaudeSDKError` (agent.py:372). The outer `except (…, ClaudeSDKError)` at :380 then converts it to a plain `ProviderError`. Only query mode maps a throttle to `ProviderRateLimitError` (agent.py:323–324). The existing tests that expect `ProviderRateLimitError` (test_agent.py:736–747 and :771–773) patch `_QUERY`. `RateLimitRejected` is a `ClaudeSDKError` (rate_limit.py:56). Task 5.5 (line 152) asserts `ProviderRateLimitError` in client mode, but no task changes that mapping. D3 says every other SDK call is unchanged (design line 197), and changing the mapping would alter ordinary reviews. The task should either add a command-only mapping or expect `ProviderError`.
+`tests/providers/agent_config_sites.py` drives each real one-shot path until `ClaudeSDKProvider.create_agent` is called (`capture_config`, lines 27–40). The command review's entry point, `run_command_review`, is built in Task 8, after Task 3. As written, 3.4 either registers a path that does not exist yet, or captures the bare builder, which tests less than the other registered paths. Move that registration into Task 8, or state the bare-builder approach explicitly.
 
-### [CONCERN] Task 3.3 leaves out the builder's working directory and credentials
+### [CONCERN] `StageConfig.command` is never populated, yet Task 14.3 asserts the record carries it
 
-`create_agent` sets the SDK's working directory only from `config.cwd` (provider.py:116–117). Without it the command runs in the process's directory. In `sq review pr` the checkout is a separate worktree (review_pr.py:459–481 passes it as `review_cwd`). The command could then review and read CLAUDE.md from the wrong repository, and D7's "CLAUDE.md from the pull request" would not hold. Task 3.3 (lines 100–103) names no inputs. Task 3.4 (line 104) registers the builder in `tests/providers/test_profile_credentials_sites.py`, which requires credentials to contain `profile_credentials(profile)` and `mode`. Task 3.3 does not say to include them. The task should name the builder's inputs (review cwd, profile, model, effort, output budget) and its credentials.
+Task 10.2 says `StageConfig` gains `command`. It does not say the class lives in `src/squadron/metrology/recall_run_models.py:77-106`, and nothing says `stage_config()` or `alias_stage_config()` should set it from `ReviewerOptions.command`. `stage_config()` builds `StageConfig(...)` without it today (lines 78–84). So `command` stays None for every stage, and the "the record has `command`" check in Task 14.3 (task line 281) fails. Name the file, and state that `stage_config()` takes the command from the reviewer's options.
 
-### [CONCERN] Task 8.3 does not set the error's duration or priced cost
+### [CONCERN] A design test case has no task test: no model, so squadron's reviewer runs with the rules
 
-`failure_usage` reads `error.duration_seconds`, `error.cost_basis` and `error.tool_calls_made` (recipe_outcome.py:188–197). `agent_call` sets duration, cost and basis only in its `ProviderError` branch (review_client.py:425–430 today). A `ReviewNotPerformedError` raised by `run.py` after the lifecycle returns never reaches that branch. Task 8.3 (lines 203–204) adds telemetry and the tool-call count only. Tasks 8.4 (line 207) and 9.4 (line 232) still assert duration and cost on the error. The task should say that `run.py` sets `duration_seconds` from its own start, prices the summed cost with `resolve_cost`, and sets `cost_basis`.
+Design line 421 lists two cases for `--rules FILE`: refused with `--model claude-code-review`, and "with no model: squadron's reviewer runs with the rules, as today." Task 12.3 tests only the refused case, and neither 12.3 nor 13.3 tests the other. Add a `sq review code --rules FILE` run without `--model` that asserts the default reviewer receives the rules, or name the existing test that already covers it.
 
-### [CONCERN] Task 4.2 may record a login stream that is not a login failure
+### [CONCERN] Task 4.2 lets synthetic streams stand in for recorded ones, against the design
 
-Task 4.2 records the login failure with "an empty CLAUDE_CONFIG_DIR". The design's walkthrough step 3 (design lines 377–382) also unsets `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`, and its note says the empty directory hid the login only on macOS. If either variable is set, the recording succeeds and the fixture is not a login failure. The environment handling should be copied into 4.2.
+The fallback builds the `diff_read: false`, no-answer, top-level and login streams by editing the good one. Design line 339 requires the answer tests to use "message streams recorded from real runs", and the task itself says the design governs (task line 39). Live runs are pre-authorized, so nothing forces the fallback. A failed live capture should be a reported gap, not a substitute fixture, so the tests do not pass on edited output.
 
-### [CONCERN] Task 11.2's refusal list misses the `rules_dir` config key
+### [CONCERN] Task 4.3's placeholders would collapse the message ids that Task 5 counts
 
-With no flag, `resolve_rules_dir` reads the `rules_dir` config key (rules.py:85–88; config/keys.py:130–135). Task 11.2 (line 251) and D2 (design line 164) name `--rules`, `--rules-dir` and `default_rules` only. A user with `rules_dir` set would get the command with those rules silently dropped, which D2 forbids. The key's description ("Default rules directory for auto-detected language rules") does not settle whether it is caller-given. The task should decide whether `rules_dir` refuses like `default_rules` or counts as found by squadron, and say which.
+4.3 replaces message ids with placeholders. Task 5.1 counts turns as distinct message ids, and 5.4 asserts "message ids" on the good stream (line 141). A single placeholder for every message id gives one turn and fails both. Require one distinct placeholder per distinct id, and a check that the sanitized stream keeps the original count of distinct ids.
 
-### [CONCERN] Task 16.2 leaves `score.py` counting failed reviews and crashing on cut-off JSON
+### [CONCERN] Task 7.3 does not define the boundary between `agent_call.py` and `run_review_with_profile`
 
-`score.py` loads every existing `WORK/<label>/*.json` with `json.loads` (line 12). An UNKNOWN review is therefore counted, and a cut-off file stops the script. D10 (design line 303) says the script counts such files as no review. Task 16.1 covers `review.py` only (task lines 315–318), and 16.2 (line 319) does not mention failed reviews. Task 16.2 should say that `score.py` skips and reports UNKNOWN and unparseable files, and 16.3 should check it.
+7.3 moves the lifecycle and "stamping" to `agent_call.py`, but does not say what the module takes or returns, or which result fields stay. `injected_files`, `diff_injection` and `conventions_source` come from prompt building and must stay (`src/squadron/review/review_client.py:450-452`). `impose_diff_coverage` must run after the telemetry stamps: its own comment says "Must run after tool_calls_made/failed_tool_calls above" (`review_client.py:454-456`). A split that moves the coverage checks ahead of the stamps would change behaviour. Name the interface, and say the coverage imposition stays after the stamps.
 
-### [CONCERN] Task 5 is too large for one task
+### [CONCERN] Task 14 is too large to finish as one unit
 
-Task 5 spans five source files (`agent.py`, `api_error.py`, `usage.py`, `turn_capture.py`, and the new `command_answer.py`) and six test groups in two test files. 5.1, 5.2 and 5.4 are readers that can be tested alone, and 5.3 and 5.5 depend on them. Splitting into a readers task (5.1, 5.2, 5.4 with their tests) and an agent-wiring task (5.3, 5.5, 5.6) would make each one completable on its own.
+Task 14 adds the recipe file and the `SHIPPED` entry, runs about eight cases across two CLI paths and the pipeline, resolves four shipped pipelines plus a user's, and builds a P6-shaped multi-round test with real git, a scripted client, a judge and a reviser. It carries one effort figure and one commit. Split it: 14a is 14.1–14.3 (recipe, `SHIPPED`, entry-point tests, commit); 14b is 14.4–14.5 (pipeline resolution and the later-round loop, commit).
 
-### [NOTE] Task 3.2 does not say how the agent learns it is in a command run
+### [NOTE] `RecipeReviewInfo.sends_rules` has no named caller
 
-Tasks 5.1 and 5.3 change agent behavior "in a command run" and read `command_output_schema`. But `ClaudeSDKAgent` is built only from options, mode and `agent_kwargs` (provider.py:155–166) and never sees `AgentConfig`. Task 3.2 should name the flag or schema that goes into `agent_kwargs`.
+Task 13.2 says `merge_recipe` sets `sends_rules` "from a new keyword" but does not say who passes it. The only call is `merge_recipe(outcome, request.recipe.name, template.name, request.input_files)`. Name the change: pass `request.recipe.sends_rules`. Otherwise the default of True leaves `rulesSource` wrong for command recipes.
 
-### [NOTE] Task 12.2 does not say how `merge_recipe` learns `sends_rules`
+### [NOTE] D10 says the recipe also works with `--max`, and no task tests it
 
-Task 12.2 says `RecipeReviewInfo.sends_rules` "is set by `merge_recipe`". But `merge_recipe` takes only the outcome, a name and a template name, and it has no recipe to read the flag from. It needs a new argument, which the task should name.
+`--max` goes through `_run_revise_loop_if_requested` (`src/squadron/cli/commands/review.py:731-756`), which passes the model name on to `run_review_revise`. No task test covers it, and the success criteria do not name it. Add one case to 14.3, or drop "also with `--max`" from D10. I did not trace `run_review_revise` to confirm that it accepts a recipe.
 
-### [NOTE] Task 16.2 does not say how to join severity to judged rows
+### [NOTE] D5's docs-root exclusion is conditional in the design but not in Task 1.2
 
-Judged rows carry `comment`, an index into that PR's comments in file order (judge.py:24–25, 53). "The count without NOTE findings" needs each index's severity from `<label>-comments.jsonl`, read in the same order. Task 16.2 should say so.
+D5 (slice line 231) excludes the docs root "when it exists". Task 1.2 excludes it "when the caller says to exclude it". The existing code gates the same note on the directory (`src/squadron/review/review_client.py:83-85`). Excluding a missing path changes nothing, so this is minor; carry the condition or say it is not needed.
 
-### [NOTE] Task 13.2 gives an unnamed check
+### [NOTE] Task 6's per-call reset may drop the CLI version on a second attempt
 
-"Check that no test runs every shipped recipe in a way a command recipe cannot" names no test. `tests/benchmark/recall/test_recipe.py:147–152` does load every shipped recipe. Naming the tests would make the check completable.
+`handle_message` resets its state on every call, and 6.1 resets the answer reader the same way. The version comes from the `init` message, which I believe appears once per CLI session; I did not confirm that against a recording. On a second attempt on the same connection, the reader then has no version. The value survives only if `collect_turn` keeps an earlier non-None value, which 5.3's "read when stamped" implies but no test names. Add a test that a second attempt's answer still reports the version.
 
-### [NOTE] Some tasks are finer than they need to be
+### [NOTE] Task 9.1's "no result text" check depends on a translation fallback
 
-4.4 (the loader) and 4.5 (the README section) are one line each and could fold into 4.1–4.3. 1.2 (the exclusion list) could fold into 1.1. This is cosmetic.
+Task 9.1 (line 204) treats "no result text" as "no result message". That holds because `_translate_result` falls back to `str(msg)` when `result` is empty, so the text is never empty. Anyone who takes the text from the SDK's `result` field would get the opposite answer for an empty result. State that the check is a "result message seen" flag.
 
-### [NOTE] Two more files that this task adds logic to are over the size guideline
+### [NOTE] Task 2.2 imports a name that Task 7.1 moves
 
-The task's guideline names `sdk/agent.py` (391 lines), `review_client.py` (940) and `parsers.py` (1,203). `cli/commands/review.py` is 1,648 lines and `pipeline/actions/review.py` is 1,150. Tasks 11.2 and 12.2 add logic to both. That logic should go in new modules, as the guideline asks for the three named files.
+2.2 needs `UNVERIFIED_LOCATION`, which lives in `parsers.py` until 7.1 moves it. 7.1's "every module" rule covers `answer.py`, so nothing breaks, but say which import Task 2 uses so the implementer does not guess.
 
-### [NOTE] `--max` drops `default_rules` silently under the new default
+### [NOTE] Task 12 leaves two other `resolve_review_model_ref` call sites unmentioned
 
-`_run_revise_loop_if_requested` runs before the rules and recipe code, and `default_rules` is read only on the non-`--max` path (review.py:1557). Under `--max`, the command reviewer therefore gets no `default_rules`. The current `haiku-line-pass` default does the same, so this is not a regression, and 18.1 accepts it. D2 says a command recipe must not drop rules silently, so the docs in 15.1 should say this.
+`pipeline/loader.py:550` and `pipeline/prompt_renderer.py:252` call `resolve_review_model_ref` without a caller-rules flag. With the default of False they do not refuse, so the refusal happens at classification and at runtime, which is acceptable. Say that they stay unchanged, so no one adds the flag there.
 
-### [PASS] Design test cases are all covered by tasks
+### [NOTE] Task 2.3 is one function kept as its own sub-task
 
-All 22 cases map to a task. 5.5 and 8.4 cover the answer and failure cases, 1.3 the `--fix` text, 13.3 the gating and refusal cases, 7.3 PASS and the `.yaml` exclusion, 9.4 the two-reviewer and failed-stage cases, 11.3 `--rules`, and 5.5 the rate-limit event.
+2.3 is a single hash function. It could fold into 2.2 without loss.
 
-### [PASS] Default-change sites and the named pin tests exist
+### [NOTE] Task 17.5 (DEVLOG) is not a design criterion
 
-`review-model` is at `P6.yaml:14`, `code-review-model` at `P56.yaml:16` and `P456.yaml:17`, and `CODE_DIFF_REVIEW_MODEL` at `cli/commands/review.py:133`. The named pins exist at `test_builtin_pipelines.py:78–84`, `test_model_resolution.py:92–108`, `test_review_recipe.py:327` and `:339`, and `test_loader.py:50–55`.
+It is a project-process item rather than a design requirement. Keep it only if the project requires a DEVLOG entry per slice.
 
 ### Run Digest
 
-- Response length: 41757 chars
+- Response length: 28864 chars
 - Response is newline-free: no
-- Tool calls made: 144
-- Tool calls failed: 3
+- Tool calls made: 128
+- Tool calls failed: 1
 - Stop reason: end_turn
 - Output budget: backend default
 - System prompt: preset+append
 - Settings sources: none
 - Reasoning characters: 0
 - Effort: xhigh
-- Turns: 145
-- Tokens — prompt / cached / cache write / completion / reasoning: 21842139 / 21429472 / 412483 / 217475 / not computed
-- Duration: 908.2 s
-- Cost: $1.91 (provider)
+- Turns: 129
+- Tokens — prompt / cached / cache write / completion / reasoning: 12223687 / 11880469 / 343100 / 197149 / not computed
+- Duration: 765.2 s
+- Cost: $1.32 (provider)
 - `## Summary` located: yes
 - `## Findings` located: yes
 - Finding-shaped matches — whole response: 18
 - Finding-shaped matches — inside fences: 0
 - Finding-shaped matches — in findings section: 18
 - Finding-shaped matches — surviving validation: 18
-
-## Resolution
-
-Splitting Task 5 moved every later task up by one. The numbers here are the new ones.
-
-- Finding 1 (wrong place for `rulesSource`): rejected. `format_review_markdown` in `persistence.py` renders what every target's `frontmatter_fields()` returns (line 690), so replacing the key there gives `rulesSource: none` for all of them. Task 13.2 now names the function and says why the places that build the targets do not change.
-- Finding 2 (`sq review pr` left out): changed. The code path is shared: `sq review pr` runs `run_recipe_cli`, and `PrTarget`'s fields are rendered in the same function. The test was missing, so Task 13.3 now covers `sq review code`, `sq review pr` and a pipeline review.
-- Finding 3 (rate-limit error in client mode): changed. Task 6.2 expects the plain `ProviderError` that client mode raises for every review; the mapping is not touched.
-- Finding 4 (builder's working directory and credentials): changed. Task 3.3 names the inputs (`cwd`, profile, model, effort, output budget) and the credentials; Task 3.5 checks `cwd`.
-- Finding 5 (duration and priced cost): changed. Task 9.1 says both attempts and all four checks run inside the turns `agent_call.py` awaits, so its `ProviderError` branch sets duration, cost and basis. `run.py` does not price anything itself.
-- Finding 6 (login stream): changed. Task 4.2 also unsets `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`, and the stream must contain the login message.
-- Finding 7 (`rules_dir` config key): changed. It does not refuse: it says where a project's rules are, so those rules count as found by squadron. Said in D2 and Task 12.2, tested in Task 12.3.
-- Finding 8 (`score.py` and failed reviews): changed, in `review.py`. It deletes the JSON of a failed or cut-off review, so `score.py` never reads one. Task 17.1, checked in 17.3, and D10.
-- Finding 9 (Task 5 too large): changed. Split into Task 5 (the readers and `TurnCapture`) and Task 6 (the agent), each with its own tests.
-- Finding 10 (how the agent knows, note): changed. The text said the agent reads the config, which it never sees. Task 6.1 now says it looks at `output_format` in its options.
-- Finding 11 (`merge_recipe` and `sends_rules`, note): changed. Task 13.2 says it is a new keyword.
-- Finding 12 (joining severity to judged rows, note): no change; a note adds no material.
-- Finding 13 (unnamed check, note): changed. The check is removed from Task 14.2; the test runs cover it.
-- Finding 14 (tasks finer than needed, note): no change; cosmetic.
-- Finding 15 (two more large files, note): no change. Those two get a parameter and a condition each, not new logic.
-- Finding 16 (`--max` and `default_rules`, note): no change. The loop does not read the key today either, and Task 19.1 says so.
-- Finding 17 (design test cases covered, pass): no change needed.
-- Finding 18 (default sites and pin tests exist, pass): no change needed.

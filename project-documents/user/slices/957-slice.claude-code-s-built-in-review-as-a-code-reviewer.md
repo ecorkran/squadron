@@ -111,6 +111,7 @@ Checked on 20261223 with the SDK's bundled Claude Code 2.1.357, on a small test 
 | `core/models.py` | `AgentConfig.command_output_schema` and `AgentConfig.unapproved_tools` (D3, D7). |
 | `providers/base.py`, `providers/errors.py` | Metadata keys for the command's answer and the CLI version; `ReviewNotPerformedError(ProviderError)`. |
 | `providers/sdk/provider.py`, `agent.py`, `api_error.py`, `usage.py` | Send the schema; offer the unapproved tools (D7); read the subagent as the answering agent (D3). |
+| `tests/providers/sdk/fixtures/record_command_streams.py`, `command_*.jsonl`, `command_stream_version.json` (new) | The stream recorder, the five recorded streams and the Claude Code version they came from (D8). |
 | `providers/sdk/command_answer.py` (new) | What the agent reads from a command run's messages (D3), kept out of `agent.py`. |
 | `cli/commands/review_recipe.py`, `pipeline/actions/review.py`, `review/models.py`, `review/persistence.py` | `projectRules` is empty and `rulesSource` is `none` when the recipe's `sends_rules` is false (D6). |
 | `benchmark/recall/recipe_dirs.py` | Refuses a recipe with `command` (D2). |
@@ -129,7 +130,7 @@ Checked on 20261223 with the SDK's bundled Claude Code 2.1.357, on a small test 
 
 ### State Management
 
-No new state. The stage config in the recipe record gains `command`, which older records lack (D8).
+No new file or store. The stage config in the recipe record gains one field, `command`, which older records lack (D8).
 
 ## Technical Decisions
 
@@ -158,7 +159,7 @@ Each refusal names the recipe, the reviewer and the reason, and comes before any
 - The alias has `tool_use = false`: the command reads the diff and the code with tools.
 - The alias sets no effort, or `none`. With no level the command reuses the level the user last typed, which squadron must not depend on.
 - The template is not `code`, or the review has no diff.
-- The caller gave rules of its own: `--rules`, `--rules-dir`, the `default_rules` config key, or a pipeline step's `rules_content`. The command would not get it, and it must not be dropped in silence. Rules that squadron finds by itself, also through the `rules_dir` config key, which says where a project's rules are, are not a refusal (D6).
+- The caller gave rules of its own: `--rules`, `--rules-dir`, the `default_rules` config key, or a pipeline step's `rules_content`. The command would not get it, and it must not be dropped in silence. Rules that squadron finds by itself, also through the `rules_dir` config key, which says where a project's rules are, are not a refusal (D6). Both kinds reach the review call as one text, so the refusal cannot look at the text: each entry point says whether the caller gave rules, from its own flags, config key or step config.
 - `sq benchmark recall run`, `label` and the case-set report refuse the recipe, as they refuse `verifiers`: they call reviewers without the recipe runner.
 
 `repeat`, `dedupe`, `combs`, `verifiers` and `keep_categories` work as for any reviewer. A step's own `allowed_tools` list does not reach the command, whose tools are D7's; one WARNING says so.
@@ -191,7 +192,7 @@ Squadron sends no copy of the command's prompt. It sends a JSON schema, generate
 
 `location_verified` is set by the parser's own check, `_check_cited_paths`, which both callers use. Without it 954 would treat every finding as inside the change.
 
-**In the SDK provider.** `command_output_schema` on `AgentConfig` means "the prompt is a command whose subagent gives the answer". With it set, the agent sends the schema as `output_format`, takes the last `StructuredOutput` call from a subagent whose result was not an error, records the subagent's model as the answering model, raises a typed API error in the subagent as the review's own (today one is ignored there), and reads tokens from `model_usage`, since `usage` is zero for a command run. Usage limits need nothing new: the SDK's rate-limit events arrive in the stream of a command run too, and the agent already handles them. The CLI version comes from the session's `init` message. Every other SDK call is unchanged.
+**In the SDK provider.** `command_output_schema` on `AgentConfig` means "the prompt is a command whose subagent gives the answer". With it set, the agent sends the schema as `output_format`, takes the last `StructuredOutput` call from a subagent whose result was not an error, records the subagent's model as the answering model, raises a typed API error in the subagent as the review's own (today one is ignored there), and reads tokens from `model_usage`, since `usage` is zero for a command run. The agent runs in client mode, as for every review. Usage limits need nothing new: the SDK's rate-limit events arrive in the stream of a command run too, and in client mode the agent waits and goes on reading the same stream, so the command is not sent again. The CLI version comes from the session's `init` message. Every other SDK call is unchanged.
 
 Three more facts, from a two-command session run on 20261223, decide details:
 
@@ -312,7 +313,6 @@ An earlier version of this decision made the recipe the default of `P6`, `P56`, 
 ### Provides to Other Slices
 
 - `ReviewerOptions.command`, and the recipe `claude-code-review`. Slice 956's whole-slice review can name it.
-- `AgentConfig.command_output_schema`, for any later command that answers from a subagent.
 
 ### Consumes from Other Slices
 
@@ -336,7 +336,7 @@ An earlier version of this decision made the recipe the default of `P6`, `P56`, 
 - The hash pins in `tests/recipes/test_identity_pins.py` pass without edits.
 - The shipped recipe is added to `SHIPPED` in `tests/benchmark/recall/test_recipe.py`.
 - Tests that pin the defaults pass without edits: `tests/review/test_default_reviewer.py`, `tests/review/test_model_resolution.py` and the reviewer rows of `tests/pipeline/test_builtin_pipelines.py`.
-- The request and answer modules are tested without a model. The answer tests use message streams recorded from real runs: one good answer, one with `diff_read: false`, one with no answer, one top-level answer, one login failure. The bundled version test of D8 is part of the suite.
+- The request and answer modules are tested without a model. The answer tests use message streams recorded from real runs. A stream a live run cannot be made to give, such as a missing answer, which none of 184 claude-sonnet-5-6 reviews had, is an edited copy of the good one, and the fixtures' README says which are edited. The streams: one good answer, one with `diff_read: false`, one with no answer, one top-level answer, one login failure. The bundled version test of D8 is part of the suite.
 - `ruff format`, `ruff check`, `pyright` and the tests pass.
 - README, `docs/COMMANDS.md`, `docs/PIPELINES.md` and CHANGELOG describe the option, the recipe, its limits and how to choose it. They say it is not the default.
 

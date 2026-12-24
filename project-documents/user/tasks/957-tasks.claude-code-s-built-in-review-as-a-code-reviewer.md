@@ -56,12 +56,12 @@ revision_number: 1
   - [ ] The command name `code-review`, the flags `--max-findings all --include-nits --include-pre-existing`, and the fixed sentences are each defined once, here
   - [ ] A function builds one line from effort, range, exclusions, earlier findings and ruling: `/code-review <effort> <flags> <range> -- . <exclusions> <added text>`, each exclusion as `:!<pattern>`
   - [ ] The effort is an `Effort`; `None` and `Effort.none` raise `ValueError`
-  - [ ] Added text appears only when there are earlier findings or a ruling, in D6's order, and ends with D6's fixed last sentence. Earlier findings are split on newlines and numbered, not parsed; the `(none)` that `render_earlier_findings` gives for an empty list counts as no findings, but the instruction to report only defects in this diff's lines stays
+  - [ ] Added text appears in a later round or with a ruling, in D6's order, and ends with D6's fixed last sentence. An `earlier_findings` input makes it a later round, and a later round always gets the instruction to report only defects in this diff's lines. Its findings are split on newlines and numbered, not parsed; the `(none)` that `render_earlier_findings` gives for an empty list adds no findings
   - [ ] In added text all whitespace runs become one space, a zero-width space goes between every two adjacent dashes, and a backtick becomes a single quote
 - [ ] **1.2 The exclusion list**
   - [ ] A function takes the template's `diff_exclude_patterns` and returns it without `*.yaml`, `*.yml`, `*.toml` and `*.json` (one constant), plus `DOCS_ROOT` when the caller says to exclude it
 - [ ] **1.3 Tests** in `tests/review/command_review/test_request.py` (new package with `__init__.py`)
-  - [ ] First round, later round, ruling only, and both; the result has no newline
+  - [ ] First round (no added text), later round, later round with `(none)` (the instruction and no findings), ruling only, and both; the result has no newline
   - [ ] An earlier finding titled `` `--fix` is ignored ``: the text contains no `--fix` and no backtick; `---` has no two adjacent dashes left
   - [ ] The flags come before the range, and nothing after the range contains `--` except the pathspec separator
   - [ ] `*.md` stays excluded and `*.yaml` does not; the docs root is there only when asked for
@@ -94,11 +94,11 @@ revision_number: 1
   - [ ] SDK `tools` is `allowed_tools` plus `unapproved_tools`, translated; SDK `allowed_tools` is `allowed_tools` alone; `tools_given` lists both. The #69 comment says when they differ
   - [ ] With a schema, `output_format` is `{"type": "json_schema", "schema": ...}`
 - [ ] **3.3 `command_agent_config` in `review/command_review/config.py`** (D7), the only place these options are written. Tasks 4, 8 and 15 call it
-  - [ ] Its inputs are the review's `cwd` (in `sq review pr` the pull request's worktree), the provider profile, the model, the effort and the output budget. Credentials are `profile_credentials(profile)` and the mode
-  - [ ] `allowed_tools` is `[read_file, grep, list_files]`, passed through `resolve_effective_tools`; `unapproved_tools` is `[bash]`. An emptied list raises, since Task 11 refuses such an alias earlier
+  - [ ] Its inputs are the review's `cwd` (in `sq review pr` the pull request's worktree), the provider profile, the model, the alias's `tool_use` as `model_allows_tools`, the effort and the output budget. Credentials are `profile_credentials(profile)` and the mode
+  - [ ] `allowed_tools` is `[read_file, grep, list_files]`, passed through `resolve_effective_tools` with `suppressed=False`; `unapproved_tools` is `[bash]`. An emptied list raises, since Task 11 refuses such an alias earlier
   - [ ] `permission_mode` is `dontAsk`; `claude_settings` is `json.dumps` of D7's object; setting sources are empty; auto-memory is off; the system prompt is the default one, as in the trial; the schema is Task 2's
   - [ ] The mode is `client`, as for every review. There a throttle goes on reading the same command's stream, so an answer or tool call is never left over from another run of the command
-- [ ] **3.4 Site guards.** The new `AgentConfig` call is registered in `tests/tools/test_effective_tools.py`, `tests/providers/test_effort_inventory.py`, and `tests/providers/agent_config_sites.py` with the settings-policy and credentials tests that use it
+- [ ] **3.4 Site guards.** The new `AgentConfig` call is registered in `tests/tools/test_effective_tools.py`, and `tests/providers/test_effort_inventory.py`. `tests/providers/agent_config_sites.py` drives a whole call, so its entry waits for Task 8
 - [ ] **3.5 Tests** in `tests/providers/sdk/test_provider.py` and `tests/review/command_review/test_config.py`
   - [ ] With both new fields unset, the options are what they were, and `tools` equals `allowed_tools`
   - [ ] The builder's config through the provider: Read, Grep, Glob and Bash in `tools`; Bash not in `allowed_tools`; the schema in `output_format`; `settings` parses to D7's object; `dontAsk`; the effort; `cwd` is the given one
@@ -115,9 +115,9 @@ revision_number: 1
 - [ ] **4.2 Record five streams** as `command_<name>.jsonl`: a good answer with at least one finding; `diff_read: false` (a range that does not exist); no structured answer; a top-level answer (a command name that does not exist, so the session's model answers); a login failure (an empty `CLAUDE_CONFIG_DIR`, with `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` unset, as in walkthrough step 3; the stream must contain the login message)
   - [ ] Confirm the CLI accepts the generated schema, including its `$defs`
 
-  When a stream cannot be produced live, build it from the good one by removing or editing the `StructuredOutput` call and its result, and say so in the README. When the CLI refuses `$defs`, inline them in Task 2's schema function.
+  Try each one live first. When a stream cannot be produced live, build it from the good one by removing or editing the `StructuredOutput` call and its result, and say so in the README. When the CLI refuses `$defs`, inline them in Task 2's schema function.
 - [ ] **4.3 Sanitize**
-  - [ ] Paths, session, message and task ids, account and rate-limit values are placeholders; the `init` message keeps only its type, subtype, session id, model and `claude_code_version`
+  - [ ] Paths, session, message and task ids, account and rate-limit values are placeholders, one distinct placeholder for each distinct id, so the number of distinct message ids stays what it was; the `init` message keeps only its type, subtype, session id, model and `claude_code_version`
   - [ ] A search of the files for the home directory, the user name and the email finds nothing
 - [ ] **4.4 A loader** in `tests/providers/sdk/command_streams.py` that parses a file with the SDK's own message parser and returns the messages
 - [ ] **4.5 `fixtures/README.md`** gains a section: how to record, the version, what was edited
@@ -153,7 +153,7 @@ revision_number: 1
 - [ ] **6.2 Tests** in `tests/providers/sdk/test_agent_command_run.py`, with a client that replays Task 4's streams
   - [ ] Good stream: the final message has the answer, version, tokens and turns above 0, and no `StructuredOutput` in the counts or the record
   - [ ] A subagent message with a typed API error raises that error
-  - [ ] Two results on one connection: the second reports only its own tokens and cost
+  - [ ] Two results on one connection: the second reports only its own tokens and cost, and still the CLI version, which only the connection's first `init` message may carry
   - [ ] A rejected rate-limit event goes through the existing backoff without a second query, before the answer and after it, and the answer is stamped once. When the retries run out the error is the plain `ProviderError` that client mode raises for every review
   - [ ] The stream ends after the answer with no result message: no answer is stamped
   - [ ] The existing `test_agent.py` and `test_api_error_reply.py` pass unedited
@@ -172,7 +172,7 @@ revision_number: 1
 - [ ] **7.3 `review/agent_call.py`** (D4), moved out of `run_review_with_profile`
   - [ ] Create the agent, read the deadline, run the caller's turns on a `TurnCapture`, shut down, time and price the call; on a `ProviderError` set its duration, cost and basis and re-raise it
   - [ ] Stamping duration, turns, usage, cost, tool telemetry and answering models on the result, and the two WARNINGs about a substituted model and several models, move too, so the command review does not copy them
-  - [ ] `_collect_review` and prompt building stay in `review_client.py`; the provider is still looked up there and passed in
+  - [ ] `_collect_review` and prompt building stay in `review_client.py`; the provider is still looked up there and passed in. So do the fields that come from prompt building (`injected_files`, `diff_injection`, `conventions_source`) and the coverage check, which must still run after the tool counts are stamped
 - [ ] **7.4 Its tests**
   - [ ] `tests/review/test_review_client.py` passes with only patch targets changed (`TestRunCost` patches the module's `time`)
   - [ ] `tests/review/test_agent_call.py` (new): the agent is shut down after success, after a `ProviderError` and after a cancellation
@@ -191,6 +191,7 @@ revision_number: 1
   - [ ] `ReviewResult` gains one optional field, a small frozen dataclass with the command, the effort and the CLI version. It is not in `to_dict()`
 - [ ] **8.3 Tests** in `tests/review/command_review/test_run.py`, with a real git repository and a scripted SDK client that replays streams
   - [ ] The signature equals `run_review_with_profile`'s
+  - [ ] `run_command_review` is registered in `tests/providers/agent_config_sites.py`, with the settings-policy and credentials tests that use it
   - [ ] Good stream: findings with `location_verified` set, model, version, cost
   - [ ] `diff_read: true`, no findings, tools used: PASS
   - [ ] A diff of `.py` and `.yaml` files: `.yaml` is not excluded. Only files under the docs root reviewable: the docs root is not excluded; with others it is
@@ -201,7 +202,7 @@ revision_number: 1
 
 - [ ] **9.1 Attempts** (D4)
   - [ ] Both attempts and all four checks of 9.2 run inside the turns that `agent_call.py` awaits, so an error from any of them leaves through its `ProviderError` branch, which sets duration, cost and basis
-  - [ ] Before each attempt the capture's answer and last-result text are cleared. After it, no result text means the stream ended with no result message: `ReviewNotPerformedError` at once
+  - [ ] Before each attempt the capture's answer and last-result text are cleared. After it, when no result message was seen (a result message with an empty text counts as seen), the stream ended early: `ReviewNotPerformedError` at once
   - [ ] A result message with no answer is followed by the same line once more on the same agent. Nothing else is tried again
 - [ ] **9.2 `ReviewNotPerformedError`** for each of D4's four conditions. The message names the condition, then the CLI's own reply, shortened
   - [ ] `TurnCapture` sums tool calls over both attempts, so the tool check takes the successful calls after the attempt that answered minus those before it
@@ -225,7 +226,7 @@ revision_number: 1
   - [ ] `Recipe.sends_rules`: false when every reviewer is a command
 - [ ] **10.2 Identity** (D8)
   - [ ] `recipe_hash` includes `command` only when set (`_options_content` in `recipe_record.py`)
-  - [ ] `StageConfig.command`, default `None`, enters `config_key` only when set, under its own name so it cannot be read as a `rules_hash`
+  - [ ] `StageConfig.command` (`metrology/recall_run_models.py`), default `None`, is set by `stage_config()` from the reviewer's options and enters `config_key` only when set, under its own name so it cannot be read as a `rules_hash`
   - [ ] `planned_stages` uses Task 2's hash in place of the template's for a command reviewer
 - [ ] **10.3 The runner**
   - [ ] `RecipeReviewCall.command_call`, default `None`; `_run_reviewer` uses it for a reviewer with `command`, with the arguments it already builds
@@ -256,7 +257,7 @@ revision_number: 1
   - [ ] `sq review code` and `sq review pr`: `--rules`, `--rules-dir`, or `default_rules` in config, and none of them under `--no-rules`. The `rules_dir` config key does not refuse: it says where squadron finds the project's rules (D2). Through a new `_run_review_command` parameter and `_classify_or_exit`
   - [ ] The pipeline review action and the pre-run classification: a `rules_content` in the step's config or the run's params, looked up as `_explicit_step_profile` in `classification.py` looks up the profile
 - [ ] **12.3 Tests**
-  - [ ] `tests/cli/test_review_recipe.py` and `tests/cli/test_review_pr.py`: `--rules FILE`, `--rules-dir` and `default_rules` each exit 1 with no call; project rules that squadron finds itself, also through the `rules_dir` config key, do not refuse
+  - [ ] `tests/cli/test_review_recipe.py` and `tests/cli/test_review_pr.py`: `--rules FILE`, `--rules-dir` and `default_rules` each exit 1 with no call; project rules that squadron finds itself, also through the `rules_dir` config key, do not refuse. `sq review code --rules FILE` with no model runs the default reviewer with the rules
   - [ ] `tests/pipeline/`: a step with `rules_content` is refused before the run starts and at the step
   - [ ] Effort: 2
 
@@ -267,7 +268,7 @@ revision_number: 1
 - [ ] **13.1 The line** (D8): `recipe_merge.render_stage_section` writes one line under the stage table for each finished run of a command reviewer, with D8's text and the model that answered. A repeated reviewer's line names its run
 - [ ] **13.2 Rules** (D6), when the recipe's `sends_rules` is false
   - [ ] `cli/commands/review_recipe.py` and `pipeline/actions/review.py` set `projectRules` to an empty list
-  - [ ] `RecipeReviewInfo.sends_rules`, true by default, is set by `merge_recipe` from a new keyword. When it is false, `format_review_markdown` in `review/persistence.py` replaces `rulesSource` in what `target.frontmatter_fields()` returned with `none`. Every target's fields, `PrTarget`'s included, are rendered there, so the places that build the targets do not change
+  - [ ] `RecipeReviewInfo.sends_rules`, true by default, is set by `merge_recipe` from a new keyword, which its one caller fills from `request.recipe.sends_rules`. When it is false, `format_review_markdown` in `review/persistence.py` replaces `rulesSource` in what `target.frontmatter_fields()` returned with `none`. Every target's fields, `PrTarget`'s included, are rendered there, so the places that build the targets do not change
 - [ ] **13.3 Tests**
   - [ ] `tests/recipes/test_recipe_merge.py`: the line with its values; none for a failed stage; sections of recipes without a command unchanged
   - [ ] `sq review code`, `sq review pr` and a pipeline review: `projectRules: []` and `rulesSource: none` for a command recipe in a project with matching rules; the rule files and their source for a recipe that also has an ordinary reviewer
@@ -279,16 +280,19 @@ revision_number: 1
 - [ ] **14.2** Add it to `SHIPPED` in `tests/benchmark/recall/test_recipe.py`
 - [ ] **14.3 Tests through both entry points**, with the scripted SDK client of Task 8
   - [ ] `sq review code --diff ... --model claude-code-review`: the review file has the line, the findings and the verdict; the record has `command`
+  - [ ] `sq review code 957 --max 1 --model claude-code-review` starts the loop with the recipe as its reviewer
   - [ ] A failed login: verdict UNKNOWN, exit 1, the login text in the output
   - [ ] A diff of only `.md` files and one of only `.yaml` files are refused with no call in `sq review code`, `sq review pr` and a pipeline review; `sq review slice` with the recipe is refused
   - [ ] Gating (D3): a `pre_existing` finding on a changed line gates; one far from the change moves to "Outside the change"; an `important` one far away moves too; one with `line: null` in a changed file gates
+**Commit**: `feat: ship the claude-code-review recipe`
+
 - [ ] **14.4 In a pipeline** (D10): `-p review-model=claude-code-review` on `P6`, `-p code-review-model=` on `P56` and `P456`, `-p model=` on `review`, and a user's own pipeline file with the recipe as a code review step's `model`, each load and resolve to the recipe. With nothing named, each shipped pipeline keeps its reviewer
 - [ ] **14.5 Later rounds**, in `tests/pipeline/test_command_review_rounds.py`: a revise loop shaped like `P6`'s, with real git, a scripted client and a faked judge and reviser, as in `test_later_round_executor.py`
   - [ ] The second round's line has the round's range and the earlier finding's title; the file has the "Earlier findings" table, and a finding still open is carried
   - [ ] The outcome record (955) names the recipe and `sonnet-high`
   - [ ] Effort: 3
 
-**Commit**: `feat: ship the claude-code-review recipe`
+**Commit**: `test: cover claude-code-review in pipelines and later rounds`
 
 ## Task 15 — Live checks
 
@@ -309,7 +313,7 @@ revision_number: 1
   - [ ] The `command` option and what it refuses; the recipe in the shipped list; severity mapping and that this reviewer alone never gives FAIL; only CLAUDE.md rules are read, so other project rules do not gate with it; what is excluded; Sonnet and Opus as the measured models
   - [ ] The tool limits (D7): it reads the checkout, runs only the shell commands Claude Code classes as read-only, and is refused writes, network commands and reads outside the checkout. A step's `allowed_tools` does not change them and logs a WARNING
   - [ ] How to choose it in a pipeline: a run's `-p review-model=` (`code-review-model` in `P56` and `P456`) and a pipeline file's own `model`; that it is not a default, and that it ties squadron's reviewer on bugs found, with a link to RESULTS 25
-- [ ] **16.2 `docs/COMMANDS.md`**: `--model claude-code-review` in `sq review code`; in `sq review pr`, that the command reads CLAUDE.md from the pull request's own checkout, so its author can steer the result, and that the title and discussion are not sent
+- [ ] **16.2 `docs/COMMANDS.md`**: `--model claude-code-review` in `sq review code`; in `sq review pr`, that the command reads CLAUDE.md from the pull request's own checkout, so its author can steer the result, even to a PASS that `--post` would publish, and that the title and discussion are not sent
 - [ ] **16.3 `README.md`** and **`CHANGELOG.md`** `[Unreleased]`: one entry each for the recipe and the option. They say no default changed
   - [ ] Effort: 2
 
