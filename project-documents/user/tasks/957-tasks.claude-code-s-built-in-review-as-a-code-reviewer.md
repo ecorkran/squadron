@@ -297,11 +297,11 @@ revision_number: 1
 
 **Commit**: `feat: ship the claude-code-review recipe`
 
-- [ ] **14.4 In a pipeline** (D10): `-p review-model=claude-code-review` on `P6`, `-p code-review-model=` on `P56` and `P456`, `-p model=` on `review`, and a user's own pipeline file with the recipe as a code review step's `model`, each load and resolve to the recipe. With nothing named, each shipped pipeline keeps its reviewer
-- [ ] **14.5 Later rounds**, in `tests/pipeline/test_command_review_rounds.py`: a revise loop shaped like `P6`'s, with real git, a scripted client and a faked judge and reviser, as in `test_later_round_executor.py`
-  - [ ] The second round's line has the round's range and the earlier finding's title; the file has the "Earlier findings" table, and a finding still open is carried
-  - [ ] The outcome record (955) names the recipe and `sonnet-high`
-  - [ ] Effort: 3
+- [x] **14.4 In a pipeline** (D10): `-p review-model=claude-code-review` on `P6`, `-p code-review-model=` on `P56` and `P456`, `-p model=` on `review`, and a user's own pipeline file with the recipe as a code review step's `model`, each load and resolve to the recipe. With nothing named, each shipped pipeline keeps its reviewer
+- [x] **14.5 Later rounds**, in `tests/pipeline/test_command_review_rounds.py`: a revise loop shaped like `P6`'s, with real git, a scripted client and a faked judge and reviser, as in `test_later_round_executor.py`
+  - [x] The second round's line has the round's range and the earlier finding's title; the file has the "Earlier findings" table, and a finding still open is carried
+  - [x] The outcome record (955) names the recipe and `sonnet-high`
+  - [x] Effort: 3
 
 **Commit**: `test: cover claude-code-review in pipelines and later rounds`
 
