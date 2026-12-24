@@ -19,7 +19,7 @@ from squadron.review.addressed.models import concern_plus, read_findings
 from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError, changed_paths, run_git
 from squadron.review.models import ReviewResult
 from squadron.review.rounds.changed_lines import range_end, round_exclusions
-from squadron.review.rounds.earlier import render_earlier_findings
+from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT, render_earlier_findings
 from squadron.review.rounds.gating_scope import apply_gating_scope
 from squadron.review.rounds.scope import ROUND_SCOPE_KEY, RoundScope
 from squadron.review.templates import ReviewTemplate
@@ -144,7 +144,11 @@ def later_round_inputs(inputs: Mapping[str, str], plan: RoundPlan) -> dict[str, 
     if plan.round_range is None:
         raise RoundScopeError("a later round has no round range")
     earlier = concern_plus(read_findings(plan.earlier))
-    return {**inputs, "diff": plan.round_range, "earlier_findings": render_earlier_findings(earlier)}
+    return {
+        **inputs,
+        "diff": plan.round_range,
+        EARLIER_FINDINGS_INPUT: render_earlier_findings(earlier),
+    }
 
 
 def _first_round(whole_range: str, context: ActionContext, why: str) -> RoundPlan:

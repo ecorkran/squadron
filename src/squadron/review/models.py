@@ -231,6 +231,15 @@ class RecipeReviewInfo:
 
 
 @dataclass(frozen=True)
+class CommandRun:
+    """The Claude Code command that did a review (slice 957 D8), as the review file names it."""
+
+    command: str
+    effort: Effort
+    cli_version: str | None
+
+
+@dataclass(frozen=True)
 class SectionCoverage:
     """How many sections the reviewed document has, and which the review did not cover."""
 
@@ -387,6 +396,8 @@ class ReviewResult:
     profile: str | None = None
     # Set only on a recipe review's merged result (slice 434, D7); not in to_dict().
     recipe: RecipeReviewInfo | None = None
+    # Set only when a Claude Code command did the review (slice 957 D8); not in to_dict().
+    command: CommandRun | None = None
     # Findings moved out of ``findings`` because they are outside the change (954 D2).
     # None when nothing moved; the only writer is review.rounds.gating_scope.
     outside_change: OutsideChange | None = None

@@ -184,40 +184,42 @@ revision_number: 1
 
 ## Task 8 — `run_command_review`: the call and the result (`review/command_review/run.py`)
 
-- [ ] **8.1 The call**
-  - [ ] The signature equals `run_review_with_profile`'s. `rules_content` is not sent (D6); a given `allowed_tools` is not applied and logs one WARNING
-  - [ ] Off the event loop: it computes the exclusions, checking with `changed_paths` that something is left; when only files under the docs root are left, the docs root is not excluded (D5). An empty list raises `EmptyDiffError`; `None`, which means git failed, raises `EmptyScopeError` with the case `UNCOMPUTABLE`, as `resolve_round` does
-  - [ ] It sends Task 1's line on the config of Task 3's builder, through `agent_call.py`. The line is logged at DEBUG, the number of failed or refused tool calls at INFO
-- [ ] **8.2 The result**
-  - [ ] Findings from Task 2, then `check_cited_paths`; verdict `verdict_from_findings`, source DERIVED; `raw_output` is the answer as JSON; `categories_normalized` is true; `injected_files` is empty; requested and answering model, profile, effort and settings sources are set
-  - [ ] `ReviewResult` gains one optional field, a small frozen dataclass with the command, the effort and the CLI version. It is not in `to_dict()`
-- [ ] **8.3 Tests** in `tests/review/command_review/test_run.py`, with a real git repository and a scripted SDK client that replays streams
-  - [ ] The signature equals `run_review_with_profile`'s
-  - [ ] `run_command_review` is registered in `tests/providers/agent_config_sites.py`, with the settings-policy and credentials tests that use it
-  - [ ] Good stream: findings with `location_verified` set, model, version, cost
-  - [ ] `diff_read: true`, no findings, tools used: PASS
-  - [ ] A diff of `.py` and `.yaml` files: `.yaml` is not excluded. Only files under the docs root reviewable: the docs root is not excluded; with others it is
-  - [ ] An empty range and a range git cannot read give the two different errors, with no call
-  - [ ] Effort: 3
+- [x] **8.1 The call**
+  - [x] The signature equals `run_review_with_profile`'s. `rules_content` is not sent (D6); a given `allowed_tools` is not applied and logs one WARNING
+  - [x] Off the event loop: it computes the exclusions, checking with `changed_paths` that something is left; when only files under the docs root are left, the docs root is not excluded (D5). An empty list raises `EmptyDiffError`; `None`, which means git failed, raises `EmptyScopeError` with the case `UNCOMPUTABLE`, as `resolve_round` does
+  - [x] It sends Task 1's line on the config of Task 3's builder, through `agent_call.py`. The line is logged at DEBUG, the number of failed or refused tool calls at INFO
+- [x] **8.2 The result**
+  - [x] Findings from Task 2, then `check_cited_paths`; verdict `verdict_from_findings`, source DERIVED; `raw_output` is the answer as JSON; `categories_normalized` is true; `injected_files` is empty; requested and answering model, profile, effort and settings sources are set
+  - [x] `ReviewResult` gains one optional field, a small frozen dataclass with the command, the effort and the CLI version. It is not in `to_dict()`
+- [x] **8.3 Tests** in `tests/review/command_review/test_run.py`, with a real git repository and a scripted SDK client that replays streams
+  - [x] The signature equals `run_review_with_profile`'s
+  - [x] `run_command_review` is registered in `tests/providers/agent_config_sites.py`, with the settings-policy and credentials tests that use it
+  - [x] Good stream: findings with `location_verified` set, model, version, cost
+  - [x] `diff_read: true`, no findings, tools used: PASS
+  - [x] A diff of `.py` and `.yaml` files: `.yaml` is not excluded. Only files under the docs root reviewable: the docs root is not excluded; with others it is
+  - [x] An empty range and a range git cannot read give the two different errors, with no call
+  - [x] Effort: 3
 
 ## Task 9 — `run_command_review`: attempts and failures
 
-- [ ] **9.1 Attempts** (D4)
-  - [ ] Both attempts and all four checks of 9.2 run inside the turns that `agent_call.py` awaits, so an error from any of them leaves through its `ProviderError` branch, which sets duration, cost and basis
-  - [ ] Before each attempt the capture's answer and last-result text are cleared. After it, when no result message was seen (a result message with an empty text counts as seen), the stream ended early: `ReviewNotPerformedError` at once
-  - [ ] A result message with no answer is followed by the same line once more on the same agent. Nothing else is tried again
-- [ ] **9.2 `ReviewNotPerformedError`** for each of D4's four conditions. The message names the condition, then the CLI's own reply, shortened
-  - [ ] `TurnCapture` sums tool calls over both attempts, so the tool check takes the successful calls after the attempt that answered minus those before it
-- [ ] **9.3 What a failure cost**
-  - [ ] A `ProviderError` that leaves the attempts gets the capture's telemetry and tool-call count added to its own, or in place of none; with an empty capture it stays as it is. This is in `run.py`, before the error reaches `agent_call.py`, which prices the sum; errors of ordinary reviews do not change
-- [ ] **9.4 Tests** in `tests/review/command_review/test_attempts.py`
-  - [ ] `diff_read: false`; an answer that does not match the schema; no successful tool call; the top-level stream: each not performed. The login stream fails with the login text in the message
-  - [ ] No answer, then a good one: the second one's findings and the cost of both. No answer twice: not performed, with cost, duration and tool calls on the error
-  - [ ] The first attempt reads the diff and does not answer, the second answers with no tool call: not performed
-  - [ ] The stream with no result message: not performed, and the line was sent once
-  - [ ] The second attempt ends in a process error: the error carries both attempts' cost
-  - [ ] The deadline passes: `ProviderTimeoutError`. The process exits: `ProviderAPIError`. The connection drops: `ProviderError`
-  - [ ] Effort: 3
+- [x] **9.1 Attempts** (D4)
+  - [x] Both attempts and all four checks of 9.2 run inside the turns that `agent_call.py` awaits, so an error from any of them leaves through its `ProviderError` branch, which sets duration, cost and basis
+  - [x] Before each attempt the capture's answer and last-result text are cleared. After it, when no result message was seen (a result message with an empty text counts as seen), the stream ended early: `ReviewNotPerformedError` at once
+  - [x] A result message with no answer is followed by the same line once more on the same agent. Nothing else is tried again
+- [x] **9.2 `ReviewNotPerformedError`** for each of D4's four conditions. The message names the condition, then the CLI's own reply, shortened
+  - [x] `TurnCapture` sums tool calls over both attempts, so the tool check takes the successful calls after the attempt that answered minus those before it
+- [x] **9.3 What a failure cost**
+  - [x] A `ProviderError` that leaves the attempts gets the capture's telemetry and tool-call count added to its own, or in place of none; with an empty capture it stays as it is. This is in `run.py`, before the error reaches `agent_call.py`, which prices the sum; errors of ordinary reviews do not change
+- [x] **9.4 Tests** in `tests/review/command_review/test_attempts.py`
+  - [x] `diff_read: false`; an answer that does not match the schema; no successful tool call; the top-level stream: each not performed. The login stream fails with the login text in the message
+  - [x] No answer, then a good one: the second one's findings and the cost of both. No answer twice: not performed, with cost, duration and tool calls on the error
+  - [x] The first attempt reads the diff and does not answer, the second answers with no tool call: not performed
+  - [x] The stream with no result message: not performed, and the line was sent once
+  - [x] The second attempt ends in a process error: the error carries both attempts' cost
+
+  Decided: a crash comes before the attempt's result message, which is where a cost is reported, so the error carries the first attempt's cost; a second test covers an error that brings its own.
+  - [x] The deadline passes: `ProviderTimeoutError`. The process exits: `ProviderAPIError`. The connection drops: `ProviderError`
+  - [x] Effort: 3
 
 **Commit**: `feat(review): run Claude Code's code-review as a reviewer`
 

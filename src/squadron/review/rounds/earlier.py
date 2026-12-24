@@ -21,6 +21,8 @@ from squadron.review.models import ReviewFinding, Severity
 
 #: What ``render_earlier_findings`` gives when the earlier review raised nothing.
 NO_EARLIER_FINDINGS = "(none)"
+#: The review input that carries that text; its presence makes the review a later round.
+EARLIER_FINDINGS_INPUT = "earlier_findings"
 
 
 @dataclass(frozen=True)

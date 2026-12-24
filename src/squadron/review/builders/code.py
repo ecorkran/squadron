@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from squadron.review.rounds.earlier import EARLIER_FINDINGS_INPUT
+
 # The block's own heading. Neutralized inside pr_metadata content (see _pr_block) so a
 # malicious or coincidental occurrence of this exact text in a PR body cannot be mistaken
 # for the real section boundary by a model reading the rendered prompt.
@@ -118,7 +120,7 @@ def code_review_prompt(inputs: dict[str, str]) -> str:
     ]
 
     if diff:
-        earlier_findings = inputs.get("earlier_findings")
+        earlier_findings = inputs.get(EARLIER_FINDINGS_INPUT)
         if earlier_findings is not None:
             sections.extend(_round_instructions(earlier_findings))
         else:

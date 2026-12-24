@@ -47,6 +47,7 @@ async def pipeline_session(tmp_path: Path) -> Observed:
 _POLICY: list[tuple[Callable[[Path], Awaitable[Observed]], list[str], bool]] = [
     (_observed(sites.builtin_review), [], False),
     (_observed(sites.pr_review), [], False),
+    (_observed(sites.command_review), [], False),
     (pipeline_session, ["project"], True),
     (_observed(sites.one_shot_dispatch), ["project"], True),
     (_observed(sites.summary_one_shot), [], False),
