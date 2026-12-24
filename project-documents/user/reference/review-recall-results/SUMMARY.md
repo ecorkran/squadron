@@ -29,6 +29,56 @@ The "Shipped default" column names live aliases. On 2026-12-22 `opus`, `opus-hig
 
 Planned: slice 435 changes the third row to two `haiku-xhigh` runs with duplicates merged, on a document's first review only.
 
+## Results at a glance (2026-12-24)
+
+High effort unless named otherwise. List prices. AI judges scored everything, so gaps of a few points mean nothing.
+
+### Reviewing code and pull requests: claude-sonnet-5-6 is the default
+
+| Reviewer | 123 PRs: bugs of 289 | High severity, of 50 | Comments that match a known bug | Our 50 PRs: bugs of 139, by run | Price | Time |
+|---|---|---|---|---|---|---|
+| **claude-sonnet-5-6** | **252 (87%)** | 49 | 49% | 108, 106 | $0.31 | 0.9 min |
+| claude-fable-5-2 | 249 (86%) | 50 | 50% | 117 | $1.33 | 1.7 min |
+| claude-opus-5-6 | 248 (86%) | 49 | 51% | 104, 103 | $0.64 | 0.8 min |
+| claude-opus-5-5 | 221 (76%) | 47 | 48% | 105, 106 | $0.38 | 0.9 min |
+| meta/muse-ember-1.1 | 217 (75%) | 44 | 41% | 113, 114 | $0.03 | 2.1 min |
+| `haiku-line-pass` (the default before) | 185 (64%) | 43 | 46% | 99, 102 | $0.10 | 2.8 min |
+| claude-sonnet-5-5 | 184 (64%) | 42 | 38% | 118, 104 | $0.15 | 0.5 min |
+| deepseek/deepseek-v4.1-flash-1214 | 184 (64%) | 42 | 35% | 108 | $0.02 | 3.2 min |
+
+Squadron's instructions, CONCERN and FAIL findings only. Price and time are from the 123.
+
+### Squadron's reviewer against Claude Code's `/code-review`, both on claude-sonnet-5-6
+
+| Reviewer | 123 PRs: bugs of 289 | Match | Our 50 PRs: bugs of 139 | Match | Price |
+|---|---|---|---|---|---|
+| Squadron, all it wrote | 263 | 35% | 115, 114 | 27%, 27% | $0.31 |
+| Squadron, without notes | 252 | 49% | 108, 106 | 31%, 30% | $0.31 |
+| Built-in, its default limit of 10 | 256 | 41% | 97 | 29% | $0.28 |
+| Built-in, no limit | 271 | 41% | 111 | 28% | $0.29 |
+
+A tie once the limit is off and both are counted the same way. What the limit does: RESULTS 25.
+
+### Reviewing designs and task files: two claude-haiku-5-5 (xhigh) runs on the first draft
+
+| Reviewer | Flaws, of 82 | Price a document |
+|---|---|---|
+| **claude-haiku-5-5 (xhigh), two runs** | 70 | $0.71 |
+| claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 | 71 to 74 | $1.11 |
+| claude-sonnet-5-6, one run | 68, 67 | $0.75 |
+| claude-opus-5-6, one run | 64, 67 | $1.47 |
+| claude-haiku-5-5 (xhigh), one run | 65, 60 | $0.36 |
+
+### Writing code: claude-opus-5-6
+
+Wins, losses, unclear over seven slices, one try each.
+
+| Writer | Against claude-opus-5-6 | Against claude-sonnet-5-6 | Against the shipped code | Price a slice |
+|---|---|---|---|---|
+| **claude-opus-5-6** | | 5-1-1 | 6-0-1 | $9.35 |
+| claude-sonnet-5-6 | 1-5-1 | | 5-1-1 | $5.36 |
+| claude-sonnet-5-5 | 0-5-1 | 0-7-0 | 4-3-0 | $6.18 |
+
 ## Claude 5.6 (2026-12-22, RESULTS 24)
 
 | Job | Result | What it says about the default | Confidence |

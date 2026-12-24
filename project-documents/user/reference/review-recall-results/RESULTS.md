@@ -719,6 +719,17 @@ Both on claude-sonnet-5-6 (high), one judge (claude-sonnet-5-5, whole findings).
 
 - Squadron with notes minus the built-in with no limit: -2.8 points (95% range -5.9 to +0.4) on the 123, +2.9 and +2.2 (-2.3 to +8.2) on our 50. A tie: each leads on one set and every range includes zero.
 - Squadron with notes minus the built-in with its limit, on the 123: +2.4 (-2.7 to +8.1).
-- On the 123 the no-limit row joins 112 reviews that never reached the limit with 11 rerun without it.
+- The no-limit rows are joined: the reviews that never reached the limit (112 of the 123, 35 of the 50) with the others rerun without it.
 - Decision: squadron's reviewer stays. It finds as much, its CONCERN and FAIL findings are the least noisy, and it already runs in `sq review` and the pipelines.
 - Scripts: `20261223-gauntlet/equal_prep.py`, `equal_table.py`.
+
+**What the limit of 10 does.** It is `/code-review`'s own default (`--max-findings all` lifts it), not a choice of this benchmark. Squadron's reviewer has no limit. All of the loss is on the pull requests that reach it:
+
+| Bugs found | Limit of 10 | No limit | Squadron, all it wrote (run 1) |
+|---|---|---|---|
+| 123 PRs: the 11 that reached the limit | 65 | 80 | 75 |
+| 123 PRs: the other 112 | 191 | 191 | 188 |
+| Our 50 PRs: the 15 that reached the limit | 44 | 57 | 58 |
+| Our 50 PRs: the other 35 | 53 | 54 | 57 |
+
+Without it those pull requests get about 14 comments each instead of 10. The 53 and 54 are the same reviews judged twice.
