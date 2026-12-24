@@ -94,6 +94,12 @@ class AgentConfig(BaseModel):
     # SDK and API agents: tool whitelist. Note the vocabularies differ — SDK names
     # (e.g. "Read") vs. squadron registry names — see slice-262 decision D1.
     allowed_tools: list[str] | None = None
+    # SDK agents: canonical tools offered beside allowed_tools but not pre-approved, so
+    # permission_mode decides each call (957 D7). Needs allowed_tools to be set.
+    unapproved_tools: list[str] = Field(default_factory=list)
+    # SDK agents: a JSON schema. Set, the prompt is a slash command whose subagent gives the
+    # answer, and the agent reads that answer in place of the reply's text (957 D3).
+    command_output_schema: dict[str, Any] | None = None
     # Set for phase-step and revise dispatches, which must produce a file (D1, slice 945).
     requires_writes: bool = False
     # Why allowed_tools was emptied by the slice 266 capability gate, or None if it was

@@ -412,6 +412,7 @@ def test_audit_gate_applies_to_the_fixed_tool_constant() -> None:
 # silently ignored on that path.
 _SANCTIONED_TOOL_PASSING_SITES = {
     "review/review_client.py",
+    "review/command_review/config.py",
     "pipeline/actions/dispatch.py",
     "pipeline/summary_oneshot.py",
     "metrology/audit.py",

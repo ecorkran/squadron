@@ -13,7 +13,7 @@ projectState: 0.26.2 released; slice 957 design complete (review CONCERNS), then
   so that no default moves; no 957 code exists
 dateCreated: 20261223
 dateUpdated: 20261224
-status: not_started
+status: in_progress
 turns: 75
 promptTokens: 7346126
 cachedTokens: 6910167
@@ -52,57 +52,57 @@ revision_number: 1
 
 ## Task 1 — The command line (`review/command_review/request.py`)
 
-- [ ] **1.1 Create the pure module** (D5, D6). It runs no git and reads no file
-  - [ ] The command name `code-review`, the flags `--max-findings all --include-nits --include-pre-existing`, and the fixed sentences are each defined once, here
-  - [ ] A function builds one line from effort, range, exclusions, earlier findings and ruling: `/code-review <effort> <flags> <range> -- . <exclusions> <added text>`, each exclusion as `:!<pattern>`
-  - [ ] The effort is an `Effort`; `None` and `Effort.none` raise `ValueError`
-  - [ ] Added text appears in a later round or with a ruling, in D6's order, and ends with D6's fixed last sentence. An `earlier_findings` input makes it a later round, and a later round always gets the instruction to report only defects in this diff's lines. Its findings are split on newlines and numbered, not parsed; the `(none)` that `render_earlier_findings` gives for an empty list adds no findings
-  - [ ] In added text all whitespace runs become one space, a zero-width space goes between every two adjacent dashes, and a backtick becomes a single quote
-- [ ] **1.2 The exclusion list**
-  - [ ] A function takes the template's `diff_exclude_patterns` and returns it without `*.yaml`, `*.yml`, `*.toml` and `*.json` (one constant), plus `DOCS_ROOT` when the caller says to exclude it
-- [ ] **1.3 Tests** in `tests/review/command_review/test_request.py` (new package with `__init__.py`)
-  - [ ] First round (no added text), later round, later round with `(none)` (the instruction and no findings), ruling only, and both; the result has no newline
-  - [ ] An earlier finding titled `` `--fix` is ignored ``: the text contains no `--fix` and no backtick; `---` has no two adjacent dashes left
-  - [ ] The flags come before the range, and nothing after the range contains `--` except the pathspec separator
-  - [ ] `*.md` stays excluded and `*.yaml` does not; the docs root is there only when asked for
-  - [ ] Effort: 2
+- [x] **1.1 Create the pure module** (D5, D6). It runs no git and reads no file
+  - [x] The command name `code-review`, the flags `--max-findings all --include-nits --include-pre-existing`, and the fixed sentences are each defined once, here
+  - [x] A function builds one line from effort, range, exclusions, earlier findings and ruling: `/code-review <effort> <flags> <range> -- . <exclusions> <added text>`, each exclusion as `:!<pattern>`
+  - [x] The effort is an `Effort`; `None` and `Effort.none` raise `ValueError`
+  - [x] Added text appears in a later round or with a ruling, in D6's order, and ends with D6's fixed last sentence. An `earlier_findings` input makes it a later round, and a later round always gets the instruction to report only defects in this diff's lines. Its findings are split on newlines and numbered, not parsed; the `(none)` that `render_earlier_findings` gives for an empty list adds no findings
+  - [x] In added text all whitespace runs become one space, a zero-width space goes between every two adjacent dashes, and a backtick becomes a single quote
+- [x] **1.2 The exclusion list**
+  - [x] A function takes the template's `diff_exclude_patterns` and returns it without `*.yaml`, `*.yml`, `*.toml` and `*.json` (one constant), plus `DOCS_ROOT` when the caller says to exclude it
+- [x] **1.3 Tests** in `tests/review/command_review/test_request.py` (new package with `__init__.py`)
+  - [x] First round (no added text), later round, later round with `(none)` (the instruction and no findings), ruling only, and both; the result has no newline
+  - [x] An earlier finding titled `` `--fix` is ignored ``: the text contains no `--fix` and no backtick; `---` has no two adjacent dashes left
+  - [x] The flags come before the range, and nothing after the range contains `--` except the pathspec separator
+  - [x] `*.md` stays excluded and `*.yaml` does not; the docs root is there only when asked for
+  - [x] Effort: 2
 
 ## Task 2 — The answer's models and mapping (`review/command_review/answer.py`)
 
-- [ ] **2.1 Pydantic models and schema** (D3)
-  - [ ] Models for the answer and one finding with D3's fields, all required, extra fields forbidden; `summary` has at least one character; `category` is `ReviewCategory`
-  - [ ] The JSON schema is generated from the models. `diff_read` carries D3's description
-- [ ] **2.2 Mapping to `ReviewFinding`**
-  - [ ] One severity table: `important` and `pre_existing` to CONCERN, `nit` to NOTE
-  - [ ] Title: the summary's first sentence without a leading `[severity]` tag. Description: the whole summary, a blank line, the failure scenario
-  - [ ] Location: `file:line`, or `file` when `line` is null or below 1. An absolute path inside the checkout becomes relative, comparing resolved paths (macOS `/tmp` is `/private/tmp`); a leading `./` is dropped; an empty file gives `UNVERIFIED_LOCATION`
-- [ ] **2.3 What squadron adds, as one hash** (D8)
-  - [ ] A function returns a sha256 over the schema, the flags and the fixed sentences. Both modules' constants feed it
-- [ ] **2.4 Tests** in `tests/review/command_review/test_answer.py`
-  - [ ] Each severity; each location case above; a tagged and an untagged summary; a one-sentence and a longer one
-  - [ ] An unknown severity, a missing field and an extra field each fail validation
-  - [ ] The schema's category values equal `ReviewCategory`'s, and the hash changes when a flag or a schema field does
-  - [ ] Effort: 2
+- [x] **2.1 Pydantic models and schema** (D3)
+  - [x] Models for the answer and one finding with D3's fields, all required, extra fields forbidden; `summary` has at least one character; `category` is `ReviewCategory`
+  - [x] The JSON schema is generated from the models. `diff_read` carries D3's description
+- [x] **2.2 Mapping to `ReviewFinding`**
+  - [x] One severity table: `important` and `pre_existing` to CONCERN, `nit` to NOTE
+  - [x] Title: the summary's first sentence without a leading `[severity]` tag. Description: the whole summary, a blank line, the failure scenario
+  - [x] Location: `file:line`, or `file` when `line` is null or below 1. An absolute path inside the checkout becomes relative, comparing resolved paths (macOS `/tmp` is `/private/tmp`); a leading `./` is dropped; an empty file gives `UNVERIFIED_LOCATION`
+- [x] **2.3 What squadron adds, as one hash** (D8)
+  - [x] A function returns a sha256 over the schema, the flags and the fixed sentences. Both modules' constants feed it
+- [x] **2.4 Tests** in `tests/review/command_review/test_answer.py`
+  - [x] Each severity; each location case above; a tagged and an untagged summary; a one-sentence and a longer one
+  - [x] An unknown severity, a missing field and an extra field each fail validation
+  - [x] The schema's category values equal `ReviewCategory`'s, and the hash changes when a flag or a schema field does
+  - [x] Effort: 2
 
 ## Task 3 — Provider options and the one config builder
 
-- [ ] **3.1 New fields and names**
-  - [ ] `AgentConfig.command_output_schema: dict | None = None` and `AgentConfig.unapproved_tools: list[str]`, empty by default, each with a comment (D3, D7)
-  - [ ] `providers/base.py`: metadata keys for the command's answer and the CLI version
-  - [ ] `providers/errors.py`: `ReviewNotPerformedError(ProviderError)`
-- [ ] **3.2 `ClaudeSDKProvider.create_agent`**
-  - [ ] SDK `tools` is `allowed_tools` plus `unapproved_tools`, translated; SDK `allowed_tools` is `allowed_tools` alone; `tools_given` lists both. The #69 comment says when they differ
-  - [ ] With a schema, `output_format` is `{"type": "json_schema", "schema": ...}`
-- [ ] **3.3 `command_agent_config` in `review/command_review/config.py`** (D7), the only place these options are written. Tasks 4, 8 and 15 call it
-  - [ ] Its inputs are the review's `cwd` (in `sq review pr` the pull request's worktree), the provider profile, the model, the alias's `tool_use` as `model_allows_tools`, the effort and the output budget. Credentials are `profile_credentials(profile)` and the mode
-  - [ ] `allowed_tools` is `[read_file, grep, list_files]`, passed through `resolve_effective_tools` with `suppressed=False`; `unapproved_tools` is `[bash]`. An emptied list raises, since Task 11 refuses such an alias earlier
-  - [ ] `permission_mode` is `dontAsk`; `claude_settings` is `json.dumps` of D7's object; setting sources are empty; auto-memory is off; the system prompt is the default one, as in the trial; the schema is Task 2's
-  - [ ] The mode is `client`, as for every review. There a throttle goes on reading the same command's stream, so an answer or tool call is never left over from another run of the command
-- [ ] **3.4 Site guards.** The new `AgentConfig` call is registered in `tests/tools/test_effective_tools.py`, and `tests/providers/test_effort_inventory.py`. `tests/providers/agent_config_sites.py` drives a whole call, so its entry waits for Task 8
-- [ ] **3.5 Tests** in `tests/providers/sdk/test_provider.py` and `tests/review/command_review/test_config.py`
-  - [ ] With both new fields unset, the options are what they were, and `tools` equals `allowed_tools`
-  - [ ] The builder's config through the provider: Read, Grep, Glob and Bash in `tools`; Bash not in `allowed_tools`; the schema in `output_format`; `settings` parses to D7's object; `dontAsk`; the effort; `cwd` is the given one
-  - [ ] Effort: 2
+- [x] **3.1 New fields and names**
+  - [x] `AgentConfig.command_output_schema: dict | None = None` and `AgentConfig.unapproved_tools: list[str]`, empty by default, each with a comment (D3, D7)
+  - [x] `providers/base.py`: metadata keys for the command's answer and the CLI version
+  - [x] `providers/errors.py`: `ReviewNotPerformedError(ProviderError)`
+- [x] **3.2 `ClaudeSDKProvider.create_agent`**
+  - [x] SDK `tools` is `allowed_tools` plus `unapproved_tools`, translated; SDK `allowed_tools` is `allowed_tools` alone; `tools_given` lists both. The #69 comment says when they differ
+  - [x] With a schema, `output_format` is `{"type": "json_schema", "schema": ...}`
+- [x] **3.3 `command_agent_config` in `review/command_review/config.py`** (D7), the only place these options are written. Tasks 4, 8 and 15 call it
+  - [x] Its inputs are the review's `cwd` (in `sq review pr` the pull request's worktree), the provider profile, the model, the alias's `tool_use` as `model_allows_tools`, the effort and the output budget. Credentials are `profile_credentials(profile)` and the mode
+  - [x] `allowed_tools` is `[read_file, grep, list_files]`, passed through `resolve_effective_tools` with `suppressed=False`; `unapproved_tools` is `[bash]`. An emptied list raises, since Task 11 refuses such an alias earlier
+  - [x] `permission_mode` is `dontAsk`; `claude_settings` is `json.dumps` of D7's object; setting sources are empty; auto-memory is off; the system prompt is the default one, as in the trial; the schema is Task 2's
+  - [x] The mode is `client`, as for every review. There a throttle goes on reading the same command's stream, so an answer or tool call is never left over from another run of the command
+- [x] **3.4 Site guards.** The new `AgentConfig` call is registered in `tests/tools/test_effective_tools.py`, and `tests/providers/test_effort_inventory.py`. `tests/providers/agent_config_sites.py` drives a whole call, so its entry waits for Task 8
+- [x] **3.5 Tests** in `tests/providers/sdk/test_provider.py` and `tests/review/command_review/test_config.py`
+  - [x] With both new fields unset, the options are what they were, and `tools` equals `allowed_tools`
+  - [x] The builder's config through the provider: Read, Grep, Glob and Bash in `tools`; Bash not in `allowed_tools`; the schema in `output_format`; `settings` parses to D7's object; `dontAsk`; the effort; `cwd` is the given one
+  - [x] Effort: 2
 
 **Commit**: `feat: add the code-review request, answer schema and SDK options`
 

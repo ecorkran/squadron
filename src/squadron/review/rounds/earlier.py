@@ -19,6 +19,9 @@ from squadron.review.addressed.screens import match_key
 from squadron.review.models import ReviewFinding, Severity
 from squadron.review.parsers import UNVERIFIED_LOCATION
 
+#: What ``render_earlier_findings`` gives when the earlier review raised nothing.
+NO_EARLIER_FINDINGS = "(none)"
+
 
 @dataclass(frozen=True)
 class EarlierFinding:
@@ -129,7 +132,7 @@ def render_earlier_findings(records: Sequence[FindingRecord]) -> str:
     Finding text is model-written; collapsing it keeps one finding per line.
     """
     if not records:
-        return "(none)"
+        return NO_EARLIER_FINDINGS
     return "\n".join(
         f"- [{one_line(r.severity)}] {one_line(r.location)} — {one_line(r.summary)}" for r in records
     )

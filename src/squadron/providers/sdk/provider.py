@@ -9,6 +9,7 @@ from claude_agent_sdk import ClaudeAgentOptions, PermissionResultDeny, ToolPermi
 from squadron.core.models import AgentConfig, Effort
 from squadron.logging import get_logger
 from squadron.providers.base import ProviderCapabilities, ProviderType
+from squadron.providers.errors import ProviderError
 from squadron.providers.sdk.settings import SDK_MAX_BUFFER_BYTES, sdk_settings_options
 from squadron.providers.sdk.tool_names import translate_tool_names
 
@@ -96,18 +97,27 @@ class ClaudeSDKProvider:
             kwargs["system_prompt"] = config.instructions
         if config.model is not None:
             kwargs["model"] = config.model
-        if config.allowed_tools is not None:
+        if config.unapproved_tools and config.allowed_tools is None:
+            raise ProviderError(
+                "unapproved_tools needs allowed_tools: without it every tool is offered"
+            )
+        # Canonical names (pre-translation), so tool telemetry (issue #110) is stamped in
+        # the same vocabulary the OpenAI agent uses — callers never see Claude's names.
+        offered_tools = (
+            None if config.allowed_tools is None else [*config.allowed_tools, *config.unapproved_tools]
+        )
+        if config.allowed_tools is not None and offered_tools is not None:
             # Canonical -> Claude vocabulary happens here and only here; see tool_names.
-            translated = translate_tool_names(config.allowed_tools)
             # Both are set deliberately: they answer different questions. `tools`
             # is what exists at all, `allowed_tools` what is pre-approved. Setting
             # only the latter left the CLI's full default set reachable, so a
             # review declaring three read-only tools could still run Bash
             # (issue #69). An allowlist is used rather than `disallowed_tools`
             # because a denylist must be re-audited every time the CLI's defaults
-            # grow, and drifts silently when nobody does.
-            kwargs["tools"] = translated
-            kwargs["allowed_tools"] = translated
+            # grow, and drifts silently when nobody does. The two differ only by
+            # `unapproved_tools`, which exist but are left to the permission mode (957 D7).
+            kwargs["tools"] = translate_tool_names(offered_tools)
+            kwargs["allowed_tools"] = translate_tool_names(config.allowed_tools)
             # `tools` only limits the built-in set. Without this the CLI still loads
             # every MCP server and claude.ai connector the user has (mail, drive,
             # calendar), which a bypass-permissions step could call, and whose
@@ -127,6 +137,8 @@ class ClaudeSDKProvider:
             kwargs["setting_sources"] = settings["setting_sources"]
         if config.claude_settings:
             kwargs["settings"] = config.claude_settings
+        if config.command_output_schema is not None:
+            kwargs["output_format"] = {"type": "json_schema", "schema": config.command_output_schema}
 
         # A tool-less step is not auto-approved (#299): the default mode asks
         # `can_use_tool` about every call, and that callback denies them all.
@@ -159,10 +171,8 @@ class ClaudeSDKProvider:
         cap_s = config.credentials.get("rate_limit_cap_s")
         if cap_s is not None:
             agent_kwargs["rate_limit_cap_s"] = float(cap_s)  # pyright: ignore[reportArgumentType]
-        # Canonical names (pre-translation), so tool telemetry (issue #110) is stamped in
-        # the same vocabulary the OpenAI agent uses — callers never see Claude's names.
-        if config.allowed_tools is not None:
-            agent_kwargs["tools_given"] = list(config.allowed_tools)
+        if offered_tools is not None:
+            agent_kwargs["tools_given"] = offered_tools
         return ClaudeSDKAgent(name=config.name, options=options, mode=mode, **agent_kwargs)  # pyright: ignore[reportArgumentType]
 
     async def validate_credentials(self) -> bool:

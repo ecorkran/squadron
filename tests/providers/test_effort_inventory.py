@@ -49,6 +49,13 @@ _SITES = [
         "tests/cli/test_review_profile.py::test_alias_effort_reaches_the_review",
     ),
     Site(
+        "review/command_review/config.py",
+        "AgentConfig",
+        1,
+        SiteKind.SENDS_ALIAS_EFFORT,
+        "tests/review/command_review/test_config.py::test_the_effort_reaches_the_sdk_options",
+    ),
+    Site(
         "pipeline/actions/dispatch.py",
         "AgentConfig",
         1,
