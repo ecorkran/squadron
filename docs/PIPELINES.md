@@ -1166,7 +1166,7 @@ Items come from `cf.slices_ready_to_implement`, in dependency order. Per slice: 
 - A rerun keeps work: an implement step whose slice branch already has commits of its own skips the model call and goes straight to the code review. The only way to start a slice over is to delete or rename its branch yourself; squadron never deletes branches.
 - If you fix a flagged slice by hand on its branch and commit, a retry re-reviews it, and a passing review merges it.
 - An implement dispatch that commits nothing fails its code review (no diff to review), so the item is flagged `step_failed`, not merged.
-- Same params as the plan batches above, except `model` defaults to `sonnet`. `review-model` defaults to `sonnet-high-behavior`, matching `P6`.
+- Same params as the plan batches above, except `model` defaults to `opus-high` and `review-model` to `sonnet-high-behavior`, matching `P6`.
 - Git, not cf's checkboxes, says a slice is merged. A slice whose branch is merged into the target counts as complete even when cf still reports it open (its tasks were never checked off): it is skipped, its dependents are not flagged, and a WARNING names the slice, branch and target. Fast-forwarded branches and branches with no commits of their own are not treated as merged. If git cannot be read, the batch fails before any item runs.
 
 ### Recovering a batch

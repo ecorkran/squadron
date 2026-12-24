@@ -3,8 +3,8 @@ description: Implementation when design and tasks already exist
 
 params:
   slice: required
-  model: sonnet
-  # review-model: see the note in P6.yaml.
+  # model and review-model: see the notes in P6.yaml.
+  model: opus-high
   review-model: sonnet-high-behavior
   max-revisions: "2"
   pass-threshold: review.pass

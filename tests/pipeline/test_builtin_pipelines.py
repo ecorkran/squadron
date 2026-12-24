@@ -58,7 +58,7 @@ def test_implement_plan_params_and_shape() -> None:
     definition = load_pipeline("implement-plan")
     assert definition.params == {
         "plan": "required",
-        "model": "sonnet",
+        "model": "opus-high",
         "review-model": "sonnet-high-behavior",
         "max-revisions": "2",
         "pass-threshold": "review.pass",
@@ -71,6 +71,11 @@ def test_implement_plan_params_and_shape() -> None:
     assert each.config["on_item_failure"] == "continue"
     body = [next(iter(s)) for s in each.config["steps"]]  # type: ignore[union-attr]
     assert body == ["summary", "branch", "implement", "dispatch", "loop", "devlog", "branch"]
+
+
+@pytest.mark.parametrize("name", ["P6", "P56", "P456", "implement", "implement-plan"])
+def test_code_writer_default_of_each_pipeline(name: str) -> None:
+    assert load_pipeline(name).params["model"] == "opus-high"
 
 
 # (pipeline, the param that names its code reviewer, the shipped default) per D10 of slice 437.

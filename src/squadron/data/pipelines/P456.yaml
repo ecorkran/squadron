@@ -6,7 +6,7 @@ params:
   summary-model: sonnet
   design-model: opus-high
   tasks-model: opus-high
-  model: sonnet
+  model: opus-high
   # first-review-model and review-model review the design and tasks documents.
   # code-review-model reviews the code: the sonnet-high-behavior recipe needs a diff, so it
   # cannot review a document. P6.yaml explains the recipe.

@@ -4,7 +4,9 @@ description: Implement slice (phase 6) with review
 params:
   slice: required
   summary-model: sonnet
-  model: sonnet
+  # model writes the code, closes out the tasks and revises after review. Data:
+  # project-documents/user/reference/head-to-head/20261224-code-writers.md.
+  model: opus-high
   # review-model: sonnet-high-behavior is a recipe: one sonnet-high review (Sonnet 5.6), where only
   # findings in the behavior categories set the verdict (the rest stay in the review file).
   # It runs on the Claude login and needs no other key or credits. review-model:

@@ -23,7 +23,7 @@ The "Shipped default" column names live aliases. On 2026-12-22 `opus`, `opus-hig
 | Write slice designs | `opus-high` since 2026-12-23, before that `fable-medium` (`P4`, `P45`, `P456`, `slices-plan`) | Yes, see Claude 5.6 below. On 5.5: claude-fable-5-2 (medium) 14 wins, 2 losses, 3 ties in pairwise judging; claude-opus-5-5 (high) second | Medium |
 | Write task files | `opus-high` (`P5`, `P45`, `P456`, `P56`, `tasks-plan`) | Probably: claude-opus-5-5 (high) or claude-fable-5-2 (medium) | Low (4 slices) |
 | Review slice designs and task files | `haiku-xhigh`, one run | Best for the money. Of 82 flaws: claude-haiku-5-5 (xhigh) 62 and 57 for $0.33, claude-opus-5-5 (high) 64 for $1.25, claude-fable-5-2 (high) 67 for $3.06. Two claude-haiku-5-5 (xhigh) runs find 68 of 78 for $0.66 | High on value; medium on who is top (runs differ by 3 to 6 flaws) |
-| Write code | `sonnet` (`P6`, `P56`, `P456`, `implement`, `implement-plan`) | Not measured ([#376](https://github.com/ecorkran/squadron/issues/376)) | None |
+| Write code | `opus-high` since 2026-12-24, before that `sonnet` (`P6`, `P56`, `P456`, `implement`, `implement-plan`) | Yes, see Claude 5.6 below | Medium |
 | Review code | `sonnet-high-behavior` since 2026-12-23 (one `sonnet-high` review, behavior findings gate), before that `haiku-line-pass` | Yes, see Claude 5.6 below | Medium-high (two public sets, Claude and GPT judges) |
 | Architecture documents | `opus-high` writes, `fable-medium` reviews (`P2`, the `arch` template) | Not settled: 19 flaws, the current templates changed nothing here, and writers were never compared | Low |
 
@@ -37,7 +37,7 @@ Planned: slice 435 changes the third row to two `haiku-xhigh` runs with duplicat
 | Write task files | claude-opus-5-6 (high) first under both judges (15-0-1, 13-2-1), 4 of 4 accepted; claude-sonnet-5-6 (high) second at $2.33 | Keep `opus-high`, now 5.6 | Medium-low (4 slices) |
 | Review designs and task files | claude-sonnet-5-6 (high) 68 and 67 of 82 flaws, up from 52 for claude-sonnet-5-5 (high); claude-haiku-5-5 (xhigh) 65 and 60 at half the cost. claude-haiku-5-5 (xhigh) twice 70, claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74 | Keep two claude-haiku-5-5 (xhigh) runs; claude-sonnet-5-6 (high) is the choice when time matters (2 minutes against 8) | Medium |
 | Review code | Scored on whole findings (RESULTS 25): on 123 public PRs claude-sonnet-5-6 (high) 252 of 289 bugs at $0.31, claude-opus-5-6 (high) 248 at $0.64, `haiku-line-pass` 185 at $0.10; on our 50 PRs 108 and 106, 104 and 103, 99 and 102 of 139 | `sonnet-high-behavior` replaced `haiku-line-pass` as the default on 2026-12-23. The earlier advice to keep `haiku-line-pass` came from title-only scoring | Medium-high |
-| Write code | Not measured | | None |
+| Write code | Seven finished slices, pairs judged by claude-fable-5-2 (high): claude-opus-5-6 (high) 5-1-1 against claude-sonnet-5-6 (high) and 5-0-1 against claude-sonnet-5-5 (high), at $9.35 a slice against $5.36 and $6.18 ([details](../head-to-head/20261224-code-writers.md)) | `opus-high` replaced `sonnet` on 2026-12-24; `sonnet-high` is the cheaper choice | Medium (7 slices, one judge) |
 
 ## What was measured
 
@@ -112,7 +112,6 @@ From 2026-11-22. Code review per review on the public benchmark: line pass $0.01
 - How the pair scores under another judge model, or on our own code.
 - Which of the 2026-11-21 template changes did the work.
 - Defaults for the P4, P5 and P6 pipelines (#339): set from this data on 2026-11-17 (claude-haiku-5-5 (xhigh) reviewers, claude-fable-5-2 (medium) and claude-opus-5-5 (high) writers); no run has compared the new defaults against the old.
-- Implementation writers (the model behind P6): not measured.
 - Combs on claude-fable-5-2 (medium) or pooled design reviews: skipped by decision, since the haiku result gave no reason to expect a different answer.
 
 ## Limits

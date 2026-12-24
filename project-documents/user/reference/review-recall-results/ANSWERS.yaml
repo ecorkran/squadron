@@ -83,7 +83,7 @@ recommendations:
     blocked_by: "issue #368 (sq replay has no arch phase)"
   pipeline_defaults_p4_p5_p6:
     aliases_moved: "20261222 - opus, opus-high, sonnet and sonnet-high now resolve to Opus 5.6 and Sonnet 5.6, measured in the claude_5_6 answer; opus5-high and sonnet5-high are the measured 5.5 models"
-    status: set 2026-11-17 (commit 5cb15bc0) - reviewers haiku-xhigh; slice design writer fable-medium; arch and tasks writers opus-high; implementation writer still sonnet (unmeasured); issue #339 open until compared
+    status: set 2026-11-17 (commit 5cb15bc0) - reviewers haiku-xhigh; slice design writer fable-medium; arch and tasks writers opus-high; implementation writer opus-high since 20261224 (../head-to-head/20261224-code-writers.md); issue #339 open until compared
 
 answers:
   - id: claude_5_6
@@ -91,11 +91,12 @@ answers:
     supersedes: The writer, document review and code review recommendations above predate 5.6. Where they disagree with this answer, use this one.
     design_writing: "claude-opus-5-6 (high) best: W-L-T 14-0-6 (judge claude-opus-5-5 (high)) and 19-0-1 (judge claude-fable-5-2 (high)) against claude-fable-5-2 (medium) 7-6-7 and 9-10-1. $4.29 a draft against $5.57."
     tasks_writing: "claude-opus-5-6 (high) best: 15-0-1 and 13-2-1, 4 of 4 accepted. claude-sonnet-5-6 (high) second, 10-6-0 and 11-5-0, at $2.33 against $4.07. claude-opus-5-5 (high) 4-10-2 under both."
+    code_writing: "W-L-unclear over 7 finished slices, judge claude-fable-5-2 (high): claude-opus-5-6 (high) best, 5-1-1 against claude-sonnet-5-6 (high), 5-0-1 against claude-sonnet-5-5 (high), 6-0-1 against the shipped code, $9.35 a slice. claude-sonnet-5-6 (high) 7-0-0 against claude-sonnet-5-5 (high), $5.36. ../head-to-head/20261224-code-writers.md"
     document_review: "Flaws of 82: claude-sonnet-5-6 (high) 68 and 67 ($0.75), claude-opus-5-6 (high) 64 and 67 ($1.47), claude-haiku-5-5 (xhigh) 65 and 60 ($0.36), claude-opus-5-5 (high) 64, claude-sonnet-5-5 (high) 52. claude-haiku-5-5 (xhigh) twice 70; claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74."
     code_review: "Whole findings, bugs found (RESULTS 25). 123 public PRs, of 289: claude-sonnet-5-6 (high) 252 ($0.31), claude-fable-5-2 (high) 249 ($1.33), claude-opus-5-6 (high) 248 ($0.64), claude-opus-5-5 (high) 221, meta/muse-ember-1.1 217 ($0.03), haiku-line-pass 185 ($0.10), claude-sonnet-5-5 (high) 184. Our 50 PRs, of 139: claude-sonnet-5-6 (high) 108 and 106, claude-opus-5-6 (high) 104 and 103, haiku-line-pass 99 and 102. Replaces the title-only recall figures of RESULTS 24."
     recommendation: opus-high for designs and task files; sonnet-high-behavior for code review (default since 20261223) and two haiku-xhigh runs for a document's first review
     confidence: medium
-    caveats: 5 designs and 4 task files; both writer judges are Claude models of a contestant's family; document grades are one agent's; implementation writing not measured
+    caveats: 5 designs and 4 task files; both writer judges are Claude models of a contestant's family; document grades are one agent's
     evidence: [RESULTS 24, RESULTS 25, 20261223-gauntlet/README.md]
   - id: worst_reviewer
     question: Which models are the weakest reviewers?
@@ -273,7 +274,6 @@ not_measured:
   - which of the 20261121 template changes did the work
   - every non-Claude and effort-variant document reviewer on the current templates
   - combs on claude-fable-5-2 (medium) or pooled design reviews (skipped by decision)
-  - implementation writers (which model writes the best code for P6)
   - defaults for P4, P5, P6 pipelines against the old ones (issue #339)
   - judge other than claude-opus-5-5 (high) for writers
 
