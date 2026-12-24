@@ -1,0 +1,20 @@
+{
+ "case": "microsoft-semantic-kernel-11361",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: the agent at `Program.cs:82` omits `RetainArgumentTypes`, so the OpenAI connector stringifies every tool argument and they reach the MCP tool that way; it also drops `Temperature = 0`. If the model passes a numeric or boolean argument such as `perPage`, a type-validating server could reject the call (the server schema is unverified). This affects only people running this demo's new agent step; reusing `executionSettings` fixes it."
+  ],
+  "1": [
+   "SKIP",
+   "The \"GitGub\" typo at `Program.cs:79` is real, but it sits in a demo's one-line instruction, and the model will still understand it, so there is no meaningful behavior effect."
+  ]
+ },
+ "cost_usd": 0.0806398,
+ "raw_output": "F1: FIX \u2014 Confirmed: the agent at `Program.cs:82` omits `RetainArgumentTypes`, so the OpenAI connector stringifies every tool argument and they reach the MCP tool that way; it also drops `Temperature = 0`. If the model passes a numeric or boolean argument such as `perPage`, a type-validating server could reject the call (the server schema is unverified). This affects only people running this demo's new agent step; reusing `executionSettings` fixes it.\nF2: SKIP \u2014 The \"GitGub\" typo at `Program.cs:79` is real, but it sits in a demo's one-line instruction, and the model will still understand it, so there is no meaningful behavior effect."
+}

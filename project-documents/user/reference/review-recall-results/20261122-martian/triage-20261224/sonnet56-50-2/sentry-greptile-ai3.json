@@ -1,0 +1,65 @@
+{
+ "case": "sentry-greptile-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A top-events request on an allowlisted project with `count()` in `field` (the usual Top N chart, on the errors dataset or with `event.type:error`) merges `count()` and `upsampled_count() as count` into one select (`builder/discover.py:336`). The two different expressions share the alias `count`, so the query should fail; without `count()` in `field`, groups are ranked by raw count but plotted weighted. Gated by the allowlist option."
+  ],
+  "1": [
+   "FIX",
+   "With `transformAliasToInputFormat=1` on an upsampled query, `process_results` renames the row key to `upsampled_count() as count`, but the serializer looks up `count()`, so the series silently reads as zero. This needs an allowlisted project and a non-default flag on an error query."
+  ],
+  "2": [
+   "BLOCK",
+   "`sum(sample_weight)` has no fallback, and ingestion sets `sample_rate` only when a client sends a valid one, so older events and SDKs without a rate may be left out of totals or yield NULL on allowlisted projects. The Snuba column default can't be checked from this repo; the fix should count a missing or unset weight as 1."
+  ],
+  "3": [
+   "FIX",
+   "On the discover dataset, `!event.type:error` or `event.type:error OR event.type:transaction` matches the substring, so non-error rows on allowlisted projects are summed by `sample_weight`, giving wrong counts or a failed query. The dashboard-split claim doesn't matter in practice, because the helper receives the outer metrics `dataset` there and returns False."
+  ],
+  "4": [
+   "BLOCK",
+   "An upsampled errors query filtered on `status` (for example `is:unresolved`) becomes a join, but `Column(\"sample_weight\")` has no entity, unlike other columns, so snuba_sdk should reject it. This is a common filter on allowlisted projects; the failure follows from the code but was not run."
+  ],
+  "5": [
+   "SKIP",
+   "True, but the change evidently limits upsampling to plain `count()`, and extending it to `eps`, `epm`, equations and aggregate filters is further scope. The top-events `orderby` mismatch is covered by F1."
+  ],
+  "6": [
+   "SKIP",
+   "The function is public, but calling it by hand only returns the caller's own data, or an error for that request on transactions. The `number` versus `integer` result type has negligible effect."
+  ],
+  "7": [
+   "SKIP",
+   "The 60-second staleness after a rare allowlist change is a documented, intended trade-off with small harm. The unused invalidator and contradictory docstring are cleanup."
+  ],
+  "8": [
+   "SKIP",
+   "Duplication, unreachable RPC branches, comments and whitespace have no behavior effect."
+  ],
+  "9": [
+   "SKIP",
+   "This only affects how test fixtures are built; it is a test-fidelity concern with no production effect."
+  ],
+  "10": [
+   "SKIP",
+   "Missing test coverage only; the concrete defects it points toward are handled in their own findings."
+  ]
+ },
+ "cost_usd": 0.38657759999999997,
+ "raw_output": "Still triaging: checking how the queries are built for F5 and whether public functions reach other datasets for F7.\nF1: BLOCK \u2014 A top-events request on an allowlisted project with `count()` in `field` (the usual Top N chart, on the errors dataset or with `event.type:error`) merges `count()` and `upsampled_count() as count` into one select (`builder/discover.py:336`). The two different expressions share the alias `count`, so the query should fail; without `count()` in `field`, groups are ranked by raw count but plotted weighted. Gated by the allowlist option.\nF2: FIX \u2014 With `transformAliasToInputFormat=1` on an upsampled query, `process_results` renames the row key to `upsampled_count() as count`, but the serializer looks up `count()`, so the series silently reads as zero. This needs an allowlisted project and a non-default flag on an error query.\nF3: BLOCK \u2014 `sum(sample_weight)` has no fallback, and ingestion sets `sample_rate` only when a client sends a valid one, so older events and SDKs without a rate may be left out of totals or yield NULL on allowlisted projects. The Snuba column default can't be checked from this repo; the fix should count a missing or unset weight as 1.\nF4: FIX \u2014 On the discover dataset, `!event.type:error` or `event.type:error OR event.type:transaction` matches the substring, so non-error rows on allowlisted projects are summed by `sample_weight`, giving wrong counts or a failed query. The dashboard-split claim doesn't matter in practice, because the helper receives the outer metrics `dataset` there and returns False.\nF5: BLOCK \u2014 An upsampled errors query filtered on `status` (for example `is:unresolved`) becomes a join, but `Column(\"sample_weight\")` has no entity, unlike other columns, so snuba_sdk should reject it. This is a common filter on allowlisted projects; the failure follows from the code but was not run.\nF6: SKIP \u2014 True, but the change evidently limits upsampling to plain `count()`, and extending it to `eps`, `epm`, equations and aggregate filters is further scope. The top-events `orderby` mismatch is covered by F1.\nF7: SKIP \u2014 The function is public, but calling it by hand only returns the caller's own data, or an error for that request on transactions. The `number` versus `integer` result type has negligible effect.\nF8: SKIP \u2014 The 60-second staleness after a rare allowlist change is a documented, intended trade-off with small harm. The unused invalidator and contradictory docstring are cleanup.\nF9: SKIP \u2014 Duplication, unreachable RPC branches, comments and whitespace have no behavior effect.\nF10: SKIP \u2014 This only affects how test fixtures are built; it is a test-fidelity concern with no production effect.\nF11: SKIP \u2014 Missing test coverage only; the concrete defects it points toward are handled in their own findings."
+}

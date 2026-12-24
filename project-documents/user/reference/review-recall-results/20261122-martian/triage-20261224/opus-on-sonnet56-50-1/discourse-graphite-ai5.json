@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai5",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`header-extra-info` renders inside an unclassed Ember wrapper div. That div is the real flex item, so it keeps `min-width: auto` around a `white-space: nowrap` title. On any desktop topic page with a long title, the docked header no longer shows an ellipsis; the title squeezes or overflows the main nav/login panel. This is the default path with no flag, and the old float layout truncated correctly."
+  ],
+  "1": [
+   "FIX",
+   "`.small-action-desc` is now a flex item with no `flex-grow`, so it shrinks to its content. The `float: right` delete/edit buttons then sit just after the text instead of at the row's right edge. Only users who can edit or delete small-action posts see this, and the buttons still work."
+  ],
+  "2": [
+   "FIX",
+   "`mobile/topic-post.scss:520-522` still applies `margin-left: -40px` to `.custom-message`, but the 4em padding it offset is now 1.5% beside a separate 45px icon column. On mobile, small-action posts with a custom message have their text pulled over the icon, which makes it partly unreadable. No flag limits this, but it only affects posts that carry a message."
+  ],
+  "3": [
+   "SKIP",
+   "IE9 does lack flexbox, so the panel would stack below the logo. However, the README calls IE9 the \"absolute minimum spec browser\" that \"may not be fully functional\", and the header stays usable, so this is a cosmetic loss on a browser with only nominal support."
+  ]
+ },
+ "cost_usd": 0.345318,
+ "raw_output": "F1: BLOCK \u2014 `header-extra-info` renders inside an unclassed Ember wrapper div. That div is the real flex item, so it keeps `min-width: auto` around a `white-space: nowrap` title. On any desktop topic page with a long title, the docked header no longer shows an ellipsis; the title squeezes or overflows the main nav/login panel. This is the default path with no flag, and the old float layout truncated correctly.\nF2: FIX \u2014 `.small-action-desc` is now a flex item with no `flex-grow`, so it shrinks to its content. The `float: right` delete/edit buttons then sit just after the text instead of at the row's right edge. Only users who can edit or delete small-action posts see this, and the buttons still work.\nF3: FIX \u2014 `mobile/topic-post.scss:520-522` still applies `margin-left: -40px` to `.custom-message`, but the 4em padding it offset is now 1.5% beside a separate 45px icon column. On mobile, small-action posts with a custom message have their text pulled over the icon, which makes it partly unreadable. No flag limits this, but it only affects posts that carry a message.\nF4: SKIP \u2014 IE9 does lack flexbox, so the panel would stack below the logo. However, the README calls IE9 the \"absolute minimum spec browser\" that \"may not be fully functional\", and the header stays usable, so this is a cosmetic loss on a browser with only nominal support."
+}

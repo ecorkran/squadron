@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "On `no_ember` pages and in the `<noscript>` header, `.row` is the only flex child, so `.panel`'s `margin-left: auto` and `order` do nothing and the login button no longer sits at the right edge. Only anonymous visitors on these secondary pages see it, and the button still works."
+  ],
+  "1": [
+   "BLOCK",
+   "On desktop wider than 570px, scrolling a topic with a long title puts the full `nowrap` title width into the flex row. The wrapper and `.panel` then shrink together, and `.panel`'s floated icons can wrap onto extra lines in the main header, for anonymous and signed-in readers alike."
+  ],
+  "2": [
+   "FIX",
+   "`.small-action-desc` no longer fills the row, so the floated delete and edit buttons sit beside the text instead of at the right edge. Only users who can edit or delete the small action see them, and they still work."
+  ],
+  "3": [
+   "FIX",
+   "On mobile, a small action with a custom message still gets `margin-left: -40px`, which was meant to offset the removed `4em` padding. The message is pulled into the icon column and can overlap the vertically centred icon."
+  ]
+ },
+ "cost_usd": 0.14576869999999997,
+ "raw_output": "F1: FIX \u2014 On `no_ember` pages and in the `<noscript>` header, `.row` is the only flex child, so `.panel`'s `margin-left: auto` and `order` do nothing and the login button no longer sits at the right edge. Only anonymous visitors on these secondary pages see it, and the button still works.\nF2: BLOCK \u2014 On desktop wider than 570px, scrolling a topic with a long title puts the full `nowrap` title width into the flex row. The wrapper and `.panel` then shrink together, and `.panel`'s floated icons can wrap onto extra lines in the main header, for anonymous and signed-in readers alike.\nF3: FIX \u2014 `.small-action-desc` no longer fills the row, so the floated delete and edit buttons sit beside the text instead of at the right edge. Only users who can edit or delete the small action see them, and they still work.\nF4: FIX \u2014 On mobile, a small action with a custom message still gets `margin-left: -40px`, which was meant to offset the removed `4em` padding. The message is pulled into the icon column and can overlap the vertically centred icon."
+}

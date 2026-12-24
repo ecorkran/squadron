@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`where(email: email)` is case-sensitive and nothing normalizes the signup address, so changing the case of a blocked address (e.g. `Bad@spam.org`) gets past the block. Exposure is limited because no app code adds `BlockedEmail` rows, so it only applies to rows loaded manually; downcase on both store and lookup."
+  ],
+  "1": [
+   "FIX",
+   "`valid?` then `save` counts a `do_nothing` match twice on signup, and a failed `save!` (`create_for_email`, `EmailToken.confirm`) rolls the count and `last_match_at` back to nothing. Only the match statistics on manually loaded rows are wrong; blocking itself still works."
+  ],
+  "2": [
+   "FIX",
+   "any server email error on signup, including \"already taken\" or a disallowed domain, adds the address to `rejectedEmails`, and the inline validation then calls it an invalid email. The flash still shows the server's real message, so the harm is a misleading inline hint."
+  ],
+  "3": [
+   "SKIP",
+   "this is only missing test coverage with no behaviour effect of its own; the actual statistics defect is covered by F2."
+  ]
+ },
+ "cost_usd": 0.08292830000000001,
+ "raw_output": "F1: FIX \u2014 `where(email: email)` is case-sensitive and nothing normalizes the signup address, so changing the case of a blocked address (e.g. `Bad@spam.org`) gets past the block. Exposure is limited because no app code adds `BlockedEmail` rows, so it only applies to rows loaded manually; downcase on both store and lookup.\nF2: FIX \u2014 `valid?` then `save` counts a `do_nothing` match twice on signup, and a failed `save!` (`create_for_email`, `EmailToken.confirm`) rolls the count and `last_match_at` back to nothing. Only the match statistics on manually loaded rows are wrong; blocking itself still works.\nF3: FIX \u2014 any server email error on signup, including \"already taken\" or a disallowed domain, adds the address to `rejectedEmails`, and the inline validation then calls it an invalid email. The flash still shows the server's real message, so the harm is a misleading inline hint.\nF4: SKIP \u2014 this is only missing test coverage with no behaviour effect of its own; the actual statistics defect is covered by F2."
+}

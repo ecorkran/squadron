@@ -1,0 +1,75 @@
+{
+ "case": "sentry-greptile-ai5",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Error timestamps are epoch seconds (nodestore `timestamp`), while rrweb event timestamps are milliseconds. On every real replay with errors, all errors therefore sort before the first breadcrumb, and each further page repeats all of them. This breaks the ordering the change was written to provide; it is limited to orgs with the `replay-ai-summaries` and `gen-ai-features` flags."
+  ],
+  "1": [
+   "FIX",
+   "`ErrorDetectorValidator.create` overrides the base method and never sets `owner_user_id` or `owner_team_id`. A POST creating an error detector with an `owner` succeeds, but the validated owner is silently dropped. Only creation of error-type detectors through the new workflow-engine API is affected; update inherits the base handling."
+  ],
+  "2": [
+   "FIX",
+   "`set_default_project_autofix_automation_tuning` writes `sentry:default_autofix_automation_tuning` on the project, but `_is_issue_fixable` reads `sentry:autofix_automation_tuning`. With the fallback now \"off\" instead of \"low\", new projects in orgs that chose a default such as medium or high get no automatic autofix. The key bug is older, but this change makes its effect worse."
+  ],
+  "3": [
+   "FIX",
+   "`drain_mailbox_parallel` gets a 120s processing deadline, but its loop only stops itself after 180s (`BACKOFF_INTERVAL = 3` minutes). A deep or slow mailbox is killed mid-batch, and webhooks already sent but not yet deleted are delivered again. It only affects backlogged mailboxes (60 or more messages) run through taskworker."
+  ],
+  "4": [
+   "SKIP",
+   "The branch does render hardcoded empty data, but `use-table-widget-visualization` is not registered or referenced anywhere else in the repo. It is an unreachable placeholder for unfinished work."
+  ],
+  "5": [
+   "FIX",
+   "The early `return sorted` for an empty search skips the `HIDDEN_ATTRIBUTES` filter. `is_segment`, `project_id` and `received` therefore show by default in the span details drawer and disappear only once the user types a search. The effect is cosmetic, but it defeats the purpose of the filter on the default view."
+  ],
+  "6": [
+   "FIX",
+   "The new query key omits the org slug that the old URL-based key included. Switching orgs in the same session with the same selection (such as an empty project list) can show the previous org's cached attribute names in Explore until the refetch finishes."
+  ],
+  "7": [
+   "SKIP",
+   "`age: 0` with a nonzero `timestamp` is in fact rejected, because `validate_age` sees the truthy timestamp. A report with neither field does pass, but the endpoint only increments a metric by type and is off by default, so there is no real harm."
+  ],
+  "8": [
+   "SKIP",
+   "The old dataclass already required `destination` and `attempts`, so such reports failed before this change too, with an unhandled TypeError instead of a 422. The endpoint is experimental, only records metrics, and is off by default."
+  ],
+  "9": [
+   "FIX",
+   "Unescaped issue titles now sit inside the link text of `[**{title}**]({url})`. Anyone who can send events can craft a title containing `](http://...)` that redirects the link in Sentry's GitHub or GitLab PR comment. Titles were already unescaped before, but this change puts them inside the trusted issue link itself."
+  ],
+  "10": [
+   "FIX",
+   "`replay_id` matches `[\\w-]+` in the URL and now goes to the Snuba query without the `uuid.UUID` check used in `project_replay_details.py`. A malformed ID can therefore cause a server error instead of a 404. It takes a hand-crafted URL and is limited to orgs with the `replay-ai-summaries` flag."
+  ],
+  "11": [
+   "FIX",
+   "The attachment name wrapper lost its overflow handling, so a long, non-wrapping filename can widen the `1fr` grid column and force horizontal scrolling instead of truncating, on the event details page. The trace tabs header and its placeholder also lost alignment and gap, which is a minor visual regression."
+  ],
+  "12": [
+   "SKIP",
+   "This only reports missing tests for title truncation, the environment fallback and an analytics event. It identifies no incorrect behavior."
+  ]
+ },
+ "cost_usd": 1.6172625,
+ "raw_output": "F1: BLOCK \u2014 Error timestamps are epoch seconds (nodestore `timestamp`), while rrweb event timestamps are milliseconds. On every real replay with errors, all errors therefore sort before the first breadcrumb, and each further page repeats all of them. This breaks the ordering the change was written to provide; it is limited to orgs with the `replay-ai-summaries` and `gen-ai-features` flags.\nF2: FIX \u2014 `ErrorDetectorValidator.create` overrides the base method and never sets `owner_user_id` or `owner_team_id`. A POST creating an error detector with an `owner` succeeds, but the validated owner is silently dropped. Only creation of error-type detectors through the new workflow-engine API is affected; update inherits the base handling.\nF3: FIX \u2014 `set_default_project_autofix_automation_tuning` writes `sentry:default_autofix_automation_tuning` on the project, but `_is_issue_fixable` reads `sentry:autofix_automation_tuning`. With the fallback now \"off\" instead of \"low\", new projects in orgs that chose a default such as medium or high get no automatic autofix. The key bug is older, but this change makes its effect worse.\nF4: FIX \u2014 `drain_mailbox_parallel` gets a 120s processing deadline, but its loop only stops itself after 180s (`BACKOFF_INTERVAL = 3` minutes). A deep or slow mailbox is killed mid-batch, and webhooks already sent but not yet deleted are delivered again. It only affects backlogged mailboxes (60 or more messages) run through taskworker.\nF5: SKIP \u2014 The branch does render hardcoded empty data, but `use-table-widget-visualization` is not registered or referenced anywhere else in the repo. It is an unreachable placeholder for unfinished work.\nF6: FIX \u2014 The early `return sorted` for an empty search skips the `HIDDEN_ATTRIBUTES` filter. `is_segment`, `project_id` and `received` therefore show by default in the span details drawer and disappear only once the user types a search. The effect is cosmetic, but it defeats the purpose of the filter on the default view.\nF7: FIX \u2014 The new query key omits the org slug that the old URL-based key included. Switching orgs in the same session with the same selection (such as an empty project list) can show the previous org's cached attribute names in Explore until the refetch finishes.\nF8: SKIP \u2014 `age: 0` with a nonzero `timestamp` is in fact rejected, because `validate_age` sees the truthy timestamp. A report with neither field does pass, but the endpoint only increments a metric by type and is off by default, so there is no real harm.\nF9: SKIP \u2014 The old dataclass already required `destination` and `attempts`, so such reports failed before this change too, with an unhandled TypeError instead of a 422. The endpoint is experimental, only records metrics, and is off by default.\nF10: FIX \u2014 Unescaped issue titles now sit inside the link text of `[**{title}**]({url})`. Anyone who can send events can craft a title containing `](http://...)` that redirects the link in Sentry's GitHub or GitLab PR comment. Titles were already unescaped before, but this change puts them inside the trusted issue link itself.\nF11: FIX \u2014 `replay_id` matches `[\\w-]+` in the URL and now goes to the Snuba query without the `uuid.UUID` check used in `project_replay_details.py`. A malformed ID can therefore cause a server error instead of a 404. It takes a hand-crafted URL and is limited to orgs with the `replay-ai-summaries` flag.\nF12: FIX \u2014 The attachment name wrapper lost its overflow handling, so a long, non-wrapping filename can widen the `1fr` grid column and force horizontal scrolling instead of truncating, on the event details page. The trace tabs header and its placeholder also lost alignment and gap, which is a minor visual regression.\nF13: SKIP \u2014 This only reports missing tests for title truncation, the environment fallback and an analytics event. It identifies no incorrect behavior."
+}

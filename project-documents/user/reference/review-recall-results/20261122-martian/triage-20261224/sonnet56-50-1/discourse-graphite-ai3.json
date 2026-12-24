@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai3",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `should_block?` does an exact match and signup never normalizes the email, so `Bad@spamclub.com` or `bad@SpamClub.com` gets past a block on `bad@spamclub.com`. It only matters once `blocked_emails` has rows, and this change adds no UI or code that creates them; normalize the same way on save and on lookup."
+  ],
+  "1": [
+   "FIX",
+   "True: `valid?` then `save` counts a successful `:do_nothing` signup twice, and save-only paths such as `create_for_email` roll back the count for a blocked address. The effect is wrong `match_count`/`last_match_at` statistics, only for addresses that have a `blocked_emails` row; blocking itself still works."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for more test coverage and shows no behavior defect of its own; the behavior problems it points to are covered by F2."
+  ]
+ },
+ "cost_usd": 0.0662057,
+ "raw_output": "F1: FIX \u2014 True: `should_block?` does an exact match and signup never normalizes the email, so `Bad@spamclub.com` or `bad@SpamClub.com` gets past a block on `bad@spamclub.com`. It only matters once `blocked_emails` has rows, and this change adds no UI or code that creates them; normalize the same way on save and on lookup.\n\nF2: FIX \u2014 True: `valid?` then `save` counts a successful `:do_nothing` signup twice, and save-only paths such as `create_for_email` roll back the count for a blocked address. The effect is wrong `match_count`/`last_match_at` statistics, only for addresses that have a `blocked_emails` row; blocking itself still works.\n\nF3: SKIP \u2014 This only asks for more test coverage and shows no behavior defect of its own; the behavior problems it points to are covered by F2."
+}

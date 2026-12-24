@@ -1,0 +1,25 @@
+{
+ "case": "keycloak-ke36882",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The operator code has no feature check or `update-compatibility` call: `UpgradeLogicFactory` chooses the logic from `spec.update.strategy` alone. Anyone reading the operator guide is wrongly told the Operator will fail without this preview feature, so correct the caution and example in the docs rather than adding a gate."
+  ],
+  "1": [
+   "FIX",
+   "Someone following the documented command who already passes `--features=...` gets two flags, and the appended one wins in `ConfigArgsConfigSource`, dropping their features. Without `--optimized`, `check`/`metadata` can also reach re-augmentation (by code reading, not run) and rebuild the server without those features; tell users to add `rolling-updates` to their existing list (the older `shouldSkipRebuild` mismatch need not be fixed here)."
+  ],
+  "2": [
+   "SKIP",
+   "The gaps are real (the disabled `check` path and exit codes 3 and 4 are unasserted), but these are only missing tests, and both guards and constants read correctly."
+  ]
+ },
+ "cost_usd": 0.21055700000000002,
+ "raw_output": "Checking how a repeated `--features` flag is parsed (F2), then I'll write the verdicts.\nF1: FIX \u2014 The operator code has no feature check or `update-compatibility` call: `UpgradeLogicFactory` chooses the logic from `spec.update.strategy` alone. Anyone reading the operator guide is wrongly told the Operator will fail without this preview feature, so correct the caution and example in the docs rather than adding a gate.\nF2: FIX \u2014 Someone following the documented command who already passes `--features=...` gets two flags, and the appended one wins in `ConfigArgsConfigSource`, dropping their features. Without `--optimized`, `check`/`metadata` can also reach re-augmentation (by code reading, not run) and rebuild the server without those features; tell users to add `rolling-updates` to their existing list (the older `shouldSkipRebuild` mismatch need not be fixed here).\nF3: SKIP \u2014 The gaps are real (the disabled `check` path and exit codes 3 and 4 are unasserted), but these are only missing tests, and both guards and constants read correctly."
+}

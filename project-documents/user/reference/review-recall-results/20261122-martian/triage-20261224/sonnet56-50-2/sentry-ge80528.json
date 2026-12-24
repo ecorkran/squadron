@@ -1,0 +1,20 @@
+{
+ "case": "sentry-ge80528",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  1,
+  2
+ ],
+ "decisions": {
+  "1": [
+   "SKIP",
+   "True: `incident_occurrence.py:168` returns the unconverted `monitor.config`, so the event context carries the integer `schedule_type`. The code was moved verbatim from `mark_failed.py`, so this refactor neither introduced it nor made it worse."
+  ],
+  "2": [
+   "SKIP",
+   "True: `incidents.py:40-53` only checks for an absence of `OK` rows, so short history or `IN_PROGRESS`/`UNKNOWN` rows count toward the threshold. The logic is identical to the old `mark_failed_threshold`, so it predates this move-only change and is no worse for it."
+  ]
+ },
+ "cost_usd": 0.07083,
+ "raw_output": "F1: SKIP \u2014 True: `incident_occurrence.py:168` returns the unconverted `monitor.config`, so the event context carries the integer `schedule_type`. The code was moved verbatim from `mark_failed.py`, so this refactor neither introduced it nor made it worse.\n\nF2: SKIP \u2014 True: `incidents.py:40-53` only checks for an absence of `OK` rows, so short history or `IN_PROGRESS`/`UNKNOWN` rows count toward the threshold. The logic is identical to the old `mark_failed_threshold`, so it predates this move-only change and is no worse for it."
+}

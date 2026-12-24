@@ -1,0 +1,70 @@
+{
+ "case": "discourse-graphite-ai10",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On a fresh install, or any site with no `embed_category` row matching a category name, `[0]` on the empty `PG::Result` raises `IndexError` at `db/migrate/20150818190757_create_embeddable_hosts.rb:9-11`. The migration fails on an ordinary upgrade path, and the uncategorized fallback is never reached."
+  ],
+  "1": [
+   "BLOCK",
+   "Upgrading sites with entries like `http://example.com` or `https://example.com/1234`, which the old matcher accepted, have them inserted verbatim by raw SQL. They never match `uri.host`, so embedding is rejected, and the original setting is deleted."
+  ],
+  "2": [
+   "FIX",
+   "An admin-set `embeddable_hosts` value containing an apostrophe is interpolated unescaped into the migration's `INSERT`. It breaks the upgrade or runs as SQL; quote the value."
+  ],
+  "3": [
+   "FIX",
+   "An admin can save `example.com:8080` through the new UI, but the lookup compares only `uri.host`, so every embed from that host is rejected. A mixed-case host in an `embed_url` also misses, because only the column is lowercased."
+  ],
+  "4": [
+   "FIX",
+   "An admin with a domain whose TLD is longer than five characters (such as `.online`), `localhost` or an IP address fails validation and cannot add it. Migrated rows of this kind also cannot be edited."
+  ],
+  "5": [
+   "FIX",
+   "On these admin-only endpoints, a stale tab updating or deleting a removed host calls a method on `nil` and returns 500. A request missing `embeddable_host` or `host` also returns 500 instead of a validation error or 4xx."
+  ],
+  "6": [
+   "FIX",
+   "In the admin UI, a failed host delete has no `.catch`, so the admin gets no error message."
+  ],
+  "7": [
+   "FIX",
+   "In the admin UI, the buffer is never discarded after save, so reopening the editor shows the typed value rather than the normalized one. With a blank category, the row shows none although the server assigned uncategorized."
+  ],
+  "8": [
+   "SKIP",
+   "The edge cases exist in the code, but no current rest-serialized response reaches them; the embedding response sideloads its collection. The risk is only to future callers."
+  ],
+  "9": [
+   "FIX",
+   "With feed polling, or item URLs whose host has no record, imported topics now go to uncategorized, and the migration deletes the old `embed_category`. This affects only sites using imports, and adding a matching host restores a category."
+  ],
+  "10": [
+   "SKIP",
+   "These are missing or imprecise tests with no behavior effect."
+  ],
+  "11": [
+   "SKIP",
+   "The fabricator file names are swapped, but all fabricator files are loaded, so behavior is unaffected."
+  ]
+ },
+ "cost_usd": 0.16289420000000002,
+ "raw_output": "F1: BLOCK \u2014 On a fresh install, or any site with no `embed_category` row matching a category name, `[0]` on the empty `PG::Result` raises `IndexError` at `db/migrate/20150818190757_create_embeddable_hosts.rb:9-11`. The migration fails on an ordinary upgrade path, and the uncategorized fallback is never reached.\nF2: BLOCK \u2014 Upgrading sites with entries like `http://example.com` or `https://example.com/1234`, which the old matcher accepted, have them inserted verbatim by raw SQL. They never match `uri.host`, so embedding is rejected, and the original setting is deleted.\nF3: FIX \u2014 An admin-set `embeddable_hosts` value containing an apostrophe is interpolated unescaped into the migration's `INSERT`. It breaks the upgrade or runs as SQL; quote the value.\nF4: FIX \u2014 An admin can save `example.com:8080` through the new UI, but the lookup compares only `uri.host`, so every embed from that host is rejected. A mixed-case host in an `embed_url` also misses, because only the column is lowercased.\nF5: FIX \u2014 An admin with a domain whose TLD is longer than five characters (such as `.online`), `localhost` or an IP address fails validation and cannot add it. Migrated rows of this kind also cannot be edited.\nF6: FIX \u2014 On these admin-only endpoints, a stale tab updating or deleting a removed host calls a method on `nil` and returns 500. A request missing `embeddable_host` or `host` also returns 500 instead of a validation error or 4xx.\nF7: FIX \u2014 In the admin UI, a failed host delete has no `.catch`, so the admin gets no error message.\nF8: FIX \u2014 In the admin UI, the buffer is never discarded after save, so reopening the editor shows the typed value rather than the normalized one. With a blank category, the row shows none although the server assigned uncategorized.\nF9: SKIP \u2014 The edge cases exist in the code, but no current rest-serialized response reaches them; the embedding response sideloads its collection. The risk is only to future callers.\nF10: FIX \u2014 With feed polling, or item URLs whose host has no record, imported topics now go to uncategorized, and the migration deletes the old `embed_category`. This affects only sites using imports, and adding a matching host restores a category.\nF11: SKIP \u2014 These are missing or imprecise tests with no behavior effect.\nF12: SKIP \u2014 The fabricator file names are swapped, but all fabricator files are loaded, so behavior is unaffected."
+}

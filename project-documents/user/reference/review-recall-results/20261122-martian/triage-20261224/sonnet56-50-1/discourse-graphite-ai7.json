@@ -1,0 +1,15 @@
+{
+ "case": "discourse-graphite-ai7",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed against the diff at all five sites: default light-theme users see changed colors on ordinary pages, most visibly the bold `.topic-meta-data h5 a` link fading from 30% to 70% lightness, and `.name`/`h3` now matching their `.title`/`h4` neighbors. The harm is cosmetic, so restore the old pairs (30/70, 70/30, 30/70 for both `.name` rules, 20/80) without holding the merge."
+  ]
+ },
+ "cost_usd": 0.1239246,
+ "raw_output": "F1: FIX \u2014 Confirmed against the diff at all five sites: default light-theme users see changed colors on ordinary pages, most visibly the bold `.topic-meta-data h5 a` link fading from 30% to 70% lightness, and `.name`/`h3` now matching their `.title`/`h4` neighbors. The harm is cosmetic, so restore the old pairs (30/70, 70/30, 30/70 for both `.name` rules, 20/80) without holding the merge."
+}

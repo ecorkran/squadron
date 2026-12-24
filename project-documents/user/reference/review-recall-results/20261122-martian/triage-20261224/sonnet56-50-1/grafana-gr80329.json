@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr80329",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed at lines 534\u2013579: with annotation retention configured (off by default), every cleanup run logs at Error level even when the batch is empty, and the three \"to clean\" lines dump the whole ID slice with an always-nil `err`. This causes false alerts and log bloat; the tag-cleanup logs run only when annotations were actually deleted."
+  ],
+  "1": [
+   "FIX",
+   "`cleanup.go:77` now runs all eight cleanup jobs every minute instead of every 10, on the ordinary path for any instance running the cleanup service. Nothing in the change calls for it, and it adds up to 10x the background database and filesystem work, so restore 10 minutes."
+  ],
+  "2": [
+   "FIX",
+   "If `cleanupjob_batchsize` (no upper bound, default 100) is set above 65,535 and that many rows match, the one-placeholder-per-ID delete exceeds the Postgres limit (and MySQL's with server-side prepares) and fails on every run. The old subquery form did not have this limit."
+  ],
+  "3": [
+   "FIX",
+   "On SQLite with a batch size above 999 (non-default), `fmt.Sprintf` recopies the growing list for every ID, which amounts to gigabytes of copying per batch at around 32k IDs, as in the new test. A `strings.Builder` is a small, safe fix."
+  ],
+  "4": [
+   "SKIP",
+   "This is only missing test coverage for error, cancellation and guard paths, with no behaviour defect shown."
+  ]
+ },
+ "cost_usd": 0.09227769999999999,
+ "raw_output": "F1: FIX \u2014 Confirmed at lines 534\u2013579: with annotation retention configured (off by default), every cleanup run logs at Error level even when the batch is empty, and the three \"to clean\" lines dump the whole ID slice with an always-nil `err`. This causes false alerts and log bloat; the tag-cleanup logs run only when annotations were actually deleted.\nF2: FIX \u2014 `cleanup.go:77` now runs all eight cleanup jobs every minute instead of every 10, on the ordinary path for any instance running the cleanup service. Nothing in the change calls for it, and it adds up to 10x the background database and filesystem work, so restore 10 minutes.\nF3: FIX \u2014 If `cleanupjob_batchsize` (no upper bound, default 100) is set above 65,535 and that many rows match, the one-placeholder-per-ID delete exceeds the Postgres limit (and MySQL's with server-side prepares) and fails on every run. The old subquery form did not have this limit.\nF4: FIX \u2014 On SQLite with a batch size above 999 (non-default), `fmt.Sprintf` recopies the growing list for every ID, which amounts to gigabytes of copying per batch at around 32k IDs, as in the new test. A `strings.Builder` is a small, safe fix.\nF5: SKIP \u2014 This is only missing test coverage for error, cancellation and guard paths, with no behaviour defect shown."
+}

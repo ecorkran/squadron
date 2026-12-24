@@ -1,0 +1,25 @@
+{
+ "case": "keycloak-ke40940",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The three `getSubGroupsStream` overloads (`GroupAdapter.java:256-268`) and the parent loop (`GroupUtils.java:47-60`) still dereference a possibly-null group when it is deleted mid-request, giving an NPE on child listing or search with hierarchy. These lines predate the change and the trigger is a narrow race, but they leave the delete-while-reading problem this change addresses only partly fixed."
+  ],
+  "1": [
+   "SKIP",
+   "The null does break the Javadoc, but only for a group deleted mid-request, and the sole caller (`populateSubGroupCount`) stores it in a boxed `Long` without unboxing. At worst the admin UI briefly shows an expander on a group that no longer exists."
+  ],
+  "2": [
+   "FIX",
+   "In the new test, the reader thread is never joined, so a failure from an in-flight request can be missed. If a `remove()` throws, `deletedAll` stays false and the non-daemon thread keeps sending requests during later tests; this affects only the test suite."
+  ]
+ },
+ "cost_usd": 0.0819088,
+ "raw_output": "F1: FIX \u2014 The three `getSubGroupsStream` overloads (`GroupAdapter.java:256-268`) and the parent loop (`GroupUtils.java:47-60`) still dereference a possibly-null group when it is deleted mid-request, giving an NPE on child listing or search with hierarchy. These lines predate the change and the trigger is a narrow race, but they leave the delete-while-reading problem this change addresses only partly fixed.\nF2: SKIP \u2014 The null does break the Javadoc, but only for a group deleted mid-request, and the sole caller (`populateSubGroupCount`) stores it in a boxed `Long` without unboxing. At worst the admin UI briefly shows an expander on a group that no longer exists.\nF3: FIX \u2014 In the new test, the reader thread is never joined, so a failure from an in-flight request can be missed. If a `remove()` throws, `deletedAll` stays false and the non-daemon thread keeps sending requests during later tests; this affects only the test suite."
+}

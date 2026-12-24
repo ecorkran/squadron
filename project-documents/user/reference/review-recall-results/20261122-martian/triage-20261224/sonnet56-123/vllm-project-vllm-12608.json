@@ -1,0 +1,20 @@
+{
+ "case": "vllm-project-vllm-12608",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With prefix caching on, a waiting request that has cache hits but doesn't fit under memory pressure gets its zero-ref blocks re-appended by `_untouch` head-first at the free-queue tail. Block 0 is then evicted before its descendants, stranding the rest of the cached chain, and the unused blocks look recently used; this costs cache hits but does not produce wrong results, and the old check-before-touch code did not do it."
+  ],
+  "1": [
+   "SKIP",
+   "The docstring and comment inaccuracies are real, including the omitted `None` return, but they have no behavior effect and both scheduler callers already handle `None`."
+  ]
+ },
+ "cost_usd": 0.11627959999999998,
+ "raw_output": "F1: FIX \u2014 With prefix caching on, a waiting request that has cache hits but doesn't fit under memory pressure gets its zero-ref blocks re-appended by `_untouch` head-first at the free-queue tail. Block 0 is then evicted before its descendants, stranding the rest of the cached chain, and the unused blocks look recently used; this costs cache hits but does not produce wrong results, and the old check-before-touch code did not do it.\nF2: SKIP \u2014 The docstring and comment inaccuracies are real, including the omitted `None` return, but they have no behavior effect and both scheduler callers already handle `None`."
+}

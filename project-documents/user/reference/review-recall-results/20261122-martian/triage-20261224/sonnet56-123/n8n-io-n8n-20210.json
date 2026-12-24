@@ -1,0 +1,50 @@
+{
+ "case": "n8n-io-n8n-20210",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`UserApiHelper.create()` defaults `lastName` to `User` plus 8 random characters, but `user-service.spec.ts:10` expects exactly `'User'`. The newly added test fails on every run."
+  ],
+  "1": [
+   "FIX",
+   "The asserted text is the field's permanent `infoText` (`ChangePasswordModal.vue:99`), so the weak-password test passes even if validation is removed. It replaces deleted Cypress coverage with a check that proves nothing; this affects the test suite only."
+  ],
+  "2": [
+   "FIX",
+   "The discarded `isVisible()` results, the one-shot URL read and the toast-only delete checks mean a late redirect, or a delete that shows the toast but leaves the user listed, would go unnoticed. This affects the test suite only."
+  ],
+  "3": [
+   "SKIP",
+   "The listed gaps are accurate, but they are missing test coverage with no behavior effect."
+  ],
+  "4": [
+   "FIX",
+   "`create()` logs the calling request context in as the invitee, including the isolated `api` fixture, so a second `create()` on that context would try to invite as a member and fail. No current test does this, and the hidden login that current tests rely on behaves as intended, so only future test authors hit it."
+  ],
+  "5": [
+   "SKIP",
+   "`delete()` has no callers, and a missing invite URL would still fail the test, only with a less helpful message. This is test-helper code with small harm."
+  ],
+  "6": [
+   "SKIP",
+   "`withUser` does leave its context open and without the interceptors, but it is used twice in tests that only log in and view personal settings, so there is no demonstrated effect on their results."
+  ],
+  "7": [
+   "SKIP",
+   "`clickTransferUser` and `emailBox` have no callers, so this is unused test code with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1802475,
+ "raw_output": "F1: BLOCK \u2014 `UserApiHelper.create()` defaults `lastName` to `User` plus 8 random characters, but `user-service.spec.ts:10` expects exactly `'User'`. The newly added test fails on every run.\nF2: FIX \u2014 The asserted text is the field's permanent `infoText` (`ChangePasswordModal.vue:99`), so the weak-password test passes even if validation is removed. It replaces deleted Cypress coverage with a check that proves nothing; this affects the test suite only.\nF3: FIX \u2014 The discarded `isVisible()` results, the one-shot URL read and the toast-only delete checks mean a late redirect, or a delete that shows the toast but leaves the user listed, would go unnoticed. This affects the test suite only.\nF4: SKIP \u2014 The listed gaps are accurate, but they are missing test coverage with no behavior effect.\nF5: FIX \u2014 `create()` logs the calling request context in as the invitee, including the isolated `api` fixture, so a second `create()` on that context would try to invite as a member and fail. No current test does this, and the hidden login that current tests rely on behaves as intended, so only future test authors hit it.\nF6: SKIP \u2014 `delete()` has no callers, and a missing invite URL would still fail the test, only with a less helpful message. This is test-helper code with small harm.\nF7: SKIP \u2014 `withUser` does leave its context open and without the interceptors, but it is used twice in tests that only log in and view personal settings, so there is no demonstrated effect on their results.\nF8: SKIP \u2014 `clickTransferUser` and `emailBox` have no callers, so this is unused test code with no behavior effect."
+}

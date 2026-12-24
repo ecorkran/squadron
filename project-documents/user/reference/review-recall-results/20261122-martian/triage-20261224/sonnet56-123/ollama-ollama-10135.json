@@ -1,0 +1,40 @@
+{
+ "case": "ollama-ollama-10135",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`render()` draws only the first `termHeight-1` states, so `ollama create` from a directory with more files than that (or any pull or create in a short pane) hides running uploads and later statuses, including \"success\", and looks hung. This change introduced it, but it affects only the display; draw the tail of the list instead."
+  ],
+  "1": [
+   "FIX",
+   "When the list is truncated, a trailing `\\n` is still printed and `p.pos` is set to `len(p.states)` rather than the number of lines drawn. This leaves a stray blank line and can move the cursor too far up (e.g. after the terminal is made taller); fix it together with F1."
+  ],
+  "2": [
+   "FIX",
+   "A pty with no window size set can report 0 rows without an error, making the range zero or negative, so all progress output disappears where it was drawn before. The trigger is uncommon; fall back to the default when `termHeight <= 0` and draw at least one line."
+  ],
+  "3": [
+   "FIX",
+   "When one blob upload fails during `ollama create` with several files or adapters, the context-less errgroup keeps running and starting the other uploads, possibly transferring gigabytes before returning the error. The old sequential loops stopped at the first failure."
+  ],
+  "4": [
+   "SKIP",
+   "This only asks for more test coverage and has no behavior effect."
+  ],
+  "5": [
+   "SKIP",
+   "True, but it only affects the text of a test failure message (`req.Name` is printed where `req.Model` is checked)."
+  ]
+ },
+ "cost_usd": 0.0621826,
+ "raw_output": "F1: FIX \u2014 `render()` draws only the first `termHeight-1` states, so `ollama create` from a directory with more files than that (or any pull or create in a short pane) hides running uploads and later statuses, including \"success\", and looks hung. This change introduced it, but it affects only the display; draw the tail of the list instead.\nF2: FIX \u2014 When the list is truncated, a trailing `\\n` is still printed and `p.pos` is set to `len(p.states)` rather than the number of lines drawn. This leaves a stray blank line and can move the cursor too far up (e.g. after the terminal is made taller); fix it together with F1.\nF3: FIX \u2014 A pty with no window size set can report 0 rows without an error, making the range zero or negative, so all progress output disappears where it was drawn before. The trigger is uncommon; fall back to the default when `termHeight <= 0` and draw at least one line.\nF4: FIX \u2014 When one blob upload fails during `ollama create` with several files or adapters, the context-less errgroup keeps running and starting the other uploads, possibly transferring gigabytes before returning the error. The old sequential loops stopped at the first failure.\nF5: SKIP \u2014 This only asks for more test coverage and has no behavior effect.\nF6: SKIP \u2014 True, but it only affects the text of a test failure message (`req.Name` is printed where `req.Model` is checked)."
+}

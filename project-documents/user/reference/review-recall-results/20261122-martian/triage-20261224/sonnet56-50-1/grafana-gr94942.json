@@ -1,0 +1,30 @@
+{
+ "case": "grafana-gr94942",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "Both branches do return `false`, but turning SQL expressions off is evidently intended now that the engine is a stub. Honouring the flag would only move the failure to `NewSQLCommand`, so the convoluted helper is a cleanup issue with no behaviour effect."
+  ],
+  "1": [
+   "FIX",
+   "With `expressionParser` off (the other path at `nodes.go:160`), any `sql` expression, from the UI behind the `sqlExpressions` toggle or from a direct API call, reaches the stub `RunCommands`. The user gets \"error reading SQL command\" as if their query were invalid, and the raw SQL is logged at Error and Warn."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for missing tests and has no behaviour effect."
+  ],
+  "3": [
+   "SKIP",
+   "The UI option appears only with the `sqlExpressions` toggle on, and the engine removal is evidently deliberate. What remains is stale DuckDB wording and naming, and the misleading failure is already covered by F2."
+  ]
+ },
+ "cost_usd": 0.12074280000000001,
+ "raw_output": "F1: SKIP \u2014 Both branches do return `false`, but turning SQL expressions off is evidently intended now that the engine is a stub. Honouring the flag would only move the failure to `NewSQLCommand`, so the convoluted helper is a cleanup issue with no behaviour effect.\nF2: FIX \u2014 With `expressionParser` off (the other path at `nodes.go:160`), any `sql` expression, from the UI behind the `sqlExpressions` toggle or from a direct API call, reaches the stub `RunCommands`. The user gets \"error reading SQL command\" as if their query were invalid, and the raw SQL is logged at Error and Warn.\nF3: SKIP \u2014 This only asks for missing tests and has no behaviour effect.\nF4: SKIP \u2014 The UI option appears only with the `sqlExpressions` toggle on, and the engine removal is evidently deliberate. What remains is stale DuckDB wording and naming, and the misleading failure is already covered by F2."
+}

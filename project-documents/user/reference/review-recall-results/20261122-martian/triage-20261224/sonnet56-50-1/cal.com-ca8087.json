@@ -1,0 +1,25 @@
+{
+ "case": "cal.com-ca8087",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `import()` runs as soon as the object is built, so all 28 apps still load on first import of `@calcom/app-store`, and the apparent aim of deferring them is not met. Every importer is affected, but load cost is about what the old static imports cost, and a broken module failing as an unhandled rejection is an unlikely trigger."
+  ],
+  "1": [
+   "FIX",
+   "The floating deletions mostly predate this change, but a `getCalendar` rejection in the reschedule `forEach(async \u2026)` callbacks (tRPC reschedule, plus the vital and wipemycalother apps) is now unhandled, where it used to throw into the caller or its `try/catch`. The recurring-cancel loop at `handleCancelBooking.ts:460` already failed to include its deletes in `Promise.all` before this change, so awaiting these paths is worthwhile but need not hold the merge."
+  ],
+  "2": [
+   "SKIP",
+   "It only asks for missing tests, which has no behaviour effect; the concrete async problems are covered by F2."
+  ]
+ },
+ "cost_usd": 0.1321928,
+ "raw_output": "F1: FIX \u2014 True: `import()` runs as soon as the object is built, so all 28 apps still load on first import of `@calcom/app-store`, and the apparent aim of deferring them is not met. Every importer is affected, but load cost is about what the old static imports cost, and a broken module failing as an unhandled rejection is an unlikely trigger.\nF2: FIX \u2014 The floating deletions mostly predate this change, but a `getCalendar` rejection in the reschedule `forEach(async \u2026)` callbacks (tRPC reschedule, plus the vital and wipemycalother apps) is now unhandled, where it used to throw into the caller or its `try/catch`. The recurring-cancel loop at `handleCancelBooking.ts:460` already failed to include its deletes in `Promise.all` before this change, so awaiting these paths is worthwhile but need not hold the merge.\nF3: SKIP \u2014 It only asks for missing tests, which has no behaviour effect; the concrete async problems are covered by F2."
+}

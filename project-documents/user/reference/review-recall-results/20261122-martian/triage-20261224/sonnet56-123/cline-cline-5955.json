@@ -1,0 +1,45 @@
+{
+ "case": "cline-cline-5955",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On the no-shell-integration and empty-output paths, the new `getLatestTerminalOutput()` calls (`TerminalProcess.ts:198`, `:229`) are unguarded, so a clipboard or VS Code command failure rejects `run()` before `completed` or `continue`. The command tool then hangs with the terminal left busy; the trigger is uncommon but these are ordinary, ungated paths, and catching inside the first helper and reusing its result fixes it."
+  ],
+  "1": [
+   "FIX",
+   "`ask` rejects whenever a later message supersedes the pending `command_output` ask (`index.ts:845-846`) or the task is aborted, which happens in normal use. Each such case is recorded as a `STREAM_TIMEOUT` hang, which corrupts that metric but has no effect on the user."
+  ],
+  "2": [
+   "FIX",
+   "The `BUFFER_STUCK` timer spans the whole `ask`, so a user who takes over 30s to respond during a long command is logged as a stuck buffer. Any command running over 60s is also logged as a hang, so both hang metrics are misleading."
+  ],
+  "3": [
+   "FIX",
+   "Commands that legitimately print nothing are logged as `TIMEOUT` capture failures. They are then usually counted as successful clipboard captures just because the terminal has some text, which skews both metrics on a common path."
+  ],
+  "4": [
+   "FIX",
+   "When the clipboard fallback fails, the `catch` at `TerminalProcess.ts:37-39` only logs to the console, so `CLIPBOARD_FAILED` is never emitted and the failure is missing from telemetry. The unused `MANUAL_PASTE` and `CANCELLED` values have no behavior effect on their own."
+  ],
+  "5": [
+   "SKIP",
+   "This is a typing nicety; all current call sites pass one of the three documented values."
+  ],
+  "6": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own, and the underlying defects are covered by the findings above."
+  ]
+ },
+ "cost_usd": 0.1289769,
+ "raw_output": "F1: BLOCK \u2014 On the no-shell-integration and empty-output paths, the new `getLatestTerminalOutput()` calls (`TerminalProcess.ts:198`, `:229`) are unguarded, so a clipboard or VS Code command failure rejects `run()` before `completed` or `continue`. The command tool then hangs with the terminal left busy; the trigger is uncommon but these are ordinary, ungated paths, and catching inside the first helper and reusing its result fixes it.\nF2: FIX \u2014 `ask` rejects whenever a later message supersedes the pending `command_output` ask (`index.ts:845-846`) or the task is aborted, which happens in normal use. Each such case is recorded as a `STREAM_TIMEOUT` hang, which corrupts that metric but has no effect on the user.\nF3: FIX \u2014 The `BUFFER_STUCK` timer spans the whole `ask`, so a user who takes over 30s to respond during a long command is logged as a stuck buffer. Any command running over 60s is also logged as a hang, so both hang metrics are misleading.\nF4: FIX \u2014 Commands that legitimately print nothing are logged as `TIMEOUT` capture failures. They are then usually counted as successful clipboard captures just because the terminal has some text, which skews both metrics on a common path.\nF5: FIX \u2014 When the clipboard fallback fails, the `catch` at `TerminalProcess.ts:37-39` only logs to the console, so `CLIPBOARD_FAILED` is never emitted and the failure is missing from telemetry. The unused `MANUAL_PASTE` and `CANCELLED` values have no behavior effect on their own.\nF6: SKIP \u2014 This is a typing nicety; all current call sites pass one of the three documented values.\nF7: SKIP \u2014 Missing tests have no behavior effect of their own, and the underlying defects are covered by the findings above."
+}

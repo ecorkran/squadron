@@ -1,0 +1,45 @@
+{
+ "case": "ollama-ollama-9654",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Under `-tags=integration,models`, earlier tests (or a long `TestModelsGenerate` before `TestModelsEmbed`) use up the elapsed-since-package-init budget, which is compared against time remaining. Model subtests are then skipped and the run still passes; this only affects the opt-in model tests."
+  ],
+  "1": [
+   "FIX",
+   "On a machine without the models, the 10-second and 1-minute contexts must also cover server start and `PullIfMissing`, so these opt-in integration tests fail for reasons unrelated to the API."
+  ],
+  "2": [
+   "SKIP",
+   "The order is real, but the size check reads the local model's size from `client.List`, so it needs the model pulled first. The cost is bandwidth and time in an opt-in model sweep."
+  ],
+  "3": [
+   "SKIP",
+   "The race, leak and late `t.Errorf` arise only after a test has already stalled or timed out. The same harness pattern already existed in `DoGenerate`."
+  ],
+  "4": [
+   "FIX",
+   "When `Generate` or `Chat` fails in these integration tests, the message omits `genErr`, so the cause is lost. A missing `CreatedAt` is also misreported as `total_duration`."
+  ],
+  "5": [
+   "SKIP",
+   "This is duplication and a missing `t.Helper()` in test code, with no effect on behavior."
+  ],
+  "6": [
+   "SKIP",
+   "This is a documentation-only gap for an opt-in build tag."
+  ]
+ },
+ "cost_usd": 2.2565695,
+ "raw_output": "F1: FIX \u2014 Under `-tags=integration,models`, earlier tests (or a long `TestModelsGenerate` before `TestModelsEmbed`) use up the elapsed-since-package-init budget, which is compared against time remaining. Model subtests are then skipped and the run still passes; this only affects the opt-in model tests.\nF2: FIX \u2014 On a machine without the models, the 10-second and 1-minute contexts must also cover server start and `PullIfMissing`, so these opt-in integration tests fail for reasons unrelated to the API.\nF3: SKIP \u2014 The order is real, but the size check reads the local model's size from `client.List`, so it needs the model pulled first. The cost is bandwidth and time in an opt-in model sweep.\nF4: SKIP \u2014 The race, leak and late `t.Errorf` arise only after a test has already stalled or timed out. The same harness pattern already existed in `DoGenerate`.\nF5: FIX \u2014 When `Generate` or `Chat` fails in these integration tests, the message omits `genErr`, so the cause is lost. A missing `CreatedAt` is also misreported as `total_duration`.\nF6: SKIP \u2014 This is duplication and a missing `t.Helper()` in test code, with no effect on behavior.\nF7: SKIP \u2014 This is a documentation-only gap for an opt-in build tag."
+}

@@ -1,0 +1,45 @@
+{
+ "case": "discourse-graphite-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The second `downsize` replaces the first, so the five-argument call at `resize_emoji.rb:14` raises `ArgumentError`. Every custom emoji resize job fails (emoji are admin-uploaded), and they are never shrunk."
+  ],
+  "1": [
+   "BLOCK",
+   "The client now applies 10 MB to every upload whatever the site settings say, so users are refused attachments an admin has allowed above 10 MB. Files between the configured limit and 10 MB that aren't downsized upload fully before the server rejects them."
+  ],
+  "2": [
+   "FIX",
+   "For images over `max_image_size_kb`, SVGs are rewritten in place by ImageMagick, and GIFs lose their animation if `allow_animated_thumbnails` is off. With it on (the default), `gifsicle --resize-fit 80%` isn't a valid `WxH` geometry, so oversized GIFs are still rejected."
+  ],
+  "3": [
+   "FIX",
+   "An API URL upload of an image over 10 MB is truncated by `FileHelper.download`, and the new loop can shrink it under the limit, so a damaged image is accepted. Truncated attachments could already be accepted before this change."
+  ],
+  "4": [
+   "FIX",
+   "When a downsize exits non-zero (for example on an oversized GIF), it is retried five times with nothing logged, and the user only gets a \"too large\" error."
+  ],
+  "5": [
+   "SKIP",
+   "The cost is capped at five passes and applies only to oversized images, which were rejected before. The extra quality loss is modest and part of the intended auto-shrink behaviour."
+  ],
+  "6": [
+   "FIX",
+   "An API caller using URL upload can put shell metacharacters in `type`, which reaches an unquoted backtick command through the temp path. The non-GIF sink in `fix_image_orientation` predates this change, and the new loop adds another that also covers oversized GIFs when animation is disabled."
+  ]
+ },
+ "cost_usd": 0.14063219999999998,
+ "raw_output": "F1: BLOCK \u2014 The second `downsize` replaces the first, so the five-argument call at `resize_emoji.rb:14` raises `ArgumentError`. Every custom emoji resize job fails (emoji are admin-uploaded), and they are never shrunk.\nF2: BLOCK \u2014 The client now applies 10 MB to every upload whatever the site settings say, so users are refused attachments an admin has allowed above 10 MB. Files between the configured limit and 10 MB that aren't downsized upload fully before the server rejects them.\nF3: FIX \u2014 For images over `max_image_size_kb`, SVGs are rewritten in place by ImageMagick, and GIFs lose their animation if `allow_animated_thumbnails` is off. With it on (the default), `gifsicle --resize-fit 80%` isn't a valid `WxH` geometry, so oversized GIFs are still rejected.\nF4: FIX \u2014 An API URL upload of an image over 10 MB is truncated by `FileHelper.download`, and the new loop can shrink it under the limit, so a damaged image is accepted. Truncated attachments could already be accepted before this change.\nF5: FIX \u2014 When a downsize exits non-zero (for example on an oversized GIF), it is retried five times with nothing logged, and the user only gets a \"too large\" error.\nF6: SKIP \u2014 The cost is capped at five passes and applies only to oversized images, which were rejected before. The extra quality loss is modest and part of the intended auto-shrink behaviour.\nF7: FIX \u2014 An API caller using URL upload can put shell metacharacters in `type`, which reaches an unquoted backtick command through the temp path. The non-GIF sink in `fix_image_orientation` predates this change, and the new loop adds another that also covers oversized GIFs when animation is disabled."
+}

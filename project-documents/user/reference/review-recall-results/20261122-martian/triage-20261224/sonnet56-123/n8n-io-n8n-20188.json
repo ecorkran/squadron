@@ -1,0 +1,35 @@
+{
+ "case": "n8n-io-n8n-20188",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Any member with `user:list` can use `filter={\"mfaEnabled\":false}` or the `mfaEnabled`/`lastActiveAt` sorts (`user.repository.ts`) to infer values the new redaction hides, including which accounts lack MFA. Members could read these fields directly before this change, so it does not make exposure worse, but the new restriction is incomplete."
+  ],
+  "1": [
+   "FIX",
+   "`isPending` is stripped from other users in any non-`user:create` response, and `users.store.ts` turns the missing value into `isPendingUser: false`. Members, including project admins using the member picker, now see invited users as active."
+  ],
+  "2": [
+   "SKIP",
+   "The claim is true: `member1` is the caller, so the removed `isPending` assertion would still pass. This is only test coverage, with no behavior effect."
+  ],
+  "3": [
+   "SKIP",
+   "The gaps in test assertions are real, but they are missing coverage only and have no behavior effect."
+  ],
+  "4": [
+   "SKIP",
+   "`any` in two integration-test callbacks is a style matter with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.12039530000000001,
+ "raw_output": "F1: FIX \u2014 Any member with `user:list` can use `filter={\"mfaEnabled\":false}` or the `mfaEnabled`/`lastActiveAt` sorts (`user.repository.ts`) to infer values the new redaction hides, including which accounts lack MFA. Members could read these fields directly before this change, so it does not make exposure worse, but the new restriction is incomplete.\nF2: FIX \u2014 `isPending` is stripped from other users in any non-`user:create` response, and `users.store.ts` turns the missing value into `isPendingUser: false`. Members, including project admins using the member picker, now see invited users as active.\nF3: SKIP \u2014 The claim is true: `member1` is the caller, so the removed `isPending` assertion would still pass. This is only test coverage, with no behavior effect.\nF4: SKIP \u2014 The gaps in test assertions are real, but they are missing coverage only and have no behavior effect.\nF5: SKIP \u2014 `any` in two integration-test callbacks is a style matter with no behavior effect."
+}

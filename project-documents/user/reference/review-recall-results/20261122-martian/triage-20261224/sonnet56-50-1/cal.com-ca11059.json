@@ -1,0 +1,80 @@
+{
+ "case": "cal.com-ca11059",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`parseRefreshTokenResponse` returns `{success, data}`, and Google saves that as `credential.key` on every token refresh, with no flag needed. The next `googleCredentialSchema.parse` throws in the constructor, so the calendar connection breaks for ordinary Google users."
+  ],
+  "1": [
+   "BLOCK",
+   "The Salesforce service has no `prisma` import, and the global is only assigned outside production. In production, every Salesforce client construction with a successful refresh throws `ReferenceError`, with no flag needed."
+  ],
+  "2": [
+   "BLOCK",
+   "`appStoreMetadata` is keyed by directory name, so the sync webhook (enabled by env vars) returns 404 for `google-calendar`, `zoom`, `msteams`, `office365-calendar` and `lark-calendar`. The new feature cannot push credentials for these apps."
+  ],
+  "3": [
+   "BLOCK",
+   "With sync enabled, Zoho Bigin sends `credential.id` as `calcomUserId`. The parent app may return another user's tokens, which would then be stored on this credential."
+  ],
+  "4": [
+   "BLOCK",
+   "With sync enabled, Google, HubSpot and Zoho read a raw `Response` as token data, so refresh fails and HubSpot attempts to overwrite its stored key with it. Teams also replaces its whole key with the minimal body, losing stored fields."
+  ],
+  "5": [
+   "BLOCK",
+   "With sync enabled, both computed keys become `\"[object Object]\"`, so Zod strips everything except `access_token` (plus the added placeholder). Zoom then computes a `NaN` expiry and corrupts its stored key."
+  ],
+  "6": [
+   "BLOCK",
+   "When an Office365 refresh response omits `refresh_token` (optional in the schema, and the refresh request doesn't ask for `offline_access`), the placeholder overwrites the working token even with sync off. The user then has to reconnect."
+  ],
+  "7": [
+   "FIX",
+   "With sync enabled, the token request carries no secret or signature, so a parent endpoint not protected some other way would issue tokens for any user ID to any caller."
+  ],
+  "8": [
+   "FIX",
+   "With sync enabled, Zoom refresh sends `appSlug=zoomvideo` instead of `zoom`, so a parent app matching on real slugs cannot return Zoom tokens."
+  ],
+  "9": [
+   "FIX",
+   "Every Salesforce service construction now calls the token endpoint directly, bypassing sync, and then builds the connection from the old access token and instance URL. A failed refresh rejects the client; `jsforce`'s own refresh token limits the harm from the stale values."
+  ],
+  "10": [
+   "FIX",
+   "On the env-gated webhook, bad input or a wrong encryption key gives an unhandled 500, and unvalidated keys are stored. Pushing new tokens also leaves `invalid: true` set, so a previously invalid credential stays flagged."
+  ],
+  "11": [
+   "FIX",
+   "The env-gated webhook compares its secret with `!==`, a timing side channel on an endpoint that writes credentials. A header name configured with capitals also never matches, so every call gets 403."
+  ],
+  "12": [
+   "FIX",
+   "A failed refresh validation now throws a generic error without the Zod issues, and the Office365 log of them was removed. Google's catch swallows it silently, which makes refresh failures hard to diagnose for any user."
+  ],
+  "13": [
+   "SKIP",
+   "Missing tests have no behavior effect by themselves; the concrete defects are covered by the findings above."
+  ]
+ },
+ "cost_usd": 0.2556482,
+ "raw_output": "F1: BLOCK \u2014 `parseRefreshTokenResponse` returns `{success, data}`, and Google saves that as `credential.key` on every token refresh, with no flag needed. The next `googleCredentialSchema.parse` throws in the constructor, so the calendar connection breaks for ordinary Google users.\nF2: BLOCK \u2014 The Salesforce service has no `prisma` import, and the global is only assigned outside production. In production, every Salesforce client construction with a successful refresh throws `ReferenceError`, with no flag needed.\nF3: BLOCK \u2014 `appStoreMetadata` is keyed by directory name, so the sync webhook (enabled by env vars) returns 404 for `google-calendar`, `zoom`, `msteams`, `office365-calendar` and `lark-calendar`. The new feature cannot push credentials for these apps.\nF4: BLOCK \u2014 With sync enabled, Zoho Bigin sends `credential.id` as `calcomUserId`. The parent app may return another user's tokens, which would then be stored on this credential.\nF5: BLOCK \u2014 With sync enabled, Google, HubSpot and Zoho read a raw `Response` as token data, so refresh fails and HubSpot attempts to overwrite its stored key with it. Teams also replaces its whole key with the minimal body, losing stored fields.\nF6: BLOCK \u2014 With sync enabled, both computed keys become `\"[object Object]\"`, so Zod strips everything except `access_token` (plus the added placeholder). Zoom then computes a `NaN` expiry and corrupts its stored key.\nF7: BLOCK \u2014 When an Office365 refresh response omits `refresh_token` (optional in the schema, and the refresh request doesn't ask for `offline_access`), the placeholder overwrites the working token even with sync off. The user then has to reconnect.\nF8: FIX \u2014 With sync enabled, the token request carries no secret or signature, so a parent endpoint not protected some other way would issue tokens for any user ID to any caller.\nF9: FIX \u2014 With sync enabled, Zoom refresh sends `appSlug=zoomvideo` instead of `zoom`, so a parent app matching on real slugs cannot return Zoom tokens.\nF10: FIX \u2014 Every Salesforce service construction now calls the token endpoint directly, bypassing sync, and then builds the connection from the old access token and instance URL. A failed refresh rejects the client; `jsforce`'s own refresh token limits the harm from the stale values.\nF11: FIX \u2014 On the env-gated webhook, bad input or a wrong encryption key gives an unhandled 500, and unvalidated keys are stored. Pushing new tokens also leaves `invalid: true` set, so a previously invalid credential stays flagged.\nF12: FIX \u2014 The env-gated webhook compares its secret with `!==`, a timing side channel on an endpoint that writes credentials. A header name configured with capitals also never matches, so every call gets 403.\nF13: FIX \u2014 A failed refresh validation now throws a generic error without the Zod issues, and the Office365 log of them was removed. Google's catch swallows it silently, which makes refresh failures hard to diagnose for any user.\nF14: SKIP \u2014 Missing tests have no behavior effect by themselves; the concrete defects are covered by the findings above."
+}

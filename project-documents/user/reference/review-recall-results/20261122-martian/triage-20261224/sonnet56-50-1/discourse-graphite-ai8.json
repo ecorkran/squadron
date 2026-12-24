@@ -1,0 +1,60 @@
+{
+ "case": "discourse-graphite-ai8",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`add` is a bare `users.push` against the unique `(group_id, user_id)` index, so submitting an existing member (easy, as the input is never cleared) raises `RecordNotUnique` and returns a 500. Names processed before it stay added; this is admin only, but the old setter added only the difference."
+  ],
+  "1": [
+   "BLOCK",
+   "`group.users.delete` skips `destroy_deletions`, so any admin removal of a member whose primary group is this one leaves `primary_group_id` set, and their posts keep showing the group. The previous admin save path cleared it."
+  ],
+  "2": [
+   "BLOCK",
+   "Any visible non-automatic group with more than 50 members now shows only the first 50 on the public members page, which has no pager. Previously all members were listed."
+  ],
+  "3": [
+   "FIX",
+   "When the member count is a multiple of 50, the admin pager shows an extra, empty page. Removing the only member on the last page can also leave the pager past the end with \"Next\" still enabled."
+  ],
+  "4": [
+   "FIX",
+   "A negative `limit` or `offset` from anyone who can see the group reaches SQL and returns a 500, and there is no maximum page size. This was previously possible only for automatic groups and now applies to all groups."
+  ],
+  "5": [
+   "FIX",
+   "An API client still sending the old PATCH `changes` payload, or any update that omits `visible`, gets success while the group is hidden and no membership changes. The bundled UI always sends `visible`, so only other admin API callers are affected."
+  ],
+  "6": [
+   "FIX",
+   "On the admin page, a failed add or remove shows no message, and unknown usernames are skipped while the request reports success. An unsaved edit to the name also makes paging and reloads request the wrong group."
+  ],
+  "7": [
+   "FIX",
+   "`usernames` is never reset on the reused admin controller, so names typed or already added for one group remain set after switching groups. Pressing \"Add\" can then add them to the wrong group."
+  ],
+  "8": [
+   "SKIP",
+   "The claim is true, but the old `create` action also ignored `alias_level`, so the change does not make it worse."
+  ],
+  "9": [
+   "SKIP",
+   "This is only missing or outdated test coverage, with no behaviour effect of its own."
+  ]
+ },
+ "cost_usd": 0.1547888,
+ "raw_output": "F1: BLOCK \u2014 `add` is a bare `users.push` against the unique `(group_id, user_id)` index, so submitting an existing member (easy, as the input is never cleared) raises `RecordNotUnique` and returns a 500. Names processed before it stay added; this is admin only, but the old setter added only the difference.\nF2: BLOCK \u2014 `group.users.delete` skips `destroy_deletions`, so any admin removal of a member whose primary group is this one leaves `primary_group_id` set, and their posts keep showing the group. The previous admin save path cleared it.\nF3: BLOCK \u2014 Any visible non-automatic group with more than 50 members now shows only the first 50 on the public members page, which has no pager. Previously all members were listed.\nF4: FIX \u2014 When the member count is a multiple of 50, the admin pager shows an extra, empty page. Removing the only member on the last page can also leave the pager past the end with \"Next\" still enabled.\nF5: FIX \u2014 A negative `limit` or `offset` from anyone who can see the group reaches SQL and returns a 500, and there is no maximum page size. This was previously possible only for automatic groups and now applies to all groups.\nF6: FIX \u2014 An API client still sending the old PATCH `changes` payload, or any update that omits `visible`, gets success while the group is hidden and no membership changes. The bundled UI always sends `visible`, so only other admin API callers are affected.\nF7: FIX \u2014 On the admin page, a failed add or remove shows no message, and unknown usernames are skipped while the request reports success. An unsaved edit to the name also makes paging and reloads request the wrong group.\nF8: FIX \u2014 `usernames` is never reset on the reused admin controller, so names typed or already added for one group remain set after switching groups. Pressing \"Add\" can then add them to the wrong group.\nF9: SKIP \u2014 The claim is true, but the old `create` action also ignored `alias_level`, so the change does not make it worse.\nF10: SKIP \u2014 This is only missing or outdated test coverage, with no behaviour effect of its own."
+}

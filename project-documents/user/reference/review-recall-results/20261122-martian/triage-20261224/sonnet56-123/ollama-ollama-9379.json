@@ -1,0 +1,45 @@
+{
+ "case": "ollama-ollama-9379",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: `OpenFile` with `O_CREATE` on the empty `tmpDir` runs before `createLink`'s `MkdirAll`, so any nested safetensors key (`subdir/model.safetensors`, in `Files` or `Adapters`) now fails as \"invalid path\". This is a regression for direct `/api/create` clients (the CLI flattens to basenames); a fix such as a `filepath.IsLocal` check, or creating parents through `root`, needs a nested-path test."
+  ],
+  "1": [
+   "FIX",
+   "A request with neither `from` nor `files` now gets a non-nil empty map, skips `errNeitherFromOrFiles`, and returns `unknown type`. The status is still 400 but the message misleads any API client that omits both."
+  ],
+  "2": [
+   "FIX",
+   "Any probe failure (permissions, disk, missing parent) is reported as \"file path must be relative\", and on the `Files` branch a real containment rejection returns 500. Label only containment violations as `errFilePath` and add it to the line 100 list; do not add it there without narrowing the wrapping. The line 118 entry is merely redundant."
+  ],
+  "3": [
+   "FIX",
+   "`Adapters` keys from direct API clients skip the new validation and cleaning, so bad paths are rejected only later, inside the stream, under different rules. The `os.Root` probe still contains safetensors paths, so this is consistency and defense in depth rather than an escape."
+  ],
+  "4": [
+   "SKIP",
+   "True, but it takes one request that deliberately names the same path two ways (`a/b` and `a//b`) with different digests, and it affects only that caller's own model."
+  ],
+  "5": [
+   "FIX",
+   "On a Windows server, `..\\x` or `C:\\x` from an API client passes `validRelative`; `os.Root` still contains safetensors files, but the `Files` branch answers 500 instead of the intended 400. `filepath.IsLocal` closes the gap."
+  ],
+  "6": [
+   "SKIP",
+   "Missing handler tests and a wrong test comment have no behavior effect; the nested-path regression test belongs with the F1 fix."
+  ]
+ },
+ "cost_usd": 0.1304558,
+ "raw_output": "F1: BLOCK \u2014 True: `OpenFile` with `O_CREATE` on the empty `tmpDir` runs before `createLink`'s `MkdirAll`, so any nested safetensors key (`subdir/model.safetensors`, in `Files` or `Adapters`) now fails as \"invalid path\". This is a regression for direct `/api/create` clients (the CLI flattens to basenames); a fix such as a `filepath.IsLocal` check, or creating parents through `root`, needs a nested-path test.\nF2: FIX \u2014 A request with neither `from` nor `files` now gets a non-nil empty map, skips `errNeitherFromOrFiles`, and returns `unknown type`. The status is still 400 but the message misleads any API client that omits both.\nF3: FIX \u2014 Any probe failure (permissions, disk, missing parent) is reported as \"file path must be relative\", and on the `Files` branch a real containment rejection returns 500. Label only containment violations as `errFilePath` and add it to the line 100 list; do not add it there without narrowing the wrapping. The line 118 entry is merely redundant.\nF4: FIX \u2014 `Adapters` keys from direct API clients skip the new validation and cleaning, so bad paths are rejected only later, inside the stream, under different rules. The `os.Root` probe still contains safetensors paths, so this is consistency and defense in depth rather than an escape.\nF5: SKIP \u2014 True, but it takes one request that deliberately names the same path two ways (`a/b` and `a//b`) with different digests, and it affects only that caller's own model.\nF6: FIX \u2014 On a Windows server, `..\\x` or `C:\\x` from an API client passes `validRelative`; `os.Root` still contains safetensors files, but the `Files` branch answers 500 instead of the intended 400. `filepath.IsLocal` closes the gap.\nF7: SKIP \u2014 Missing handler tests and a wrong test comment have no behavior effect; the nested-path regression test belongs with the F1 fix."
+}

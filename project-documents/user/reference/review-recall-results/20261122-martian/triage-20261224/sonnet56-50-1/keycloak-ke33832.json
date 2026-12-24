@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke33832",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "This is true at `CryptoIntegration.java:56-71`: an embedder or custom classpath with two order-200 providers (for example default and FIPS) now silently gets whichever is discovered first, instead of failing at startup, possibly running non-FIPS crypto. Quarkus (`setProvider`) and the admin CLI (jar filtering) are not affected, so reach is narrow; throw when the top two orders are equal."
+  ],
+  "1": [
+   "SKIP",
+   "The claim is true (the EC generator is never initialised, so the named curves are not exercised), but this is test coverage only with no runtime effect. The encoder's long-form length handling and fixed-width `r`/`s` conversion look correct for P-521 on reading."
+  ],
+  "2": [
+   "SKIP",
+   "The decoder is lenient as described, but in this client it is reached only through `asn1derToConcatenatedRS` on signatures produced by the local JCA signer. Verification goes the other direction (`concatenatedRSToASN1DER`), so untrusted DER does not reach it."
+  ],
+  "3": [
+   "SKIP",
+   "True, but the two discarded encoder calls at `AuthzClientCryptoProvider.java:114-115` are dead code with no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.1109111,
+ "raw_output": "F1: FIX \u2014 This is true at `CryptoIntegration.java:56-71`: an embedder or custom classpath with two order-200 providers (for example default and FIPS) now silently gets whichever is discovered first, instead of failing at startup, possibly running non-FIPS crypto. Quarkus (`setProvider`) and the admin CLI (jar filtering) are not affected, so reach is narrow; throw when the top two orders are equal.\nF2: SKIP \u2014 The claim is true (the EC generator is never initialised, so the named curves are not exercised), but this is test coverage only with no runtime effect. The encoder's long-form length handling and fixed-width `r`/`s` conversion look correct for P-521 on reading.\nF3: SKIP \u2014 The decoder is lenient as described, but in this client it is reached only through `asn1derToConcatenatedRS` on signatures produced by the local JCA signer. Verification goes the other direction (`concatenatedRSToASN1DER`), so untrusted DER does not reach it.\nF4: SKIP \u2014 True, but the two discarded encoder calls at `AuthzClientCryptoProvider.java:114-115` are dead code with no behaviour effect."
+}

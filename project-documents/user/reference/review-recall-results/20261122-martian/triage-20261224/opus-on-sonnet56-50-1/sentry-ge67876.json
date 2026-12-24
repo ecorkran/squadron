@@ -1,0 +1,45 @@
+{
+ "case": "sentry-ge67876",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The signature is an MD5 of the view class names, so the OAuth `state` is the same for every user, and both the setup and callback views set `csrf_protect = False`. An attacker can lure a logged-in org admin through a callback carrying the attacker's `code` and `installation_id`, linking the victim's org to the attacker's installation; this is the default GitHub install path with no flag."
+  ],
+  "1": [
+   "BLOCK",
+   "`ensure_integration` overwrites `metadata` without `sender` when the pipeline finishes, and deleting an `OrganizationIntegration` leaves the `Integration` row active. A user who removes GitHub in Sentry and then reinstalls with the app still installed on GitHub therefore hits a `KeyError` and a 500; this is an ordinary, unflagged path."
+  ],
+  "2": [
+   "FIX",
+   "When no `Integration` row exists yet (webhook delayed or failed), the pipeline advances without comparing the authenticated user to anything. Any GitHub user who supplies that `installation_id` can claim someone else's installation; the gap predates the change and the window is narrow, but it bypasses the new ownership check."
+  ],
+  "3": [
+   "FIX",
+   "The ownership check compares the mutable GitHub login although the webhook also stores `sender.id`. If the installer renames their account, they are rejected, and whoever takes over the old login would pass the check; the trigger is rare."
+  ],
+  "4": [
+   "FIX",
+   "`safe_urlopen` and `get_user_info` (which calls `raise_for_status()`) are unguarded, so a GitHub timeout, 401 or 5xx during install gives a 500 instead of the error page. Token-parse failures and sender mismatches are also rejected without any log; this only happens when GitHub fails or a request is rejected."
+  ],
+  "5": [
+   "SKIP",
+   "True that `_(error_short)` hides the literals from message extraction, but runtime lookup still works for strings already in the locale catalogs. The only effect is that a short error string may eventually appear untranslated."
+  ],
+  "6": [
+   "SKIP",
+   "True that `test_installation_not_found` now stops at the state mismatch and never reaches the 404 path, but this is only a test coverage gap with no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.3868042,
+ "raw_output": "F1: BLOCK \u2014 The signature is an MD5 of the view class names, so the OAuth `state` is the same for every user, and both the setup and callback views set `csrf_protect = False`. An attacker can lure a logged-in org admin through a callback carrying the attacker's `code` and `installation_id`, linking the victim's org to the attacker's installation; this is the default GitHub install path with no flag.\nF2: BLOCK \u2014 `ensure_integration` overwrites `metadata` without `sender` when the pipeline finishes, and deleting an `OrganizationIntegration` leaves the `Integration` row active. A user who removes GitHub in Sentry and then reinstalls with the app still installed on GitHub therefore hits a `KeyError` and a 500; this is an ordinary, unflagged path.\nF3: FIX \u2014 When no `Integration` row exists yet (webhook delayed or failed), the pipeline advances without comparing the authenticated user to anything. Any GitHub user who supplies that `installation_id` can claim someone else's installation; the gap predates the change and the window is narrow, but it bypasses the new ownership check.\nF4: FIX \u2014 The ownership check compares the mutable GitHub login although the webhook also stores `sender.id`. If the installer renames their account, they are rejected, and whoever takes over the old login would pass the check; the trigger is rare.\nF5: FIX \u2014 `safe_urlopen` and `get_user_info` (which calls `raise_for_status()`) are unguarded, so a GitHub timeout, 401 or 5xx during install gives a 500 instead of the error page. Token-parse failures and sender mismatches are also rejected without any log; this only happens when GitHub fails or a request is rejected.\nF6: SKIP \u2014 True that `_(error_short)` hides the literals from message extraction, but runtime lookup still works for strings already in the locale catalogs. The only effect is that a short error string may eventually appear untranslated.\nF7: SKIP \u2014 True that `test_installation_not_found` now stops at the state mismatch and never reaches the 404 path, but this is only a test coverage gap with no effect on behavior."
+}

@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke38446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With a user storage provider that accepts this type, regenerating codes writes to storage but leaves the old local credential, and `UserCredentialManager.isValid` falls back to local validators, so old, possibly leaked codes still pass as a second factor. The change introduced this; reaching it needs the preview `RECOVERY_CODES` feature, such a provider and pre-existing local codes, so remove the stored local codes after a successful storage write."
+  ],
+  "1": [
+   "FIX",
+   "A provider that accepts and validates this type but keeps the default empty `getCredentials` now receives the codes, and for a user with no local codes the login form throws `NoSuchElementException` at `credentialModelOpt.get()`. Only the preview feature with such a custom provider reaches it."
+  ],
+  "2": [
+   "SKIP",
+   "This asks only for Javadoc on the storage contract and changes no behavior."
+  ],
+  "3": [
+   "SKIP",
+   "This is missing test coverage and fidelity in a test-only storage provider, with no production effect; the regression test for old codes belongs with the F1 fix."
+  ]
+ },
+ "cost_usd": 0.16048039999999997,
+ "raw_output": "F1: BLOCK \u2014 With a user storage provider that accepts this type, regenerating codes writes to storage but leaves the old local credential, and `UserCredentialManager.isValid` falls back to local validators, so old, possibly leaked codes still pass as a second factor. The change introduced this; reaching it needs the preview `RECOVERY_CODES` feature, such a provider and pre-existing local codes, so remove the stored local codes after a successful storage write.\nF2: FIX \u2014 A provider that accepts and validates this type but keeps the default empty `getCredentials` now receives the codes, and for a user with no local codes the login form throws `NoSuchElementException` at `credentialModelOpt.get()`. Only the preview feature with such a custom provider reaches it.\nF3: SKIP \u2014 This asks only for Javadoc on the storage contract and changes no behavior.\nF4: SKIP \u2014 This is missing test coverage and fidelity in a test-only storage provider, with no production effect; the regression test for old codes belongs with the F1 fix."
+}

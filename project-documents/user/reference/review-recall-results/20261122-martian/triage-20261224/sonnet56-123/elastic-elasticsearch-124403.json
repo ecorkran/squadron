@@ -1,0 +1,15 @@
+{
+ "case": "elastic-elasticsearch-124403",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "If master failover happens while the finalization waits in the `SNAPSHOT` queue, the new master may already have removed the entry, so `entry.failure()` (line 1432) throws an NPE and logs \"unexpected failure\"; with assertions enabled, a cleared `currentlyFinalizing` or that NPE trips an assert. The trigger is uncommon and the production harm modest (the failure path still resolves listeners, and the stale-generation root write is rejected), but this change widens the window to every finalization, so a null-entry/not-master bail-out is worthwhile."
+  ]
+ },
+ "cost_usd": 0.097824,
+ "raw_output": "F1: FIX \u2014 If master failover happens while the finalization waits in the `SNAPSHOT` queue, the new master may already have removed the entry, so `entry.failure()` (line 1432) throws an NPE and logs \"unexpected failure\"; with assertions enabled, a cleared `currentlyFinalizing` or that NPE trips an assert. The trigger is uncommon and the production harm modest (the failure path still resolves listeners, and the stale-generation root write is rejected), but this change widens the window to every finalization, so a null-entry/not-master bail-out is worthwhile."
+}

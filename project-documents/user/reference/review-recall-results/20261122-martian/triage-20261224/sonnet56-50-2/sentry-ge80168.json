@@ -1,0 +1,25 @@
+{
+ "case": "sentry-ge80168",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`MetricAlertDetectorHandler` leaves four abstract members unimplemented, so reading `detector_handler` on a `metric_alert_fire` detector raises `TypeError` and would abort the rest of a `process_detectors` batch. It is latent because nothing in `src/sentry` calls `process_detectors` and these issues aren't created yet; any stub needs a non-empty `counter_names`, or `get_state_data` raises `KeyError`."
+  ],
+  "1": [
+   "SKIP",
+   "The assertions are weak as described (`IssueOccurrence.__eq__` compares only `id`), but this is only test strength, with no effect on production behavior."
+  ],
+  "2": [
+   "SKIP",
+   "This covers only missing or stale docstrings and comments, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1127637,
+ "raw_output": "F1: FIX \u2014 `MetricAlertDetectorHandler` leaves four abstract members unimplemented, so reading `detector_handler` on a `metric_alert_fire` detector raises `TypeError` and would abort the rest of a `process_detectors` batch. It is latent because nothing in `src/sentry` calls `process_detectors` and these issues aren't created yet; any stub needs a non-empty `counter_names`, or `get_state_data` raises `KeyError`.\nF2: SKIP \u2014 The assertions are weak as described (`IssueOccurrence.__eq__` compares only `id`), but this is only test strength, with no effect on production behavior.\nF3: SKIP \u2014 This covers only missing or stale docstrings and comments, with no behavior effect."
+}

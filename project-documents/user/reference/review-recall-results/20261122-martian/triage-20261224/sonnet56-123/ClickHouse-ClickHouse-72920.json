@@ -1,0 +1,20 @@
+{
+ "case": "ClickHouse-ClickHouse-72920",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The claims hold (the lower bounds are now `>= 1`, the integration ranges are loose, and `SlotsDelayed` is counted only at allocation), but this is test coverage and wording with no effect on runtime behaviour."
+  ],
+  "1": [
+   "FIX",
+   "`shouldSpawn()` sees only threads already waiting, and the loop never checks `tasks.isFinished()`, so any multi-threaded query, especially a short one, can still spawn up to all its granted slots depending on timing. That is no worse than the old unconditional loop, but it undercuts the new throttle; adding the `isFinished()` check is a cheap partial fix."
+  ]
+ },
+ "cost_usd": 0.09956960000000001,
+ "raw_output": "F1: SKIP \u2014 The claims hold (the lower bounds are now `>= 1`, the integration ranges are loose, and `SlotsDelayed` is counted only at allocation), but this is test coverage and wording with no effect on runtime behaviour.\nF2: FIX \u2014 `shouldSpawn()` sees only threads already waiting, and the loop never checks `tasks.isFinished()`, so any multi-threaded query, especially a short one, can still spawn up to all its granted slots depending on timing. That is no worse than the old unconditional loop, but it undercuts the new throttle; adding the `isFinished()` check is a cheap partial fix."
+}

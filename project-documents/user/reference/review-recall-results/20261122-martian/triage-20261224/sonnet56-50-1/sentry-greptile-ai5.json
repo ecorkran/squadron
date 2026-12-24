@@ -1,0 +1,75 @@
+{
+ "case": "sentry-greptile-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "For users with all three replay AI flags, error `timestamp` (seconds) is compared with rrweb `timestamp` (milliseconds per `replays/testutils.py`), so errors land ahead of the breadcrumbs instead of in order; the trailing loop also repeats leftover errors on every segment page. Check the units for each recording event type before converting."
+  ],
+  "1": [
+   "FIX",
+   "`ErrorDetectorValidator.create` overrides the base `create` and never sets the owner columns, so creating an error detector with `owner` succeeds but silently drops it. This is limited to the workflow engine detector API."
+  ],
+  "2": [
+   "FIX",
+   "`set_default_project_autofix_automation_tuning` writes the `default_` key to the project, but autofix reads `sentry:autofix_automation_tuning`. New projects in orgs that chose a non-off default now get `off` instead of the old `low`, where autofix is feature-enabled."
+  ],
+  "3": [
+   "FIX",
+   "`drain_mailbox_parallel` loops for up to 180s under a 120s deadline, so a deep mailbox can be killed between sending a webhook and deleting it, causing redelivery. This applies where the task runs on taskworker."
+  ],
+  "4": [
+   "SKIP",
+   "The empty-data branch is real, but `use-table-widget-visualization` appears nowhere else in the repo, so it is evidently unreachable work in progress."
+  ],
+  "5": [
+   "FIX",
+   "The early return for an empty search skips the `HIDDEN_ATTRIBUTES` filter, so the trace drawer shows `is_segment`, `project_id` and `received` by default and hides them only during a search."
+  ],
+  "6": [
+   "FIX",
+   "The new query key omits the organization, so two orgs with the same date range and project selection (such as an empty one) share cached attribute names in one browser session until a refetch replaces them."
+  ],
+  "7": [
+   "SKIP",
+   "`age: 0` with a nonzero `timestamp` is still rejected by `validate_age`. A report with neither field does pass, but this option-gated endpoint only records a metric from it."
+  ],
+  "8": [
+   "FIX",
+   "From my knowledge of the Reporting API (not checked against the live spec), browsers send `age`, `type`, `url`, `user_agent` and `body`, not `destination` or `attempts`, so real reports get 422 on this option-gated endpoint. The old dataclass rejected them too, but the new serializer is meant to accept both formats."
+  ],
+  "9": [
+   "FIX",
+   "Issue titles now sit unescaped inside link text in GitHub and GitLab PR comments, so a crafted title, or an unbalanced bracket left by truncation, can break or redirect the issue link. This reaches orgs with the PR comment bot on."
+  ],
+  "10": [
+   "SKIP",
+   "A malformed `replay_id` already failed at `uuid.UUID()` in segment metadata lookup before this change. The extra query and the `field` parameter edge case have negligible effect on this flag-gated endpoint."
+  ],
+  "11": [
+   "FIX",
+   "The trace tabs and vitals row and its placeholder lost vertical centering and/or gap. Long attachment names can also widen the grid column instead of truncating, because the wrapper no longer hides overflow."
+  ],
+  "12": [
+   "SKIP",
+   "Missing tests only, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.7511127000000001,
+ "raw_output": "F1: FIX \u2014 For users with all three replay AI flags, error `timestamp` (seconds) is compared with rrweb `timestamp` (milliseconds per `replays/testutils.py`), so errors land ahead of the breadcrumbs instead of in order; the trailing loop also repeats leftover errors on every segment page. Check the units for each recording event type before converting.\nF2: FIX \u2014 `ErrorDetectorValidator.create` overrides the base `create` and never sets the owner columns, so creating an error detector with `owner` succeeds but silently drops it. This is limited to the workflow engine detector API.\nF3: FIX \u2014 `set_default_project_autofix_automation_tuning` writes the `default_` key to the project, but autofix reads `sentry:autofix_automation_tuning`. New projects in orgs that chose a non-off default now get `off` instead of the old `low`, where autofix is feature-enabled.\nF4: FIX \u2014 `drain_mailbox_parallel` loops for up to 180s under a 120s deadline, so a deep mailbox can be killed between sending a webhook and deleting it, causing redelivery. This applies where the task runs on taskworker.\nF5: SKIP \u2014 The empty-data branch is real, but `use-table-widget-visualization` appears nowhere else in the repo, so it is evidently unreachable work in progress.\nF6: FIX \u2014 The early return for an empty search skips the `HIDDEN_ATTRIBUTES` filter, so the trace drawer shows `is_segment`, `project_id` and `received` by default and hides them only during a search.\nF7: FIX \u2014 The new query key omits the organization, so two orgs with the same date range and project selection (such as an empty one) share cached attribute names in one browser session until a refetch replaces them.\nF8: SKIP \u2014 `age: 0` with a nonzero `timestamp` is still rejected by `validate_age`. A report with neither field does pass, but this option-gated endpoint only records a metric from it.\nF9: FIX \u2014 From my knowledge of the Reporting API (not checked against the live spec), browsers send `age`, `type`, `url`, `user_agent` and `body`, not `destination` or `attempts`, so real reports get 422 on this option-gated endpoint. The old dataclass rejected them too, but the new serializer is meant to accept both formats.\nF10: FIX \u2014 Issue titles now sit unescaped inside link text in GitHub and GitLab PR comments, so a crafted title, or an unbalanced bracket left by truncation, can break or redirect the issue link. This reaches orgs with the PR comment bot on.\nF11: SKIP \u2014 A malformed `replay_id` already failed at `uuid.UUID()` in segment metadata lookup before this change. The extra query and the `field` parameter edge case have negligible effect on this flag-gated endpoint.\nF12: FIX \u2014 The trace tabs and vitals row and its placeholder lost vertical centering and/or gap. Long attachment names can also widen the grid column instead of truncating, because the wrapper no longer hides overflow.\nF13: SKIP \u2014 Missing tests only, with no behavior effect."
+}

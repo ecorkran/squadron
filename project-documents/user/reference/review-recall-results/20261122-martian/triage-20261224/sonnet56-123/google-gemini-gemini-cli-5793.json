@@ -1,0 +1,30 @@
+{
+ "case": "google-gemini-gemini-cli-5793",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `gemini --experimental-acp` with piped stdin, no prompt and no `--yolo` now excludes the shell, edit and write tools, and `runAcpPeer` (`gemini.tsx:244`) uses that config. ACP clients such as editor integrations previously had these tools and lose them; the path is behind the experimental flag."
+  ],
+  "1": [
+   "BLOCK",
+   "The `mergeExcludeTools` tests at `config.test.ts:563-713` never set `isTTY` and nothing in the test setup does, so under a non-TTY runner such as CI the three extra exclusions break the length and `[]` assertions. The change introduces this test-suite failure, and results also depend on the terminal; I confirmed it by reading the code, not by running the tests."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for added test coverage and has no behavior effect; the ACP defect and the failing existing tests are covered by F1 and F2."
+  ],
+  "3": [
+   "SKIP",
+   "The two expressions (`config.ts:373`, `gemini.tsx:255`) currently evaluate the same, and ACP returns before the second one. This is a structural preference, and the ACP exemption belongs to F1."
+  ]
+ },
+ "cost_usd": 0.07512089999999999,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `gemini --experimental-acp` with piped stdin, no prompt and no `--yolo` now excludes the shell, edit and write tools, and `runAcpPeer` (`gemini.tsx:244`) uses that config. ACP clients such as editor integrations previously had these tools and lose them; the path is behind the experimental flag.\nF2: BLOCK \u2014 The `mergeExcludeTools` tests at `config.test.ts:563-713` never set `isTTY` and nothing in the test setup does, so under a non-TTY runner such as CI the three extra exclusions break the length and `[]` assertions. The change introduces this test-suite failure, and results also depend on the terminal; I confirmed it by reading the code, not by running the tests.\nF3: SKIP \u2014 This only asks for added test coverage and has no behavior effect; the ACP defect and the failing existing tests are covered by F1 and F2.\nF4: SKIP \u2014 The two expressions (`config.ts:373`, `gemini.tsx:255`) currently evaluate the same, and ACP returns before the second one. This is a structural preference, and the ACP exemption belongs to F1."
+}

@@ -1,0 +1,25 @@
+{
+ "case": "juspay-hyperswitch-9130",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With Hyperswitch-held decrypt keys, a PAN_ONLY Google Pay payment (no cryptogram) previously went through Checkout tokenization. The configured `network_tokenization` flow now skips that step, so authorization fails with `MissingRequiredField: cryptogram` and legitimate payments are declined; this affects only merchants using decryption or supplying decrypted data."
+  ],
+  "1": [
+   "BLOCK",
+   "Every decrypted Google Pay authorization to Checkout sends ECI \"06\" and discards the token's `eci_indicator`, so tokens reporting a different ECI have their authentication level misstated, risking the wrong liability shift or interchange. Pass the token's value through, with any fallback only for when it is absent."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests have no behavior effect of their own; the defects they would exercise are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.2426364,
+ "raw_output": "Checked both failure paths against the router's decryption and tokenization code; writing up the verdicts now.\n\nF1: BLOCK \u2014 With Hyperswitch-held decrypt keys, a PAN_ONLY Google Pay payment (no cryptogram) previously went through Checkout tokenization. The configured `network_tokenization` flow now skips that step, so authorization fails with `MissingRequiredField: cryptogram` and legitimate payments are declined; this affects only merchants using decryption or supplying decrypted data.\nF2: BLOCK \u2014 Every decrypted Google Pay authorization to Checkout sends ECI \"06\" and discards the token's `eci_indicator`, so tokens reporting a different ECI have their authentication level misstated, risking the wrong liability shift or interchange. Pass the token's value through, with any fallback only for when it is absent.\nF3: SKIP \u2014 Missing tests have no behavior effect of their own; the defects they would exercise are covered by F1 and F2."
+}

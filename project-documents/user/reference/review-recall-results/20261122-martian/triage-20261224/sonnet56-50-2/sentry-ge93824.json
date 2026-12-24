@@ -1,0 +1,45 @@
+{
+ "case": "sentry-ge93824",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`SpawnProcess` isn't a subclass of `multiprocessing.Process`, so `kill()` at `flusher.py:254` never runs in production; the old code killed unconditionally. With the default single process, a hung flusher stays alive beside its replacement and, if it recovers, flushes the same shards, producing duplicate segments; the `terminate()` in `join` is also dead code."
+  ],
+  "1": [
+   "FIX",
+   "`monkeypatch.setattr(\"time.sleep\", ...)` makes the added `time.sleep(0.1)` a no-op, so `join()` can stop the flusher thread before it sees the new drift. `test_basic` can then fail intermittently."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for more test coverage and has no behavior effect; the defect it points to is covered by F1."
+  ],
+  "3": [
+   "FIX",
+   "With `--flusher-processes` above 1 (the CLI default is 1), each process's `flush_segments` divides `max-flush-segments` by only its own shard count. The total per cycle can reach N times the configured cap, and the `any_shard_at_limit` backpressure threshold rises with it."
+  ],
+  "4": [
+   "FIX",
+   "When the join deadline expires with more than one process, `break` skips `terminate()` for the remaining ones, leaving a stuck flusher running after rebalance or shutdown. This needs a non-default process count and takes effect once F1's type check is fixed."
+  ],
+  "5": [
+   "FIX",
+   "An operator passing `--flusher-processes 0` silently gets one process per shard, and a negative value crashes strategy creation with `KeyError`. Only a misconfigured CLI flag triggers this."
+  ],
+  "6": [
+   "SKIP",
+   "At the default of one process there is no extra cost. With more, `submit` runs at low frequency, the repeated memory `INFO` only happens when `max-memory-percentage` is below 1.0 (not the default), and the usage ratio stays correct."
+  ]
+ },
+ "cost_usd": 0.1434549,
+ "raw_output": "F1: BLOCK \u2014 `SpawnProcess` isn't a subclass of `multiprocessing.Process`, so `kill()` at `flusher.py:254` never runs in production; the old code killed unconditionally. With the default single process, a hung flusher stays alive beside its replacement and, if it recovers, flushes the same shards, producing duplicate segments; the `terminate()` in `join` is also dead code.\nF2: FIX \u2014 `monkeypatch.setattr(\"time.sleep\", ...)` makes the added `time.sleep(0.1)` a no-op, so `join()` can stop the flusher thread before it sees the new drift. `test_basic` can then fail intermittently.\nF3: SKIP \u2014 This only asks for more test coverage and has no behavior effect; the defect it points to is covered by F1.\nF4: FIX \u2014 With `--flusher-processes` above 1 (the CLI default is 1), each process's `flush_segments` divides `max-flush-segments` by only its own shard count. The total per cycle can reach N times the configured cap, and the `any_shard_at_limit` backpressure threshold rises with it.\nF5: FIX \u2014 When the join deadline expires with more than one process, `break` skips `terminate()` for the remaining ones, leaving a stuck flusher running after rebalance or shutdown. This needs a non-default process count and takes effect once F1's type check is fixed.\nF6: FIX \u2014 An operator passing `--flusher-processes 0` silently gets one process per shard, and a negative value crashes strategy creation with `KeyError`. Only a misconfigured CLI flag triggers this.\nF7: SKIP \u2014 At the default of one process there is no extra cost. With more, `submit` runs at low frequency, the repeated memory `INFO` only happens when `max-memory-percentage` is below 1.0 (not the default), and the usage ratio stays correct."
+}

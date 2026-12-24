@@ -1,0 +1,40 @@
+{
+ "case": "langflow-ai-langflow-6652",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With default settings, `Data` such as `{\"name\": \"John\"}` and a `{name}` template raises `KeyError` (`parser.py:130`), though the template help text promises key values. This is the new component's main `Data` path."
+  ],
+  "1": [
+   "BLOCK",
+   "With Stringify on, a `Data` with no `text` key returns `\"\"` with no error, because `get_text()` falls back to `default_value=\"\"`. All of the input's content is silently lost on an ordinary path."
+  ],
+  "2": [
+   "SKIP",
+   "Both defects in the dict branch are real, but the input handle accepts only `Data` and `DataFrame`. A raw dict would have to be injected outside normal flow wiring, which is a far-fetched trigger."
+  ],
+  "3": [
+   "SKIP",
+   "The `str`, `list` and `None` handling in the stringify path is indeed unreachable after `_clean_args`, but removing it would not change behavior."
+  ],
+  "4": [
+   "FIX",
+   "With Stringify and Clean Data on (the UI default), rows of blank or whitespace-only strings survive because `dropna` runs before blanks are normalized, and blanks never become NaN. `Data` input is not cleaned either, despite the help text saying it is."
+  ],
+  "5": [
+   "SKIP",
+   "This is only about test coverage and assertion strength, with no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.0937398,
+ "raw_output": "F1: BLOCK \u2014 With default settings, `Data` such as `{\"name\": \"John\"}` and a `{name}` template raises `KeyError` (`parser.py:130`), though the template help text promises key values. This is the new component's main `Data` path.\nF2: BLOCK \u2014 With Stringify on, a `Data` with no `text` key returns `\"\"` with no error, because `get_text()` falls back to `default_value=\"\"`. All of the input's content is silently lost on an ordinary path.\nF3: SKIP \u2014 Both defects in the dict branch are real, but the input handle accepts only `Data` and `DataFrame`. A raw dict would have to be injected outside normal flow wiring, which is a far-fetched trigger.\nF4: SKIP \u2014 The `str`, `list` and `None` handling in the stringify path is indeed unreachable after `_clean_args`, but removing it would not change behavior.\nF5: FIX \u2014 With Stringify and Clean Data on (the UI default), rows of blank or whitespace-only strings survive because `dropna` runs before blanks are normalized, and blanks never become NaN. `Data` input is not cleaned either, despite the help text saying it is.\nF6: SKIP \u2014 This is only about test coverage and assertion strength, with no effect on behavior."
+}

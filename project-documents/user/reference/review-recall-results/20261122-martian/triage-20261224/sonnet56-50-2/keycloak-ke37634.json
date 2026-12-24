@@ -1,0 +1,35 @@
+{
+ "case": "keycloak-ke37634",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Client credentials, UMA and non-standard token exchange call `generateAccessToken()` without setting `Constants.GRANT_TYPE`, so their `jti` silently says `na` instead of the grant. Client credentials is a common path, but nothing in production decodes the value yet, so it shouldn't hold the merge."
+  ],
+  "1": [
+   "FIX",
+   "`substring(3, 5)` always starts with `t` and the condition is inverted, so the code, device, refresh and CIBA assertions accept any grant shortcut. This affects tests only, but it hides wrong grant encoding."
+  ],
+  "2": [
+   "SKIP",
+   "True that `sessionFactory` is null and the test passes on an NPE, but this is only test quality: the production decoder would still reject the unknown shortcut with `IllegalArgumentException`, and it has no production caller."
+  ],
+  "3": [
+   "SKIP",
+   "The duplicated null check is real, but `rawTokenId` only ever comes from `KeycloakModelUtils.generateId()` or a `substring`, so it cannot be null."
+  ],
+  "4": [
+   "FIX",
+   "A custom grant that follows the \"3-letters\" Javadoc would register and issue tokens whose ids the decoder rejects. Only custom grant providers can trigger this and decoding has no production caller yet, but the SPI contract should say 2 characters and `postInit` should enforce it."
+  ]
+ },
+ "cost_usd": 0.1794327,
+ "raw_output": "F1: FIX \u2014 Client credentials, UMA and non-standard token exchange call `generateAccessToken()` without setting `Constants.GRANT_TYPE`, so their `jti` silently says `na` instead of the grant. Client credentials is a common path, but nothing in production decodes the value yet, so it shouldn't hold the merge.\nF2: FIX \u2014 `substring(3, 5)` always starts with `t` and the condition is inverted, so the code, device, refresh and CIBA assertions accept any grant shortcut. This affects tests only, but it hides wrong grant encoding.\nF3: SKIP \u2014 True that `sessionFactory` is null and the test passes on an NPE, but this is only test quality: the production decoder would still reject the unknown shortcut with `IllegalArgumentException`, and it has no production caller.\nF4: SKIP \u2014 The duplicated null check is real, but `rawTokenId` only ever comes from `KeycloakModelUtils.generateId()` or a `substring`, so it cannot be null.\nF5: FIX \u2014 A custom grant that follows the \"3-letters\" Javadoc would register and issue tokens whose ids the decoder rejects. Only custom grant providers can trigger this and decoding has no production caller yet, but the SPI contract should say 2 characters and `postInit` should enforce it."
+}

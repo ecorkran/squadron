@@ -1,0 +1,35 @@
+{
+ "case": "keycloak-ke37429",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Both consoles use plain i18next with default `{{\u2026}}` interpolation and pass the validator params to `t()` (`ui-shared/.../user-profile/utils.ts:74-89`). An English or English-fallback user who fails multivalued size validation sees the literal `{0} \u2026 {2,choice,\u2026}` text; restore the double braces in the two `js/apps` `messages_en` files only."
+  ],
+  "1": [
+   "BLOCK",
+   "The change puts Italian into the Lithuanian `loginTotpStep1` and `totpStep1`, and Traditional Chinese into the `zh_CN` account `totpStep1`. Lithuanian users see Italian on the OTP setup step, an ordinary login path, and `zh_CN` account-theme users get the wrong script."
+  ],
+  "2": [
+   "FIX",
+   "A changed anchor in any bundle produces a build error with no key or file (`VerifyMessageProperties.java:157`), while the mojo joins messages from all bundles. This affects only contributors and translators, who must hunt for the source."
+  ],
+  "3": [
+   "SKIP",
+   "An unreadable or missing English bundle still fails the build, and the exception message already names the file, including the missing `_en` path. Only the exception type and presentation differ."
+  ],
+  "4": [
+   "SKIP",
+   "This asks only for additional positive test cases and has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.2717174,
+ "raw_output": "F1: BLOCK \u2014 Both consoles use plain i18next with default `{{\u2026}}` interpolation and pass the validator params to `t()` (`ui-shared/.../user-profile/utils.ts:74-89`). An English or English-fallback user who fails multivalued size validation sees the literal `{0} \u2026 {2,choice,\u2026}` text; restore the double braces in the two `js/apps` `messages_en` files only.\nF2: BLOCK \u2014 The change puts Italian into the Lithuanian `loginTotpStep1` and `totpStep1`, and Traditional Chinese into the `zh_CN` account `totpStep1`. Lithuanian users see Italian on the OTP setup step, an ordinary login path, and `zh_CN` account-theme users get the wrong script.\nF3: FIX \u2014 A changed anchor in any bundle produces a build error with no key or file (`VerifyMessageProperties.java:157`), while the mojo joins messages from all bundles. This affects only contributors and translators, who must hunt for the source.\nF4: SKIP \u2014 An unreadable or missing English bundle still fails the build, and the exception message already names the file, including the missing `_en` path. Only the exception type and presentation differ.\nF5: SKIP \u2014 This asks only for additional positive test cases and has no behavior effect."
+}

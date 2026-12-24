@@ -1,0 +1,60 @@
+{
+ "case": "discourse-graphite-ai8",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The input isn't cleared after an add and the selector doesn't exclude current members, so the next add resubmits earlier names. `users.push` then hits the unique index and returns a 500; names after the duplicate aren't added and the admin sees nothing (admin only, but an ordinary path)."
+  ],
+  "1": [
+   "BLOCK",
+   "Removing a member in the admin UI now goes through `group.users.delete`, which never fills `@deletions`, so `primary_group_id` stays set. The removed user's posts keep showing the group, which the old `usernames=` save path cleared."
+  ],
+  "2": [
+   "BLOCK",
+   "Any visible non-automatic group with more than 50 members now shows only the first 50 on the public members page, which has no pager. It previously listed everyone."
+  ],
+  "3": [
+   "FIX",
+   "When the member count is an exact multiple of 50, admins see an extra empty page. Removing the only member on the last page also reloads an empty page."
+  ],
+  "4": [
+   "FIX",
+   "A negative `limit` or `offset` from anyone who can see a group reaches SQL and returns a 500, now for non-automatic groups too. An oversized `limit` returns the whole membership, which was already largely possible before."
+  ],
+  "5": [
+   "FIX",
+   "The admin's selected names stay in the reused controller and input after an add or a switch to another group. Clicking Add there could put those users in the wrong group; resetting the property alone won't clear the already-rendered input."
+  ],
+  "6": [
+   "FIX",
+   "If an admin edits the name without saving and then pages, adds or removes, the member reload requests the unsaved name. It fails or shows another group's members (admin only)."
+  ],
+  "7": [
+   "FIX",
+   "A failed add, remove or load gives the admin no message, and unknown usernames are skipped while the server reports success (admin only)."
+  ],
+  "8": [
+   "SKIP",
+   "True, but the old `create` also ignored `alias_level`, so this change doesn't introduce or worsen it."
+  ],
+  "9": [
+   "SKIP",
+   "This is only about missing or pending tests, with no behavior effect of its own."
+  ]
+ },
+ "cost_usd": 0.1483488,
+ "raw_output": "F1: BLOCK \u2014 The input isn't cleared after an add and the selector doesn't exclude current members, so the next add resubmits earlier names. `users.push` then hits the unique index and returns a 500; names after the duplicate aren't added and the admin sees nothing (admin only, but an ordinary path).\nF2: BLOCK \u2014 Removing a member in the admin UI now goes through `group.users.delete`, which never fills `@deletions`, so `primary_group_id` stays set. The removed user's posts keep showing the group, which the old `usernames=` save path cleared.\nF3: BLOCK \u2014 Any visible non-automatic group with more than 50 members now shows only the first 50 on the public members page, which has no pager. It previously listed everyone.\nF4: FIX \u2014 When the member count is an exact multiple of 50, admins see an extra empty page. Removing the only member on the last page also reloads an empty page.\nF5: FIX \u2014 A negative `limit` or `offset` from anyone who can see a group reaches SQL and returns a 500, now for non-automatic groups too. An oversized `limit` returns the whole membership, which was already largely possible before.\nF6: FIX \u2014 The admin's selected names stay in the reused controller and input after an add or a switch to another group. Clicking Add there could put those users in the wrong group; resetting the property alone won't clear the already-rendered input.\nF7: FIX \u2014 If an admin edits the name without saving and then pages, adds or removes, the member reload requests the unsaved name. It fails or shows another group's members (admin only).\nF8: FIX \u2014 A failed add, remove or load gives the admin no message, and unknown usernames are skipped while the server reports success (admin only).\nF9: SKIP \u2014 True, but the old `create` also ignored `alias_level`, so this change doesn't introduce or worsen it.\nF10: SKIP \u2014 This is only about missing or pending tests, with no behavior effect of its own."
+}

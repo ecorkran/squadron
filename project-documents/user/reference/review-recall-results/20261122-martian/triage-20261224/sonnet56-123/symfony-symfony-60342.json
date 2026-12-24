@@ -1,0 +1,15 @@
+{
+ "case": "symfony-symfony-60342",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The change adds `vibrate?: int[]` (lines 39 and 96), but Web Notifications also allows a single integer, so a user passing `['vibrate' => 200]` with static analysis would get a false error; widen both to `int|int[]`. There is no runtime effect, since `MercureTransport.php:81` publishes `content` unfiltered, and the closed-key-list concern depends on the analyser and does not by itself justify loosening the shape."
+  ]
+ },
+ "cost_usd": 0.0287701,
+ "raw_output": "F1: FIX \u2014 The change adds `vibrate?: int[]` (lines 39 and 96), but Web Notifications also allows a single integer, so a user passing `['vibrate' => 200]` with static analysis would get a false error; widen both to `int|int[]`. There is no runtime effect, since `MercureTransport.php:81` publishes `content` unfiltered, and the closed-key-list concern depends on the analyser and does not by itself justify loosening the shape."
+}

@@ -3,7 +3,7 @@ docType: slice-plan
 parent: 380-arch.pull-request-workflow.md
 project: squadron
 dateCreated: 20260912
-dateUpdated: 20261223
+dateUpdated: 20261224
 status: in_progress
 ---
 
@@ -294,8 +294,8 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      - A review that fails is reported with its PR and error, and the pass continues with the next.
      - `SIGINT` and `SIGTERM` stop the loop between reviews and leave no scratch worktree behind.
      - The example workflow runs as written on a real repository; one recorded live pass.
-   - **Dependencies:** 387; 382 (review a PR); 389 (the judge pass), which must exist before this
-     posts unattended.
+   - **Dependencies:** 387; 382 (review a PR); 389 (the judge pass) and 390 (the sorting), which must
+     exist before this posts unattended.
    - **Interfaces:** Adds `watch` to the `sq pr` group. Consumes 387's markers to know what is
      already reviewed.
    - **Risk:** Medium — unattended model spend, and host rate limits when polling.
@@ -335,11 +335,41 @@ Slice indices follow the initiative base, 381 onward. Work forks from and merges
      not visible on the PR.
    - **Relative Effort:** 3/5
 
+9. [ ] **(390) Sort PR Findings Into Block, Fix, Skip and Drop** — Built before 388. Replaces the
+   keep-or-drop answer of 389's judge. That judge is told never to weigh likelihood or effect, so
+   every true finding is posted alike and a wrong drop is lost. The new pass is shown the diff and
+   answers two questions for each `concern` and `fail` finding: is it worth fixing, and should it
+   hold up the pull request. **Block:** fix before merge; only these set the verdict that is
+   posted. **Fix:** worth fixing, gets a thread marked as not blocking. **Skip:** true but not worth
+   anyone's time, one line in the summary and no thread. **Drop:** wrong, not posted. Each answer
+   has its reason, and Block and Fix name the trigger and the effect. It also runs without
+   `--post`, so an agent can be given the sorted findings of a review nobody posted. The prompt
+   starts from the measured `triage4.yaml` and is its own template, since recipes share `comb`.
+   The design decides which model sorts, in one place and with no competing settings (389's config
+   key `review.pr_judge_model` is the existing one), and what `--judge` is called. Fixing the
+   findings is not in scope.
+   - **Value:** User value — the author, or an agent, works on what matters and is not sent after
+     trivia, and nothing true is hidden.
+   - **Success Criteria:**
+     - The posted verdict follows the Block findings alone; the saved review is unchanged, and
+       every answer with its reason is saved beside it.
+     - A Fix thread says it does not block. Skipped findings can be read in the summary.
+     - A finding the pass does not mention is treated as Fix, never as Skip or Drop.
+     - Without the option, posting behaves as 387 left it.
+     - The shipped pass is scored on the 123 pull requests and comes close to the trial: 236 of the
+       248 bugs in Block or Fix, no high-severity bug in Skip or Drop
+       (`user/reference/review-recall-results/20261122-martian/RESULTS.md`, 20261224).
+   - **Dependencies:** 389, 387. After 957 (maintenance plan), which changes the same review code.
+   - **Interfaces:** Provides the sorting 388 runs before it posts.
+   - **Risk:** Medium — it decides what blocks a pull request, and a bug sorted into Skip is easy to
+     miss.
+   - **Relative Effort:** 3/5
+
 ---
 
 ## Integration Work
 
-9. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
+10. [x] **(386) Slash-Command Parity, Documentation, and Live Evidence** — Designed: `386-slice.slash-command-parity-documentation-and-live-evidence.md`. `/sq:review pr` and
    `/sq:pr` transports producing the same artifacts as the CLI; README and quickstart coverage for
    review, post, and create, including the unplanned-repository path and the `--reviews-dir`
    and `review.external_reviews_dir` surface; `sq doctor` output documented; and a recorded
@@ -388,6 +418,9 @@ it and reads its markers to know which PRs are already reviewed.
 
 389 was added on 20261222 and is built before 388, despite its index: 388 posts with nobody
 looking first, so the judge has to exist by then. The order is 387 → 389 → 388.
+
+390 was added on 20261224 and is built before 388 too: 388 should post sorted findings from its
+first day. The order is 387 → 389 → 390 → 388.
 
 ---
 

@@ -1,0 +1,20 @@
+{
+ "case": "dotnet-aspnetcore-59322",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  1,
+  2
+ ],
+ "decisions": {
+  "1": [
+   "SKIP",
+   "The gap is real: the exact-AAD tests use only short ASCII purposes. It is only missing tests, though; the new length measurement, 7-bit encoding loop and UTF-8 byte counting (lines 366-435) match `BinaryWriter`'s format, so there is no behavior defect."
+  ],
+  "2": [
+   "SKIP",
+   "True that the exact-byte tests build only for net10.0, so the legacy constructor isn't byte-checked. That constructor moved under `#else` unchanged, so this is only a test-coverage gap with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.0676126,
+ "raw_output": "F1: SKIP \u2014 The gap is real: the exact-AAD tests use only short ASCII purposes. It is only missing tests, though; the new length measurement, 7-bit encoding loop and UTF-8 byte counting (lines 366-435) match `BinaryWriter`'s format, so there is no behavior defect.\nF2: SKIP \u2014 True that the exact-byte tests build only for net10.0, so the legacy constructor isn't byte-checked. That constructor moved under `#else` unchanged, so this is only a test-coverage gap with no behavior effect."
+}

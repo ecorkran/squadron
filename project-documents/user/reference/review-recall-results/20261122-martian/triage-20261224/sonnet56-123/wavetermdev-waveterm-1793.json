@@ -1,0 +1,55 @@
+{
+ "case": "wavetermdev-waveterm-1793",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: WSL runs `connserver --router`, and `HandleClientProxyAuth` rejects `authenticatetoken` (`wshproxy.go:200-204`), so every wsh-enabled WSL shell loses its JWT, env and init script. The same fix must cover a related defect not listed here: `cmd` blocks on local, SSH and WSL run `shell -c` without sourcing the rc files, so the token is never redeemed and `cmd:env`, the `wsh run` env file and the JWT are all lost."
+  ],
+  "1": [
+   "FIX",
+   "`blockcontroller.go:544` ignores `connUnion.WshEnabled`, so a `cmd:nowsh` block on a wsh-enabled SSH connection now gets a JWT and the wsh launch path despite opting out. This affects only users who set `cmd:nowsh` on SSH; use `!connUnion.WshEnabled`."
+  ],
+  "2": [
+   "FIX",
+   "A local block with `cmd:nowsh` leaves `ShellPath` empty, so `term:localshellpath` from block meta or settings is ignored and the system default shell runs. This is a regression limited to users who combine the two settings."
+  ],
+  "3": [
+   "FIX",
+   "On SSH or WSL, a `conn:shellpath` that differs from the login shell type makes the shell-specific init script come from the login shell's key, so the wrong script runs or the intended one is skipped."
+  ],
+  "4": [
+   "FIX",
+   "`\"[conn]\"` overrides of `cmd:env` and `cmd:cwd` are silently ignored although `wtypemeta.go` says they can be nested there; only the init script honors them."
+  ],
+  "5": [
+   "FIX",
+   "One invalid name in `cmd:env` or the env file, such as `my-var` or Windows' `ProgramFiles(x86)`, makes `wsh token` emit nothing, so the shell silently loses the JWT, all env vars and the init script. Skip and log bad keys; this matters more once `cmd` blocks redeem tokens (see F1), because `wsh run` captures the whole environment."
+  ],
+  "6": [
+   "FIX",
+   "If reading the env file fails, the block now starts without the file's variables or `cmd:env`, and only the server log records it. The trigger is a rare filestore error."
+  ],
+  "7": [
+   "FIX",
+   "`WslConn.Debugf` logs at Info level, so the packed swap token reaches the block log with verbose logging off; raw and packed tokens are also logged at `blockcontroller.go:512` and `shellexec.go:265` and `:359`. This exposes a use-once credential, so redact it."
+  ],
+  "8": [
+   "SKIP",
+   "The missing tests are a real gap but have no behavior effect."
+  ]
+ },
+ "cost_usd": 0.38550809999999996,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: WSL runs `connserver --router`, and `HandleClientProxyAuth` rejects `authenticatetoken` (`wshproxy.go:200-204`), so every wsh-enabled WSL shell loses its JWT, env and init script. The same fix must cover a related defect not listed here: `cmd` blocks on local, SSH and WSL run `shell -c` without sourcing the rc files, so the token is never redeemed and `cmd:env`, the `wsh run` env file and the JWT are all lost.\nF2: FIX \u2014 `blockcontroller.go:544` ignores `connUnion.WshEnabled`, so a `cmd:nowsh` block on a wsh-enabled SSH connection now gets a JWT and the wsh launch path despite opting out. This affects only users who set `cmd:nowsh` on SSH; use `!connUnion.WshEnabled`.\nF3: FIX \u2014 A local block with `cmd:nowsh` leaves `ShellPath` empty, so `term:localshellpath` from block meta or settings is ignored and the system default shell runs. This is a regression limited to users who combine the two settings.\nF4: FIX \u2014 On SSH or WSL, a `conn:shellpath` that differs from the login shell type makes the shell-specific init script come from the login shell's key, so the wrong script runs or the intended one is skipped.\nF5: FIX \u2014 `\"[conn]\"` overrides of `cmd:env` and `cmd:cwd` are silently ignored although `wtypemeta.go` says they can be nested there; only the init script honors them.\nF6: FIX \u2014 One invalid name in `cmd:env` or the env file, such as `my-var` or Windows' `ProgramFiles(x86)`, makes `wsh token` emit nothing, so the shell silently loses the JWT, all env vars and the init script. Skip and log bad keys; this matters more once `cmd` blocks redeem tokens (see F1), because `wsh run` captures the whole environment.\nF7: FIX \u2014 If reading the env file fails, the block now starts without the file's variables or `cmd:env`, and only the server log records it. The trigger is a rare filestore error.\nF8: FIX \u2014 `WslConn.Debugf` logs at Info level, so the packed swap token reaches the block log with verbose logging off; raw and packed tokens are also logged at `blockcontroller.go:512` and `shellexec.go:265` and `:359`. This exposes a use-once credential, so redact it.\nF9: SKIP \u2014 The missing tests are a real gap but have no behavior effect."
+}

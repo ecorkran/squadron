@@ -1,0 +1,50 @@
+{
+ "case": "google-gemini-gemini-cli-5819",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With `usePlanningTool` on (opt-in, off by default), `ReadFileTool`, `GrepTool` and `GlobTool` extend `BaseDeclarativeTool`, fail the `instanceof BaseTool` check and are never registered. All five raw instances are also sent as declarations without a `parameters` field, so the planner can't explore the codebase as intended."
+  ],
+  "1": [
+   "FIX",
+   "With the opt-in flag on, cancelling during planning doesn't reach the subagent, because `signal` is dropped and its internal controller is never aborted. Model calls and read-only tool calls can keep running for up to 10 minutes or 100 turns."
+  ],
+  "2": [
+   "BLOCK",
+   "Any planning call (opt-in flag) runs `setModel('gemini-2.5-pro')` on the shared `Config` and never restores it. A user on Flash, including after quota fallback, is silently moved to Pro for the rest of the session."
+  ],
+  "3": [
+   "SKIP",
+   "The behavior change is real, but the only production caller of `SubAgentScope.create` is the planning tool, which passes tool instances and no raw `FunctionDeclaration`s. Nothing reaches the failing case, and the inaccurate comment has no effect."
+  ],
+  "4": [
+   "FIX",
+   "With the opt-in flag on, the planner builds its own read tools regardless of `coreTools` and `excludeTools`. A user who excluded file reading can still have files read, for example through `read_many_files`, which does get registered."
+  ],
+  "5": [
+   "FIX",
+   "With the opt-in flag on, planning responses lack the call ID, and failures set no `ToolResult.error`, so they're logged as successes. A plan that isn't bare JSON, such as one in a code fence, is withheld from the model."
+  ],
+  "6": [
+   "SKIP",
+   "This is only missing test coverage and an unused mock, with no behavior effect. The underlying wiring defect is covered by F1."
+  ],
+  "7": [
+   "SKIP",
+   "This is documentation only, for an opt-in setting, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.19485790000000003,
+ "raw_output": "F1: BLOCK \u2014 With `usePlanningTool` on (opt-in, off by default), `ReadFileTool`, `GrepTool` and `GlobTool` extend `BaseDeclarativeTool`, fail the `instanceof BaseTool` check and are never registered. All five raw instances are also sent as declarations without a `parameters` field, so the planner can't explore the codebase as intended.\nF2: FIX \u2014 With the opt-in flag on, cancelling during planning doesn't reach the subagent, because `signal` is dropped and its internal controller is never aborted. Model calls and read-only tool calls can keep running for up to 10 minutes or 100 turns.\nF3: BLOCK \u2014 Any planning call (opt-in flag) runs `setModel('gemini-2.5-pro')` on the shared `Config` and never restores it. A user on Flash, including after quota fallback, is silently moved to Pro for the rest of the session.\nF4: SKIP \u2014 The behavior change is real, but the only production caller of `SubAgentScope.create` is the planning tool, which passes tool instances and no raw `FunctionDeclaration`s. Nothing reaches the failing case, and the inaccurate comment has no effect.\nF5: FIX \u2014 With the opt-in flag on, the planner builds its own read tools regardless of `coreTools` and `excludeTools`. A user who excluded file reading can still have files read, for example through `read_many_files`, which does get registered.\nF6: FIX \u2014 With the opt-in flag on, planning responses lack the call ID, and failures set no `ToolResult.error`, so they're logged as successes. A plan that isn't bare JSON, such as one in a code fence, is withheld from the model.\nF7: SKIP \u2014 This is only missing test coverage and an unused mock, with no behavior effect. The underlying wiring defect is covered by F1.\nF8: SKIP \u2014 This is documentation only, for an opt-in setting, with no behavior effect."
+}

@@ -1,0 +1,35 @@
+{
+ "case": "ClickHouse-ClickHouse-85873",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`documentation_empty_string` and `documentation_not_empty_string` (`empty.cpp:236-237`) are built but never passed to `registerFunction`, so `system.functions` shows only the array docs for `empty` and `notEmpty`. The String docs this change meant to add never appear; fold them into the registered entries or delete the block."
+  ],
+  "1": [
+   "FIX",
+   "`copyText` inserts a space before the `!` that follows `</b>`, so the example actually returns `Page Title Hello World !`. Anyone reading or running the published example in `system.functions` or the generated reference sees the wrong output."
+  ],
+  "2": [
+   "FIX",
+   "Both argument descriptions have encode and decode swapped (`base64Encode.cpp:26`, `base64URLDecode.cpp:27`). The change introduced this, and it shows in user-visible function docs; it is a two-word fix."
+  ],
+  "3": [
+   "FIX",
+   "The new docs misstate behaviour: all-array, all-map and all-tuple `concat` calls are not stringified, `concatAssumeInjective` rejects a single argument, and it accepts types other than `String`/`FixedString`. Users of `system.functions` or the reference are misled about what these calls accept and return."
+  ],
+  "4": [
+   "SKIP",
+   "The `endsWith` docs do omit the Array and FixedString forms, but this is an incompleteness in newly added documentation with no behaviour effect. Nothing stated about strings is wrong."
+  ]
+ },
+ "cost_usd": 0.1497103,
+ "raw_output": "F1: FIX \u2014 `documentation_empty_string` and `documentation_not_empty_string` (`empty.cpp:236-237`) are built but never passed to `registerFunction`, so `system.functions` shows only the array docs for `empty` and `notEmpty`. The String docs this change meant to add never appear; fold them into the registered entries or delete the block.\nF2: FIX \u2014 `copyText` inserts a space before the `!` that follows `</b>`, so the example actually returns `Page Title Hello World !`. Anyone reading or running the published example in `system.functions` or the generated reference sees the wrong output.\nF3: FIX \u2014 Both argument descriptions have encode and decode swapped (`base64Encode.cpp:26`, `base64URLDecode.cpp:27`). The change introduced this, and it shows in user-visible function docs; it is a two-word fix.\nF4: FIX \u2014 The new docs misstate behaviour: all-array, all-map and all-tuple `concat` calls are not stringified, `concatAssumeInjective` rejects a single argument, and it accepts types other than `String`/`FixedString`. Users of `system.functions` or the reference are misled about what these calls accept and return.\nF5: SKIP \u2014 The `endsWith` docs do omit the Array and FixedString forms, but this is an incompleteness in newly added documentation with no behaviour effect. Nothing stated about strings is wrong."
+}

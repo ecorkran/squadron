@@ -1,0 +1,35 @@
+{
+ "case": "keycloak-ke32918",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True. `update()` takes `original` from the org-aware wrapper, whose `isEnabled()` is false while the linked organization is disabled. If an admin then hides the IdP, makes it link-only or non-public, both predicates fail and the login keys are not invalidated. Once the organization is re-enabled, the login page keeps offering that IdP until the cache entry is dropped. It needs an uncommon admin sequence and the ORGANIZATION preview feature; with the feature off, only code that mutates the cached model in place would hit it."
+  ],
+  "1": [
+   "FIX",
+   "True. JPA orders by alias, but the new override collects into `Collectors.toSet()` and a `HashSet`, and the login beans sort only by `guiOrder` with ties equal. Any realm with several IdPs lacking distinct `guiOrder` values now shows its login buttons in hash order instead of alphabetically. This is on the default login page with no feature flag, but it affects display order only."
+  ],
+  "2": [
+   "SKIP",
+   "True that the cleanups target a literal `alias` and that `TestCleanup` swallows the resulting error, so the IdPs leak. It is test-only hygiene copied from an existing pattern at line 303, with no product behavior effect."
+  ],
+  "3": [
+   "SKIP",
+   "True that no step asserts invalidation on create or remove of a login-eligible IdP, or adds a second search key. This is only missing test coverage; the production code for those paths reads correctly."
+  ],
+  "4": [
+   "SKIP",
+   "True that `getForLogin` closely mirrors `getByOrganization`, but this is a structural duplication concern with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.9136536,
+ "raw_output": "F1: FIX \u2014 True. `update()` takes `original` from the org-aware wrapper, whose `isEnabled()` is false while the linked organization is disabled. If an admin then hides the IdP, makes it link-only or non-public, both predicates fail and the login keys are not invalidated. Once the organization is re-enabled, the login page keeps offering that IdP until the cache entry is dropped. It needs an uncommon admin sequence and the ORGANIZATION preview feature; with the feature off, only code that mutates the cached model in place would hit it.\nF2: FIX \u2014 True. JPA orders by alias, but the new override collects into `Collectors.toSet()` and a `HashSet`, and the login beans sort only by `guiOrder` with ties equal. Any realm with several IdPs lacking distinct `guiOrder` values now shows its login buttons in hash order instead of alphabetically. This is on the default login page with no feature flag, but it affects display order only.\nF3: SKIP \u2014 True that the cleanups target a literal `alias` and that `TestCleanup` swallows the resulting error, so the IdPs leak. It is test-only hygiene copied from an existing pattern at line 303, with no product behavior effect.\nF4: SKIP \u2014 True that no step asserts invalidation on create or remove of a login-eligible IdP, or adds a second search key. This is only missing test coverage; the production code for those paths reads correctly.\nF5: SKIP \u2014 True that `getForLogin` closely mirrors `getByOrganization`, but this is a structural duplication concern with no behavior effect."
+}

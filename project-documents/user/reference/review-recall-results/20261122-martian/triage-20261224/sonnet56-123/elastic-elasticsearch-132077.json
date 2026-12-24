@@ -1,0 +1,30 @@
+{
+ "case": "elastic-elasticsearch-132077",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With `es.entitlement.enableForTests` off, `revokeNodeGrants()` dereferences a null `POLICY_MANAGER` (`TestEntitlementsRule.java:166`). Its only caller (`ESIntegTestCase.java:552`) is reached only if a `TEST`-scoped cluster survived the earlier cleanup, so it is rare, but the NPE then fails test setup; add the same null guard as `newNodeGrant`."
+  ],
+  "1": [
+   "FIX",
+   "`afterInternal` calls `clearClusters()` for `TEST` scope, so the new revoke is normally skipped and node paths stay entitled across tests in a suite, which can hide a denial (test harness only). Grants also lasted the whole suite before this change, but the revoke added to stop that does not work; if it moves into `afterInternal`, it needs F1's null guard."
+  ],
+  "2": [
+   "FIX",
+   "`dataDirs()`, `sharedDataDir()` and `repoDirs()` return `Path[]`, so the \"Adding node grant\" debug log prints array hashes instead of paths. This misleads anyone diagnosing a `NotEntitledException` in tests."
+  ],
+  "3": [
+   "SKIP",
+   "This is only a request for more tests of test-framework code, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1802627,
+ "raw_output": "F1: FIX \u2014 With `es.entitlement.enableForTests` off, `revokeNodeGrants()` dereferences a null `POLICY_MANAGER` (`TestEntitlementsRule.java:166`). Its only caller (`ESIntegTestCase.java:552`) is reached only if a `TEST`-scoped cluster survived the earlier cleanup, so it is rare, but the NPE then fails test setup; add the same null guard as `newNodeGrant`.\nF2: FIX \u2014 `afterInternal` calls `clearClusters()` for `TEST` scope, so the new revoke is normally skipped and node paths stay entitled across tests in a suite, which can hide a denial (test harness only). Grants also lasted the whole suite before this change, but the revoke added to stop that does not work; if it moves into `afterInternal`, it needs F1's null guard.\nF3: FIX \u2014 `dataDirs()`, `sharedDataDir()` and `repoDirs()` return `Path[]`, so the \"Adding node grant\" debug log prints array hashes instead of paths. This misleads anyone diagnosing a `NotEntitledException` in tests.\nF4: SKIP \u2014 This is only a request for more tests of test-framework code, with no behavior effect."
+}

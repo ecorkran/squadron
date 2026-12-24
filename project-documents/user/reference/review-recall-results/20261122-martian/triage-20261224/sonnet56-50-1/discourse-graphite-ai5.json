@@ -1,0 +1,30 @@
+{
+ "case": "discourse-graphite-ai5",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `header-extra-info` has no `tagName`, so its `div.ember-view` wrapper is the flex item, with `min-width: auto`, around a `nowrap` title. On desktop wider than 570px, scrolling down a topic with a long title overflows the header and squeezes the icon panel instead of truncating; this is an ordinary, default path."
+  ],
+  "1": [
+   "FIX",
+   "`.small-action-desc` has no flex-grow, so it shrinks to its content and the floated edit/delete buttons sit beside the text instead of at the row's right edge. It's cosmetic, and only users who can edit or delete the small action see the buttons."
+  ],
+  "2": [
+   "FIX",
+   "Mobile still applies `margin-left: -40px` to `.custom-message`, but the `4em` padding it offset is now `1.5%`. Small actions that carry a custom message will draw the text into the icon column, which only affects mobile viewers of those posts."
+  ],
+  "3": [
+   "FIX",
+   "IE9 has no flexbox and the header floats were removed, so the icon panel will stack below the logo. The README still calls IE9 technically supported, though it \"may not be fully functional\", and few users are on it."
+  ]
+ },
+ "cost_usd": 0.1052019,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `header-extra-info` has no `tagName`, so its `div.ember-view` wrapper is the flex item, with `min-width: auto`, around a `nowrap` title. On desktop wider than 570px, scrolling down a topic with a long title overflows the header and squeezes the icon panel instead of truncating; this is an ordinary, default path.\nF2: FIX \u2014 `.small-action-desc` has no flex-grow, so it shrinks to its content and the floated edit/delete buttons sit beside the text instead of at the row's right edge. It's cosmetic, and only users who can edit or delete the small action see the buttons.\nF3: FIX \u2014 Mobile still applies `margin-left: -40px` to `.custom-message`, but the `4em` padding it offset is now `1.5%`. Small actions that carry a custom message will draw the text into the icon column, which only affects mobile viewers of those posts.\nF4: FIX \u2014 IE9 has no flexbox and the header floats were removed, so the icon panel will stack below the logo. The README still calls IE9 technically supported, though it \"may not be fully functional\", and few users are on it."
+}

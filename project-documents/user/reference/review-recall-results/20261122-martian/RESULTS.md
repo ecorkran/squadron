@@ -676,3 +676,30 @@ Four answers the same day (PM: worth fixing and worth holding the change are sep
 - Checked in the code: the sentry-greptile-ai5 "error IDs paired with the wrong payloads" finding has no effect, as this run said (SKIP). The pairing is wrong but `id` is never read after it; title, message and timestamp come from one payload. Both three-way runs had called it FIX and said wrong details reach Seer.
 - The backup-code case-sensitivity finding, which the PM rates high, landed in FIX and not BLOCK although the prompt names account recovery.
 - One run, so differences from the three-way runs include run-to-run variation.
+
+## Added 2026-12-24: the four-way triage on Sonnet 5.6's findings
+
+The triage trials above sorted `haiku-line-pass` findings. Since then the default reviewer is claude-sonnet-5-6 (high). The same prompt (`triage4.yaml`, unchanged) sorted its CONCERN and FAIL findings: both stored runs on these 50 pull requests, and the one on the 123 of `../20261223-gauntlet/`, which no prompt or reviewer was tuned on. `triage_set.py` ran it, `e18.py` scores it with the stored whole-finding judge, so these numbers do not compare with the title-matched ones above. Outputs in `triage-20261224/`. About $35 list price on the subscription, and $21.71 for the Opus check.
+
+**The 123 pull requests** (462 findings; the 248 bugs found in them)
+
+| Pile | Findings | A PR | Match a known bug | Bugs | High severity |
+|---|---|---|---|---|---|
+| BLOCK | 110 | 0.9 | 91% | 112 | 46 |
+| FIX | 190 | 1.5 | 61% | 124 | 2 |
+| SKIP | 162 | 1.3 | 7% | 12 | 0 |
+| DROP | 0 | | | | |
+
+**These 50, two runs** (312 and 319 findings; 108 and 105 bugs)
+
+| Pile | Findings | A PR | Match a known bug | Bugs | Critical or high |
+|---|---|---|---|---|---|
+| BLOCK | 62, 68 | 1.2, 1.4 | 48%, 49% | 32, 36 | 23, 27 |
+| FIX | 147, 142 | 2.9, 2.8 | 34%, 34% | 59, 53 | 26, 20 |
+| SKIP | 103, 109 | 2.1, 2.2 | 17%, 15% | 17, 16 | 9, 10 |
+| DROP | 0, 0 | | | | |
+
+- On the 123, whoever works BLOCK and FIX gets 300 findings in place of 462 and 236 of the 248 bugs, all 48 high-severity ones included. 66 of the 123 pull requests have a BLOCK.
+- **DROP is empty** over all 1,093 findings, where 33 of 264 `haiku-line-pass` findings were dropped. It is not the model favoring its own work: claude-opus-5-6 (high), given run 1 of the 50, dropped 1 of 312 and chose the same pile for 274 (88%). Both are Claude models.
+- The nine critical or high bugs in SKIP in run 1 of the 50 were read by their reasons, not against the code. Six look right to skip (code nothing reaches, a test fake, code moved unchanged, a swapped file name) and claude-opus-5-6 skipped those six too. It put the other three in FIX: a missing null check, a null that breaks a documented contract, and a feature flag that is always off.
+- Limits: one triage run per review set; the prompt was written while looking at these 50, so the 123 are the better evidence; the known bugs of the 123 were partly raised by AI reviewers.

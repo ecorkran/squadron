@@ -1,0 +1,20 @@
+{
+ "case": "timescale-timescaledb-7935",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed at `hypercore_handler.c:109`: the helper ignores `mode`, so this change downgrades the `RowExclusiveLock`, `RowShareLock` and `AccessExclusiveLock` callers to `AccessShareLock`. The worst case is `VACUUM FULL`/`CLUSTER` on a hypercore table, where `compress_and_swap_heap` rewrites and swaps the compressed relation without its exclusive lock, so direct access to that relation is no longer blocked (risking lost writes); DML and `SELECT FOR UPDATE` also run under the wrong lock."
+  ],
+  "1": [
+   "SKIP",
+   "It is true that the diff adds no test, but missing tests have no behavior effect of their own, and the lock defect itself is covered by F1."
+  ]
+ },
+ "cost_usd": 0.08542849999999999,
+ "raw_output": "F1: BLOCK \u2014 Confirmed at `hypercore_handler.c:109`: the helper ignores `mode`, so this change downgrades the `RowExclusiveLock`, `RowShareLock` and `AccessExclusiveLock` callers to `AccessShareLock`. The worst case is `VACUUM FULL`/`CLUSTER` on a hypercore table, where `compress_and_swap_heap` rewrites and swaps the compressed relation without its exclusive lock, so direct access to that relation is no longer blocked (risking lost writes); DML and `SELECT FOR UPDATE` also run under the wrong lock.\nF2: SKIP \u2014 It is true that the diff adds no test, but missing tests have no behavior effect of their own, and the lock defect itself is covered by F1."
+}

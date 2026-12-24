@@ -1,0 +1,45 @@
+{
+ "case": "sentry-ge95633",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On any rebalance in `thread-queue-parallel` mode (opt-in), `close()` shuts down the factory's shared pool, and the next strategy's `put()` raises `queue.ShutDown` (Python 3.13). The handler at `queue_consumer.py:317-325` then marks each result complete and it gets committed, so every later result is silently lost apart from error logs; offset tracker state also carries across assignments."
+  ],
+  "1": [
+   "FIX",
+   "In the opt-in thread-queue mode, any unexpected `grouping_fn` or submit exception marks the unprocessed message complete, so it is committed and never redelivered, with only a log line. Ordinary decode failures already return `None` and the main realistic trigger is F1, while the `FilteredPayload` mismatch changes little in effect."
+  ],
+  "2": [
+   "FIX",
+   "On shutdown or rebalance in the opt-in mode, workers abandon queued items and late completions go uncommitted, so results are replayed. Sequential 5s joins that ignore `timeout` can also stall shutdown well past the caller's deadline when processing is slow."
+  ],
+  "3": [
+   "FIX",
+   "The queues have no bound and `submit()` never raises `MessageRejected`, so catching up on a backlog in the opt-in mode can grow memory until the process is OOM-killed and replays uncommitted work."
+  ],
+  "4": [
+   "SKIP",
+   "Offsets are recorded in delivery order by one thread, so a missing offset is a real Kafka gap and skipping it on a later pass loses nothing. What remains is a docstring and test mismatch plus a delay of about one cycle."
+  ],
+  "5": [
+   "FIX",
+   "In the opt-in mode, arroyo's `commit` runs on a background thread while the processor thread polls and rebalances on the same consumer, which can race on unsynchronised offset state around a rebalance. I couldn't check this against the arroyo 2.28.0 source, which I didn't find in the repo's `.venv`; calling commit from `poll()`/`join()` avoids the race."
+  ],
+  "6": [
+   "SKIP",
+   "These are test-only weaknesses (timing dependence, weak assertions, rare flakiness) with no effect on runtime behavior."
+  ]
+ },
+ "cost_usd": 0.21604280000000003,
+ "raw_output": "F1: BLOCK \u2014 On any rebalance in `thread-queue-parallel` mode (opt-in), `close()` shuts down the factory's shared pool, and the next strategy's `put()` raises `queue.ShutDown` (Python 3.13). The handler at `queue_consumer.py:317-325` then marks each result complete and it gets committed, so every later result is silently lost apart from error logs; offset tracker state also carries across assignments.\nF2: FIX \u2014 In the opt-in thread-queue mode, any unexpected `grouping_fn` or submit exception marks the unprocessed message complete, so it is committed and never redelivered, with only a log line. Ordinary decode failures already return `None` and the main realistic trigger is F1, while the `FilteredPayload` mismatch changes little in effect.\nF3: FIX \u2014 On shutdown or rebalance in the opt-in mode, workers abandon queued items and late completions go uncommitted, so results are replayed. Sequential 5s joins that ignore `timeout` can also stall shutdown well past the caller's deadline when processing is slow.\nF4: FIX \u2014 The queues have no bound and `submit()` never raises `MessageRejected`, so catching up on a backlog in the opt-in mode can grow memory until the process is OOM-killed and replays uncommitted work.\nF5: SKIP \u2014 Offsets are recorded in delivery order by one thread, so a missing offset is a real Kafka gap and skipping it on a later pass loses nothing. What remains is a docstring and test mismatch plus a delay of about one cycle.\nF6: FIX \u2014 In the opt-in mode, arroyo's `commit` runs on a background thread while the processor thread polls and rebalances on the same consumer, which can race on unsynchronised offset state around a rebalance. I couldn't check this against the arroyo 2.28.0 source, which I didn't find in the repo's `.venv`; calling commit from `poll()`/`join()` avoids the race.\nF7: SKIP \u2014 These are test-only weaknesses (timing dependence, weak assertions, rare flakiness) with no effect on runtime behavior."
+}

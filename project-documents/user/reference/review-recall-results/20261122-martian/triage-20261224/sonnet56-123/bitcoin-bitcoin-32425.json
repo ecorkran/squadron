@@ -1,0 +1,45 @@
+{
+ "case": "bitcoin-bitcoin-32425",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`GetArgs` returns command line, then `settings.json`, then config, and the new loop lets the last value win. With `proxy=` in `bitcoin.conf` (or a GUI setting) plus an override, the lower-priority value is used, and a config `proxy=0` can send traffic directly despite a command-line `-proxy`."
+  ],
+  "1": [
+   "BLOCK",
+   "`-proxy=A -proxy=0=ipv6` (or `=ipv4`) copies an empty proxy into `name_proxy`, so hostnames go to the OS resolver although a generic proxy is configured. This is a silent DNS privacy leak through the new syntax, and it contradicts the DNS rule added in `doc/tor.md`."
+  ],
+  "2": [
+   "FIX",
+   "`InitParameterInteraction` still reads one raw value, so `-proxy=X=tor` or `-proxy=0=ipv4` alone turns off listen (and with it the onion service), discover and natpmp. A config with `proxy=0` then `proxy=X=ipv4` applies the proxy without those privacy defaults."
+  ],
+  "3": [
+   "FIX",
+   "With Tor control active (for example `-listen=1`), `auth_cb` checks only `-onion`, so Tor's reported SOCKS port replaces a proxy set by `-proxy=...=tor` or `=onion`, and undoes `-proxy=0=tor`. Onion traffic still goes over Tor, but the user's explicit choice is ignored."
+  ],
+  "4": [
+   "FIX",
+   "A `unix:` socket path containing `=`, which used to work, is now split at the `=` and stops startup with \"Unrecognized network\". The trigger is unusual and the failure is visible."
+  ],
+  "5": [
+   "SKIP",
+   "The later `-bind` loop is now redundant because `CheckHostPortOptions` rejects the same inputs first, but this has no behavior effect."
+  ],
+  "6": [
+   "SKIP",
+   "This reports only missing tests; the underlying defects are covered by the findings above."
+  ]
+ },
+ "cost_usd": 0.15743120000000002,
+ "raw_output": "F1: BLOCK \u2014 `GetArgs` returns command line, then `settings.json`, then config, and the new loop lets the last value win. With `proxy=` in `bitcoin.conf` (or a GUI setting) plus an override, the lower-priority value is used, and a config `proxy=0` can send traffic directly despite a command-line `-proxy`.\nF2: BLOCK \u2014 `-proxy=A -proxy=0=ipv6` (or `=ipv4`) copies an empty proxy into `name_proxy`, so hostnames go to the OS resolver although a generic proxy is configured. This is a silent DNS privacy leak through the new syntax, and it contradicts the DNS rule added in `doc/tor.md`.\nF3: FIX \u2014 `InitParameterInteraction` still reads one raw value, so `-proxy=X=tor` or `-proxy=0=ipv4` alone turns off listen (and with it the onion service), discover and natpmp. A config with `proxy=0` then `proxy=X=ipv4` applies the proxy without those privacy defaults.\nF4: FIX \u2014 With Tor control active (for example `-listen=1`), `auth_cb` checks only `-onion`, so Tor's reported SOCKS port replaces a proxy set by `-proxy=...=tor` or `=onion`, and undoes `-proxy=0=tor`. Onion traffic still goes over Tor, but the user's explicit choice is ignored.\nF5: FIX \u2014 A `unix:` socket path containing `=`, which used to work, is now split at the `=` and stops startup with \"Unrecognized network\". The trigger is unusual and the failure is visible.\nF6: SKIP \u2014 The later `-bind` loop is now redundant because `CheckHostPortOptions` rejects the same inputs first, but this has no behavior effect.\nF7: SKIP \u2014 This reports only missing tests; the underlying defects are covered by the findings above."
+}

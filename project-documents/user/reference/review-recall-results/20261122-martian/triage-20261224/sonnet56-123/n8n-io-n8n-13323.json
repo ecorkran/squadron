@@ -1,0 +1,35 @@
+{
+ "case": "n8n-io-n8n-13323",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Six weeks (3,628,800,000 ms) exceeds Node's `setTimeout` maximum, so any process given a release date less than about 17 days old disables Sentry almost immediately and logs a false \"older than 6 weeks\" warning. No flag gates this; it is masked in the official image only by F2, and fixing F2 exposes it."
+  ],
+  "1": [
+   "BLOCK",
+   "The change added this line, and `build-args` gets no shell expansion, so every published image carries the literal `$(date ...)` text in its env var and `created` label. Expiry never activates, and each CLI start logs \"Invalid timestamp value for N8N_RELEASE_DATE\"."
+  ],
+  "2": [
+   "FIX",
+   "The expiry block runs before `if (!dsn) return`, so once a valid date is supplied, installs without Sentry on images older than six weeks log that error tracking was disabled although it was never on. The effect is a misleading startup warning."
+  ],
+  "3": [
+   "FIX",
+   "`task-runner-sentry.ts` passes no `releaseDate` and `passthroughEnvVars` omits `N8N_RELEASE_DATE`, so task runners with a Sentry DSN keep reporting after the release expires. This reaches only deployments that run task runners with Sentry configured."
+  ],
+  "4": [
+   "SKIP",
+   "The missing expiry tests are true but have no behavior effect of their own; the defects they would catch are covered by F1 and F3."
+  ]
+ },
+ "cost_usd": 0.07115640000000001,
+ "raw_output": "F1: BLOCK \u2014 Six weeks (3,628,800,000 ms) exceeds Node's `setTimeout` maximum, so any process given a release date less than about 17 days old disables Sentry almost immediately and logs a false \"older than 6 weeks\" warning. No flag gates this; it is masked in the official image only by F2, and fixing F2 exposes it.\nF2: BLOCK \u2014 The change added this line, and `build-args` gets no shell expansion, so every published image carries the literal `$(date ...)` text in its env var and `created` label. Expiry never activates, and each CLI start logs \"Invalid timestamp value for N8N_RELEASE_DATE\".\nF3: FIX \u2014 The expiry block runs before `if (!dsn) return`, so once a valid date is supplied, installs without Sentry on images older than six weeks log that error tracking was disabled although it was never on. The effect is a misleading startup warning.\nF4: FIX \u2014 `task-runner-sentry.ts` passes no `releaseDate` and `passthroughEnvVars` omits `N8N_RELEASE_DATE`, so task runners with a Sentry DSN keep reporting after the release expires. This reaches only deployments that run task runners with Sentry configured.\nF5: SKIP \u2014 The missing expiry tests are true but have no behavior effect of their own; the defects they would catch are covered by F1 and F3."
+}

@@ -1,0 +1,40 @@
+{
+ "case": "grafana-gr97529",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "With the experimental `unifiedStorageSearch` flag on, concurrent searches or watch events for a not-yet-indexed key now each build it, because `GetIndex` no longer blocks during a build. The last build replaces the others, which can drop a watch-written document, leaves indexes unclosed and double-counts metrics."
+  ],
+  "1": [
+   "FIX",
+   "`TotalDocs()` ranges over `b.cache` without `cacheMu`, so a metrics scrape or the startup log line overlapping a `BuildIndex` map write can crash the process. The window is narrow and limited to the `unifiedStorageSearch` flag, and taking `RLock` fixes it."
+  ],
+  "2": [
+   "FIX",
+   "With `unifiedStorageSearch` on, restarting over a persisted file index should make `bleve.New` reject the existing path (library behaviour; its source wasn't found here), and eager init now turns that into a process startup failure. Before this change, init already failed permanently on the first request, so the underlying defect is older."
+  ],
+  "3": [
+   "SKIP",
+   "A failed init aborts server construction at startup, so the missing `cancel()`/`Stop` and the duplicate log have no practical effect. Being unable to cancel a hung startup build is a far-fetched case."
+  ],
+  "4": [
+   "SKIP",
+   "The handlers no longer check `initErr`, but I found no caller of the resource server's `Stop()` in `pkg/storage/unified`, so post-shutdown rejection has no visible effect on real paths."
+  ],
+  "5": [
+   "SKIP",
+   "This concerns a test skip, missing tests and a stale test comment, none of which changes runtime behaviour."
+  ]
+ },
+ "cost_usd": 0.1562642,
+ "raw_output": "F1: FIX \u2014 With the experimental `unifiedStorageSearch` flag on, concurrent searches or watch events for a not-yet-indexed key now each build it, because `GetIndex` no longer blocks during a build. The last build replaces the others, which can drop a watch-written document, leaves indexes unclosed and double-counts metrics.\nF2: FIX \u2014 `TotalDocs()` ranges over `b.cache` without `cacheMu`, so a metrics scrape or the startup log line overlapping a `BuildIndex` map write can crash the process. The window is narrow and limited to the `unifiedStorageSearch` flag, and taking `RLock` fixes it.\nF3: FIX \u2014 With `unifiedStorageSearch` on, restarting over a persisted file index should make `bleve.New` reject the existing path (library behaviour; its source wasn't found here), and eager init now turns that into a process startup failure. Before this change, init already failed permanently on the first request, so the underlying defect is older.\nF4: SKIP \u2014 A failed init aborts server construction at startup, so the missing `cancel()`/`Stop` and the duplicate log have no practical effect. Being unable to cancel a hung startup build is a far-fetched case.\nF5: SKIP \u2014 The handlers no longer check `initErr`, but I found no caller of the resource server's `Stop()` in `pkg/storage/unified`, so post-shutdown rejection has no visible effect on real paths.\nF6: SKIP \u2014 This concerns a test skip, missing tests and a stale test comment, none of which changes runtime behaviour."
+}

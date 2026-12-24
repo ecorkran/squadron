@@ -1,0 +1,85 @@
+{
+ "case": "discourse-graphite-ai4",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`Post#cook` returns `raw` unsanitized for `raw_html` posts. RSS content is entity-decoded and imported unfiltered, and `url` is interpolated unescaped, so script in a feed item or a hostile URL runs for every forum reader of the topic. Only reachable once an admin configures embedding or feed polling (off by default)."
+  ],
+  "1": [
+   "DROP",
+   "The Gemfile patches Bundler's default lockfile to `Gemfile_rails4.lock` unless `RAILS3` is set, and that lockfile contains both gems. A default or deployment install does not use `Gemfile.lock`; only the deprecated Rails 3 boot and experimental Rails master modes lack the entries."
+  ],
+  "2": [
+   "BLOCK",
+   "`embed.css` and `embed.js` are not in the `config.assets.precompile` list, and production has `assets.compile = false`, so neither is built. Any production site that enables embedding gets a missing stylesheet (more likely a 404 than the claimed exception) and no `embed.js` to include, so the feature does not work."
+  ],
+  "3": [
+   "BLOCK",
+   "`i.content.scrub` raises on nil for items without a plain `content` element, which is normal for RSS 2.0 feeds using `description` or `content:encoded`. The hourly poll then imports nothing, and the exception also blocks the HTTP fallback in `TopicRetriever`. Gated by `feed_polling_enabled` (off by default), but it hits an ordinary, advertised feed type."
+  ],
+  "4": [
+   "FIX",
+   "`Post` has a default scope hiding trashed rows, so `embed.post` is nil after staff delete an imported post. If the source content then changes, `PostRevisor` raises on nil, and since the stored sha1 is never updated, every later poll aborts at that item. Only affects sites with feed polling enabled."
+  ],
+  "5": [
+   "FIX",
+   "The outer `Topic.transaction` makes `PostCreator` enqueue `process_post` before the commit, so a fast Sidekiq worker can find no post and silently skip post-processing. The window is short and only affects newly imported embed topics."
+  ],
+  "6": [
+   "FIX",
+   "`Kernel#open` runs a command when the string starts with `|`. An admin-set `feed_polling_url` or a crafted link in a Disqus XML file reaches it before any scheme check, giving shell execution. The public embed path is protected by the URI host check, so this is limited to admins and the CLI importer."
+  ],
+  "7": [
+   "FIX",
+   "An anonymous client can forge the `Referer` and vary the query string on the embeddable host. This bypasses the per-URL 60-second throttle, creating duplicate topics and triggering repeated fetches and feed polls. Only reachable when `embeddable_host` is set (blank by default)."
+  ],
+  "8": [
+   "FIX",
+   "The anonymous cache key is host plus URI and is served before the controller runs, so for a minute after a valid request the referer check is bypassed. The cached page also carries the first visitor's `postMessage` target, and the `loading` page can be served stale on its 30-second reload. Limited to anonymous requests on sites with embedding enabled."
+  ],
+  "9": [
+   "FIX",
+   "`discourseUrl.indexOf(e.origin)` accepts any origin that is a prefix or substring of the forum URL, such as `http://forum.co` for `http://forum.com/`, so the origin check can be bypassed. The effect is limited to resizing the iframe on sites that embed comments; compare origins exactly."
+  ],
+  "10": [
+   "FIX",
+   "`absolutize_urls` turns protocol-relative `//cdn.example.com/a.png` into `http://host/cdn.example.com/a.png` and leaves path-relative values unresolved. Images and links break in imported posts whose source uses those forms; only affects embed, feed and Disqus imports."
+  ],
+  "11": [
+   "FIX",
+   "`import_remote` does a live fetch per thread with no rescue, so one dead link aborts the whole Disqus import partway, and a rerun would post replies again to threads already imported. The thread's `created_at` is also no longer applied to the topic. Limited to an admin-run CLI task."
+  ],
+  "12": [
+   "FIX",
+   "Any exception on one feed item ends the batch with no retry, so later items are not imported, and a missing `embed_by_username` user returns with no log. Only affects sites with feed polling enabled."
+  ],
+  "13": [
+   "SKIP",
+   "True that the two specs pass because polling is off by default and that coverage is thin, but this is test quality only with no behavior effect."
+  ],
+  "14": [
+   "SKIP",
+   "An already-run migration does not run again, `topic_embeds` is a new table, and `top_topics` holds derived data that is deleted and rebuilt by `TopTopic`. Real data loss would need a far-fetched migration state."
+  ]
+ },
+ "cost_usd": 0.6544253,
+ "raw_output": "F1: BLOCK \u2014 `Post#cook` returns `raw` unsanitized for `raw_html` posts. RSS content is entity-decoded and imported unfiltered, and `url` is interpolated unescaped, so script in a feed item or a hostile URL runs for every forum reader of the topic. Only reachable once an admin configures embedding or feed polling (off by default).\nF2: DROP \u2014 The Gemfile patches Bundler's default lockfile to `Gemfile_rails4.lock` unless `RAILS3` is set, and that lockfile contains both gems. A default or deployment install does not use `Gemfile.lock`; only the deprecated Rails 3 boot and experimental Rails master modes lack the entries.\nF3: BLOCK \u2014 `embed.css` and `embed.js` are not in the `config.assets.precompile` list, and production has `assets.compile = false`, so neither is built. Any production site that enables embedding gets a missing stylesheet (more likely a 404 than the claimed exception) and no `embed.js` to include, so the feature does not work.\nF4: BLOCK \u2014 `i.content.scrub` raises on nil for items without a plain `content` element, which is normal for RSS 2.0 feeds using `description` or `content:encoded`. The hourly poll then imports nothing, and the exception also blocks the HTTP fallback in `TopicRetriever`. Gated by `feed_polling_enabled` (off by default), but it hits an ordinary, advertised feed type.\nF5: FIX \u2014 `Post` has a default scope hiding trashed rows, so `embed.post` is nil after staff delete an imported post. If the source content then changes, `PostRevisor` raises on nil, and since the stored sha1 is never updated, every later poll aborts at that item. Only affects sites with feed polling enabled.\nF6: FIX \u2014 The outer `Topic.transaction` makes `PostCreator` enqueue `process_post` before the commit, so a fast Sidekiq worker can find no post and silently skip post-processing. The window is short and only affects newly imported embed topics.\nF7: FIX \u2014 `Kernel#open` runs a command when the string starts with `|`. An admin-set `feed_polling_url` or a crafted link in a Disqus XML file reaches it before any scheme check, giving shell execution. The public embed path is protected by the URI host check, so this is limited to admins and the CLI importer.\nF8: FIX \u2014 An anonymous client can forge the `Referer` and vary the query string on the embeddable host. This bypasses the per-URL 60-second throttle, creating duplicate topics and triggering repeated fetches and feed polls. Only reachable when `embeddable_host` is set (blank by default).\nF9: FIX \u2014 The anonymous cache key is host plus URI and is served before the controller runs, so for a minute after a valid request the referer check is bypassed. The cached page also carries the first visitor's `postMessage` target, and the `loading` page can be served stale on its 30-second reload. Limited to anonymous requests on sites with embedding enabled.\nF10: FIX \u2014 `discourseUrl.indexOf(e.origin)` accepts any origin that is a prefix or substring of the forum URL, such as `http://forum.co` for `http://forum.com/`, so the origin check can be bypassed. The effect is limited to resizing the iframe on sites that embed comments; compare origins exactly.\nF11: FIX \u2014 `absolutize_urls` turns protocol-relative `//cdn.example.com/a.png` into `http://host/cdn.example.com/a.png` and leaves path-relative values unresolved. Images and links break in imported posts whose source uses those forms; only affects embed, feed and Disqus imports.\nF12: FIX \u2014 `import_remote` does a live fetch per thread with no rescue, so one dead link aborts the whole Disqus import partway, and a rerun would post replies again to threads already imported. The thread's `created_at` is also no longer applied to the topic. Limited to an admin-run CLI task.\nF13: FIX \u2014 Any exception on one feed item ends the batch with no retry, so later items are not imported, and a missing `embed_by_username` user returns with no log. Only affects sites with feed polling enabled.\nF14: SKIP \u2014 True that the two specs pass because polling is off by default and that coverage is thin, but this is test quality only with no behavior effect.\nF15: SKIP \u2014 An already-run migration does not run again, `topic_embeds` is a new table, and `top_topics` holds derived data that is deleted and rebuilt by `TopTopic`. Real data loss would need a far-fetched migration state."
+}

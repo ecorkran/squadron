@@ -1,0 +1,30 @@
+{
+ "case": "timescale-timescaledb-7915",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `policy_refresh_cagg_add` reads only args 0\u20139 and `policy_refresh_cagg_add_internal` never writes the key, so anyone calling `add_continuous_aggregate_policy(..., refresh_newest_first => false)` silently gets newest-first. The new public option does nothing unless the job config is edited by hand with `alter_job`."
+  ],
+  "1": [
+   "BLOCK",
+   "Confirmed at `refresh.c:1222-1237`: under `ASC`, a NULL `end_offset` turns the oldest batch into `[oldest, +inf)`, and a NULL `start_offset` turns the newest into `[-inf, newest_end)`, which defeats batching and `max_batches_per_execution`. It is reachable now by setting the key with `alter_job` when `buckets_per_batch` > 0, and through the SQL option once F1 is fixed."
+  ],
+  "2": [
+   "FIX",
+   "The expected output (`cagg_refresh_policy_incremental.out:559-570`) records newest-first batches for `refresh_newest_first => false`, so the regression test accepts the F1 bug and will fail once it is fixed. Regenerate it with the F1 and F2 fixes and check that the batches run oldest first."
+  ],
+  "3": [
+   "SKIP",
+   "The comments at `refresh.c:1069-1081` and `1217-1232` do describe only the descending order, but this has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1113635,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `policy_refresh_cagg_add` reads only args 0\u20139 and `policy_refresh_cagg_add_internal` never writes the key, so anyone calling `add_continuous_aggregate_policy(..., refresh_newest_first => false)` silently gets newest-first. The new public option does nothing unless the job config is edited by hand with `alter_job`.\nF2: BLOCK \u2014 Confirmed at `refresh.c:1222-1237`: under `ASC`, a NULL `end_offset` turns the oldest batch into `[oldest, +inf)`, and a NULL `start_offset` turns the newest into `[-inf, newest_end)`, which defeats batching and `max_batches_per_execution`. It is reachable now by setting the key with `alter_job` when `buckets_per_batch` > 0, and through the SQL option once F1 is fixed.\nF3: FIX \u2014 The expected output (`cagg_refresh_policy_incremental.out:559-570`) records newest-first batches for `refresh_newest_first => false`, so the regression test accepts the F1 bug and will fail once it is fixed. Regenerate it with the F1 and F2 fixes and check that the batches run oldest first.\nF4: SKIP \u2014 The comments at `refresh.c:1069-1081` and `1217-1232` do describe only the descending order, but this has no behavior effect."
+}

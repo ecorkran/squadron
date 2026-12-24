@@ -1,0 +1,55 @@
+{
+ "case": "langflow-ai-langflow-6044",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `_serialize_primitive` returns every `str` before `_serialize_str` can run, so `max_length` does nothing. Direct `ResultDataResponse` output loses its truncation on an ordinary path, and the updated truncation tests should fail; fix together with F5."
+  ],
+  "1": [
+   "BLOCK",
+   "Confirmed: the `case object()` catch-all turns `np.int64`, `np.float32` and `np.bool_` into strings and leaves the NumPy branch unreachable for them. The change's own NumPy tests should fail, and objects offering only `.dict()` or `.model_dump()` are now stringified."
+  ],
+  "2": [
+   "BLOCK",
+   "Confirmed: a class object falls to `case _`, is returned unchanged, and skips the class handling in `serialize()`, so the new class and builtin-type tests should fail. At runtime, a class value reaching `dict_to_codeblock` would make `json.dumps` raise, though that trigger is uncommon."
+  ],
+  "3": [
+   "FIX",
+   "DataFrame and Series cells and Series keys are not recursively serialized, so a value such as a `Timestamp` in a dict holding a DataFrame can break `json.dumps` in `dict_to_codeblock` or vertex build logging. Only non-JSON cell types trigger it, and some outer paths re-walk the result."
+  ],
+  "4": [
+   "BLOCK",
+   "`ResultData.results`, carried in run API outputs, never truncated before; it now cuts lists over 1,000 items. Once F1 is fixed it will also silently cut message text over 20,000 characters, so callers would get incomplete results unless these paths pass `None` limits."
+  ],
+  "5": [
+   "FIX",
+   "A non-UTC aware datetime is relabelled as UTC without conversion, giving the wrong instant. This is new on the graph and log paths that used to keep the offset, and needs an offset-bearing value to trigger."
+  ],
+  "6": [
+   "FIX",
+   "Log messages containing sets now become strings, plain enums become `Class.NAME`, and LangChain objects other than `Document` change shape from `to_json()`. This affects only logs carrying those types."
+  ],
+  "7": [
+   "FIX",
+   "Serialization failures are replaced with a placeholder and logged only at debug level with no traceback. An object whose `__str__` raises would also escape from the handler's f-string, though that is unlikely."
+  ],
+  "8": [
+   "SKIP",
+   "This is test coverage and test strategy only, with no behavior effect. The underlying truncation defect is covered by F1."
+  ]
+ },
+ "cost_usd": 0.19910529999999999,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `_serialize_primitive` returns every `str` before `_serialize_str` can run, so `max_length` does nothing. Direct `ResultDataResponse` output loses its truncation on an ordinary path, and the updated truncation tests should fail; fix together with F5.\nF2: BLOCK \u2014 Confirmed: the `case object()` catch-all turns `np.int64`, `np.float32` and `np.bool_` into strings and leaves the NumPy branch unreachable for them. The change's own NumPy tests should fail, and objects offering only `.dict()` or `.model_dump()` are now stringified.\nF3: BLOCK \u2014 Confirmed: a class object falls to `case _`, is returned unchanged, and skips the class handling in `serialize()`, so the new class and builtin-type tests should fail. At runtime, a class value reaching `dict_to_codeblock` would make `json.dumps` raise, though that trigger is uncommon.\nF4: FIX \u2014 DataFrame and Series cells and Series keys are not recursively serialized, so a value such as a `Timestamp` in a dict holding a DataFrame can break `json.dumps` in `dict_to_codeblock` or vertex build logging. Only non-JSON cell types trigger it, and some outer paths re-walk the result.\nF5: BLOCK \u2014 `ResultData.results`, carried in run API outputs, never truncated before; it now cuts lists over 1,000 items. Once F1 is fixed it will also silently cut message text over 20,000 characters, so callers would get incomplete results unless these paths pass `None` limits.\nF6: FIX \u2014 A non-UTC aware datetime is relabelled as UTC without conversion, giving the wrong instant. This is new on the graph and log paths that used to keep the offset, and needs an offset-bearing value to trigger.\nF7: FIX \u2014 Log messages containing sets now become strings, plain enums become `Class.NAME`, and LangChain objects other than `Document` change shape from `to_json()`. This affects only logs carrying those types.\nF8: FIX \u2014 Serialization failures are replaced with a placeholder and logged only at debug level with no traceback. An object whose `__str__` raises would also escape from the handler's f-string, though that is unlikely.\nF9: SKIP \u2014 This is test coverage and test strategy only, with no behavior effect. The underlying truncation defect is covered by F1."
+}

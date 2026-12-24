@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr103633",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The denial key omits `IdentityType` and joins `name` and `parent` with `_`, which is legal in UIDs. An anonymous denial (`anonymous:0`) therefore denies `render:0` the same dashboard and folder for 30s despite its `*` grant, and `a_b`+`c` collides with `a`+`b_c`. It fails closed, expires after 30s, and needs anonymous access plus a render of the same denied resource (or matching underscore UIDs), on unified-storage dashboard/folder checks that don't use the fallback."
+  ],
+  "1": [
+   "SKIP",
+   "True, but re-querying before denying is the evident intent, so new grants take effect promptly (see the \"Fallback to the database on outdated cache\" test). List and search use `Compile`/`List`, which still read the permission cache, so the extra cost is roughly one permission query per distinct denied single-resource check, with repeats covered by the denial cache."
+  ],
+  "2": [
+   "SKIP",
+   "The `false` map value, the missing test for writing a denial, and the dead `cacheHit` branches are all real, but they are test-quality issues with no effect on runtime behavior."
+  ]
+ },
+ "cost_usd": 0.44109610000000005,
+ "raw_output": "F1: FIX \u2014 The denial key omits `IdentityType` and joins `name` and `parent` with `_`, which is legal in UIDs. An anonymous denial (`anonymous:0`) therefore denies `render:0` the same dashboard and folder for 30s despite its `*` grant, and `a_b`+`c` collides with `a`+`b_c`. It fails closed, expires after 30s, and needs anonymous access plus a render of the same denied resource (or matching underscore UIDs), on unified-storage dashboard/folder checks that don't use the fallback.\nF2: SKIP \u2014 True, but re-querying before denying is the evident intent, so new grants take effect promptly (see the \"Fallback to the database on outdated cache\" test). List and search use `Compile`/`List`, which still read the permission cache, so the extra cost is roughly one permission query per distinct denied single-resource check, with repeats covered by the denial cache.\nF3: SKIP \u2014 The `false` map value, the missing test for writing a denial, and the dead `cacheHit` branches are all real, but they are test-quality issues with no effect on runtime behavior."
+}

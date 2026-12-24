@@ -1,0 +1,50 @@
+{
+ "case": "cline-cline-2347",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Any edit to a pure-ASCII file that adds non-ASCII characters gets rewritten with the `ascii` encoder after VS Code saves it (`DiffViewProvider.ts:237-240`), silently corrupting those characters on disk while `finalContent` still looks correct. This is on the ordinary, ungated file-edit path."
+  ],
+  "1": [
+   "BLOCK",
+   "Files detected as `UTF-8`, `ascii` or another non-`utf8` name are overwritten on save with `normalizedPostSaveContent`. This can change CRLF line endings, trim trailing blank lines and whitespace, and drop a BOM, undoing what the editor saved."
+  ],
+  "2": [
+   "BLOCK",
+   "`read_file` on a binary file for which `jschardet` guesses any encoding now skips the binary check and puts up to 300 KB of garbage into the model's context instead of returning an error. The change introduced this regression; the mention paths are still guarded."
+  ],
+  "3": [
+   "BLOCK",
+   "`jschardet` is declared in `package.json` but has no entry in `package-lock.json`, and the lockfile root lists neither new dependency, so `npm ci` will fail on install and CI."
+  ],
+  "4": [
+   "FIX",
+   "A detected encoding that `iconv-lite` does not support makes reading or opening the file throw, and a low-confidence wrong guess can decode a UTF-8 file as a legacy code page and write it back that way. Both need less common file contents, on the read and edit paths."
+  ],
+  "5": [
+   "SKIP",
+   "The duplication, dead `typeof` branches and `as any` casts are code structure with no behavior effect of their own; the behavioral defects are covered by other findings."
+  ],
+  "6": [
+   "FIX",
+   "Reading or mentioning a very large text file now loads it entirely into memory before rejecting it, where the old code checked the size first. The trigger is uncommon, but it can cause a large memory spike in the extension host."
+  ],
+  "7": [
+   "SKIP",
+   "Missing tests only, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.0920172,
+ "raw_output": "F1: BLOCK \u2014 Any edit to a pure-ASCII file that adds non-ASCII characters gets rewritten with the `ascii` encoder after VS Code saves it (`DiffViewProvider.ts:237-240`), silently corrupting those characters on disk while `finalContent` still looks correct. This is on the ordinary, ungated file-edit path.\nF2: BLOCK \u2014 Files detected as `UTF-8`, `ascii` or another non-`utf8` name are overwritten on save with `normalizedPostSaveContent`. This can change CRLF line endings, trim trailing blank lines and whitespace, and drop a BOM, undoing what the editor saved.\nF3: BLOCK \u2014 `read_file` on a binary file for which `jschardet` guesses any encoding now skips the binary check and puts up to 300 KB of garbage into the model's context instead of returning an error. The change introduced this regression; the mention paths are still guarded.\nF4: BLOCK \u2014 `jschardet` is declared in `package.json` but has no entry in `package-lock.json`, and the lockfile root lists neither new dependency, so `npm ci` will fail on install and CI.\nF5: FIX \u2014 A detected encoding that `iconv-lite` does not support makes reading or opening the file throw, and a low-confidence wrong guess can decode a UTF-8 file as a legacy code page and write it back that way. Both need less common file contents, on the read and edit paths.\nF6: SKIP \u2014 The duplication, dead `typeof` branches and `as any` casts are code structure with no behavior effect of their own; the behavioral defects are covered by other findings.\nF7: FIX \u2014 Reading or mentioning a very large text file now loads it entirely into memory before rejecting it, where the old code checked the size first. The trigger is uncommon, but it can cause a large memory spike in the extension host.\nF8: SKIP \u2014 Missing tests only, with no behavior effect."
+}

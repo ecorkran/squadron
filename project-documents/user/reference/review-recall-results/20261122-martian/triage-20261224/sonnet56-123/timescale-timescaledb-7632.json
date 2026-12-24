@@ -1,0 +1,35 @@
+{
+ "case": "timescale-timescaledb-7632",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `match_tuple_batch` compares each `orderby` column's min/max separately, so with multi-column `orderby` and no `segmentby`, a row inside a batch's first-column range can be classed before or after it, producing overlapping batches while `recompress.c:117-118` clears the unordered flag. Ordinary inserts followed by `compress_chunk` (on by default) can then give wrong `ORDER BY` results, and this change exposes it because such chunks were previously fully recompressed."
+  ],
+  "1": [
+   "FIX",
+   "With no `segmentby`, `get_compressed_chunk_index` accepts any index with `2 * num_orderby` key columns, including partial or unrelated ones, and this change newly lets recompression use it. It takes a manually created index on the internal compressed chunk that is picked ahead of the default one, which is uncommon, but it could skip or misorder batches."
+  ],
+  "2": [
+   "FIX",
+   "The `elog` at `recompress.c:173` runs for every segmentwise recompression, so chunks with `segmentby` also log \"using non-segmentby index\", at DEBUG1, or INFO when `debug_compression_path_info` is on. The result is a misleading diagnostic."
+  ],
+  "3": [
+   "SKIP",
+   "The test gaps are real but have no behavior effect of their own; the regression test for the ordering defect belongs with the F1 fix."
+  ],
+  "4": [
+   "SKIP",
+   "The comment at `recompress_chunk_segmentwise.sql:241` is indeed stale, but it is only a test comment with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.4053299,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `match_tuple_batch` compares each `orderby` column's min/max separately, so with multi-column `orderby` and no `segmentby`, a row inside a batch's first-column range can be classed before or after it, producing overlapping batches while `recompress.c:117-118` clears the unordered flag. Ordinary inserts followed by `compress_chunk` (on by default) can then give wrong `ORDER BY` results, and this change exposes it because such chunks were previously fully recompressed.\nF2: FIX \u2014 With no `segmentby`, `get_compressed_chunk_index` accepts any index with `2 * num_orderby` key columns, including partial or unrelated ones, and this change newly lets recompression use it. It takes a manually created index on the internal compressed chunk that is picked ahead of the default one, which is uncommon, but it could skip or misorder batches.\nF3: FIX \u2014 The `elog` at `recompress.c:173` runs for every segmentwise recompression, so chunks with `segmentby` also log \"using non-segmentby index\", at DEBUG1, or INFO when `debug_compression_path_info` is on. The result is a misleading diagnostic.\nF4: SKIP \u2014 The test gaps are real but have no behavior effect of their own; the regression test for the ordering defect belongs with the F1 fix.\nF5: SKIP \u2014 The comment at `recompress_chunk_segmentwise.sql:241` is indeed stale, but it is only a test comment with no behavior effect."
+}

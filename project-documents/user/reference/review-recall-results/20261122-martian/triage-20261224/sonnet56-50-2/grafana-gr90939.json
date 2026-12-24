@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr90939",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim is true: on a cold start outside Dev mode, requests that saw `nil` at `webassets.go:45` each reload the manifest in turn under the write lock. Results stay correct and the cost is limited to startup latency on the index and frontend-settings paths, so it shouldn't hold the merge; re-check the cache after `Lock`, keeping the Dev-mode reload."
+  ],
+  "1": [
+   "SKIP",
+   "It's true that no test calls `GetWebAssets`, but a missing test changes no behavior."
+  ]
+ },
+ "cost_usd": 0.0321639,
+ "raw_output": "F1: FIX \u2014 The claim is true: on a cold start outside Dev mode, requests that saw `nil` at `webassets.go:45` each reload the manifest in turn under the write lock. Results stay correct and the cost is limited to startup latency on the index and frontend-settings paths, so it shouldn't hold the merge; re-check the cache after `Lock`, keeping the Dev-mode reload.\nF2: SKIP \u2014 It's true that no test calls `GetWebAssets`, but a missing test changes no behavior."
+}

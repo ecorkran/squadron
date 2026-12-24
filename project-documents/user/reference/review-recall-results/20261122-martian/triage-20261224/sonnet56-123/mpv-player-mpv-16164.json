@@ -1,0 +1,15 @@
+{
+ "case": "mpv-player-mpv-16164",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True that nothing calls these functions from a test, but this is only missing coverage with no behavior effect; the finding identifies no defect in `mp_rand_in_range32` or the new seeding signatures."
+  ]
+ },
+ "cost_usd": 0.0324894,
+ "raw_output": "F1: SKIP \u2014 True that nothing calls these functions from a test, but this is only missing coverage with no behavior effect; the finding identifies no defect in `mp_rand_in_range32` or the new seeding signatures."
+}

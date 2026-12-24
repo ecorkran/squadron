@@ -1,0 +1,40 @@
+{
+ "case": "microsoft-typescript-go-1446",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`manualTests.txt` doesn't exist and is read unguarded, so every `convertfourslash` or `updatefailing` run throws, including the CI `generate` job. By then `tests/gen` has been wiped, and `updatefailing` has also emptied `failingTests.txt`."
+  ],
+  "1": [
+   "BLOCK",
+   "`.gitignore:176` (`*.txt`) ignores `manualTests.txt`, so the list that `makemanual` writes is left out of normal commits. Other checkouts and CI then lack it and, once F1 is fixed, regenerate the manual tests into `gen`."
+  ],
+  "2": [
+   "BLOCK",
+   "`makemanual` needs the `foo_test.go` filename and stores it as is, but the converter looks up `Foo`. Every use of the new developer tool therefore fails to exclude the test, and the next conversion recreates it in `gen`."
+  ],
+  "3": [
+   "BLOCK",
+   "The helpers are copied only into `gen`, and `tests/manual` is a separate Go package with none. Moving any test that uses `ptrTo`, `ignored` or similar, as completion tests commonly do, stops the `manual` package from compiling."
+  ],
+  "4": [
+   "FIX",
+   "Re-running `makemanual` on a test that has reappeared in `gen` (which the F3 mismatch causes) silently overwrites the hand-edited copy through `renameSync`. Uncommitted edits are lost; only developers running this script are affected."
+  ],
+  "5": [
+   "SKIP",
+   "This is a developer-only script run by hand with the developer's own argument. The missing usage message, unchecked `../` and redundant alias cause no realistic harm."
+  ]
+ },
+ "cost_usd": 0.1262759,
+ "raw_output": "F1: BLOCK \u2014 `manualTests.txt` doesn't exist and is read unguarded, so every `convertfourslash` or `updatefailing` run throws, including the CI `generate` job. By then `tests/gen` has been wiped, and `updatefailing` has also emptied `failingTests.txt`.\nF2: BLOCK \u2014 `.gitignore:176` (`*.txt`) ignores `manualTests.txt`, so the list that `makemanual` writes is left out of normal commits. Other checkouts and CI then lack it and, once F1 is fixed, regenerate the manual tests into `gen`.\nF3: BLOCK \u2014 `makemanual` needs the `foo_test.go` filename and stores it as is, but the converter looks up `Foo`. Every use of the new developer tool therefore fails to exclude the test, and the next conversion recreates it in `gen`.\nF4: BLOCK \u2014 The helpers are copied only into `gen`, and `tests/manual` is a separate Go package with none. Moving any test that uses `ptrTo`, `ignored` or similar, as completion tests commonly do, stops the `manual` package from compiling.\nF5: FIX \u2014 Re-running `makemanual` on a test that has reappeared in `gen` (which the F3 mismatch causes) silently overwrites the hand-edited copy through `renameSync`. Uncommitted edits are lost; only developers running this script are affected.\nF6: SKIP \u2014 This is a developer-only script run by hand with the developer's own argument. The missing usage message, unchecked `../` and redundant alias cause no realistic harm."
+}

@@ -1,0 +1,55 @@
+{
+ "case": "bluewave-labs-Checkmate-2883",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The matching is newly enforced, and HTTP monitors with `expectedValue` and a JSON response now go wrong: with `jsonPath` set, `equal` always reports down, `include` throws `TypeError` on an object so no result is recorded, and `regex` tests `\"[object Object]\"`. A mismatch also stores code 500 alongside the server's success message."
+  ],
+  "1": [
+   "FIX",
+   "A Docker monitor whose name also prefixes another container's ID (hex-like names such as `db`), or equals its own ID prefix, is reported down without being inspected. Line 312 sets `status` instead of `code`, so no status code is stored, and the message wrongly says a match was used."
+  ],
+  "2": [
+   "FIX",
+   "Removing a container with a hex-like name, or using a short prefix shared by several IDs, can make the monitor silently inspect an unrelated container and report it up. It needs a hex-like input, so it is uncommon, but accepting names now makes it reachable."
+  ],
+  "3": [
+   "SKIP",
+   "`GetTooltip` does call a hook from a `map`, but MUI's `useTheme` only reads context, so a changing row count causes no failure. The rest is structure."
+  ],
+  "4": [
+   "FIX",
+   "Passing `config` replaces the whole default object, so an incidents query returning zero rows (with `checksCount` 0) now shows a blank row instead of \"No data\"."
+  ],
+  "5": [
+   "FIX",
+   "Any user who can create an HTTP monitor with `regex` matching can stall the whole server with a backtracking pattern against a suitable response. An invalid pattern also throws on every run, so no check result is recorded."
+  ],
+  "6": [
+   "FIX",
+   "At startup, one legacy monitor that fails validation on `save()` stops the migration and startup carries on. The remaining monitors keep `0.6` as a percentage, so any failure in the window marks them down."
+  ],
+  "7": [
+   "FIX",
+   "Users on non-English locales see hard-coded English labels in the new incidents tooltip, while the rest of the component is translated."
+  ],
+  "8": [
+   "SKIP",
+   "Missing tests and an already stale test file have no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.2644729,
+ "raw_output": "F1: BLOCK \u2014 The matching is newly enforced, and HTTP monitors with `expectedValue` and a JSON response now go wrong: with `jsonPath` set, `equal` always reports down, `include` throws `TypeError` on an object so no result is recorded, and `regex` tests `\"[object Object]\"`. A mismatch also stores code 500 alongside the server's success message.\nF2: FIX \u2014 A Docker monitor whose name also prefixes another container's ID (hex-like names such as `db`), or equals its own ID prefix, is reported down without being inspected. Line 312 sets `status` instead of `code`, so no status code is stored, and the message wrongly says a match was used.\nF3: FIX \u2014 Removing a container with a hex-like name, or using a short prefix shared by several IDs, can make the monitor silently inspect an unrelated container and report it up. It needs a hex-like input, so it is uncommon, but accepting names now makes it reachable.\nF4: SKIP \u2014 `GetTooltip` does call a hook from a `map`, but MUI's `useTheme` only reads context, so a changing row count causes no failure. The rest is structure.\nF5: FIX \u2014 Passing `config` replaces the whole default object, so an incidents query returning zero rows (with `checksCount` 0) now shows a blank row instead of \"No data\".\nF6: FIX \u2014 Any user who can create an HTTP monitor with `regex` matching can stall the whole server with a backtracking pattern against a suitable response. An invalid pattern also throws on every run, so no check result is recorded.\nF7: FIX \u2014 At startup, one legacy monitor that fails validation on `save()` stops the migration and startup carries on. The remaining monitors keep `0.6` as a percentage, so any failure in the window marks them down.\nF8: FIX \u2014 Users on non-English locales see hard-coded English labels in the new incidents tooltip, while the rest of the component is translated.\nF9: SKIP \u2014 Missing tests and an already stale test file have no effect on behavior."
+}

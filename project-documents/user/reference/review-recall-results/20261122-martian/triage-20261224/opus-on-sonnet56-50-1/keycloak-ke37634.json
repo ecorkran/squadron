@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke37634",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: client credentials, UMA permission and the inherited (non-standard) token exchange paths call `generateAccessToken()` without setting `Constants.GRANT_TYPE`. Every token they issue therefore gets `na` in its ID instead of `cc`, `pg` or `te`. This is on by default for client credentials, but nothing in production decodes the ID yet, so tokens still work and only the embedded context is wrong."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed: the grant shortcut is at characters 4-6, but the matcher reads `substring(3, 5)` and returns false on a match. The code-to-token, device, refresh and CIBA event assertions therefore accept any grant shortcut, including `na`, and would hide regressions like F1. Only test code is affected."
+  ],
+  "2": [
+   "FIX",
+   "Confirmed: the fourth `requireNonNull` re-checks `grantType`, so a null `rawTokenId` would be accepted and encoded as the string \"null\" in the token ID. Current callers always pass a generated ID or a substring, so only a future or custom caller could trigger it, but the guard is plainly wrong and the fix is one word."
+  ],
+  "3": [
+   "SKIP",
+   "True: `sessionFactory` is null in the test, so the lookup of `ac` throws an NPE that `catch (RuntimeException)` swallows. This only weakens one unit test of a simple, visibly correct branch, and the assertEquals argument order is style, so there is no production effect."
+  ]
+ },
+ "cost_usd": 0.35840759999999994,
+ "raw_output": "F1: FIX \u2014 Confirmed: client credentials, UMA permission and the inherited (non-standard) token exchange paths call `generateAccessToken()` without setting `Constants.GRANT_TYPE`. Every token they issue therefore gets `na` in its ID instead of `cc`, `pg` or `te`. This is on by default for client credentials, but nothing in production decodes the ID yet, so tokens still work and only the embedded context is wrong.\nF2: FIX \u2014 Confirmed: the grant shortcut is at characters 4-6, but the matcher reads `substring(3, 5)` and returns false on a match. The code-to-token, device, refresh and CIBA event assertions therefore accept any grant shortcut, including `na`, and would hide regressions like F1. Only test code is affected.\nF3: FIX \u2014 Confirmed: the fourth `requireNonNull` re-checks `grantType`, so a null `rawTokenId` would be accepted and encoded as the string \"null\" in the token ID. Current callers always pass a generated ID or a substring, so only a future or custom caller could trigger it, but the guard is plainly wrong and the fix is one word.\nF4: SKIP \u2014 True: `sessionFactory` is null in the test, so the lookup of `ac` throws an NPE that `catch (RuntimeException)` swallows. This only weakens one unit test of a simple, visibly correct branch, and the assertEquals argument order is style, so there is no production effect."
+}

@@ -1,0 +1,25 @@
+{
+ "case": "facebook-react-33059",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: `it.only` at `ReactDOMForm-test.js:1673` makes Jest skip every other test in the file, so form action, `useFormStatus` and reset regressions would pass unnoticed once merged. The root config's `plugin:jest/recommended` should also make lint reject it; change it to `it(` and run the whole file."
+  ],
+  "1": [
+   "FIX",
+   "True: when a suspended render leaves `formFiber` with only the first hook, the new guard installs fresh queues on both alternates. A second submit that is `preventDefault`ed inside a transition while the first action is pending (`action === null`) then loses the first action's form reset. The trigger is narrow, and reusing the alternate's complete hook list when `next === null` avoids it."
+  ],
+  "2": [
+   "SKIP",
+   "True that the test only asserts the call count, but this is extra test coverage with no behavior effect, and that count already exercises the second-submit crash path."
+  ]
+ },
+ "cost_usd": 0.14363949999999998,
+ "raw_output": "F1: BLOCK \u2014 True: `it.only` at `ReactDOMForm-test.js:1673` makes Jest skip every other test in the file, so form action, `useFormStatus` and reset regressions would pass unnoticed once merged. The root config's `plugin:jest/recommended` should also make lint reject it; change it to `it(` and run the whole file.\nF2: FIX \u2014 True: when a suspended render leaves `formFiber` with only the first hook, the new guard installs fresh queues on both alternates. A second submit that is `preventDefault`ed inside a transition while the first action is pending (`action === null`) then loses the first action's form reset. The trigger is narrow, and reusing the alternate's complete hook list when `next === null` avoids it.\nF3: SKIP \u2014 True that the test only asserts the call count, but this is extra test coverage with no behavior effect, and that count already exercises the second-submit crash path."
+}

@@ -1,0 +1,35 @@
+{
+ "case": "grafana-gr97529",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "A `Search` request and an event (or two searches) that arrive together for a namespace/resource not indexed at startup now each run their own build, because `BuildIndex` no longer holds the lock and `getOrCreateIndex` has no per-key dedupe. The later cache write can replace an index that already received the event, so that update is missing from search and `IndexedKinds` is double counted; only reachable with the experimental, off-by-default `unifiedStorageSearch` flag."
+  ],
+  "1": [
+   "FIX",
+   "`TotalDocs` ranges over `b.cache` without `cacheMu`, so the new init log line (event goroutine already running) or a metrics scrape that overlaps a `BuildIndex` cache write can abort the process with a concurrent map iteration and write. The overlap window is small and the path needs the experimental `unifiedStorageSearch` flag; taking `cacheMu.RLock()` in `TotalDocs` fixes it."
+  ],
+  "2": [
+   "SKIP",
+   "True that handlers no longer see the `initErr` set by `Stop`, but nothing in the repo calls the resource server's `Stop`; the gRPC service and local client never invoke it. There is no practical effect today."
+  ],
+  "3": [
+   "FIX",
+   "With a persisted index directory and a resource above `index_file_threshold` (default 10), `bleve.New` on the existing path errors after a restart, and nothing opens or removes the old index. The directory handling is old, but eager init now makes `NewResourceServer` fail, which stops the storage server or embedded Grafana from starting instead of only failing storage requests; limited to the experimental `unifiedStorageSearch` flag."
+  ],
+  "4": [
+   "SKIP",
+   "This is about a skipped Postgres integration test and missing test coverage, with no effect on runtime behavior. The skip is deliberate and marked with a TODO."
+  ]
+ },
+ "cost_usd": 0.4184246,
+ "raw_output": "F1: FIX \u2014 A `Search` request and an event (or two searches) that arrive together for a namespace/resource not indexed at startup now each run their own build, because `BuildIndex` no longer holds the lock and `getOrCreateIndex` has no per-key dedupe. The later cache write can replace an index that already received the event, so that update is missing from search and `IndexedKinds` is double counted; only reachable with the experimental, off-by-default `unifiedStorageSearch` flag.\nF2: FIX \u2014 `TotalDocs` ranges over `b.cache` without `cacheMu`, so the new init log line (event goroutine already running) or a metrics scrape that overlaps a `BuildIndex` cache write can abort the process with a concurrent map iteration and write. The overlap window is small and the path needs the experimental `unifiedStorageSearch` flag; taking `cacheMu.RLock()` in `TotalDocs` fixes it.\nF3: SKIP \u2014 True that handlers no longer see the `initErr` set by `Stop`, but nothing in the repo calls the resource server's `Stop`; the gRPC service and local client never invoke it. There is no practical effect today.\nF4: FIX \u2014 With a persisted index directory and a resource above `index_file_threshold` (default 10), `bleve.New` on the existing path errors after a restart, and nothing opens or removes the old index. The directory handling is old, but eager init now makes `NewResourceServer` fail, which stops the storage server or embedded Grafana from starting instead of only failing storage requests; limited to the experimental `unifiedStorageSearch` flag.\nF5: SKIP \u2014 This is about a skipped Postgres integration test and missing test coverage, with no effect on runtime behavior. The skip is deliberate and marked with a TODO."
+}

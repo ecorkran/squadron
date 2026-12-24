@@ -1,0 +1,40 @@
+{
+ "case": "keycloak-ke38446",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "When a storage provider accepts the new codes, `createRecoveryCodesCredential` never deletes the old local credential. `UserCredentialManager.isValid` still falls through to the local provider, so a user with earlier local codes who regenerates keeps a working old list. Reach is narrow: RECOVERY_CODES is a preview feature that is off by default, and no provider shipped in the tree accepts this type, so it needs a custom one."
+  ],
+  "1": [
+   "FIX",
+   "If a custom provider accepts and reports the codes but keeps the default empty `getCredentials`, or returns an exhausted list, the unguarded `.get()` calls in `RecoveryAuthnCodeInputLoginBean` throw and the user gets an error instead of the recovery-code login page. It is limited to the preview feature plus a custom storage provider."
+  ],
+  "2": [
+   "FIX",
+   "After the last storage-held code is used, `RecoveryAuthnCodesFormAuthenticator` calls `removeStoredCredentialById` on a credential that is not in the local store. A model built with `createFromValues` has a null ID, so this reaches `em.find` with a null key and login fails. The test provider also accepts any code and never consumes it, so use-once is not enforced there; reach is the preview feature plus a custom storage provider."
+  ],
+  "3": [
+   "SKIP",
+   "The payload format is undocumented and the label and `generatedAt` are not passed on, but this is mainly a documentation gap. Handing raw values to the provider through `updateCredential` is the evident design, and losing the label has only cosmetic effect."
+  ],
+  "4": [
+   "SKIP",
+   "The test does cover only one successful login, but this is a request for more test coverage with no behavior defect of its own."
+  ],
+  "5": [
+   "SKIP",
+   "This concerns the structure and completeness of a test-only fixture. The missing disable support and null check affect no production code, and the change deliberately extends this provider to test the new path."
+  ]
+ },
+ "cost_usd": 0.5628359000000001,
+ "raw_output": "F1: FIX \u2014 When a storage provider accepts the new codes, `createRecoveryCodesCredential` never deletes the old local credential. `UserCredentialManager.isValid` still falls through to the local provider, so a user with earlier local codes who regenerates keeps a working old list. Reach is narrow: RECOVERY_CODES is a preview feature that is off by default, and no provider shipped in the tree accepts this type, so it needs a custom one.\nF2: FIX \u2014 If a custom provider accepts and reports the codes but keeps the default empty `getCredentials`, or returns an exhausted list, the unguarded `.get()` calls in `RecoveryAuthnCodeInputLoginBean` throw and the user gets an error instead of the recovery-code login page. It is limited to the preview feature plus a custom storage provider.\nF3: FIX \u2014 After the last storage-held code is used, `RecoveryAuthnCodesFormAuthenticator` calls `removeStoredCredentialById` on a credential that is not in the local store. A model built with `createFromValues` has a null ID, so this reaches `em.find` with a null key and login fails. The test provider also accepts any code and never consumes it, so use-once is not enforced there; reach is the preview feature plus a custom storage provider.\nF4: SKIP \u2014 The payload format is undocumented and the label and `generatedAt` are not passed on, but this is mainly a documentation gap. Handing raw values to the provider through `updateCredential` is the evident design, and losing the label has only cosmetic effect.\nF5: SKIP \u2014 The test does cover only one successful login, but this is a request for more test coverage with no behavior defect of its own.\nF6: SKIP \u2014 This concerns the structure and completeness of a test-only fixture. The missing disable support and null check affect no production code, and the change deliberately extends this provider to test the new path."
+}

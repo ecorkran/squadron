@@ -1,0 +1,40 @@
+{
+ "case": "discourse-graphite-ai2",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`TopicUser.find_by` can return nil and line 107 then raises a 500. This is reached by a logged-in user with no row: someone following a forwarded link, or one whose row was deleted by `destroy_timings`. Ordinary email recipients are safe because `send_notification_email` calls `TopicUser.change`, which creates the row before the mail is built."
+  ],
+  "1": [
+   "FIX",
+   "`save!` leaves `notifications_reason_id` null, so for auto-tracked or merely-read topics `update_last_read` puts the user back to tracking once they read there again past the threshold (4 minutes by default). This silently undoes the unsubscribe or mute. Rows with a reason already set, such as watched topics, are unaffected, and using `TopicUser.change` fixes it."
+  ],
+  "2": [
+   "FIX",
+   "A plain GET changes state with no token, so an image or link pointing at the URL can lower or mute a logged-in viewer's topic notifications. A simple reload also takes a watching user from regular to muted. One-click GET looks intended and the harm is limited to a reversible per-topic preference, but it is a real CSRF hole and the action should at least be idempotent."
+  ],
+  "3": [
+   "FIX",
+   "On a public forum, a logged-out user clicking the email link is redirected to `/` with no explanation. `login.js.es6:84` ignores `destination_url` unless login is required, so they stay subscribed until they log in and click the link again."
+  ],
+  "4": [
+   "SKIP",
+   "True that the Ember route never calls `topics#unsubscribe`, but nothing in the app links to this URL. The email link does a full page load that runs the action, so it takes someone pasting the URL into a post and a reader clicking it in-app, with little harm."
+  ],
+  "5": [
+   "SKIP",
+   "True that the action, routes and URL helper have no specs, but missing tests have no behavior effect of their own. The concrete defects are covered by the other findings."
+  ]
+ },
+ "cost_usd": 0.5443631999999999,
+ "raw_output": "F1: FIX \u2014 `TopicUser.find_by` can return nil and line 107 then raises a 500. This is reached by a logged-in user with no row: someone following a forwarded link, or one whose row was deleted by `destroy_timings`. Ordinary email recipients are safe because `send_notification_email` calls `TopicUser.change`, which creates the row before the mail is built.\nF2: FIX \u2014 `save!` leaves `notifications_reason_id` null, so for auto-tracked or merely-read topics `update_last_read` puts the user back to tracking once they read there again past the threshold (4 minutes by default). This silently undoes the unsubscribe or mute. Rows with a reason already set, such as watched topics, are unaffected, and using `TopicUser.change` fixes it.\nF3: FIX \u2014 A plain GET changes state with no token, so an image or link pointing at the URL can lower or mute a logged-in viewer's topic notifications. A simple reload also takes a watching user from regular to muted. One-click GET looks intended and the harm is limited to a reversible per-topic preference, but it is a real CSRF hole and the action should at least be idempotent.\nF4: FIX \u2014 On a public forum, a logged-out user clicking the email link is redirected to `/` with no explanation. `login.js.es6:84` ignores `destination_url` unless login is required, so they stay subscribed until they log in and click the link again.\nF5: SKIP \u2014 True that the Ember route never calls `topics#unsubscribe`, but nothing in the app links to this URL. The email link does a full page load that runs the action, so it takes someone pasting the URL into a post and a reader clicking it in-app, with little harm.\nF6: SKIP \u2014 True that the action, routes and URL helper have no specs, but missing tests have no behavior effect of their own. The concrete defects are covered by the other findings."
+}

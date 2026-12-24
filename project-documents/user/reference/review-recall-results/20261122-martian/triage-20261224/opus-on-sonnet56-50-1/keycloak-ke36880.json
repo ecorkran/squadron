@@ -1,0 +1,60 @@
+{
+ "case": "keycloak-ke36880",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "When any per-client permission exists on client X, `hasPermission(client, scope)` evaluates only X's untyped resource, so an admin holding only an all-clients grant silently loses `manage`, `configure` and the `map-roles*` scopes on X. It fails closed, copies the existing `UserPermissionsV2` precedence, and is reachable only with the experimental, off-by-default `ADMIN_FINE_GRAINED_AUTHZ_V2` feature."
+  ],
+  "1": [
+   "FIX",
+   "`getResourceTypeResource` returns null when the realm's admin permissions are switched off after setup, or when the realm was initialized before the `Clients` type existed. `findByResource` then dereferences it, so an admin without `manage-clients` (even one with `view-clients`, via `getAccess`) gets a 500 on client reads; this needs the experimental FGAP v2 feature."
+  ],
+  "2": [
+   "FIX",
+   "With preview token exchange v1 and experimental FGAP v2 both enabled, an exchange to a different audience client reaches `canExchangeTo`, which throws `UnsupportedOperationException`. The caller gets a 500 instead of the previous clean 403 with an error event; returning `false` restores it."
+  ],
+  "3": [
+   "FIX",
+   "An admin with only all-clients `manage` fails `canView()`, so they get 403 on the client list (unless they hold `query-clients` or `query-users`) and on the endpoints behind `requireViewClientScopes()`, despite being able to manage them. It fails closed and is limited to the experimental FGAP v2 feature."
+  ],
+  "4": [
+   "SKIP",
+   "True that it can only return `{\"Clients\"}` or empty, but the sole caller, `AvailableRoleMappingResource`, reaches it only when the v1 feature is enabled, and v1 and v2 cannot be enabled together. It has no runtime effect today."
+  ],
+  "5": [
+   "FIX",
+   "Deleting a client under FGAP v2 leaves its per-client resource and permissions in the admin permissions server, because the listener is guarded by the v1 flag and `ClientApplicationSynchronizer` does not remove them. Stale grants stay listed and would apply again if a client is re-imported with the same ID; experimental feature only."
+  ],
+  "6": [
+   "FIX",
+   "For `Clients` permissions `getResourceName` falls through to a display name that is never set, so the admin console's expanded permission row (`PermissionsConfigurationTab.tsx:308`) shows a blank resource. This affects every client permission viewed there, but only with experimental FGAP v2."
+  ],
+  "7": [
+   "SKIP",
+   "True, but the unused method, logger and imports and the repeated loop are cleanup only, with no behavior effect."
+  ],
+  "8": [
+   "SKIP",
+   "Repeated evaluations do happen, but the v1 code also evaluates per client and scope and lists unpaginated in the same case. No concrete harm is shown, and the path is behind an experimental feature."
+  ],
+  "9": [
+   "SKIP",
+   "Missing test coverage, test state cleanup and a JUnit 4 import affect only the test suite, not product behavior."
+  ]
+ },
+ "cost_usd": 1.0770088,
+ "raw_output": "F1: FIX \u2014 When any per-client permission exists on client X, `hasPermission(client, scope)` evaluates only X's untyped resource, so an admin holding only an all-clients grant silently loses `manage`, `configure` and the `map-roles*` scopes on X. It fails closed, copies the existing `UserPermissionsV2` precedence, and is reachable only with the experimental, off-by-default `ADMIN_FINE_GRAINED_AUTHZ_V2` feature.\nF2: FIX \u2014 `getResourceTypeResource` returns null when the realm's admin permissions are switched off after setup, or when the realm was initialized before the `Clients` type existed. `findByResource` then dereferences it, so an admin without `manage-clients` (even one with `view-clients`, via `getAccess`) gets a 500 on client reads; this needs the experimental FGAP v2 feature.\nF3: FIX \u2014 With preview token exchange v1 and experimental FGAP v2 both enabled, an exchange to a different audience client reaches `canExchangeTo`, which throws `UnsupportedOperationException`. The caller gets a 500 instead of the previous clean 403 with an error event; returning `false` restores it.\nF4: FIX \u2014 An admin with only all-clients `manage` fails `canView()`, so they get 403 on the client list (unless they hold `query-clients` or `query-users`) and on the endpoints behind `requireViewClientScopes()`, despite being able to manage them. It fails closed and is limited to the experimental FGAP v2 feature.\nF5: SKIP \u2014 True that it can only return `{\"Clients\"}` or empty, but the sole caller, `AvailableRoleMappingResource`, reaches it only when the v1 feature is enabled, and v1 and v2 cannot be enabled together. It has no runtime effect today.\nF6: FIX \u2014 Deleting a client under FGAP v2 leaves its per-client resource and permissions in the admin permissions server, because the listener is guarded by the v1 flag and `ClientApplicationSynchronizer` does not remove them. Stale grants stay listed and would apply again if a client is re-imported with the same ID; experimental feature only.\nF7: FIX \u2014 For `Clients` permissions `getResourceName` falls through to a display name that is never set, so the admin console's expanded permission row (`PermissionsConfigurationTab.tsx:308`) shows a blank resource. This affects every client permission viewed there, but only with experimental FGAP v2.\nF8: SKIP \u2014 True, but the unused method, logger and imports and the repeated loop are cleanup only, with no behavior effect.\nF9: SKIP \u2014 Repeated evaluations do happen, but the v1 code also evaluates per client and scope and lists unpaginated in the same case. No concrete harm is shown, and the path is behind an experimental feature.\nF10: SKIP \u2014 Missing test coverage, test state cleanup and a JUnit 4 import affect only the test suite, not product behavior."
+}

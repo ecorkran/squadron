@@ -1,0 +1,40 @@
+{
+ "case": "kestra-io-kestra-7381",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "True: `run()` stores the assembled list in `commands` but leaves `interpreter` and `beforeCommands` set, so `Process` and `Docker` prepend them again. Any wrapper caller that sets an interpreter gets a nested `/bin/sh -c /bin/sh -c \u2026` and the user's script does not run."
+  ],
+  "1": [
+   "FIX",
+   "True: `TaskRunner.renderCommands` flattens the lists, so with `-c` only the first entry after it runs as the script. It affects callers that pass unassembled properties straight to a runner (only a test in this repo), and it must stay consistent with however F1 is fixed."
+  ],
+  "2": [
+   "BLOCK",
+   "True: with a null interpreter, `scriptCommands` joins the whole command list into one newline-separated argument. Any `CommandsWrapper.run()` caller that passes a full command line through `withCommands` alone, which worked before this change, now fails to execute."
+  ],
+  "3": [
+   "BLOCK",
+   "True: for an unrendered list property, `Property.asList` renders the serialized JSON and then parses it, whereas commands were previously rendered item by item. A substituted value with quotes, newlines or backslashes, or an expression containing double quotes, fails or is altered for callers of the new `Property`-based command API."
+  ],
+  "4": [
+   "FIX",
+   "True: `Docker` renders again after the container starts, even with debug off and outside the cleanup `try/finally`. For direct runner callers with `kestra://` URIs this downloads the files again, logs different paths, and a failure there leaves the container running; after `run()` the URIs are already replaced."
+  ],
+  "5": [
+   "SKIP",
+   "This is missing test coverage only, with no behaviour effect of its own."
+  ]
+ },
+ "cost_usd": 0.1790733,
+ "raw_output": "F1: BLOCK \u2014 True: `run()` stores the assembled list in `commands` but leaves `interpreter` and `beforeCommands` set, so `Process` and `Docker` prepend them again. Any wrapper caller that sets an interpreter gets a nested `/bin/sh -c /bin/sh -c \u2026` and the user's script does not run.\nF2: FIX \u2014 True: `TaskRunner.renderCommands` flattens the lists, so with `-c` only the first entry after it runs as the script. It affects callers that pass unassembled properties straight to a runner (only a test in this repo), and it must stay consistent with however F1 is fixed.\nF3: BLOCK \u2014 True: with a null interpreter, `scriptCommands` joins the whole command list into one newline-separated argument. Any `CommandsWrapper.run()` caller that passes a full command line through `withCommands` alone, which worked before this change, now fails to execute.\nF4: BLOCK \u2014 True: for an unrendered list property, `Property.asList` renders the serialized JSON and then parses it, whereas commands were previously rendered item by item. A substituted value with quotes, newlines or backslashes, or an expression containing double quotes, fails or is altered for callers of the new `Property`-based command API.\nF5: FIX \u2014 True: `Docker` renders again after the container starts, even with debug off and outside the cleanup `try/finally`. For direct runner callers with `kestra://` URIs this downloads the files again, logs different paths, and a failure there leaves the container running; after `run()` the URIs are already replaced.\nF6: SKIP \u2014 This is missing test coverage only, with no behaviour effect of its own."
+}

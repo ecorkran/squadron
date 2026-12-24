@@ -1,0 +1,35 @@
+{
+ "case": "kestra-io-kestra-6844",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `OutputValues.java:54` now reads `{{ outputs.output_values.\u00b2}}`, a stray edit in the published plugin example. Anyone who copies it gets an invalid expression; only the documentation is affected, not runtime behavior."
+  ],
+  "1": [
+   "FIX",
+   "True: the `\\\\n\\\" +` escaping at `Assert.java:53` puts a literal `\\n\" +` into the task id of the only `Assert` example. Users who copy the documented flow get an unusable definition, though runtime behavior is unaffected."
+  ],
+  "2": [
+   "BLOCK",
+   "Newline trimming is off, so a `|` or `>` condition keeps its trailing newline and renders as `false\\n`, which `isFalsy` does not match; a null list item is also counted as success. The new `Assert` task then passes silently when it should fail."
+  ],
+  "3": [
+   "FIX",
+   "`conditions: \"{{ inputs.checks }}\"` reaches `MAPPER.readValue` unrendered at `Assert.java:89` and fails with a raw Jackson parse error. It affects only users who give the whole list as one expression, and it fails loudly rather than passing."
+  ],
+  "4": [
+   "SKIP",
+   "The gaps are accurate, but they are only missing test coverage and a misleading test name, with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.09979580000000002,
+ "raw_output": "F1: FIX \u2014 True: `OutputValues.java:54` now reads `{{ outputs.output_values.\u00b2}}`, a stray edit in the published plugin example. Anyone who copies it gets an invalid expression; only the documentation is affected, not runtime behavior.\nF2: FIX \u2014 True: the `\\\\n\\\" +` escaping at `Assert.java:53` puts a literal `\\n\" +` into the task id of the only `Assert` example. Users who copy the documented flow get an unusable definition, though runtime behavior is unaffected.\nF3: BLOCK \u2014 Newline trimming is off, so a `|` or `>` condition keeps its trailing newline and renders as `false\\n`, which `isFalsy` does not match; a null list item is also counted as success. The new `Assert` task then passes silently when it should fail.\nF4: FIX \u2014 `conditions: \"{{ inputs.checks }}\"` reaches `MAPPER.readValue` unrendered at `Assert.java:89` and fails with a raw Jackson parse error. It affects only users who give the whole list as one expression, and it fails loudly rather than passing.\nF5: SKIP \u2014 The gaps are accurate, but they are only missing test coverage and a misleading test name, with no behavior effect."
+}

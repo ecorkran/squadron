@@ -1,0 +1,25 @@
+{
+ "case": "cal.com-ca14943",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: two failed cron runs, about 30 minutes apart at the 15-minute schedule (a Twilio outage, a rate-limit throw, or a locked account returning `undefined`), get the reminder deleted on the next run, even days before its send date, with no log of the deletion. A retry cap is clearly intended, so this need not hold the merge, but locked accounts shouldn't count, the limit should tolerate a short outage, and giving up should be logged."
+  ],
+  "1": [
+   "FIX",
+   "True: if the unguarded update in `catch` throws (row deleted mid-run, e.g. by a cancellation, or a database error), the loop and request abort, later reminders wait for another run, and the original error is never logged. The trigger is uncommon; this is the SMS cron path only."
+  ],
+  "2": [
+   "SKIP",
+   "It only asks for missing tests, which has no behavior effect; the concrete defects are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.09218570000000001,
+ "raw_output": "F1: FIX \u2014 True: two failed cron runs, about 30 minutes apart at the 15-minute schedule (a Twilio outage, a rate-limit throw, or a locked account returning `undefined`), get the reminder deleted on the next run, even days before its send date, with no log of the deletion. A retry cap is clearly intended, so this need not hold the merge, but locked accounts shouldn't count, the limit should tolerate a short outage, and giving up should be logged.\nF2: FIX \u2014 True: if the unguarded update in `catch` throws (row deleted mid-run, e.g. by a cancellation, or a database error), the loop and request abort, later reminders wait for another run, and the original error is never logged. The trigger is uncommon; this is the SMS cron path only.\nF3: SKIP \u2014 It only asks for missing tests, which has no behavior effect; the concrete defects are covered by F1 and F2."
+}

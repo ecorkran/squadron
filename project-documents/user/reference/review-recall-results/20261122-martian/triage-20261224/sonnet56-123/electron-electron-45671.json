@@ -1,0 +1,30 @@
+{
+ "case": "electron-electron-45671",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With Bluetooth-only filters (`filters` all naming service class IDs, plus `allowedBluetoothServiceClassIds`), the adapter observer and controller stay alive after pick or cancel, so a later power-on re-emits `select-serial-port`. Choosing a port there reaches `GrantPortPermission` with no pending request, so guard on `!callback_` and reset the observation in `RunCallback`."
+  ],
+  "1": [
+   "FIX",
+   "On the same Bluetooth-only path, `GetDevices` enumerates even with the adapter off, and each power-on re-emits the event while the request is pending. An app using `.once` then has the request cancelled because `prevent_default` is false; an app answering `''` to an empty list cancels before Bluetooth can be turned on."
+  ],
+  "2": [
+   "SKIP",
+   "The unchecked `WeakPtr` is real, but browser contexts are cleared only during app shutdown (`electron_browser_main_parts.cc:607`). Crashing would need a Bluetooth power-on event or a still-pending task to be delivered after that, which is far-fetched."
+  ],
+  "3": [
+   "SKIP",
+   "This only reports missing tests, with no behavior effect of its own."
+  ]
+ },
+ "cost_usd": 0.0877064,
+ "raw_output": "F1: BLOCK \u2014 With Bluetooth-only filters (`filters` all naming service class IDs, plus `allowedBluetoothServiceClassIds`), the adapter observer and controller stay alive after pick or cancel, so a later power-on re-emits `select-serial-port`. Choosing a port there reaches `GrantPortPermission` with no pending request, so guard on `!callback_` and reset the observation in `RunCallback`.\n\nF2: FIX \u2014 On the same Bluetooth-only path, `GetDevices` enumerates even with the adapter off, and each power-on re-emits the event while the request is pending. An app using `.once` then has the request cancelled because `prevent_default` is false; an app answering `''` to an empty list cancels before Bluetooth can be turned on.\n\nF3: SKIP \u2014 The unchecked `WeakPtr` is real, but browser contexts are cleared only during app shutdown (`electron_browser_main_parts.cc:607`). Crashing would need a Bluetooth power-on event or a still-pending task to be delivered after that, which is far-fetched.\n\nF4: SKIP \u2014 This only reports missing tests, with no behavior effect of its own."
+}

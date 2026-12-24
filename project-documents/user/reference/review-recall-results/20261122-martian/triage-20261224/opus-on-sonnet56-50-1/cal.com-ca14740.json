@@ -1,0 +1,65 @@
+{
+ "case": "cal.com-ca14740",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`isTeamAdmin && isTeamOwner` is true only for OWNER memberships. Any team ADMIN who isn't the organizer or an attendee gets FORBIDDEN when adding guests to a team booking, on an ungated path the check clearly means to allow."
+  ],
+  "1": [
+   "FIX",
+   "A guest typed as `Blocked@x.com` or `blocked+1@x.com` bypasses the `BLACKLISTED_GUEST_EMAILS` check that `handleNewBooking` enforces (only on deployments that set that env var). Case variants of existing attendees, or duplicates in a direct API call, create duplicate attendee rows and emails, and the array has no size cap."
+  ],
+  "2": [
+   "FIX",
+   "The handler and menu ignore the event type's `disableGuests`, and on seated events attendees are added without a `BookingSeat` or a `seatsPerTimeSlot` check, so capacity can be exceeded. Direct calls on cancelled, rejected or pending bookings also send CONFIRMED invites; attendees being allowed to add guests is explicit in the code and looks intended."
+  ],
+  "3": [
+   "FIX",
+   "`sendAddGuestsEmails` gets the raw `guests`, so a request mixing a new address with an existing attendee's sends that attendee the \"scheduled\" email instead of \"guests added\". The harm is modest, and passing `uniqueGuests` fixes it."
+  ],
+  "4": [
+   "BLOCK",
+   "`evt.team` is never set, and Google Calendar's `updateEvent` replaces the whole attendee list, adding co-hosts only from `event.team.members`. Adding a guest to a collective booking therefore removes co-hosts from the calendar event, and they get no email about it."
+  ],
+  "5": [
+   "BLOCK",
+   "`evt` omits `iCalUID`, so the ICS falls back to the bare `booking.uid`, which never matches the stored `<uid>@Cal.com` or provider UID. Each guest addition sends existing attendees and the organizer an invite that calendars treat as a separate event, and later cancellations use the stored UID so they won't clear it."
+  ],
+  "6": [
+   "FIX",
+   "When an attendee or team owner adds guests and the calendar reference has no `credentialId` (older bookings), `updateAllCalendarEvents` picks from the caller's credentials by type. The organizer's calendar is then silently not updated; references with a `credentialId` are looked up in the DB and work."
+  ],
+  "7": [
+   "FIX",
+   "`sendAddGuestsEmails` takes no event type metadata, so adding a guest emails hosts and attendees even when `disableStandardEmails.all` is set, unlike the sibling senders. It only affects event types that use that opt-out."
+  ],
+  "8": [
+   "FIX",
+   "The email `catch` discards the error and logs a fixed string with no booking ID, so failures can't be diagnosed. Attendees are also saved before the calendar update, so an uncommon throw there (such as a rejection escaping the un-awaited `Promise.all`) leaves guests stored but not emailed, and a retry fails with `emails_must_be_unique_valid`."
+  ],
+  "9": [
+   "SKIP",
+   "It is true that no tests cover the new mutation, but missing tests have no behavior effect of their own."
+  ],
+  "10": [
+   "SKIP",
+   "The duplicated form-builder component, barrel import, untranslated tooltip, unmatched `htmlFor` and copied comment are structural or cosmetic, with no meaningful functional effect."
+  ]
+ },
+ "cost_usd": 0.7397971999999999,
+ "raw_output": "F1: BLOCK \u2014 `isTeamAdmin && isTeamOwner` is true only for OWNER memberships. Any team ADMIN who isn't the organizer or an attendee gets FORBIDDEN when adding guests to a team booking, on an ungated path the check clearly means to allow.\nF2: FIX \u2014 A guest typed as `Blocked@x.com` or `blocked+1@x.com` bypasses the `BLACKLISTED_GUEST_EMAILS` check that `handleNewBooking` enforces (only on deployments that set that env var). Case variants of existing attendees, or duplicates in a direct API call, create duplicate attendee rows and emails, and the array has no size cap.\nF3: FIX \u2014 The handler and menu ignore the event type's `disableGuests`, and on seated events attendees are added without a `BookingSeat` or a `seatsPerTimeSlot` check, so capacity can be exceeded. Direct calls on cancelled, rejected or pending bookings also send CONFIRMED invites; attendees being allowed to add guests is explicit in the code and looks intended.\nF4: FIX \u2014 `sendAddGuestsEmails` gets the raw `guests`, so a request mixing a new address with an existing attendee's sends that attendee the \"scheduled\" email instead of \"guests added\". The harm is modest, and passing `uniqueGuests` fixes it.\nF5: BLOCK \u2014 `evt.team` is never set, and Google Calendar's `updateEvent` replaces the whole attendee list, adding co-hosts only from `event.team.members`. Adding a guest to a collective booking therefore removes co-hosts from the calendar event, and they get no email about it.\nF6: BLOCK \u2014 `evt` omits `iCalUID`, so the ICS falls back to the bare `booking.uid`, which never matches the stored `<uid>@Cal.com` or provider UID. Each guest addition sends existing attendees and the organizer an invite that calendars treat as a separate event, and later cancellations use the stored UID so they won't clear it.\nF7: FIX \u2014 When an attendee or team owner adds guests and the calendar reference has no `credentialId` (older bookings), `updateAllCalendarEvents` picks from the caller's credentials by type. The organizer's calendar is then silently not updated; references with a `credentialId` are looked up in the DB and work.\nF8: FIX \u2014 `sendAddGuestsEmails` takes no event type metadata, so adding a guest emails hosts and attendees even when `disableStandardEmails.all` is set, unlike the sibling senders. It only affects event types that use that opt-out.\nF9: FIX \u2014 The email `catch` discards the error and logs a fixed string with no booking ID, so failures can't be diagnosed. Attendees are also saved before the calendar update, so an uncommon throw there (such as a rejection escaping the un-awaited `Promise.all`) leaves guests stored but not emailed, and a retry fails with `emails_must_be_unique_valid`.\nF10: SKIP \u2014 It is true that no tests cover the new mutation, but missing tests have no behavior effect of their own.\nF11: SKIP \u2014 The duplicated form-builder component, barrel import, untranslated tooltip, unmatched `htmlFor` and copied comment are structural or cosmetic, with no meaningful functional effect."
+}

@@ -1,0 +1,65 @@
+{
+ "case": "grafana-gr79265",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "With `device_limit` set (default 0, off), `tagDeviceUI` caches the device key before `CreateOrUpdateDevice`. A rejected device's next request hits the cache, returns nil and is authenticated for up to 29 minutes per instance, so the limit this change adds is defeated on ordinary page loads."
+  ],
+  "1": [
+   "SKIP",
+   "True, but inherent to counting devices by a client-sent header. Initial page loads can't carry the header, and letting non-limit errors through is explicit in `client.go`. The finding asks for a design decision or documentation, not a specific code fix."
+  ],
+  "2": [
+   "FIX",
+   "With `device_limit` set, several new devices arriving together near the cap can all pass `CountDevices` and all be inserted, since the check and insert are not atomic. The cap can be exceeded by the number of concurrent requests, within or across instances."
+  ],
+  "3": [
+   "FIX",
+   "In the new `updateDevice`, a retried callback prepends the query to the outer `args` again, so the retry fails and the device's update is lost. It needs SQLite lock contention, the device limit reached and a non-default `query_retries` (default 0), and authentication still proceeds with a warning."
+  ],
+  "4": [
+   "FIX",
+   "Any anonymous request with an uncached device ID now waits on the tagging DB write, even at the default `device_limit` of 0. The previous 2-minute timeout and local panic recovery are gone, so a slow or locked database delays anonymous requests, though only about once per device per 29 minutes per instance."
+  ],
+  "5": [
+   "FIX",
+   "When a device is rejected at the limit (only with `device_limit` set), the plain error makes `notAuthorized` return a generic 401 or redirect to `/login`. The user gets no sign that the device limit was the cause, although the server does log the error."
+  ],
+  "6": [
+   "SKIP",
+   "Missing tests only, with no behavior effect of its own; the cache bypass it mentions is covered by F1."
+  ],
+  "7": [
+   "FIX",
+   "`device_limit` is absent from `conf/defaults.ini`, and `applyEnvVariableOverrides` only visits keys already in the loaded file. An operator setting only `GF_AUTH_ANONYMOUS_DEVICE_LIMIT` is therefore silently ignored and the limit stays off; adding the key with value 0 fixes this."
+  ],
+  "8": [
+   "SKIP",
+   "The leftover `ProvideAnonDBStore` and `AnonStore` binding in `wire.go` have no remaining consumer, and Wire only resolves inputs for providers it needs. This is dead wiring with no current effect."
+  ],
+  "9": [
+   "SKIP",
+   "The duplicated constants all equal 30 days, so enforcement and reporting agree today; this is a maintainability point only."
+  ],
+  "10": [
+   "SKIP",
+   "The property is inferred as `undefined`, but nothing in the repo reads `anonymousDeviceLimit` and the runtime value is unaffected. It is a typing nit with no behavior effect."
+  ]
+ },
+ "cost_usd": 0.44643410000000006,
+ "raw_output": "F1: BLOCK \u2014 With `device_limit` set (default 0, off), `tagDeviceUI` caches the device key before `CreateOrUpdateDevice`. A rejected device's next request hits the cache, returns nil and is authenticated for up to 29 minutes per instance, so the limit this change adds is defeated on ordinary page loads.\nF2: SKIP \u2014 True, but inherent to counting devices by a client-sent header. Initial page loads can't carry the header, and letting non-limit errors through is explicit in `client.go`. The finding asks for a design decision or documentation, not a specific code fix.\nF3: FIX \u2014 With `device_limit` set, several new devices arriving together near the cap can all pass `CountDevices` and all be inserted, since the check and insert are not atomic. The cap can be exceeded by the number of concurrent requests, within or across instances.\nF4: FIX \u2014 In the new `updateDevice`, a retried callback prepends the query to the outer `args` again, so the retry fails and the device's update is lost. It needs SQLite lock contention, the device limit reached and a non-default `query_retries` (default 0), and authentication still proceeds with a warning.\nF5: FIX \u2014 Any anonymous request with an uncached device ID now waits on the tagging DB write, even at the default `device_limit` of 0. The previous 2-minute timeout and local panic recovery are gone, so a slow or locked database delays anonymous requests, though only about once per device per 29 minutes per instance.\nF6: FIX \u2014 When a device is rejected at the limit (only with `device_limit` set), the plain error makes `notAuthorized` return a generic 401 or redirect to `/login`. The user gets no sign that the device limit was the cause, although the server does log the error.\nF7: SKIP \u2014 Missing tests only, with no behavior effect of its own; the cache bypass it mentions is covered by F1.\nF8: FIX \u2014 `device_limit` is absent from `conf/defaults.ini`, and `applyEnvVariableOverrides` only visits keys already in the loaded file. An operator setting only `GF_AUTH_ANONYMOUS_DEVICE_LIMIT` is therefore silently ignored and the limit stays off; adding the key with value 0 fixes this.\nF9: SKIP \u2014 The leftover `ProvideAnonDBStore` and `AnonStore` binding in `wire.go` have no remaining consumer, and Wire only resolves inputs for providers it needs. This is dead wiring with no current effect.\nF10: SKIP \u2014 The duplicated constants all equal 30 days, so enforcement and reporting agree today; this is a maintainability point only.\nF11: SKIP \u2014 The property is inferred as `undefined`, but nothing in the repo reads `anonymousDeviceLimit` and the runtime value is unaffected. It is a typing nit with no behavior effect."
+}

@@ -1,0 +1,70 @@
+{
+ "case": "cal.com-ca14740",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed at `addGuests.handler.ts:44-106`: any attendee, including a single seat holder, or a host can call this regardless of `disableGuests`, booking status or time. It adds attendees with no `BookingSeat` and no seat-capacity check, updates the calendar and mails arbitrary addresses. Keeping attendee self-service looks intended, but these limits need server enforcement."
+  ],
+  "1": [
+   "BLOCK",
+   "`isTeamAdmin && isTeamOwner` lets only owners through this check. A team admin who is neither organizer nor attendee gets FORBIDDEN on a team booking."
+  ],
+  "2": [
+   "BLOCK",
+   "The blacklist is lowercased but the guest address is not, and plus-addresses aren't reduced with `extractBaseEmail` as `handleNewBooking` does. Anyone able to add guests can get a blocked address invited by changing its case or adding a `+tag`."
+  ],
+  "3": [
+   "FIX",
+   "A direct API call can repeat an address or send an unbounded list, and the UI can re-add an existing attendee with different casing. The result is duplicate attendee rows and repeated or mass email from an authenticated user."
+  ],
+  "4": [
+   "FIX",
+   "`sendAddGuestsEmails` receives `guests` rather than `uniqueGuests`, so an existing attendee included alongside a new one gets a fresh \"scheduled\" email instead of the \"guests added\" notice."
+  ],
+  "5": [
+   "BLOCK",
+   "`evt` has no `team`, `iCalUID` or `iCalSequence`. On collective or round-robin bookings the calendar update can drop co-hosts, who also get no email, and the ICS identity doesn't match the original, which can create duplicate or ignored calendar entries."
+  ],
+  "6": [
+   "FIX",
+   "`sendAddGuestsEmails` ignores `disableStandardEmails`, so event types that turned off host or attendee emails still send them when guests are added. Only event types with that setting are affected."
+  ],
+  "7": [
+   "BLOCK",
+   "Only `Attendee` rows are written, while the reschedule form pre-fills from `booking.responses` (`useInitialFormValues.ts:116`). Rescheduling a booking that has stored responses silently drops the added guests."
+  ],
+  "8": [
+   "FIX",
+   "The email `catch` discards the error and logs no booking ID. A calendar step that throws after the attendee write also leaves guests saved with no email, and a retry is rejected; the handler uses the acting user's credentials, which matters for references without a `credentialId`."
+  ],
+  "9": [
+   "FIX",
+   "In the Add Guests dialog, the validation warning persists after correction and reopen, and Escape or overlay close doesn't reset state. A permission error shows `FORBIDDEN: you_do_not_have_permission` untranslated."
+  ],
+  "10": [
+   "SKIP",
+   "Mostly duplication, comment and minor label or accessibility polish, with no meaningful behavior failure."
+  ],
+  "11": [
+   "SKIP",
+   "Missing tests only, with no behavior effect of its own."
+  ]
+ },
+ "cost_usd": 0.2761264,
+ "raw_output": "F1: BLOCK \u2014 Confirmed at `addGuests.handler.ts:44-106`: any attendee, including a single seat holder, or a host can call this regardless of `disableGuests`, booking status or time. It adds attendees with no `BookingSeat` and no seat-capacity check, updates the calendar and mails arbitrary addresses. Keeping attendee self-service looks intended, but these limits need server enforcement.\nF2: BLOCK \u2014 `isTeamAdmin && isTeamOwner` lets only owners through this check. A team admin who is neither organizer nor attendee gets FORBIDDEN on a team booking.\nF3: BLOCK \u2014 The blacklist is lowercased but the guest address is not, and plus-addresses aren't reduced with `extractBaseEmail` as `handleNewBooking` does. Anyone able to add guests can get a blocked address invited by changing its case or adding a `+tag`.\nF4: FIX \u2014 A direct API call can repeat an address or send an unbounded list, and the UI can re-add an existing attendee with different casing. The result is duplicate attendee rows and repeated or mass email from an authenticated user.\nF5: FIX \u2014 `sendAddGuestsEmails` receives `guests` rather than `uniqueGuests`, so an existing attendee included alongside a new one gets a fresh \"scheduled\" email instead of the \"guests added\" notice.\nF6: BLOCK \u2014 `evt` has no `team`, `iCalUID` or `iCalSequence`. On collective or round-robin bookings the calendar update can drop co-hosts, who also get no email, and the ICS identity doesn't match the original, which can create duplicate or ignored calendar entries.\nF7: FIX \u2014 `sendAddGuestsEmails` ignores `disableStandardEmails`, so event types that turned off host or attendee emails still send them when guests are added. Only event types with that setting are affected.\nF8: BLOCK \u2014 Only `Attendee` rows are written, while the reschedule form pre-fills from `booking.responses` (`useInitialFormValues.ts:116`). Rescheduling a booking that has stored responses silently drops the added guests.\nF9: FIX \u2014 The email `catch` discards the error and logs no booking ID. A calendar step that throws after the attendee write also leaves guests saved with no email, and a retry is rejected; the handler uses the acting user's credentials, which matters for references without a `credentialId`.\nF10: FIX \u2014 In the Add Guests dialog, the validation warning persists after correction and reopen, and Escape or overlay close doesn't reset state. A permission error shows `FORBIDDEN: you_do_not_have_permission` untranslated.\nF11: SKIP \u2014 Mostly duplication, comment and minor label or accessibility polish, with no meaningful behavior failure.\nF12: SKIP \u2014 Missing tests only, with no behavior effect of its own."
+}

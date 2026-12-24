@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke37634",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: client credentials, UMA permission grant and the non-standard token exchange path never set `GRANT_TYPE`, so these ordinary, common requests get token IDs encoded `na` instead of `cc`, `pg` or `te`. Nothing in production code decodes the ID yet, so no request behaves wrongly today."
+  ],
+  "1": [
+   "FIX",
+   "`substring(3, 5)` straddles the token type and grant type, and the condition is inverted, so every integration test run using the code-to-token, device, refresh or CIBA expectations accepts any grant shortcut. This affects tests only, but it would hide wrong encodings like F1."
+  ],
+  "2": [
+   "SKIP",
+   "The duplicated `grantType` null check is real, but `rawTokenId` comes only from `generateId()` or a `substring`, neither of which can be null."
+  ],
+  "3": [
+   "SKIP",
+   "True: the test passes on an NPE from the null `sessionFactory`, but this is only a test-coverage weakness with no effect on behaviour, and the swapped `assertEquals` arguments only affect failure messages."
+  ]
+ },
+ "cost_usd": 0.1842619,
+ "raw_output": "F1: FIX \u2014 Confirmed: client credentials, UMA permission grant and the non-standard token exchange path never set `GRANT_TYPE`, so these ordinary, common requests get token IDs encoded `na` instead of `cc`, `pg` or `te`. Nothing in production code decodes the ID yet, so no request behaves wrongly today.\nF2: FIX \u2014 `substring(3, 5)` straddles the token type and grant type, and the condition is inverted, so every integration test run using the code-to-token, device, refresh or CIBA expectations accepts any grant shortcut. This affects tests only, but it would hide wrong encodings like F1.\nF3: SKIP \u2014 The duplicated `grantType` null check is real, but `rawTokenId` comes only from `generateId()` or a `substring`, neither of which can be null.\nF4: SKIP \u2014 True: the test passes on an NPE from the null `sessionFactory`, but this is only a test-coverage weakness with no effect on behaviour, and the swapped `assertEquals` arguments only affect failure messages."
+}

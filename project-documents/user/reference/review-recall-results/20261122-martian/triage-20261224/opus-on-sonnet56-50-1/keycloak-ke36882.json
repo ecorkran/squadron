@@ -1,0 +1,25 @@
+{
+ "case": "keycloak-ke36882",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The claim is true: `UpgradeLogicFactory.create` reads only `spec.update.strategy`, and nothing in `operator/src/main` checks `rolling-updates`. This is only an overstated caution in the docs for a preview feature; following it just enables an extra feature flag, and operator behavior is unaffected."
+  ],
+  "1": [
+   "FIX",
+   "`shouldSkipRebuild` compares against `update-compatibility` but receives the leaf name `check` or `metadata`, so the intended exemption never applies. The mismatch predates the change, but running the newly documented command with `--features=rolling-updates` (without `--optimized`) on a server built without that feature now makes `kc.sh` re-augment the installation as a side effect of a compatibility check. This only reaches users of the preview CLI tool."
+  ],
+  "2": [
+   "SKIP",
+   "The claim is true, but it only concerns missing test assertions. Both guards call `picocli.exit(FEATURE_DISABLED)`, `IncompatibleResult` returns `RECREATE_UPGRADE_EXIT_CODE` (3), and these values match the documented exit codes, so no behavior defect is shown."
+  ]
+ },
+ "cost_usd": 0.3825984,
+ "raw_output": "F1: SKIP \u2014 The claim is true: `UpgradeLogicFactory.create` reads only `spec.update.strategy`, and nothing in `operator/src/main` checks `rolling-updates`. This is only an overstated caution in the docs for a preview feature; following it just enables an extra feature flag, and operator behavior is unaffected.\nF2: FIX \u2014 `shouldSkipRebuild` compares against `update-compatibility` but receives the leaf name `check` or `metadata`, so the intended exemption never applies. The mismatch predates the change, but running the newly documented command with `--features=rolling-updates` (without `--optimized`) on a server built without that feature now makes `kc.sh` re-augment the installation as a side effect of a compatibility check. This only reaches users of the preview CLI tool.\nF3: SKIP \u2014 The claim is true, but it only concerns missing test assertions. Both guards call `picocli.exit(FEATURE_DISABLED)`, `IncompatibleResult` returns `RECREATE_UPGRADE_EXIT_CODE` (3), and these values match the documented exit codes, so no behavior defect is shown."
+}

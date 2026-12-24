@@ -1,0 +1,85 @@
+{
+ "case": "discourse-graphite-ai4",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`raw_html` posts skip all sanitizing. Script in an admin-configured feed, a fetched page (including `javascript:` links), an anonymously supplied `embed_url` containing quotes, or a later edit of an imported post runs as stored XSS on the forum and in the embed page."
+  ],
+  "1": [
+   "FIX",
+   "`Gemfile.lock` lacks both gems, but the default Rails 4 boot uses `Gemfile_rails4.lock`, which has them. Only `RAILS3=1` installs are affected, where a frozen or deployment install rejects the mismatch."
+  ],
+  "2": [
+   "BLOCK",
+   "`embed.css` and `embed.js` are not in the precompile list and production has `compile = false`. Every production embed page loses its stylesheet or errors, and third-party sites have no built `embed.js` to load."
+  ],
+  "3": [
+   "BLOCK",
+   "With feed polling on (off by default), an ordinary RSS item without `content` makes `nil.scrub` raise. This aborts the hourly poll every time and, through `TopicRetriever`, also prevents the HTTP fallback."
+  ],
+  "4": [
+   "FIX",
+   "If an imported post is deleted and its feed content later changes, `embed.post` is nil and `revise!` raises. The rest of that poll batch is skipped."
+  ],
+  "5": [
+   "FIX",
+   "The outer transaction delays the commit past `PostCreator`'s job enqueue, so post processing can run before the post exists and silently do nothing. A nested rollback (e.g. host spam) is also swallowed and surfaces as a database error from `TopicEmbed.create!` with nil ids."
+  ],
+  "6": [
+   "BLOCK",
+   "`open` runs a shell command for a string starting with `|`. This is reachable from links in a Disqus XML file and from the admin `feed_polling_url` setting; the anonymous path is blocked by the URI host check."
+  ],
+  "7": [
+   "BLOCK",
+   "With embedding configured, anyone can forge the `Referer` and vary the query string to get past the per-URL throttle. This creates unlimited duplicate topics and runs a feed poll each time when polling is on."
+  ],
+  "8": [
+   "FIX",
+   "Anonymous responses are cached for a minute regardless of `Referer`, so `ALLOWALL` pages are served without the check. Visitors can also get another visitor's `postMessage` target, which breaks iframe resizing across schemes or ports."
+  ],
+  "9": [
+   "FIX",
+   "The substring origin check lets a lookalike origin such as `http://forum.co` resize the iframe, so the harm is limited to its height. The claimed script-string escaping concern has no practical injection, since a referer that passes URI parsing cannot break out of the string."
+  ],
+  "10": [
+   "FIX",
+   "Imported content with protocol-relative `//cdn\u2026` links or images is rewritten to broken URLs, and path-relative ones stay unresolved."
+  ],
+  "11": [
+   "FIX",
+   "In the Disqus import task, one dead link raises and stops the whole run, and imported topics no longer get the thread's `created_at`. The `--category` removal looks deliberate."
+  ],
+  "12": [
+   "FIX",
+   "With feed polling on, one failing item ends the batch for all later items, and a mistyped `embed_by_username` silently does nothing."
+  ],
+  "13": [
+   "SKIP",
+   "This is test coverage only, with no behavior effect."
+  ],
+  "14": [
+   "SKIP",
+   "Already-applied migrations do not rerun, and `force: true` matters only if the table already exists when a pending migration runs. It appears to be a deliberate way to make reruns succeed."
+  ]
+ },
+ "cost_usd": 0.2248922,
+ "raw_output": "F1: BLOCK \u2014 `raw_html` posts skip all sanitizing. Script in an admin-configured feed, a fetched page (including `javascript:` links), an anonymously supplied `embed_url` containing quotes, or a later edit of an imported post runs as stored XSS on the forum and in the embed page.\nF2: FIX \u2014 `Gemfile.lock` lacks both gems, but the default Rails 4 boot uses `Gemfile_rails4.lock`, which has them. Only `RAILS3=1` installs are affected, where a frozen or deployment install rejects the mismatch.\nF3: BLOCK \u2014 `embed.css` and `embed.js` are not in the precompile list and production has `compile = false`. Every production embed page loses its stylesheet or errors, and third-party sites have no built `embed.js` to load.\nF4: BLOCK \u2014 With feed polling on (off by default), an ordinary RSS item without `content` makes `nil.scrub` raise. This aborts the hourly poll every time and, through `TopicRetriever`, also prevents the HTTP fallback.\nF5: FIX \u2014 If an imported post is deleted and its feed content later changes, `embed.post` is nil and `revise!` raises. The rest of that poll batch is skipped.\nF6: FIX \u2014 The outer transaction delays the commit past `PostCreator`'s job enqueue, so post processing can run before the post exists and silently do nothing. A nested rollback (e.g. host spam) is also swallowed and surfaces as a database error from `TopicEmbed.create!` with nil ids.\nF7: BLOCK \u2014 `open` runs a shell command for a string starting with `|`. This is reachable from links in a Disqus XML file and from the admin `feed_polling_url` setting; the anonymous path is blocked by the URI host check.\nF8: BLOCK \u2014 With embedding configured, anyone can forge the `Referer` and vary the query string to get past the per-URL throttle. This creates unlimited duplicate topics and runs a feed poll each time when polling is on.\nF9: FIX \u2014 Anonymous responses are cached for a minute regardless of `Referer`, so `ALLOWALL` pages are served without the check. Visitors can also get another visitor's `postMessage` target, which breaks iframe resizing across schemes or ports.\nF10: FIX \u2014 The substring origin check lets a lookalike origin such as `http://forum.co` resize the iframe, so the harm is limited to its height. The claimed script-string escaping concern has no practical injection, since a referer that passes URI parsing cannot break out of the string.\nF11: FIX \u2014 Imported content with protocol-relative `//cdn\u2026` links or images is rewritten to broken URLs, and path-relative ones stay unresolved.\nF12: FIX \u2014 In the Disqus import task, one dead link raises and stops the whole run, and imported topics no longer get the thread's `created_at`. The `--category` removal looks deliberate.\nF13: FIX \u2014 With feed polling on, one failing item ends the batch for all later items, and a mistyped `embed_by_username` silently does nothing.\nF14: SKIP \u2014 This is test coverage only, with no behavior effect.\nF15: SKIP \u2014 Already-applied migrations do not rerun, and `force: true` matters only if the table already exists when a pending migration runs. It appears to be a deliberate way to make reruns succeed."
+}

@@ -1,0 +1,15 @@
+{
+ "case": "symfony-symfony-61601",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The assertions are loose as described (the loader's `Unable to parse file` prefix alone satisfies the filename check, and any line and column pass), but this is only test strictness in a test-only change. The test still checks for the schema error text and that a position is present, and tightening it would change no product behavior."
+  ]
+ },
+ "cost_usd": 0.0362722,
+ "raw_output": "F1: SKIP \u2014 The assertions are loose as described (the loader's `Unable to parse file` prefix alone satisfies the filename check, and any line and column pass), but this is only test strictness in a test-only change. The test still checks for the schema error text and that a position is present, and tightening it would change no product behavior."
+}

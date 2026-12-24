@@ -1,0 +1,50 @@
+{
+ "case": "grafana-gr90045",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "In Mode 3, every create, update, delete and delete-collection starts its legacy write on a child of the request context, which is cancelled once the handler returns, so legacy can silently miss writes the client saw succeed (the old synchronous code did not). Today this is reached only if the KV store already holds \"3\", since `SetDualWritingMode` never moves an instance there, but it breaks the core dual-write behaviour this change implements."
+  ],
+  "1": [
+   "FIX",
+   "In Mode 3 (only with KV \"3\"), a quick create then update or delete, or two quick updates, can reach legacy out of order and leave stale or orphaned rows. The goroutines also share `obj`, `objInfo` and `options` with the request path."
+  ],
+  "2": [
+   "FIX",
+   "In Mode 3, legacy `Update` now re-runs the raw `objInfo` against its own old object (`legacy_storage.go:147`) instead of taking what unified storage saved. A patch over a diverged base, or a non-idempotent transform, leaves the two stores with different content."
+  ],
+  "3": [
+   "FIX",
+   "In Mode 3, deleting an object that is missing from unified storage now returns before the legacy delete, which the old code still ran. The legacy-only row stays and can resurface if reads go back to legacy."
+  ],
+  "4": [
+   "FIX",
+   "In Mode 3, a failed background legacy write (including playlist `DeleteCollection`, which always fails) only sets a metric label, with no log naming the diverged object. Line 97 also puts `d.Log` in the context instead of `log`, losing name, kind and method."
+  ],
+  "5": [
+   "FIX",
+   "In Mode 3, every successful delete uses the object name as the `kind` label (line 106), creating unbounded metric series. Storage failures on create and update, and legacy delete-collection durations, also go to the wrong histogram."
+  ],
+  "6": [
+   "SKIP",
+   "The claim holds (with a fresh KV store, desired `Mode3` yields Mode 1), but it only concerns test coverage with no runtime effect, and the missing mode transition predates this change."
+  ],
+  "7": [
+   "SKIP",
+   "The shared mock and unawaited goroutines do leave legacy writes unverified, but this is a test-coverage gap with no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.18186819999999998,
+ "raw_output": "F1: BLOCK \u2014 In Mode 3, every create, update, delete and delete-collection starts its legacy write on a child of the request context, which is cancelled once the handler returns, so legacy can silently miss writes the client saw succeed (the old synchronous code did not). Today this is reached only if the KV store already holds \"3\", since `SetDualWritingMode` never moves an instance there, but it breaks the core dual-write behaviour this change implements.\nF2: FIX \u2014 In Mode 3 (only with KV \"3\"), a quick create then update or delete, or two quick updates, can reach legacy out of order and leave stale or orphaned rows. The goroutines also share `obj`, `objInfo` and `options` with the request path.\nF3: FIX \u2014 In Mode 3, legacy `Update` now re-runs the raw `objInfo` against its own old object (`legacy_storage.go:147`) instead of taking what unified storage saved. A patch over a diverged base, or a non-idempotent transform, leaves the two stores with different content.\nF4: FIX \u2014 In Mode 3, deleting an object that is missing from unified storage now returns before the legacy delete, which the old code still ran. The legacy-only row stays and can resurface if reads go back to legacy.\nF5: FIX \u2014 In Mode 3, a failed background legacy write (including playlist `DeleteCollection`, which always fails) only sets a metric label, with no log naming the diverged object. Line 97 also puts `d.Log` in the context instead of `log`, losing name, kind and method.\nF6: FIX \u2014 In Mode 3, every successful delete uses the object name as the `kind` label (line 106), creating unbounded metric series. Storage failures on create and update, and legacy delete-collection durations, also go to the wrong histogram.\nF7: SKIP \u2014 The claim holds (with a fresh KV store, desired `Mode3` yields Mode 1), but it only concerns test coverage with no runtime effect, and the missing mode transition predates this change.\nF8: SKIP \u2014 The shared mock and unawaited goroutines do leave legacy writes unverified, but this is a test-coverage gap with no behaviour effect."
+}

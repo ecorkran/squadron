@@ -1,0 +1,15 @@
+{
+ "case": "discourse-graphite-ai7",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: `dark-light-choose` returns the first argument on light themes (`variables.scss:46-52`), and all five rules changed their old light values (30\u219270, 70\u219230, 20\u219250, 30\u219250, 30\u219250), so light-theme users see a fainter reply-author link, a darker mobile counter, and lost heading/name contrast on the group and mobile pages. The harm is only visual, with no flag limiting it; restore the old light values with the matching dark values (30/70, 70/30, 20/80, 30/70, 30/70)."
+  ]
+ },
+ "cost_usd": 0.1317782,
+ "raw_output": "F1: FIX \u2014 Confirmed: `dark-light-choose` returns the first argument on light themes (`variables.scss:46-52`), and all five rules changed their old light values (30\u219270, 70\u219230, 20\u219250, 30\u219250, 30\u219250), so light-theme users see a fainter reply-author link, a darker mobile counter, and lost heading/name contrast on the group and mobile pages. The harm is only visual, with no flag limiting it; restore the old light values with the matching dark values (30/70, 70/30, 20/80, 30/70, 30/70)."
+}

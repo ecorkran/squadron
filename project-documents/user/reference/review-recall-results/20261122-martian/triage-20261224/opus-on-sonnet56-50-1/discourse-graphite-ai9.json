@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai9",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The fallback chain now depends on `SiteSetting.default_locale`, but the process-wide LRU key holds only the key, `config.locale` and backend id. If a no-argument key is missing in the user's locale, a multisite process with differing defaults, or any site whose admin changes `default_locale`, can serve text in the wrong fallback language until eviction or restart. Only untranslated keys are affected, mostly where `allow_user_locale` is on or multisite is used."
+  ],
+  "1": [
+   "FIX",
+   "`translate` loads only `config.locale`, and only the controller filter loads the rest of the chain, so jobs, `with_locale` blocks and rake tasks can miss a fallback and cache \"translation missing\" or the wrong fallback language. Unicorn-supervised Sidekiq inherits `en` from the master's `I18n.t(:posts)` warm-up, so the full failure mainly hits standalone Sidekiq, rake and console on non-English sites; elsewhere only the site-locale step may be skipped."
+  ],
+  "2": [
+   "SKIP",
+   "It is true that the change adds no specs for the fallback order or loading, but missing tests have no behavior effect, and the real defects are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.22940860000000002,
+ "raw_output": "F1: FIX \u2014 The fallback chain now depends on `SiteSetting.default_locale`, but the process-wide LRU key holds only the key, `config.locale` and backend id. If a no-argument key is missing in the user's locale, a multisite process with differing defaults, or any site whose admin changes `default_locale`, can serve text in the wrong fallback language until eviction or restart. Only untranslated keys are affected, mostly where `allow_user_locale` is on or multisite is used.\nF2: FIX \u2014 `translate` loads only `config.locale`, and only the controller filter loads the rest of the chain, so jobs, `with_locale` blocks and rake tasks can miss a fallback and cache \"translation missing\" or the wrong fallback language. Unicorn-supervised Sidekiq inherits `en` from the master's `I18n.t(:posts)` warm-up, so the full failure mainly hits standalone Sidekiq, rake and console on non-English sites; elsewhere only the site-locale step may be skipped.\nF3: SKIP \u2014 It is true that the change adds no specs for the fallback order or loading, but missing tests have no behavior effect, and the real defects are covered by F1 and F2."
+}

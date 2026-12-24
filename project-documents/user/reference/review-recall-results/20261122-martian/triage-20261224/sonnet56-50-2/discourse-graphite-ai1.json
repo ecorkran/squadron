@@ -1,0 +1,55 @@
+{
+ "case": "discourse-graphite-ai1",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "The second `downsize` replaces the first, so the five-argument call in `resize_emoji.rb:14` raises `ArgumentError` on every job. Custom emoji, which admins upload, are no longer resized."
+  ],
+  "1": [
+   "BLOCK",
+   "The client now applies 10 MB to every type, so attachments over the 3072 KB default upload fully before the server rejects them, and admin limits above 10 MB are refused in the browser. The existing test at `utilities-test.js.es6:52-61` (5 KB limit, 10 KB image) should now fail."
+  ],
+  "2": [
+   "FIX",
+   "With `allow_animated_thumbnails` on (the default), an oversized GIF gets `gifsicle --resize-fit 80%`, which is not a valid `WIDTHxHEIGHT` geometry. The resize fails five times and the GIF is still rejected."
+  ],
+  "3": [
+   "FIX",
+   "With animation disabled (not the default), an oversized animated GIF is silently overwritten with its first frame and can be stored that way. Where SVG uploads are authorized, an oversized SVG is also run through raster `convert` and likely damaged."
+  ],
+  "4": [
+   "BLOCK",
+   "An oversized image whose optimized output replaces the file by rename (`image_optim` behaviour from memory; gem source not checked) leaves the open `Tempfile` on the old file. `tempfile.size` then goes stale, which can cause needless repeated shrinking or rejection of an image that now fits, on the feature's main path."
+  ],
+  "5": [
+   "BLOCK",
+   "A large phone JPEG with EXIF rotation is optimized, which by default strips metadata (from memory; gem source not checked), before `fix_image_orientation` runs. These photos, the main target of the feature, would be stored sideways."
+  ],
+  "6": [
+   "FIX",
+   "When a resize of an oversized image fails, `downsize`'s result is ignored, the command is retried five times and an ordinary non-zero exit is not logged. The user sees only \"too large\"."
+  ],
+  "7": [
+   "FIX",
+   "An API URL upload over 10 MB is silently truncated by `FileHelper.download`, and the new downsizing can shrink the partial image enough to be accepted and stored corrupted. A truncated attachment can also pass if the attachment limit is above 10 MB."
+  ],
+  "8": [
+   "SKIP",
+   "Missing tests have no behaviour effect of their own; the existing test that should now fail is covered by F2."
+  ]
+ },
+ "cost_usd": 0.1639029,
+ "raw_output": "F1: BLOCK \u2014 The second `downsize` replaces the first, so the five-argument call in `resize_emoji.rb:14` raises `ArgumentError` on every job. Custom emoji, which admins upload, are no longer resized.\nF2: BLOCK \u2014 The client now applies 10 MB to every type, so attachments over the 3072 KB default upload fully before the server rejects them, and admin limits above 10 MB are refused in the browser. The existing test at `utilities-test.js.es6:52-61` (5 KB limit, 10 KB image) should now fail.\nF3: FIX \u2014 With `allow_animated_thumbnails` on (the default), an oversized GIF gets `gifsicle --resize-fit 80%`, which is not a valid `WIDTHxHEIGHT` geometry. The resize fails five times and the GIF is still rejected.\nF4: FIX \u2014 With animation disabled (not the default), an oversized animated GIF is silently overwritten with its first frame and can be stored that way. Where SVG uploads are authorized, an oversized SVG is also run through raster `convert` and likely damaged.\nF5: BLOCK \u2014 An oversized image whose optimized output replaces the file by rename (`image_optim` behaviour from memory; gem source not checked) leaves the open `Tempfile` on the old file. `tempfile.size` then goes stale, which can cause needless repeated shrinking or rejection of an image that now fits, on the feature's main path.\nF6: BLOCK \u2014 A large phone JPEG with EXIF rotation is optimized, which by default strips metadata (from memory; gem source not checked), before `fix_image_orientation` runs. These photos, the main target of the feature, would be stored sideways.\nF7: FIX \u2014 When a resize of an oversized image fails, `downsize`'s result is ignored, the command is retried five times and an ordinary non-zero exit is not logged. The user sees only \"too large\".\nF8: FIX \u2014 An API URL upload over 10 MB is silently truncated by `FileHelper.download`, and the new downsizing can shrink the partial image enough to be accepted and stored corrupted. A truncated attachment can also pass if the attachment limit is above 10 MB.\nF9: SKIP \u2014 Missing tests have no behaviour effect of their own; the existing test that should now fail is covered by F2."
+}

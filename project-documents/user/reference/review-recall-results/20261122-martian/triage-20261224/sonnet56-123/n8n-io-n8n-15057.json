@@ -1,0 +1,15 @@
+{
+ "case": "n8n-io-n8n-15057",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The gaps are real (wrong owner project, only the global owner exercised, no status, deactivation or already-archived checks), but they are test-coverage only with no behaviour effect. The silent return in `archive` doesn't appear to affect the built-in roles, since a search of `project-scopes.ee.ts` shows `workflow:delete` listed alongside `folder:delete`."
+  ]
+ },
+ "cost_usd": 0.0476435,
+ "raw_output": "F1: SKIP \u2014 The gaps are real (wrong owner project, only the global owner exercised, no status, deactivation or already-archived checks), but they are test-coverage only with no behaviour effect. The silent return in `archive` doesn't appear to affect the built-in roles, since a search of `project-scopes.ee.ts` shows `workflow:delete` listed alongside `folder:delete`."
+}

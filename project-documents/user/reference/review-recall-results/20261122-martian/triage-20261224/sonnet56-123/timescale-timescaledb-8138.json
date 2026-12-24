@@ -1,0 +1,30 @@
+{
+ "case": "timescale-timescaledb-8138",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed regression: when `compress_chunk_time_interval` merging (off unless configured) compresses a newer chunk into an older chunk's compressed relation, `fd.relid` is the older chunk (`compression.c:276`), but `attr->attnum` comes from the newer one. If a dropped column makes their numbering differ, compression errors on orderby minmax metadata, or sparse-index metadata is silently missed or filled from the wrong column, which risks wrong query results. Resolve by column name against the right relation; the `fd.compress_relid` remark about `compress_and_swap_heap` needs no code change."
+  ],
+  "1": [
+   "SKIP",
+   "This only reports a missing test; the underlying defect is covered by F1."
+  ],
+  "2": [
+   "SKIP",
+   "The undropped slots and undeleted `per_row_ctx` predate this change and last only until the parent context is reset. The newly freed `out_desc` is not pinned by those slots, and they are not accessed after close."
+  ],
+  "3": [
+   "SKIP",
+   "`row_compressor_append_row` keeps internal linkage through the static forward declaration and has no external callers, so the missing `static` on the definition has no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.2396117,
+ "raw_output": "F1: BLOCK \u2014 Confirmed regression: when `compress_chunk_time_interval` merging (off unless configured) compresses a newer chunk into an older chunk's compressed relation, `fd.relid` is the older chunk (`compression.c:276`), but `attr->attnum` comes from the newer one. If a dropped column makes their numbering differ, compression errors on orderby minmax metadata, or sparse-index metadata is silently missed or filled from the wrong column, which risks wrong query results. Resolve by column name against the right relation; the `fd.compress_relid` remark about `compress_and_swap_heap` needs no code change.\nF2: SKIP \u2014 This only reports a missing test; the underlying defect is covered by F1.\nF3: SKIP \u2014 The undropped slots and undeleted `per_row_ctx` predate this change and last only until the parent context is reset. The newly freed `out_desc` is not pinned by those slots, and they are not accessed after close.\nF4: SKIP \u2014 `row_compressor_append_row` keeps internal linkage through the static forward declaration and has no external callers, so the missing `static` on the definition has no behaviour effect."
+}

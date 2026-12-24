@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr90939",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Outside dev mode, concurrent requests that arrive on a cold cache (just after startup) all see `nil` and queue on the new write lock. Each one then re-reads and re-parses the manifest serially, and a failed re-read would overwrite a good cached value with `nil`. The harm is modest and limited to the warm-up window, since results are otherwise equivalent, but the change introduced the serialization and a re-check under the lock is a small, safe fix."
+  ],
+  "1": [
+   "SKIP",
+   "It is true that `webassets_test.go` never calls `GetWebAssets`, but this is only a missing test with no behavior effect. The mutex already guards every access to the cache variable."
+  ]
+ },
+ "cost_usd": 0.0763921,
+ "raw_output": "F1: FIX \u2014 Outside dev mode, concurrent requests that arrive on a cold cache (just after startup) all see `nil` and queue on the new write lock. Each one then re-reads and re-parses the manifest serially, and a failed re-read would overwrite a good cached value with `nil`. The harm is modest and limited to the warm-up window, since results are otherwise equivalent, but the change introduced the serialization and a re-check under the lock is a small, safe fix.\nF2: SKIP \u2014 It is true that `webassets_test.go` never calls `GetWebAssets`, but this is only a missing test with no behavior effect. The mutex already guards every access to the cache variable."
+}

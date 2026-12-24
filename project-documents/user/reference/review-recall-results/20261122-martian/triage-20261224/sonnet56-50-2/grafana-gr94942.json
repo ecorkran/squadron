@@ -1,0 +1,25 @@
+{
+ "case": "grafana-gr94942",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The helper does return `false` on both branches, but rejecting SQL regardless of the flag is evidently intended now that the engine is a stub. The leftover branching, the unreachable code and `fmt.Errorf` versus `errors.New` are cleanup with no behaviour effect."
+  ],
+  "1": [
+   "FIX",
+   "With `expressionParser` off (the `nodes.go:160` path), a `sql` expression reaches the stubbed `RunCommands` and returns a bad request saying \"error reading SQL command\". It also logs the query at Error and Warn level, so anyone who had SQL expressions enabled or sends one by API is told their query is invalid rather than that the feature is unavailable. No SQL can run, so this need not hold the merge."
+  ],
+  "2": [
+   "SKIP",
+   "The missing tests and unexplained `t.Skip()` calls are real but have no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.114626,
+ "raw_output": "F1: SKIP \u2014 The helper does return `false` on both branches, but rejecting SQL regardless of the flag is evidently intended now that the engine is a stub. The leftover branching, the unreachable code and `fmt.Errorf` versus `errors.New` are cleanup with no behaviour effect.\nF2: FIX \u2014 With `expressionParser` off (the `nodes.go:160` path), a `sql` expression reaches the stubbed `RunCommands` and returns a bad request saying \"error reading SQL command\". It also logs the query at Error and Warn level, so anyone who had SQL expressions enabled or sends one by API is told their query is invalid rather than that the feature is unavailable. No SQL can run, so this need not hold the merge.\nF3: SKIP \u2014 The missing tests and unexplained `t.Skip()` calls are real but have no behaviour effect."
+}

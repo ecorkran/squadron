@@ -1,0 +1,30 @@
+{
+ "case": "keycloak-ke32918",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Verified: `update()` compares against the organization-aware wrapper from `getById()`, so hiding or making link-only a public IdP while its organization (or the organization provider) is disabled skips login-cache invalidation. After re-enabling, the cached ID can still put a button for that IdP on the login page, because only `isEnabled()` is re-checked; this needs an uncommon admin sequence with organizations on."
+  ],
+  "1": [
+   "SKIP",
+   "The `ORG_ONLY`/null query does include a realm-level IdP with `kc.org.broker.public=true`, but that needs an organization-only config key set by hand on an unlinked IdP (unlinking removes it) and then toggled. The query behavior predates this change and linking or unlinking still invalidates; the uncached duplication in `ALL`/null is likewise from the old default query."
+  ],
+  "2": [
+   "FIX",
+   "Test-only: both registrations target `\"alias\"`, and the `AutoCloseable` cleanup silently ignores the failure, so the IdPs this test creates stay in the realm after it runs and can pollute other tests that share the realm."
+  ],
+  "3": [
+   "SKIP",
+   "This only asks for more test coverage and identifies no behavior defect of its own."
+  ]
+ },
+ "cost_usd": 0.3581043,
+ "raw_output": "Checking how `TestCleanup` handles a failing cleanup action, to judge the effect of the test cleanup bug (F3).\nF1: FIX \u2014 Verified: `update()` compares against the organization-aware wrapper from `getById()`, so hiding or making link-only a public IdP while its organization (or the organization provider) is disabled skips login-cache invalidation. After re-enabling, the cached ID can still put a button for that IdP on the login page, because only `isEnabled()` is re-checked; this needs an uncommon admin sequence with organizations on.\nF2: SKIP \u2014 The `ORG_ONLY`/null query does include a realm-level IdP with `kc.org.broker.public=true`, but that needs an organization-only config key set by hand on an unlinked IdP (unlinking removes it) and then toggled. The query behavior predates this change and linking or unlinking still invalidates; the uncached duplication in `ALL`/null is likewise from the old default query.\nF3: FIX \u2014 Test-only: both registrations target `\"alias\"`, and the `AutoCloseable` cleanup silently ignores the failure, so the IdPs this test creates stay in the realm after it runs and can pollute other tests that share the realm.\nF4: SKIP \u2014 This only asks for more test coverage and identifies no behavior defect of its own."
+}

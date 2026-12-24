@@ -1,0 +1,20 @@
+{
+ "case": "elastic-elasticsearch-118998",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim holds: an assistant `tool_calls` message with `content` omitted now parses, but `Message.writeTo`/`StreamInput` can't carry a null `content`, so serializing it throws an NPE. It isn't a BLOCK because the unified API is behind the `inference_unified` feature flag and REST runs the action on the local node without serializing it; the fix needs optional read/write (considering a `TransportVersion` gate) and `@Nullable`, while the `content().toString()` NPE is only in the test mock service."
+  ],
+  "1": [
+   "SKIP",
+   "This is true but concerns only test coverage, with no behaviour effect. The removed tests expected the old required-`content` behaviour, and a null-content round-trip test would naturally come with the F1 fix."
+  ]
+ },
+ "cost_usd": 0.1049156,
+ "raw_output": "F1: FIX \u2014 The claim holds: an assistant `tool_calls` message with `content` omitted now parses, but `Message.writeTo`/`StreamInput` can't carry a null `content`, so serializing it throws an NPE. It isn't a BLOCK because the unified API is behind the `inference_unified` feature flag and REST runs the action on the local node without serializing it; the fix needs optional read/write (considering a `TransportVersion` gate) and `@Nullable`, while the `content().toString()` NPE is only in the test mock service.\nF2: SKIP \u2014 This is true but concerns only test coverage, with no behaviour effect. The removed tests expected the old required-`content` behaviour, and a null-content round-trip test would naturally come with the F1 fix."
+}

@@ -1,0 +1,20 @@
+{
+ "case": "PowerShell-PowerShell-24910",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The mechanism holds: an already-loaded module is reused as the same `PSModuleInfo` in both the global table and `NestedModules`, so the new filter (`CompletionCompleters.cs:496`) hides it even though `Get-Module` returns it. It only happens when completion runs inside a module's session state (such as PSReadLine's) and a module nested there is also imported globally, which is uncommon; the effect is a missing loaded-module name suggestion, unless a later `-ListAvailable` pass restores it."
+  ],
+  "1": [
+   "SKIP",
+   "It is true that the diff adds no test, but a missing test has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.0769223,
+ "raw_output": "F1: FIX \u2014 The mechanism holds: an already-loaded module is reused as the same `PSModuleInfo` in both the global table and `NestedModules`, so the new filter (`CompletionCompleters.cs:496`) hides it even though `Get-Module` returns it. It only happens when completion runs inside a module's session state (such as PSReadLine's) and a module nested there is also imported globally, which is uncommon; the effect is a missing loaded-module name suggestion, unless a later `-ListAvailable` pass restores it.\nF2: SKIP \u2014 It is true that the diff adds no test, but a missing test has no behavior effect."
+}

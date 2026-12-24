@@ -1,0 +1,55 @@
+{
+ "case": "google-gemini-gemini-cli-8154",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`mcp remove` deletes the server in memory, but `applyUpdates` only merges present keys, so the server stays on disk and returns on the next load although the command reported success. The old full rewrite removed it, so this is a regression on an ungated command."
+  ],
+  "1": [
+   "BLOCK",
+   "With a V2-format file, any `setValue` on a renamed key (e.g. theme) merges a V1 key beside the nested one. On reload, the migration carry-over replaces the whole `ui` object with the old one, so the new setting silently reverts."
+  ],
+  "2": [
+   "FIX",
+   "If a value loaded from a whole-string `$VAR` is later changed at the same path (e.g. re-running `mcp add` with a literal header), restoration puts `$VAR` back and silently discards the edit. Restore only when the value still equals `resolvedValue`."
+  ],
+  "3": [
+   "FIX",
+   "Embedded references such as `\"Bearer $TOKEN\"` aren't tracked, so any save on that scope writes the resolved secret to `settings.json`. The old rewrite leaked it too, so this is an incomplete protection rather than a new regression."
+  ],
+  "4": [
+   "FIX",
+   "Array elements like `args: [\"--token\", \"$TOKEN\"]` are tracked, but restoration skips arrays, so any save on that scope writes the real value to disk. The old code did the same."
+  ],
+  "5": [
+   "FIX",
+   "Mappings use V2 paths but are applied to V1 output, so references under renamed keys (e.g. `bugCommand.urlTemplate`) are written out resolved on any save. This was also true before the change, and `mcpServers` paths are unaffected."
+  ],
+  "6": [
+   "FIX",
+   "If the file becomes unparseable after startup (e.g. hand-edited mid-session), the next save only logs an error without naming the file, and callers such as `mcp add` and `mcp remove` still report success."
+  ],
+  "7": [
+   "SKIP",
+   "A collision needs a dotted key that exactly mirrors a nested path holding an env reference in the same settings file, which is far-fetched."
+  ],
+  "8": [
+   "SKIP",
+   "This is only about test coverage, including the ineffective `__proto__` test input, and has no behavior effect."
+  ]
+ },
+ "cost_usd": 0.1631099,
+ "raw_output": "F1: BLOCK \u2014 `mcp remove` deletes the server in memory, but `applyUpdates` only merges present keys, so the server stays on disk and returns on the next load although the command reported success. The old full rewrite removed it, so this is a regression on an ungated command.\nF2: BLOCK \u2014 With a V2-format file, any `setValue` on a renamed key (e.g. theme) merges a V1 key beside the nested one. On reload, the migration carry-over replaces the whole `ui` object with the old one, so the new setting silently reverts.\nF3: FIX \u2014 If a value loaded from a whole-string `$VAR` is later changed at the same path (e.g. re-running `mcp add` with a literal header), restoration puts `$VAR` back and silently discards the edit. Restore only when the value still equals `resolvedValue`.\nF4: FIX \u2014 Embedded references such as `\"Bearer $TOKEN\"` aren't tracked, so any save on that scope writes the resolved secret to `settings.json`. The old rewrite leaked it too, so this is an incomplete protection rather than a new regression.\nF5: FIX \u2014 Array elements like `args: [\"--token\", \"$TOKEN\"]` are tracked, but restoration skips arrays, so any save on that scope writes the real value to disk. The old code did the same.\nF6: FIX \u2014 Mappings use V2 paths but are applied to V1 output, so references under renamed keys (e.g. `bugCommand.urlTemplate`) are written out resolved on any save. This was also true before the change, and `mcpServers` paths are unaffected.\nF7: FIX \u2014 If the file becomes unparseable after startup (e.g. hand-edited mid-session), the next save only logs an error without naming the file, and callers such as `mcp add` and `mcp remove` still report success.\nF8: SKIP \u2014 A collision needs a dotted key that exactly mirrors a nested path holding an env reference in the same settings file, which is far-fetched.\nF9: SKIP \u2014 This is only about test coverage, including the ineffective `__proto__` test input, and has no behavior effect."
+}

@@ -1,0 +1,35 @@
+{
+ "case": "cal.com-ca22345",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`getBaseConditions()` returns org or team authorization as an unwrapped `(team) OR (user)` when no filters are set, so a caller writing `WHERE ${base} AND ...` would not apply the extra restriction to team rows. The change introduced this; no production caller exists yet, so wrap the returned fragments before one does."
+  ],
+  "1": [
+   "SKIP",
+   "A team scope without `teamId` now compiles and silently returns `1=0`, but this fails closed and no production caller exists. The looser public type is evidently deliberate."
+  ],
+  "2": [
+   "SKIP",
+   "This is about test coverage and brittleness only, with no behavior effect."
+  ],
+  "3": [
+   "SKIP",
+   "The repeated `reduce` and its never-run `index === 0` branch are structure only; the parenthesizing problem is covered by F1."
+  ],
+  "4": [
+   "SKIP",
+   "The fallback branches are unreachable because `getAuthorizationConditions()` always returns a `Prisma.Sql`, so this is dead code with no effect on behavior."
+  ]
+ },
+ "cost_usd": 0.091448,
+ "raw_output": "F1: FIX \u2014 `getBaseConditions()` returns org or team authorization as an unwrapped `(team) OR (user)` when no filters are set, so a caller writing `WHERE ${base} AND ...` would not apply the extra restriction to team rows. The change introduced this; no production caller exists yet, so wrap the returned fragments before one does.\nF2: SKIP \u2014 A team scope without `teamId` now compiles and silently returns `1=0`, but this fails closed and no production caller exists. The looser public type is evidently deliberate.\nF3: SKIP \u2014 This is about test coverage and brittleness only, with no behavior effect.\nF4: SKIP \u2014 The repeated `reduce` and its never-run `index === 0` branch are structure only; the parenthesizing problem is covered by F1.\nF5: SKIP \u2014 The fallback branches are unreachable because `getAuthorizationConditions()` always returns a `Prisma.Sql`, so this is dead code with no effect on behavior."
+}

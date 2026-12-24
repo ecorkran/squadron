@@ -1,0 +1,25 @@
+{
+ "case": "elastic-elasticsearch-133365",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "True: `docs.count()` can exceed the requested `count - offset` after a jumbo split, so gapped docs can pass the check and return extra positions, failing the query in `sanityCheckBlock`; contiguous docs silently lose the bulk path. It needs a sparse TSDB/logsdb double field with `nullsFiltered`, large row-stride fields and an exact gap/offset coincidence, so it is uncommon."
+  ],
+  "1": [
+   "FIX",
+   "True: a successful bulk read leaves `docID()` at `firstDoc`, so `canReuse` accepts a later page starting inside the range already read, which can move `jumpDISI` or the block position backwards and cause assertion failures, an exception or wrong values. It needs an overlapping or out-of-order second read in the same segment on the same thread, which is uncommon since pages normally advance."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests only, with no behavior effect of its own; the concrete defects are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.170336,
+ "raw_output": "F1: FIX \u2014 True: `docs.count()` can exceed the requested `count - offset` after a jumbo split, so gapped docs can pass the check and return extra positions, failing the query in `sanityCheckBlock`; contiguous docs silently lose the bulk path. It needs a sparse TSDB/logsdb double field with `nullsFiltered`, large row-stride fields and an exact gap/offset coincidence, so it is uncommon.\n\nF2: FIX \u2014 True: a successful bulk read leaves `docID()` at `firstDoc`, so `canReuse` accepts a later page starting inside the range already read, which can move `jumpDISI` or the block position backwards and cause assertion failures, an exception or wrong values. It needs an overlapping or out-of-order second read in the same segment on the same thread, which is uncommon since pages normally advance.\n\nF3: SKIP \u2014 Missing tests only, with no behavior effect of its own; the concrete defects are covered by F1 and F2."
+}

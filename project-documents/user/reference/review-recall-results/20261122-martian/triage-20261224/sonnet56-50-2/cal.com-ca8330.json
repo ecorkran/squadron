@@ -1,0 +1,60 @@
+{
+ "case": "cal.com-ca8330",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "On any date with an override that doesn't reject the slot, `checkIfIsAvailable` returns true at `slots.ts:133-135` without reaching the busy check. The fixed-host and loose-host filters then offer times already taken by bookings, calendar events, buffers or limits, risking double bookings."
+  ],
+  "1": [
+   "BLOCK",
+   "Both `find` calls reject a slot if any same-day entry excludes it. Split weekly hours (such as a lunch break) or two override ranges on one date therefore lose all their slots on the public booking page."
+  ],
+  "2": [
+   "FIX",
+   "`end` is computed from the slot start, and the override test accepts partial overlaps and a start exactly at the range end. Slot generation masks this for a single host, but collective events with differing host hours or overrides can offer times when one host is unavailable."
+  ],
+  "3": [
+   "BLOCK",
+   "An override for a Los Angeles organizer runs past UTC midnight, and slots after midnight don't match its date, so they are judged by weekly hours and valid override slots can be dropped. A non-UTC server can also match the wrong date, because `format()` uses local time."
+  ],
+  "4": [
+   "BLOCK",
+   "Taking `hour()*60 + minute()` after adding the offset loses the day change. An India organizer with a Los Angeles invitee gets start > end, so there are no slots and the weekly hours are already removed. A Los Angeles organizer with a Tokyo invitee gets slots on the wrong day."
+  ],
+  "5": [
+   "BLOCK",
+   "For any date whose DST offset differs from today's, `buildSlots` shifts the slot times but `workingHours` stays on today's offset. The new check then rejects an hour of valid slots at one edge of each such day."
+  ],
+  "6": [
+   "FIX",
+   "`===` between two Dayjs objects is always false, so a slot straddling the zero-length instant of an unavailable-day override passes the override check. Other range conditions and slot generation reject most such slots, so this mainly affects multi-host or time-zone edge cases."
+  ],
+  "7": [
+   "SKIP",
+   "This only asks for more test coverage; the underlying defects are covered by the other findings."
+  ],
+  "8": [
+   "SKIP",
+   "The only path that supplies overrides to `getSlots` sets `timeZone` from the user's availability (`slots.ts:413`), so the optional type has no current effect."
+  ],
+  "9": [
+   "SKIP",
+   "The lookup does have no effect on this call, since no overrides are passed, but removing it is cleanup only."
+  ]
+ },
+ "cost_usd": 0.19144049999999999,
+ "raw_output": "F1: BLOCK \u2014 On any date with an override that doesn't reject the slot, `checkIfIsAvailable` returns true at `slots.ts:133-135` without reaching the busy check. The fixed-host and loose-host filters then offer times already taken by bookings, calendar events, buffers or limits, risking double bookings.\nF2: BLOCK \u2014 Both `find` calls reject a slot if any same-day entry excludes it. Split weekly hours (such as a lunch break) or two override ranges on one date therefore lose all their slots on the public booking page.\nF3: FIX \u2014 `end` is computed from the slot start, and the override test accepts partial overlaps and a start exactly at the range end. Slot generation masks this for a single host, but collective events with differing host hours or overrides can offer times when one host is unavailable.\nF4: BLOCK \u2014 An override for a Los Angeles organizer runs past UTC midnight, and slots after midnight don't match its date, so they are judged by weekly hours and valid override slots can be dropped. A non-UTC server can also match the wrong date, because `format()` uses local time.\nF5: BLOCK \u2014 Taking `hour()*60 + minute()` after adding the offset loses the day change. An India organizer with a Los Angeles invitee gets start > end, so there are no slots and the weekly hours are already removed. A Los Angeles organizer with a Tokyo invitee gets slots on the wrong day.\nF6: BLOCK \u2014 For any date whose DST offset differs from today's, `buildSlots` shifts the slot times but `workingHours` stays on today's offset. The new check then rejects an hour of valid slots at one edge of each such day.\nF7: FIX \u2014 `===` between two Dayjs objects is always false, so a slot straddling the zero-length instant of an unavailable-day override passes the override check. Other range conditions and slot generation reject most such slots, so this mainly affects multi-host or time-zone edge cases.\nF8: SKIP \u2014 This only asks for more test coverage; the underlying defects are covered by the other findings.\nF9: SKIP \u2014 The only path that supplies overrides to `getSlots` sets `timeZone` from the user's availability (`slots.ts:413`), so the optional type has no current effect.\nF10: SKIP \u2014 The lookup does have no effect on this call, since no overrides are passed, but removing it is cleanup only."
+}

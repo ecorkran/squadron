@@ -1,0 +1,30 @@
+{
+ "case": "google-gemini-gemini-cli-8797",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: `--scope=system` or `systemdefaults` on `extensions enable`/`disable` passes `.check`, is silently applied at User scope, and reports success for the requested scope, where the old `choices` rejected it. It needs an explicit unsupported value and can be reversed, so validate against User and Workspace only, including in the error message."
+  ],
+  "1": [
+   "BLOCK",
+   "On Windows, stored rules like `!C:\\Users\\x*` keep their backslashes in `fromFileRule`, but the current path is converted to `/C:/...`, so after upgrade previously disabled extensions silently load again, including their MCP servers. Legacy POSIX `dir*` rules still match, and no production caller writes the non-glob form, so the Windows separator and leading-slash case is what matters."
+  ],
+  "2": [
+   "SKIP",
+   "Missing tests have no behavior effect by themselves; the defects they would catch are covered by F1 and F2."
+  ],
+  "3": [
+   "SKIP",
+   "The duplication is real but purely structural; the behavior defect in both copies is tracked under F1."
+  ]
+ },
+ "cost_usd": 0.1295588,
+ "raw_output": "F1: FIX \u2014 Confirmed: `--scope=system` or `systemdefaults` on `extensions enable`/`disable` passes `.check`, is silently applied at User scope, and reports success for the requested scope, where the old `choices` rejected it. It needs an explicit unsupported value and can be reversed, so validate against User and Workspace only, including in the error message.\nF2: BLOCK \u2014 On Windows, stored rules like `!C:\\Users\\x*` keep their backslashes in `fromFileRule`, but the current path is converted to `/C:/...`, so after upgrade previously disabled extensions silently load again, including their MCP servers. Legacy POSIX `dir*` rules still match, and no production caller writes the non-glob form, so the Windows separator and leading-slash case is what matters.\nF3: SKIP \u2014 Missing tests have no behavior effect by themselves; the defects they would catch are covered by F1 and F2.\nF4: SKIP \u2014 The duplication is real but purely structural; the behavior defect in both copies is tracked under F1."
+}

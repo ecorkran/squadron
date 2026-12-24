@@ -1,0 +1,35 @@
+{
+ "case": "keycloak-ke32918",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: with the organization feature on, `getById` reports an IdP of a disabled organization as disabled, and nothing invalidates the login keys on re-enable. If an admin hides it, makes it link-only or makes it non-public while the organization is disabled, it stays on the login page after re-enabling until the cache entry is dropped; compare against `idpDelegate.getById` instead."
+  ],
+  "1": [
+   "FIX",
+   "The JPA queries order by alias, but the override passes IDs and models through hash sets, and the comparator only compares `guiOrder`. On any cached login page with several IdPs that have no `guiOrder` or equal values, buttons lose alphabetical order."
+  ],
+  "2": [
+   "SKIP",
+   "True that `get(\"alias\")` cleans up nothing that was created, but this affects only test cleanup, with no effect on product behaviour."
+  ],
+  "3": [
+   "SKIP",
+   "This is a test coverage gap only; the create and remove invalidation code it describes is present and no defect is shown."
+  ],
+  "4": [
+   "SKIP",
+   "The duplication with `getByOrganization` is real but purely structural, with no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.2402764,
+ "raw_output": "F1: FIX \u2014 Confirmed: with the organization feature on, `getById` reports an IdP of a disabled organization as disabled, and nothing invalidates the login keys on re-enable. If an admin hides it, makes it link-only or makes it non-public while the organization is disabled, it stays on the login page after re-enabling until the cache entry is dropped; compare against `idpDelegate.getById` instead.\nF2: FIX \u2014 The JPA queries order by alias, but the override passes IDs and models through hash sets, and the comparator only compares `guiOrder`. On any cached login page with several IdPs that have no `guiOrder` or equal values, buttons lose alphabetical order.\nF3: SKIP \u2014 True that `get(\"alias\")` cleans up nothing that was created, but this affects only test cleanup, with no effect on product behaviour.\nF4: SKIP \u2014 This is a test coverage gap only; the create and remove invalidation code it describes is present and no defect is shown.\nF5: SKIP \u2014 The duplication with `getByOrganization` is real but purely structural, with no behaviour effect."
+}

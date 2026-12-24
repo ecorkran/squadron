@@ -1,0 +1,30 @@
+{
+ "case": "langflow-ai-langflow-5896",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `get_result` holds the non-reentrant `self._lock` (base.py:621) while `_get_result` awaits `_log_transaction_async`, which acquires it again (base.py:637), and no subclass overrides `get_result`. Any flow with a `flow_id` hangs at its first vertex-to-vertex result lookup, on the default path, and disabling transaction storage does not help."
+  ],
+  "1": [
+   "FIX",
+   "Once the deadlock is gone, each `get_result` on a source vertex awaits its earlier transaction DB writes while holding the vertex lock, so a slow database delays downstream consumers of that vertex. Dropping the gather, or restoring fire-and-forget logging, fixes this along with F1."
+  ],
+  "2": [
+   "FIX",
+   "Cancelling a build while it awaits the `gather` (base.py:643), or while it waits for the lock, cancels transaction writes started by earlier calls, so those records are lost. This needs a cancellation during a pending write, and removing the gather and both handlers fixes it."
+  ],
+  "3": [
+   "SKIP",
+   "It is true that the diff adds no test for this path, but a missing test has no behavior effect of its own, and the defect it would catch is covered by F1."
+  ]
+ },
+ "cost_usd": 0.0457363,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `get_result` holds the non-reentrant `self._lock` (base.py:621) while `_get_result` awaits `_log_transaction_async`, which acquires it again (base.py:637), and no subclass overrides `get_result`. Any flow with a `flow_id` hangs at its first vertex-to-vertex result lookup, on the default path, and disabling transaction storage does not help.\nF2: FIX \u2014 Once the deadlock is gone, each `get_result` on a source vertex awaits its earlier transaction DB writes while holding the vertex lock, so a slow database delays downstream consumers of that vertex. Dropping the gather, or restoring fire-and-forget logging, fixes this along with F1.\nF3: FIX \u2014 Cancelling a build while it awaits the `gather` (base.py:643), or while it waits for the lock, cancels transaction writes started by earlier calls, so those records are lost. This needs a cancellation during a pending write, and removing the gather and both handlers fixes it.\nF4: SKIP \u2014 It is true that the diff adds no test for this path, but a missing test has no behavior effect of its own, and the defect it would catch is covered by F1."
+}

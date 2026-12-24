@@ -1,0 +1,25 @@
+{
+ "case": "cal.com-ca8087",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "`packages/app-store/index.ts` does call `import()` while building the object, so every app still starts loading whenever the registry is imported and the intended deferral doesn't happen. A module that fails to load for an app nobody requests would also become an unhandled rejection; that trigger is uncommon, and the old static imports would have failed on it too, so it needn't hold the merge."
+  ],
+  "1": [
+   "FIX",
+   "On reschedule (the tRPC mutation and the vital and wipemycalother handlers), a throw from `getCalendar`, such as a `CalendarService` constructor failing on a bad credential, now escapes the old `try/catch` or mutation error path as an unhandled rejection, and the flow carries on. The un-awaited deletions themselves, including the recurring-cancel loop in `handleCancelBooking.ts:458-470`, predate this change."
+  ],
+  "2": [
+   "SKIP",
+   "This only asks for missing tests, which has no behaviour effect; the concrete defects it points at are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.10264519999999999,
+ "raw_output": "F1: FIX \u2014 `packages/app-store/index.ts` does call `import()` while building the object, so every app still starts loading whenever the registry is imported and the intended deferral doesn't happen. A module that fails to load for an app nobody requests would also become an unhandled rejection; that trigger is uncommon, and the old static imports would have failed on it too, so it needn't hold the merge.\nF2: FIX \u2014 On reschedule (the tRPC mutation and the vital and wipemycalother handlers), a throw from `getCalendar`, such as a `CalendarService` constructor failing on a bad credential, now escapes the old `try/catch` or mutation error path as an unhandled rejection, and the flow carries on. The un-awaited deletions themselves, including the recurring-cancel loop in `handleCancelBooking.ts:458-470`, predate this change.\nF3: SKIP \u2014 This only asks for missing tests, which has no behaviour effect; the concrete defects it points at are covered by F1 and F2."
+}

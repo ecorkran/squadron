@@ -1,0 +1,25 @@
+{
+ "case": "sentry-ge80168",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "The claim holds: `MetricAlertDetectorHandler` implements none of the four abstract members, so `Detector.detector_handler` raises `TypeError` for any `metric_alert_fire` detector, where the old stub returned `[]`. It is latent, since the only caller of that property is `process_detectors`, which has no production caller, and I found no code creating this detector type; once wired up, one such detector would abort processing of the rest of the list."
+  ],
+  "1": [
+   "SKIP",
+   "This concerns only how strict the test assertions are (mock occurrences compare by a hardcoded `id` and the builder ignores `value`), with no effect on production behaviour."
+  ],
+  "2": [
+   "SKIP",
+   "The stale docstring and TODO and the missing hook docstring are documentation only, with no behaviour effect."
+  ]
+ },
+ "cost_usd": 0.1034707,
+ "raw_output": "F1: FIX \u2014 The claim holds: `MetricAlertDetectorHandler` implements none of the four abstract members, so `Detector.detector_handler` raises `TypeError` for any `metric_alert_fire` detector, where the old stub returned `[]`. It is latent, since the only caller of that property is `process_detectors`, which has no production caller, and I found no code creating this detector type; once wired up, one such detector would abort processing of the rest of the list.\nF2: SKIP \u2014 This concerns only how strict the test assertions are (mock occurrences compare by a hardcoded `id` and the builder ignores `value`), with no effect on production behaviour.\nF3: SKIP \u2014 The stale docstring and TODO and the missing hook docstring are documentation only, with no behaviour effect."
+}

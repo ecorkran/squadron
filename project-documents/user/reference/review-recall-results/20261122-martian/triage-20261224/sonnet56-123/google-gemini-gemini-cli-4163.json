@@ -1,0 +1,20 @@
+{
+ "case": "google-gemini-gemini-cli-4163",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed at `grep.ts:105` and `read-many-files.ts:310`: a model-supplied `../app-secrets` path or pattern beside root `app` passes the bare prefix test, so files outside the root are searched or read into model context, and the git-ignore filter lets `..` paths through. This is on default core tools, but it predates the change and isn't made worse, so it shouldn't hold the merge."
+  ],
+  "1": [
+   "FIX",
+   "Confirmed at `glob.test.ts:228`: the change reassigns `tempRootDir`, so `afterEach` removes only `sub` and every test run leaves a `glob-tool-root-*` directory in the OS temp directory. This affects only test runs and the harm is small."
+  ]
+ },
+ "cost_usd": 0.1132794,
+ "raw_output": "F1: FIX \u2014 Confirmed at `grep.ts:105` and `read-many-files.ts:310`: a model-supplied `../app-secrets` path or pattern beside root `app` passes the bare prefix test, so files outside the root are searched or read into model context, and the git-ignore filter lets `..` paths through. This is on default core tools, but it predates the change and isn't made worse, so it shouldn't hold the merge.\nF2: FIX \u2014 Confirmed at `glob.test.ts:228`: the change reassigns `tempRootDir`, so `afterEach` removes only `sub` and every test run leaves a `glob-tool-root-*` directory in the OS temp directory. This affects only test runs and the harm is small."
+}

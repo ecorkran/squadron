@@ -1,0 +1,45 @@
+{
+ "case": "appwrite-appwrite-9999",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "When `_APP_CONSOLE_DOMAIN` is set and differs from `_APP_DOMAIN`, none of the four rule actions denies `_APP_DOMAIN`. If no rule already holds that host, a project user can claim the platform's API host and have their own function, site or redirect served on it."
+  ],
+  "1": [
+   "BLOCK",
+   "With distinct domains, API requests on `_APP_DOMAIN` now enter `router()`. Without a matching rule, they get 403 when router protection is enabled (opt-in), or `RULE_NOT_FOUND` when the functions or sites domain is empty, so legitimate API clients are turned away."
+  ],
+  "2": [
+   "FIX",
+   "Only with distinct domains, `App::init` no longer auto-issues a certificate for `_APP_DOMAIN`, while the Certificates worker treats the queued console domain as non-main and applies DNS target checks that can fail its issuance."
+  ],
+  "3": [
+   "SKIP",
+   "Moving runtime endpoints and the executor host header to the console domain is evidently the purpose of the change, with a fallback that leaves single-domain installs as before. The harm depends on a split topology where the console host doesn't serve the API, which nothing here shows; the messaging URLs are unchanged."
+  ],
+  "4": [
+   "FIX",
+   "Neither compose file passes `_APP_CONSOLE_DOMAIN` to containers, so an operator of a standard install who sets it in `.env` sees no effect from the new reads. The omission predates this change and the fallback keeps default installs working, but the change now makes much more behaviour depend on it."
+  ],
+  "5": [
+   "SKIP",
+   "This is a refactoring and structure suggestion; the behavioural inconsistencies it points to are covered by F1\u2013F3."
+  ],
+  "6": [
+   "SKIP",
+   "This is a missing-test finding with no behaviour effect of its own."
+  ]
+ },
+ "cost_usd": 0.1376591,
+ "raw_output": "F1: BLOCK \u2014 When `_APP_CONSOLE_DOMAIN` is set and differs from `_APP_DOMAIN`, none of the four rule actions denies `_APP_DOMAIN`. If no rule already holds that host, a project user can claim the platform's API host and have their own function, site or redirect served on it.\nF2: BLOCK \u2014 With distinct domains, API requests on `_APP_DOMAIN` now enter `router()`. Without a matching rule, they get 403 when router protection is enabled (opt-in), or `RULE_NOT_FOUND` when the functions or sites domain is empty, so legitimate API clients are turned away.\nF3: FIX \u2014 Only with distinct domains, `App::init` no longer auto-issues a certificate for `_APP_DOMAIN`, while the Certificates worker treats the queued console domain as non-main and applies DNS target checks that can fail its issuance.\nF4: SKIP \u2014 Moving runtime endpoints and the executor host header to the console domain is evidently the purpose of the change, with a fallback that leaves single-domain installs as before. The harm depends on a split topology where the console host doesn't serve the API, which nothing here shows; the messaging URLs are unchanged.\nF5: FIX \u2014 Neither compose file passes `_APP_CONSOLE_DOMAIN` to containers, so an operator of a standard install who sets it in `.env` sees no effect from the new reads. The omission predates this change and the fallback keeps default installs working, but the change now makes much more behaviour depend on it.\nF6: SKIP \u2014 This is a refactoring and structure suggestion; the behavioural inconsistencies it points to are covered by F1\u2013F3.\nF7: SKIP \u2014 This is a missing-test finding with no behaviour effect of its own."
+}

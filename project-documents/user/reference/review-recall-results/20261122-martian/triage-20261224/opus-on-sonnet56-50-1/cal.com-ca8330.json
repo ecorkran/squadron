@@ -1,0 +1,55 @@
+{
+ "case": "cal.com-ca8330",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Any slot on a date with a matching override hits `return true` at slots.ts:133 before `busy.every(...)`. Existing bookings, calendar events, buffers and limits are then ignored, and already-busy times are offered on the default public scheduling path for fixed and loose hosts."
+  ],
+  "1": [
+   "BLOCK",
+   "When a host has two or more override ranges on one date (e.g. 09:00\u201310:00 and 14:00\u201315:00), `find` rejects a slot if any single range excludes it. Every slot falls outside at least one range, so the whole day disappears."
+  ],
+  "2": [
+   "BLOCK",
+   "When a host has split weekly hours (e.g. 09:00\u201312:00 and 13:00\u201317:00), each slot fails the other entry for that day and is rejected. This very common schedule shows no availability, with no flag gating it."
+  ],
+  "3": [
+   "FIX",
+   "`end` is computed from `slotStartTime`, so a slot that starts inside a host's hours but runs past them is accepted. `buildSlots` already fits slots to the window that generated them, so this mainly affects multi-host events where the slot came from another host's override or hours."
+  ],
+  "4": [
+   "BLOCK",
+   "`workingHours` are UTC minutes at today's offset, while `buildSlots` shifts slot times to the offset on the slot's date. For hosts in DST zones, booking past a clock change wrongly rejects slots at the start or end of each working day."
+  ],
+  "5": [
+   "BLOCK",
+   "The override start is shifted to UTC and matched by UTC date, so for hosts well ahead of UTC (e.g. Sydney 09:00\u201317:00) it lands on the previous day. Valid slots on the previous working day are rejected, and part of the override day falls back to weekly hours."
+  ],
+  "6": [
+   "BLOCK",
+   "Taking `hour()*60+minute()` after adding the offset loses the day change, so a Los Angeles 09:00\u201317:00 override viewed from Berlin becomes 18:00\u201302:00. `buildSlots` drops it because start >= end, and the weekly hours were already removed, so the invitee sees no slots for that window."
+  ],
+  "7": [
+   "FIX",
+   "The override check accepts slots that overrun the override end or start exactly at it, and the Dayjs `===` comparison is always false, so the blocked-day branch never fires. Single-host slots are mostly bounded by `buildSlots`, so this mainly affects multi-host events, where a host can be offered outside their override."
+  ],
+  "8": [
+   "SKIP",
+   "The coverage gaps are real, but missing tests have no behavior effect of their own; the underlying defects are covered by the other findings."
+  ]
+ },
+ "cost_usd": 0.2720933,
+ "raw_output": "F1: BLOCK \u2014 Any slot on a date with a matching override hits `return true` at slots.ts:133 before `busy.every(...)`. Existing bookings, calendar events, buffers and limits are then ignored, and already-busy times are offered on the default public scheduling path for fixed and loose hosts.\nF2: BLOCK \u2014 When a host has two or more override ranges on one date (e.g. 09:00\u201310:00 and 14:00\u201315:00), `find` rejects a slot if any single range excludes it. Every slot falls outside at least one range, so the whole day disappears.\nF3: BLOCK \u2014 When a host has split weekly hours (e.g. 09:00\u201312:00 and 13:00\u201317:00), each slot fails the other entry for that day and is rejected. This very common schedule shows no availability, with no flag gating it.\nF4: FIX \u2014 `end` is computed from `slotStartTime`, so a slot that starts inside a host's hours but runs past them is accepted. `buildSlots` already fits slots to the window that generated them, so this mainly affects multi-host events where the slot came from another host's override or hours.\nF5: BLOCK \u2014 `workingHours` are UTC minutes at today's offset, while `buildSlots` shifts slot times to the offset on the slot's date. For hosts in DST zones, booking past a clock change wrongly rejects slots at the start or end of each working day.\nF6: BLOCK \u2014 The override start is shifted to UTC and matched by UTC date, so for hosts well ahead of UTC (e.g. Sydney 09:00\u201317:00) it lands on the previous day. Valid slots on the previous working day are rejected, and part of the override day falls back to weekly hours.\nF7: BLOCK \u2014 Taking `hour()*60+minute()` after adding the offset loses the day change, so a Los Angeles 09:00\u201317:00 override viewed from Berlin becomes 18:00\u201302:00. `buildSlots` drops it because start >= end, and the weekly hours were already removed, so the invitee sees no slots for that window.\nF8: FIX \u2014 The override check accepts slots that overrun the override end or start exactly at it, and the Dayjs `===` comparison is always false, so the blocked-day branch never fires. Single-host slots are mostly bounded by `buildSlots`, so this mainly affects multi-host events, where a host can be offered outside their override.\nF9: SKIP \u2014 The coverage gaps are real, but missing tests have no behavior effect of their own; the underlying defects are covered by the other findings."
+}

@@ -1,0 +1,45 @@
+{
+ "case": "elastic-elasticsearch-126376",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "In the \"change defaults\" branch (half of runs), `randomSubsetOf` returns an empty list 1 time in 10. The empty input keeps the default CA key usage while the assertion expects no bits, so this new test code fails about 5% of CI runs."
+  ],
+  "1": [
+   "FIX",
+   "`cert --self-signed --ca-keyusage ...` accepts the option and silently ignores it, since `generateCA` is unreachable from `cert` mode, yet the docs advertise it for `cert`. With `--ca` or `--ca-cert` it is rejected, so it never takes effect."
+  ],
+  "2": [
+   "FIX",
+   "A user who overrides the defaults in `http` or `ca --ca-keyusage` with a list lacking `keyCertSign` gets, without any warning, a CA whose issued certificates fail PKIX validation. The defaults are correct, so only explicit custom input triggers it."
+  ],
+  "3": [
+   "SKIP",
+   "True, but it takes comma-only input at an optional prompt or flag, and the result is a certificate without key usage, which is what was generated before this change."
+  ],
+  "4": [
+   "FIX",
+   "A typo or wrong case in `ca --ca-keyusage` (names are case-sensitive) throws an uncaught `IllegalArgumentException` from `buildKeyUsage`, so the user gets a stack trace instead of a usage error. No certificate is written."
+  ],
+  "5": [
+   "SKIP",
+   "This is a test coverage gap with no behavior effect; the one actual test defect is covered by F1."
+  ],
+  "6": [
+   "SKIP",
+   "This is duplication and code structure only; the two CA default lists are currently identical."
+  ]
+ },
+ "cost_usd": 0.18986340000000002,
+ "raw_output": "F1: BLOCK \u2014 In the \"change defaults\" branch (half of runs), `randomSubsetOf` returns an empty list 1 time in 10. The empty input keeps the default CA key usage while the assertion expects no bits, so this new test code fails about 5% of CI runs.\nF2: FIX \u2014 `cert --self-signed --ca-keyusage ...` accepts the option and silently ignores it, since `generateCA` is unreachable from `cert` mode, yet the docs advertise it for `cert`. With `--ca` or `--ca-cert` it is rejected, so it never takes effect.\nF3: FIX \u2014 A user who overrides the defaults in `http` or `ca --ca-keyusage` with a list lacking `keyCertSign` gets, without any warning, a CA whose issued certificates fail PKIX validation. The defaults are correct, so only explicit custom input triggers it.\nF4: SKIP \u2014 True, but it takes comma-only input at an optional prompt or flag, and the result is a certificate without key usage, which is what was generated before this change.\nF5: FIX \u2014 A typo or wrong case in `ca --ca-keyusage` (names are case-sensitive) throws an uncaught `IllegalArgumentException` from `buildKeyUsage`, so the user gets a stack trace instead of a usage error. No certificate is written.\nF6: SKIP \u2014 This is a test coverage gap with no behavior effect; the one actual test defect is covered by F1.\nF7: SKIP \u2014 This is duplication and code structure only; the two CA default lists are currently identical."
+}

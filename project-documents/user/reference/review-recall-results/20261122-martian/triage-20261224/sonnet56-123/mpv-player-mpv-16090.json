@@ -1,0 +1,50 @@
+{
+ "case": "mpv-player-mpv-16090",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`do_redraw` (`vo.c:1092-1102`) passes a zeroed `vo_frame` when there is no current frame, such as on a redraw before the first frame or after a seek reset, and `vo_gpu_next.c:923` dereferences the NULL `current`. This crashes `gpu-next` whether or not the file is flipped, so guard it with `frame->current &&`."
+  ],
+  "1": [
+   "FIX",
+   "`vflip` is missing from `mp_image_copy_attributes` and from the AVFrame round trip, where the rotation-only matrix resets it to 0. A flipped file with a libavfilter `--vf`, a lavfi arbitrary-angle rotate or a copying conversion displays unflipped, as it did before this change; only flipped files are affected."
+  ],
+  "2": [
+   "FIX",
+   "Transform 4 (`FLIPPED`) is a horizontal mirror, so flipped files on the opt-in `dmabuf-wayland` VO display wrongly. The finding's `4 + ((2 - rotate/90) & 3)` matches the protocol definitions (6 with no rotation); apply it only when `vflip` is set."
+  ],
+  "3": [
+   "FIX",
+   "`dmabuf-wayland` lacks `VO_CAP_VFLIP`, so flipped hardware frames log a false \"format not supported\" error from `autovflip` and a false warning from `vo.c:582`. Add the cap together with the F3 transform fix."
+  ],
+  "4": [
+   "FIX",
+   "`vo_libmpv` advertises `VO_CAP_VFLIP` for every backend, but `libmpv_sw.c` never reads `vflip`. Software render API clients get unflipped video for flipped files, with no fallback filter and no warning."
+  ],
+  "5": [
+   "FIX",
+   "`video_screenshot` in `gpu-next` never sets the flip distortion, so video screenshots of flipped files come out upside down relative to playback. This is on the default VO but only affects flipped files."
+  ],
+  "6": [
+   "FIX",
+   "`mp_image_params_equal` ignores `vflip`, so when only the flip changes, the decoder wrapper restores the cached value (`f_decoder_wrapper.c:847-852`) and the VO is not reconfigured. Such a flip-only change is uncommon."
+  ],
+  "7": [
+   "SKIP",
+   "This only asks for missing tests and has no behaviour effect of its own."
+  ]
+ },
+ "cost_usd": 0.2465987,
+ "raw_output": "F1: BLOCK \u2014 `do_redraw` (`vo.c:1092-1102`) passes a zeroed `vo_frame` when there is no current frame, such as on a redraw before the first frame or after a seek reset, and `vo_gpu_next.c:923` dereferences the NULL `current`. This crashes `gpu-next` whether or not the file is flipped, so guard it with `frame->current &&`.\nF2: FIX \u2014 `vflip` is missing from `mp_image_copy_attributes` and from the AVFrame round trip, where the rotation-only matrix resets it to 0. A flipped file with a libavfilter `--vf`, a lavfi arbitrary-angle rotate or a copying conversion displays unflipped, as it did before this change; only flipped files are affected.\nF3: FIX \u2014 Transform 4 (`FLIPPED`) is a horizontal mirror, so flipped files on the opt-in `dmabuf-wayland` VO display wrongly. The finding's `4 + ((2 - rotate/90) & 3)` matches the protocol definitions (6 with no rotation); apply it only when `vflip` is set.\nF4: FIX \u2014 `dmabuf-wayland` lacks `VO_CAP_VFLIP`, so flipped hardware frames log a false \"format not supported\" error from `autovflip` and a false warning from `vo.c:582`. Add the cap together with the F3 transform fix.\nF5: FIX \u2014 `vo_libmpv` advertises `VO_CAP_VFLIP` for every backend, but `libmpv_sw.c` never reads `vflip`. Software render API clients get unflipped video for flipped files, with no fallback filter and no warning.\nF6: FIX \u2014 `video_screenshot` in `gpu-next` never sets the flip distortion, so video screenshots of flipped files come out upside down relative to playback. This is on the default VO but only affects flipped files.\nF7: FIX \u2014 `mp_image_params_equal` ignores `vflip`, so when only the flip changes, the decoder wrapper restores the cached value (`f_decoder_wrapper.c:847-852`) and the VO is not reconfigured. Such a flip-only change is uncommon.\nF8: SKIP \u2014 This only asks for missing tests and has no behaviour effect of its own."
+}

@@ -1,0 +1,20 @@
+{
+ "case": "facebook-react-32499",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "True: neither destructuring includes `ActivityComponent`, so both `case` labels use the imported 31 and the table entries go unread. It has no behavior effect today, because the current table also says 31 and the older tables give 31 to no other tag; the harm depends on a future renumbering."
+  ],
+  "1": [
+   "SKIP",
+   "True that type-based naming and component stacks don't handle `Activity`, but `unstable_Activity` was `REACT_OFFSCREEN_TYPE` before, which they didn't handle either. The change doesn't make this worse, and it only affects diagnostic text for an unstable API."
+  ]
+ },
+ "cost_usd": 0.05800059999999999,
+ "raw_output": "F1: SKIP \u2014 True: neither destructuring includes `ActivityComponent`, so both `case` labels use the imported 31 and the table entries go unread. It has no behavior effect today, because the current table also says 31 and the older tables give 31 to no other tag; the harm depends on a future renumbering.\nF2: SKIP \u2014 True that type-based naming and component stacks don't handle `Activity`, but `unstable_Activity` was `REACT_OFFSCREEN_TYPE` before, which they didn't handle either. The change doesn't make this worse, and it only affects diagnostic text for an unstable API."
+}

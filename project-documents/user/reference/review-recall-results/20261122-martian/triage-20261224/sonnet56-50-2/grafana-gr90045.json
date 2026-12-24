@@ -1,0 +1,55 @@
+{
+ "case": "grafana-gr90045",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Real: the goroutines inherit the request `ctx`, which is cancelled once the handler returns, so legacy playlist DB writes can abort and the stores diverge (create, update, delete, delete-collection). It doesn't block because `SetDualWritingMode` never moves an instance to Mode 3 (`dualwriter.go:198-222`), so it is reached only if the kvstore already holds \"3\"."
+  ],
+  "1": [
+   "FIX",
+   "In Mode 3 (same kvstore-only gate), legacy `Update` re-runs `objInfo` against its own old object after the response, so patches can produce different content or fail. `Create` also shares `obj` with the goroutine without copying it."
+  ],
+  "2": [
+   "FIX",
+   "In Mode 3, a create followed quickly by an update or delete, or two quick updates, can reach the legacy store out of order, leaving stale or undeleted rows. This comes from the new goroutines; reach is limited by the same gate."
+  ],
+  "3": [
+   "FIX",
+   "In Mode 3, a failed legacy write only increments a metric label, so divergence has no logged cause or object name. The old code logged these errors."
+  ],
+  "4": [
+   "FIX",
+   "Every successful Mode 3 delete passes `name` as the `kind` label (`dualwriter_mode3.go:106`), creating a metric series per object. Pass `options.Kind`."
+  ],
+  "5": [
+   "FIX",
+   "In Mode 3, storage create and update failures are recorded as legacy durations, and legacy delete-collection results as storage durations. Playlist's unimplemented legacy `DeleteCollection` therefore adds a false storage error each time."
+  ],
+  "6": [
+   "FIX",
+   "In Mode 3, a delete that gets NotFound from unified storage now returns before touching the legacy store, so a legacy-only row is left behind. The old code removed it, though it still returned NotFound."
+  ],
+  "7": [
+   "FIX",
+   "Every Mode 3 delete puts `d.Log` rather than `log` into the context (`dualwriter_mode3.go:97`), so downstream logs lose `name`, `kind` and `method`."
+  ],
+  "8": [
+   "SKIP",
+   "The test gaps are real but concern test coverage only, with no runtime effect."
+  ]
+ },
+ "cost_usd": 0.2258818,
+ "raw_output": "F1: FIX \u2014 Real: the goroutines inherit the request `ctx`, which is cancelled once the handler returns, so legacy playlist DB writes can abort and the stores diverge (create, update, delete, delete-collection). It doesn't block because `SetDualWritingMode` never moves an instance to Mode 3 (`dualwriter.go:198-222`), so it is reached only if the kvstore already holds \"3\".\nF2: FIX \u2014 In Mode 3 (same kvstore-only gate), legacy `Update` re-runs `objInfo` against its own old object after the response, so patches can produce different content or fail. `Create` also shares `obj` with the goroutine without copying it.\nF3: FIX \u2014 In Mode 3, a create followed quickly by an update or delete, or two quick updates, can reach the legacy store out of order, leaving stale or undeleted rows. This comes from the new goroutines; reach is limited by the same gate.\nF4: FIX \u2014 In Mode 3, a failed legacy write only increments a metric label, so divergence has no logged cause or object name. The old code logged these errors.\nF5: FIX \u2014 Every successful Mode 3 delete passes `name` as the `kind` label (`dualwriter_mode3.go:106`), creating a metric series per object. Pass `options.Kind`.\nF6: FIX \u2014 In Mode 3, storage create and update failures are recorded as legacy durations, and legacy delete-collection results as storage durations. Playlist's unimplemented legacy `DeleteCollection` therefore adds a false storage error each time.\nF7: FIX \u2014 In Mode 3, a delete that gets NotFound from unified storage now returns before touching the legacy store, so a legacy-only row is left behind. The old code removed it, though it still returned NotFound.\nF8: FIX \u2014 Every Mode 3 delete puts `d.Log` rather than `log` into the context (`dualwriter_mode3.go:97`), so downstream logs lose `name`, `kind` and `method`.\nF9: SKIP \u2014 The test gaps are real but concern test coverage only, with no runtime effect."
+}

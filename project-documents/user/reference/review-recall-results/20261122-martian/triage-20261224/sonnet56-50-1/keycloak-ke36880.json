@@ -1,0 +1,60 @@
+{
+ "case": "keycloak-ke36880",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "Confirmed: per-client resources have no type, so all-clients grants are skipped once any per-client permission exists on that client, and a delegated admin is wrongly denied. It fails closed, sits behind experimental FGAP v2 and mirrors `UserPermissionsV2`; keep the intended per-client override for the same scope (e.g. a specific deny) when fixing."
+  ],
+  "1": [
+   "FIX",
+   "With FGAP v2 on and the admin permissions client present, but permissions since disabled or set up without the `Clients` resource, `getResourceTypeResource` returns null and `findByResource` dereferences it. A delegated admin without `manage-clients` gets a 500 instead of a 403; experimental feature only."
+  ],
+  "2": [
+   "FIX",
+   "With preview `token-exchange` and FGAP v2 both on, exchanging to a different target client now throws `UnsupportedOperationException`. The result is a 500 where the inherited method previously denied cleanly."
+  ],
+  "3": [
+   "FIX",
+   "An admin holding only all-clients `manage`, with no `query-*` role, gets 403 on the client list, and also fails `requireViewClientScopes()` despite passing `canManageClientScopes()`. Experimental FGAP v2 only."
+  ],
+  "4": [
+   "SKIP",
+   "The method is wrong (it can only return `Clients` or nothing), but its only caller is gated on the v1 feature flag, which is off when v2 is on, so nothing reaches it today."
+  ],
+  "5": [
+   "FIX",
+   "Deleting a client under FGAP v2 leaves its per-client resource and permissions orphaned in the admin permissions resource server, and a client later recreated with the same ID would pick them up. Experimental feature only."
+  ],
+  "6": [
+   "FIX",
+   "Per-client resources have no display name and `getResourceName` has no `Clients` branch, so permission views under FGAP v2 get a null name for client resources."
+  ],
+  "7": [
+   "SKIP",
+   "Unused code and duplicated loops have no effect on behaviour."
+  ],
+  "8": [
+   "SKIP",
+   "The repeated evaluations are real but only affect delegated admins on an experimental feature, with no demonstrated cost that justifies restructuring now."
+  ],
+  "9": [
+   "SKIP",
+   "Test coverage, test isolation and unused test helpers, with no production behaviour effect."
+  ]
+ },
+ "cost_usd": 0.4990738,
+ "raw_output": "Checking how the reviewer's findings play out against the code. F1 to F5 are traced; next is what happens to per-client permissions on client deletion (F6).\nF1: FIX \u2014 Confirmed: per-client resources have no type, so all-clients grants are skipped once any per-client permission exists on that client, and a delegated admin is wrongly denied. It fails closed, sits behind experimental FGAP v2 and mirrors `UserPermissionsV2`; keep the intended per-client override for the same scope (e.g. a specific deny) when fixing.\nF2: FIX \u2014 With FGAP v2 on and the admin permissions client present, but permissions since disabled or set up without the `Clients` resource, `getResourceTypeResource` returns null and `findByResource` dereferences it. A delegated admin without `manage-clients` gets a 500 instead of a 403; experimental feature only.\nF3: FIX \u2014 With preview `token-exchange` and FGAP v2 both on, exchanging to a different target client now throws `UnsupportedOperationException`. The result is a 500 where the inherited method previously denied cleanly.\nF4: FIX \u2014 An admin holding only all-clients `manage`, with no `query-*` role, gets 403 on the client list, and also fails `requireViewClientScopes()` despite passing `canManageClientScopes()`. Experimental FGAP v2 only.\nF5: SKIP \u2014 The method is wrong (it can only return `Clients` or nothing), but its only caller is gated on the v1 feature flag, which is off when v2 is on, so nothing reaches it today.\nF6: FIX \u2014 Deleting a client under FGAP v2 leaves its per-client resource and permissions orphaned in the admin permissions resource server, and a client later recreated with the same ID would pick them up. Experimental feature only.\nF7: FIX \u2014 Per-client resources have no display name and `getResourceName` has no `Clients` branch, so permission views under FGAP v2 get a null name for client resources.\nF8: SKIP \u2014 Unused code and duplicated loops have no effect on behaviour.\nF9: SKIP \u2014 The repeated evaluations are real but only affect delegated admins on an experimental feature, with no demonstrated cost that justifies restructuring now.\nF10: SKIP \u2014 Test coverage, test isolation and unused test helpers, with no production behaviour effect."
+}

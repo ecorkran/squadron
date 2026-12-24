@@ -1,0 +1,25 @@
+{
+ "case": "discourse-graphite-ai9",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2
+ ],
+ "decisions": {
+  "0": [
+   "FIX",
+   "In a process that hasn't loaded `:en` (e.g. Sidekiq on a non-English site), a key missing in the current locale comes out as \"translation missing\", and a no-argument lookup caches that string (`translate_accelerator.rb:74-76`), because only `set_locale` loads the chain. It doesn't block because the old production `[locale, en]` fallback had the same lazy-loading gap, so jobs are no worse off; load the whole chain inside `translate`."
+  ],
+  "1": [
+   "FIX",
+   "The cache key at `translate_accelerator.rb:72` omits the site's default locale, which the new chain depends on. For keys missing in the user's locale, multisite can serve one site's fallback language to another, and changing `default_locale` leaves stale text until eviction or reload (I found no reload triggered by that setting)."
+  ],
+  "2": [
+   "SKIP",
+   "The specs are indeed not in the diff, but missing tests have no behaviour effect; the real defects are covered by F1 and F2."
+  ]
+ },
+ "cost_usd": 0.086367,
+ "raw_output": "F1: FIX \u2014 In a process that hasn't loaded `:en` (e.g. Sidekiq on a non-English site), a key missing in the current locale comes out as \"translation missing\", and a no-argument lookup caches that string (`translate_accelerator.rb:74-76`), because only `set_locale` loads the chain. It doesn't block because the old production `[locale, en]` fallback had the same lazy-loading gap, so jobs are no worse off; load the whole chain inside `translate`.\n\nF2: FIX \u2014 The cache key at `translate_accelerator.rb:72` omits the site's default locale, which the new chain depends on. For keys missing in the user's locale, multisite can serve one site's fallback language to another, and changing `default_locale` leaves stale text until eviction or reload (I found no reload triggered by that setting).\n\nF3: SKIP \u2014 The specs are indeed not in the diff, but missing tests have no behaviour effect; the real defects are covered by F1 and F2."
+}

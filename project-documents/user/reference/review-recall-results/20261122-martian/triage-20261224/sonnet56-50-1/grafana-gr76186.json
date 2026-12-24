@@ -1,0 +1,20 @@
+{
+ "case": "grafana-gr76186",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1
+ ],
+ "decisions": {
+  "0": [
+   "SKIP",
+   "The gap is real: nothing in `pkg` tests either middleware, and `pluginsintegration.go:160-161` does order the contextual logger before the request logger. It asks only for tests and a comment, with no present behavior effect."
+  ],
+  "1": [
+   "SKIP",
+   "True that `fake.go:46-48` returns a fresh `TestLogger`, so calls made through it can't be observed, matching what `New` already does. It is a test fake, and my search found no test that injects it into `LoggerMiddleware`, so nothing is affected today."
+  ]
+ },
+ "cost_usd": 0.0715111,
+ "raw_output": "F1: SKIP \u2014 The gap is real: nothing in `pkg` tests either middleware, and `pluginsintegration.go:160-161` does order the contextual logger before the request logger. It asks only for tests and a comment, with no present behavior effect.\nF2: SKIP \u2014 True that `fake.go:46-48` returns a fresh `TestLogger`, so calls made through it can't be observed, matching what `New` already does. It is a test fake, and my search found no test that injects it into `LoggerMiddleware`, so nothing is affected today."
+}

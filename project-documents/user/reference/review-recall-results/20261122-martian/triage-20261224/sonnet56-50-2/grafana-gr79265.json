@@ -1,0 +1,60 @@
+{
+ "case": "grafana-gr79265",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: `impl.go:87` caches the key before the write, so after one `ErrDeviceLimitReached` the same device's next request returns `nil` and gets an anonymous identity for about 29 minutes. This defeats `device_limit` (opt-in, default 0) on an ordinary multi-request page load."
+  ],
+  "1": [
+   "FIX",
+   "A client that omits `X-Grafana-Device-Id` (`impl.go:119-122`), or reuses a counted ID, gets anonymous access past a configured `device_limit`; a failed `CountDevices` also lets the request through. Only deployments with anonymous auth and a limit set are affected, so enforce this or make the limit explicitly advisory."
+  ],
+  "2": [
+   "FIX",
+   "Concurrent new devices, including across HA instances, can all pass the separate count check and be inserted, exceeding a configured `device_limit`."
+  ],
+  "3": [
+   "FIX",
+   "On a SQLite busy or locked retry, `updateDevice` prepends `query` to `args` again, so the retry fails with a non-limit error that `client.go` only logs, admitting a device that may be over the limit. This needs SQLite contention; the upsert has the same pattern from before the change."
+  ],
+  "4": [
+   "SKIP",
+   "The synchronous call is what allows rejection, and the cache limits the cost to about one write per device every 29 minutes. A cancelled write only leaves that device uncounted or unrefreshed for one cache window."
+  ],
+  "5": [
+   "FIX",
+   "When a configured limit is hit, the plain error gives callers a generic \"Unauthorized\" or a `/login` redirect with no mention of the limit, and each rejection that reaches the auth error logger is logged at Warn. An `errutil.Unauthorized` error with a public message would fix both."
+  ],
+  "6": [
+   "SKIP",
+   "This only reports missing tests and has no behaviour effect; the regression test for the repeat request belongs with the F1 fix."
+  ],
+  "7": [
+   "SKIP",
+   "The inferred type really is `undefined`, but the search found no consumer of the field, so there is no current effect."
+  ],
+  "8": [
+   "SKIP",
+   "The leftover wire entries are unused: nothing wire-provided now requires `AnonStore`, so this is dead-code cleanup unless a future consumer appears."
+  ],
+  "9": [
+   "SKIP",
+   "This is documentation only; the default of 0 leaves behaviour unlimited."
+  ]
+ },
+ "cost_usd": 0.12279009999999999,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: `impl.go:87` caches the key before the write, so after one `ErrDeviceLimitReached` the same device's next request returns `nil` and gets an anonymous identity for about 29 minutes. This defeats `device_limit` (opt-in, default 0) on an ordinary multi-request page load.\nF2: FIX \u2014 A client that omits `X-Grafana-Device-Id` (`impl.go:119-122`), or reuses a counted ID, gets anonymous access past a configured `device_limit`; a failed `CountDevices` also lets the request through. Only deployments with anonymous auth and a limit set are affected, so enforce this or make the limit explicitly advisory.\nF3: FIX \u2014 Concurrent new devices, including across HA instances, can all pass the separate count check and be inserted, exceeding a configured `device_limit`.\nF4: FIX \u2014 On a SQLite busy or locked retry, `updateDevice` prepends `query` to `args` again, so the retry fails with a non-limit error that `client.go` only logs, admitting a device that may be over the limit. This needs SQLite contention; the upsert has the same pattern from before the change.\nF5: SKIP \u2014 The synchronous call is what allows rejection, and the cache limits the cost to about one write per device every 29 minutes. A cancelled write only leaves that device uncounted or unrefreshed for one cache window.\nF6: FIX \u2014 When a configured limit is hit, the plain error gives callers a generic \"Unauthorized\" or a `/login` redirect with no mention of the limit, and each rejection that reaches the auth error logger is logged at Warn. An `errutil.Unauthorized` error with a public message would fix both.\nF7: SKIP \u2014 This only reports missing tests and has no behaviour effect; the regression test for the repeat request belongs with the F1 fix.\nF8: SKIP \u2014 The inferred type really is `undefined`, but the search found no consumer of the field, so there is no current effect.\nF9: SKIP \u2014 The leftover wire entries are unused: nothing wire-provided now requires `AnonStore`, so this is dead-code cleanup unless a future consumer appears.\nF10: SKIP \u2014 This is documentation only; the default of 0 leaves behaviour unlimited."
+}

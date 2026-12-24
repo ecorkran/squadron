@@ -1,0 +1,60 @@
+{
+ "case": "discourse-graphite-ai8",
+ "model": "claude-opus-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "When an admin adds anyone already in the group, `group.add` does an immediate `users.push`, which hits the unique `(group_id, user_id)` index and returns a 500. The input isn't cleared after \"Add\", so adding again resubmits the same names; names before the duplicate stay added, later ones are dropped, and no error is shown. Admin only, but this is now the only way to add members from this page."
+  ],
+  "1": [
+   "BLOCK",
+   "When an admin removes a member whose primary group is this one, `group.users.delete` skips `destroy_deletions`, so `primary_group_id` is never cleared. The removed user keeps showing the group on their posts, a regression from the old `usernames=` save path. Admin-only trigger, but the stale data is publicly visible."
+  ],
+  "2": [
+   "BLOCK",
+   "On the public members page of any group with over 50 members, the route calls `findMembers()` once and the template has no pager or load-more. Members past the first 50 are silently unreachable; before, custom groups listed everyone and automatic groups listed 200."
+  ],
+  "3": [
+   "FIX",
+   "With a member count that is an exact multiple of the limit (e.g. 50), `floor + 1` reports an extra page and \"Next\" opens an empty one. Removing the last member on the final page can similarly strand the admin on an empty page. Admin group page only."
+  ],
+  "4": [
+   "SKIP",
+   "True, but not made worse in substance: `limit` and `offset` were already unclamped for automatic groups, and custom groups already returned every member by default. A negative value only gives the requester their own 500."
+  ],
+  "5": [
+   "FIX",
+   "PATCH still routes to `update`, so an API client sending the old `changes: {add/delete}` payload gets a success response, no membership change, and the group's `visible` set to false. Limited to external admin API clients; the PUT behaviour without `visible` was already there."
+  ],
+  "6": [
+   "FIX",
+   "When an add, remove or member reload fails, no handler reports it, and unknown usernames are skipped with a success response, so the admin believes the change worked. An unsaved name edit also makes `findMembers` request the wrong URL; mostly affects the admin group page."
+  ],
+  "7": [
+   "FIX",
+   "`usernames` lives on the reused controller and is never reset after an add or on switching groups, so names entered for one group prefill the next and can be added there by mistake. Admin only, and the names are visible before submitting."
+  ],
+  "8": [
+   "SKIP",
+   "True, but the old `create` action also ignored `alias_level`, so the change does not make it worse. Saving the group again applies the chosen level."
+  ],
+  "9": [
+   "SKIP",
+   "Missing, pending or mislabelled tests only, with no behaviour effect of their own."
+  ]
+ },
+ "cost_usd": 0.3586648,
+ "raw_output": "F1: BLOCK \u2014 When an admin adds anyone already in the group, `group.add` does an immediate `users.push`, which hits the unique `(group_id, user_id)` index and returns a 500. The input isn't cleared after \"Add\", so adding again resubmits the same names; names before the duplicate stay added, later ones are dropped, and no error is shown. Admin only, but this is now the only way to add members from this page.\nF2: BLOCK \u2014 When an admin removes a member whose primary group is this one, `group.users.delete` skips `destroy_deletions`, so `primary_group_id` is never cleared. The removed user keeps showing the group on their posts, a regression from the old `usernames=` save path. Admin-only trigger, but the stale data is publicly visible.\nF3: BLOCK \u2014 On the public members page of any group with over 50 members, the route calls `findMembers()` once and the template has no pager or load-more. Members past the first 50 are silently unreachable; before, custom groups listed everyone and automatic groups listed 200.\nF4: FIX \u2014 With a member count that is an exact multiple of the limit (e.g. 50), `floor + 1` reports an extra page and \"Next\" opens an empty one. Removing the last member on the final page can similarly strand the admin on an empty page. Admin group page only.\nF5: SKIP \u2014 True, but not made worse in substance: `limit` and `offset` were already unclamped for automatic groups, and custom groups already returned every member by default. A negative value only gives the requester their own 500.\nF6: FIX \u2014 PATCH still routes to `update`, so an API client sending the old `changes: {add/delete}` payload gets a success response, no membership change, and the group's `visible` set to false. Limited to external admin API clients; the PUT behaviour without `visible` was already there.\nF7: FIX \u2014 When an add, remove or member reload fails, no handler reports it, and unknown usernames are skipped with a success response, so the admin believes the change worked. An unsaved name edit also makes `findMembers` request the wrong URL; mostly affects the admin group page.\nF8: FIX \u2014 `usernames` lives on the reused controller and is never reset after an add or on switching groups, so names entered for one group prefill the next and can be added there by mistake. Admin only, and the names are visible before submitting.\nF9: SKIP \u2014 True, but the old `create` action also ignored `alias_level`, so the change does not make it worse. Saving the group again applies the chosen level.\nF10: SKIP \u2014 Missing, pending or mislabelled tests only, with no behaviour effect of their own."
+}

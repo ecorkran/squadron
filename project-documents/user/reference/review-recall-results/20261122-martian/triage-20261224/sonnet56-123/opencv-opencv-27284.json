@@ -1,0 +1,50 @@
+{
+ "case": "opencv-opencv-27284",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "`VideoCapture` has a generated `finalize()`, so any stream capture that is garbage-collected destroys `JavaStreamReader` on the finalizer thread, where `DeleteGlobalRef` uses the constructor thread's `JNIEnv*`. Using or releasing the capture from another thread does the same; this is undefined behaviour and can crash the JVM."
+  ],
+  "1": [
+   "BLOCK",
+   "`jInteger` is a static local reference that goes stale once the first native call returns. A second call to any backend-list query (e.g. `Videoio.getBackends()`), an ordinary path, passes it to `NewObject` and can crash the JVM."
+  ],
+  "2": [
+   "FIX",
+   "The new `byte[]` mapping calls `GetByteArrayElements` with no release, so it leaks and can lose native writes if the JVM returned a copy. Its only user is the generated `IStreamReader.read` native, which is hard to reach today (the C++ callback path does not use it), but the generator mapping is wrong for any caller."
+  ],
+  "3": [
+   "FIX",
+   "If a user's `read` or `seek` throws, or `NewByteArray` fails, the exception stays pending while further JNI calls are made, including on later FFmpeg callbacks. This is undefined behaviour, reached only on the failure path of Java stream captures."
+  ],
+  "4": [
+   "FIX",
+   "A Java `read` returning -1 reaches FFmpeg as an error code instead of EOF, and a value above `size` makes FFmpeg treat bytes past the buffer as data. Both need a user callback that returns these values; -1 is the usual Java end-of-stream convention."
+  ],
+  "5": [
+   "FIX",
+   "A missing override, a `super.read`/`super.seek` call, or a `null` stream passed to `VideoCapture` dereferences null in native code and kills the JVM instead of throwing. It takes API misuse by users of the Java stream API."
+  ],
+  "6": [
+   "SKIP",
+   "Requiring `OPENCV_TEST_DATA_PATH` follows the existing convention in other Java tests (dnn, objdetect, video), and it affects only test runs."
+  ],
+  "7": [
+   "SKIP",
+   "These are test-quality and missing-coverage points with no product effect; the simplified `seek` and unclosed file are confined to the test."
+  ]
+ },
+ "cost_usd": 0.19423189999999999,
+ "raw_output": "F1: BLOCK \u2014 `VideoCapture` has a generated `finalize()`, so any stream capture that is garbage-collected destroys `JavaStreamReader` on the finalizer thread, where `DeleteGlobalRef` uses the constructor thread's `JNIEnv*`. Using or releasing the capture from another thread does the same; this is undefined behaviour and can crash the JVM.\nF2: BLOCK \u2014 `jInteger` is a static local reference that goes stale once the first native call returns. A second call to any backend-list query (e.g. `Videoio.getBackends()`), an ordinary path, passes it to `NewObject` and can crash the JVM.\nF3: FIX \u2014 The new `byte[]` mapping calls `GetByteArrayElements` with no release, so it leaks and can lose native writes if the JVM returned a copy. Its only user is the generated `IStreamReader.read` native, which is hard to reach today (the C++ callback path does not use it), but the generator mapping is wrong for any caller.\nF4: FIX \u2014 If a user's `read` or `seek` throws, or `NewByteArray` fails, the exception stays pending while further JNI calls are made, including on later FFmpeg callbacks. This is undefined behaviour, reached only on the failure path of Java stream captures.\nF5: FIX \u2014 A Java `read` returning -1 reaches FFmpeg as an error code instead of EOF, and a value above `size` makes FFmpeg treat bytes past the buffer as data. Both need a user callback that returns these values; -1 is the usual Java end-of-stream convention.\nF6: FIX \u2014 A missing override, a `super.read`/`super.seek` call, or a `null` stream passed to `VideoCapture` dereferences null in native code and kills the JVM instead of throwing. It takes API misuse by users of the Java stream API.\nF7: SKIP \u2014 Requiring `OPENCV_TEST_DATA_PATH` follows the existing convention in other Java tests (dnn, objdetect, video), and it affects only test runs.\nF8: SKIP \u2014 These are test-quality and missing-coverage points with no product effect; the simplified `seek` and unclosed file are confined to the test."
+}

@@ -1,0 +1,35 @@
+{
+ "case": "kestra-io-kestra-7191",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "A flow author can pass `%2E%2E` segments, which pass both the raw-string prefix check and `parentTraversalGuard`, then `LocalStorage.getPath` decodes them to `..`. With local storage, the new on-by-default functions can then probe any host or other-tenant file for existence or blankness; `read` and `fileSize` already had the flaw, so fix it in the shared guard and check."
+  ],
+  "1": [
+   "SKIP",
+   "The duplication is real, but it is a structural concern with no behavior effect of its own; the security defect it mentions is covered by F1."
+  ],
+  "2": [
+   "FIX",
+   "Calling `fileEmpty` on a large internal-storage file, such as a big task output, reads all the bytes and builds a `String` from them just to return a boolean. This can exhaust the heap of the rendering process; stream the content and stop at the first non-whitespace character."
+  ],
+  "3": [
+   "FIX",
+   "Calling `fileExists` or `fileEmpty` without `path` reports an error naming `fileSize` or `read` respectively, and the `fileEmpty` message also wrongly says namespace files are accepted. This misleads flow authors debugging their expressions."
+  ],
+  "4": [
+   "SKIP",
+   "The gaps are real, but missing tests have no behavior effect; the `%2E%2E` regression belongs with the F1 fix."
+  ]
+ },
+ "cost_usd": 0.1158394,
+ "raw_output": "F1: BLOCK \u2014 A flow author can pass `%2E%2E` segments, which pass both the raw-string prefix check and `parentTraversalGuard`, then `LocalStorage.getPath` decodes them to `..`. With local storage, the new on-by-default functions can then probe any host or other-tenant file for existence or blankness; `read` and `fileSize` already had the flaw, so fix it in the shared guard and check.\nF2: SKIP \u2014 The duplication is real, but it is a structural concern with no behavior effect of its own; the security defect it mentions is covered by F1.\nF3: FIX \u2014 Calling `fileEmpty` on a large internal-storage file, such as a big task output, reads all the bytes and builds a `String` from them just to return a boolean. This can exhaust the heap of the rendering process; stream the content and stop at the first non-whitespace character.\nF4: FIX \u2014 Calling `fileExists` or `fileEmpty` without `path` reports an error naming `fileSize` or `read` respectively, and the `fileEmpty` message also wrongly says namespace files are accepted. This misleads flow authors debugging their expressions.\nF5: SKIP \u2014 The gaps are real, but missing tests have no behavior effect; the `%2E%2E` regression belongs with the F1 fix."
+}

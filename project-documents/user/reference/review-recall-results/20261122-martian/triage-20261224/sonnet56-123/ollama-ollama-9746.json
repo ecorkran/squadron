@@ -1,0 +1,50 @@
+{
+ "case": "ollama-ollama-9746",
+ "model": "claude-sonnet-5-6",
+ "sent": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "decisions": {
+  "0": [
+   "BLOCK",
+   "Confirmed: under `OLLAMA_EXPERIMENT=client2` or `opp`, a failed or interrupted earlier chunk plus a written final chunk leaves a full-length file with holes. The next pull's size-only check reports it cached and links it, and the legacy server shares this blob store."
+  ],
+  "1": [
+   "BLOCK",
+   "A chunksums failure (HTTP error, bad line, cancellation) or a `c.Chunked` open failure never reaches the errgroup. `Pull` then links the manifest and reports success with layers missing or partial (client2/`opp` pull path)."
+  ],
+  "2": [
+   "BLOCK",
+   "Nothing checks chunk coverage or bounds against `l.Size`, or the assembled bytes against `l.Digest`. A faulty or hostile chunksums response can therefore commit arbitrary, partial or oversized content under a trusted digest (client2/`opp`, layers at or above 64 MiB)."
+  ],
+  "3": [
+   "FIX",
+   "Small-layer and config blob GETs to the registry host are now built without `Authorization` or `User-Agent`, so a registry that requires auth for blobs rejects the pull. Only client2/`opp` users reach this."
+  ],
+  "4": [
+   "FIX",
+   "Under client2, a successful streaming pull no longer ends with `success`, so clients waiting for it see an incomplete pull. `digest` now carries the model name, which can panic older CLIs that slice `[7:19]`; the new aggregated progress shape itself appears intended."
+  ],
+  "5": [
+   "SKIP",
+   "This is about skipped and missing tests only, with no behavior effect of its own. The defects those tests would cover are raised in F1\u2013F3."
+  ],
+  "6": [
+   "FIX",
+   "On the default path, every `ollama pull` or `run` download now shows the 64-character digest, which crowds out the bar and can wrap an 80-column terminal. Resumed pulls also count already-downloaded bytes toward the rate and ETA, because the bar starts at 0."
+  ],
+  "7": [
+   "FIX",
+   "`Chunked` opens an oversized existing blob without truncating, so the tail remains and the layer is re-downloaded and stays invalid on every pull. This needs a previously oversized or corrupted file and is limited to client2/`opp`."
+  ]
+ },
+ "cost_usd": 0.24225309999999997,
+ "raw_output": "F1: BLOCK \u2014 Confirmed: under `OLLAMA_EXPERIMENT=client2` or `opp`, a failed or interrupted earlier chunk plus a written final chunk leaves a full-length file with holes. The next pull's size-only check reports it cached and links it, and the legacy server shares this blob store.\nF2: BLOCK \u2014 A chunksums failure (HTTP error, bad line, cancellation) or a `c.Chunked` open failure never reaches the errgroup. `Pull` then links the manifest and reports success with layers missing or partial (client2/`opp` pull path).\nF3: BLOCK \u2014 Nothing checks chunk coverage or bounds against `l.Size`, or the assembled bytes against `l.Digest`. A faulty or hostile chunksums response can therefore commit arbitrary, partial or oversized content under a trusted digest (client2/`opp`, layers at or above 64 MiB).\nF4: FIX \u2014 Small-layer and config blob GETs to the registry host are now built without `Authorization` or `User-Agent`, so a registry that requires auth for blobs rejects the pull. Only client2/`opp` users reach this.\nF5: FIX \u2014 Under client2, a successful streaming pull no longer ends with `success`, so clients waiting for it see an incomplete pull. `digest` now carries the model name, which can panic older CLIs that slice `[7:19]`; the new aggregated progress shape itself appears intended.\nF6: SKIP \u2014 This is about skipped and missing tests only, with no behavior effect of its own. The defects those tests would cover are raised in F1\u2013F3.\nF7: FIX \u2014 On the default path, every `ollama pull` or `run` download now shows the 64-character digest, which crowds out the bar and can wrap an 80-column terminal. Resumed pulls also count already-downloaded bytes toward the rate and ETA, because the bar starts at 0.\nF8: FIX \u2014 `Chunked` opens an oversized existing blob without truncating, so the tail remains and the layer is re-downloaded and stays invalid on every pull. This needs a previously oversized or corrupted file and is limited to client2/`opp`."
+}
