@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Slots inside a date override can be booked even when the host is already busy. `checkIfIsAvailable` returns true when `dateOverrideExist` is set, before the `busy.every` check runs.",
+   "description": "The host has an override 14:00-18:00 on date D and a booking or calendar event at 15:00. The 15:00 slot passes the override window test and returns true, so it is offered and can be double-booked.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:133"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Valid slots disappear when a user has more than one working-hours entry for a day. `.find` rejects the slot if it falls outside any one entry, which happens with split shifts and with the two entries `getWorkingHours` produces when local hours cross UTC midnight.",
+   "description": "With hours 09:00-12:00 and 13:00-17:00, a 09:00 slot is before the second entry and a 14:00 slot is after the first, so all are removed. A Los Angeles 09:00-17:00 schedule (17:00-01:00 UTC, split in two) likewise loses slots on consecutive working days.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:139"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A date with two or more override ranges shows no availability. `dateOverrides.find` returns true, meaning reject, as soon as the slot is outside any one range on that date.",
+   "description": "The overrides are 09:00-11:00 and 14:00-16:00. A 09:00 slot ends before the 14:00 range starts and a 14:00 slot starts after the 11:00 range ends, so every slot on that date is filtered out.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:106"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Override hours vanish or land on the wrong day when conversion to the invitee's timezone crosses midnight. Start and end are reduced to `hour()*60+minute()`, so the day shift is lost and `endTime` can be smaller than `startTime`.",
+   "description": "A Kolkata host sets an override of 14:00-18:00 and an Auckland (+13) invitee views it. The offset is +450 minutes, giving start 1290 and end 90. `buildSlots` drops the range, and the normal working hours were already removed, so no override slots appear.",
+   "category": null,
+   "location": "packages/lib/slots.ts:218"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Overrides are matched to slots by the calendar date of the override's UTC start, not by the override's time window or the host's local day. `dayjs(...)` without `.utc()` also formats that date in the server's local zone.",
+   "description": "A Los Angeles override of 14:00-20:00 PST runs from 22:00 UTC on D to 04:00 UTC on D+1. Slots after 00:00 UTC do not match it, fall through to the weekly-hours check and can be rejected. Unrelated slots that share UTC date D but lie outside the window are rejected.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:110"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The working-hours filter never checks when a slot ends. `end` is computed from `slotStartTime`, the same as `start`.",
+   "description": "Working hours end at 17:00 and a 60-minute slot starts at 16:30. `end` evaluates to 16:30, so the slot passes this check although it runs until 17:30.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:142"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Across a DST change, the new working-hours filter removes valid slots at the edges of the day. `workingHours` uses today's UTC offset, while `getSlots` shifts slot times for the slot date's offset. The same DST shift in `buildSlots` (`packages/lib/slots.ts` line 108) is also applied to override minutes that are already date-correct.",
+   "description": "In December a New York host with 09:00-17:00 hours is viewed for a date in April. The 09:00 EDT slot is 13:00 UTC, but working hours computed with the EST offset start at 14:00 UTC, so the first hour is dropped. An April override is also shifted by an hour and then partly rejected by the override check.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:139"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Slots that only partly overlap an override window are accepted. The check rejects a slot only if it ends at or before the override start, or starts strictly after the override end.",
+   "description": "For an override of 14:00-18:00, a 60-minute slot at 13:30 or at 18:00 passes both conditions and is returned as available.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:118"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The check for a blocked day (override start equal to end) never matches, because `===` compares two different Dayjs objects. A slot starting at or straddling the override's midnight then passes the later tests and returns true.",
+   "description": "A date is marked unavailable (00:00-00:00). A slot starting exactly at that instant has `slotEndTime` after the start and a start that is not after the end. It is treated as inside the override and skips the busy check too.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/slots.ts:114"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pre-existing and not fixed by this change: an override can apply to the wrong invitee day. `activeOverrides` tests the host's wall time, stored as if it were UTC, against the invitee's day bounds.",
+   "description": "A host marks date D unavailable (00:00 stored as D 00:00Z). For a Los Angeles invitee, D 00:00Z falls within day D-1. Day D-1 loses its hours, while day D still shows the normal working hours.",
+   "category": null,
+   "location": "packages/lib/slots.ts:207"
+  }
+ ],
+ "cost_usd": 0.2531714,
+ "duration_seconds": 71.11853218078613
+}

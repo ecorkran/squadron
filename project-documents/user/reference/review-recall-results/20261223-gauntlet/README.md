@@ -2,13 +2,15 @@
 docType: reference
 project: squadron
 dateCreated: 20261223
-dateUpdated: 20261223
+dateUpdated: 20261224
 status: in_progress
 ---
 
 # Claude Code's built-in review against squadron's code review (2026-12-23)
 
-Claude Code's `/code-review` and `haiku-line-pass`, the default code gate, on the 123 held-out pull requests of [Code Gauntlet's bug set](https://github.com/liatrio-labs/claude-code-gauntlet/tree/main/bench) (Apache-2.0): 289 known bugs, ten languages, none of them in the 50 pull requests squadron's reviewers were chosen on. Liatrio published every comment and score of the built-in review on claude-opus-5-6 (high), so that row is theirs.
+Claude Code's `/code-review` and squadron's code reviewers on the 123 held-out pull requests of [Code Gauntlet's bug set](https://github.com/liatrio-labs/claude-code-gauntlet/tree/main/bench) (Apache-2.0): 289 known bugs, ten languages, none of them in the 50 pull requests squadron's reviewers were chosen on. Liatrio published every comment and score of the built-in review on claude-opus-5-6 (high), so that row is theirs.
+
+Outcome: on 2026-12-23 the default code reviewer moved from `haiku-line-pass` to claude-sonnet-5-6 (high) with squadron's instructions (the `sonnet-high-behavior` recipe).
 
 ## Results
 
@@ -22,6 +24,29 @@ Claude Code's `/code-review` and `haiku-line-pass`, the default code gate, on th
 - claude-sonnet-5-6 and `haiku-line-pass` together: 268 (92.7%). Haiku found 14 bugs Sonnet missed; Sonnet found 86 Haiku missed.
 - With its NOTE findings counted too, `haiku-line-pass` found 188.
 - On the 203 bugs that were also found without an AI reviewer the order is the same: 192, 188 and 141.
+
+## Every reviewer, one judge
+
+All rows below except the published one use the second judge (claude-sonnet-5-5, one call a pull request, see Checks). It credits 2 to 5 bugs more than the judge above on the three runs both scored in full, so compare rows within a table only. Except for the built-in rows, each is `sq review code` with squadron's instructions.
+
+| Reviewer | Bugs found (of 289) | High (of 50) | Comments that match a known bug | List price a review | Median time |
+|---|---|---|---|---|---|
+| Built-in, claude-opus-5-6 (high), published | 263 (91.0%) * | 50 | 33% * | $0.56 | 1.1 min |
+| Built-in, claude-sonnet-5-6 (high), limit of 10 | 256 (88.6%) | 50 | 41% | $0.28 | 1.0 min |
+| **claude-sonnet-5-6 (high)** | **252 (87.2%)** | 49 | 49% | $0.31 | 0.9 min |
+| claude-fable-5-2 (high) | 249 (86.2%) | 50 | 50% | $1.33 | 1.7 min |
+| claude-opus-5-6 (high) | 248 (85.8%) | 49 | 51% | $0.64 | 0.8 min |
+| claude-opus-5-5 (high) | 221 (76.5%) | 47 | 48% | $0.38 | 0.9 min |
+| meta/muse-ember-1.1 | 217 (75.1%) | 44 | 41% | $0.03 | 2.1 min |
+| `haiku-line-pass`, run 1 (run 2: 186) | 185 (64.0%) | 43 | 46% | $0.10 | 2.8 min |
+| claude-sonnet-5-5 (high) | 184 (63.7%) | 42 | 38% | $0.15 | 0.5 min |
+| deepseek/deepseek-v4.1-flash-1214 | 184 (63.7%) | 42 | 35% | $0.02 | 3.2 min |
+
+\* Liatrio's own judge.
+
+- Against claude-sonnet-5-6 (high), 95% ranges in points: built-in on the same model -4.9 to +7.5, claude-fable-5-2 -5.2 to +3.3, claude-opus-5-6 -5.0 to +2.4 (ties); claude-opus-5-5 -16.2 to -4.9, meta/muse-ember-1.1 -18.0 to -5.9, `haiku-line-pass` -28.6 to -17.9.
+- The built-in review and squadron's instructions on claude-sonnet-5-6 share 233 bugs; 23 are the built-in's alone and 19 squadron's. Together 275.
+- With the first judge, squadron's instructions on claude-sonnet-5-6 found 247, against 254 for the built-in with its limit and about 268 without. Part of that gap is counting: the built-in's nits are scored and squadron's NOTE findings are not.
 
 ## The 10-finding limit
 
@@ -39,6 +64,7 @@ The rerun found all 65 again and 14 more. With the other 112 reviews unchanged t
 ## Checks
 
 - **Judge:** gpt-6.2-sol at medium effort with Code Gauntlet's prompt, over OpenRouter. On 20 of their stored reviews it gave their verdict on 390 of 402 pairs, and credited 40 bugs where they had 41.
+- **Second judge:** claude-sonnet-5-5, one call for all of a pull request's comments (`judge_batch.py`), on the Claude login. It agrees with the first on 98 to 99% of pairs.
 - **Setup:** the built-in review on claude-opus-5-6 (high), run here on 15 pull requests, found 34 of 38 bugs at $0.54 and 1.1 minutes. The published run found 35 at $0.56 and 1.1 minutes.
 - Claude Code 2.1.357 here, 2.1.354 there. The sandboxes here have no git history.
 
@@ -62,5 +88,5 @@ Read from the transcripts of these runs. It is one agent in one pass, not severa
 ## Files
 
 - `setup.py`: one two-commit sandbox per pull request. `builtin.py`: the built-in review over the sandboxes. `review.py`: a squadron reviewer over them.
-- `judge.py`: matches comments to bugs. `score.py`: the table, beside the published reviewers.
+- `judge.py`: matches comments to bugs, one pair a call. `judge_batch.py`: the second judge. `to_martian.py`: the built-in's reviews of our 50 pull requests in that benchmark's format. `score.py`: the table, beside the published reviewers.
 - Outside git, in `~/.config/squadron/gauntlet-20261223/`: the clone of their repository, the sandboxes, every review and every judge reply.

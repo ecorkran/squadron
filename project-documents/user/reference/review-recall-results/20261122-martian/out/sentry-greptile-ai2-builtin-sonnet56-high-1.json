@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The audit log GET returns 500 for callers who are not superusers and have no organization membership. `organization_context.member` is None for them, and `.has_global_access` is read on every request, even without `optimized_pagination`.",
+   "description": "An API key or internal-integration token with org:write sends a plain GET to the audit log endpoint. It passes the permission check, `request.user.is_superuser` is False, and `None.has_global_access` raises AttributeError. This request worked before the change.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_auditlogs.py:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Any `optimized_pagination=true` request that returns rows crashes. `OptimizedCursorPaginator` copies the integer `Paginator` key functions but orders by `datetime`, so `math.ceil` gets a datetime object; `value_from_cursor` (line 842) would also compare the timestamp column with a raw integer.",
+   "description": "A superuser calls the audit log with `?optimized_pagination=true` on an org with one entry. `build_cursor` calls `get_item_key` and raises `TypeError: must be real number, not datetime.datetime`. A follow-up request with a nonzero cursor value would fail in the database on `datetime <= <int>`.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:838"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Span processing and flushing fail after deploy while old segments remain in Redis. The `span-buf:s:*` keys change from sets to sorted sets under the same names, so ZADD, ZCARD, ZUNIONSTORE and ZSCAN hit WRONGTYPE on existing keys; a rollback fails the same way.",
+   "description": "A segment buffered by the old code with SADD is still queued at deploy time. The new flusher runs ZSCAN on it, and a new span for the same parent runs ZADD on it. Both raise WRONGTYPE, so the consumer and flusher can keep failing until the keys expire (TTL 1 hour).",
+   "category": null,
+   "location": "src/sentry/spans/buffer.py:197"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A crafted cursor with a negative offset returns 500 on the optimized path. It slices the QuerySet with a negative start, which Django rejects, despite the comments here and in `utils/cursors.py` saying the ORM handles it. The same happens for negative-offset previous cursors through line 886 and `BasePaginator` line 182.",
+   "description": "An admin requests `?optimized_pagination=true&cursor=0:-1:0`. `queryset[-1:100]` raises `ValueError: Negative indexing is not supported.` `BasePaginator` now also silently clamps negative forward offsets to 0 and builds the next cursor from the negative value.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:882"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The flusher runs with the wrong page size and ignores a custom `redis_ttl` after the buffer is pickled. `__reduce__` passes `redis_ttl` as the fourth positional argument, which `__init__` reads as `segment_page_size`.",
+   "description": "A `SpansBuffer` with the default `redis_ttl=3600` is pickled into a subprocess. It is rebuilt with `segment_page_size=3600`, so `zscan` uses COUNT 3600 instead of 100, and any custom TTL reverts to 3600.",
+   "category": null,
+   "location": "src/sentry/spans/buffer.py:175"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A previous-page request with a nonzero offset can return one row more than the requested limit. The extra-row trim compares `len(results)` with `offset + limit + extra`, but the slice never returns more than `limit + extra` rows. This is copied from `BasePaginator` line 192 into the new class.",
+   "description": "With `is_prev`, a nonzero value, offset 100, limit 100, and a first row that does not match the cursor value, 102 rows are fetched and neither trim condition fires. `build_cursor` drops one and the page holds 101 rows.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:891"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Oversized segments now lose their oldest spans silently. `zpopmin` emits no metric or log, the old `segment_span_count_exceeded` reporting was removed, and `max_segment_spans` is now unused. Trimmed spans also keep their redirect-hash entries, because `done_flush_segments` only deletes entries for flushed spans.",
+   "description": "A trace sends 5000 spans into one segment. 4000 are discarded with no signal to operators, and their `span-buf:sr` fields remain until the hash expires, which keeps being refreshed while the trace is active.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:63"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A redelivered span can be treated as much newer than it is, so trimming evicts the wrong spans. `zunionstore` sums scores by default for members present in both keys; line 53 does the same.",
+   "description": "The same payload is already in the segment and is zadded again under a parent key after redelivery. The union stores twice its end timestamp, so it outlives genuinely newer spans when the set is trimmed to 1000.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Very deep span trees can now split into several segments. The redirect-following limit dropped from 10000 to 1000, and the comment explaining the limit was removed.",
+   "description": "Parents arrive child-first and build a redirect chain longer than 1000 hops. The lookup stops at an intermediate ID, and the new span is written to a different set from the rest of its trace segment.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The \"advanced\" pagination gate does not restrict the feature to administrators, although the comments say it does. `has_global_access` defaults to True on organization members and reflects team/project access, not an admin role.",
+   "description": "Any member who already passes the org:write check and has the default `has_global_access=True` can select the experimental paginator, including its negative-offset branch.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_auditlogs.py:71"
+  }
+ ],
+ "cost_usd": 0.2581409,
+ "duration_seconds": 70.93528509140015
+}

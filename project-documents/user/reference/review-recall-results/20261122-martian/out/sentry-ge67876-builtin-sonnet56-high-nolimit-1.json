@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The OAuth step gives no CSRF protection, so an attacker can feed their own authorization code into a victim's install flow. `state` is `pipeline.signature`, an MD5 of the view class names that is the same for every user and session.",
+   "description": "An attacker gets the victim's browser to open the setup URL with the attacker's `installation_id`, then `/extensions/github/setup/?code=<attacker code>&state=<constant>`. `github_authenticated_user` becomes the attacker's login, the sender check passes, and the victim's Sentry org is linked to the attacker's GitHub installation. Severity: important.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:402"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reinstalling GitHub can return a 500 because `integration.metadata[\"sender\"]` is read without checking it exists. Rows created before sender was stored lack it, and every UI install erases it: pipeline state has no `sender`, and `ensure_integration` overwrites `metadata`.",
+   "description": "A user installs GitHub through the Sentry UI, removes it from the org so the Integration row remains without an OrganizationIntegration, then installs again with the same installation_id. `metadata[\"sender\"]` raises KeyError. Severity: important.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:503"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new ownership check is skipped when Sentry has no Integration row for the installation_id. The `Integration.DoesNotExist` branch calls `next_step()` without comparing the GitHub user, and `build_integration` only verifies the installation with the app's own credentials.",
+   "description": "An attacker completes OAuth with their own account and passes someone else's installation_id whose `installation.created` webhook is delayed, failed, or has no row. The pipeline finishes and links the victim's GitHub installation to the attacker's Sentry org. Severity: important.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:482"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "GitHub errors during the OAuth step show a 500 instead of the install-failed page. `get_user_info` calls `raise_for_status()`, so the `\"login\" not in ...` guard never handles HTTP errors, and `safe_urlopen` at line 423 is outside the `try`.",
+   "description": "`api.github.com/user` returns 401, 403 (rate limit) or 5xx, or the token endpoint times out. The exception propagates out of `OAuthLoginView.dispatch` and the popup gets a server error. Severity: important.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:434"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The installer check compares GitHub usernames, which can be changed and later claimed by someone else. The webhook already stores the immutable `sender.id`, but `OAuthLoginView` keeps only `login` (line 438).",
+   "description": "The installer renames their account between the webhook and setup and is rejected as inauthentic. If another person registers the released login, that person passes the check for an unclaimed installation. Severity: important.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:503"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Installation lookups can match another provider's row or crash, because `Integration.objects.get(external_id=...)` has no `provider` filter. The new lookup at line 494 repeats this.",
+   "description": "Two providers have an Integration with the same numeric external_id. `get` raises MultipleObjectsReturned and setup returns a 500, or the check runs against the wrong provider's row. Severity: pre_existing.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:478"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`test_installation_not_found` no longer tests a missing installation. It sends a wrong `state` (`ddd023...`), so it stops at the OAuth state check and never reaches the mocked 404.",
+   "description": "A regression in the `ApiError` 404 handling in `build_integration` would pass the test suite. Severity: nit.",
+   "category": null,
+   "location": "tests/sentry/integrations/github/test_integration.py:392"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The short error messages on the install-failed page are no longer picked up for translation. `error()` calls `_(error_short)` on a variable, and message extraction only sees literal strings; the previous code passed literals to `_()`.",
+   "description": "After the next message-catalog extraction, \"GitHub installation pending deletion.\" and the other short errors are missing from the catalogs and appear in English for localized users. Severity: nit.",
+   "category": null,
+   "location": "src/sentry/integrations/github/integration.py:141"
+  }
+ ],
+ "cost_usd": 0.2706828,
+ "duration_seconds": 62.931121826171875
+}

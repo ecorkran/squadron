@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Long topic titles in the docked header no longer truncate and can push the user icons out of place. The flex child of `.contents` is the `header-extra-info` component's wrapper div, not `.extra-info-wrapper`, so `order(2)` does nothing and the wrapper keeps `min-width: auto` around a `nowrap` title.",
+   "description": "[important] Scroll down a topic with a very long title. The wrapper cannot shrink below the full title width, so `text-overflow: ellipsis` on `.topic-link` never applies and the header row overflows. Before this change, `.extra-info-wrapper` with `overflow: hidden` fitted the space left between the floats.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic.scss:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The header's icon panel and logo can now be squeezed when the docked title is long. Both are flex items with the default `flex-shrink: 1`, and the panel's floated children can wrap once it narrows.",
+   "description": "[important] A user scrolls a long-titled topic. The row runs out of space, `.panel` shrinks toward its min-content width (its widest float), and the icons or login buttons stack vertically below the 60px header. The logo can be compressed too.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/header.scss:35"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On mobile, the custom message on a small action is pulled left over the icon or off the screen edge. `margin-left: -40px` offset the old `4em` left padding on `.small-action-desc`, which this change reduces to `1.5%`. The `margin-top: -5px` on `.small-action.time-gap .topic-avatar` (line 531) is a similar leftover that now throws off centring.",
+   "description": "[important] A moderator closes a topic with a message and it is viewed on mobile. `.custom-message` starts about 40px left of its container and overlaps the lock icon.",
+   "category": null,
+   "location": "app/assets/stylesheets/mobile/topic-post.scss:521"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The edit and delete buttons on small-action posts no longer sit at the right edge of the row. `.small-action` is now a flex container and `.small-action-desc` has no `flex-grow`, so it shrinks to its content and the `float: right` buttons land just beside the text.",
+   "description": "[important] Staff view a short entry such as \"closed 2 days ago\" in the 755px desktop row. The buttons appear in the middle of the row, at a different position for each entry depending on text length.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:279"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A small-action custom message with wide content can overflow the post column. `.small-action-desc` is now a flex item with `min-width: auto`, so it cannot shrink below its widest unbreakable content.",
+   "description": "[important] A moderator's close or archive message contains a long code line or unbroken URL. The description grows past the 755px row (or the mobile viewport) instead of wrapping or scrolling inside it.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:280"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The header layout breaks on older browsers the README still lists (IE9 as minimum, Safari 5.1+, Firefox 16+). The `float` rules on `.title` and `.panel` were removed in favour of flexbox and `margin-left: auto`, which IE9 lacks and the old box model handles differently. The `align-items` mixin also has no `-moz-box-align`.",
+   "description": "[important] In IE9 `display: flex` is ignored, so the logo block and the panel stack vertically and the icons fall outside the fixed-height header. In the legacy `-webkit-box` and `-moz-box` engines the panel is likely not pushed to the right.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/header.scss:37"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Small-action text can sit higher than the avatar next to it. The `padding-top: 4px` on `.small-action-desc > p` was removed, and `align-items: center` centres the whole description box, not the text against the floated avatar inside it.",
+   "description": "[nit] A status entry with the 25px small avatar and a one-line description shows the text top-aligned against the avatar, not vertically centred on it.",
+   "category": null,
+   "location": "app/assets/stylesheets/common/base/topic-post.scss:301"
+  }
+ ],
+ "cost_usd": 0.267003,
+ "duration_seconds": 87.7087140083313
+}

@@ -2,7 +2,7 @@
 docType: reference
 project: squadron
 dateCreated: 20261113
-dateUpdated: 20261223
+dateUpdated: 20261224
 status: draft
 ---
 
@@ -597,6 +597,8 @@ Scripts, outputs, grades and the writer report: `20261222-models56/` (README the
 
 ### Code review, 50 public PRs
 
+> **Corrected 2026-12-24, see section 25.** This table was scored from finding titles only, which undersold some models more than others. Do not use its order or its conclusions.
+
 Method as section 21, titles only, judged by claude-sonnet-5-5 for every row, so the figures do not compare with section 21's (judge Claude Sonnet 4.5). The 5.5 reviews are the stored ones of 2026-12-07 and `haiku-line-pass` those of 2026-12-15.
 
 | Reviewer | Run | Recall | Precision | Critical + high (of 66) | False flags | $/review |
@@ -664,3 +666,40 @@ Task files (924, 929, 930, 934), 16 pairs per writer:
 - Position consistency: designs 74% (claude-opus-5-5 (high)) and 94% (claude-fable-5-2 (high)); tasks 95% and 92%.
 - 22 records were first stored as failed: `phase_accepted` read a design accepted on its first review, whose writer then answered the concerns, as not accepted. Their outcomes were corrected to accepted with one round.
 - Small sample: 5 designs and 4 task files, Claude judges only.
+
+## 25. Code reviewers scored on whole findings (2026-12-24)
+
+### What was wrong
+
+Sections 21 to 24 gave the judge each finding's title and nothing else. A finding whose title is vague and whose text names the bug scored as a miss. claude-sonnet-5-6 (high) was hit hardest because it groups related bugs under one short title. Its run 1, of 139 bugs: 77 found with titles and the usual judge, 81 with titles and openai/gpt-6.2-sol, 99 with whole findings and openai/gpt-6.2-sol. `haiku-line-pass` went 88, 90, 94. So the titles cost claude-sonnet-5-6 (high) 18 bugs (13 points) and `haiku-line-pass` 4. From now on code reviews are scored on the whole finding.
+
+### Our 50 public PRs, 139 bugs, whole findings
+
+Stored reviews of sections 21 to 24, plus new built-in runs. One judge for every row: claude-sonnet-5-5, one call per PR (`20261223-gauntlet/judge_batch.py`).
+
+| Reviewer | Bugs found, by run |
+|---|---|
+| claude-fable-5-2 (high) | 117 |
+| meta/muse-ember-1.1 | 113, 114 |
+| Claude Code's built-in review, claude-sonnet-5-6 (high), no finding limit | 111 |
+| `ember-deepseek` | 111 |
+| claude-sonnet-5-5 (high) | 118, 104 |
+| deepseek/deepseek-v4.1-flash-1214 | 108 |
+| claude-sonnet-5-6 (high) | 108, 106 |
+| Claude Code's built-in review, claude-opus-5-6 (high), limit of 10 | 106 |
+| claude-opus-5-5 (high) | 105, 106 |
+| claude-opus-5-6 (high) | 104, 103 |
+| `haiku-line-pass` | 99, 102 |
+| claude-haiku-5-5 (xhigh) | 100, 93 |
+| openai/gpt-6.2-sol | 67 |
+
+- Section 24 had `haiku-line-pass` above claude-sonnet-5-6 (high) and level with claude-opus-5-6 (high). On whole findings it is below both.
+- Two runs of claude-sonnet-5-5 (high) differ by 14 bugs, so gaps of a few bugs here mean nothing.
+
+### 123 other public PRs, 289 bugs
+
+A larger set that no squadron reviewer was chosen on: `20261223-gauntlet/README.md`. claude-sonnet-5-6 (high) found 252, `haiku-line-pass` 185, meta/muse-ember-1.1 217. claude-fable-5-2 (high) and claude-opus-5-6 (high) tie with claude-sonnet-5-6 (high) at four times and twice its price.
+
+### Decision
+
+Code review moved from `haiku-line-pass` to claude-sonnet-5-6 (high) on 2026-12-23, as the `sonnet-high-behavior` recipe: the same model and instructions with the category filter kept. The gain is large on the 123 (67 bugs) and small on our 50 (about 6). Not measured: the recipe's own gate, meaning how many P6 fix rounds it starts compared with `haiku-line-pass`.

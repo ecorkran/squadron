@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Requests that arrive while the asset cache is cold each re-read and re-parse the manifest, one after another. GetWebAssets drops the read lock, takes the write lock at line 48, and never checks again whether another goroutine has already filled the cache.",
+   "description": "After a production restart, N concurrent page loads all see a nil cache under RLock. They then queue on Lock(), and each one opens and decodes assets-manifest.json even though the first already cached it. The last request waits for about N file reads and parses. Before this change those reads ran in parallel.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:48"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "All callers now wait on each other's disk I/O whenever the cache is not usable. The exclusive lock is held by `defer` across the file open, the JSON decode and the CDN URL work. This happens on every request in dev mode, and on every request in production while the manifest is missing or invalid, because failures are never cached.",
+   "description": "With app_mode=development, or a production instance whose assets-manifest.json is missing, concurrent index, frontend-assets and panic-recovery requests run strictly one at a time through GetWebAssets. One slow read, such as on a network-mounted static root, stalls all of them. A waiting request cannot give up when its context is cancelled, because Lock() ignores ctx.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:49"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A failed manifest read can wipe out a good cached value and return an error to a request that could have been served. Line 69 assigns `result` to the global cache without checking `err`, so a nil result replaces valid assets. This is reachable in production when several cold-start requests are queued on the write lock.",
+   "description": "Requests A and B both see an empty cache. A loads the manifest and caches it. B then gets the lock and its read fails, for example because of too many open files or a manifest being replaced during a deploy. B sets the cache back to nil and returns an error, and later requests must hit the disk again and fail until a read succeeds.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:69"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A CDN configuration error is silently ignored, and assets are served from the local server instead. GetWebAssets discards the error from `cfg.GetContentDeliveryURL` and then caches the result without the CDN prefix for the life of the process.",
+   "description": "cdn_url is configured but BuildVersion is empty, so GetContentDeliveryURL returns \"BuildVersion is not set\". The error is dropped, the non-CDN asset paths are cached, and every page bypasses the CDN with nothing in the logs to explain why.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:62"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Nothing tests the new locking and caching behaviour. The tests in webassets_test.go call only readWebAssetsFromFile and readWebAssetsFromCDN, never GetWebAssets.",
+   "description": "If the mutex is later removed or misplaced, the data race on entryPointAssetsCache returns and the package's tests still pass. The missing re-check after Lock() also goes unnoticed today: concurrent cold callers get different pointers and no test fails.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:40"
+  }
+ ],
+ "cost_usd": 0.23533099999999996,
+ "duration_seconds": 40.39626407623291
+}

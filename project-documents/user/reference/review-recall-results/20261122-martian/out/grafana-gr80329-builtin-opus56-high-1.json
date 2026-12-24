@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Every cleanup job now runs once a minute instead of every 10 minutes, on every Grafana instance. The ticker in `Run` was changed to `time.Minute * 1`, which looks like leftover debugging, while `clean` still has a 9-minute timeout sized for the old interval.",
+   "description": "On any production install, snapshots, dashboard versions, images, annotations, short URLs and query-history row-limit queries hit the database 10x as often. If a pass takes over a minute (up to the 9-minute timeout), a tick is already waiting, so heavy deletes run back to back and add the lock contention this change tries to reduce. The image-rendering docs also still say the job runs every 10 minutes.",
+   "category": null,
+   "location": "pkg/services/cleanup/cleanup.go:77"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Normal annotation cleanup floods the server log with ERROR lines, including the full list of deleted IDs. `r.log.Error` is called before and after each batch even when `err` is nil or nothing was found; the same mistake is at lines 537, 554, 557, 576 and 579.",
+   "description": "With `max_annotations_to_keep` set and nothing to delete, each cycle still writes two ERROR lines per annotation type. Cleaning 1M rows at the default batch size of 100 writes about 20,000 ERROR lines, each fetch line listing 100 IDs. A batch size of 32767 puts hundreds of KB in one line. Alerts on error-level logs fire although nothing failed.",
+   "category": null,
+   "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Annotation cleanup stops working on MySQL and PostgreSQL when `cleanupjob_batchsize` is above 65535. `deleteByIDs` binds one placeholder per ID, and both databases cap a statement at 65535 parameters; only SQLite has a workaround. The old sub-query delete had no such limit.",
+   "description": "`cleanupjob_batchsize = 100000` on PostgreSQL or MySQL with more than 65535 expired annotations: the DELETE fails with a too-many-parameters/placeholders error. `CleanAnnotations` returns the error, the remaining types and the tag cleanup are skipped, and every later cycle fails the same way, so the table grows without bound.",
+   "category": null,
+   "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:615"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Large SQLite cleanup batches waste CPU and memory building the ID list. The loop in `deleteByIDs` rebuilds the whole `values` string with `fmt.Sprintf` for each ID, so the cost is quadratic in the batch size.",
+   "description": "SQLite with a batch size of 32767, as in the new test: each full batch copies a string that grows to roughly 200 KB about 32,000 times, which is gigabytes of short-lived allocations per batch and heavy garbage collection during cleanup.",
+   "category": null,
+   "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:611"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With several Grafana instances on one database, an instance can stop cleaning while expired rows remain. The fetch and delete are now separate statements and `cleanUpOldAnnotations` takes no server lock, so another instance can delete the fetched IDs first; `untilDoneOrCancelled` then sees 0 affected rows and treats the work as done.",
+   "description": "Instances A and B both fetch IDs 1-100. A deletes them, B's DELETE affects 0 rows, and B leaves the loop although thousands of expired rows remain. If B's total is 0, it also skips `CleanOrphanedAnnotationTags`. The leftover rows wait for A or for a later cycle.",
+   "category": null,
+   "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:656"
+  }
+ ],
+ "cost_usd": 0.37825299999999995,
+ "duration_seconds": 54.79155993461609
+}

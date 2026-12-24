@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A hung flusher process is never killed, so its replacement runs alongside it on the same shards. In `_ensure_processes_alive`, `isinstance(process, multiprocessing.Process)` is always False, because processes made by the \"spawn\" context are `SpawnProcess`, which derives from `BaseProcess` and not `multiprocessing.Process`; the old code called `kill()` unconditionally. The same check at line 346 in `join()` means `terminate()` never runs either.",
+   "description": "A flusher blocks on Kafka for more than `max-unhealthy-seconds` (60s). The parent records cause=hang, skips `kill()`, and spawns a second process for the same shards. When the first unblocks, both read the same `span-buf:q:<shard>` queues and produce duplicate segments. Each further hang leaks another process, up to 11 per process index. On shutdown, processes still running at the deadline are not terminated.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:254"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On shutdown, flusher processes later in the list can be left running with no attempt to terminate them. In `join()`, the new `break` leaves the loop once the deadline has passed, which also skips the `terminate()` call for every remaining process; the old code always reached its terminate step.",
+   "description": "The consumer runs with `--flusher-processes 4` and rebalances with a join timeout. `next_step.join(timeout)` or a slow process 0 uses up the deadline, so the loop breaks before processes 1 to 3 are handled. They keep flushing shards that another consumer may already own, which produces duplicate segments. This remains even after the `isinstance` check is corrected.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:341"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Running more flusher processes silently multiplies the `spans.buffer.max-flush-segments` limit. `_create_process_for_shards` gives each process its own `SpansBuffer(shards)`, and `flush_segments` divides the limit by that buffer's shard count only, so each process gets the full limit. The per-shard limit that triggers backpressure rises by the same factor.",
+   "description": "A consumer has 8 shards and the default limit of 500. With one process each shard loads up to 63 segments per cycle. With `--flusher-processes 8` each shard loads up to 500, so the consumer loads up to 4000 segments at once. Memory use can rise about 8 times, and `any_shard_at_limit` needs a threshold of 500 instead of 63, so backpressure starts much later.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:93"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Joining with a timeout of 0 waits forever instead of returning at once. In `join()`, `if timeout` treats 0 as \"no timeout\", so `deadline` becomes None and the wait loop has no limit. The new loop repeats this unlimited wait for each process.",
+   "description": "The caller runs `join(timeout=0)` or `join(0.0)` while a flusher process is stuck on a Kafka produce future. `deadline` is None, so `while process.is_alive()` never ends and the consumer hangs on shutdown.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:332"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`--flusher-processes` accepts 0 and negative numbers, with surprising results. `max_processes or len(assigned_shards)` in `SpanFlusher.__init__` turns 0 into one process per shard, and a negative number crashes the constructor.",
+   "description": "`--flusher-processes 0` on a consumer with 64 partitions starts 64 processes, although the help text calls the option a maximum. `--flusher-processes -1` gives `num_processes = -1` and an empty shard map; `i % -1` is 0, so `process_to_shards_map[0]` raises KeyError when partitions are assigned.",
+   "category": null,
+   "location": "src/sentry/consumers/__init__.py:434"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Flusher timers cannot be grouped by one common tag. In `main`, `spans.buffer.flusher.wait_produce` is tagged `shards`, while `spans.buffer.flusher.produce` and `spans.buffer.segment_size_bytes` use `shard` for the same comma-joined value.",
+   "description": "A dashboard groups the produce and wait_produce timers by `shard`. The wait_produce series has no `shard` tag, so it shows as untagged and the two cannot be compared per process.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:199"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One unhealthy process is now counted several times in `spans.buffer.flusher_unhealthy`. `_ensure_processes_alive` increments the metric once per shard, where it used to increment once per restart.",
+   "description": "With the default single flusher process and 32 assigned shards, one crash adds 32 to the counter instead of 1. Alerts with thresholds set on restart counts fire after a single restart.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:242"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The Redis memory check repeats the same cluster-wide query for every flusher process. In `submit()`, each buffer's `get_memory_info()` runs `INFO` against the same Redis cluster, so the results are identical and are only added together. The ratio stays correct but the cost grows with the process count.",
+   "description": "With `spans.buffer.max-memory-percentage` below 1.0 and 16 flusher processes, each submitted batch sends 16 rounds of `INFO` to every Redis node instead of one. That adds latency to the consumer's main thread, and `used` and `available` are both 16 times too large.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:300"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`_create_process_for_shard` is never called anywhere in `src` or `tests`. It also starts a new process without stopping the existing one, although its comment says it restarts the process.",
+   "description": "Someone later calls `_create_process_for_shard(shard)` to restart a shard as the comment describes. The old process keeps running and is no longer tracked, so two processes flush the same shards and produce duplicate segments.",
+   "category": null,
+   "location": "src/sentry/spans/consumers/process/flusher.py:127"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The wait added to `test_basic` does nothing, so the test can still fail at random. The test replaces `time.sleep` with a no-op at line 15, so `time.sleep(0.1)` returns at once and gives the flusher thread no time.",
+   "description": "On a loaded CI machine the flusher thread does not run a full cycle between the drift change and `step.join()`, which sets `stopped`. The thread exits without flushing, and `(msg,) = messages` raises ValueError because the list is empty.",
+   "category": null,
+   "location": "tests/sentry/spans/consumers/process/test_consumer.py:62"
+  }
+ ],
+ "cost_usd": 0.42709719999999995,
+ "duration_seconds": 54.09069895744324
+}

@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Every HTML topic page loses its `<link rel=\"canonical\">` tag. `perform_show_response` now calls `render :show` explicitly, but `show` only calls `canonical_url` after `perform_show_response` returns, so `@canonical_url` is nil when the layout renders.",
+   "description": "GET /t/some-topic/123 as HTML: `render :show` renders the layout immediately, `canonical_link_tag` returns '' because `@canonical_url` is unset, and only then does line 87 set it. Before this change the implicit render ran after the action finished, so the tag was present. Search engines now see paginated and per-post URLs with no canonical link.",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:500"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Unsubscribing returns a 500 when the user has no `topic_users` row for the topic. `TopicUser.find_by` returns nil and `tu.notification_level` is then called on it.",
+   "description": "A logged-in user opens /t/slug/123/unsubscribe for a topic they never visited, for example from an email forwarded by someone else or after logging in with a second account. `tu` is nil, so the request raises NoMethodError and shows an error page.",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:107"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The page says \"You will stop receiving notifications\", but watching or tracking users are only lowered to `regular`, which still sends notifications. Private message participants, mailing-list-mode users, and anyone replied to or mentioned keep getting emails after the first click.",
+   "description": "A user watching a private message clicks the unsubscribe link and is set to `regular`. `PostAlerter#after_create_post` skips allowed users only for some `tracking` cases, and `create_notification` skips only `muted`, so every new message still notifies and emails them. `NotifyMailingListSubscribers` likewise excludes only `muted` users.",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:108"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An unsubscribe can be silently undone the next time the user reads the topic. `tu.save!` bypasses `TopicUser.change`, so `notifications_reason_id` and `notifications_changed_at` are not set and open tabs get no MessageBus update.",
+   "description": "A user at `regular` with a null `notifications_reason_id` clicks unsubscribe and becomes `muted`. They later read the topic past the auto-track threshold. The SQL in `update_last_read` sees `notifications_reason_id is null` and sets `notification_level` to `tracking`, so the mute is lost.",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:113"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A plain GET changes the user's notification level, and repeating it gives a different result: the first load sets `regular`, the second sets `muted`. Browser refresh, back or session restore, link prefetchers, and cross-site `<img>` or link requests can all trigger it with no CSRF protection. The no-slug route on line 441 leads to the same action.",
+   "description": "A watching user clicks the email link and is set to `regular`, then refreshes the page and is silently set to `muted`, so they stop getting even direct replies and mentions. Separately, a page or post that embeds `<img src=\"https://forum/t/slug/123/unsubscribe\">` changes the level for every logged-in viewer.",
+   "category": null,
+   "location": "config/routes.rb:440"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Following an unsubscribe link inside the app shows \"You will stop receiving notifications\" without unsubscribing the user. The Ember route's `model` hook loads `/t/:id.json`, which is the `show` action, and never calls the server's `unsubscribe` action. The level only changes on a full page load.",
+   "description": "A user clicks a /t/slug/123/unsubscribe link in a post or message on the forum. The click interceptor routes it through Ember to `topicUnsubscribe`, which fetches /t/123.json and shows the success text. The `topic_users.notification_level` value is unchanged and emails continue.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:6"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Clicking the email unsubscribe link while logged out sends the user to the homepage with no message, and nothing is unsubscribed. `ensure_logged_in` raises `NotLoggedIn`, and for HTML GET requests `ApplicationController` redirects to `/`. That homepage request also overwrites the `destination_url` cookie.",
+   "description": "A user opens a notification email on a phone with no forum session and clicks \"click here\" to stop notifications. They land on `/`, whose own request saves `/` as the post-login destination. After logging in they are not taken back to the unsubscribe page and still receive the emails.",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:28"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After visiting the unsubscribe page, the notification reason text disappears from that topic's own page for the rest of the session. `store.createRecord` with an id returns the shared cached topic, and setting `details.notificationReasonText` to null permanently replaces the computed property on it.",
+   "description": "A user opens /t/slug/123/unsubscribe, then navigates in-app to /t/slug/123. The topic route gets the same record from the store, `notificationReasonText` is still null, and the explanation under the notification button stays blank even after changing the level.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:14"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A JSON unsubscribe request with an outdated slug is redirected to the HTML page instead of the JSON one. The redirect uses `unsubscribe_url` and drops the `.json` extension, unlike `redirect_to_correct_topic`, which adds it back.",
+   "description": "An API client requests /t/old-slug/123/unsubscribe.json after the topic was renamed. It gets a 301 to /t/new-slug/123/unsubscribe and receives an HTML page, so JSON parsing fails.",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:102"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Emails built with `add_unsubscribe_link: true` but no `unsubscribe_url` can now fail to build. The English `unsubscribe_link` text requires `%{unsubscribe_url}`, and `MessageBuilder` gives it no default; the existing spec had to be changed to pass one. The same translation is used in `body` on line 90.",
+   "description": "A plugin or other mailer calls `build_email(to, body: '...', add_unsubscribe_link: true)`, which worked before. `I18n.t('unsubscribe_link', template_args)` now has no value for `unsubscribe_url`, so it raises a missing interpolation error or sends a broken \"click here\" link. In-tree callers already pass the URL, so check external ones.",
+   "category": null,
+   "location": "lib/email/message_builder.rb:67"
+  }
+ ],
+ "cost_usd": 0.6086656,
+ "duration_seconds": 76.25312900543213
+}

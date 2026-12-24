@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A misconfigured install with two full crypto providers now starts silently with an arbitrary one, possibly non-FIPS crypto in a FIPS deployment. Default, FIPS1402 and Elytron all return order() 200, so the stable sort leaves ServiceLoader/classpath order to decide, and the old \"Multiple crypto providers\" error is gone (only a debug log remains).",
+   "description": "keycloak-crypto-default and keycloak-crypto-fips1402 are both on the classpath. Previously init threw IllegalStateException; now whichever is listed first is used, so DefaultCryptoProvider can serve a deployment meant to be FIPS. The ignored provider's constructor has still run, including any java.security provider registration it does.",
+   "category": null,
+   "location": "common/src/main/java/org/keycloak/common/crypto/CryptoIntegration.java:57"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new ECDSA test can pass while signature conversion is wrong. It uses the JDK's default EC curve (256 or 384 bit, depending on JDK) for ES256, ES384 and ES512, only compares a round trip and never verifies a signature.",
+   "description": "With a 384-bit default key, the ES256 case silently truncates the 48-byte r and s to 32 bytes and still passes the round trip. No case uses P-521, so real ES512 sizes (66-byte r and s) are never tested.",
+   "category": null,
+   "location": "authz/client/src/test/java/org/keycloak/authorization/client/test/ECDSAAlgorithmTest.java:42"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Malformed DER can raise unchecked exceptions instead of the IOException the method declares. readLength returns -1 for indefinite length and readInteger passes it to read(), and a zero-length INTEGER reaches new BigInteger(empty).",
+   "description": "asn1derToConcatenatedRS on an element encoded as 02 80 throws NegativeArraySizeException, and 02 00 throws NumberFormatException, so a caller catching IOException misses both.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/ASN1Decoder.java:133"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An out-of-tree CryptoProvider now fails to compile, or fails at detection time if already compiled and another provider is present. order() was added as an abstract interface method.",
+   "description": "A custom provider built against the previous interface sits next to another provider, and sorting by CryptoProvider::order throws AbstractMethodError during CryptoIntegration.init.",
+   "category": null,
+   "location": "common/src/main/java/org/keycloak/common/crypto/CryptoProvider.java:46"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "concatenatedRSToASN1DER contains two statements that do nothing. Lines 114-115 encode r and s into new ASN1Encoder instances and discard them before encoding both again.",
+   "description": "No wrong output; each conversion does redundant allocations, and a reader may think these calls affect the encoded sequence.",
+   "category": null,
+   "location": "authz/client/src/main/java/org/keycloak/authorization/client/util/crypto/AuthzClientCryptoProvider.java:114"
+  }
+ ],
+ "cost_usd": 0.4204746,
+ "duration_seconds": 88.00519704818726
+}

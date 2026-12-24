@@ -1,0 +1,83 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Audit log requests with optimized_pagination=true return a 500 whenever there are rows. OptimizedCursorPaginator copies the numeric Paginator's get_item_key and value_from_cursor, but the endpoint orders by the datetime column.",
+   "description": "A superuser or global-access member sends ?optimized_pagination=true. build_cursor calls math.floor or math.ceil on a datetime and raises TypeError. A request with a numeric cursor value would also compare the timestamptz column with a raw integer and fail in the database.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:838"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Span processing and flushing fail with WRONGTYPE for buffers that are live during deployment. The keys change from sets to sorted sets under the same span-buf:s: names, and zadd, zcard, zscan and zunionstore (in buffer.py and add-buffer.lua) all reject old set keys.",
+   "description": "An old consumer creates span-buf:s:{p:t}:x with SADD, with a TTL of up to 1h. The new consumer then runs ZADD on it, or ZSCAN when flushing it, and Redis raises WRONGTYPE. The pipeline raises, so processing or flushing fails and can keep failing while the queue still references the key. Old consumers hitting new keys during a rolling deploy fail the same way.",
+   "category": null,
+   "location": "src/sentry/spans/buffer.py:197"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Audit log requests from callers without an organization membership now return a 500, even without optimized_pagination. enable_advanced is always evaluated and reads organization_context.member.has_global_access, but member can be None.",
+   "description": "An API key or integration token with org:write, whose user is not an organization member and not a superuser, calls GET audit-logs. `False or None.has_global_access` raises AttributeError.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_auditlogs.py:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A negative cursor offset on the optimized path returns a 500. The new branch deliberately slices the queryset with a negative start, which Django does not support, despite the comment saying it does.",
+   "description": "?optimized_pagination=true&cursor=0:-1:0 runs queryset[-1:100]. Django raises ValueError('Negative indexing is not supported.'), which paginate() does not catch.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:877"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Segments with more than 1000 spans are now silently truncated, with no log or metric. zpopmin drops the spans with the earliest end timestamps, which can include the segment root, and the old segment_span_count_exceeded check in buffer.py was removed, leaving max_segment_spans unused.",
+   "description": "A segment receives 1500 spans and 500 are discarded without any signal. If the root ends before its async children, or clocks are skewed, the root is discarded while the hrs flag stays set, so the segment is flushed with no is_segment span.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:63"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Very deep traces can now be split into separate or orphaned segments at a tenth of the previous depth. The redirect-following limit dropped from 10000 to 1000, and the comment documenting the limitation was removed.",
+   "description": "Arrival order builds a redirect chain longer than 1000 hops. The loop stops at an intermediate span ID, and the span is stored under a set key that was already merged away, so it is flushed as a separate fragment.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The flusher's unpickled SpansBuffer scans with a page size of 3600 instead of 100. __reduce__ passes redis_ttl as the fourth positional argument, which is segment_page_size; this now controls the ZSCAN count.",
+   "description": "The buffer is pickled into the flusher process. There segment_page_size is 3600 and redis_ttl falls back to its default, so custom settings are lost and each ZSCAN can load far more data before max_segment_bytes is checked.",
+   "category": null,
+   "location": "src/sentry/spans/buffer.py:174"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A previous-page cursor with a negative offset still returns a 500 on endpoints using BasePaginator. The change clamps only forward cursors, although the new comment says negative offsets are allowed and safe. Forward cursors are now clamped while build_cursor still uses the negative offset.",
+   "description": "cursor=0:-5:1 runs queryset[-5:...] and raises ValueError. cursor=<v>:-5:0 silently reads from offset 0, and if the key value is unchanged the next cursor offset is -5 + limit, so rows repeat.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:182"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Previous-page queries can keep the wrong sort direction on a queryset that is already ordered descending. build_queryset assigns to queryset.query.order_b instead of order_by, and the new OptimizedCursorPaginator also relies on this method.",
+   "description": "A queryset already has order_by('-key') and ascending order is needed. The flipped ordering is written to an unused attribute, so the query stays descending and returns the wrong page.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:105"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A redelivered span can get a doubled timestamp and then be treated as the newest when trimming. zunionstore sums the scores of members present in both sets (also at line 53).",
+   "description": "The same payload exists in both the parent set and the span's own set after a redelivery. Its score becomes twice the end timestamp, so zpopmin keeps it and drops legitimate spans instead.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Redirect entries for trimmed spans are never removed at flush time. done_flush_segments only HDELs the span IDs of flushed payloads, so entries for spans dropped by zpopmin remain until the hash expires, and each new span in the trace refreshes that TTL.",
+   "description": "A long-running trace with oversized segments accumulates stale span-buf:sr entries. A late child of a dropped span is still redirected to the already flushed segment key.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:63"
+  }
+ ],
+ "cost_usd": 0.2836854,
+ "duration_seconds": 74.56535291671753
+}

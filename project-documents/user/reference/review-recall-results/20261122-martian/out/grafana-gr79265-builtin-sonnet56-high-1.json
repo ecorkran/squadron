@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A device rejected for exceeding the limit gets in on its next request. tagDeviceUI caches the device key before CreateOrUpdateDevice runs, so for about 29 minutes later calls hit the cache and return nil; DB errors and cancelled request contexts also leave an unrecorded device cached.",
+   "description": "device_limit=1 with one device already registered. A new device's first request gets ErrDeviceLimitReached (401). Its second request, or a parallel one, finds the cache key, skips the store and is authenticated anonymously, so the limit is not enforced.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/impl.go:87"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Anonymous clients can ignore the device limit by not sending X-Grafana-Device-Id. TagDevice returns nil when the header is empty, or when the client IP cannot be parsed, and Authenticate then grants access.",
+   "description": "The limit is reached and a script or curl calls the API with no X-Grafana-Device-Id header. TagDevice returns nil and the request is served anonymously and never counted.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/impl.go:120"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The number of devices can exceed the configured limit under concurrent traffic. CreateOrUpdateDevice runs COUNT and then INSERT in separate sessions with nothing atomic between them.",
+   "description": "device_limit=10 with 9 active devices. Five new devices arrive at once, each reads count=9 and each inserts, leaving 14 devices.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:115"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An already registered device can be rejected as over the limit when several instances have clock skew. updateDevice only matches rows with updated_at no later than this request's time plus one minute, and zero rows is reported as ErrDeviceLimitReached.",
+   "description": "HA setup at the limit, where instance A's clock is 2 minutes ahead of B's. A updates device X, then B handles X after its own cache misses. The UPDATE matches 0 rows and X gets 401.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:81"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Anonymous page loads can now stall on the database, even with the default unlimited setting. TagDevice used to run in a goroutine with a 2-minute timeout and panic recovery, and now runs inline in Authenticate for every uncached device.",
+   "description": "The database is slow or SQLite is locked. Each uncached anonymous request waits for the upsert (plus a COUNT when a limit is set) before being served, and a panic in tagging now reaches the request path.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/client.go:44"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A user blocked by the device limit sees only a generic Unauthorized with no reason. ErrDeviceLimitReached is a plain fmt.Errorf, so the auth middleware falls back to 401 with the default status text.",
+   "description": "A new anonymous visitor hits the limit. The API returns 401 \"Unauthorized\", and neither the user nor the frontend can tell this apart from a missing login.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/anonstore/database.go:18"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Administrators cannot discover the new [auth.anonymous] device_limit option. It is read here but is absent from conf/defaults.ini, conf/sample.ini and the configuration docs.",
+   "description": "An operator reading the shipped config files or docs has no way to learn that the setting exists or what its values mean.",
+   "category": null,
+   "location": "pkg/setting/setting.go:1654"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The DI graph still registers a store constructor it can no longer satisfy. wire.go keeps anonstore.ProvideAnonDBStore and its AnonStore binding, but the constructor now needs an int64 that has no provider, while the service builds its own store.",
+   "description": "A later change asks wire for anonstore.AnonStore, and wire generation fails with no provider found for int64.",
+   "category": null,
+   "location": "pkg/server/wire.go:374"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Frontend code cannot use config.anonymousDeviceLimit as a number through GrafanaBootConfig. The initializer `= undefined` with no annotation does not give the field the interface's `number | undefined` type.",
+   "description": "A consumer writes `config.anonymousDeviceLimit > 0` and gets a type error, or loses type checking, because the field is inferred from `undefined` alone.",
+   "category": null,
+   "location": "packages/grafana-runtime/src/config.ts:97"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The limit test would still pass if known devices could never be updated at the limit. TestIntegrationBeyondDeviceLimit only checks that a new device is rejected, not that the registered one is still accepted and updated.",
+   "description": "A broken WHERE clause or time-argument mismatch in updateDevice matches no rows, locking out every existing device at the limit while the test stays green.",
+   "category": null,
+   "location": "pkg/services/anonymous/anonimpl/anonstore/database_test.go:51"
+  }
+ ],
+ "cost_usd": 0.2338077,
+ "duration_seconds": 71.12982177734375
+}

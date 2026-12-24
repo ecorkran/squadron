@@ -1,0 +1,34 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Routine annotation cleanup fills server logs with Error entries, including the full list of IDs in each batch, even on success or when there is nothing to delete. The same leftover debug logging is at lines 537, 554, 557, 576 and 579.",
+   "description": "With any max_age or max_count configured, each cycle logs at Error at least twice per cleanup loop, with err=nil. This can trigger log-based alerts. With cleanupjob_batchsize=32767 and a large backlog, single log lines carry tens of thousands of IDs.",
+   "category": null,
+   "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:534"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "All background cleanup jobs now run every minute instead of every 10 minutes. This comes from changing the shared ticker in CleanUpService.Run, which affects temp files, snapshots, dashboard versions, images, annotations, invites, short URLs and query history, not only annotations. It looks like a debugging leftover.",
+   "description": "Every Grafana instance issues the cleanup SELECT and DELETE queries 10 times as often. This adds database load and lock contention on large installations, and multiplies the new per-batch Error logs.",
+   "category": null,
+   "location": "pkg/services/cleanup/cleanup.go:77"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Annotation cleanup can fail permanently on PostgreSQL or MySQL when cleanupjob_batchsize is above 65535, because deleteByIDs binds one placeholder per ID. The previous single subquery DELETE had no such limit, and the setting is not capped.",
+   "description": "cleanupjob_batchsize=100000 with more than 65535 rows eligible: the driver or server rejects the DELETE for too many parameters. Nothing is deleted, CleanAnnotations returns the error, and every later cycle fails the same way, so the later annotation types and orphaned tags are not processed either.",
+   "category": null,
+   "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:615"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cleanup on SQLite with a batch size above 999 wastes large amounts of CPU and memory while building the DELETE statement. The loop calls fmt.Sprintf on the whole accumulated string for every ID, so the cost grows quadratically.",
+   "description": "cleanupjob_batchsize=32767 with a full batch: the loop repeatedly copies a string that grows to about 200 KB, allocating gigabytes in total for a single batch, and repeats this for each following batch.",
+   "category": null,
+   "location": "pkg/services/annotations/annotationsimpl/xorm_store.go:611"
+  }
+ ],
+ "cost_usd": 0.19849889999999998,
+ "duration_seconds": 51.18550109863281
+}

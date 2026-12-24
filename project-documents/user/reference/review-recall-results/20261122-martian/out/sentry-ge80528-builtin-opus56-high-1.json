@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A new monitor opens an incident on its first failure, even when failure_issue_threshold is higher. try_incident_threshold only checks that none of the fetched check-ins is OK, never that it fetched failure_issue_threshold of them.",
+   "description": "A monitor has failure_issue_threshold=3 and its very first check-in is ERROR. previous_checkins has one entry and no OK, so the environment is set to ERROR, an incident is created and an issue is sent after 1 failure instead of 3.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incidents.py:51"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Check-ins that are still running, or whose result is unknown, count as failures towards the threshold. The query in try_incident_threshold does not filter on status, and the guard only rejects OK, so IN_PROGRESS and UNKNOWN rows pass.",
+   "description": "With failure_issue_threshold=2 and overlapping jobs, job A is IN_PROGRESS and job B then reports ERROR. The two rows contain no OK, so an incident opens after one real failure, with A as its starting check-in. An occurrence is also sent for the still-running job A, which may later succeed.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incidents.py:51"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A failure between two writes can leave a monitor in ERROR with no incident, so it never raises an issue. try_incident_threshold saves status=ERROR before MonitorIncident.get_or_create, with no transaction in this function.",
+   "description": "The process is killed or the database errors after monitor_env.save() and before get_or_create. Later failures take the ERROR branch, where active_incident is None, so no occurrence is produced until an OK check-in resets the status.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incidents.py:56"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cron issue events show the schedule type as a raw number instead of \"crontab\" or \"interval\". get_monitor_environment_context builds a converted `config` copy, then returns the original monitor.config.",
+   "description": "An interval monitor fails. The event's contexts.monitor.config.schedule_type is 2 rather than \"interval\", and the converted copy is thrown away.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incident_occurrence.py:168"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The occurrences for a new incident can be sent in any order, not oldest to newest. The check-ins are re-fetched with id__in and no order_by, which loses the ordering built just above.",
+   "description": "A monitor with failure_issue_threshold=3 opens an incident and the database returns the rows out of order. Each occurrence is stamped with the current time as it is sent, so the issue's latest event can carry the trace_id of an older check-in instead of the one that triggered the incident.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incidents.py:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The get_failure_reason docstring gives example strings the function never returns, and misspells \"human readable\". It was copied as is into the new module.",
+   "description": "A developer matching on the documented \"A failed check-in was detected\" or \"... were detected\" never gets a match, because the code only produces the SINGULAR_HUMAN_FAILURE_MAP strings or \"... check-ins detected\".",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incident_occurrence.py:132"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new module defines a `logger` that nothing uses. The same unused logger is in incident_occurrence.py line 25 and is left over in mark_failed.py line 11.",
+   "description": "Someone debugging incident creation sees a logger in each module and expects log output, but none of the three modules ever logs anything.",
+   "category": null,
+   "location": "src/sentry/monitors/logic/incidents.py:11"
+  }
+ ],
+ "cost_usd": 0.4498192,
+ "duration_seconds": 56.613698959350586
+}

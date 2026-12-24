@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A caller can now request team scope without a `teamId`, and the code compiles but the insights come back empty. The constructor's `options` type changed from the discriminated union to `InsightsBookingServicePublicOptions`, where `teamId` is optional for every scope, and the `safeParse` failure is swallowed into `options = null`.",
+   "description": "`new InsightsBookingService({ prisma, options: { scope: \"team\", userId: 1, orgId: 2 } })` type-checks now, where it was a compile error before. Validation fails, `getBaseConditions()` returns `1=0`, and an org admin sees zero bookings with no error or log.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:58"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Org-wide insights leave out members' personal bookings when the organization has no sub-teams. `buildOrgAuthorizationCondition` only loads memberships when `teamsFromOrg.length > 0`, although `teamIds` always contains the org itself.",
+   "description": "An org has 10 accepted direct members and no child teams. An owner requests scope \"org\"; `userIdsFromOrg` is `[]`, so the SQL is only `teamId = ANY([orgId]) AND isTeamBooking = true`, and every member's non-team booking is missing.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:158"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A filter value of 0 is ignored, so results come back unfiltered instead of empty. `buildFilterConditions` uses truthiness checks on `eventTypeId`, and on `memberUserId` at line 110.",
+   "description": "With `filters: { memberUserId: 0 }`, no condition is pushed and `getFilterConditions()` returns null. `getBaseConditions()` then returns every booking in the authorized scope rather than none.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:104"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The last two branches of `getBaseConditions` can never run, and one of them would skip authorization if it did. `getAuthorizationConditions()` always returns a `Prisma.Sql` object, which is truthy, so `else if (filterConditions)` and the final `else` are dead code.",
+   "description": "No effect today. If a later change lets `getAuthorizationConditions()` return null, this branch returns only the filter SQL, so a query for an `eventTypeId` would return bookings with no user, team or org restriction.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:76"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The returned SQL fragment breaks in any query that joins another table with the same column names. All conditions use bare `\"userId\"`, `\"teamId\"` and `\"eventTypeId\"`, while the removed `findMany` always ran against the one view.",
+   "description": "A caller runs `SELECT ... FROM \"BookingTimeStatusDenormalized\" b JOIN \"Membership\" m ON m.\"userId\" = b.\"userId\" WHERE ${baseConditions}`. Postgres rejects it with `column reference \"userId\" is ambiguous`.",
+   "category": null,
+   "location": "packages/lib/server/service/insightsBooking.ts:134"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new raw SQL for org and team scope is never run against Postgres in the tests. `getBaseConditions` is only executed for user scope, so the `= ANY(${array})` clauses and their OR/AND grouping are checked only by comparing `Prisma.Sql` objects.",
+   "description": "An array-binding or precedence error in the org or team SQL would still pass `toEqual`, because the test builds the same fragment. It would first show up as a failed or over-broad insights query in production.",
+   "category": null,
+   "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:437"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The caching tests were deleted although the caching code remains. `cachedAuthConditions` and `cachedFilterConditions` are still used in `getAuthorizationConditions` and `getFilterConditions`, now with no coverage.",
+   "description": "Someone breaks the `=== undefined` check, for example so that a null filter result is never treated as cached. Conditions and membership queries are then rebuilt on each call and no test fails.",
+   "category": null,
+   "location": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:437"
+  }
+ ],
+ "cost_usd": 0.280352,
+ "duration_seconds": 41.3424870967865
+}

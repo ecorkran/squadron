@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "[important, security] An admin who may only view groups can also create and move them. The no-argument canManage() accepts the VIEW scope as well as MANAGE, and GroupsResource.addTopLevelGroup relies on it through requireManage().",
+   "description": "With FGAP v2 on, an admin gets an all-groups permission with only the `view` scope. POST /admin/realms/{realm}/groups returns 201 and creates a group. With an existing subgroup id in the body, it moves that subgroup to the top level. Both should return 403.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:70"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[important, security] A permission on one group can grant the same access to every group. When a group has no resource of its own, hasPermission evaluates the typed `Groups` resource. DefaultPolicyEvaluator then also loads every permission whose defaultResourceType is `Groups`, including single-group ones, and DecisionPermissionCollector counts their scopes as granted. The only guard (line 147) checks that some all-groups permission exists, for anyone.",
+   "description": "Helpdesk has an all-groups permission with `view`. Alice has a permission on group A only with `manage`. Alice updates or deletes group B, which has no resource. The fallback evaluates `Groups`, denies `view` for Alice, but picks up `manage` from the group A permission, so canManage(B) returns true. The no-argument canManage() also returns true, so she can create groups.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:152"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[important, security] A user-specific restriction stops working once that user belongs to any group. canManageMembers (line 91) and canViewMembers (line 84) return true whenever the admin has the global users().canManage() or canView(). UserPermissionsV2 calls them as a fallback after the user-specific check has already said no. The V1 class had the same shortcut, and the new V2 overrides copy it.",
+   "description": "An admin has all-users `manage`, and a separate permission on user Bob denies that admin. If Bob is in no group, updating him returns 403. If Bob is in any group, canManage(bob) falls through to canManageByGroup, then canManageMembers(group), then users().canManage(), which is true. The admin can edit Bob, map his roles and change his groups.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:91"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "User searches come back empty for an admin who may view members of all groups. getGroupIdsWithViewPermission adds groupResource.getId(), the authorization resource's UUID, where callers expect a group id. It passes the same UUID to hasPermission on line 122, which looks resources up by name.",
+   "description": "An admin with `query-users` gets an all-groups permission with `view-members`. The method returns the UUID of the `Groups` resource, and UsersResource.searchForUser stores it in UserModel.GROUPS. JpaUserProvider then filters on a group id that does not exist, so GET /users returns [] and /users/count returns 0. Users the admin could see through a user-specific permission disappear too.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:123"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Admins allowed to view members of one group get a user count of 0 and short or empty result pages. The lookup uses findByType(\"Groups\"), but AdminPermissionsSchema.getOrCreateResource never sets a type on per-group resources, so only the all-groups resource is found.",
+   "description": "An admin has `view-members` on group G, which has 5 members in a realm of 10,000 users. getGroupIdsWithViewPermission returns an empty set, so GET /users/count returns 0. GET /users?max=20 loads the first 20 realm users and filters them afterwards, so the page is empty unless a member of G happens to be among them.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:121"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[important, security] The default group listing still shows groups the admin is explicitly denied. This change removed the global canView() shortcut from GroupsResource.getGroups and GroupResource.getSubGroups. populateGroupHierarchyFromSubGroups kept it on lines 31 and 41, and it runs by default because populateHierarchy defaults to true. In V2, canView() is now true for all-groups permissions, which skips the per-group check.",
+   "description": "An admin has all-groups `view`, and a permission on group Secret denies that admin. GET /groups/{secretId} returns 403. GET /groups still lists Secret, and with briefRepresentation=false it also returns its attributes and roles.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java:31"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Group endpoints can fail with a 500 for restricted admins. getResourceTypeResource returns null when admin permissions have been switched off for the realm, or when the realm enabled them before the `Groups` type existed. That null goes straight into policyStore.findByResource, which calls resource.getId().",
+   "description": "A realm enabled admin permissions before this upgrade, so its admin-permissions client has only `Users` and `Clients` resources. AdminPermissionsSchema.init does not run again because the client exists. An admin with only `query-groups` calls GET /groups, canView evaluates the null resource, and a NullPointerException is returned as a 500. Turning the realm's admin permissions setting off gives the same result.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/permissions/GroupPermissionsV2.java:147"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[pre_existing, security] An admin who manages one group can pull any other group underneath it. addChild checks requireManage only on the parent, then moves whatever group id is in the request body. GroupsResource.addTopLevelGroup also moves groups without checking the group being moved.",
+   "description": "An admin has `manage` and `manage-members` on group A only. They POST /groups/{A}/children with the id of group Finance. Finance becomes a child of A. Member access is checked up the parent chain, so the admin can now manage every user in Finance.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/GroupResource.java:213"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With FGAP v2, an admin allowed to manage a group's members and membership cannot create a user in that group. canCreateGroupMembers returns false unless the V1 feature is enabled, so the new V2 `manage-members` and `manage-membership` scopes are never checked.",
+   "description": "With only FGAP v2 enabled, an admin has `manage-members` and `manage-membership` on group G. POST /users with groups [\"/G\"] returns 403, while the equivalent V1 permissions allow it.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/services/resources/admin/UsersResource.java:178"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deleting a group leaves its V2 authorization resource and permissions behind. This change starts creating a resource per group, but the cleanup listener in AdminPermissions.registerListener runs only for V1, and AuthorizationStoreFactory has no handler for GroupRemovedEvent.",
+   "description": "Create a permission on group G in V2, then delete G. The resource named with G's id and the permission that points to it stay in the admin-permissions client and still appear in the permission list, pointing at a group that no longer exists.",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:109"
+  }
+ ],
+ "cost_usd": 1.7416505999999998,
+ "duration_seconds": 146.8446638584137
+}

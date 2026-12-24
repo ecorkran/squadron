@@ -20,6 +20,8 @@ text = {b.bug_id: b.comment for b in load_epoch("aacr-v1").bugs}
 prs = json.loads((REPO / "bench/final-test/results.json").read_text())["pull_requests"]
 order = json.loads((REPO / "bench/sets/aacr/subsets.json").read_text())["held-out"][:LIMIT]
 bugs = {p["url"]: [text[b["id"]] for b in p["bugs"]] for p in prs}
+if os.environ.get("BUGS_JSON"):  # another bug set: {pull request: [bug text, ...]}
+    bugs = json.loads(pathlib.Path(os.environ["BUGS_JSON"]).read_text()); order = list(bugs)[:LIMIT]
 comments = {}
 for line in SRC.read_text().splitlines():
     c = json.loads(line); comments.setdefault(c["pull_request"], []).append(c["text"])

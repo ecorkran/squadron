@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Team admins get a FORBIDDEN error when they add guests to a team booking. The handler requires `isTeamAdmin(...) && isTeamOwner(...)`, and `isTeamOwner` only matches role OWNER, so the check named `isTeamAdminOrOwner` really means owner only.",
+   "description": "A user with role ADMIN on the event type's team, who is neither organizer nor attendee, submits Add guests. isTeamAdmin is truthy, isTeamOwner is false, and the mutation throws FORBIDDEN.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Blacklisted guest addresses can be added by changing their letter case or using a plus alias. The blacklist is lowercased but the submitted `guest` is compared raw, while `handleNewBooking` uses `extractBaseEmail(guest).toLowerCase()`. The existing-attendee check on the line above is case-sensitive too.",
+   "description": "BLACKLISTED_GUEST_EMAILS=spam@x.com and the user submits Spam@x.com or spam+1@x.com. `includes` returns false, so the blocked address is added as an attendee and emailed.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:77"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Adding a guest to a collective or other multi-host team booking removes the co-hosts from the calendar event and sends them no notification. The `evt` built here never sets `team`, but Google's `updateEvent` replaces the whole attendee list and adds hosts only from `event.team.members`. `sendAddGuestsEmails` also loops over `team.members`.",
+   "description": "A collective booking has hosts A (organizer) and B. A adds a guest. The Google event is updated with only A, the attendees and the guest, so B disappears from the event and gets no 'guests added' email.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:124"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Guests added through this feature are lost when the booking is rescheduled. The handler creates `Attendee` rows but does not update `booking.responses.guests`, and the reschedule form prefills guests from `bookingData.responses`.",
+   "description": "The organizer adds bob@x.com to a confirmed booking and the booker then reschedules it. The form is prefilled from the old responses without bob, so the new booking is created without him and he is not on the new invite.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:101"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing attendees and organizers can get a second calendar entry instead of an update. `evt` sets `uid` but not `iCalUID` or a new `iCalSequence`, so the ICS file falls back to the bare booking uid, while the original invite used the stored `booking.iCalUID` (for example `<uid>@Cal.com`).",
+   "description": "An attendee imported the original ICS with UID abc@Cal.com. After a guest is added they receive an ICS with UID abc. The calendar client treats it as a new event, and a later cancellation using abc@Cal.com leaves the second entry behind.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On seated events, guests can be added beyond the seat limit. The handler creates plain attendees without checking `seatsPerTimeSlot` and without a `bookingSeat` record, and the seat capacity check in `createNewSeat` only counts attendees that have a `bookingSeat`.",
+   "description": "An event type has seatsPerTimeSlot=2 and both seats are taken. The organizer or an attendee adds 5 guests and all are accepted. They have no seat reference, so they cannot cancel or reschedule their own seat and are not counted as occupying one.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:101"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Any attendee with an account, including someone who was only added as a guest, can add an unlimited number of addresses to someone else's booking. The `isAttendee` check gives them the same rights as the organizer, the schema has no limit on `guests`, and the event type's disabled or hidden guests field is not checked.",
+   "description": "A guest on a booking calls `viewer.bookings.addGuests` with hundreds of addresses. All become attendees, the organizer's calendar event is rewritten, and each address receives an invite sent under the organizer's name, even if the organizer disabled guests.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:54"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The organizer's calendar may not be updated when an attendee or team owner adds the guests, yet the UI still reports success. `EventManager` is built with the acting user's credentials instead of the booking organizer's. For calendar references without a `credentialId`, it uses whatever matching calendar the acting user has, and the update result is ignored.",
+   "description": "A booking's google_calendar reference has credentialId null. An attendee with their own Google Calendar adds a guest. The update looks for the event id in the attendee's calendar and fails, or does nothing if they have no calendar. The toast says 'Guests added' but the organizer's event lacks the guest.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:158"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The same person can be added twice in one request and get duplicate invites. `uniqueGuests` only filters against existing attendees, not repeats within `guests`, and `Attendee` has no unique constraint. The dialog's uniqueness check is client-side and case-sensitive.",
+   "description": "The user enters bob@x.com and Bob@x.com in the dialog, or an API caller sends the same address twice. Two attendee rows are created, both are pushed to the calendar, and Bob gets two emails.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:74"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Hosts and attendees get emails when guests are added even if the event type has standard emails turned off. `sendAddGuestsEmails` takes no event type metadata and skips the `eventTypeDisableHostEmail` and `eventTypeDisableAttendeeEmail` checks that `sendLocationChangeEmails` directly above applies.",
+   "description": "An event type has metadata.disableStandardEmails.all.attendee=true and .host=true. The organizer adds a guest, and every attendee, the new guest and the organizer still receive standard Cal.com emails.",
+   "category": null,
+   "location": "packages/emails/email-manager.ts:525"
+  }
+ ],
+ "cost_usd": 0.755974,
+ "duration_seconds": 93.83718776702881
+}

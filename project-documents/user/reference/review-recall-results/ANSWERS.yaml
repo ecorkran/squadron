@@ -36,7 +36,7 @@ meta:
   design_cases: {mined: 43, flaws: 82, arch_flaws: 19, slice_flaws: 32, tasks_flaws: 31, need_code: 35, doc_alone: 29, doc_plus_parent: 18, material: 39, never_found_by_any_model: 14}
   design_cases_never_reviewed_by_a_model: {cases: [squadron-197-tasks, squadron-917-tasks], flaws: 4, why: the task gate returns its own FAIL for a merge step and no reviewer is called}
   code_cases: {original: 10, known_bugs: 14, new: 7, new_known_bugs: 7}
-  code_public_benchmark: {name: Martian Code Review Bench, prs: 50, bug_type_golden_comments: 139, critical_or_high: 66, judge: Claude Sonnet 4.5 through OpenRouter, scored_from: finding titles}
+  code_public_benchmark: {name: Martian Code Review Bench, prs: 50, bug_type_golden_comments: 139, critical_or_high: 66, judge: Claude Sonnet 4.5 through OpenRouter, scored_from: "finding titles until RESULTS 24, whole findings since RESULTS 25"}
   template_versions: "Document-review numbers dated before 20261122 are from squadron 0.24.31 templates. The 20261121 templates (#382, squadron 0.24.37) about doubled or tripled the code-needing flaws found (RESULTS 23), so the older numbers are stale for claude-haiku-5-5 (xhigh), claude-sonnet-5-5 (high), claude-opus-5-5 (high) and claude-fable-5-2 (high) and unknown for every other config."
   grading: Sonnet agents, blind, not checked by hand. Re-grading the same reviews matched (claude-fable-5-2 (medium) 49 and 49, claude-opus-5-5 (high) 44 and 43).
   not_in_repo: replay records in ~/.config/squadron/runs/replay-*.json (report kept in 20261117-writers/report-2026-11-17.txt)
@@ -56,9 +56,10 @@ recommendations:
     arch: "Architecture reviews did not improve on the current templates (10 to 15 of 19 flaws, as before). claude-sonnet-5-5 (high) makes 5 to 6 tool calls on an architecture document. The key (19 flaws, 6 needing code) is too small to rank reviewers on architecture."
     evidence: [RESULTS 15, RESULTS 16, RESULTS 18, RESULTS 23]
   code_review:
-    default: haiku-line-pass       # the shipped review-model of the code review loops (slice 437): claude-haiku-5-5 (xhigh) plus a no-tools haiku line pass, findings in the behavior categories only
+    default: sonnet-high-behavior  # since 20261223, RESULTS 25: one claude-sonnet-5-6 (high) review, only findings in the behavior categories gate
+    previous_default: haiku-line-pass   # slice 437: claude-haiku-5-5 (xhigh) plus a no-tools haiku line pass, same category filter
     candidate: haiku-line-pass-verified   # PM 20261214, slice 953: opt-in by name, not a default; needs OPENROUTER_API_KEY
-    candidate_why: "The default plus two verifiers (sol-r, then claude-opus-5-5 (high)) on the CONCERN findings only one reviewer raised. Same reviews with and without the verifier, recall / precision: public set 61.2% / 32.7% to 59.0% / 37.3% (37 false flags and 3 hits removed, critical or high 48 of 66 both); ten original cases recall 31.0% both, precision 68.2% to 93.7%. The verify stages add about $0.10 to $0.20 a review. One public run; answer verifier_on_concern_findings has the caveats."
+    candidate_why: "haiku-line-pass plus two verifiers (sol-r, then claude-opus-5-5 (high)) on the CONCERN findings only one reviewer raised. Same reviews with and without the verifier, recall / precision: public set 61.2% / 32.7% to 59.0% / 37.3% (37 false flags and 3 hits removed, critical or high 48 of 66 both); ten original cases recall 31.0% both, precision 68.2% to 93.7%. The verify stages add about $0.10 to $0.20 a review. One public run; answer verifier_on_concern_findings has the caveats."
     comb: none ending in claude-opus-5-5 (high)   # PM 20261122, issue #389; the shipped comb prompt is truth-only. A verifier list may end in claude-opus-5-5 (high): it is asked only about what sol-r disputed, and its KEEP puts the finding back in the gate
     avoid: [claude-sonnet-5-5 (default effort), claude-sonnet-5-5 (high), "recipes ending in an claude-opus-5-5 (high) comb"]   # sonnet not rerun since grid 2
     confidence: medium-high        # two runs each, one judge model, one public benchmark; the candidate has one run
@@ -91,11 +92,11 @@ answers:
     design_writing: "claude-opus-5-6 (high) best: W-L-T 14-0-6 (judge claude-opus-5-5 (high)) and 19-0-1 (judge claude-fable-5-2 (high)) against claude-fable-5-2 (medium) 7-6-7 and 9-10-1. $4.29 a draft against $5.57."
     tasks_writing: "claude-opus-5-6 (high) best: 15-0-1 and 13-2-1, 4 of 4 accepted. claude-sonnet-5-6 (high) second, 10-6-0 and 11-5-0, at $2.33 against $4.07. claude-opus-5-5 (high) 4-10-2 under both."
     document_review: "Flaws of 82: claude-sonnet-5-6 (high) 68 and 67 ($0.75), claude-opus-5-6 (high) 64 and 67 ($1.47), claude-haiku-5-5 (xhigh) 65 and 60 ($0.36), claude-opus-5-5 (high) 64, claude-sonnet-5-5 (high) 52. claude-haiku-5-5 (xhigh) twice 70; claude-haiku-5-5 (xhigh) with claude-sonnet-5-6 (high) 71 to 74."
-    code_review: "Recall / precision, two runs: claude-opus-5-6 (high) 65.5% / 29.6% and 63.3% / 28.4% at $0.72; haiku-line-pass 63.3% / 33.0% and 66.2% / 33.9% at $0.13; claude-sonnet-5-6 (high) 55.4% / 24.7% and 58.3% / 25.6%; claude-opus-5-5 (high) 59.7% / 27.4% and 59.7% / 27.3%; claude-sonnet-5-5 (high) 61.2% / 27.8% and 57.6% / 27.2%."
-    recommendation: opus-high for designs and task files; keep haiku-line-pass for code review and two haiku-xhigh runs for a document's first review
+    code_review: "Whole findings, bugs found (RESULTS 25). 123 public PRs, of 289: claude-sonnet-5-6 (high) 252 ($0.31), claude-fable-5-2 (high) 249 ($1.33), claude-opus-5-6 (high) 248 ($0.64), claude-opus-5-5 (high) 221, meta/muse-ember-1.1 217 ($0.03), haiku-line-pass 185 ($0.10), claude-sonnet-5-5 (high) 184. Our 50 PRs, of 139: claude-sonnet-5-6 (high) 108 and 106, claude-opus-5-6 (high) 104 and 103, haiku-line-pass 99 and 102. Replaces the title-only recall figures of RESULTS 24."
+    recommendation: opus-high for designs and task files; sonnet-high-behavior for code review (default since 20261223) and two haiku-xhigh runs for a document's first review
     confidence: medium
     caveats: 5 designs and 4 task files; both writer judges are Claude models of a contestant's family; document grades are one agent's; implementation writing not measured
-    evidence: [RESULTS 24]
+    evidence: [RESULTS 24, RESULTS 25, 20261223-gauntlet/README.md]
   - id: worst_reviewer
     question: Which models are the weakest reviewers?
     answer: "Old templates: Sonnet at any effort. About 40% design recall against 47-57% for other Claude configs; 9-10 of 31 task flaws against 17-21. Last in the code grid too. Current templates (20261122): claude-sonnet-5-5 (high) is no longer weak on documents, 57 and 54 of 82 against claude-haiku-5-5 (xhigh)'s 62 and 57, because it now reads (median 5 tool calls to 26). It still makes only 5 to 6 tool calls on architecture documents. Not rerun on code."

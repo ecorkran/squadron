@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Upgrading (or running all migrations on a fresh install) aborts when there is no `embed_category` row that matches a category. The migration indexes `[0]['id']` on an empty result, so the `category_id == 0` fallback is never reached.",
+   "description": "A site left `embed_category` at its default '' and so has no row in site_settings. The INNER JOIN returns zero tuples, `PG::Result#[](0)` raises IndexError, and `db:migrate` fails.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Embedding stops working after upgrade for hosts saved with a scheme, path or stray whitespace. The raw INSERT skips the model's `before_validation` normalization, while the removed `allows_embeddable_host?` used to strip these at match time.",
+   "description": "The old setting holds `http://example.com`, which is stored verbatim. A referer of `http://example.com/post` is looked up as `lower(host) = 'example.com'`, finds nothing, and EmbedController raises InvalidAccess.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A host entered with a port can be saved but never matches. The validation accepts `:port` and keeps it, but `record_for_host` compares only `uri.host`, which has no port.",
+   "description": "An admin adds `example.com:3000`, or migrates `http://example.com:3000`, which the old code allowed. A referer of `http://example.com:3000/a` queries for `example.com`, so the embed is rejected.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Admins cannot add hosts that the old free-form setting could allow, such as `localhost`, IP addresses or domains with TLDs longer than 5 letters. The new format regex requires a dot followed by a 2-5 letter TLD.",
+   "description": "Adding `example.technology`, `shop.online`, `localhost` or `192.168.1.10` returns a validation error, so those sites cannot embed comments.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:2"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Imported topics silently land in Uncategorized when the article's URL host is not in the allowed-hosts list. The global `embed_category` was removed, so RSS/Atom polling now gets its category only from a matching EmbeddableHost, and the migration deletes `embed_category` even if there are no hosts to carry it.",
+   "description": "A site uses feed polling with `embed_category = news`, and its item links are on a host that is not listed (or `embeddable_hosts` is empty). After upgrade, `record_for_host` returns nil and every new feed topic is created uncategorized.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:43"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Any REST-serialized `*_ids` attribute without a matching sideloaded collection is now lost. `_hydrateEmbedded` deletes the original key and replaces it with an array of `undefined`, under a naively pluralized name (`category_ids` becomes `categorys`).",
+   "description": "A payload with `__rest_serializer` has `post_ids: [5, 6]` and no `posts` sideload, so the model ends up with `posts: [undefined, undefined]` and no `post_ids`. A null `*_ids` value throws a TypeError on `.map`.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/store.js.es6:200"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After saving a host without picking a category (or picking Uncategorized), the row shows no category badge until reload. The server assigns the uncategorized id, but the client overwrites `category` with `findById` of the local `categoryId`, which is null or empty.",
+   "description": "Click Add Host, type `example.com` and save. The server stores `uncategorized_category_id`, but `Discourse.Category.findById('')` or `findById(null)` returns undefined, so the category cell is blank.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Migrated hosts can end up Uncategorized even though an embed category was configured. The join matches `s.value = c.name` case-sensitively, while the old runtime lookup used `name_lower` and also accepted a numeric id.",
+   "description": "`embed_category` is `news` and the category is named `News`. Previously topics were posted to News; the join now finds no row, which with the current `[0]` access also crashes the migration.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:10"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The upgrade can fail, or run unintended SQL, because of the contents of the old host setting. Each line is interpolated unescaped into the INSERT statement.",
+   "description": "An `embeddable_hosts` line containing an apostrophe, such as a path `example.com/bob's-blog`, produces a SQL syntax error and aborts the migration.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reopening a saved row for editing shows the raw text the user typed rather than the normalized host. The buffered proxy is never committed or rolled back after a successful save, so its stale change hides the value returned by the server.",
+   "description": "Save `http://example.com/path`; the row displays `example.com`. Clicking edit again shows `http://example.com/path`, and saving resubmits it.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:37"
+  }
+ ],
+ "cost_usd": 0.3246172,
+ "duration_seconds": 107.71785116195679
+}

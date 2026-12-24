@@ -1,0 +1,34 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Processing any `metric_alert_fire` detector now raises `TypeError` instead of returning no results. `MetricAlertDetectorHandler` subclasses the abstract `StatefulDetectorHandler` with only `pass`, so it cannot be instantiated.",
+   "description": "A Detector with type=\"metric_alert_fire\" reaches `process_detectors`. `detector.detector_handler` calls `group_type.detector_handler(self)`, which raises `TypeError: Can't instantiate abstract class MetricAlertDetectorHandler`. Nothing catches it, so the loop aborts and the remaining detectors for that data packet are not processed. No code in the repo other than the grouptype definition references this slug, so it takes a detector row created with that type.",
+   "category": null,
+   "location": "src/sentry/incidents/grouptype.py:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A stateful detector that declares no counters crashes on evaluation. `get_state_data` leaves `counter_updates = {}` when `counter_names` is empty, then indexes `counter_updates[gk]`.",
+   "description": "A `StatefulDetectorHandler` subclass with `counter_names = []` evaluates a packet with at least one group key, and `evaluate` raises `KeyError` on that key. This is a likely setup for a new subclass, because counters are not yet used by the evaluation logic.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/processors/detector.py:222"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new tests pass even if the produced occurrence has the wrong fingerprint, group key or priority. `IssueOccurrence.__eq__` compares only `id`, and `build_mock_occurrence_and_event` hardcodes it.",
+   "description": "If both groups in `test_state_results_multi_group` produced the `group_1` occurrence, the result assertion and `assert_has_calls` would still pass. `TestEvaluateGroupKeyValue.test_dedupe` already builds its expected occurrence for \"val1\" while evaluating \"group_key\", and it passes.",
+   "category": null,
+   "location": "tests/sentry/workflow_engine/processors/test_detector.py:252"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `StatefulDetectorHandler.evaluate` docstring still says it returns a list of `DetectorEvaluationResult`, but it now returns a dict keyed by group key.",
+   "description": "Someone implementing or calling a handler from the docstring iterates the return value expecting results and gets group keys instead.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/processors/detector.py:230"
+  }
+ ],
+ "cost_usd": 0.21849779999999996,
+ "duration_seconds": 45.57192087173462
+}

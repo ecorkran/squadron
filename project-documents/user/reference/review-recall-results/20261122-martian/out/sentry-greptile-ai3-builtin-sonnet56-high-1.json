@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Error counts can come out too low or empty for allowlisted projects, because `upsampled_count()` is `sum(sample_weight)` with no NULL fallback. Nothing in this repo writes `sample_weight` (ingest sets `sample_rate`).",
+   "description": "A project is allowlisted, but some events have no client_sample_rate (older events, or SDKs that don't send it). SUM skips their NULL weights, so they are not counted. A bucket holding only such events returns NULL instead of its event count. Severity: important.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1048"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Top-N charts that include `count()` in `field` are likely to fail for allowlisted projects. Only `timeseries_columns` is rewritten, and TopEventsQueryBuilder merges it with the untouched `selected_columns`, so two different expressions are both aliased `count`.",
+   "description": "topEvents=5, field=[title, count()], yAxis=count(), dataset=errors. The select contains both `count() AS count` and `toInt64(sum(sample_weight)) AS count`. Nothing dedupes by alias, so ClickHouse should reject the query for multiple expressions with the same alias. Severity: important.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:233"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On the discover dataset, upsampling can be applied to non-error queries and skipped for error queries. `_is_error_focused_query` does a substring test for `event.type:error` on the raw request query.",
+   "description": "`!event.type:error` or `event.type:error OR event.type:transaction` contains the substring, so non-error rows are summed by sample_weight. `event.type:[error, default]` or `!event.type:transaction` queries only errors but gets raw counts. Severity: important.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Dashboard widgets that are split to error events show raw, un-upsampled counts. `_get_event_stats` passes the outer `dataset` to the eligibility check rather than `scoped_dataset`, and the helper reads the request query rather than the split query.",
+   "description": "A metrics-enhanced request has a dashboardWidgetId, and the code runs `_get_event_stats(discover, ..., '(q) AND !event.type:transaction')`. `dataset` is still metrics_enhanced_performance, so the check returns False even though all projects are allowlisted. Severity: important.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:221"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Upsampled errors-dataset charts are likely to fail when the query filters on issue status. `Column(\"sample_weight\")` has no entity, while ErrorsQueryBuilder turns such queries into a join with `group_attributes` and qualifies its columns with an entity.",
+   "description": "dataset=errors, query=`is:unresolved`, yAxis=count(), all projects allowlisted. The query is a Join containing an unqualified `sample_weight` column, which snuba_sdk validation or Snuba should reject. Severity: important.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1048"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Charts for the same data mix upsampled and raw numbers, because only an exact `count()` column is rewritten. `eps()`, `epm()`, `count_if()`, aliased counts, `equation|count()...` and the top-N ranking (`field`/`orderby` in the endpoint) stay raw.",
+   "description": "With a 0.1 sample rate, yAxis=count() shows 10 per event, while eps() or equation|count()*1 shows 1. Top-N series are chosen by raw count, so the wrong groups can be listed as top. Severity: important.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `count` field's meta type changes from `integer` to `number` when upsampling applies. `upsampled_count` declares `default_result_type=\"number\"` even though it returns `toInt64`.",
+   "description": "The same yAxis=count() request reports meta.fields.count as `integer` for a non-allowlisted selection and `number` for an allowlisted one, so clients may format it differently. Severity: nit.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1051"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After an allowlist change, charts can disagree with ingestion for up to 60 seconds, because eligibility is cached while ingest reads the option live. `invalidate_upsampling_cache` is never called, and the docstring claiming a fresh read on each call is misleading.",
+   "description": "A project is removed from the allowlist. Queries keep using sum(sample_weight) until the cache entry expires, while newly ingested events are no longer given a sample_rate. Severity: nit.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The upsampling tests can pass while real ingestion behaves differently. The factory sets `sample_rate` for every project with any truthy value, while production requires an allowlisted project and a number in (0, 1].",
+   "description": "An event stored through the factory with client_sample_rate=5, or for a non-allowlisted project, gets a sample_rate that production would never set. Tests then assert on data that cannot occur. Severity: nit.",
+   "category": null,
+   "location": "src/sentry/testutils/factories.py:355"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new test creates its organization directly through the ORM. Root CLAUDE.md says \"Tests: Use `self.create_*` helpers, not direct model creation\".",
+   "description": "Breaks the CLAUDE.md rule with `self.organization = Organization.objects.create(name=\"test-org\")`; the organization skips the factory's standard setup. Severity: nit.",
+   "category": null,
+   "location": "tests/sentry/api/helpers/test_error_upsampling.py:21"
+  }
+ ],
+ "cost_usd": 0.42211630000000006,
+ "duration_seconds": 82.56144881248474
+}

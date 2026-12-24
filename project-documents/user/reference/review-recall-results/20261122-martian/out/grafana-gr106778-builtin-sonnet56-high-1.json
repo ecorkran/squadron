@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Clicking \"Silence notifications\" on a Grafana rule in the list or filter view does nothing. The drawer renders only when `rulerRuleType.grafana.alertingRule(rule)` is true, and GrafanaRuleListItem now passes only `promRule`, while the menu item still shows through the new promRule abilities.",
+   "description": "A user with silence permission opens More on a Grafana alerting rule and clicks Silence notifications. showSilenceDrawer becomes true, but `rule` is undefined, so no drawer appears.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:104"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Delete has disappeared from the More menu for Grafana rules in the list and filter views, even for users allowed to delete. The item requires `canDelete && rulerRule`, and these views no longer pass a ruler rule.",
+   "description": "A user with delete permission on the folder opens More on a non-provisioned Grafana rule. canDelete is true through the promRule abilities, but rulerRule is undefined, so there is no Delete item. The new GrafanaGroupLoader test expects only four menu items despite granting delete and update permissions.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:165"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pause and Resume evaluation have disappeared from the More menu for Grafana rules in the list and filter views. The item requires `rulerRuleType.grafana.rule(rulerRule)`, and MenuItemPauseRule needs a ruler rule, which is no longer passed.",
+   "description": "An editor wants to pause a noisy rule, or resume a paused one, from the list. canPause is true, but rulerRule is undefined, so neither action is offered.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:123"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Duplicate can appear on data source-managed rules for users who lack permission to create them, and on plugin-provided ones. With `skipToken`, useAllGrafanaPromRuleAbilities still returns Duplicate as supported and allowed by Grafana's create permission, and AlertRuleMenu (line 91) ORs this with the ruler result.",
+   "description": "A user has alert.rules:create but not alert.rules.external:write and opens the menu on a Mimir or Loki rule. The ruler ability denies Duplicate, but the skipped Grafana ability returns [true, true], so Duplicate is shown. A plugin-provided cloud rule also shows it, despite the ruler path marking it unsupported.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:318"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Grafana recording rules lose Export in the list and filter views. The new promRule hook gates ModifyExport on `isAlertingRule`, while the ruler hook allows any Grafana-managed rule, including recording rules. Pause, Restore and DeletePermanently (lines 325-329) are narrowed the same way.",
+   "description": "A user opens More on a Grafana recording rule in the list view. rulerRule is undefined and the promRule ability returns ModifyExport [false, true], so Export is missing although it was offered before.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:324"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Federated data source rule groups are now treated as editable and removable in the views that use CombinedRule abilities. useAllAlertRuleAbilities now delegates to useAllRulerRuleAbilities, which hardcodes `isFederated = false`, replacing the previous `isFederatedRuleGroup(rule.group)` check.",
+   "description": "A Mimir rule group with source_tenants is opened in the rule viewer or old rules table by a user with external write permission. Edit and Delete are now offered, although federated rules were previously immutable.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/hooks/useAbilities.ts:245"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Returning from a Grafana rule's detail page no longer restores the user's list search and filters. The view link lost the `returnTo` query parameter that the deleted GrafanaRuleListItem added with createReturnTo().",
+   "description": "A user filters the list, opens a Grafana rule and uses the page's back-to-list navigation. With no returnTo, they land on the default /alerting/list and lose the filters.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:40"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Filtered results containing Grafana rules trigger React's missing-key warning, and those rows are reconciled by position. The new GrafanaRuleListItem element drops the `key={key}` that GrafanaRuleLoader had.",
+   "description": "Any filter that matches Grafana rules renders list children without keys. React logs a warning, and per-row state such as an open drawer or modal is not tied to rule identity.",
+   "category": null,
+   "location": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157"
+  }
+ ],
+ "cost_usd": 0.4496662,
+ "duration_seconds": 66.62924909591675
+}

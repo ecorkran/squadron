@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The replay AI summary can attach the wrong error id to an error, or silently drop errors. `fetch_error_details` zips `error_ids` with `events.values()`, but `nodestore.get_multi` dedupes ids, returns cached items after uncached ones, and can omit ids.",
+   "description": "error_ids=[A,B] with A in the nodestore cache and B not cached: get_multi returns {B:..., A:...}, so the ErrorEvent with id A carries B's title, message and timestamp, and vice versa. With duplicate ids such as [A,A,B], zip pairs the second A with B's data and stops.",
+   "category": null,
+   "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:118"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every error is listed before the first breadcrumb in the AI prompt instead of in chronological order. `gen_request_data` compares nodestore error timestamps, which are in seconds, with rrweb event timestamps, which are in milliseconds. The tests use seconds for both, so they hide it.",
+   "description": "An error at 1750000100.0 (s) in a replay whose first event is at 1750000000000 (ms): `1750000100 < 1750000000000` is always true, so all errors are emitted at the first event with a timestamp in another unit. Seer then gets a wrong timeline and wrong chapters.",
+   "category": null,
+   "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:155"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Paginated summaries repeat every replay error on every page. All `error_events` are bound into `on_results`, and `gen_request_data` flushes all remaining errors at the end of whatever segment page it was given.",
+   "description": "A replay with more segments than one page and an error late in the session: page 1's logs include that late error even though its segments are on page 2, and page 2 sends the same error again, along with all the errors from page 1. Each page's summary reports errors that did not happen in it.",
+   "category": null,
+   "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:100"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The attributes meant to be hidden (`is_segment`, `project_id`, `received`) still show by default in the span drawer. The `HIDDEN_ATTRIBUTES` filter sits after the early `return sorted` taken when the search box is empty, so it only applies during a search.",
+   "description": "Open any EAP span's details without typing a search: `searchQuery.trim()` is empty, the function returns the unfiltered list, and `is_segment`, `project_id` and `received` are shown. They disappear only once the user types something.",
+   "category": null,
+   "location": "static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx:67"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Slow parallel webhook drains will be killed by the taskworker before they can stop cleanly. `drain_mailbox_parallel` gets `processing_deadline_duration=120`, but its own loop runs until `BATCH_SCHEDULE_OFFSET`, which is 3 minutes (180s).",
+   "description": "A deep mailbox backlog keeps the loop busy past 120s: the taskworker kills the task mid-batch, before the 180s `delivery_deadline` exit. Requests already sent in the threadpool may not have their payload rows deleted, so those webhooks are delivered again.",
+   "category": null,
+   "location": "src/sentry/hybridcloud/tasks/deliver_webhooks.py:239"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Real browser reports are now rejected with a 422, along with every other report in the same POST. `type` is a strict `ChoiceField` whose list lacks types browsers send, such as `permissions-policy-violation`, and the loop returns on the first invalid report. The old code accepted any type string.",
+   "description": "Chrome posts a batch of one `deprecation` report and one `permissions-policy-violation` report: validation fails on the second, the endpoint returns 422, and no `browser_reporting.raw_report_received` metric is recorded for either.",
+   "category": null,
+   "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:40"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Attribute keys fetched for one organization can be served from cache for another. The new `useQuery` key is `['use-trace-item-attribute-keys', queryOptions]` and has no organization slug, whereas the old `useApiQuery` key included the org in the URL.",
+   "description": "A user views Explore in org A, then switches to org B in the same session with the same default filters (projects [] and 14d). The keys match, so org B's search bar and column pickers show org A's custom attribute names until the refetch finishes, and keep showing them if it fails.",
+   "category": null,
+   "location": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx:40"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every dashboard table widget goes blank for organizations with `use-table-widget-visualization`. That branch renders `TableWidgetVisualization` with hard-coded `columns={[]}` and `data: []`, ignoring `tableResults`. The flag is also not registered in `src/sentry/features/temporary.py`.",
+   "description": "The flag is enabled for an org: a table widget whose query returned rows shows an empty grid with no headers and no error.",
+   "category": null,
+   "location": "static/app/views/dashboards/widgetCard/chart.tsx:164"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Browser reports that break the age/timestamp rule pass validation. `validate_timestamp` and `validate_age` test the other field by truthiness, so a value of 0 counts as absent. Both fields are also `required=False`, and nothing rejects a report with neither.",
+   "description": "A report with `age: 0` and `timestamp: 1640995200000`: `initial_data.get('age')` is 0, so `validate_timestamp` passes. If `timestamp` is 0 too, both validators pass. A report with neither field is also accepted with a 200.",
+   "category": null,
+   "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:52"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Long attachment names no longer truncate and push the size and action columns out of view. The replaced `FlexCenter` applied `overflowEllipsis` (overflow hidden) to the `1fr` grid cell. The plain `Flex` has no overflow or min-width rule, so the cell grows to fit the nowrap name.",
+   "description": "An event has an attachment with a very long file name and the issue page is narrow: the name column expands to the full text width and the table scrolls horizontally, so the download, preview and delete buttons are off-screen.",
+   "category": null,
+   "location": "static/app/components/events/eventAttachments.tsx:143"
+  }
+ ],
+ "cost_usd": 1.4407699999999999,
+ "duration_seconds": 119.9595730304718
+}

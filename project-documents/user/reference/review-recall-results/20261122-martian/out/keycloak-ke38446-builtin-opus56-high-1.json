@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Old recovery codes keep working after a user regenerates them. When user storage accepts the new codes, `createRecoveryCodesCredential` skips `createCredential`, which was the only code that deleted the previous local credential, and `UserCredentialManager.isValid` still falls back to the local provider.",
+   "description": "A federated user has recovery codes in the Keycloak DB. Their storage provider then gains support for the type, and they regenerate because the old list leaked. The new codes go to user storage and the old row stays. An attacker enters the next old code: user storage rejects it, RecoveryAuthnCodesCredentialProvider.isValid accepts it from the local row, and login succeeds.",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:126"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Login fails with a server error instead of showing the recovery code form. `credentialModelOpt.get()` is called without a check, and it is empty when a user storage provider accepts and validates recovery codes but keeps the default `getCredentials()`, which returns an empty stream.",
+   "description": "A provider supports recovery-authn-codes in updateCredential, isConfiguredFor and isValid but does not override getCredentials. Setup now stores the codes only in user storage. At the next login isConfiguredFor returns true, getCredential(user) finds nothing in either store, and get() throws NoSuchElementException, so the user cannot log in.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:19"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A user whose recovery codes live in user storage can be locked out after using the last one. The credential now comes from `RecoveryAuthnCodesUtils.getCredential`, but the cleanup still calls `removeStoredCredentialById`, which only touches Keycloak's own tables, so the exhausted federated credential stays (and a null id makes the JPA lookup throw).",
+   "description": "A federated user enters their 12th code. The provider now returns a credential with no codes left, and the removal finds no matching row. The user closes the browser before finishing the setup action. At the next login the provider still reports the type as configured, and RecoveryAuthnCodeInputLoginBean calls getNextRecoveryAuthnCode().get() on an empty Optional, giving a server error every time. If the provider sets no credential id, em.find(null) throws during the login with the last code.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:86"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Posting the recovery code form without the `recoveryCodeInput` field causes a server error. The blank check above only clears the session note and then continues, so `recoveryAuthnCodeUserInput.replace` runs on null.",
+   "description": "A client submits the recovery code step with no recoveryCodeInput parameter. ObjectUtil.isBlank(null) is true, disabledByBruteForce is false, execution reaches line 72 and throws NullPointerException instead of showing the invalid code message.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:72"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The test user storage accepts any recovery code, in any order, any number of times. `isValid` only checks whether the input is in the stored list and never removes the used code, so the tests cannot cover single use, moving to the next code, or running out of codes.",
+   "description": "Log in with code #1, log out, and log in again: the form still asks for code #1 and accepts the same value. Code #7 is also accepted when #1 is requested. The test passes although the codes are not single use.",
+   "category": null,
+   "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:340"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Recovery codes in the test user storage cannot be deleted. `getCredentials` builds a new model without copying the id generated in `updateCredential`, so the credential is returned with a null id. `disableCredentialType` and `getDisableableCredentialTypesStream` also still handle only OTP.",
+   "description": "The account REST API lists the recovery codes credential with id null, so CredentialDeleteHelper can never match it by id. Disabling the type through the admin API only logs 'Unsupported to disable credential of type' and leaves the codes active.",
+   "category": null,
+   "location": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:242"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The label and generation time of recovery codes are lost when they are saved to user storage. `createRecoveryCodesCredential` passes only the JSON list of codes to `updateCredential`, although `credentialModel` holds the user label and created date.",
+   "description": "A federated user submits the setup form with the label 'My codes'. The provider receives only the raw codes, so the account console later shows the credential without that label, while a local user's label is kept.",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:123"
+  }
+ ],
+ "cost_usd": 0.8087456000000001,
+ "duration_seconds": 80.94025325775146
+}

@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A user who has just been granted access can keep getting \"denied\" for up to 30s. Check returns a cached denial before looking at permCache, even after a later request has reloaded permCache with the new grant.",
+   "description": "Check(dash1) is denied and cached. An admin grants dash1. Check(dash2) misses in permCache and reloads it from the DB, now including dash1. Check(dash1) still returns Allowed=false from permDenialCache. A denial computed from a stale folder tree persists in the same way.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:117"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Permission checks on resources the user cannot access now cause one permission DB query per distinct resource. Any cache result other than \"allowed\" falls through to getIdentityPermissions, which no longer reads permCache, and the denial cache is keyed by name and folder.",
+   "description": "A user with a warm cache is checked against 500 dashboards they cannot read. This runs 500 GetUserPermissions queries, where the old code ran one per 30s for that user and action. Anonymous users hit the same path, and the in-process client no longer caches either.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:139"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The image renderer can be refused a dashboard it is always allowed to read. The denial key omits the identity type, and anonymous and render identities both use ID \"0\" (anonymous:0 and render:0), so they share denial entries.",
+   "description": "Anonymous access is enabled. An anonymous request for private dashboard X is denied and stored under ns.perm_0_dashboards:read_X_<folder>. Within 30s the renderer checks X as render:0, hits that entry and gets Allowed=false, although getRendererPermissions would grant \"*\".",
+   "category": null,
+   "location": "pkg/services/authz/rbac/cache.go:31"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A denial for one resource can be applied to a different one. The key joins name and parent folder with \"_\", which is a legal character in Grafana UIDs, so different pairs produce the same key.",
+   "description": "Check(name=\"abc\", folder=\"def_ghi\") is denied. Check(name=\"abc_def\", folder=\"ghi\") builds the same key ..._abc_def_ghi and is denied without evaluation, even if the user has access through folder ghi.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/cache.go:31"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The \"explicit cache deny entry\" test does not show that a denial overrides a cached grant. It seeds permCache with dash1: false, which is not a grant, despite the comment saying it allows access.",
+   "description": "If Check were reordered to read cached permissions first and fall back to the denial cache, the intended precedence over a real cached grant would be untested, because this fixture never provides one.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service_test.go:982"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The permission cache metric now counts misses for requests that can never hit. getCachedIdentityPermissions always returns ErrNotFound for the render service, and both Check and List (line 184) record that as a miss.",
+   "description": "Heavy image rendering increments permissionCacheUsage with the \"false\" label on every call, lowering the reported hit ratio although no cache or DB lookup is involved.",
+   "category": null,
+   "location": "pkg/services/authz/rbac/service.go:137"
+  }
+ ],
+ "cost_usd": 0.2325734,
+ "duration_seconds": 65.09571313858032
+}

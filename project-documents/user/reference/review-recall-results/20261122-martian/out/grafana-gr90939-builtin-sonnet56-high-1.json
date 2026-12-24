@@ -1,0 +1,27 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Requests that arrive together on a cold cache each re-read and re-parse the manifest, now one at a time. GetWebAssets does not re-check the cache after taking the write lock, so queued callers rebuild it even though the first one already filled it, and a later failed read overwrites a good entry with nil.",
+   "description": "In production, N index requests hit just after startup. All see nil under RLock and queue on Lock, so each does its own file read, decode and cache write in series, and the last one waits for all N. If one of the later reads fails, line 69 sets the cache to nil although an earlier caller had cached valid assets.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:48"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "In dev mode, page loads that need web assets now wait on each other. Every dev call bypasses the cache and holds the exclusive lock across the manifest open and decode, where these ran in parallel before.",
+   "description": "With cfg.Env == setting.Dev, concurrent calls from the index, frontend settings and recovery paths are processed one manifest read at a time, so latency adds up across requests.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:48"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A CDN URL error is silently ignored, and assets without the CDN prefix are then cached for the life of a production process. This happens at `cdn, _ = cfg.GetContentDeliveryURL(...)` when a CDN root is configured but BuildVersion is empty.",
+   "description": "CDNRootURL is set and BuildVersion is \"\". GetContentDeliveryURL returns \"BuildVersion is not set\", which is discarded. Pages are served with local asset paths and nothing in the logs says why the CDN is unused.",
+   "category": null,
+   "location": "pkg/api/webassets/webassets.go:62"
+  }
+ ],
+ "cost_usd": 0.0937095,
+ "duration_seconds": 25.44001030921936
+}

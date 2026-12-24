@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Searches or write events that arrive while an index is being built now start a second build of it. BuildIndex no longer holds cacheMu during the build, so GetIndex returns nil instead of waiting, and getOrCreateIndex builds again.",
+   "description": "A large, file-backed index is being built on demand and a second search or a watch event hits the same key. The second bleve.New on the same directory fails with 'path already exists', so the search returns an error or the event is dropped. For in-memory indexes both builds run, and the one finishing last overwrites the cache, possibly discarding an event already written to the other.",
+   "category": null,
+   "location": "pkg/storage/unified/search/bleve.go:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The process can crash with 'concurrent map iteration and map write' while indexes are being built. TotalDocs ranges over b.cache without cacheMu, and this change adds a call in searchSupport.init (search.go:216) after the event goroutine has started; the metrics Collect path calls it too.",
+   "description": "A /metrics scrape during indexing, or a watch event that triggers an on-demand build just as init logs total_docs, writes b.cache at line 138 while TotalDocs iterates it. The Go runtime aborts with a fatal error that cannot be recovered.",
+   "category": null,
+   "location": "pkg/storage/unified/search/bleve.go:146"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A stopped server now keeps accepting requests. Stop() signals this by setting initErr, which callers saw only through the s.Init(ctx) calls removed from Create, Update, Delete, Read, List, Watch, Search, the blob methods and the rest.",
+   "description": "Stop(ctx) runs, calling lifecycle.Stop and cancelling s.ctx, and a Create or Watch then arrives. Before, it returned 'service is stopped'; now it goes on to the stopped backend, so writes can still commit and watches subscribe to a terminated broadcaster.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/server.go:455"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Startup indexing has data races when index_workers is above 1 (default 10). The errgroup goroutines all run totalBatchesIndexed++ and assign the outer err variable. Removing the BuildIndex lock lets these builds now overlap fully.",
+   "description": "Two or more namespaces are indexed in parallel. The namespaces_indexed count comes out too low, and go test -race reports unsynchronized writes to err and the counter.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/search.go:190"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Resources written while the startup index is being built can be missing from search. init lists each resource first and only then calls WatchWriteEvents, which starts from the latest RV at that later moment; the RV returned by each build is discarded.",
+   "description": "Another instance sharing the database writes an object after its group has been listed but before WatchWriteEvents reads the latest RVs. That event is never delivered, so the index stays stale.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/search.go:203"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The process can panic on shutdown because the event loop does not check for a closed channel. The SQL poller closes the stream when the backend stops, and `v := <-events` then yields nil; initWatcher in server.go:762 has the same pattern.",
+   "description": "backend.Stop cancels the poller, which closes the stream. handleEvent receives a nil *WrittenEvent and dereferences evt.Type, causing a nil pointer panic.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/search.go:209"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The storage-server startup test is now skipped on postgres, which hides whatever made it fail. It may be that startup now waits for Init (DB setup and indexing) and exceeds the test's fixed 500ms sleep, but this is unverified.",
+   "description": "A regression in storage-server startup on postgres passes CI because the test never runs there.",
+   "category": null,
+   "location": "pkg/server/module_server_test.go:36"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A slow startup index build cannot be cancelled by the caller, and a failed one leaves resources open. NewResourceServer runs Init with its own background-derived context, not the one given to sql.NewResourceServer or service.start, and on error returns without calling cancel or lifecycle.Stop.",
+   "description": "Shutdown is requested while a large index is building, and startup keeps running until indexing finishes. If Init fails in initWatcher or search init, the backend and any goroutines already started are left running.",
+   "category": null,
+   "location": "pkg/storage/unified/resource/server.go:258"
+  }
+ ],
+ "cost_usd": 0.3238619,
+ "duration_seconds": 70.14411497116089
+}

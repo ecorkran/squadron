@@ -1,0 +1,139 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "AI replay summaries list every error before all user actions, not where it happened. gen_request_data compares error timestamps (nodestore, seconds) with rrweb event timestamps (milliseconds); the new tests use seconds on both sides.",
+   "description": "An error at 1700000005.0 is compared with a breadcrumb at 1700000000000. The error always sorts as earlier, so it is emitted before the first event and Seer infers the wrong order of cause and effect.",
+   "category": null,
+   "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:153"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Error entries in a replay summary can carry the wrong event ID, and entries are built from a result whose order does not match the request. fetch_error_details pairs error_ids with get_multi(...).values() by position, but get_multi merges cached and fetched items in its own order and can omit missing ones.",
+   "description": "error_ids is [A, B] and only B is cached. get_multi returns A's and B's entries with the fetched ones first and cached ones merged after, or omits a missing one; zip then attaches B's data to ID A, or shifts every later pair.",
+   "category": null,
+   "location": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:118"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Busy webhook mailboxes can have delivery killed mid-batch, which risks duplicate webhooks. drain_mailbox_parallel now has a 120s processing deadline, but its loop runs until BATCH_SCHEDULE_OFFSET (3 minutes).",
+   "description": "A mailbox with a large backlog is still draining at 120s. The taskworker kills the task before its own graceful break; payloads already sent but not yet deleted are delivered again.",
+   "category": null,
+   "location": "src/sentry/hybridcloud/tasks/deliver_webhooks.py:239"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Real browser reports are still rejected, now with a 422. BrowserReportSerializer requires destination and attempts, but the Reporting API payload contains only age, type, url, user_agent and body (the old dataclass failed on these too).",
+   "description": "Chrome POSTs [{\"age\":10,\"type\":\"deprecation\",\"url\":\"https://x.com/\",\"user_agent\":\"...\",\"body\":{}}]. Validation fails with 'destination: This field is required' and no metric is recorded.",
+   "category": null,
+   "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:43"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Setting an owner when creating an error detector succeeds but the owner is silently dropped. ErrorDetectorValidator inherits the new owner field, but its create() override never passes owner_user_id or owner_team_id.",
+   "description": "POST a detector with type=error and owner='team:5'. It passes validation and returns success, but the stored detector has no owner.",
+   "category": null,
+   "location": "src/sentry/workflow_engine/endpoints/validators/error_detector.py:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The attributes meant to be hidden (is_segment, project_id, received) still show in the span drawer, and only disappear once you type a search. The HIDDEN_ATTRIBUTES filter sits after the early return for an empty query.",
+   "description": "Open a span without searching: sortedAndFilteredAttributes returns the unfiltered sorted list, including project_id and received.",
+   "category": null,
+   "location": "static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx:61"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The trace tabs and vitals row loses vertical centering and spacing, and the right-hand loading placeholders touch each other. The old Container and FlexBox set align-items:center and a gap; the outer Flex here sets neither, and the second placeholder Flex (line 27) has no props.",
+   "description": "On any trace page the children stretch to the row height with no minimum gap between tabs and vitals; while loading, the three 100px placeholders render as one solid block.",
+   "category": null,
+   "location": "static/app/views/performance/newTraceDetails/traceTabsAndVitals.tsx:93"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Long attachment names are no longer truncated and can push the size and action columns out of the table. The removed FlexCenter applied theme.overflowEllipsis (including overflow hidden) to the grid cell; the replacement Flex does not, so the cell cannot shrink below its content.",
+   "description": "An attachment with a 200-character unbroken filename in the '1fr auto auto' grid expands the first column instead of showing an ellipsis.",
+   "category": null,
+   "location": "static/app/components/events/eventAttachments.tsx:143"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Suspect-issue PR and MR comments can render with broken links, because the issue title is now the link text and is not escaped. Titles containing brackets, asterisks or backticks, or cut mid-token by the 50-character truncation, corrupt the markdown; the old format kept the link separate.",
+   "description": "A title like 'KeyError: data] (x)' produces '[**KeyError: data] (x)**](url)', which closes the link text early, so the comment shows raw markdown or links to the wrong target.",
+   "category": null,
+   "location": "src/sentry/integrations/source_code_management/commit_context.py:143"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After switching organizations, search suggestions can briefly show the previous organization's attribute keys. The new react-query key is built from queryOptions only and omits the organization slug, which the old URL-based key included.",
+   "description": "Two orgs viewed with the same selection (project [] or -1 and the same period) share one cache entry, so org B renders org A's cached keys until the refetch completes.",
+   "category": null,
+   "location": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx:40"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reports from some legitimate page URLs are rejected, and one such report discards the whole batch. DRF's URLField rejects single-label hosts, about:blank and extension URLs, and the view returns 422 on the first invalid item.",
+   "description": "A batch of five reports, one with url 'http://intranet/app' or 'chrome-extension://...', returns 422 and none of the five are counted.",
+   "category": null,
+   "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:41"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new owner field cannot be changed on error detectors, because any update to one crashes with a 500. The base update() pops condition_group unconditionally, and ErrorDetectorValidator declares no such field and does not override update().",
+   "description": "PUT an error detector with {name, type:'error', owner:'user:1'}. is_valid() passes, then update() raises KeyError: 'condition_group' before instance.save().",
+   "category": null,
+   "location": "src/sentry/workflow_engine/endpoints/validators/base/detector.py:81"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reports with both age and timestamp, or with neither, can pass validation. The mutual-exclusion validators test truthiness, so a value of 0 counts as absent, and nothing requires at least one field.",
+   "description": "{\"age\": 0, \"timestamp\": 123, ...} or a report with neither field is accepted.",
+   "category": null,
+   "location": "src/sentry/issues/endpoints/browser_reporting_collector.py:52"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With use-table-widget-visualization enabled, every dashboard table widget renders empty. The flagged branch passes hard-coded empty columns and data instead of the result, and the flag is not registered in the backend features.",
+   "description": "An organization given the feature sees blank tables on all dashboards even though the queries returned rows.",
+   "category": null,
+   "location": "static/app/views/dashboards/widgetCard/chart.tsx:165"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Attribute-key loading now retries on failure and shows a loading state on every background refetch. The switch to useQuery dropped retry:false, and isLoading is now isFetching rather than the initial-load flag.",
+   "description": "A failing attributes endpoint is retried three times with backoff before the spinner stops; remounting with cached keys flips isLoading back to true.",
+   "category": null,
+   "location": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx:50"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The integration detail description column may now squeeze the metadata column. The old style was flex:1 (basis 0), but Flex.Item grow={1} keeps flex-basis auto, so long content takes part in shrink sizing.",
+   "description": "An integration with a long description shrinks the Metadata column next to it, wrapping author and resource links more than before.",
+   "category": null,
+   "location": "static/app/views/settings/organizationIntegrations/detailedView/integrationLayout.tsx:247"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A custom cell renderer that returns 0 or an empty string is ignored and the default renderer is shown instead. The check is `if (cell)`, while the documented contract falls back only on undefined; the head renderer at line 32 does the same.",
+   "description": "renderTableBodyCell returns 0 for a count column, and the table displays the default formatting of the raw value instead.",
+   "category": null,
+   "location": "static/app/views/dashboards/widgets/tableWidget/defaultTableCellRenderers.tsx:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new assemble analytics event also counts requests that are then rejected. analytics.record runs before the preprod-artifact-assemble feature check and request validation.",
+   "description": "An organization without the feature calls the endpoint, gets 404, and still appears in preprod_artifact.api.assemble usage.",
+   "category": null,
+   "location": "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:81"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new feedback summary component and its useFeedbackSummary hook ship without tests. The repo-root CLAUDE.md says \"ALWAYS colocate tests\" and \"Write tests alongside components (`.spec.tsx` files)\".",
+   "description": "CLAUDE.md rule broken: \"ALWAYS colocate tests\"; no spec exercises the new component or hook.",
+   "category": null,
+   "location": "static/app/components/feedback/feedbackSummary.tsx:10"
+  }
+ ],
+ "cost_usd": 1.3719529999999998,
+ "duration_seconds": 236.04550671577454
+}

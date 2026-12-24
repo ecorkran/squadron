@@ -1,0 +1,27 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Ad hoc filters can appear two or three times in the query sent to Loki. runSplitQuery (and runShardSplitQuery, shardQuerySplitting.ts:52) applies them, then runQuery applies them again in DataSourceWithBackend.query because request.filters is still set; the new toHaveBeenCalledTimes(5) assertion reflects the repeated calls.",
+   "description": "Query `{a=\"b\"} | logfmt` with ad hoc filter level=error. The first pass gives `... | logfmt | level=`error``, and each later pass appends another `| level=`error``, because addFilterAsLabelFilter does not deduplicate. That is two copies with query splitting and three with sharding; stream-selector filters are deduplicated, parsed-label filters are not.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/querySplitting.ts:299"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Template variables are now substituted again on text that was already substituted, so a variable's value can be rewritten. This happens to expr, step and legendFormat in runSplitQuery and runShardSplitQuery, then again in runQuery.",
+   "description": "A textbox variable `search` has the value `cost$env`, and a dashboard variable `env` exists. The query `{a=\"b\"} |= \"$search\"` first becomes `|= \"cost$env\"`, and the next pass turns it into `|= \"costprod\"`, so Loki searches for the wrong string.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/querySplitting.ts:299"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With sharding on, a query that resolves to an empty string is now sent to Loki instead of being skipped. The `.filter((query) => query.expr)` step now runs before interpolation; previously it ran after.",
+   "description": "A panel has a sharded query A and a query B whose expr is `$optionalQuery`, currently empty. B passes the filter, lands in the non-sharded group with expr '', and is sent to the backend (isLogsQuery('') is false, so it is treated as a metric query). This should add an error to the panel response where B used to be ignored.",
+   "category": null,
+   "location": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:50"
+  }
+ ],
+ "cost_usd": 0.3709529999999999,
+ "duration_seconds": 86.66190814971924
+}

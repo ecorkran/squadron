@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "When a Sentry issue links to two or more tickets in the same integration (e.g. APP-1 and APP-2), reassigning or unassigning APP-1 no longer updates APP-2. The new check skips every linked issue whose integration matches the source, not only the ticket that sent the webhook.",
+   "description": "A group is linked to Jira APP-1 and APP-2 on one integration with inbound and outbound assignee sync on. A user assigns APP-1 to Bob in Jira and Sentry assigns Bob. The outbound tasks for both links hit should_sync, match integration_id and return False, so APP-2 keeps the old assignee. Before this change it was updated.",
+   "category": null,
+   "location": "src/sentry/integrations/mixins/issues.py:390"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Outbound assignee syncs can be lost during a rolling deploy. The producer always adds the assignment_source_dict kwarg, even when it is None, and workers still on the old sync_assignee_outbound signature do not accept it.",
+   "description": "An upgraded web process queues a task for a manual assignment with assignment_source_dict=None. A worker that is not yet upgraded raises TypeError for the unexpected keyword argument. Retries that land on old workers also fail, and once they run out the external ticket is never updated.",
+   "category": null,
+   "location": "src/sentry/integrations/utils/sync.py:141"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Assignees can still bounce between systems when a group links to two different integrations and assignments change quickly. The source records only the latest hop, so an echo from integration B is allowed to push back to integration A. This needs delayed webhooks to happen and the change does not address it.",
+   "description": "A sets user1, then user2, before B's webhook for user1 arrives. Sentry holds user2 when B echoes user1, so it reassigns user1 and pushes it to A. B's echo of user2 then flips it back, and the assignee can oscillate.",
+   "category": null,
+   "location": "src/sentry/integrations/utils/sync.py:96"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every AssignmentSource reports the time the process imported the module as its `queued` time, not when the sync was queued. `queued: datetime = timezone.now()` is evaluated once, when the class is defined. Nothing reads the field yet, but any later staleness or ordering check would get wrong values.",
+   "description": "A worker that has been up for two days calls AssignmentSource.from_integration(). `queued` is two days old, and every instance created in that process has the identical timestamp.",
+   "category": null,
+   "location": "src/sentry/integrations/services/assignment_source.py:18"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Status sync looks source-aware but has no cycle protection: `assignment_source` was added to the abstract sync_status_outbound, yet nothing passes it. The sync_status_outbound task still calls should_sync(\"outbound_status\") with no source, and ExampleIntegration.sync_status_outbound (example/integration.py:161) accepts neither the argument nor **kwargs.",
+   "description": "A future caller passes assignment_source=... to sync_status_outbound on ExampleIntegration and gets TypeError. A maintainer reading the signature may also assume inbound status changes are not echoed back to their origin, although no source check runs.",
+   "category": null,
+   "location": "src/sentry/integrations/mixins/issues.py:416"
+  }
+ ],
+ "cost_usd": 0.2234296,
+ "duration_seconds": 59.36180400848389
+}

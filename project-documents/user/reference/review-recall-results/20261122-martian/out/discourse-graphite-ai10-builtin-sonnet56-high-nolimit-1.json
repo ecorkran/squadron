@@ -1,0 +1,104 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Upgrades and fresh installs fail at `db:migrate` when no category name matches `embed_category`, because `[0]` on an empty PG result raises IndexError before the `category_id == 0` fallback runs. This includes the default unset setting, a value stored as a category id, or a name that differs in case.",
+   "description": "A site that never set `embed_category` has no `site_settings` row, so the join returns zero rows. `execute(...)[0]` raises `IndexError` and the deploy stops. Severity: important.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:9"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing embeds can stop working after upgrade, because the migration copies old `embeddable_hosts` lines raw with SQL and skips the model's scheme and path stripping. It also interpolates each value unescaped, and keeps blank lines, whitespace and `\\r`.",
+   "description": "The old setting held `http://eviltrout.com`, which the old code accepted. The row is stored with the scheme, `lower(host) = 'eviltrout.com'` never matches, and embeds raise 'invalid referer host'. A value containing `'` aborts the migration or injects SQL. Severity: important.",
+   "category": null,
+   "location": "db/migrate/20150818190757_create_embeddable_hosts.rb:25"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Admins cannot add hosts that the old setting accepted, such as `localhost`, IP addresses, TLDs longer than 5 letters and punycode `xn--` domains. The new format regex in `EmbeddableHost` rejects them all.",
+   "description": "Adding `example.online`, `192.168.1.10`, `localhost:3000` or `xn--bcher-kva.com` returns a validation error, so those sites cannot be allowed to embed. Severity: important.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:2"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A host saved with a port is accepted but never matches. The regex and `before_validation` keep `:port`, while `record_for_host` compares against `URI#host`, which has no port.",
+   "description": "An admin adds `example.com:8080` and the page `http://example.com:8080/post` embeds comments. The lookup searches for `example.com`, finds nothing, and raises 'invalid referer host'. Severity: important.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Hosts containing capital letters can fail to match, because `record_for_host` lowercases the stored column but not the incoming `uri.host`.",
+   "description": "`TopicRetriever` passes the raw `embed_url` `http://EvilTrout.com/post`. `lower(host) = 'EvilTrout.com'` is never true, so the topic is silently not retrieved, even if the admin typed the host with the same capitals. Severity: important.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Imported topics land in uncategorized when the article URL's host is not in `embeddable_hosts`. The global `embed_category` used to apply to every import, including RSS/Atom feed polling, and is now removed.",
+   "description": "A site uses `feed_polling_url` with `embed_category = News` and no embeddable hosts, or its feed links go through another domain. After upgrade `eh` is false or nil, `category: nil` is passed, and new topics are uncategorized. Severity: important.",
+   "category": null,
+   "location": "app/models/topic_embed.rb:43"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Embedded topics now offer first-post expansion even when no embeddable host is configured, because the `embeddable_hosts.present?` guard was removed without a replacement. The spec 'is false if embeddable_host is blank' passes only because `has_topic_embed?` is false there.",
+   "description": "An admin deletes every host, with `embed_truncate` on and old topic embeds present. `expandable_first_post?` returns true where it used to return false. Severity: nit.",
+   "category": null,
+   "location": "app/models/topic.rb:869"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new `_ids` branch can crash or lose data on any `__rest_serializer` payload with a `*_ids` field. It calls `.map` on null, and without a side-loaded collection it replaces the ids with an array of `undefined` and deletes the original; `category_ids` also becomes `categorys`.",
+   "description": "A payload has `allowed_ids: null`, which throws TypeError during hydration. A payload has `tag_ids: [1,2]` with no `tags` side-load, which yields `tags: [undefined, undefined]` and no `tag_ids`. Severity: nit.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/models/store.js.es6:197"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A newly added host shows no category if the admin did not pick one, although the server assigned uncategorized. The component sets `category` from its local `categoryId` instead of the `category_id` returned by the server.",
+   "description": "Add a host and leave the chooser untouched. `categoryId` is null, so `findById` returns undefined and the Category column stays blank until reload. Severity: nit.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reopening a saved row can show the unnormalized text the admin typed rather than the stored host. The buffered proxy is never cleared after a successful save.",
+   "description": "Save `http://example.com/path`; the server stores `example.com` and the row displays it. Clicking edit again shows `http://example.com/path` in the input. Severity: nit.",
+   "category": null,
+   "location": "app/assets/javascripts/admin/components/embeddable-host.js.es6:33"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Updating or deleting a host that no longer exists returns a 500 instead of a 404. Both `update` and `destroy` use `where(...).first` and then call methods on nil. The client's delete also has no `.catch`, so the failure is silent.",
+   "description": "Two admin tabs are open and a host is deleted in one. Deleting or saving it in the other raises NoMethodError on nil. Severity: nit.",
+   "category": null,
+   "location": "app/controllers/admin/embeddable_hosts_controller.rb:10"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A create or update request without a host value returns a 500 rather than a validation error, because `before_validation` calls `sub!` on nil.",
+   "description": "`POST /admin/embeddable_hosts` with only `embeddable_host[category_id]=3` raises NoMethodError for `sub!` on nil. Severity: nit.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:6"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The same host can be added several times with different categories, and which category applies is then arbitrary. There is no uniqueness validation, and `record_for_host` takes an unordered `first`. Path stripping also collapses entries that differ only by path.",
+   "description": "Add `example.com/blog` with category A and `example.com/news` with category B. Both are stored as `example.com`, and imports from either path go to whichever row the database returns first. Severity: nit.",
+   "category": null,
+   "location": "app/models/embeddable_host.rb:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The fabricator files have swapped contents: `category_fabricator.rb` now defines `:embeddable_host`, and `embeddable_host_fabricator.rb` holds all the category fabricators.",
+   "description": "A developer looking for or editing the category fabricators opens `category_fabricator.rb` and finds only the embeddable host definition. Severity: nit.",
+   "category": null,
+   "location": "spec/fabricators/category_fabricator.rb:1"
+  }
+ ],
+ "cost_usd": 0.42499000000000003,
+ "duration_seconds": 123.37124800682068
+}

@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The unsubscribe link returns a 500 error for a logged-in user who has no TopicUser row for the topic. `TopicUser.find_by` returns nil and `tu.notification_level` is called on it.",
+   "description": "A forwarded email link is opened by another account, or `/t/slug/123/unsubscribe` is opened on a topic the user never visited. The result is NoMethodError for nil. [severity: important]",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:107"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A topic muted through unsubscribe can silently go back to Tracking. `tu.save!` skips `TopicUser.change`, so `notifications_reason_id` and `notifications_changed_at` are not set to record a user choice, and no MessageBus update is sent to open tabs.",
+   "description": "A row has a nil reason, such as one created by visiting or emailing, and unsubscribe sets it to muted. On later reading, `update_last_read` sees a nil reason and enough viewing time and sets the level to tracking. Rows that already had a reason keep the old one, so the reason text is wrong. [severity: important]",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:113"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Someone who clicks the email's unsubscribe link while logged out lands on the homepage and nothing is unsubscribed. `ensure_logged_in` raises NotLoggedIn, and for an HTML GET the handler redirects to `/` without keeping the destination.",
+   "description": "A recipient opens the email on a phone with no session and clicks \"click here\". They see the homepage with no explanation and keep getting emails. [severity: important]",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:28"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Another website can lower or mute a logged-in user's topic notifications. The change happens on a plain GET to `/t/.../unsubscribe` (both routes, including `.json`), with no CSRF token or confirmation.",
+   "description": "A post or external page embeds `<img src=\"https://forum/t/x/123/unsubscribe\">`. Each logged-in viewer who has a TopicUser row for topic 123 has their level lowered without knowing. [severity: important]",
+   "category": null,
+   "location": "config/routes.rb:440"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reloading the unsubscribe page or clicking the email link a second time mutes the topic. Each GET steps the level down again: Watching or Tracking becomes Regular, then Regular becomes Muted.",
+   "description": "A watching user clicks the link and gets Regular. They refresh, or click the link in a later email, and become Muted, so they no longer get mention or reply notifications. [severity: important]",
+   "category": null,
+   "location": "app/controllers/topics_controller.rb:107"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The page says \"You will stop receiving notifications\" when the user may still get them. For a Watching or Tracking user, the controller only lowers the level to Regular, which still notifies and emails on replies and mentions.",
+   "description": "A watching user clicks unsubscribe and reads that notifications will stop. Someone then replies to them and they get another email. [severity: important]",
+   "category": null,
+   "location": "config/locales/client.en.yml:985"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Visit tracking writes to the wrong user's record. `track_visit!` sets `user_id = topic` when `user` is an integer id, which is how `track_visit_to_topic` calls it. This predates the change.",
+   "description": "User 7 visits topic 123, and the TopicUser row for user 123 and topic 123 is updated or created instead of user 7's. That can also leave user 7 without a row, which triggers the unsubscribe crash. [severity: pre_existing]",
+   "category": null,
+   "location": "app/models/topic_user.rb:122"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After visiting the unsubscribe page, the reason text under the notification button can stay blank on that topic for the rest of the session. `set(\"details.notificationReasonText\", null)` overwrites the computed property on a topic record that the store shares by id.",
+   "description": "A user opens the unsubscribe page, clicks through to the topic without a full reload and changes the level. No explanation appears because the computed property was replaced by null. [severity: nit]",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:14"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reaching the unsubscribe page by in-app navigation shows the \"you will stop receiving notifications\" message without changing anything. The Ember route only loads `/t/:id.json`; the change happens only in the server action on a full page load.",
+   "description": "A user follows an unsubscribe URL through client-side routing, or returns to it with the browser Back button after raising the level. The page claims they are unsubscribed while their level is unchanged. [severity: nit]",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:6"
+  }
+ ],
+ "cost_usd": 0.3624273,
+ "duration_seconds": 97.71739983558655
+}

@@ -1,0 +1,20 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Tests using TestLogger cannot see anything logged through FromContext, including the \"Plugin Request Completed\" line. FromContext returns a new TestLogger that the caller holds no reference to.",
+   "description": "A test passes log.NewTestLogger() to NewLoggerMiddleware and runs QueryData. The entry goes to a discarded logger, so InfoLogs.Calls stays 0.",
+   "category": null,
+   "location": "pkg/plugins/log/fake.go:46"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Plugin log attributes could be overwritten between sibling requests if calls were ever nested. WithContextualAttributes appends to the slice stored in the parent context, which can have spare capacity; no nested caller was found, so this is latent.",
+   "description": "A parent context already holds attributes in a slice with spare capacity, and two child calls derive from it concurrently. Both append into the same backing array, so one request can log the other's pluginId or dsUID.",
+   "category": null,
+   "location": "pkg/infra/log/log.go:288"
+  }
+ ],
+ "cost_usd": 0.2182286,
+ "duration_seconds": 56.0205352306366
+}

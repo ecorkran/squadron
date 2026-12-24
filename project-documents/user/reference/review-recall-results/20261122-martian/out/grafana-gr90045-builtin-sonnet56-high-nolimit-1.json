@@ -1,0 +1,83 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "In Mode 3, legacy writes are likely to fail with `context canceled`, leaving the legacy database stale. The background goroutines in Create, Delete (line 110), Update (135) and DeleteCollection (163) derive their timeout from the request context, which is cancelled once the handler returns.",
+   "description": "An API client creates a playlist. Unified storage succeeds, the response is sent and the request context is cancelled while Legacy.Create is still querying SQL. The row is never written, and the data is missing after a rollback to a legacy-reading mode.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:51"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Legacy can end up in a different state from unified storage because writes to the same object are no longer ordered. Create, Update, Delete and DeleteCollection return before their legacy goroutine runs.",
+   "description": "A client creates an object and deletes it at once. Legacy.Delete runs before Legacy.Create and gets not-found, then the create inserts a row that stays orphaned. Two quick updates can likewise land in reverse order.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:50"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An update can store different content in legacy than in unified storage, or fail there. Legacy.Update now receives the original `objInfo`, which is re-evaluated against the legacy object, whereas the removed `updateWrapper` passed it the object unified storage had stored.",
+   "description": "A PATCH is applied to unified storage, then re-applied to a legacy object with a different resourceVersion, UID or fields. The patch or its precondition fails, or yields a different object, and the two stores diverge.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:139"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An object that is missing from unified storage but present in legacy can no longer be deleted from legacy. Delete now returns on any storage error, including NotFound, which the old code ignored before going on to delete from legacy.",
+   "description": "Unified delete succeeds but the background legacy delete fails. A retry gets NotFound from unified storage and returns early, so the legacy row is never removed. Objects that were never backfilled are stuck the same way.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:101"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Failed legacy writes leave no log entry, so operators cannot tell which objects have diverged. The goroutines in Create, Delete (line 113), Update (140) and DeleteCollection (166) only record a duration metric, while the old code logged each legacy error.",
+   "description": "Legacy.Create fails on a constraint violation or timeout. The client gets success and only an `is_error=true` histogram sample is recorded, with no object name or cause.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:56"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new \"mode 3\" integration tests actually run Mode 1, so they give no coverage of the code changed here. `SetDualWritingMode` (dualwriter.go:188-222) defaults a fresh KV store to Mode1 and has no transition to Mode3; this also affects the unified (line 191) and skipped etcd (line 287) variants.",
+   "description": "With `DualWriterDesiredModes` set to Mode3 on a fresh test database, the builder gets currentMode Mode1. The tests pass without ever constructing DualWriterMode3.",
+   "category": null,
+   "location": "pkg/tests/apis/playlist/playlist_test.go:132"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every deleted object creates a new metrics series, so Prometheus label cardinality grows without bound. The successful storage delete in Delete passes `name` as the `kind` label.",
+   "description": "Deleting 10,000 objects creates 10,000 distinct `kind` values on `grafana_dual_writer_storage_duration_seconds`, increasing memory and scrape size.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:106"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Dashboards would blame the wrong store, because latency and errors go to the wrong histogram. Failed unified-storage calls in Create and Update (line 129) use `recordLegacyDuration`, and the legacy DeleteCollection goroutine (line 166) uses `recordStorageDuration`.",
+   "description": "A unified storage outage during creates and updates shows up as legacy errors. A failing legacy DeleteCollection shows up as a unified storage error.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:45"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `kind` metric label and log field do not identify the resource. All Mode 3 methods take `options.Kind`, the TypeMeta of the request options, which is empty or an options type name; Modes 1 and 2 do the same.",
+   "description": "Creates of any resource are recorded under a value such as `CreateOptions` or an empty string, so metrics cannot be split by resource.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Logs from storage and legacy code during a delete lack the object name, kind and method. Delete builds `log` with those fields but puts `d.Log` into the context.",
+   "description": "A downstream component logs through `klog.FromContext(ctx)` during a delete, and the line cannot be tied to an object.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:97"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The unit tests would still pass if Mode 3 stopped writing to legacy or passed it a cancelled context. They never assert or wait for the background legacy calls, and legacy and storage share one `mock.Mock`, so one store's expectations satisfy the other.",
+   "description": "Removing the legacy goroutine from Create, Update or Delete leaves all TestMode3_* tests green.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3_test.go:17"
+  }
+ ],
+ "cost_usd": 0.31594530000000004,
+ "duration_seconds": 61.67301869392395
+}

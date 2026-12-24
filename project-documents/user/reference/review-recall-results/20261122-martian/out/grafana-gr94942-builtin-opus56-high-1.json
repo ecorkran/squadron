@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "SQL expressions are always rejected on this path, even when the `sqlExpressions` toggle is on. `enableSqlExpressions` negates the flag into `enabled` and then returns false on both branches, so the code after the check in `ReadQuery` cannot be reached.",
+   "description": "With `sqlExpressions` and `expressionParser` (or the query service) enabled, a `type: sql` query always fails with \"sqlExpressions is not implemented\".",
+   "category": null,
+   "location": "pkg/expr/reader.go:194"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every SQL expression that worked before this change now fails. The new `DB` returns \"not implemented\" from `TablesList`, `RunCommands` and `QueryFramesInto`, and it replaces the working go-duck engine in `parser.go` and `sql_command.go`.",
+   "description": "A saved dashboard or alert rule with `select * from A` calls NewSQLCommand -> TablesList -> RunCommands, which errors. The whole expression pipeline fails to build, so the panel or alert rule errors.",
+   "category": null,
+   "location": "pkg/expr/sql/db.go:12"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users are told their SQL is invalid when the server simply has no SQL engine. `NewSQLCommand` turns any `TablesList` error into a BadRequest reading \"error reading SQL command\", and the stub now makes that error unconditional.",
+   "description": "The valid query `SELECT * FROM A` returns 400 `sql-invalid-sql` / \"error reading SQL command\". The logs also show \"invalid sql query\", with an error-level entry for each request.",
+   "category": null,
+   "location": "pkg/expr/sql_command.go:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new SQL gate covers only one of the two parsing paths. `buildCMDNode` in `pkg/expr/nodes.go` (line 160) calls `UnmarshalSQLCommand` without checking the toggle when `expressionParser` is off.",
+   "description": "With `sqlExpressions` and `expressionParser` both off, a `type: sql` query skips the gate and reaches the SQL command code. It returns the misleading \"error reading SQL command\" instead of the feature-disabled error, and would run SQL ungated once an engine is restored.",
+   "category": null,
+   "location": "pkg/expr/reader.go:129"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A reduce expression in `replaceNN` mode with no replacement value panics instead of returning the validation error. `ReadQuery` sets `err` when `ReplaceWithValue` is nil, then dereferences the nil pointer on the next statement.",
+   "description": "A reduce query with `\"settings\":{\"mode\":\"replaceNN\"}` and no `replaceWithValue` causes a nil pointer dereference in the request handler.",
+   "category": null,
+   "location": "pkg/expr/reader.go:85"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A threshold expression with an invalid unload evaluator panics instead of returning \"invalid unloadCondition\". `ReadQuery` sets `unloading.Invert = true` before checking `err`, and `NewThresholdCommand` returns a nil command on error.",
+   "description": "With `recoveryThreshold` enabled, an `unloadEvaluator` of type `gt` with empty `params` makes NewThresholdCommand return nil and an error, and the write to `unloading.Invert` panics.",
+   "category": null,
+   "location": "pkg/expr/reader.go:162"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "SQL expressions that return no rows are never reported as NoData. `Execute` sets `rsp.Values` to `NoData` when the frame is empty, then unconditionally overwrites it with `TableData`.",
+   "description": "With a working engine, `select * from A where false` returns an empty TableData instead of NoData, so consumers such as alerting miss the no-data state.",
+   "category": null,
+   "location": "pkg/expr/sql_command.go:116"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The error for an unsupported expression type shows the wrong value, usually blank. The default case in `ReadQuery` switches on `eq.QueryType` (from `type`) but formats `common.QueryType`.",
+   "description": "A query with `\"type\":\"foo\"` and no `queryType` returns \"unknown query type ()\", hiding the bad value.",
+   "category": null,
+   "location": "pkg/expr/reader.go:181"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Admins and users are still offered a SQL feature that can no longer work. The toggle description says it enables SQL and DuckDB functions, and `public/app/features/expressions/types.ts` still lists the SQL option when the toggle is on.",
+   "description": "An admin enables `sqlExpressions` as documented, a user picks \"SQL\" in the expression editor, and every query they write errors.",
+   "category": null,
+   "location": "pkg/services/featuremgmt/registry.go:1084"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "No test exercises the changed behavior, so the always-false gate went unnoticed. Every test in `parser_test.go` and `TestNewCommand` in `sql_command_test.go` starts with `t.Skip()`, and `reader_test.go` has no SQL case.",
+   "description": "The test suite passes even though `enableSqlExpressions` returns false for every input.",
+   "category": null,
+   "location": "pkg/expr/sql/parser_test.go:10"
+  }
+ ],
+ "cost_usd": 0.4242968,
+ "duration_seconds": 52.664106130599976
+}

@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Service-account access tokens get the grant code `na` (unknown) in their ID instead of `cc`. `process()` calls `generateAccessToken()` directly rather than through `createTokenResponse()`, and never sets `Constants.GRANT_TYPE` on `clientSessionCtx`. The same omission affects UMA RPTs (AuthorizationTokenService.java:357, should be `pg`) and legacy/V1 token exchange (AbstractTokenExchangeProvider.java:409, should be `te`).",
+   "description": "A confidential client requests a token with grant_type=client_credentials. The attribute is null, so DefaultTokenContextEncoderProvider falls back to UNKNOWN and the jti is `trrtna:<uuid>` instead of `trrtcc:<uuid>`. Anything decoding the token ID sees an unknown grant, although shortcuts `cc`, `pg` and `te` are registered for these grants.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/protocol/oidc/grants/ClientCredentialsGrantType.java:140"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A null raw token ID is accepted silently, because the fourth null check tests `grantType` again instead of `rawTokenId`. This is a copy-paste error in the `AccessTokenContext` constructor.",
+   "description": "A caller or custom TokenContextEncoderProvider builds `new AccessTokenContext(ONLINE, REGULAR, \"password\", null)`. No exception is thrown, and `encodeTokenId` returns `onrtro:null`. Every such token shares the same jti, so revoking one would revoke them all.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/AccessTokenContext.java:73"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `isAccessTokenId` matcher has its condition inverted: it returns false when the grant shortcut equals the expected one. It should reject the ID when the shortcut does not match.",
+   "description": "A code-to-token event carries an ID with the wrong grant, such as `onrtna:<uuid>`. `isAccessTokenId(\"ac\")` still passes, so the event tests for code, refresh, device and CIBA cannot detect a wrong or missing grant type. If only the substring offset were corrected, every correct token ID would be rejected.",
+   "category": null,
+   "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java:483"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `isAccessTokenId` matcher reads the wrong characters for the grant shortcut. The ID layout is 2 chars session type, 2 chars token type, 2 chars grant, so the grant is at `substring(4, 6)`, but the matcher uses `substring(3, 5)`.",
+   "description": "For `onrtac:<uuid>` the matcher extracts `ta` instead of `ac`. The comparison never sees the real grant shortcut, so the assertion verifies nothing about it. If only the inverted condition were fixed, all valid IDs would fail.",
+   "category": null,
+   "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/AssertEvents.java:483"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The first access token issued for an `offline_access` request is labelled as coming from an online session (`on`). The session type is read from `userSession.isOffline()`, but the access token is created before `generateRefreshToken()` creates the offline session.",
+   "description": "A user logs in with scope=offline_access as the first access for that session. The access token gets jti `onrtac:...`, then `createTokenResponse` creates the offline session and removes the online one. The token now says ONLINE, but only an offline session exists, so a consumer using the encoded type would look in the wrong session store. The client credentials grant with offline refresh tokens has the same ordering.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProvider.java:51"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A custom grant that follows this Javadoc produces token IDs that cannot be decoded. The doc says shortcuts are \"usually like 3-letters\", but `getTokenContextFromTokenId` requires a prefix of exactly 6 characters, which means 2-character shortcuts. Nothing validates the length at startup or when encoding.",
+   "description": "A custom OAuth2GrantTypeFactory returns `getShortcut()` = \"jwt\". The server starts and issues tokens with jti `onrtjwt:<uuid>`. Decoding that ID throws IllegalArgumentException \"Expected length of 6\".",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantTypeFactory.java:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`testIncorrectGrantType` passes without exercising the unknown-grant check. The factory's `sessionFactory` is never set in this test, so looking up shortcut `ac` throws a NullPointerException, which the broad `catch (RuntimeException)` swallows.",
+   "description": "Someone removes or breaks the `gt == null` check that throws IllegalArgumentException for unknown grant types. The test still passes because the NullPointerException from `sessionFactory.getProviderFactoriesStream` is accepted as the expected failure.",
+   "category": null,
+   "location": "services/src/test/java/org/keycloak/protocol/oidc/encode/DefaultTokenContextEncoderProviderTest.java:82"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Custom grant types that copy the context stop working, because the public copy constructor `Context(Context context)` was deleted in an otherwise additive change. No code in this repository uses it, but extensions built on this SPI may.",
+   "description": "An extension wraps a grant and calls `new OAuth2GrantType.Context(context)` to adjust the form parameters before delegating. After the upgrade it fails to compile, or an already built JAR throws NoSuchMethodError when a token request reaches that grant.",
+   "category": null,
+   "location": "server-spi-private/src/main/java/org/keycloak/protocol/oidc/grants/OAuth2GrantType.java:102"
+  }
+ ],
+ "cost_usd": 0.9977744000000001,
+ "duration_seconds": 85.2390079498291
+}

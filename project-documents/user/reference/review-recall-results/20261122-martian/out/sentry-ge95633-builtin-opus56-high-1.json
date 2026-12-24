@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "After the first Kafka rebalance, every uptime result is silently dropped and its offset is still committed. `SimpleQueueProcessingStrategy.close()` shuts down the `FixedQueuePool` that the factory creates once in `__init__` and reuses for every strategy. The next strategy's `put()` raises `queue.ShutDown`, and `submit()` catches it and marks the offset complete.",
+   "description": "A second consumer joins the group, so arroyo closes the strategy and calls create_with_partitions again. The new strategy gets the pool with shut-down queues and exited workers. Each message logs 'Error submitting message to queue', is marked complete and is committed without being processed, so results are lost permanently until the process restarts.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:338"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Commits stall forever once a partition has a hole in its offsets. `get_committable_offsets` walks a dense `range()` and stops at any offset that was never submitted, but Kafka offsets are not guaranteed contiguous, and `DlqStaleMessages` raises `InvalidMessage` before the strategy sees the message.",
+   "description": "With stale_threshold_sec set, offset 101 is stale and routed to the DLQ while 100, 102 and 103 are processed. The tracker commits 100, then finds 101 missing from all_offsets on every loop. Nothing later is ever committed, all_offsets grows without bound, lag climbs, and a restart reprocesses everything since 101. Compacted or transactional offsets cause the same stall.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:93"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "\"Graceful\" shutdown abandons queued work and does not commit work that finishes during shutdown. `FixedQueuePool.shutdown()` sets `worker.shutdown = True` first, so each worker exits after its current item even though `q.shutdown(immediate=False)` is meant to drain. `close()` also stops the commit thread before the workers finish, with no forced final commit.",
+   "description": "On a deploy with 50 results queued per worker, each worker finishes one item and exits, leaving 49 unprocessed. Items completed after the commit thread stops are never committed, so the next consumer processes them again. The last commit is also not forced, so the ONCE_PER_SECOND policy can throttle it away.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:234"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The consumer can run out of memory when processing falls behind, because there is no backpressure. Each `queue.Queue()` is created without a `maxsize`, and `submit()` never raises `MessageRejected`, although the class docstring promises \"Natural backpressure when queues fill up\".",
+   "description": "Postgres or Redis slows down, or the consumer starts with a large backlog. The main thread keeps polling and enqueues decoded results plus their original messages as fast as Kafka delivers them. Memory grows until the pod is OOM-killed, and all uncommitted work is then replayed.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:185"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Offset state from revoked partitions leaks into later assignments. The `OffsetTracker` lives on the shared pool, and nothing clears `all_offsets`, `outstanding` or `last_committed` when partitions change.",
+   "description": "Partition 0 is revoked with completed but uncommitted offsets. The next strategy's commit loop includes partition 0 in its commit, and arroyo rejects offsets for unassigned partitions. The exception aborts the whole batch, so mark_committed never runs and every partition's commit fails each second. Separately, if offsets are reset backwards, the old last_committed prevents any commit until the consumer passes it.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:180"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Filtered messages raise an error and their offsets are lost. `submit()` passes `FilteredPayload` to `decode_payload`, which asserts it is not filtered. The handler then completes the offset only for `BrokerValue`, but `DlqStaleMessages.poll()` sends its filtered message as a plain `Value`.",
+   "description": "With stale_threshold_sec set and a backlog made up entirely of stale messages, DlqStaleMessages forwards Message(Value(FILTERED_PAYLOAD, offsets)) about once a second. Each one logs an AssertionError and is discarded. No offsets are committed, so a restart sends the same stale messages to the DLQ again.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:295"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Shutdown and rebalances can block for well over a minute regardless of the configured join timeout. `join(timeout)` ignores its argument and reruns `close()`, which joins each worker in sequence for up to 5 seconds. `close()` and `terminate()` block the same way, although arroyo expects them to return promptly.",
+   "description": "With the default 20 workers stuck on slow database calls, close() can wait 5s for the commit thread plus 20 x 5s for workers, and join() then repeats it. The rebalance callback stalls for 100-200s even with join_timeout=10, which can get the consumer evicted from the group or SIGKILLed during a deploy.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:344"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`test_thread_queue_parallel_error_handling` asserts the opposite of what it documents and passes only through timing. Its docstring says errors must not block commits, but it asserts that nothing was committed, which holds only because it checks before the commit loop's first 1-second tick.",
+   "description": "On a slow CI worker the check runs more than 1s after the strategy starts. The loop has by then committed offset 102, because failed items are marked complete, and the assertion fails. On fast runs the test passes without checking error handling at all.",
+   "category": null,
+   "location": "tests/sentry/uptime/consumers/test_results_consumer.py:1922"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`test_stats_reporting` is flaky. It asserts `total_items > 0` right after submitting 10 items to live workers whose processor does almost nothing, so the queues may already be empty.",
+   "description": "The three worker threads drain all 10 items before the main thread calls get_stats(). total_items is 0 and the test fails intermittently.",
+   "category": null,
+   "location": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:200"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `queue_worker.queue_depth` gauge cannot show a hot or stuck queue. Every worker reports its own depth under the same `identifier` tag, so the workers overwrite each other.",
+   "description": "Worker 3 has 10,000 queued items while the other 19 are empty. The idle queues' workers report 0 under the same series, so the gauge flips between values and the backlog is hidden.",
+   "category": null,
+   "location": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:151"
+  }
+ ],
+ "cost_usd": 0.6306628,
+ "duration_seconds": 89.15343999862671
+}

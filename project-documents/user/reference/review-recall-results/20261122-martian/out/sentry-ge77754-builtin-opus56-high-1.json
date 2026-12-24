@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "When a Sentry issue is linked to two external issues in the same integration, changing the assignee on one no longer updates the other. The new `should_sync` check compares only `integration_id`, so it blocks every external issue in the source integration, not just the one that sent the webhook.",
+   "description": "A Sentry group is linked to Jira issues APP-1 and APP-2 through one Jira integration, with inbound and outbound assignee sync on. A user reassigns APP-1 in Jira. The webhook calls sync_group_assignee_inbound, which assigns the group with that integration as the source. sync_group_assignee_outbound then queues tasks for both APP-1 and APP-2, and should_sync returns False for both. APP-2 keeps its old assignee, where before this change it was updated. Unassigning has the same problem.",
+   "category": null,
+   "location": "src/sentry/integrations/mixins/issues.py:390"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every `AssignmentSource` carries the time the process started, not the time the sync was queued. `queued: datetime = timezone.now()` is evaluated once, when the class is defined at import, and all instances share that value.",
+   "description": "A web or worker process starts at 09:00 and handles a Jira assignee webhook at 17:00. AssignmentSource.from_integration(...) gives queued=09:00, and to_dict() puts that value in the Celery payload. Two sources created hours apart have identical `queued` values, so any latency, staleness or ordering check based on the field is wrong. The new test only asserts that `queued` is not None, so it does not catch this.",
+   "category": null,
+   "location": "src/sentry/integrations/services/assignment_source.py:18"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The abstract `sync_status_outbound` now advertises an `assignment_source` argument that nothing passes, so status syncs get no cycle protection. The `sync_status_outbound` task still calls `should_sync(\"outbound_status\")` with no source, and `ExampleIntegration.sync_status_outbound` accepts neither `assignment_source` nor `**kwargs`.",
+   "description": "A Jira status webhook resolves a Sentry group, and the outbound status task still pushes the status back to the same Jira integration because no source is supplied. If a caller follows the new abstract signature and passes assignment_source=..., ExampleIntegration raises TypeError for an unexpected keyword argument.",
+   "category": null,
+   "location": "src/sentry/integrations/mixins/issues.py:416"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "If the source payload cannot be parsed, the cycle guard turns off without any trace. `from_dict` catches `TypeError` and `ValueError` and returns None, which `sync_assignee_outbound` treats the same as a change made in Sentry.",
+   "description": "A later version adds a field to AssignmentSource. During a rolling deploy an older worker receives a dict with the extra key, cls(**input_dict) raises TypeError, and from_dict returns None. should_sync then allows the outbound call, so the assignment is echoed back to the integration it came from, and nothing is logged.",
+   "category": null,
+   "location": "src/sentry/integrations/services/assignment_source.py:34"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "During a rolling deploy, assignee syncs can fail on workers still running the old code. `sync_group_assignee_outbound` always sends the new `assignment_source_dict` kwarg, even when it is None, and the old task signature does not accept it.",
+   "description": "A new web process handles an ordinary assignment made in the Sentry UI and enqueues assignment_source_dict=None. An integrations worker still on the previous release picks it up and raises TypeError for an unexpected keyword argument. The outbound sync is delayed by the task's 5 minute retry, and is lost if old workers outlast the 5 retries.",
+   "category": null,
+   "location": "src/sentry/integrations/utils/sync.py:141"
+  }
+ ],
+ "cost_usd": 0.44256779999999996,
+ "duration_seconds": 40.97966694831848
+}

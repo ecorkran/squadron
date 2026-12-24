@@ -1,0 +1,104 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A top-events chart with count() in both `field` and `yAxis` is likely to fail for allowlisted projects. TopEventsQueryBuilder merges `count()` from the fields with `upsampled_count() as count` from the y-axis, so two different expressions share the alias `count`.",
+   "description": "All selected projects are allowlisted and the request is topEvents=5, field=[transaction, count()], yAxis=count(), query=event.type:error. The builder selects count() AS count and toInt64(sum(sample_weight)) AS count, which ClickHouse rejects as different expressions with the same alias.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:233"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Upsampled counts can drop events or come back null. `sum(sample_weight)` skips rows with no weight, and ingestion only sets `sample_rate` when the client sends a valid `client_sample_rate`. Events stored before allowlisting, or from unsampled SDKs, therefore count as zero.",
+   "description": "An allowlisted project has 100 errors without client_sample_rate and one error sampled at 0.1. The chart shows 10 instead of 110, and a bucket holding only unweighted events returns null.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1048"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With `transformAliasToInputFormat=1`, the upsampled count() series shows all zeros. The builder renames the result key `count` back to the rewritten text `upsampled_count() as count`, but the serializer still looks up the original `count()`.",
+   "description": "All projects are allowlisted and the request has yAxis=count(), query=event.type:error, transformAliasToInputFormat=1. Rows are keyed `upsampled_count() as count`, the serializer reads `count()`, and every bucket is 0.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:95"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Dashboard split queries can show raw counts for error data. Eligibility uses the outer `dataset` and the request's `query`, not the `scoped_dataset` and `query` that `_get_event_stats` actually runs.",
+   "description": "A widget uses dataset=metricsEnhanced with dashboardWidgetId, and the split runs the errors query on `discover`. The check sees metrics_enhanced_performance and returns False, so an allowlisted project's error widget is not upsampled.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:220"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On the Discover dataset, upsampling is applied to the wrong queries because it substring-matches `event.type:error`. `!event.type:error` or an OR with transactions matches, while `event.type:\"error\"`, `event.type:[error, default]` and `!event.type:transaction` do not.",
+   "description": "query=!event.type:error on discover with allowlisted projects sums sample_weight over non-error events, giving wrong or null counts. The `!event.type:transaction` queries used by error widgets show raw counts instead.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Top-events charts can pick and order the wrong series for allowlisted projects. Only `timeseries_columns` is rewritten; `selected_columns` and `orderby`, which drive the find-topn query, still use raw count().",
+   "description": "Issue A has 50 unsampled events and issue B has 10 events sampled at 0.01, about 1000 real events. With topEvents=1 and orderby=-count(), A is chosen and B is folded into Other.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:254"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Only a bare `count()` is upsampled, so other count-based y-axes still report sampled numbers. `eps()`, `epm()`, equations such as `equation|count()*2`, `count() as x` and `count_if` pass through unchanged.",
+   "description": "yAxis=count()&yAxis=epm() over events sampled at 0.1 returns a count ten times higher than the rate implies.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Upsampled counts can be low because `toInt64` truncates the weighted sum instead of rounding it. This affects any sample rate whose inverse is not a whole number, and floating-point error in the sum.",
+   "description": "One event sampled at 0.3 has weight 3.33 and is reported as 3; two events sampled at 0.6 sum to 3.33 and show 3. A sum such as 9.9999999 would show 9 instead of 10.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1047"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Tests store sample rates that production would not. The factory sets `sample_rate` for any project and any truthy value, while `_derive_client_error_sampling_rate` requires an allowlisted project and a rate in (0, 1].",
+   "description": "The new endpoint tests would still pass if the real ingestion path stopped setting sample_rate, and a test can store a rate such as 5 that production rejects.",
+   "category": null,
+   "location": "src/sentry/testutils/factories.py:1049"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The response meta type of count() changes for upsampled projects. `upsampled_count` declares `default_result_type=\"number\"`, while `count` declares `\"integer\"`.",
+   "description": "meta.fields.count is `integer` for non-allowlisted selections and `number` for allowlisted ones, so clients may format the same metric differently.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1051"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`upsampled_count()` is callable by any API user on Discover-config datasets, including transactions, because it is not marked private. It was added only for the server-side rewrite.",
+   "description": "A user requests field=upsampled_count() on transaction data, which has no sample weight, and gets null values or a query error.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1041"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Allowlist changes take up to 60 seconds to affect queries, while ingestion reads the option live. The cache only replaces a cheap option read, `invalidate_upsampling_cache` is never called, and another docstring says the allowlist is read fresh.",
+   "description": "A project is added to the allowlist just after a query cached False. Its charts keep showing raw counts for up to a minute.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The upsampling branch for RPC queries can never run. `use_rpc` is true only for spans_rpc and ourlogs, and the eligibility helper returns False for both.",
+   "description": "A maintainer may believe RPC datasets support upsampling, although no request ever reaches the transform there.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:276"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new test creates a model directly, which breaks a repo rule. CLAUDE.md says: \"**Tests**: Use `self.create_*` helpers, not direct model creation\".",
+   "description": "/CLAUDE.md rule broken by `self.organization = Organization.objects.create(name=\"test-org\")`; the test bypasses the standard factory setup.",
+   "category": null,
+   "location": "tests/sentry/api/helpers/test_error_upsampling.py:23"
+  }
+ ],
+ "cost_usd": 0.4649181,
+ "duration_seconds": 100.16273283958435
+}

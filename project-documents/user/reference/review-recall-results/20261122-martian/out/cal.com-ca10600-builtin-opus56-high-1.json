@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "[important, security] A backup code alone can log someone in without the account password. The password check above is skipped whenever `totpCode` is non-empty, and the new backup-code branch never validates `totpCode`, so any junk value turns the password check off.",
+   "description": "An attacker finds a user's cal-backup-codes.txt. They POST to /api/auth/callback/credentials with the victim's email, password=\"x\", totpCode=\"1\" and a valid backupCode. `user.password && !credentials.totpCode` is false, so the password is not checked. The backup branch accepts the code and a session is issued.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:131"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[important, security] A single-use backup code can be used more than once, or a spent code can become valid again. The login code reads the encrypted list, sets one entry to null and writes the whole list back with no lock or condition, so parallel logins overwrite each other.",
+   "description": "Two login requests with the same code arrive together. Both read the list before either writes, both find the code, and both get a session. With two different codes A and B, the later write restores the code the other request consumed, so it can be used again.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:148"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Dismissing the backup-codes dialog with Escape or an outside click leaves the settings page showing 2FA as disabled although it is on. `onEnable()` used to run as soon as enabling succeeded, but now runs only from the Close button, while `onOpenChange` just toggles visibility.",
+   "description": "The user enters a valid TOTP code, the server enables 2FA and the backup codes appear. They press Escape. `viewer.me` is never invalidated, so the switch and badge still say Disabled, and clicking the switch reopens the enable modal instead of the disable modal. After a page reload the unsaved codes cannot be viewed again.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:135"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Google and SAML users with 2FA enabled cannot log in with a backup code. On the `?totp=` login page they get `ExternalTotpFooter`, which has no \"Lost access\" button, and `authorize` also throws ThirdPartyIdentityProviderEnabled when `totpCode` is empty (next-auth-options.ts:113).",
+   "description": "A user enables 2FA with a password account and saves the backup codes, then signs in with Google, which converts the account to identityProvider GOOGLE. They later lose their authenticator. Google login redirects to /auth/login?totp=..., where only a TOTP field and Cancel are shown, so their saved codes are unusable and they are locked out.",
+   "category": null,
+   "location": "apps/web/pages/auth/login.tsx:135"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The Copy button can say \"Backup codes copied!\" when nothing was copied. `navigator.clipboard.writeText` is not awaited and its rejection is not handled, and `navigator.clipboard` is undefined on non-HTTPS pages, where the click throws.",
+   "description": "The browser denies clipboard permission. The promise rejects unhandled, but the success toast still appears, so the user closes the dialog believing the codes are saved. The codes are never shown again. On a self-hosted http:// instance the click throws a TypeError and gives no feedback.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:278"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The show-password eye button in the enable-2FA dialog does nothing to the field. The change switched to `PasswordField` but kept `type=\"password\"`, and `PasswordField` spreads its props after its own computed `type`, so the toggle is always overridden.",
+   "description": "The user opens the enable-2FA dialog, types their password and clicks the eye icon. The icon and tooltip switch to \"Hide password\", but the input stays masked because the passed `type` wins.",
+   "category": null,
+   "location": "apps/web/components/settings/EnableTwoFactorModal.tsx:176"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A correct backup code is rejected if it is typed in uppercase or with a stray space. Codes are generated as lowercase hex, and the lookup only strips dashes before an exact match, while the placeholder shows uppercase \"XXXXX-XXXXX\". The same lookup is in apps/web/pages/api/auth/two-factor/totp/disable.ts:61.",
+   "description": "The stored code is \"a1b2c3d4e5\". The user, on a phone keyboard that auto-capitalises, types \"A1b2c-3d4e5\". `indexOf` returns -1, and they see \"Backup code is incorrect\" while already locked out of their authenticator.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:144"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[pre_existing, security] Anyone can log in to a password account that does not have 2FA by sending any non-empty `totpCode`. The password check is skipped when `totpCode` is present, and the code itself is checked only when `twoFactorEnabled` is true.",
+   "description": "An attacker POSTs to the credentials callback with a victim's email, any password and totpCode=\"1\". The victim has a password and no 2FA. The password check is skipped, neither second-factor branch runs, and `authorize` returns the victim's user.",
+   "category": null,
+   "location": "packages/features/auth/lib/next-auth-options.ts:121"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Submitting an empty backup code on the login page gives no feedback. The form uses `noValidate`, so the field's `required` and `minLength` are ignored, and the server treats the empty value as no backup code and returns SecondFactorRequired, which only sets state that is already true.",
+   "description": "The user clicks \"Lost access\", leaves the backup code blank and presses Submit. The request fails with second-factor-required, the page does not change and no error message appears.",
+   "category": null,
+   "location": "apps/web/pages/auth/login.tsx:156"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "[nit, security] The admin users API now sends every user's encrypted backup codes to the browser. The new `backupCodes` column is included because `list`, `get`, `add` and `update` return full user rows and at most strip `password` (also line 69); `twoFactorSecret` already leaks the same way.",
+   "description": "An admin opens the users page. The `viewer.users.list` response holds the `backupCodes` ciphertext for every user who has set up 2FA. Anyone who captures that response and obtains CALENDSO_ENCRYPTION_KEY can recover usable codes.",
+   "category": null,
+   "location": "packages/features/ee/users/server/trpc-router.ts:85"
+  }
+ ],
+ "cost_usd": 0.6933626,
+ "duration_seconds": 70.8193130493164
+}

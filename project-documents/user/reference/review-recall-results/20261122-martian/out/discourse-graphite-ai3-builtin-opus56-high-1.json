@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Blocked signups never record `match_count` or `last_match_at`. `should_block?` saves the stats during validation, and in Rails 3.2 `user.save` runs validation inside its transaction, which rolls back when validation fails.",
+   "description": "The hub is disabled and a user signs up with a blocked address. `user.save` opens a transaction, `should_block?` increments and saves the BlockedEmail row, validation fails and the transaction rolls back. `match_count` stays 0 and `last_match_at` stays nil, so an admin sees the address as never blocked.",
+   "category": null,
+   "location": "app/models/blocked_email.rb:16"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A blocked address can still register by changing its letter case. `should_block?` does an exact, case-sensitive match, and signup passes `params[:email]` through without normalizing it.",
+   "description": "`spammer@spam.org` is in blocked_emails. The user signs up as `Spammer@Spam.org`, the `where(email: ...)` lookup finds no row on PostgreSQL, and the account is created and its activation mail is delivered to the same mailbox.",
+   "category": null,
+   "location": "app/models/blocked_email.rb:12"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Redeeming an invite sent to a blocked address crashes with a server error. The new block check now runs in `User.create_for_email`, which calls `save!`, and neither InviteRedeemer nor InvitesController rescues `RecordInvalid`. Domain-restricted emails already failed this way, and this change extends it to every blocked email.",
+   "description": "A member invites `bad@spammers.org`, which is in blocked_emails. The invite is created and mailed. Clicking the link runs `create_for_email`, then `user.save!` raises `ActiveRecord::RecordInvalid`, and the visitor gets an error page instead of a redirect or an explanation.",
+   "category": null,
+   "location": "app/models/user.rb:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Changing an account's email to a blocked address looks successful, then fails later with a misleading message. `UsersController#change_email` only checks that the address is not taken, so the block is first applied in `EmailToken.confirm`, which swallows `RecordInvalid` and returns nil.",
+   "description": "A user changes their email to a blocked address. The request succeeds and a confirmation mail is sent to the blocked address. Clicking the link shows only the generic `change_email.error`, with no hint that the address is blocked.",
+   "category": null,
+   "location": "app/models/user.rb:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After the server rejects a well-formed email, the form tells the user \"Please enter a valid email address.\" `emailValidation` uses `user.email.invalid` for every address in `rejectedEmails`, although the server rejected it as taken, blocked or from a disallowed domain.",
+   "description": "A user signs up with an email that already has an account. The server returns `errors.email = [\"has already been taken\"]`, and the email field then says to enter a valid email address, although the address is valid and the real problem is that it is registered.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:72"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One signup attempt can be counted twice in the blocked email statistics. `BlockedEmail.should_block?` writes to the database from inside a validator, so every `valid?` call increments `match_count`. `UsersController#create` calls `user.valid?` and then `user.save`.",
+   "description": "An email is listed with action `:do_nothing` and `call_discourse_hub?` is on. A single successful signup runs `user.valid?` and then `user.save`, so `match_count` goes up by 2.",
+   "category": null,
+   "location": "lib/validators/email_validator.rb:13"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The domain whitelist can be bypassed, and the blacklist rejects unrelated domains. The regex `@(#{domains})` has no end anchor, so it matches any domain that merely starts with a listed one. The code was moved unchanged from User.",
+   "description": "The whitelist is `vaynermedia.com`. A user registers with `me@vaynermedia.com.attacker.org`, the regex matches the prefix, and the outside domain is accepted. With the blacklist set to `mail.com`, `a@mail.company.org` is wrongly rejected.",
+   "category": null,
+   "location": "lib/validators/email_validator.rb:20"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Concurrent matches on the same listed email lose counts. `should_block?` reads `match_count`, adds one in Ruby and saves the result, so parallel requests overwrite each other.",
+   "description": "Two signup requests for the same listed email are handled by different workers. Both read `match_count = 5` and both write 6, so one match is lost.",
+   "category": null,
+   "location": "app/models/blocked_email.rb:14"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The rejected email list is shared by every instance of the controller. `rejectedEmails: Em.A([])` is a mutable array on the class prototype, and `pushObject` changes it in place.",
+   "description": "A second CreateAccountController is created, for example in a JS test, after another instance recorded a rejected email. The new instance reports that email as invalid without ever submitting it.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:17"
+  }
+ ],
+ "cost_usd": 0.462849,
+ "duration_seconds": 62.870189905166626
+}

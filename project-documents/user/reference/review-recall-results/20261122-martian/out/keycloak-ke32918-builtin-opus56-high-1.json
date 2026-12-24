@@ -1,0 +1,62 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "An org broker that an admin hides, makes link-only or makes non-public while its organization is disabled comes back on the login page once the organization is re-enabled. In registerIDPLoginInvalidationOnUpdate, `original` comes from getById(), whose isEnabled() wrapper returns false while the org (or the realm's organizations setting) is off. Both predicates then fail and the invalidation is skipped, although the cached login list, built from the raw DB flag, still holds the IDP.",
+   "description": "Public broker X of org A is in the cached ALL/ORG_ONLY login lists. Org A is disabled, then the admin sets hideOnLogin=true (or kc.org.broker.public=false) on X. original tests false (org disabled) and updated tests false (hidden), so the method returns early. Org A is re-enabled; getForLogin returns X from the stale list, and OrganizationAwareIdentityProviderBean only re-checks isEnabled(), so the hidden or non-public broker is shown.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:405"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A concurrent IDP change can be lost, leaving stale login lists cached for other organizations. When the entry exists but lacks this org's key, getForLogin bumps the revision itself and then copies every list from the earlier `query` into the new entry, stored with the current counter. An invalidation that lands between cache.get and invalidateObject is therefore overwritten.",
+   "description": "Request 1 reads the ALL entry containing the list for org A. An admin transaction hides an org A broker and invalidates the ALL key. Request 1, looking up org B, then calls invalidateObject, takes the new revision, and stores an entry merging the old org A list. The revision check passes, so org A logins keep showing the hidden broker until another login-related IDP change happens.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:239"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Login page providers without a distinct guiOrder are no longer listed alphabetically and appear in an arbitrary order. getForLogin collects ids and models into HashSets, dropping the ORDER BY alias of the JPA query. The beans then sort with a comparator that only looks at guiOrder and treats missing values as equal.",
+   "description": "A realm has the brokers 'apple', 'github' and 'google' with no guiOrder. Before the change the login page listed them by alias. Now they are listed in hash order of random internal ids, and the order can shift when a provider is added or removed or when the request falls back to the delegate query.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:244"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users linked to a non-public organization broker can lose that broker's button when the ORGANIZATION feature is turned off. getLoginPredicate() is also what IdentityProviderBean.federatedProviderPredicate() uses, so the new org/public check now applies to the plain bean's linked-broker list too.",
+   "description": "The server is restarted without the ORGANIZATION feature while an IDP still has an organizationId and no kc.org.broker.public=true. A user whose federated identity is on that IDP re-authenticates. getFederatedIdentityProviders used to return the IDP because it is enabled and not hidden; now the predicate rejects it and the user sees no broker to log in with.",
+   "category": null,
+   "location": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:254"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A deleted identity provider can still be returned by getById(). remove() only invalidates the internal-id entry if the alias entry happens to be cached, and does nothing when `cached` is null. The new getForLogin fills only id entries, which makes that state more common.",
+   "description": "The login page caches IDP X by internal id only. An admin calls DELETE /identity-provider/instances/{internalId}; getByIdOrAlias resolves by id, so the alias entry is never cached. remove(alias) finds no alias entry and skips the invalidation. A later getById, or GET instances/{internalId}, returns the deleted IDP from the cache.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:106"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Removing an alias that no longer exists can throw a NullPointerException instead of returning false. If the alias key was already invalidated in this transaction, remove() passes the null result of idpDelegate.getByAlias to registerIDPInvalidation, which dereferences it. update() does the same with a null getById result at line 92.",
+   "description": "Within one transaction an IDP is renamed or removed, and then remove(oldAlias) is called. isInvalid(cacheKey) is true and storedIdp is null, so idp.getInternalId() throws a NullPointerException, although the contract says to return false when no IDP is found.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:103"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "ORG_ONLY without an organization id also returns realm-level IDPs that carry kc.org.broker.public=true. getForLogin adds no 'organization is not null' condition in that case. The new cache makes it stick, because changing that flag on an unlinked IDP does not count as a login change and does not invalidate the list.",
+   "description": "An IDP is created with kc.org.broker.public=true but is not linked to any organization. getForLogin(ORG_ONLY, null) returns it as an organization broker. Setting the flag to false leaves original and updated both available with the same null org id, so the cached ORG_ONLY list keeps returning it.",
+   "category": null,
+   "location": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:176"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new test never cleans up the 21 identity providers it creates. Both cleanup registrations (here and at line 425) use the literal alias \"alias\" instead of the created alias, and TestCleanup ignores the resulting error.",
+   "description": "The test realm is reused between test methods because isImportAfterEachMethod() is false. The idp-alias-* providers stay in the realm after the test. Later tests that count or list IDPs see them, and the exact counts asserted here (5 realm IDPs) fail if testCacheIDPByOrg runs first and leaves its enabled org-idp-* providers behind.",
+   "category": null,
+   "location": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381"
+  }
+ ],
+ "cost_usd": 1.1527654,
+ "duration_seconds": 129.80666184425354
+}

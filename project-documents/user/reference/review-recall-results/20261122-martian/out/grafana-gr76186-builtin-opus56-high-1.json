@@ -1,0 +1,41 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Concurrent plugin requests race on a shared field. NewMetricsMiddleware creates one MetricsMiddleware and its factory assigns `imw.next = next` on that shared instance, while client.Decorator rebuilds the middleware chain on every request.",
+   "description": "Two dashboard panels call Decorator.QueryData at the same time. One goroutine writes imw.next while the other reads m.next in QueryData. This is an unsynchronized interface write and read: the race detector reports it, and a request can run through the chain built for another request.",
+   "category": null,
+   "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware.go:79"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The plugin_request_duration_milliseconds histogram loses all sub-millisecond precision. `float64(elapsed/time.Millisecond)` does integer division before the conversion, here and at line 136.",
+   "description": "A plugin health check takes 0.8ms. The integer division gives 0, so it is observed as 0ms and lands in the .005 bucket. The .01 to .5 buckets can never be distinguished, and the histogram sum is under-reported.",
+   "category": null,
+   "location": "pkg/services/pluginsintegration/clientmiddleware/metrics_middleware.go:129"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Tests cannot see anything logged through a contextual logger. TestLogger.FromContext returns a brand new TestLogger, so calls made on the result are never recorded on the logger the test holds. LoggerMiddleware now logs only through FromContext(ctx).",
+   "description": "A test passes log.NewTestLogger() to NewLoggerMiddleware with PluginLogBackendRequests enabled and runs QueryData. The \"Plugin Request Completed\" entry goes to a discarded logger, so InfoLogs.Calls stays 0. An assertion that it was logged fails, and an assertion that nothing was logged passes wrongly.",
+   "category": null,
+   "location": "pkg/plugins/log/fake.go:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Plugin request logs silently lose pluginId, endpoint, dsName, dsUID and uname if the middleware order changes. LoggerMiddleware no longer adds these fields itself and relies on ContextualLoggerMiddleware running before it, but nothing documents or tests that, and the old ordering comment was deleted.",
+   "description": "Someone builds a client with NewLoggerMiddleware but without NewContextualLoggerMiddleware, or places it earlier in the list. The \"grafana-data-egress\" log lines are still written but no longer identify the plugin, data source or user, and no test fails.",
+   "category": null,
+   "location": "pkg/services/pluginsintegration/clientmiddleware/logger_middleware.go:58"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Logs written while handling plugin streams carry no plugin or data source details. SubscribeStream, PublishStream (line 63) and RunStream (line 67) pass ctx through without calling instrumentContext, although their requests have a PluginContext and the middleware claims to add a contextual logger to the request.",
+   "description": "A streaming data source fails in RunStream and logs with logger.FromContext(ctx).Error(...). The line has no pluginId, endpoint, dsUID or uname, while the same error from QueryData has all of them.",
+   "category": null,
+   "location": "pkg/services/pluginsintegration/clientmiddleware/contextual_logger_middleware.go:59"
+  }
+ ],
+ "cost_usd": 0.4927034,
+ "duration_seconds": 55.09113025665283
+}

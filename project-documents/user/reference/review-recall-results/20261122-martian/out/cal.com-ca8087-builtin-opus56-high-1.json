@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Errors while deleting the old calendar event or meeting on a reschedule request now escape as unhandled rejections, and the host still sees success. The `forEach` callback became `async`, so nothing awaits it. A throw from `getCalendar`, which used to be synchronous and propagated to the caller, is now lost. The same change is in packages/app-store/vital/lib/reschedule.ts:125 and packages/app-store/wipemycalother/lib/reschedule.ts:125, where the surrounding try/catch can no longer catch it.",
+   "description": "A user requests a reschedule and their CalDAV/Apple credential cannot be decrypted, so the CalendarService constructor throws. Before, the error failed the mutation, or was caught and logged in the vital and wipemycalother flows. Now the forEach returns immediately, the reschedule email is sent, the old event stays on the calendar, and Node raises an unhandledRejection, which by default terminates the process. On serverless, deletions may also be cut off when the function returns.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/bookings.tsx:553"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One broken CRM credential can cause an unhandled promise rejection whenever a user's calendars are listed. `getCalendarCredentials` calls the now-async `getCalendar(credential)` for every `*_calendar` app, then drops the promise when `app.variant !== \"calendar\"` (closecom, sendgrid, hubspot and similar), so nobody handles its rejection.",
+   "description": "A user has a `closecom_other_calendar` or `sendgrid_other_calendar` credential whose key fails schema parsing or decryption, for example after CALENDSO_ENCRYPTION_KEY was rotated. GET /api/availability/calendar or `setDestinationCalendar` passes all user credentials in, and the CRM service constructor throws. That was a synchronous throw handled by the request. It is now a rejection on a discarded promise, which can crash the Node server.",
+   "category": null,
+   "location": "packages/core/CalendarManager.ts:28"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Importing the app store still loads all 28 apps at once, and one app that fails to load can now take down the process. Each `import(\"./x\")` runs when the module is evaluated and its promise is stored with no rejection handler. The change therefore gives no lazy loading, and a failure in an unrelated app becomes an unhandled rejection.",
+   "description": "A route imports `@calcom/app-store` to use only Google Calendar. All 28 app modules start loading on cold start. If one of them throws at load (missing env var, missing chunk or bad dependency), its promise rejects with no handler and Node's default unhandledRejection behaviour ends the process, though that app was never requested. The rejected promise also stays cached, so later uses of that app keep failing until a restart.",
+   "category": null,
+   "location": "packages/app-store/index.ts:3"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling all remaining recurring bookings does not wait for the calendar events to be deleted. The `.forEach(async ...)` pushes to `apiDeletes` only after awaiting each delete, so the later `Promise.all(prismaPromises.concat(apiDeletes))` sees an empty or partial list. This change adds another `await getCalendar` in the callback, which delays the deletes further, while converting only the sibling legacy loop to `for...of`.",
+   "description": "A host cancels a 10-occurrence recurring booking with `allRemainingBookings`. The handler sends the cancellation emails and returns 200 while deletions are still running one by one. On serverless the function can freeze after the response, leaving later occurrences on the calendar. If a delete rejects, for example on an expired token, it is an unhandled rejection and the rest are skipped.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:460"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Security: third-party calendar credentials can be sent to the browser. When `calendar` is null, `getConnectedCalendars` returns the raw `integration`, which still carries `credential` and `credentials` including `key`. The other return paths strip these with `cleanIntegrationKeys`, except the \"No primary calendar found\" return at line 72, which has the same leak.",
+   "description": "A user connects a calendar account that lists no calendars, so `primary` is undefined, or has a credential with an empty key. The `viewer.connectedCalendars` tRPC query returns `integration` with the credential objects included, so the client receives the stored OAuth access and refresh tokens or encrypted passwords.",
+   "category": null,
+   "location": "packages/core/CalendarManager.ts:51"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Cancelling a paid booking returns before its calendar and video deletions finish. `await apiDeletes` awaits an array, not the promises in it, so it does nothing. Because `deleteMeeting` is now async, more of that work runs in the background.",
+   "description": "A host cancels a paid booking that has a Google Calendar event and a Zoom meeting. The refund succeeds and the handler returns 200 without waiting for the deletions. If one rejects, it is an unhandled rejection instead of a reported error, and on serverless the event or meeting may never be removed.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:617"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The \"last attendee\" cleanup for seated bookings can never run. `lastAttendee` is computed as `.length < 0`, which is always false, so the branch that calls `deleteMeeting` and `getCalendar(...).deleteEvent` (edited in this change) is dead code.",
+   "description": "A seated booking has two attendee rows with the same email and one is cancelled through its seat reference. No attendee with a different email remains, so the filtered list has length 0, but `0 < 0` is false. The code updates the calendar event with no attendees instead of deleting it, and the booking is never marked CANCELLED.",
+   "category": null,
+   "location": "packages/features/bookings/lib/handleCancelBooking.ts:225"
+  }
+ ],
+ "cost_usd": 0.5527196,
+ "duration_seconds": 67.31883502006531
+}

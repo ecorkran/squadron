@@ -1,0 +1,34 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Running `update-compatibility metadata` or `check` with the now-required `--features=rolling-updates` can rebuild the server installation. `shouldSkipRebuild` compares the leaf subcommand name (`metadata`/`check`) with `update-compatibility`, so it never matches, and `features` is a build-time option.",
+   "description": "A server was built without rolling-updates and the user runs `kc.sh update-compatibility check --file=f.json --features=rolling-updates`. kc.sh runs the build-and-exit pass, `requiresReAugmentation` sees different build options, and the image is rebuilt using only the build options on this command line. The persisted configuration of the installation changes as a side effect of a compatibility check.",
+   "category": null,
+   "location": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/Picocli.java:258"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Copying the documented command can silently drop the deployment's own features. The macro always appends `--features=rolling-updates`, and a CLI value replaces `features` set in keycloak.conf or `KC_FEATURES` rather than adding to it.",
+   "description": "A deployment sets `KC_FEATURES=docker,token-exchange` and follows the guide. The command runs with only rolling-updates, so the other features are off while metadata is generated or checked, contrary to the guide's warning to include all options; it can also trigger a rebuild without them. Separately, with `--optimized` the appended build-time flag is not a registered option and is rejected.",
+   "category": null,
+   "location": "docs/guides/templates/kc.adoc:53"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The guide says the Operator will fail unless `rolling-updates` is enabled, but the Operator has no such check. `UpgradeLogicFactory` and the upgrade logic classes never read the feature, and this change adds no gating there.",
+   "description": "A Keycloak CR sets `update.strategy: Recreate` without `features.enabled: [rolling-updates]`. The Operator applies the strategy normally, contrary to the documented failure. Users are led to enable a preview feature on production servers for no effect on the Operator.",
+   "category": null,
+   "location": "docs/guides/operator/advanced-configuration.adoc:448"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new exit codes are untested, although scripts are told to rely on them. `testFeatureNotEnabled` checks only the error text and only for `metadata`, and the incompatible-version cases do not assert the exit code.",
+   "description": "A regression that returns 0 or 1 for a disabled feature or an incompatible version still passes these tests, and a pipeline relying on the exit code could choose the wrong upgrade type.",
+   "category": null,
+   "location": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:49"
+  }
+ ],
+ "cost_usd": 0.4005311999999999,
+ "duration_seconds": 82.66611576080322
+}

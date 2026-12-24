@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The multivalued-size error in the Account and Admin consoles now shows raw `{0}`, `{1}`, `{2}` and `{2,choice,...}` text. These React UIs use i18next, which interpolates `{{0}}`, not Java MessageFormat; the same change is at admin-ui keycloak.v2 `messages_en.properties:3138`.",
+   "description": "A user saves a multivalued attribute with too many values. `setUserProfileServerError` calls `t()` with params {0,1,2}, and the screen reads \"Attribute {0} must have at least {1} and at most {2} {2,choice,0#values|1#value|1<values}.\"",
+   "category": null,
+   "location": "js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Lithuanian users now see Italian text in the OTP setup instructions. `totpStep1` here, and `loginTotpStep1` at login `messages_lt.properties:71`, were replaced with an Italian sentence.",
+   "description": "With locale lt, the Configure OTP page shows \"Installa una delle seguenti applicazioni sul tuo cellulare:\" among Lithuanian steps.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Simplified Chinese users now see Traditional Chinese for the first OTP setup step. The new `totpStep1` uses Traditional characters and Taiwan wording in the zh_CN bundle.",
+   "description": "With locale zh-CN, the account authenticator page shows \"\u5728\u60a8\u7684\u624b\u6a5f\u4e0a\u5b89\u88dd\u4ee5\u4e0b\u61c9\u7528\u7a0b\u5f0f\u4e4b\u4e00\uff1a\" between Simplified Chinese steps.",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The verifier accepts translations that drop a link's closing tag or drop links entirely. `santizeAnchors` only walks the anchors in the translation and never checks that English anchors are left over, and it removes matched ones before the sanitizer sees them.",
+   "description": "English is `Some <a href=\"x\">link</a>` and the translation is `Some <a href=\"x\">link`. The opening tag matches and is stripped, no message is produced, and the unclosed link ships.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:153"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A correct translation that puts two links in a different order fails the build. `santizeAnchors` compares the Nth anchor in the translation with the Nth anchor in English.",
+   "description": "English is `<a href=\"terms\">Terms</a> and <a href=\"privacy\">Privacy</a>`, and a language's word order puts Privacy first. The verifier reports \"Didn't find anchor tag\" and `ThemeVerifierMojo` throws MojoFailureException.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:154"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "German Account Console users see literal `{0}`, `{1}`, `{2}` in the multivalued-size error. This community bundle uses single braces, but the React UI interpolates only double braces, and the change does not correct it.",
+   "description": "With locale de, a user exceeds the maximum number of attribute values and sees \"Attribut {0} muss mindestens {1} und h\u00f6chstens {2} Wert(e) haben.\"",
+   "category": null,
+   "location": "js/apps/account-ui/maven-resources-community/theme/keycloak.v3/account/messages/messages_de.properties:192"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The Lithuanian identity-provider link email starts with the broken word \"\u017eas\". `identityProviderLinkBodyHtml` was edited here to fix the href, but the truncation remains.",
+   "description": "A Lithuanian user gets the account-linking email and the first sentence reads \"\u017eas pageidauja susieti...\" instead of \"Ka\u017ekas pageidauja susieti...\".",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties:6"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Danish and Lithuanian HTML emails show a stray \"n\" at the start of a paragraph (`<p>nHvis`, `<p>nJei`). It is on the edited `identityProviderLinkBodyHtml` here and `emailVerificationBodyHtml` at email `messages_lt.properties:4`.",
+   "description": "A Danish user's account-linking email has a final paragraph starting \"nHvis du ikke vil forbinde...\".",
+   "category": null,
+   "location": "themes/src/main/resources-community/theme/base/email/messages/messages_da.properties:9"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An anchor mismatch fails the build without saying which file or key is wrong. The message in `santizeAnchors` includes only the tag, although `key` is passed in.",
+   "description": "One of many locale bundles changes an href. The build prints \"Didn't find anchor tag <a href=...> in original string\", and the developer has to search every bundle for it.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Valid `<br>` or `<br/>` in a message is reported as \"Illegal HTML\", although `br` is allowed. The check requires the sanitizer output to equal the input exactly, and the sanitizer rewrites these to `<br />`.",
+   "description": "A translator adds `Fehler.<br/> {0}` where English has `<br />`. The build fails with an \"Illegal HTML\" message for harmless markup.",
+   "category": null,
+   "location": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:134"
+  }
+ ],
+ "cost_usd": 0.4577957999999999,
+ "duration_seconds": 82.4671790599823
+}

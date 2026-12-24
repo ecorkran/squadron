@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "SQL expressions are rejected with \"sqlExpressions is not implemented\" even when the sqlExpressions toggle is on. `enableSqlExpressions` returns false on both branches, so the flag it reads has no effect and the code after the gate is unreachable.",
+   "description": "With `expressionParser` and `sqlExpressions` both enabled (or through the query service reader), a query with type \"sql\" always fails in ReadQuery. Severity: important.",
+   "category": null,
+   "location": "pkg/expr/reader.go:199"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every SQL expression now fails, including for users with sqlExpressions enabled. The replacement for go-duck is a stub whose `RunCommands` and `QueryFramesInto` always return \"not implemented\", so `TablesList` fails inside `NewSQLCommand`.",
+   "description": "A saved dashboard or alert rule with `select * from A` gets \"error reading SQL command\", as if the SQL were invalid. Each attempt also logs \"error serializing sql\" at Error level with the full query text. Severity: important.",
+   "category": null,
+   "location": "pkg/expr/sql/db.go:20"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On the default path (`expressionParser` off), users get a misleading \"error reading SQL command\" rather than a disabled or not-implemented message. The new gate was added only to `ExpressionQueryReader.ReadQuery`, while `UnmarshalSQLCommand` never checks the sqlExpressions toggle and runs into the stub.",
+   "description": "With default settings, a request with a \"sql\" expression goes buildCMDNode -> UnmarshalSQLCommand -> NewSQLCommand -> TablesList, which fails in the stub whether the toggle is on or off. The user is led to think their SQL is wrong. Severity: important.",
+   "category": null,
+   "location": "pkg/expr/nodes.go:160"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The \"not implemented\" message can reach API users as a generic server error. The gate returns a plain `fmt.Errorf`, which `ErrOrFallback` maps to 500 \"Query data error\", unlike the other SQL command errors, which are `errutil.BadRequest`.",
+   "description": "With `expressionParser` on, posting a \"sql\" expression to /api/ds/query makes BuildPipeline return the untyped error. The response is HTTP 500, which counts as a server fault, instead of a 400 that explains the feature is unavailable. Severity: important.",
+   "category": null,
+   "location": "pkg/expr/reader.go:131"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A SQL query that returns no rows is reported as an empty table instead of NoData. In `Execute`, the `frame.Rows() == 0` branch assigns NoData, then the code falls through and always overwrites it with TableData.",
+   "description": "Once a working engine is in place, a query matching no rows yields TableData, so NoData handling never triggers. It cannot be reached today because the stub fails first. Severity: pre_existing.",
+   "category": null,
+   "location": "pkg/expr/sql_command.go:110"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The product still advertises SQL expressions backed by DuckDB, although this change removes DuckDB and the feature cannot work. The toggle description, the generated docs and the expression type picker (`public/app/features/expressions/types.ts`) are unchanged.",
+   "description": "An admin enables sqlExpressions, users see the SQL expression type described as supporting DuckDB functions, and every query they write fails. Severity: nit.",
+   "category": null,
+   "location": "pkg/services/featuremgmt/registry.go:1083"
+  }
+ ],
+ "cost_usd": 0.27149870000000004,
+ "duration_seconds": 61.190770864486694
+}

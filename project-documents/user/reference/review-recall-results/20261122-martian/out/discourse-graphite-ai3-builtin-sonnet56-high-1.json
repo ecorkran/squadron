@@ -1,0 +1,55 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "A blocked address can still register if the user changes its letter case. should_block? does an exact, case-sensitive match, and signup passes params[:email] through unnormalized.",
+   "description": "With `spammer@example.com` blocked, signing up as `Spammer@example.com` or `spammer@EXAMPLE.com` finds no record, so the account is created. The users uniqueness check is also case-sensitive and does not stop it. Severity: important.",
+   "category": null,
+   "location": "app/models/blocked_email.rb:12"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Block statistics come out wrong because should_block? writes match_count and last_match_at from inside a validation. Signup validates twice (user.valid? then user.save in UsersController#create), and save/save! roll the write back when validation fails.",
+   "description": "A do_nothing entry gets match_count +2 for one successful signup. A blocked signup nets +1 only because of the extra valid? call. Blocks hit through save! alone (create_for_email on invites, EmailToken.confirm on email change) are rolled back and never counted. Severity: important.",
+   "category": null,
+   "location": "lib/validators/email_validator.rb:13"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Redeeming an invite for a blocked address ends in an unhandled error instead of a clear refusal. create_for_email calls save!, and neither InviteRedeemer nor InvitesController#show rescues RecordInvalid. Domain white/blacklists already did this; the block list adds another trigger.",
+   "description": "An address is invited and then added to blocked_emails. Clicking the invite link raises ActiveRecord::RecordInvalid from save!, and the redemption transaction rolls back. Severity: pre_existing.",
+   "category": null,
+   "location": "app/models/user.rb:103"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After a failed signup, the email field says \"Please enter a valid email address.\" even when the address is well formed. Every address with any server email error goes into rejectedEmails, which always shows user.email.invalid.",
+   "description": "Submitting an already registered, blocked or disallowed-domain address gets a server errors.email response. The inline validation then tells the user the format is invalid, which contradicts the real reason. Severity: nit.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:72"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Changing your email to a blocked address appears to succeed, but the confirmation link then fails with a generic error. change_email only checks whether the address is taken, so the block list is applied only at EmailToken.confirm.",
+   "description": "A logged-in user requests a change to a blocked address. A token is created and an authorization email is sent to that address; clicking it makes user.save! raise RecordInvalid, which is rescued to nil and shown as change_email.error. Severity: nit.",
+   "category": null,
+   "location": "app/controllers/users_controller.rb:276"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An address rejected once stays rejected in the signup form until the page is reloaded, even if the cause has gone away. rejectedEmails is only ever appended to and is not reset when the modal is reopened.",
+   "description": "Signup fails because of a domain restriction or an existing account, and an admin then changes the setting or removes that account. Retrying in the same page session leaves the submit button disabled for that address. Severity: nit.",
+   "category": null,
+   "location": "app/assets/javascripts/discourse/controllers/create_account_controller.js:17"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Concurrent signup attempts can lose block-match counts. should_block? increments match_count in Ruby and then saves the row.",
+   "description": "Two requests for the same blocked address both read match_count = 5 and both write 6, so one attempt is lost. Severity: nit.",
+   "category": null,
+   "location": "app/models/blocked_email.rb:14"
+  }
+ ],
+ "cost_usd": 0.21085009999999998,
+ "duration_seconds": 62.76074409484863
+}

@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Google Calendar stops working after its first token refresh, even with credential sharing off. parseRefreshTokenResponse returns the whole safeParse result, so {success, data} is saved as credential.key.",
+   "description": "The access token expires and the refresh succeeds, so the DB key becomes {success:true,data:{...}}. The next GoogleCalendarService construction runs googleCredentialSchema.parse(credential.key) and throws, and the refresh token is no longer where any reader looks.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:97"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every Salesforce calendar/CRM operation fails once the token request succeeds. The new code in getClient calls prisma.credential.update, but the file never imports prisma.",
+   "description": "Any booking for a Salesforce-connected user reaches getClient, which throws ReferenceError: prisma is not defined. this.conn rejects, so contact search and event create/update/delete all fail, and type-check fails too.",
+   "category": null,
+   "location": "packages/app-store/salesforce/lib/CalendarService.ts:96"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With credential sync on, parsing a token response drops the expiry and every other field except access_token. Both computed keys evaluate to \"[object Object]\", so the second replaces the number rule and z.object strips unknown keys.",
+   "description": "In sync mode Zoom receives {access_token, expires_in:3600}. expires_in is stripped, so expiry_date = Date.now() + undefined*1000 = NaN, which is stored as null, and the next zoomTokenSchema.parse fails with 'Zoom credential keys parsing error'. Office365 Calendar keeps its old expired expires_in and refreshes on every call.",
+   "category": null,
+   "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:8"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "With CALCOM_CREDENTIAL_SYNC_ENDPOINT set, several integrations cannot refresh, because the helper returns a raw fetch Response (without checking response.ok) where callers expect their SDK's shape. This affects Google (res.data), HubSpot, Zoho Bigin and Zoho CRM (.data or token fields); Lark and Webex also require provider-only fields, and Salesforce bypasses the helper.",
+   "description": "HubSpot reads expiresIn and accessToken from a Response, gets undefined, computes expiryDate NaN and writes the Response object over the stored key, destroying the credential. Zoho Bigin throws TypeError on tokenInfo.data.error. Google gets res.data undefined, swallows the TypeError and keeps the expired token.",
+   "category": null,
+   "location": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:15"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The credential-sync webhook answers 404 'App not found' for many valid apps. appStoreMetadata is keyed by directory name, but it is indexed with the DB slug.",
+   "description": "A POST with appSlug 'google-calendar', 'office365-calendar', 'lark-calendar', 'zoom' or 'msteams' looks up a key that does not exist (the keys are googlecalendar, zoomvideo, office365video and so on). No credential is created or updated.",
+   "category": null,
+   "location": "apps/web/pages/api/webhook/app-credential.ts:50"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The token sync request carries no authentication, only calcomUserId and appSlug. The parent application cannot tell Cal.com apart from anyone else who can reach the endpoint and is expected to return access tokens.",
+   "description": "A self-hoster implements the endpoint as the code and .env.example describe. Anyone who knows the URL can POST calcomUserId=1&appSlug=google-calendar and receive that user's access token.",
+   "category": null,
+   "location": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:8"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A working refresh token can be overwritten with the literal string \"refresh_token\" when the provider omits one, even with sharing disabled. The helper fills in this placeholder unconditionally, and Office365 Calendar (where the field is optional) merges it over the stored credential.",
+   "description": "Microsoft returns {access_token, expires_in} without refresh_token. o365AuthCredentials is spread with refresh_token:'refresh_token' and persisted, so the next refresh fails with invalid_grant and the user must reconnect.",
+   "category": null,
+   "location": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:26"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "In sync mode, Zoho Bigin asks the parent app for the wrong user's token. It passes credentialId where refreshOAuthTokens expects userId.",
+   "description": "Credential id 57 belongs to user 12, so the endpoint receives calcomUserId=57. It returns either an error or another user's token, which is then stored on user 12's credential once the response shape is handled.",
+   "category": null,
+   "location": "packages/app-store/zoho-bigin/lib/CalendarService.ts:95"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "In sync mode, Zoom token refresh asks for an app that does not exist under that name. It sends appSlug \"zoomvideo\" (the directory name), but the app's slug is \"zoom\".",
+   "description": "The parent app looks up the credential by the slug it also uses when calling the webhook ('zoom'). It receives 'zoomvideo', finds nothing, and Zoom meeting creation fails.",
+   "category": null,
+   "location": "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:92"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Pushing fresh keys through the webhook does not revive a credential previously marked invalid. The update writes only key and leaves invalid: true.",
+   "description": "A Google or Zoom refresh hits invalid_grant and marks the credential invalid. The parent app then syncs new working tokens and receives 'Credentials updated', but Cal.com still treats the integration as invalid.",
+   "category": null,
+   "location": "apps/web/pages/api/webhook/app-credential.ts:77"
+  }
+ ],
+ "cost_usd": 0.3074642,
+ "duration_seconds": 68.14859008789062
+}

@@ -1,0 +1,69 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Audit log requests crash with a 500 when the caller is not a member of the organization, even if they never ask for optimized pagination. `organization_context.member` is Optional and is None for org API keys and integration (sentry app) tokens, but `.has_global_access` is read on every request by a non-superuser.",
+   "description": "An org-level API key with org:write calls GET /organizations/{slug}/audit-logs/. The permission check passes, request.user is anonymous (is_superuser False) and member is None, so the line raises AttributeError: 'NoneType' object has no attribute 'has_global_access'. The same request worked before this change.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_auditlogs.py:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The audit log endpoint returns a 500 for every non-empty page when `optimized_pagination=true`. `OptimizedCursorPaginator.get_item_key` calls `math.floor`/`math.ceil` directly on the sort value, but the endpoint sorts by `-datetime`, so the value is a datetime.",
+   "description": "A superuser or global-access member requests ?optimized_pagination=true on an org with at least one audit entry. build_cursor calls key(results[0]), and math.ceil(datetime) raises TypeError: must be real number, not datetime.datetime.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:838"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The advertised negative-offset feature always crashes. With `enable_advanced_features` on and `cursor.offset < 0`, `OptimizedCursorPaginator.get_result` slices the queryset with a negative start, which Django rejects; the comment saying the ORM handles it is wrong.",
+   "description": "An admin requests ?optimized_pagination=true&cursor=0:-10:0. queryset[-10:91] raises ValueError: Negative indexing is not supported. paginate() only catches BadPaginationError, so the response is a 500.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:872"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Following any cursor that carries a value fails in the optimized audit log path. `OptimizedCursorPaginator.value_from_cursor` returns the raw number, and `build_queryset` then compares it to the `datetime` column in SQL.",
+   "description": "An admin requests ?optimized_pagination=true&cursor=1700000000000:0:0. The query becomes sentry_auditlogentry.datetime <= 1700000000000, and Postgres raises an operator/type mismatch between timestamptz and bigint, giving a 500.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:841"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The \"authorized administrators\" gate does not restrict the feature to administrators. `has_global_access` defaults to True on `OrganizationMember`, so it is true for ordinary members, and `user.is_superuser` is true even without an active superuser session.",
+   "description": "A member who can read audit logs but is not an org admin adds ?optimized_pagination=true and gets the admin-only path because has_global_access is True by default. A superuser without an elevated session also passes.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_auditlogs.py:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A crafted previous-page cursor with a negative offset returns a 500 on every endpoint that uses `BasePaginator`. The new clamp in `get_result` covers only forward cursors and deliberately passes negative offsets through when `cursor.is_prev`; the new class repeats this in its else branch at line 876.",
+   "description": "A client sends ?cursor=0:-1:1 to the normal audit log endpoint or any other DateTimePaginator endpoint. start_offset stays -1, and the queryset slice raises ValueError: Negative indexing is not supported, giving a 500 instead of a 400.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:182"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Paging backwards can return one row too many when the previous cursor has a non-zero offset. `get_result` compares `len(results)` with `offset + limit + extra`, but the slice can return at most `limit + extra` rows, so the extra row is never dropped. The new class copies the same check at line 883.",
+   "description": "A previous cursor has a value and offset 2, and the first fetched row's key differs from the cursor value. limit+2 rows come back, the comparison against limit+4 is false, and after build_cursor removes one row the page holds limit+1 rows.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:192"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Previous-page queries can return the wrong rows when the queryset is already ordered descending by the pagination key. `build_queryset` assigns the reversed order to `queryset.query.order_b`, a typo for `order_by`, so the ordering never changes. The new paginator inherits this.",
+   "description": "A caller passes a queryset already ordered by -datetime with order_by=\"-datetime\" and follows a previous cursor. The filter becomes datetime >= value but rows stay descending, so the newest rows are returned instead of the adjacent page, and then they are reversed.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:105"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A forward cursor with a negative offset is now silently accepted and can produce a wrong next link. `get_result` clamps only the local `start_offset`, while `build_cursor` still uses the original negative `cursor.offset`.",
+   "description": "A client sends ?cursor=0:-5:0&per_page=10 and all rows on the page share one key. Rows 0-9 are returned, but the next offset is computed as -5+10=5, so the next page repeats rows 5-9.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:182"
+  }
+ ],
+ "cost_usd": 0.3950666,
+ "duration_seconds": 60.58708310127258
+}

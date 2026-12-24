@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "getSubGroupsCount() now returns null when the cached group was deleted concurrently, although GroupModel.getSubGroupsCount() documents \"Never returns null\". The deleted group stays in the REST response with a null subGroupCount, and any caller that unboxes the Long throws an NPE.",
+   "description": "Request A lists groups and gets a cached GroupAdapter for G. Request B deletes G and commits. A then calls getSubGroupsCount(), the delegate lookup returns null, and G is returned as an existing group with subGroupCount null. The admin UI check `group.subGroupCount !== 0` in GroupPickerDialog treats it as having children, and SPI code doing `long n = group.getSubGroupsCount()` throws an NPE.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:275"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new regression test can pass without exercising the race or while missing a failure. The reader thread is never joined before caughtExceptions is asserted, and nothing checks that it completed a read during the deletes.",
+   "description": "The last in-flight groups() call gets a 500 just after the main thread evaluates assertThat(caughtExceptions, empty()). The exception is added too late and the test passes. The same happens if the reader thread is not scheduled until the deletes are done. The leftover request can also overlap the next test or realm teardown.",
+   "category": null,
+   "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:157"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "If any group delete throws, the background reader thread never stops. deletedAll.set(true) is not in a finally block and the thread is non-daemon, so it loops on the server until the JVM ends.",
+   "description": "One group(groupUuid).remove() call fails with a 500 or a connection error, so the test method exits before deletedAll.set(true). The reader keeps calling groups() in a tight loop through later tests. Once the realm or client is closed, every iteration appends an exception to the CopyOnWriteArrayList, using growing memory and CPU and possibly keeping the test JVM alive.",
+   "category": null,
+   "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:155"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Listing a group's children can still fail with a 500 when that group is deleted concurrently. The three paginated getSubGroupsStream overloads (lines 256, 262 and 268) dereference modelSupplier.get() without the null check this change adds to getSubGroupsCount().",
+   "description": "GET /groups/{id}/children resolves the group from the cache while another request deletes it and commits. GroupResource.getSubGroups then calls group.getSubGroupsStream(search, exact, -1, -1), modelSupplier.get() returns null, and the request fails with an NPE.",
+   "category": null,
+   "location": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:268"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Searching groups can still fail with a 500 when a matching subgroup's parent is deleted concurrently. populateGroupHierarchyFromSubGroups uses the result of getGroupById(parentId) without a null check, in canView(parentModel), toRepresentation and populateSubGroupCount.",
+   "description": "GET /groups?search=child loads a subgroup, then another request deletes its parent tree and commits. session.groups().getGroupById returns null for the parent, and toRepresentation(groupEvaluator, null, full) throws an NPE. The new test does not catch this because it only creates top-level groups.",
+   "category": null,
+   "location": "services/src/main/java/org/keycloak/utils/GroupUtils.java:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The 100 groups created by the new test are not registered for cleanup, unlike groups made with the createGroup helper. If the test fails partway, the remaining groups stay in the managed realm.",
+   "description": "A create or delete call fails midway, leaving dozens of \"Test Group N\" groups in the realm. Later GroupTest methods that share the realm and list or count groups can then fail for an unrelated reason.",
+   "category": null,
+   "location": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:129"
+  }
+ ],
+ "cost_usd": 0.5722582,
+ "duration_seconds": 59.11244797706604
+}

@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Top-N error charts break for allowlisted projects when `count()` is both a field and the y-axis, which is the usual top events request. Only `timeseries_columns` is transformed, so the top-events builder selects both `count() AS count` and `toInt64(sum(sample_weight)) AS count`.",
+   "description": "All projects are allowlisted and the request is `dataset=errors&topEvents=5&field=title&field=count()&orderby=-count()&yAxis=count()`. TopEventsQueryBuilder merges `selected_columns + timeseries_functions` into {title, count(), upsampled_count() as count}. Two different aggregates share the alias `count`, so Snuba/ClickHouse rejects the query or returns an ambiguous value. The top N are also picked by raw, un-upsampled counts.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:254"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Error counts drop, possibly to 0, for events that have no client sample rate. `upsampled_count` sums `sample_weight` directly, but event_manager only sets `sample_rate` when the SDK sent a valid `client_sample_rate`, so other events have a null weight that `sum` ignores.",
+   "description": "An allowlisted project has 100 errors from an SDK that sends no `contexts.error_sampling`, or errors stored before it was allowlisted. `count()` returned 100. After this change `toInt64(sum(sample_weight))` skips the null weights and the chart shows 0 or a severe undercount.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1048"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Upsampled charts return all zeros when the request sets `transformAliasToInputFormat=1`. The builder renames the result key from `count` to the function's original text, now `upsampled_count() as count`, while the serializer still looks up the requested `count()` and falls back to 0.",
+   "description": "Request `dataset=errors&yAxis=count()&transformAliasToInputFormat=1` for allowlisted projects. `process_results` emits rows keyed `upsampled_count() as count`. `resolve_axis_column` returns `count()`, so `r.get('count()', 0)` is 0 for every bucket even though errors exist.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:95"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Errors-dataset queries that filter on issue status fail once upsampling applies. `upsampled_count` uses a bare `Column(\"sample_weight\")`, but ErrorsQueryBuilder turns status filters into a join between events and group_attributes, where every column needs an entity.",
+   "description": "Request `dataset=errors&yAxis=count()&query=is:unresolved` for allowlisted projects. The builder's match becomes a Join, and the select contains a `sample_weight` column with no entity qualifier. Query validation rejects it and the chart errors, whereas plain `count()` worked because it references no column.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1048"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Discover queries that exclude errors, or mix errors with transactions, are treated as error-only and return wrong counts. `_is_error_focused_query` does a plain substring check for `event.type:error`, which also matches `!event.type:error`, OR expressions and quoted text.",
+   "description": "On the discover dataset with allowlisted projects, `query=!event.type:error` or `query=event.type:error OR event.type:transaction` returns True. `count()` becomes `sum(sample_weight)`, and transactions have no sample_weight, so they contribute nothing or the query fails.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:137"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Equations that use `count()` are not upsampled, and they break when plotted beside `count()`. The transform only matches a column that is exactly `count()`, so `equation|count() / 2` passes through and the equation resolver auto-adds a raw `count()` next to `upsampled_count() as count`.",
+   "description": "With allowlisted projects, `yAxis=equation|count() * 2` alone is computed from raw sampled counts. With `yAxis=count()&yAxis=equation|count() * 2`, `count()` is no longer in the selected columns, so it is auto-added and the select holds two different aggregates aliased `count`, giving a query error or mismatched series.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:91"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Dashboard error widgets that go through the discover split are never upsampled. `_get_event_stats` checks eligibility with the outer `dataset` and the original request query, not the `scoped_dataset` and `query` it is about to run.",
+   "description": "A widget request uses `dataset=metricsEnhanced&dashboardWidgetId=...` with `event.type:error` and allowlisted projects. The split code calls `_get_event_stats(discover, ...)`, but the check sees metrics_enhanced_performance and returns False. The widget shows raw sampled counts while the same query in Discover shows upsampled ones.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_events_stats.py:221"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Rate axes stay at the sampled volume while `count()` is scaled up, so the two disagree on the same chart. The transform handles only `count()` and leaves `eps()` and `epm()`, which are also derived from the event count, unchanged.",
+   "description": "An allowlisted project samples errors at 0.1. A request with `yAxis=count()&yAxis=epm()` for `dataset=errors` returns a count ten times higher than before, but `epm()` still reflects only the stored events, so the rate is about ten times too low relative to the count.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:91"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Allowlist changes do not take effect in charts for up to 60 seconds, because nothing calls `invalidate_upsampling_cache`. Its docstring says it should run when the allowlist changes, and it could only clear one exact project combination anyway.",
+   "description": "A project is removed from `issues.client_error_sampling.project_allowlist`. Ingestion stops setting `sample_rate` immediately, but events-stats keeps using the cached True and sums null weights for new events. Requests for different project combinations, cached at different times, also disagree during that window.",
+   "category": null,
+   "location": "src/sentry/api/helpers/error_upsampling.py:67"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The API reports a different type for the same `count()` axis depending on whether the project is allowlisted. `upsampled_count` declares `default_result_type=\"number\"` although it returns `toInt64(...)` and replaces `count()`, which is declared `integer`.",
+   "description": "Request `dataset=errors&yAxis=count()`. For a normal project `meta.fields.count` is `integer`. For an allowlisted project the same request returns `number`, so clients that format or validate by meta type treat the count as a decimal value.",
+   "category": null,
+   "location": "src/sentry/search/events/datasets/discover.py:1051"
+  }
+ ],
+ "cost_usd": 0.7267028,
+ "duration_seconds": 85.02556705474854
+}

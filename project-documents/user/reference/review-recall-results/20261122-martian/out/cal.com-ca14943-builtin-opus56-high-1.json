@@ -1,0 +1,48 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "The SMS cron can delete email and WhatsApp reminders. The new `retryCount > 1` branch of the `deleteMany` OR has no `method` filter, so it matches any WorkflowReminder row, while the old query only touched SMS.",
+   "description": "Any EMAIL or WHATSAPP reminder whose retryCount goes above 1 (for example once those crons use the new shared column, or after a manual or backfill update) is deleted by the next SMS cron run. It is never sent, and an already scheduled one loses the referenceId needed to cancel it. Today only the SMS cron increments the column, so the missing filter is not yet triggered by other code.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:38"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A short outage permanently loses SMS reminders that are still days away. Any error adds to `retryCount`, and rows with `retryCount > 1` are deleted at the start of the next run, whatever their `scheduledDate`. The cron runs every 15 minutes, so a reminder gets only two attempts about 15 minutes apart.",
+   "description": "Twilio, the rate limiter or the Twilio credentials fail for two consecutive cron runs. Every unscheduled SMS reminder due in the next 7 days reaches retryCount 2 and the third run deletes them all. Before this change they were retried until their scheduled date and would have been sent after recovery.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:39"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reminders for an SMS-locked user or team are permanently deleted, even if the lock is lifted soon after. `twilio.scheduleSMS` returns undefined only when sending is locked, and the new `else` counts that as a failed attempt.",
+   "description": "A team is set to LOCKED and an admin unlocks it an hour later. In that hour two cron runs raise retryCount to 2 and the third deletes all of the team's pending SMS reminders due within 7 days. After the unlock none of them are sent, and nothing above debug level is logged.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:178"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "One failed database write stops the whole SMS cron run. The new `prisma.workflowReminder.update` inside the `catch` block is not guarded, so if it throws, the error escapes the loop and the handler. It also runs before the `console.log`, so the original error is lost.",
+   "description": "A booking is cancelled while the cron is running, so its reminder row is deleted. The update in the `try` throws P2025 (record not found), and the update in the `catch` throws P2025 again. The request returns a 500, the remaining reminders are not processed in that run, and the original error is never logged.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:190"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "An attendee can get the same SMS more than once. If Twilio accepts the message but the update that stores `scheduled: true` and the `sid` fails, the reminder stays unscheduled and is sent to Twilio again on the next run. The new catch also counts this as a failed attempt.",
+   "description": "`scheduleSMS` succeeds and the following `workflowReminder.update` hits a DB timeout. The next run schedules a second Twilio message for the same reminder. The first message's sid was never stored, so it cannot be cancelled if the booking is cancelled, and the attendee gets duplicate or stale texts.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:169"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Failed attempts can be undercounted when two cron runs overlap. `retryCount: reminder.retryCount + 1` writes a value based on what was read at the start of the run, here and again at line 195 in the catch.",
+   "description": "A slow run overlaps the next 15-minute run. Both read retryCount 0, both fail on the same reminder and both write 1, so two failures are recorded as one and the retry limit is applied late.",
+   "category": null,
+   "location": "packages/features/ee/workflows/api/scheduleSMSReminders.ts:184"
+  }
+ ],
+ "cost_usd": 0.2980302,
+ "duration_seconds": 44.60245203971863
+}

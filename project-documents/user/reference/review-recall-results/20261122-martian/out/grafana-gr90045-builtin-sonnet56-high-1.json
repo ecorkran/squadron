@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "In mode 3, writes to legacy storage can be silently lost. The background goroutines derive their context from the request context, which is cancelled once the handler returns; this affects Create, Update (line 135), Delete (line 110) and DeleteCollection (line 163).",
+   "description": "A client creates a playlist. Unified storage succeeds and the response is sent, which cancels ctx. The legacy SQL insert then fails with 'context canceled', so the playlist is missing from /api/playlists.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:51"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The new \"mode 3\" integration tests never run mode 3. SetDualWritingMode only moves between modes 1 and 2, so a desired Mode3 with an empty KV store returns Mode1; this applies to the file, unified (line 201) and etcd (line 299) cases.",
+   "description": "The test server starts with DualWriterDesiredModes set to Mode3. The current mode defaults to Mode1 and no branch advances it, so the tests pass while none of the changed Mode3 code runs.",
+   "category": null,
+   "location": "pkg/tests/apis/playlist/playlist_test.go:141"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Objects that exist only in legacy storage can no longer be deleted. Delete now returns on any unified-storage error, including NotFound, whereas the old code ignored NotFound and went on to delete from legacy.",
+   "description": "A playlist was written before unified storage was populated, or a unified write was missed. DELETE returns NotFound without calling Legacy.Delete, so the playlist stays in SQL and in the legacy API.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:101"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After an update, legacy storage can hold different content from unified storage, or reject the write. Legacy.Update now receives the original objInfo and re-runs the patch or transform against the legacy object, where the old code passed the object unified storage returned.",
+   "description": "The two stores have drifted, or the patch depends on current state (JSON patch append or test, server-side apply). Re-applying it to the legacy object gives a different result or an error, while the client already received success.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:139"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every successful delete creates a new metrics series, because the object name is passed as the `kind` label of the storage duration histogram.",
+   "description": "Deleting 10,000 distinct playlists creates 10,000 label sets in grafana_dual_writer_storage_duration_seconds. Memory and Prometheus cardinality grow without bound.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:106"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Legacy reads can be stale right after a successful write, and two writes to one object can reach legacy out of order. Create, Update, Delete and DeleteCollection now return before unordered legacy goroutines finish.",
+   "description": "A client creates and immediately deletes an object. Legacy.Delete runs before Legacy.Create and gets NotFound, then the create inserts an orphan row. Two quick updates can likewise leave the older value in legacy.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:50"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "When a legacy write fails in mode 3, nothing is logged, so operators cannot tell which object diverged. The goroutines only record a duration metric, while the old code logged each error; this also applies to Update, Delete and DeleteCollection.",
+   "description": "Legacy.Create fails on a SQL constraint or timeout. The client gets success, the only trace is an is_error=true histogram sample, and there is no error message or object name to repair from.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:55"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Mode 3 dashboards attribute latency and errors to the wrong store. The legacy DeleteCollection goroutine records into the storage histogram, and the unified-storage failure paths of Create (line 45) and Update (line 129) record into the legacy histogram.",
+   "description": "Unified storage starts rejecting creates. The legacy error rate rises although legacy was never called, while the storage histogram shows no errors.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:166"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `kind` label and log field in mode 3 are normally empty or meaningless. They come from options.Kind, which is the TypeMeta of the request options rather than the resource kind; all Mode3 methods do this, as other modes already do.",
+   "description": "An apiserver request arrives with CreateOptions whose TypeMeta is unset. Metrics for playlists and every other resource merge under kind=\"\".",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:48"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Logs written by the storage layers during a delete lose the object name, kind and method. Delete puts d.Log into the context instead of the enriched log it just built.",
+   "description": "A delete fails inside a downstream storage that logs through klog.FromContext(ctx). The entry cannot be tied to the object being deleted.",
+   "category": null,
+   "location": "pkg/apiserver/rest/dualwriter_mode3.go:97"
+  }
+ ],
+ "cost_usd": 0.32066039999999996,
+ "duration_seconds": 56.851041078567505
+}

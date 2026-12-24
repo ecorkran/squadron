@@ -1,0 +1,34 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Emails, background jobs and other non-web code can show \"translation missing\" instead of the fallback text. `translate` lazy-loads only `config.locale`, and fallback locales are loaded only by `ApplicationController#set_locale`, so Sidekiq (`app/jobs/base.rb:151`), rake tasks and code running after `I18n.reload!` never get them.",
+   "description": "The site default is `fr` and a fresh Sidekiq process builds an email using a key that exists only in `server.en.yml`. Only the French file is loaded, so the `:en` fallback finds nothing. The \"translation missing\" string is returned and also stored in the LRU cache, so it persists in that process even if `en` is loaded later.",
+   "category": null,
+   "location": "lib/freedom_patches/translate_accelerator.rb:68"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Users can see fallback text in the wrong language after the site language changes, or one multisite forum can see another's. Fallbacks now depend on `SiteSetting.default_locale`, but the process-wide LRU key holds only the key, current locale and backend id.",
+   "description": "Site A has default `fr` and site B has default `de`, served by the same process. A user with locale `es` on site A requests a key missing from `es`, and the French text is cached under `key + es + backend_id`. An `es` user on site B then gets the French text. Changing `default_locale` in admin likewise keeps serving the old language until the entry is evicted or the process restarts.",
+   "category": null,
+   "location": "lib/freedom_patches/translate_accelerator.rb:72"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Every web request fails on an install that still sets `config.i18n.fallbacks = true` in a local or customized environment file. Rails applies that setting after `config/initializers`, replacing `FallbackLocaleList` with its own fallbacks object, which has no `ensure_loaded!` (called at `application_controller.rb:159`).",
+   "description": "A deployment keeps its own copy of `production.rb` with the old `config.i18n.fallbacks = true` line. Rails 4.1's i18n railtie assigns `I18n::Locale::Fallbacks.new` after this initializer, so `set_locale` raises `NoMethodError: undefined method ensure_loaded!` on each request. This rests on knowledge of Rails 4.1 behaviour; the gem source was not readable in this session.",
+   "category": null,
+   "location": "config/initializers/i18n.rb:24"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A translation requested with an explicit `locale:` option can come back in another language or as missing. `translate` lazy-loads `config.locale` only, never `options[:locale]`, and with this change the fallbacks can silently supply different text.",
+   "description": "In a process that has loaded only `fr`, `I18n.t(title_key, locale: :en)` (as in `db/fixtures/999_topics.rb:12`) does not load the English file. It returns French fallback text or a \"translation missing\" string.",
+   "category": null,
+   "location": "lib/freedom_patches/translate_accelerator.rb:68"
+  }
+ ],
+ "cost_usd": 0.2781934,
+ "duration_seconds": 103.49501299858093
+}

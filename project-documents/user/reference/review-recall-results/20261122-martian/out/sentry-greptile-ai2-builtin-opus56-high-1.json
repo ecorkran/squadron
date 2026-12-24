@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "Deploying this breaks the span consumer against live Redis data. `span-buf:s:*` keys change from SET to ZSET but keep the same name, so ZADD, ZCARD, ZUNIONSTORE and ZSCAN hit existing SET keys and return WRONGTYPE.",
+   "description": "At rollout, Redis holds in-flight segments written with SADD (TTL up to 3600s). The new consumer runs ZADD on one of those keys, or ZSCAN during flush, and `p.execute()` raises ResponseError WRONGTYPE. process_spans/flush_segments crash and retry on the same keys until the TTL expires. A rolling deploy or a rollback fails the same way in the other direction.",
+   "category": null,
+   "location": "src/sentry/spans/buffer.py:197"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The audit log endpoint returns a 500 for callers who are not org members. `organization_context.member` is Optional, but `.has_global_access` is read unconditionally for every non-superuser request, even without `optimized_pagination`.",
+   "description": "An internal integration token with org:write calls GET /organizations/{slug}/audit-logs/. The proxy user is not a superuser and has no membership, so `member` is None and the request raises AttributeError: 'NoneType' object has no attribute 'has_global_access'. The same request worked before this change.",
+   "category": null,
+   "location": "src/sentry/api/endpoints/organization_auditlogs.py:71"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`optimized_pagination=true` on audit logs fails whenever there is at least one row. `OptimizedCursorPaginator.get_item_key` calls math.floor/math.ceil on the ordering value, but the endpoint orders by `-datetime`, which is a datetime. `value_from_cursor` also returns a raw number instead of a datetime.",
+   "description": "An admin requests /audit-logs/?optimized_pagination=true for an org with one or more entries. build_cursor calls key(results[-1]), then math.ceil(datetime) raises TypeError and the API returns 500. A request with a non-zero cursor value would also compare a timestamp column with an integer in SQL and error.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:839"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Negative cursor offsets crash instead of paging backwards. The advanced branch slices the queryset with `cursor.offset < 0`, but Django does not support negative slicing, contrary to the comment. The same mistake is in the `is_prev` paths at lines 182-184 and 886-888.",
+   "description": "An admin sends ?optimized_pagination=true&cursor=0:-10:0. `queryset[-10:91]` raises ValueError 'Negative indexing is not supported', which paginate() does not catch, so the client gets a 500 rather than a 400. `cursor=0:-1:1` does the same on any endpoint using BasePaginator.",
+   "category": null,
+   "location": "src/sentry/api/paginator.py:882"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Large segments can lose their root span and other spans silently. Once a set passes 1000 entries, `zpopmin` evicts the spans with the earliest end timestamps, with no exemption for the root span and no metric or log.",
+   "description": "A root request span ends at t=1s, but over 1000 async child spans end later. The root has the lowest score and is popped. The flushed segment then has no span with is_segment=true although the `hrs` flag says it has a root, so downstream segment processing has no segment span to work from.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:63"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Reprocessed spans get a wrong timestamp score, so truncation evicts the wrong spans. ZUNIONSTORE defaults to AGGREGATE SUM, so a payload present in both source sets has its end timestamps added together. This affects line 47 and line 53.",
+   "description": "Kafka redelivers a batch after a rebalance. A payload already merged into set_key is ZADDed again under its parent key, then the script merges the two. Its score becomes about 3.4e9 instead of 1.7e9, so it sorts as the newest span, and in a segment over 1000 spans genuine later spans are evicted instead.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:47"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Spans evicted by the new cap leave their redirect entries behind in Redis. `done_flush_segments` only HDELs the span IDs it finds in the flushed payloads, and popped spans are no longer there.",
+   "description": "A long-running trace sends 50k spans into one segment. 49k are popped, and their entries stay in `span-buf:sr:{project:trace}` after the flush. Every new span for the trace refreshes the hash's TTL, so it keeps growing and uses buffer memory. A late child of an evicted span also still redirects to the already flushed segment key.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:63"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deep span trees can now be split into several segments. The redirect lookup limit drops from 10000 to 1000 hops, and the comment documenting the consequence was removed. When the loop runs out, the script uses an intermediate span as the set key with no signal.",
+   "description": "Spans of a chain more than 1000 levels deep arrive child-first in separate batches, building a redirect chain over 1000 hops. A later span for the deepest parent stops at hop 1000 and is stored under a non-root key, so it is flushed as a separate, rootless segment. With the old limit it joined the right one.",
+   "category": null,
+   "location": "src/sentry/scripts/spans/add-buffer.lua:30"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "A pickled SpansBuffer comes back with the wrong settings. `__reduce__` passes `redis_ttl` as the fourth positional argument, which is `segment_page_size`, and it omits page size, max bytes and max spans.",
+   "description": "With num_processes != 1 the buffer is pickled into worker processes. The copy has segment_page_size=3600 instead of 100 and redis_ttl reset to its default, so scans that use it request 3600 entries per page and any custom TTL or size limit is ignored.",
+   "category": null,
+   "location": "src/sentry/spans/buffer.py:171"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The `max_segment_spans` setting no longer does anything. The flush-time check that used it, along with its `segment_span_count_exceeded` metric and error log, was removed, while the real limit is now hardcoded as 1000 in add-buffer.lua.",
+   "description": "Someone constructs SpansBuffer(max_segment_spans=5000) or a lower limit. The value is stored and ignored, and segments are still cut at 1000 spans. Operators watching `spans.buffer.flush_segments.segment_span_count_exceeded` see it go to zero while spans are being dropped.",
+   "category": null,
+   "location": "src/sentry/spans/buffer.py:150"
+  }
+ ],
+ "cost_usd": 0.5124168,
+ "duration_seconds": 60.52476215362549
+}

@@ -1,0 +1,76 @@
+{
+ "findings": [
+  {
+   "severity": "CONCERN",
+   "title": "SelectedCalendar.updatedAt never advances after a cache refresh. `updateManyByCredentialId(this.credential.id, {})` passes empty data, and Prisma does not apply `@updatedAt` to an empty update.",
+   "description": "A webhook or unwatch triggers fetchAvailabilityAndSetCache. The cache is rewritten, but updateMany changes nothing, so every SelectedCalendar under the credential keeps its old updatedAt, contrary to the comment on this line.",
+   "category": null,
+   "location": "packages/app-store/googlecalendar/lib/CalendarService.ts:1024"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "On Linux the webhook script reports success but leaves an existing GOOGLE_WEBHOOK_URL unchanged. `sed -i ''` is BSD/macOS syntax, and GNU sed treats the arguments after it as the script and input files.",
+   "description": "Run on Linux with a GOOGLE_WEBHOOK_URL line already in .env. sed errors, there is no `set -e`, and the script still prints \"Updated GOOGLE_WEBHOOK_URL\", so webhooks keep going to the old tunnel.",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:68"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The webhook script writes to the wrong .env unless it is run from inside scripts/. `ENV_FILE=\"../.env\"` resolves against the current directory, not the script's location.",
+   "description": "Run `./scripts/test-gcal-webhooks.sh` from the repo root. It creates or edits a .env one level above the repository, prints success, and the app never sees the new GOOGLE_WEBHOOK_URL.",
+   "category": null,
+   "location": "scripts/test-gcal-webhooks.sh:5"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "After \"Delete cached data\", the menu can still show the old cache status and delete option. The mutation does not invalidate `connectedCalendars` and relies on the optional `onSuccess`, which EventAdvancedTab does not pass.",
+   "description": "On an event type's Advanced tab, delete the cache. A success toast appears, but the query has refetchOnWindowFocus disabled and is not refetched, so \"Last updated\" and \"Delete cached data\" remain.",
+   "category": null,
+   "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:42"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "`yarn dev:cron` now depends on a package the repo does not declare. `npx tsx` is used, but tsx is in no package.json and has no yarn.lock entry.",
+   "description": "On a clean or offline machine, npx must download whatever tsx version is latest. This fails without registry access and is unpinned otherwise.",
+   "category": null,
+   "location": "apps/web/package.json:11"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "In event-type settings, a calendar that fails to load can no longer be removed from its warning card. The error branch now passes `disableConnectionModification`, which the old DisconnectIntegration button there ignored.",
+   "description": "EventAdvancedTab passes disableConnectionModification={true}. A broken non-Google credential (or a Google one with no cache) now renders an empty action area instead of the trash button.",
+   "category": null,
+   "location": "packages/platform/atoms/selected-calendars/wrappers/SelectedCalendarsSettingsWebWrapper.tsx:130"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Existing caches will show the deployment time as \"Last updated\". The migration fills all old CalendarCache rows with NOW(), although their data is older.",
+   "description": "A cache written days before the migration is shown as updated at migration time, which misleads someone debugging stale availability.",
+   "category": null,
+   "location": "packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:9"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The cache timestamp is always formatted in US style, whatever the user's language. `Intl.DateTimeFormat` is given a hard-coded \"en-US\".",
+   "description": "A German or British user sees month/day/year with AM/PM inside an otherwise localized string, and can misread the date.",
+   "category": null,
+   "location": "packages/features/apps/components/CredentialActionsDropdown.tsx:89"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "The menu can report cache status for data that is no longer used. `getCacheStatusByCredentialIds` includes expired rows, while `getCachedAvailability` ignores them.",
+   "description": "A credential whose only cache rows have expired still shows \"Cache Status / Last updated\", although availability is fetched live.",
+   "category": null,
+   "location": "packages/features/calendar-cache/calendar-cache.repository.ts:174"
+  },
+  {
+   "severity": "CONCERN",
+   "title": "Deleting a cache for a missing or unowned credential returns an internal server error. The handler throws a plain `Error`.",
+   "description": "The credential is removed in another tab, then deleteCache is called. The client gets a 500 INTERNAL_SERVER_ERROR, which also pollutes server error monitoring.",
+   "category": null,
+   "location": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:25"
+  }
+ ],
+ "cost_usd": 0.3899983,
+ "duration_seconds": 76.20815086364746
+}
