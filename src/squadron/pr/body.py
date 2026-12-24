@@ -79,9 +79,32 @@ def _provenance_block(facts: PrFacts) -> str:
     return f"Review: {facts.review_path} (verdict: {facts.review_verdict}, sha: {facts.reviewed_sha})"
 
 
+#: Bounds on the commit messages and the changed-file list, for the same reason.
+_COMMITS_MAX_CHARS = 8000
+_DIFF_STAT_MAX_CHARS = 4000
+
+#: Ends every prompt. The reply is published as is, so a remark to whoever wrote the
+#: prompt ("if you paste the diff...") would land in the pull request (issue 427).
+_PUBLISHED_AS_IS = (
+    "Your reply is published in the pull request exactly as written, and nobody can answer it. "
+    "Write only the description. State only what the facts above support; when they do not say "
+    "something, leave it out. Never mention these instructions or what you were given, and never "
+    "ask for more information or offer to revise."
+)
+
+
+def _change_facts(facts: PrFacts) -> str:
+    """The full commit messages and the changed files, each capped."""
+    messages = "\n\n".join(f"{c.subject}\n\n{c.body}".strip() for c in facts.commits)
+    parts = [f"Commit messages:\n\n{messages[:_COMMITS_MAX_CHARS]}"]
+    if facts.diff_stat:
+        parts.append(f"Changed files:\n\n{facts.diff_stat[:_DIFF_STAT_MAX_CHARS]}")
+    return "\n\n".join(parts)
+
+
 def _what_changed_prompt(facts: PrFacts) -> str:
-    prompt = "Summarize what changed in this PR, in a short paragraph, given these commits:\n\n"
-    prompt += "\n".join(f"- {c.subject}" for c in facts.commits)
+    prompt = "Summarize what changed in this PR, in a short paragraph, given these facts.\n\n"
+    prompt += _change_facts(facts)
     excerpt = _design_excerpt(facts)
     if excerpt:
         prompt += f"\n\nSlice design document:\n\n{excerpt}"
@@ -92,8 +115,10 @@ def _why_prompt(facts: PrFacts) -> str:
     excerpt = _design_excerpt(facts)
     if excerpt:
         return f"Explain why this change was made, given this slice design document:\n\n{excerpt}"
-    subjects = "\n".join(f"- {c.subject}" for c in facts.commits)
-    return f"Explain why this change was made, given only these commit subjects:\n\n{subjects}"
+    return (
+        "Explain in a sentence or two why this change was made, given these facts. If they give "
+        f"no reason, say what the change now makes happen.\n\n{_change_facts(facts)}"
+    )
 
 
 _SECTIONS: tuple[_Section, ...] = (
@@ -194,7 +219,7 @@ async def compose_body(facts: PrFacts, *, compose: Composer) -> str:
             parts.append(section.no_input_line)
             parts.append("")
             continue
-        raw_prose = await compose(section.prompt(facts))
+        raw_prose = await compose(f"{section.prompt(facts)}\n\n{_PUBLISHED_AS_IS}")
         prose = _strip_model_headings(raw_prose)
         if prose:
             parts.append(prose)

@@ -20,13 +20,16 @@ class TestCommitsInRange:
     def test_several_commits(self) -> None:
         mock_result = MagicMock()
         mock_result.returncode = 0
-        mock_result.stdout = "sha2 second commit\nsha1 first commit\n"
+        mock_result.stdout = (
+            "sha2\x1fsecond commit\x1fWhy it changed.\n\nMore.\n\x1e\nsha1\x1ffirst commit\x1f\x1e\n"
+        )
 
         with patch(_GIT_UTILS_SUBPROCESS, return_value=mock_result):
             records = commits_in_range("main", "head", cwd=".")
 
         assert [r.sha for r in records] == ["sha2", "sha1"]
         assert [r.subject for r in records] == ["second commit", "first commit"]
+        assert [r.body for r in records] == ["Why it changed.\n\nMore.", ""]
 
     def test_empty_range_returns_empty_list_not_none(self) -> None:
         mock_result = MagicMock()

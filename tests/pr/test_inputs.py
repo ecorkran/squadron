@@ -37,6 +37,9 @@ def _fake_commits_in_range(base: str, head: str, *, cwd: str) -> list[CommitReco
 @pytest.fixture(autouse=True)
 def _fake_commits(monkeypatch: pytest.MonkeyPatch) -> None:  # pyright: ignore[reportUnusedFunction]
     monkeypatch.setattr("squadron.pr.inputs.commits_in_range", _fake_commits_in_range)
+    monkeypatch.setattr(
+        "squadron.pr.inputs.diff_stat_in_range", lambda base, head, *, cwd: "a.py | 2 +-"
+    )
 
 
 def test_slice_branch_with_design_and_tasks(tmp_path: Path) -> None:
@@ -72,6 +75,7 @@ def test_slice_branch_with_design_and_tasks(tmp_path: Path) -> None:
     assert result.slice.task_items.checked == ("done",)
     assert result.slice.task_items.unchecked == ("not done",)
     assert len(result.commits) == 1
+    assert result.diff_stat == "a.py | 2 +-"
 
 
 def test_slice_branch_cf_does_not_know_degrades_with_warning(
@@ -255,14 +259,15 @@ def test_two_in_range_reviews_the_newer_sha_wins(git_repo: Path) -> None:
     assert base_sha != newer_sha
 
 
-def test_review_with_no_reviewed_sha_is_skipped_with_warning(
+def test_reviews_with_no_reviewed_sha_are_skipped_with_one_warning(
     git_repo: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     reviews_dir = git_repo / "project-documents" / "user" / "reviews"
     reviews_dir.mkdir(parents=True)
     subprocess.run(["git", "branch", "base-branch"], cwd=git_repo, capture_output=True, check=True)
     commit(git_repo, "a.txt", "some work")
-    (reviews_dir / "385-review.slice.no-sha.md").write_text("---\nverdict: PASS\n---\n\nNo sha here.\n")
+    for name in ("384-review.slice.no-sha.md", "385-review.slice.no-sha.md"):
+        (reviews_dir / name).write_text("---\nverdict: PASS\n---\n\nNo sha here.\n")
 
     with caplog.at_level("WARNING"):
         result = find_latest_in_range_review(
@@ -275,7 +280,8 @@ def test_review_with_no_reviewed_sha_is_skipped_with_warning(
         )
 
     assert result is None
-    assert any("no-sha" in record.message for record in caplog.records)
+    (record,) = caplog.records
+    assert "skipped 2 review file(s) that carry no reviewedSha" in record.message
 
 
 def test_malformed_frontmatter_is_skipped_with_warning(

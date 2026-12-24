@@ -26,6 +26,7 @@ class PrFacts:
     review_path: str | None
     review_verdict: Verdict | None
     reviewed_sha: str | None
+    diff_stat: str = ""
 
 
 def assemble_facts(inputs: PrInputs, review: ReviewProvenance | None) -> PrFacts:
@@ -46,4 +47,5 @@ def assemble_facts(inputs: PrInputs, review: ReviewProvenance | None) -> PrFacts
         review_path=str(review.path) if review is not None else None,
         review_verdict=review.verdict if review is not None else None,
         reviewed_sha=review.reviewed_sha if review is not None else None,
+        diff_stat=inputs.diff_stat,
     )

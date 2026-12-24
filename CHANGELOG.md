@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - When a code review finding contradicts the slice design or task file, the fix step in `P6`, `P56`, `P456`, `implement` and `implement-plan` now keeps the code as planned and answers the finding `intended`.
 
 ### Fixed
+- `sq pr create` on a branch with no slice describes the change from the full commit messages and the list of changed files, and no longer publishes a request for more information or `Rate limit status` lines. Old reviews without a `reviewedSha` give one warning instead of one each. (#427)
 - `sq benchmark grade` reads a file that contains the `�` character instead of recording the grade as absent, and `sq benchmark report` ranks replays whose prompts differ only in the sandbox name or the date.
 
 ## [0.26.1] - 20261223

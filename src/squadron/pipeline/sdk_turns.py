@@ -23,10 +23,7 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import RateLimitInfo
 
 from squadron.core.models import (
-    RATE_LIMIT_EVENT_TYPE,
-    SDK_RESULT_TYPE,
-    TOOL_RESULT_TYPE,
-    TOOL_USE_TYPE,
+    NON_PROSE_SDK_TYPES,
 )
 from squadron.core.usage import RunTelemetry
 from squadron.logging import get_logger
@@ -76,15 +73,6 @@ WAITED_TASK_TYPES: Final = frozenset({"local_agent", "local_workflow"})
 # session state `idle` while one runs and injects a continuation turn when it ends, so
 # the ledger holds the dispatch for it (D11). It may run forever; the idle timeout bounds it.
 SHELL_TASK_TYPE: Final = "local_bash"
-
-# Translated message types that are not response prose. ResultMessage
-# duplicates the assistant text as its `result` field (appending both doubles
-# the response). tool_use/tool_result narrate tool calls and mixing them in
-# produced an unreadable run-on line (issue #23, same class as #22/#20). An
-# informational RateLimitEvent is a usage-meter notice, not prose.
-_NON_PROSE_TYPES: Final = frozenset(
-    {SDK_RESULT_TYPE, TOOL_USE_TYPE, TOOL_RESULT_TYPE, RATE_LIMIT_EVENT_TYPE}
-)
 
 _logger = get_logger(__name__)
 
@@ -229,7 +217,7 @@ class DispatchTurns:
             self.observe_context(msg)
         session_id: str | None = None
         for translated in translate_sdk_message(msg, sender="pipeline"):
-            if not is_subagent and translated.metadata.get("sdk_type") not in _NON_PROSE_TYPES:
+            if not is_subagent and translated.metadata.get("sdk_type") not in NON_PROSE_SDK_TYPES:
                 self.parts.append(translated.content)
             sid = translated.metadata.get("session_id")
             if isinstance(sid, str) and sid:

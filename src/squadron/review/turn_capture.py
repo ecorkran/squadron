@@ -19,10 +19,7 @@ from typing import Any
 
 from squadron.config.keys import REVIEW_CALL_TIMEOUT_KEY
 from squadron.core.models import (
-    RATE_LIMIT_EVENT_TYPE,
-    SDK_RESULT_TYPE,
-    TOOL_RESULT_TYPE,
-    TOOL_USE_TYPE,
+    NON_PROSE_SDK_TYPES,
     Effort,
     Message,
     MessageType,
@@ -42,12 +39,6 @@ from squadron.providers.errors import EmptyFinalTurnError, ProviderTimeoutError
 from squadron.review.models import ReviewResult, Verdict
 
 _logger = logging.getLogger(__name__)
-
-#: SDK message kinds that narrate the run rather than carry review prose. SDK providers emit
-#: both an AssistantMessage and a ResultMessage with identical content (the result is the
-#: duplicate), plus tool_use/tool_result narration and informational rate-limit notices
-#: (issue #23 class). Non-SDK providers never set sdk_type and are unaffected.
-_NON_PROSE_SDK_TYPES = (SDK_RESULT_TYPE, TOOL_USE_TYPE, TOOL_RESULT_TYPE, RATE_LIMIT_EVENT_TYPE)
 
 FINISH_REVIEW_PROMPT = (
     "Your previous reply ended before the review was written. If you still need to read "
@@ -197,7 +188,7 @@ async def collect_turn(
                 for model in metadata.get(ANSWERING_MODELS_KEY) or ():
                     if model not in capture.answering_models:
                         capture.answering_models.append(model)
-                if metadata.get("sdk_type") in _NON_PROSE_SDK_TYPES:
+                if metadata.get("sdk_type") in NON_PROSE_SDK_TYPES:
                     continue
                 capture.text_parts.append(response.content)
     except TimeoutError as exc:

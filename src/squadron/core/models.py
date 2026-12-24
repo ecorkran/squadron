@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -205,6 +205,14 @@ RATE_LIMIT_EVENT_TYPE = "rate_limit_event"
 # previously scattered string literals).
 TOOL_USE_TYPE = "tool_use"
 TOOL_RESULT_TYPE = "tool_result"
+
+# Translated SDK messages that are not response prose. ResultMessage duplicates the
+# assistant text as its ``result`` field; tool_use/tool_result narrate tool calls; an
+# informational rate-limit event is a usage-meter notice. A consumer that joins a reply's
+# text skips all four.
+NON_PROSE_SDK_TYPES: Final = frozenset(
+    {SDK_RESULT_TYPE, TOOL_USE_TYPE, TOOL_RESULT_TYPE, RATE_LIMIT_EVENT_TYPE}
+)
 
 
 class TopologyConfig(BaseModel):

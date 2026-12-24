@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from squadron.pr.assembly import PrFacts
@@ -259,3 +261,23 @@ async def test_check_raises_rather_than_returning_a_falsy_result() -> None:
 
     with pytest.raises(BodyIncompleteError):
         check_body_complete(body_missing_why, facts)
+
+
+@pytest.mark.asyncio
+async def test_a_branch_with_no_slice_gives_the_model_messages_and_changed_files() -> None:
+    """Issue 427: with only a subject, the model asked the reader to paste the diff."""
+    commits = (CommitRecord(sha="abc", subject="fix: stop the leak", body="The cache never shrank."),)
+    facts = replace(_no_slice_facts(), commits=commits, diff_stat="cache.py | 4 ++--")
+    prompts: list[str] = []
+
+    async def _compose(prompt: str) -> str:
+        prompts.append(prompt)
+        return "Some prose."
+
+    await compose_body(facts, compose=_compose)
+
+    assert len(prompts) == 2
+    for prompt in prompts:
+        assert "The cache never shrank." in prompt
+        assert "cache.py | 4 ++--" in prompt
+        assert "published in the pull request exactly as written" in prompt

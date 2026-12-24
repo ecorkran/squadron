@@ -79,10 +79,7 @@ async def capture_summary_via_profile_with_telemetry(
     settings keys (slice 932 D12) are always present.
     """
     from squadron.core.models import (
-        RATE_LIMIT_EVENT_TYPE,
-        SDK_RESULT_TYPE,
-        TOOL_RESULT_TYPE,
-        TOOL_USE_TYPE,
+        NON_PROSE_SDK_TYPES,
         AgentConfig,
         Message,
         MessageType,
@@ -174,7 +171,7 @@ async def capture_summary_via_profile_with_telemetry(
             if given is not None:
                 telemetry[TOOLS_GIVEN_KEY] = given
                 telemetry[TOOL_CALLS_MADE_KEY] = response.metadata.get(TOOL_CALLS_MADE_KEY, 0)
-            if sdk_type in (SDK_RESULT_TYPE, TOOL_USE_TYPE, TOOL_RESULT_TYPE, RATE_LIMIT_EVENT_TYPE):
+            if sdk_type in NON_PROSE_SDK_TYPES:
                 continue
             output_parts.append(response.content)
     finally:

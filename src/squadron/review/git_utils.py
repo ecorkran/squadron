@@ -417,10 +417,17 @@ class GitRangeUnavailableError(Exception):
 
 @dataclass(frozen=True)
 class CommitRecord:
-    """One commit's sha and subject line."""
+    """One commit's sha, subject line and the rest of its message."""
 
     sha: str
     subject: str
+    body: str = ""
+
+
+#: ``git log`` separators: a commit body holds newlines, so records cannot be read by line.
+_FIELD_SEPARATOR = "\x1f"
+_RECORD_SEPARATOR = "\x1e"
+_COMMIT_FORMAT = "%H%x1f%s%x1f%b%x1e"
 
 
 def commits_in_range(base: str, head: str, *, cwd: str) -> list[CommitRecord]:
@@ -431,7 +438,7 @@ def commits_in_range(base: str, head: str, *, cwd: str) -> list[CommitRecord]:
     (missing binary, unresolvable ref) — distinguished from an empty-but-
     valid range per this module's own contract for ``run_git``.
     """
-    result = run_git(["log", "--format=%H %s", f"{base}..{head}"], cwd=cwd)
+    result = run_git(["log", f"--format={_COMMIT_FORMAT}", f"{base}..{head}"], cwd=cwd)
     if result is None:
         raise GitRangeUnavailableError(
             f"Cannot list commits in {base}..{head}: git could not answer in {cwd!r}."
@@ -441,12 +448,24 @@ def commits_in_range(base: str, head: str, *, cwd: str) -> list[CommitRecord]:
             f"Cannot list commits in {base}..{head}: git refused ({result.stderr.strip()})."
         )
     records: list[CommitRecord] = []
-    for line in result.stdout.splitlines():
-        if not line.strip():
+    for record in result.stdout.split(_RECORD_SEPARATOR):
+        if not record.strip():
             continue
-        sha, _, subject = line.partition(" ")
-        records.append(CommitRecord(sha=sha, subject=subject))
+        sha, subject, body = record.strip("\n").split(_FIELD_SEPARATOR, 2)
+        records.append(CommitRecord(sha=sha, subject=subject, body=body.strip()))
     return records
+
+
+def diff_stat_in_range(base: str, head: str, *, cwd: str) -> str:
+    """``git diff --stat`` of what *head* changed since it left *base*.
+
+    Raises ``GitRangeUnavailableError`` when git cannot answer.
+    """
+    result = run_git(["diff", "--stat", f"{base}...{head}"], cwd=cwd)
+    if result is None or result.returncode != 0:
+        detail = result.stderr.strip() if result is not None else "git could not run"
+        raise GitRangeUnavailableError(f"Cannot list files changed in {base}...{head}: {detail}.")
+    return result.stdout.strip()
 
 
 def resolve_diff_base(cwd: str, cf_client: object | None = None) -> str:
