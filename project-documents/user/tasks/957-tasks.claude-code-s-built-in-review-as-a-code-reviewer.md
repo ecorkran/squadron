@@ -165,20 +165,20 @@ revision_number: 1
 
 ## Task 7 — Move the shared pieces, with no change in behavior
 
-- [ ] **7.1 `review/cited_paths.py`**
-  - [ ] `_check_cited_paths` becomes `check_cited_paths`, with `_resolve_under`, `_count_lines` and their constants
-  - [ ] It needs `location_path`, `location_span`, `location_line` and `UNVERIFIED_LOCATION`, which `parsers.py` defines and also uses. Move those and their patterns too, and have `parsers.py` import them, so there is no import cycle
-  - [ ] Every module in `src/` and `tests/` that imports a moved name from `parsers` imports it from `cited_paths` (for example `rounds/gating_scope.py`, `addressed/screens.py`, `metrology/audit_parse.py`)
-- [ ] **7.2 Its tests**: `tests/review/test_parsers.py` and the other tests that use a moved name change only their imports, the patch target of `_MAX_LINE_CHECK_BYTES`, and their log filters
-  - [ ] The moved warnings now log as `squadron.review.cited_paths`. Every test that captures or filters on `squadron.review.parsers` and looks for "does not exist on disk" or a line-count message also reads the new logger, the ones that assert no warning included, or those would pass without checking anything
-- [ ] **7.3 `review/agent_call.py`** (D4), moved out of `run_review_with_profile`
-  - [ ] Create the agent, read the deadline, run the caller's turns on a `TurnCapture`, shut down, time and price the call; on a `ProviderError` set its duration, cost and basis and re-raise it
-  - [ ] Stamping duration, turns, usage, cost, tool telemetry and answering models on the result, and the two WARNINGs about a substituted model and several models, move too, so the command review does not copy them
-  - [ ] `_collect_review` and prompt building stay in `review_client.py`; the provider is still looked up there and passed in. So do the fields that come from prompt building (`injected_files`, `diff_injection`, `conventions_source`) and the coverage check, which must still run after the tool counts are stamped
-- [ ] **7.4 Its tests**
-  - [ ] `tests/review/test_review_client.py` passes with only patch targets changed (`TestRunCost` patches the module's `time`)
-  - [ ] `tests/review/test_agent_call.py` (new): the agent is shut down after success, after a `ProviderError` and after a cancellation
-  - [ ] Effort: 3
+- [x] **7.1 `review/cited_paths.py`**
+  - [x] `_check_cited_paths` becomes `check_cited_paths`, with `_resolve_under`, `_count_lines` and their constants
+  - [x] It needs `location_path`, `location_span`, `location_line` and `UNVERIFIED_LOCATION`, which `parsers.py` defines and also uses. Move those and their patterns too, and have `parsers.py` import them, so there is no import cycle
+  - [x] Every module in `src/` and `tests/` that imports a moved name from `parsers` imports it from `cited_paths` (for example `rounds/gating_scope.py`, `addressed/screens.py`, `metrology/audit_parse.py`)
+- [x] **7.2 Its tests**: `tests/review/test_parsers.py` and the other tests that use a moved name change only their imports, the patch target of `_MAX_LINE_CHECK_BYTES`, and their log filters
+  - [x] The moved warnings now log as `squadron.review.cited_paths`. Every test that captures or filters on `squadron.review.parsers` and looks for "does not exist on disk" or a line-count message also reads the new logger, the ones that assert no warning included, or those would pass without checking anything
+- [x] **7.3 `review/agent_call.py`** (D4), moved out of `run_review_with_profile`
+  - [x] Create the agent, read the deadline, run the caller's turns on a `TurnCapture`, shut down, time and price the call; on a `ProviderError` set its duration, cost and basis and re-raise it
+  - [x] Stamping duration, turns, usage, cost, tool telemetry and answering models on the result, and the two WARNINGs about a substituted model and several models, move too, so the command review does not copy them
+  - [x] `_collect_review` and prompt building stay in `review_client.py`; the provider is still looked up there and passed in. So do the fields that come from prompt building (`injected_files`, `diff_injection`, `conventions_source`) and the coverage check, which must still run after the tool counts are stamped
+- [x] **7.4 Its tests**
+  - [x] `tests/review/test_review_client.py` passes with only patch targets changed (`TestRunCost` patches the module's `time`)
+  - [x] `tests/review/test_agent_call.py` (new): the agent is shut down after success, after a `ProviderError` and after a cancellation
+  - [x] Effort: 3
 
 **Commit**: `refactor(review): extract the cited-path check and the call lifecycle`
 

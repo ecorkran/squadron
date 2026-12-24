@@ -16,6 +16,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from squadron.review.addressed.verification import paths_match
+from squadron.review.cited_paths import UNVERIFIED_LOCATION, location_path, location_span
 from squadron.review.models import (
     ReviewFinding,
     ReviewResult,
@@ -23,7 +24,7 @@ from squadron.review.models import (
     Verdict,
     VerdictSource,
 )
-from squadron.review.parsers import UNVERIFIED_LOCATION, location_path, location_span, merged_verdict
+from squadron.review.parsers import merged_verdict
 from squadron.review.rounds.changed_lines import (
     CHANGED_LINES_MARGIN,
     ChangedLines,

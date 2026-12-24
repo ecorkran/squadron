@@ -11,8 +11,8 @@ from squadron.review.addressed.models import (
     SettlingScreen,
     records_from_dicts,
 )
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.models import ReviewFinding, ReviewResult, Severity, Verdict
-from squadron.review.parsers import UNVERIFIED_LOCATION
 from squadron.review.rounds.earlier import (
     carried_finding,
     compose,

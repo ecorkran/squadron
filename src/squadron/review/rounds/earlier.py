@@ -16,8 +16,8 @@ from squadron.review.addressed.models import (
     SettlingScreen,
 )
 from squadron.review.addressed.screens import match_key
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.models import ReviewFinding, Severity
-from squadron.review.parsers import UNVERIFIED_LOCATION
 
 #: What ``render_earlier_findings`` gives when the earlier review raised nothing.
 NO_EARLIER_FINDINGS = "(none)"

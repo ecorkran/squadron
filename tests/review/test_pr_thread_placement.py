@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.models import Severity, StructuredFinding
-from squadron.review.parsers import UNVERIFIED_LOCATION
 from squadron.review.pr_thread_placement import SummaryOnlyReason, place_finding
 from squadron.review.rounds.changed_lines import ChangedLines, parse_hunk_headers
 

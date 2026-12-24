@@ -15,8 +15,8 @@ from squadron.review.addressed.models import (
     FindingStatus,
 )
 from squadron.review.addressed.screens import RoundDiff
+from squadron.review.cited_paths import UNVERIFIED_LOCATION, location_path
 from squadron.review.models import Verdict
-from squadron.review.parsers import UNVERIFIED_LOCATION, location_path
 
 _logger = logging.getLogger(__name__)
 

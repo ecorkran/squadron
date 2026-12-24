@@ -8,8 +8,8 @@ from __future__ import annotations
 from enum import StrEnum
 
 from squadron.review.addressed.verification import paths_match
+from squadron.review.cited_paths import location_path, location_span
 from squadron.review.models import Severity, StructuredFinding
-from squadron.review.parsers import location_path, location_span
 from squadron.review.rounds.changed_lines import CHANGED_LINES_MARGIN, ChangedLines, LineRange
 
 

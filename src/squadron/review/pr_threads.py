@@ -11,8 +11,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from squadron.review.cited_paths import location_path, location_span
 from squadron.review.models import StructuredFinding
-from squadron.review.parsers import location_path, location_span
 from squadron.review.pr_markers import finding_id, neutralize_marker, parse_thread_marker, thread_marker
 from squadron.review.pr_thread_placement import (
     SummaryOnlyReason,

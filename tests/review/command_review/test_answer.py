@@ -9,6 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from squadron.core.finding_categories import ReviewCategory
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.command_review import answer as answer_module
 from squadron.review.command_review.answer import (
     SEVERITIES,
@@ -20,7 +21,6 @@ from squadron.review.command_review.answer import (
     to_review_findings,
 )
 from squadron.review.models import ReviewFinding, Severity
-from squadron.review.parsers import UNVERIFIED_LOCATION
 
 
 def _raw(**overrides: Any) -> dict[str, Any]:

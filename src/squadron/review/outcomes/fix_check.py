@@ -6,8 +6,8 @@ from collections.abc import Sequence
 
 from squadron.review.addressed.screens import RoundDiff
 from squadron.review.addressed.verification import diff_touches
+from squadron.review.cited_paths import location_path
 from squadron.review.outcomes.vocabulary import FixCheck
-from squadron.review.parsers import location_path
 
 
 def _cited_file(

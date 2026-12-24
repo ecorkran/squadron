@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from squadron.core.finding_categories import ReviewCategory
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.command_review.request import (
     COMMAND_FLAGS,
     EARLIER_FINDINGS_INSTRUCTION,
@@ -26,7 +27,6 @@ from squadron.review.command_review.request import (
     RULING_INSTRUCTION,
 )
 from squadron.review.models import ReviewFinding, Severity
-from squadron.review.parsers import UNVERIFIED_LOCATION
 
 
 class CommandSeverity(StrEnum):
