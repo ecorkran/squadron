@@ -13,6 +13,15 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261223
 
+### Slice 957: Claude Code's Built-In Review as a Code Reviewer — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/957-tasks.claude-code-s-built-in-review-as-a-code-reviewer.md`, 20 tasks in one file. Tasks 1-9 build the command review, 10-14 the recipe, 15-16 the live checks and docs, 17-18 the measurement and the `P6` run, 19-20 the defaults and validation.
+- **Checked with a two-command SDK session** (claude-sonnet-5-6, Claude Code 2.1.357): `model_usage` is a running total per connection, `num_turns` is 0 for a command, and `StructuredOutput` arrives as an ordinary tool call. The design's D3 says how each is handled.
+- **Found:** the local branch of slice 946 still exists, so the planned `P6` run would have entered it and skipped the implementation. It is renamed for the run and put back; the design has the commands and the cleanup.
+- **Found:** a failed recipe review still writes its JSON (verdict UNKNOWN), so the trial's `review.py` would have counted it as a review. A task fixes that before the measurement.
+- **Decided, with the design updated to match:** an alias with `tool_use = false` and `--rules-dir` are refused too; a step's `allowed_tools` does not reach the command and logs a WARNING; backticks in added text become single quotes.
+- **Pending:** nothing blocks implementation. No code was written. The new default will make a slice benchmark recorded with `haiku-line-pass` refuse new replays.
+
 ### Slice 957: Claude Code's Built-In Review as a Code Reviewer — Design Complete
 
 - **Document:** `project-documents/user/slices/957-slice.claude-code-s-built-in-review-as-a-code-reviewer.md`; `cf validate design` passes. No `pending-pm` decision. Plan entry 50 now also names `sq review code` as getting the new default.
