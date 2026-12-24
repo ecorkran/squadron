@@ -108,22 +108,24 @@ revision_number: 1
 
 ## Task 4 — Recorded message streams
 
-- [ ] **4.1 A recorder** `tests/providers/sdk/fixtures/record_command_streams.py`
-  - [ ] It runs Task 1's line with the options `ClaudeSDKProvider` makes from `command_agent_config`, with a wrapper around the SDK's transport that writes every raw message as one JSON line. It is a script, never collected by pytest
-  - [ ] It uses a scratch git repository it creates in a temporary directory, and claude-sonnet-5-6
-  - [ ] It writes the recorded Claude Code version once, to `command_stream_version.json`
-- [ ] **4.2 Record five streams** as `command_<name>.jsonl`: a good answer with at least one finding; `diff_read: false` (a range that does not exist); no structured answer; a top-level answer (a command name that does not exist, so the session's model answers); a login failure (an empty `CLAUDE_CONFIG_DIR`, with `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` unset, as in walkthrough step 3; the stream must contain the login message)
-  - [ ] Confirm the CLI accepts the generated schema, including its `$defs`
+- [x] **4.1 A recorder** `tests/providers/sdk/fixtures/record_command_streams.py`
+  - [x] It runs Task 1's line with the options `ClaudeSDKProvider` makes from `command_agent_config`, with a wrapper around the SDK's transport that writes every raw message as one JSON line. It is a script, never collected by pytest
+  - [x] It uses a scratch git repository it creates in a temporary directory, and claude-sonnet-5-6
+  - [x] It writes the recorded Claude Code version once, to `command_stream_version.json`
+- [x] **4.2 Record five streams** as `command_<name>.jsonl`: a good answer with at least one finding; `diff_read: false` (a range that does not exist); no structured answer; a top-level answer (a command name that does not exist, so the session's model answers); a login failure (an empty `CLAUDE_CONFIG_DIR`, with `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` unset, as in walkthrough step 3; the stream must contain the login message)
+  - [x] Confirm the CLI accepts the generated schema, including its `$defs`
+
+  Done: four streams are live; the CLI accepted `$defs`. `no_answer` is edited from the good one, because no live run could be made to miss its answer. The `diff_read: false` file is `command_diff_not_read.jsonl`.
 
   Try each one live first. When a stream cannot be produced live, build it from the good one by removing or editing the `StructuredOutput` call and its result, and say so in the README. When the CLI refuses `$defs`, inline them in Task 2's schema function.
-- [ ] **4.3 Sanitize**
-  - [ ] Paths, session, message and task ids, account and rate-limit values are placeholders, one distinct placeholder for each distinct id, so the number of distinct message ids stays what it was; the `init` message keeps only its type, subtype, session id, model and `claude_code_version`
-  - [ ] A search of the files for the home directory, the user name and the email finds nothing
-- [ ] **4.4 A loader** in `tests/providers/sdk/command_streams.py` that parses a file with the SDK's own message parser and returns the messages
-- [ ] **4.5 `fixtures/README.md`** gains a section: how to record, the version, what was edited
-- [ ] **4.6 The version test** (D8), `tests/providers/sdk/test_command_stream_version.py`
-  - [ ] It compares the installed SDK's `_cli_version.__cli_version__` with the recorded version. Its failure message says to record the streams again and to repeat the live checks
-  - [ ] Effort: 3
+- [x] **4.3 Sanitize**
+  - [x] Paths, session, message and task ids, account and rate-limit values are placeholders, one distinct placeholder for each distinct id, so the number of distinct message ids stays what it was; the `init` message keeps only its type, subtype, session id, model and `claude_code_version`
+  - [x] A search of the files for the home directory, the user name and the email finds nothing
+- [x] **4.4 A loader** in `tests/providers/sdk/command_streams.py` that parses a file with the SDK's own message parser and returns the messages
+- [x] **4.5 `fixtures/README.md`** gains a section: how to record, the version, what was edited
+- [x] **4.6 The version test** (D8), `tests/providers/sdk/test_command_stream_version.py`
+  - [x] It compares the installed SDK's `_cli_version.__cli_version__` with the recorded version. Its failure message says to record the streams again and to repeat the live checks
+  - [x] Effort: 3
 
 **Commit**: `test: record code-review message streams`
 
