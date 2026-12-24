@@ -187,6 +187,9 @@ revision_number: 1
   - [x] The signature equals `run_review_with_profile`'s. `rules_content` is not sent (D6); a given `allowed_tools` is not applied and logs one WARNING
   - [x] Off the event loop: it computes the exclusions, checking with `changed_paths` that something is left; when only files under the docs root are left, the docs root is not excluded (D5). An empty list raises `EmptyDiffError`; `None`, which means git failed, raises `EmptyScopeError` with the case `UNCOMPUTABLE`, as `resolve_round` does
   - [x] It sends Task 1's line on the config of Task 3's builder, through `agent_call.py`. The line is logged at DEBUG, the number of failed or refused tool calls at INFO
+
+  Changed by Task 14: the range check is now the shared `assert_reviewable_scope`, so an empty range raises `EmptyScopeError` with the case `NO_CHANGES` in place of `EmptyDiffError`. `test_run.py` checks both cases, with no call made.
+
 - [x] **8.2 The result**
   - [x] Findings from Task 2, then `check_cited_paths`; verdict `verdict_from_findings`, source DERIVED; `raw_output` is the answer as JSON; `categories_normalized` is true; `injected_files` is empty; requested and answering model, profile, effort and settings sources are set
   - [x] `ReviewResult` gains one optional field, a small frozen dataclass with the command, the effort and the CLI version. It is not in `to_dict()`
@@ -253,6 +256,8 @@ revision_number: 1
   - [x] `tests/benchmark/recall/test_repeat_dedupe_refusal.py`: a `command` row
   - [x] Effort: 2
 
+  The recipe refusals are tested in `tests/recipes/test_command_reviewer.py`, not `test_model_ref.py`.
+
 ## Task 12 — Refusing the caller's own rules
 
 - [x] **12.1 `recipes/model_ref.py`** (D2): `validate_recipe_review` refuses a command recipe when the caller gave rules, a new keyword that defaults to false and that `resolve_review_model_ref` passes on
@@ -264,6 +269,8 @@ revision_number: 1
   - [x] `tests/pipeline/`: a step with `rules_content` is refused before the run starts and at the step
 
   Found: a review step has no `rules_content` key, so the text comes from the run's or the pipeline's params. The pre-run tests cover those two; the lookup reads the step's config as well.
+
+  The `sq review code` tests are in `tests/cli/test_review_command_recipe.py`, not `test_review_recipe.py`.
   - [x] Effort: 2
 
 **Commit**: `feat(recipes): add the command reviewer option and its refusals`
