@@ -733,3 +733,64 @@ Both on claude-sonnet-5-6 (high), one judge (claude-sonnet-5-5, whole findings).
 | Our 50 PRs: the other 35 | 53 | 54 | 57 |
 
 Without it those pull requests get about 14 comments each instead of 10. The 53 and 54 are the same reviews judged twice.
+
+## 26. Discussion: what the code review results mean (2026-12-24)
+
+Written to be read without the sections before it. Unless a line says otherwise, a bug counts as found when an AI judge matched it to a whole finding, and models ran at high effort.
+
+Two sets of public pull requests were used. **Our 50** have 139 known bugs and are the set squadron's reviewers were tuned on. **The 123** have 289 known bugs, come from Code Gauntlet, and had no part in choosing a reviewer.
+
+### We picked the wrong reviewer, because of how we scored
+
+In November squadron's default became `haiku-line-pass`: claude-haiku-5-5 with a second, line-by-line pass. On the numbers we had, it matched claude-fable-5-2 at about a tenth of the price ($0.13 against $1.43 a review). Scored properly a month later, it was well behind.
+
+| Our 50 pull requests | Titles only (how we scored then) | Whole findings (now) |
+|---|---|---|
+| `haiku-line-pass` | 63%, 66% | 71%, 73% |
+| claude-fable-5-2 | 64% | 84% |
+| claude-opus-5-5 | 60%, 60% | 76%, 76% |
+| claude-sonnet-5-6 | 55%, 58% | 78%, 76% |
+
+Two numbers are two runs. claude-opus-5-5 and claude-sonnet-5-6 were first run on this set in December, so they were not in the November choice.
+
+1. **We scored titles.** The judge saw each finding's title and not its text. A reviewer that writes one short title over several related bugs scored as if it had missed them. With the judge held fixed, reading whole findings added 18 bugs for claude-sonnet-5-6 (81 to 99) and 4 for `haiku-line-pass` (90 to 94). The table's two columns also used different judges, so not every point between them comes from the titles.
+2. **We tuned on the test.** `haiku-line-pass` was put together on the same 50 pull requests it was scored on.
+3. **A set we had not tuned on showed it.** On the 123, `haiku-line-pass` found 64% and claude-sonnet-5-6 87%. On our 50 the same two are a few points apart.
+
+### The new default
+
+On the 123, claude-sonnet-5-6 (252 bugs), claude-fable-5-2 (249) and claude-opus-5-6 (248) tie. claude-sonnet-5-6 costs $0.31 a review against $1.33 and $0.64, so it is the default. A dearer model bought nothing measurable here.
+
+### Squadron's reviewer against Claude Code's `/code-review`
+
+Both on claude-sonnet-5-6, everything each one wrote counted. `/code-review` returns at most 10 findings unless it is given `--max-findings all`. That default is Claude Code's, not a choice of this test; squadron's reviewer has no limit. Bugs found, both sets together:
+
+| Pull requests | `/code-review`, limit of 10 | `/code-review`, no limit | Squadron |
+|---|---|---|---|
+| The 26 that reached the limit | 109 | 137 | 133 |
+| The other 147 | 244 | 245 | 245 |
+
+- **On ordinary pull requests there is nothing between them.**
+- **The limit costs about one bug in five on the pull requests that reach it.** Those got about 14 comments each without it, and the share matching a known bug stayed about the same (41% on the 123, 29% and 28% on our 50).
+- **With no limit it is a tie:** 271 against squadron's 263 on the 123, 111 against 115 and 114 on our 50. Each leads on one set, within noise on both.
+- **With the limit, squadron is clearly ahead on our 50** (115 and 114 against 97) and level on the 123 (263 against 256). Without squadron's notes neither set separates them.
+
+A fixed limit is a poor way to cut noise: it drops by count, not by whether a finding matters. Sorting findings by whether they should block, be fixed, be skipped or be dropped is the alternative being tried (`20261122-martian/RESULTS.md`, triage trials).
+
+### What an article can say, and what it cannot
+
+Supported:
+
+- Scoring titles instead of whole findings changed which reviewer looked best.
+- A reviewer tuned on a set looks better on that set than on a new one.
+- `/code-review`'s default limit loses real bugs on pull requests with many findings, and only there.
+- On this data claude-sonnet-5-6 matches the two dearer models as a reviewer.
+
+Not supported:
+
+- That squadron's reviewer beats `/code-review`. It ties when the limit is off.
+- That any reviewer finds 87% of all bugs. It found 87% of the bugs somebody had already listed; a comment that matches none of them may still be right.
+- That gaps of a few bugs mean anything. claude-sonnet-5-5 scored 118 and 104 in two runs on our 50.
+
+Say so in the article: most rows on the 123 are one run; AI judges decided every match and nobody checked the 289 bugs by hand; the main judge is claude-sonnet-5-5, a relative of the models it scored (gpt-6.2-sol agreed with it on 98 to 99% of pairs); the pull requests are public, so a model may have seen the fixes; the no-limit rows join two runs; prices are list prices; squadron is our own tool.
+

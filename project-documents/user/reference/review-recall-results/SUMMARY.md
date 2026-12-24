@@ -8,7 +8,7 @@ status: draft
 
 # Model benchmark: what we measured and what it says
 
-The short version of [RESULTS.md](RESULTS.md) (24 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
+The short version of [RESULTS.md](RESULTS.md) (26 sections of tables) for a person. The same answers in a form an agent can look up: [ANSWERS.yaml](ANSWERS.yaml). Where the two disagree, RESULTS.md and the data files are the source.
 
 **Model names.** Claude models are written as the model id and the effort they were run with, `claude-opus-5-5 (high)`, not the squadron alias: an alias moves to the next model, a result does not. In running text a bare haiku, sonnet, opus or fable means claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5 or claude-fable-5-2. Other names are listed in [RESULTS.md](RESULTS.md#which-model-each-name-means).
 
@@ -32,6 +32,8 @@ Planned: slice 435 changes the third row to two `haiku-xhigh` runs with duplicat
 ## Results at a glance (2026-12-24)
 
 High effort unless named otherwise. List prices. AI judges scored everything, so gaps of a few points mean nothing.
+
+What the code review results mean, why the earlier default was wrong and what can be claimed from them: RESULTS 26.
 
 ### Reviewing code and pull requests: claude-sonnet-5-6 is the default
 
