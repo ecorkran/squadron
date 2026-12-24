@@ -17,6 +17,9 @@ needs one dedupe stage.
 Slice 953 adds ``verifiers``: aliases that confirm or dispute, after the dedupe stage, the
 findings only one reviewer run raised. Each reviewer run needs one verify stage per prefix
 of the list, listed after the dedupe stage.
+
+Slice 957 adds the reviewer option ``command``: the reviewer's alias runs that Claude Code
+command on the diff instead of squadron's own review (957 D1).
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ from pydantic import (
 
 from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.recall_run_models import StageKind
+from squadron.review.command_review.request import CODE_REVIEW_COMMAND
 
 RECIPE_SUFFIX = ".yaml"
 #: Issue that tracks a recipe with both a category filter and combs.
@@ -74,6 +78,8 @@ class ReviewerOptions(BaseModel):
     rules: str | None = None
     #: How many times the reviewer runs (435 D1).
     repeat: StrictInt = Field(default=1, ge=1, le=MAX_REPEAT)
+    #: The Claude Code command that does the review (957 D1); ``None`` is squadron's own.
+    command: str | None = None
     rules_path: Path | None = None
     rules_content: str | None = None
 
@@ -86,6 +92,18 @@ class ReviewerOptions(BaseModel):
             if key in written:
                 raise ValueError(f"{key} is set by the loader and cannot be written in a recipe")
         return original
+
+    @model_validator(mode="after")
+    def _check_command(self) -> ReviewerOptions:
+        if self.command is None:
+            return self
+        if self.command != CODE_REVIEW_COMMAND:
+            raise ValueError(f"unknown command {self.command!r}; valid: {CODE_REVIEW_COMMAND}")
+        if not self.tools:
+            raise ValueError(f"command: {self.command} reads the diff with tools; remove tools: false")
+        if self.rules is not None:
+            raise ValueError(f"command: {self.command} gets no rules file; remove rules")
+        return self
 
 
 def rules_sha256(options: ReviewerOptions) -> str | None:
@@ -128,6 +146,16 @@ class Recipe(BaseModel):
         """How many times *reviewer* runs: its ``repeat`` option, 1 when it has none."""
         options = self.reviewer_options.get(reviewer)
         return options.repeat if options is not None else 1
+
+    def command(self, reviewer: str) -> str | None:
+        """The Claude Code command *reviewer* runs; ``None`` for squadron's own review."""
+        options = self.reviewer_options.get(reviewer)
+        return options.command if options is not None else None
+
+    @property
+    def sends_rules(self) -> bool:
+        """Whether any reviewer gets the project's rules: a command does not (957 D6)."""
+        return any(self.command(reviewer) is None for reviewer in self.reviewers)
 
     @property
     def member_aliases(self) -> tuple[str, ...]:

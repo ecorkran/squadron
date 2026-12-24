@@ -1289,6 +1289,27 @@ def test_tool_less_recipe_step_is_refused_at_the_pre_run_check() -> None:
         classify_pipeline(make_pipeline(steps), make_resolver(), cwd=".")
 
 
+@pytest.mark.parametrize("source", ["run", "pipeline"])
+def test_a_command_recipe_is_refused_the_callers_rules_param(tmp_path: Path, source: str) -> None:
+    """Slice 957 D2: the command would not get them. A review step has no key for rules, so
+    they come from the run's params or the pipeline's own."""
+    _project_recipe(
+        tmp_path,
+        "cmd",
+        "reviewers: [sonnet-high]\nreviewer_options:\n  sonnet-high: {command: code-review}\n",
+    )
+    rules: dict[str, object] = {"rules_content": "Use tabs."}
+    pipeline = make_pipeline([make_step("review", "review-step", {"template": "code", "model": "cmd"})])
+    assert classify_pipeline(pipeline, make_resolver(), cwd=str(tmp_path)).steps
+
+    if source == "pipeline":
+        pipeline.params.update(rules)
+    with pytest.raises(ClassificationError, match="recipe 'cmd'.*would not get the rules"):
+        classify_pipeline(
+            pipeline, make_resolver(), params=rules if source == "run" else None, cwd=str(tmp_path)
+        )
+
+
 # --- Slice 435: the dedupe alias at the pre-run check -------------------------------------
 
 _DEDUPE_RECIPE = "reviewers: [haiku-xhigh]\nreviewer_options:\n  haiku-xhigh: {repeat: 2}\n"

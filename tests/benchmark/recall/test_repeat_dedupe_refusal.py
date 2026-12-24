@@ -1,5 +1,5 @@
-"""The case-set benchmark refuses repeat, dedupe and verifier recipes; the real-work report
-does not (slice 435, D9; slice 953, D9)."""
+"""The case-set benchmark refuses repeat, dedupe, verifier and command recipes; the real-work report
+does not (slice 435, D9; slice 953, D9; slice 957, D2)."""
 
 from __future__ import annotations
 
@@ -21,10 +21,14 @@ from tests.benchmark.recall.test_real_work import (  # pyright: ignore[reportPri
 
 REPEATED = "name: x2\nreviewers: [haiku-xhigh]\nreviewer_options:\n  haiku-xhigh: {repeat: 2}\n"
 VERIFIED = "name: x2\nreviewers: [haiku-xhigh, haiku]\ndedupe: haiku\nverifiers: [sol-r]\n"  # no repeat
+COMMAND = (
+    "name: x2\nreviewers: [sonnet-high]\nreviewer_options:\n  sonnet-high: {command: code-review}\n"
+)
 RECIPES = {
     "repeat: 2": REPEATED,
     "dedupe": f"{REPEATED}dedupe: haiku\n",
     "verifiers": VERIFIED,
+    "command: code-review": COMMAND,
 }
 
 

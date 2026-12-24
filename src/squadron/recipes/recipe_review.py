@@ -39,6 +39,7 @@ from squadron.recipes.recipe_record import (
 )
 from squadron.recipes.recipe_runner import RecipeReviewCall, run_recipe
 from squadron.recipes.stage_config import plan_recipe
+from squadron.review.command_review.run import run_command_review
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.review_client import run_review_with_profile
 from squadron.review.templates import ReviewTemplate
@@ -76,8 +77,9 @@ def recipe_review_request(
     cwd: Path,
     slow_after_s: float,
 ) -> RecipeReviewRequest:
-    """The request both entry points build: stages call ``run_review_with_profile``, combs
-    ``call_comb``, the dedupe stage ``call_dedupe``. *options* are the caller's own
+    """The request both entry points build: stages call ``run_review_with_profile`` (or
+    ``run_command_review`` for a reviewer with ``command``), combs ``call_comb``, the dedupe
+    stage ``call_dedupe``. *options* are the caller's own
     review-call options (rules, tools, ...)."""
     call = RecipeReviewCall(
         template=template,
@@ -86,6 +88,7 @@ def recipe_review_request(
         review_call=run_review_with_profile,
         comb_call=call_comb,
         dedupe_call=call_dedupe,
+        command_call=run_command_review,
     )
     return RecipeReviewRequest(
         recipe=recipe,

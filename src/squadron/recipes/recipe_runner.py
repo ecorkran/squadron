@@ -65,6 +65,9 @@ class RecipeReviewCall:
     comb_call: CombCall
     #: The dedupe call (slice 435); a recipe with ``dedupe`` refuses to run without it.
     dedupe_call: DedupeCall | None = None
+    #: The review of a reviewer with ``command`` (slice 957), called like ``review_call``; a
+    #: recipe with one refuses to run without it.
+    command_call: ReviewCall | None = None
 
 
 async def run_recipe(
@@ -80,6 +83,8 @@ async def run_recipe(
     """Run every stage of *recipe* to *plan*, resolved by the caller before the first call."""
     if recipe.dedupe is not None and (call.dedupe_call is None or plan.dedupe_template is None):
         raise ValueError(f"recipe {recipe.name} has dedupe but no dedupe call or template")
+    for reviewer in recipe.reviewers:
+        _review_call(recipe, call, reviewer)  # refuses before the first call
     run = StageRun(
         recipe=recipe,
         call=call,
@@ -142,11 +147,21 @@ def _no_findings(run: StageRun, required: RequiredStage) -> ReviewerOutcome:
     )
 
 
+def _review_call(recipe: Recipe, call: RecipeReviewCall, reviewer: str) -> ReviewCall:
+    """What reviews for *reviewer*: squadron's review, or its command's."""
+    command = recipe.command(reviewer)
+    if command is None:
+        return call.review_call
+    if call.command_call is None:
+        raise ValueError(f"recipe {recipe.name}: reviewer {reviewer} has command but no command call")
+    return call.command_call
+
+
 async def _run_reviewer(run: StageRun, required: RequiredStage) -> ReviewerOutcome:
     reviewer = required.reviewer
     model = run.models[reviewer]
     call = run.call
-    review = call.review_call(
+    review = _review_call(run.recipe, call, reviewer)(
         call.template,
         dict(call.inputs),
         **reviewer_call_options(call.options, run.recipe.reviewer_options.get(reviewer)),

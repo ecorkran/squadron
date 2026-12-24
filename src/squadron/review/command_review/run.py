@@ -118,7 +118,10 @@ async def run_command_review(
         except ProviderError as exc:
             _add_spent(exc, capture)
             raise
-        return _review_result(answer, capture, template=template, inputs=inputs, config=config)
+        # Off the loop: it looks up and reads the cited files.
+        return await asyncio.to_thread(
+            _review_result, answer, capture, template=template, inputs=inputs, config=config
+        )
 
     result = await run_agent_call(
         provider,

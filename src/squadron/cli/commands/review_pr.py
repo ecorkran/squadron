@@ -30,8 +30,10 @@ from squadron.cli.commands.review import (
     _resolve_save_outcome,  # pyright: ignore[reportPrivateUsage]
     _resolve_verbosity,  # pyright: ignore[reportPrivateUsage]
     _run_review_command,  # pyright: ignore[reportPrivateUsage]
+    caller_gave_rules,
     code_review_model,
     load_review_rules_or_exit,
+    named_rules_file,
     review_app,
 )
 from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
@@ -118,11 +120,7 @@ def _resolve_pr_rules_content(
     has to survive this call rather than being resolved a second time later —
     a second resolution could disagree with the one the reviewer actually got.
     """
-    rules_path = rules_flag
-    if not rules_path:
-        config_rules = get_config("default_rules", cwd=checkout_cwd)
-        if isinstance(config_rules, str):
-            rules_path = config_rules
+    rules_path = named_rules_file(rules_flag, checkout_cwd)
     manual_content = Path(rules_path).read_text() if rules_path else None
 
     checkout_rules_dir, rules_source = resolve_rules_dir(checkout_cwd, None, rules_dir_flag)
@@ -480,6 +478,9 @@ def review_pr(
             language_rules=tuple(loaded_rules.language_rules),
             persist=persist,
             changed_files=tuple(fetched.changed_paths),
+            caller_rules=caller_gave_rules(
+                no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag, cwd=checkout_cwd
+            ),
         )
 
     def _saved_path() -> Path | None:

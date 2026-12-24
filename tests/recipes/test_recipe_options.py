@@ -67,6 +67,12 @@ def test_recipe_with_options_and_filter_loads(tmp_path: Path) -> None:
         ("keep_categories: [correctness, bogus-category]\n", "bogus-category"),
         ("keep_categories: []\n", "empty"),
         ("combs: [c]\nkeep_categories: [correctness]\n", KEEP_CATEGORIES_COMBS_ISSUE),
+        ("reviewer_options: {b: {command: review}}\n", r"options\.b: .*'review'; valid: code-review"),
+        (
+            "reviewer_options: {b: {command: code-review, tools: false}}\n",
+            r"options\.b: .*tools: false",
+        ),
+        ("reviewer_options: {b: {command: code-review, rules: x.md}}\n", r"options\.b: .*remove rules"),
     ],
 )
 def test_refusals(tmp_path: Path, text: str, reason: str) -> None:
@@ -286,3 +292,27 @@ def test_a_repeated_reviewer_has_verify_stages_for_each_run() -> None:
         ("a", ("v1",), 1),
         ("a", ("v1",), 2),
     ]
+
+
+@pytest.mark.parametrize(
+    ("commands", "sends_rules"), [("ab", False), ("b", True), ("", True)], ids=["all", "one", "none"]
+)
+def test_a_recipe_sends_rules_unless_every_reviewer_is_a_command(
+    tmp_path: Path, commands: str, sends_rules: bool
+) -> None:
+    options = ", ".join(f"{alias}: {{command: code-review}}" for alias in commands)
+    recipe = load_recipe(
+        _write(tmp_path, f"name: r\nreviewers: [a, b]\nreviewer_options: {{{options}}}\n")
+    )
+    assert recipe.sends_rules is sends_rules
+    assert [recipe.command(alias) for alias in "ab"] == [
+        "code-review" if alias in commands else None for alias in "ab"
+    ]
+
+
+def test_a_command_changes_the_recipe_hash() -> None:
+    plain = Recipe(name="r", reviewers=("a",), reviewer_options={"a": ReviewerOptions()})
+    command = Recipe(
+        name="r", reviewers=("a",), reviewer_options={"a": ReviewerOptions(command="code-review")}
+    )
+    assert recipe_hash(plain) != recipe_hash(command)

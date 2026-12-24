@@ -44,6 +44,7 @@ from squadron.pipeline.actions.review_rounds import (
     stamp_range_end_off_thread,
 )
 from squadron.pipeline.actions.tool_support import (
+    RULES_CONTENT_KEY,
     DispatchRoute,
     resolve_allowed_tools,
     tool_isolation_failure,
@@ -512,6 +513,7 @@ class ReviewAction:
             has_diff=has_diff,
             explicit_profile=self._explicit_profile(context),
             no_tools=no_tools,
+            caller_rules=RULES_CONTENT_KEY in context.params,
         )
         if not isinstance(ref, RecipeRef):
             return None
@@ -621,7 +623,7 @@ class ReviewAction:
         # layered on any explicit rules_content passed in via params.
         cwd = context.cwd
         manual_rules = (
-            str(context.params["rules_content"]) if "rules_content" in context.params else None
+            str(context.params[RULES_CONTENT_KEY]) if RULES_CONTENT_KEY in context.params else None
         )
         diff_ref = inputs.get("diff")
         exclude_raw = inputs.get("diff_exclude_patterns")

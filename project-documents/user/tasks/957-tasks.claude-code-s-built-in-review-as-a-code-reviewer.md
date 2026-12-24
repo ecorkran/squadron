@@ -225,45 +225,47 @@ revision_number: 1
 
 ## Task 10 — The recipe option, its identity and the runner
 
-- [ ] **10.1 `recipes/recipe.py`** (D1, D2)
-  - [ ] `ReviewerOptions.command`, whose one allowed value is Task 1's constant. With `tools: false` or with `rules` the recipe does not load, and the error names the reviewer and the reason
-  - [ ] `Recipe.sends_rules`: false when every reviewer is a command
-- [ ] **10.2 Identity** (D8)
-  - [ ] `recipe_hash` includes `command` only when set (`_options_content` in `recipe_record.py`)
-  - [ ] `StageConfig.command` (`metrology/recall_run_models.py`), default `None`, is set by `stage_config()` from the reviewer's options and enters `config_key` only when set, under its own name so it cannot be read as a `rules_hash`
-  - [ ] `planned_stages` uses Task 2's hash in place of the template's for a command reviewer
-- [ ] **10.3 The runner**
-  - [ ] `RecipeReviewCall.command_call`, default `None`; `_run_reviewer` uses it for a reviewer with `command`, with the arguments it already builds
-  - [ ] `run_recipe` raises before any call when the recipe has a command and there is no `command_call`, as it does for a missing dedupe call
-  - [ ] `recipe_review_request` sets it to `run_command_review`
-- [ ] **10.4 Tests** in `tests/recipes/`
-  - [ ] An unknown command value; `command` with `tools: false`; `command` with `rules`; `sends_rules` for a command recipe, a mixed one and an ordinary one
-  - [ ] `test_identity_pins.py` passes without edits. A recipe with `command` has another hash and another stage key than the same one without, and a stored `StageConfig` with no `command` still loads
-  - [ ] The runner sends a command reviewer to `command_call` and its neighbor to `review_call`; `repeat: 2` calls it twice; a `ReviewNotPerformedError` gives a failed stage with cost, duration and tool calls, logged at WARNING
-  - [ ] A two-reviewer recipe whose command reviewer fails is incomplete and never PASS; a single one is UNKNOWN
-  - [ ] Effort: 3
+- [x] **10.1 `recipes/recipe.py`** (D1, D2)
+  - [x] `ReviewerOptions.command`, whose one allowed value is Task 1's constant. With `tools: false` or with `rules` the recipe does not load, and the error names the reviewer and the reason
+  - [x] `Recipe.sends_rules`: false when every reviewer is a command
+- [x] **10.2 Identity** (D8)
+  - [x] `recipe_hash` includes `command` only when set (`_options_content` in `recipe_record.py`)
+  - [x] `StageConfig.command` (`metrology/recall_run_models.py`), default `None`, is set by `stage_config()` from the reviewer's options and enters `config_key` only when set, under its own name so it cannot be read as a `rules_hash`
+  - [x] `planned_stages` uses Task 2's hash in place of the template's for a command reviewer
+- [x] **10.3 The runner**
+  - [x] `RecipeReviewCall.command_call`, default `None`; `_run_reviewer` uses it for a reviewer with `command`, with the arguments it already builds
+  - [x] `run_recipe` raises before any call when the recipe has a command and there is no `command_call`, as it does for a missing dedupe call
+  - [x] `recipe_review_request` sets it to `run_command_review`
+- [x] **10.4 Tests** in `tests/recipes/`
+  - [x] An unknown command value; `command` with `tools: false`; `command` with `rules`; `sends_rules` for a command recipe, a mixed one and an ordinary one
+  - [x] `test_identity_pins.py` passes without edits. A recipe with `command` has another hash and another stage key than the same one without, and a stored `StageConfig` with no `command` still loads
+  - [x] The runner sends a command reviewer to `command_call` and its neighbor to `review_call`; `repeat: 2` calls it twice; a `ReviewNotPerformedError` gives a failed stage with cost, duration and tool calls, logged at WARNING
+  - [x] A two-reviewer recipe whose command reviewer fails is incomplete and never PASS; a single one is UNKNOWN
+  - [x] Effort: 3
 
 ## Task 11 — Refusals the recipe decides
 
-- [ ] **11.1 `recipes/model_ref.py`** (D2)
-  - [ ] In `check_recipe_members`, so a pipeline is refused when it loads: a command reviewer whose alias is not on an SDK profile, has `tool_use = false`, or sets no effort or `none`
-  - [ ] In `validate_recipe_review`: a template other than `code`; no diff
-- [ ] **11.2 `benchmark/recall/recipe_dirs.py`** refuses a recipe with `command`, naming the key; `run`, `label` and the case-set report all load through it
-- [ ] **11.3 Tests**
-  - [ ] `tests/recipes/test_model_ref.py`: each refusal names the recipe, the reviewer and the reason; a valid one passes; a loader check with no template refuses the alias cases
-  - [ ] `tests/benchmark/recall/test_repeat_dedupe_refusal.py`: a `command` row
-  - [ ] Effort: 2
+- [x] **11.1 `recipes/model_ref.py`** (D2)
+  - [x] In `check_recipe_members`, so a pipeline is refused when it loads: a command reviewer whose alias is not on an SDK profile, has `tool_use = false`, or sets no effort or `none`
+  - [x] In `validate_recipe_review`: a template other than `code`; no diff
+- [x] **11.2 `benchmark/recall/recipe_dirs.py`** refuses a recipe with `command`, naming the key; `run`, `label` and the case-set report all load through it
+- [x] **11.3 Tests**
+  - [x] `tests/recipes/test_model_ref.py`: each refusal names the recipe, the reviewer and the reason; a valid one passes; a loader check with no template refuses the alias cases
+  - [x] `tests/benchmark/recall/test_repeat_dedupe_refusal.py`: a `command` row
+  - [x] Effort: 2
 
 ## Task 12 — Refusing the caller's own rules
 
-- [ ] **12.1 `recipes/model_ref.py`** (D2): `validate_recipe_review` refuses a command recipe when the caller gave rules, a new keyword that defaults to false and that `resolve_review_model_ref` passes on
-- [ ] **12.2 Who says so**
-  - [ ] `sq review code` and `sq review pr`: `--rules`, `--rules-dir`, or `default_rules` in config, and none of them under `--no-rules`. The `rules_dir` config key does not refuse: it says where squadron finds the project's rules (D2). Through a new `_run_review_command` parameter and `_classify_or_exit`
-  - [ ] The pipeline review action and the pre-run classification: a `rules_content` in the step's config or the run's params, looked up as `_explicit_step_profile` in `classification.py` looks up the profile
-- [ ] **12.3 Tests**
-  - [ ] `tests/cli/test_review_recipe.py` and `tests/cli/test_review_pr.py`: `--rules FILE`, `--rules-dir` and `default_rules` each exit 1 with no call; project rules that squadron finds itself, also through the `rules_dir` config key, do not refuse. `sq review code --rules FILE` with no model runs the default reviewer with the rules
-  - [ ] `tests/pipeline/`: a step with `rules_content` is refused before the run starts and at the step
-  - [ ] Effort: 2
+- [x] **12.1 `recipes/model_ref.py`** (D2): `validate_recipe_review` refuses a command recipe when the caller gave rules, a new keyword that defaults to false and that `resolve_review_model_ref` passes on
+- [x] **12.2 Who says so**
+  - [x] `sq review code` and `sq review pr`: `--rules`, `--rules-dir`, or `default_rules` in config, and none of them under `--no-rules`. The `rules_dir` config key does not refuse: it says where squadron finds the project's rules (D2). Through a new `_run_review_command` parameter and `_classify_or_exit`
+  - [x] The pipeline review action and the pre-run classification: a `rules_content` in the step's config or the run's params, looked up as `_explicit_step_profile` in `classification.py` looks up the profile
+- [x] **12.3 Tests**
+  - [x] `tests/cli/test_review_recipe.py` and `tests/cli/test_review_pr.py`: `--rules FILE`, `--rules-dir` and `default_rules` each exit 1 with no call; project rules that squadron finds itself, also through the `rules_dir` config key, do not refuse. `sq review code --rules FILE` with no model runs the default reviewer with the rules
+  - [x] `tests/pipeline/`: a step with `rules_content` is refused before the run starts and at the step
+
+  Found: a review step has no `rules_content` key, so the text comes from the run's or the pipeline's params. The pre-run tests cover those two; the lookup reads the step's config as well.
+  - [x] Effort: 2
 
 **Commit**: `feat(recipes): add the command reviewer option and its refusals`
 

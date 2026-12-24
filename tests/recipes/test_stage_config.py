@@ -19,6 +19,7 @@ from squadron.recipes.stage_config import (
     planned_stages,
     stage_alias,
 )
+from squadron.review.command_review.answer import additions_hash
 
 REVIEW_HASH = "review-template-hash"
 TEST_ALIASES: dict[str, ModelAlias] = {
@@ -160,3 +161,22 @@ def test_the_plan_resolves_every_verifier() -> None:
     plan = plan_recipe(recipe, builtin_template("code"))
 
     assert set(plan.models) == {"rev-a", "comb-1", "comb-2"}
+
+
+def test_a_command_reviewer_has_its_own_identity() -> None:
+    options = ReviewerOptions(command="code-review")
+    recipe = Recipe(name="r", reviewers=("rev-a", "rev-b"), reviewer_options={"rev-a": options})
+
+    command, ordinary = planned_stages(recipe, REVIEW_HASH)
+
+    assert (command.command, command.template_hash) == ("code-review", additions_hash())
+    assert (ordinary.command, ordinary.template_hash) == (None, REVIEW_HASH)
+    without = command.model_copy(update={"command": None})
+    as_rules = without.model_copy(update={"rules_hash": "code-review"})
+    assert len({command.config_key, without.config_key, as_rules.config_key}) == 3
+
+
+def test_a_stored_config_without_a_command_still_loads() -> None:
+    stored = alias_stage_config("rev-a", REVIEW_HASH).model_dump(mode="json")
+    del stored["command"]
+    assert StageConfig.model_validate(stored).command is None

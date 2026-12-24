@@ -198,6 +198,15 @@ def temp_git_repo(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
+def changed_repo(temp_git_repo: Path, patch_config_paths: dict[str, Path]) -> Path:
+    """A repository whose last commit adds the file the recorded ``/code-review`` run cites."""
+    (temp_git_repo / "totals.py").write_text("".join(f"line_{n} = {n}\n" for n in range(1, 21)))
+    run_test_git(temp_git_repo, "add", "-A")
+    run_test_git(temp_git_repo, "commit", "-q", "-m", "change")
+    return temp_git_repo
+
+
+@pytest.fixture
 def stats_repo(tmp_path: Path) -> StatsRepo:
     """An empty repo on ``main`` for the effort-report tests; they add commits with chosen dates."""
     return StatsRepo(tmp_path / "repo")
