@@ -25,6 +25,7 @@ from squadron.pipeline.actions.review_outputs import (
 from squadron.pipeline.actions.review_recipe import (
     RecipePart,
     RecipePartAborted,
+    assert_command_scope,
     recipe_isolation_failure,
     run_recipe_part,
 )
@@ -421,6 +422,9 @@ class ReviewAction:
             )
         ):
             return refusal
+        if recipe is not None and (diff := part_inputs[0].get("diff")):
+            # Off the loop: git calls. Every part shares one diff.
+            await asyncio.to_thread(assert_command_scope, recipe.recipe, template, diff, context.cwd)
         settings = _PartSettings(
             template=template,
             template_name=template_name,

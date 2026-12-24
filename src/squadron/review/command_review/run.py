@@ -147,8 +147,8 @@ def _exclusions(template: ReviewTemplate, diff_range: str, cwd: str) -> list[str
     """What the command leaves out of *diff_range* (D5).
 
     The docs root is excluded unless every reviewable file is under it. Raises
-    ``EmptyScopeError`` when the template's own, longer list leaves nothing: a pipeline checks
-    the range without that list, so a diff of only documents or config files gets this far.
+    ``EmptyScopeError`` when the template's own, longer list leaves nothing. Entry points check
+    this before a recipe starts; here it also holds for a caller that did not.
     """
     patterns = template.diff_exclude_patterns
     assert_reviewable_scope(diff_range, cwd, patterns)

@@ -69,6 +69,11 @@ def test_a_finding_becomes_a_review_finding(tmp_path: Path) -> None:
         ("[config] is read twice. Really.", "[config] is read twice."),
         ("One sentence with v1.2 in it", "One sentence with v1.2 in it"),
         ("Split over\ntwo lines. Rest.", "Split over two lines."),
+        ("Rejects valid input, e.g. an empty list. Rest.", "Rejects valid input, e.g. an empty list."),
+        ("Reads twice (i.e. `load`\nruns again). Rest.", "Reads twice (i.e. `load` runs again)."),
+        ("Mixes str vs. Path keys. Rest.", "Mixes str vs. Path keys."),
+        ("E.g. `a` fails. Rest.", "E.g. `a` fails."),
+        ("It leaks TVs. Rest.", "It leaks TVs."),
         ("[nit]", "[nit]"),
     ],
 )

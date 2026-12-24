@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -35,7 +36,17 @@ def repo(changed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return changed_repo
 
 
-async def _review(repo: Path, model: str = RECIPE) -> ActionResult:
+def _write_mixed_recipe(repo: Path) -> None:
+    """The project recipe ``both``: a command reviewer and an ordinary one."""
+    recipes = repo / PROJECT_RECIPES_DIR
+    recipes.mkdir(parents=True)
+    (recipes / "both.yaml").write_text(
+        f"name: both\nreviewers: [{REVIEWER}, haiku]\n"
+        f"reviewer_options:\n  {REVIEWER}: {{command: code-review}}\n"
+    )
+
+
+async def _review(repo: Path, model: str = RECIPE, sink: FakeRecipeSink | None = None) -> ActionResult:
     return await ReviewAction().execute(
         ActionContext(
             pipeline_name="p",
@@ -48,7 +59,7 @@ async def _review(repo: Path, model: str = RECIPE) -> ActionResult:
             cf_client=MagicMock(),
             cwd=str(repo),
             usage_capture=UsageCapture(set()),
-            recipe_sink=FakeRecipeSink(),
+            recipe_sink=sink if sink is not None else FakeRecipeSink(),
         )
     )
 
@@ -74,12 +85,7 @@ async def test_the_review_file_says_what_ran_and_claims_no_rules(
 async def test_a_recipe_that_also_has_an_ordinary_reviewer_names_its_rules(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    recipes = repo / PROJECT_RECIPES_DIR
-    recipes.mkdir(parents=True)
-    (recipes / "both.yaml").write_text(
-        f"name: both\nreviewers: [{REVIEWER}, haiku]\n"
-        f"reviewer_options:\n  {REVIEWER}: {{command: code-review}}\n"
-    )
+    _write_mixed_recipe(repo)
     ordinary = AsyncMock(return_value=review_result([]))
     monkeypatch.setattr(recipe_review, "run_review_with_profile", ordinary)
     ScriptedClient(answered(findings=[])).install(monkeypatch)
@@ -102,3 +108,24 @@ async def test_a_diff_with_no_code_is_refused_with_no_call(
 
     assert not result.success
     assert client.options == []
+
+
+@pytest.mark.asyncio
+async def test_a_config_only_diff_is_refused_before_any_reviewer_of_a_mixed_recipe(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    _write_mixed_recipe(repo)
+    commit_files(repo, ".claude/keep.md")
+    commit_files(repo, "config.yaml")
+    ordinary = AsyncMock(return_value=review_result([]))
+    monkeypatch.setattr(recipe_review, "run_review_with_profile", ordinary)
+    client = ScriptedClient().install(monkeypatch)
+    sink = FakeRecipeSink()
+
+    result = await _review(repo, "both", sink)
+
+    assert not result.success and "exclusion patterns" in (result.error or "")
+    ordinary.assert_not_called()
+    assert client.options == []
+    assert sink.writes == []
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]

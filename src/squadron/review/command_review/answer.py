@@ -105,8 +105,13 @@ _SEVERITY_TAG_RE = re.compile(
     rf"^\s*\[(?:{'|'.join(s.value.replace('_', '[-_ ]?') for s in CommandSeverity)})\]\s*:?\s*",
     re.IGNORECASE,
 )
+#: Abbreviations that stand before more of the same sentence, so their period does not end it.
+_ABBREVIATIONS = ("e.g.", "i.e.", "vs.", "cf.")
 # A sentence ends at punctuation followed by space, so "a.py" and "v1.2" do not end one.
-_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE_END_RE = re.compile(
+    rf"(?<=[.!?]){''.join(rf'(?<!\b{re.escape(a)})' for a in _ABBREVIATIONS)}\s+",
+    re.IGNORECASE,
+)
 
 
 def _title(summary: str) -> str:

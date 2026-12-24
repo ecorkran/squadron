@@ -153,6 +153,11 @@ class Recipe(BaseModel):
         return options.command if options is not None else None
 
     @property
+    def has_command(self) -> bool:
+        """Whether any reviewer runs a Claude Code command."""
+        return any(self.command(reviewer) is not None for reviewer in self.reviewers)
+
+    @property
     def sends_rules(self) -> bool:
         """Whether any reviewer gets the project's rules: a command does not (957 D6)."""
         return any(self.command(reviewer) is None for reviewer in self.reviewers)
