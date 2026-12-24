@@ -9,11 +9,10 @@ dependencies:
 - 953-a-verifier-decides-which-code-findings-gate
 - 954-later-review-rounds-look-only-at-what-changed
 - 955-review-precision-from-what-happened-to-each-finding
-projectState: 0.26.2 released; slice 957 design complete (review CONCERNS), then changed
-  so that no default moves; no 957 code exists
+projectState: 0.26.2 released; slice 957 implemented on its branch, awaiting code review
 dateCreated: 20261223
 dateUpdated: 20261224
-status: in_progress
+status: complete
 turns: 75
 promptTokens: 7346126
 cachedTokens: 6910167
@@ -353,11 +352,20 @@ The trial README already says that about half the summaries began with a severit
 
 ## Task 17 — Full validation
 
-- [ ] **17.1** `ruff format`, `ruff check` and `pyright` across the repository: zero errors. The full `pytest` passes
-- [ ] **17.2** `git diff main --stat` shows no change to `tests/recipes/test_identity_pins.py`, `src/squadron/data/templates/code.yaml`, `src/squadron/review/default_reviewer.py`, `src/squadron/config/keys.py` or any file in `src/squadron/data/pipelines/`
-- [ ] **17.3** Each success criterion of the design was checked in the task that makes it true. Note any that was not, and check it now
-- [ ] **17.4** The design's walkthrough matches what was run, and `cf validate design` and `cf validate frontmatter` pass
-- [ ] **17.5** DEVLOG entry: what shipped, the live checks' numbers, deviations
-  - [ ] Effort: 1
+- [x] **17.1** `ruff format`, `ruff check` and `pyright` across the repository: zero errors. The full `pytest` passes
+
+  Result: 13519 passed, 9 skipped; ruff and pyright clean.
+
+- [x] **17.2** `git diff main --stat` shows no change to `tests/recipes/test_identity_pins.py`, `src/squadron/data/templates/code.yaml`, `src/squadron/review/default_reviewer.py`, `src/squadron/config/keys.py` or any file in `src/squadron/data/pipelines/`
+- [x] **17.3** Each success criterion of the design was checked in the task that makes it true. Note any that was not, and check it now
+
+  Checked again here: the severity table, the command's name, flags and tool name are each defined once, and the tests that pin hashes and defaults have no edits. A live `P6` run was not made; D10 replaced it with the live `review` pipeline run (15.2), the `P6` dry run and the loop test (14.5).
+
+- [x] **17.4** The design's walkthrough matches what was run, and `cf validate design` and `cf validate frontmatter` pass
+
+  `cf check --fix` also corrected the status of initiative 360. Its change of architecture 380 to `complete` was undone: that plan still has an open slice.
+
+- [x] **17.5** DEVLOG entry: what shipped, the live checks' numbers, deviations
+  - [x] Effort: 1
 
 **Commit**: `docs: close slice 957 validation and walkthrough`

@@ -3,8 +3,8 @@ docType: slice-plan
 parent: 360-arch.document-intelligence.md
 project: squadron
 dateCreated: 20260818
-dateUpdated: 20261020
-status: not_started
+dateUpdated: 20261224
+status: in_progress
 ---
 
 # Slice Plan: Document Intelligence
