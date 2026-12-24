@@ -12,7 +12,7 @@ dependencies:
 interfaces: []
 dateCreated: 20261223
 dateUpdated: 20261224
-status: not_started
+status: complete
 turns: 55
 promptTokens: 4583309
 cachedTokens: 4248293
@@ -230,7 +230,7 @@ Status: decided
 
 - **Range:** the review's `diff` input, unchanged: the whole range in a first round, 954's round range in a later one. A range that ends at a tree sha, and exclusions after the range, were both tested.
 - **Exclusions:** the `code` template's `diff_exclude_patterns`, except the four config formats (`*.yaml`, `*.yml`, `*.toml`, `*.json`), plus the Context Forge docs root when it exists. The trial excluded nothing, and 6 of its 254 bugs were found only through comments on files the template excludes. None of the 254 was found only through a comment on a `.md` file. The planning documents of a squadron slice would otherwise be most of the diff.
-- **What is refused before the command runs** does not change. `assert_reviewable_scope` still uses the template's full list, so a diff of only documents or only config files is refused, as for every code reviewer. Any diff that passes it has a file left under the command's shorter list, unless all of them are under the docs root. In that case the docs root is not excluded.
+- **What is refused before the command runs:** a diff of only documents or only config files, by `assert_reviewable_scope` with the template's full list. `sq review code` and `sq review pr` already check that for every code reviewer. A pipeline checks the range without the list, and there squadron's own reviewer reviews such a diff unfiltered (#265), so `run_command_review` makes the check itself. Any diff that passes it has a file left under the command's shorter list, unless all of them are under the docs root. In that case the docs root is not excluded.
 - **`--max-findings all`:** a slice is much larger than a pull request, and a later round only looks at what the last revise changed, so a finding cut at 10 would never be seen again. In the trial 11 of 123 reviews hit the limit. Run again without it, those 11 found 79 of their 84 known bugs in place of 65 and lost none, with 14.4 comments a review; that puts the trial at 268 of 289 (92.7%). The flag is always sent, so a limit the user chose in their own sessions does not apply.
 - **`--include-nits --include-pre-existing`:** on Opus 5.5 and later the command leaves these out by default. Sending both flags makes every model report the same kinds.
 
@@ -342,7 +342,7 @@ An earlier version of this decision made the recipe the default of `P6`, `P56`, 
 
 ### Verification Walkthrough
 
-Draft; refined in Phase 6. Run from the repository root on the slice branch. `SQ` is the branch's own build; an installed `sq` does not have the recipe:
+Run on 20261224 with Claude Code 2.1.357, on commit 42b62c1b. Run from the repository root on the slice branch, with a Claude login. Steps 1 and 5 each make one live review: about 4 minutes and $1.20. Findings differ from run to run. `SQ` is the branch's own build; an installed `sq` does not have the recipe:
 
 ```bash
 SQ=$PWD/.venv/bin/sq
@@ -354,7 +354,9 @@ SQ=$PWD/.venv/bin/sq
    $SQ review code 955 --model claude-code-review -v
    ```
 
-   Expected: a verdict and findings with `path:line` locations. The review file's Recipe section has one `review sonnet-high` row and the line ``ran Claude Code's `/code-review` at high effort on claude-sonnet-5-6 (Claude Code 2.1.357)``.
+   Expected: a verdict and findings with `path:line` locations. The review file's Recipe section has one `review sonnet-high` row and the line ``ran Claude Code's `/code-review` at high effort on claude-sonnet-5-6 (Claude Code 2.1.357)``. The frontmatter has `rulesSource: none` and `projectRules: []`.
+
+   Ran: CONCERNS, 11 findings, 228 s, $1.19.
 
 2. The review changed nothing:
 
@@ -362,16 +364,25 @@ SQ=$PWD/.venv/bin/sq
    git status --short
    ```
 
-   Expected: only the review file of step 1 and the archived copy of the one it replaced. Restore the old file with `git restore` and delete the copy.
+   Expected: only the review file of step 1 and what archiving the file it replaced wrote. Slice 955 already had an archived copy, so that is two entries: the changed `archive/955-review.code.<slice>.md` and a new copy of the older one with a timestamp in its name. Put all of it back:
+
+   ```bash
+   R=project-documents/user/reviews
+   git restore "$R/*955-review.code*" && rm $R/archive/955-review.code.*.20261224T*.md
+   ```
+
+   Use the date of the run in the second command (the timestamp is UTC).
 
 3. A run that cannot review is not a PASS:
 
    ```bash
-   env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CONFIG_DIR=$(mktemp -d) \
+   env ANTHROPIC_API_KEY= CLAUDE_CODE_OAUTH_TOKEN= CLAUDE_CONFIG_DIR=$(mktemp -d) \
      $SQ review code 955 --model claude-code-review --no-save; echo "exit $?"
    ```
 
-   Expected: "Not logged in · Please run /login" in the failure, verdict UNKNOWN, a non-zero exit. An empty config directory was enough to hide the login on macOS.
+   Expected, in about 3 seconds: a WARNING that the command is sent once more, "no reviewer gave a structured answer. Claude Code's reply: Not logged in · Please run /login", verdict UNKNOWN, `exit 1`.
+
+   The variables are set to nothing and not removed: `sq` loads the project's `.env`, which fills in a removed `CLAUDE_CODE_OAUTH_TOKEN`. With `env -u` this step ran a normal review.
 
 4. The tool limits, repeated against the installed SDK. The test makes one live call on the Claude login, so it is skipped unless `SQ_LIVE_SDK=1`, as `test_tool_less_live.py` is:
 
@@ -379,7 +390,7 @@ SQ=$PWD/.venv/bin/sq
    SQ_LIVE_SDK=1 uv run pytest tests/providers/sdk/test_command_limits_live.py -q
    ```
 
-   Expected: passes. It asks the command to run one network command, one write and one outside read from D7's list in a scratch repository, and finds each refused and the repository unchanged.
+   Expected: `1 passed`, in about 15 seconds. It asks the command to run one network command, one write and one outside read from D7's list in a scratch repository, and finds each refused and the repository unchanged.
 
 5. A pipeline uses it when named:
 
@@ -389,6 +400,8 @@ SQ=$PWD/.venv/bin/sq
    ```
 
    Expected: the dry run's Params line has `'review-model': 'claude-code-review'`. The second command makes one live review through the pipeline, and its review file has the line from step 1. Put slice 955's review file back as in step 2.
+
+   Ran: CONCERNS, 7 findings, 218 s, $1.18. A pipeline review also writes an outcome record (955) to the metrology store. It stays there after the file is put back, so `sq review outcome show` on that file lists this run's findings as unanswered (#417).
 
 6. Nothing changed for anyone who does not name it:
 

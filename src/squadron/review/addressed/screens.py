@@ -27,9 +27,9 @@ from squadron.review.addressed.models import (
     FindingStatus,
     SettlingScreen,
 )
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.git_utils import run_git
 from squadron.review.models import Verdict
-from squadron.review.parsers import UNVERIFIED_LOCATION
 
 _logger = logging.getLogger(__name__)
 

@@ -6,15 +6,18 @@ import logging
 from typing import Any
 
 import pytest
-from claude_agent_sdk import AssistantMessage
+from claude_agent_sdk import AssistantMessage, ResultMessage
 
 from squadron.core.usage import TokenUsage
 from squadron.providers.sdk.usage import (
     SessionCostMeter,
+    SessionTokenMeter,
+    read_command_usage,
     read_context_tokens,
     read_context_window,
     read_result_usage,
 )
+from tests.providers.sdk.command_streams import CommandStream, command_stream
 from tests.providers.sdk.result_fixture import real_result_fields, real_result_message
 
 
@@ -110,6 +113,69 @@ class TestSessionCostMeter:
         meter.charge(3.0)
 
         assert meter.charge(0.4) == pytest.approx(0.4)
+
+
+def _model_usage(uncached: Any, read: int, write: int, output: int) -> dict[str, Any]:
+    return {
+        "inputTokens": uncached,
+        "cacheReadInputTokens": read,
+        "cacheCreationInputTokens": write,
+        "outputTokens": output,
+        "costUSD": 0.1,
+    }
+
+
+class TestCommandUsage:
+    def test_a_recorded_command_run_is_read_from_model_usage(self) -> None:
+        result = command_stream(CommandStream.GOOD)[-1]
+        assert isinstance(result, ResultMessage) and result.model_usage is not None
+        [entry] = result.model_usage.values()
+
+        tokens = read_command_usage(result)
+
+        assert read_result_usage(result)[0] == TokenUsage(0, 0, 0, 0)
+        assert tokens is not None
+        assert tokens.completion == entry["outputTokens"] > 0
+        assert tokens.cached == entry["cacheReadInputTokens"]
+        assert tokens.cache_write == entry["cacheCreationInputTokens"]
+        assert tokens.prompt == (
+            entry["inputTokens"] + entry["cacheReadInputTokens"] + entry["cacheCreationInputTokens"]
+        )
+
+    def test_models_are_summed(self) -> None:
+        msg = real_result_message(
+            model_usage={"a": _model_usage(1, 10, 100, 5), "b": _model_usage(2, 20, 200, 6)}
+        )
+
+        assert read_command_usage(msg) == TokenUsage(333, 30, 300, 11)
+
+    @pytest.mark.parametrize("reported", [None, {}])
+    def test_nothing_reported(self, reported: dict[str, Any] | None) -> None:
+        assert read_command_usage(real_result_message(model_usage=reported)) is None
+
+    def test_a_malformed_part_warns_and_keeps_the_rest(self, caplog: pytest.LogCaptureFixture) -> None:
+        msg = real_result_message(model_usage={"a": "many", "b": _model_usage("x", 20, 200, 6)})
+
+        with caplog.at_level(logging.WARNING, logger="squadron.providers.sdk.usage"):
+            tokens = read_command_usage(msg)
+
+        assert tokens == TokenUsage(None, 20, 200, 6)
+        assert "model_usage for a" in caplog.text and "inputTokens" in caplog.text
+
+
+class TestSessionTokenMeter:
+    def test_the_second_total_charges_only_its_own_tokens(self) -> None:
+        meter = SessionTokenMeter()
+
+        assert meter.charge(TokenUsage(100, 40, 50, 9)) == TokenUsage(100, 40, 50, 9)
+        assert meter.charge(None) is None
+        assert meter.charge(TokenUsage(130, 60, 55, 12)) == TokenUsage(30, 20, 5, 3)
+
+    def test_a_lower_total_is_a_reset(self) -> None:
+        meter = SessionTokenMeter()
+        meter.charge(TokenUsage(100, 40, 50, 9))
+
+        assert meter.charge(TokenUsage(30, 10, 5, 2)) == TokenUsage(30, 10, 5, 2)
 
 
 def _assistant(usage: dict[str, Any] | None) -> AssistantMessage:

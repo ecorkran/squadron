@@ -596,6 +596,22 @@ async def test_tool_less_recipe_step_is_refused_before_any_call(
 
 
 @pytest.mark.asyncio
+async def test_a_command_recipe_with_the_steps_own_rules_is_refused_before_any_call(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = f"name: {RECIPE_NAME}\nreviewers: [sonnet-high]\nreviewer_options:\n"
+    text += "  sonnet-high: {command: code-review}\n"
+    (repo / PROJECT_RECIPES_DIR / f"{RECIPE_NAME}.yaml").write_text(text, encoding="utf-8")
+    command = AsyncMock()
+    monkeypatch.setattr(recipe_review, "run_command_review", command)
+    result = await _execute(
+        _context(repo, FakeRecipeSink(), model=RECIPE_NAME, rules_content="Use tabs.")
+    )
+    assert not result.success and "would not get the rules" in (result.error or "")
+    command.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_tools_false_reviewer_on_a_provider_that_keeps_its_tools_is_refused_before_any_call(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

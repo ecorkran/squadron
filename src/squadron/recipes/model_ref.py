@@ -14,17 +14,20 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from squadron.core.models import Effort
 from squadron.models.aliases import (
     UnknownModelAliasError,
     get_all_aliases,
     model_allows_tools,
+    model_effort,
     require_known_model,
     resolve_model_alias,
 )
+from squadron.providers.base import ProviderType
 from squadron.providers.profiles import get_profile
 from squadron.recipes.recipe import Recipe, RecipeError
 from squadron.recipes.recipe_search import find_recipe, known_recipe_names
-from squadron.review.templates import ReviewTemplate
+from squadron.review.templates import BuiltinReviewTemplate, ReviewTemplate
 
 _CLOSE_MATCHES = 3
 #: The template input a comb needs: combs are written for a code change (D4).
@@ -106,8 +109,8 @@ def _refuse(recipe: Recipe, reason: str) -> ReviewModelError:
 
 
 def check_recipe_members(recipe: Recipe) -> None:
-    """Every reviewer, comb, dedupe and verifier alias must pass ``require_known_model``;
-    else raise naming it with its role."""
+    """Every reviewer, comb, dedupe and verifier alias must pass ``require_known_model``, and
+    a command reviewer's must be able to run it; else raise naming it with its role."""
     roles: list[tuple[str, tuple[str, ...]]] = [("reviewer", recipe.reviewers), ("comb", recipe.combs)]
     if recipe.dedupe is not None:
         roles.append(("dedupe", (recipe.dedupe,)))
@@ -118,6 +121,48 @@ def check_recipe_members(recipe: Recipe) -> None:
                 require_known_model(alias, profile_source=False)
             except UnknownModelAliasError as exc:
                 raise _refuse(recipe, f"{role} '{alias}': {exc}") from exc
+    for reviewer in recipe.reviewers:
+        command = recipe.command(reviewer)
+        if command is not None and (reason := _command_alias_reason(reviewer, command)) is not None:
+            raise _refuse(recipe, reason)
+
+
+def _command_alias_reason(reviewer: str, command: str) -> str | None:
+    """Why *reviewer*'s alias cannot run the Claude Code *command*, or ``None`` (957 D2)."""
+    runs = f"reviewer '{reviewer}' runs Claude Code's /{command}"
+    _, profile_name = resolve_model_alias(reviewer)
+    try:
+        profile = get_profile(profile_name) if profile_name is not None else None
+    except KeyError as exc:
+        return f"{runs}: {exc.args[0]}"
+    if profile is None or profile.provider != ProviderType.SDK:
+        return f"{runs} and needs an alias on a Claude SDK profile, not '{profile_name}'"
+    if not model_allows_tools(reviewer):
+        return f"{runs}, which reads the diff with tools, but the alias has tool_use = false"
+    if model_effort(reviewer) in (None, Effort.none):
+        return f"{runs} and needs an alias that sets an effort level"
+    return None
+
+
+def _refuse_commands(
+    recipe: Recipe, template: ReviewTemplate, has_diff: bool, caller_rules: bool
+) -> None:
+    """A command reviews a code diff and gets none of the caller's own rules (957 D2)."""
+    for reviewer in recipe.reviewers:
+        command = recipe.command(reviewer)
+        if command is None:
+            continue
+        runs = f"reviewer '{reviewer}' runs Claude Code's /{command}"
+        if template.name != BuiltinReviewTemplate.CODE:
+            raise _refuse(recipe, f"{runs}, which reviews code; template '{template.name}' is refused")
+        if not has_diff:
+            raise _refuse(recipe, f"{runs}, which needs a diff; this review has none")
+        if caller_rules:
+            raise _refuse(
+                recipe,
+                f"{runs}, which would not get the rules given for this review "
+                "(--rules, --rules-dir, default_rules or a step's rules_content)",
+            )
 
 
 def _refuse_without_diff_inputs(recipe: Recipe, template: ReviewTemplate, has_diff: bool) -> None:
@@ -176,11 +221,15 @@ def validate_recipe_review(
     has_diff: bool,
     explicit_profile: str | None,
     no_tools: bool,
+    caller_rules: bool = False,
 ) -> None:
     """Raise ``ReviewModelError`` naming the recipe and member when the recipe cannot run
     as this review: unknown member alias, ``pool: true``, judge template, combs, verifiers,
     a category filter or a no-tools reviewer with no diff, a verifier with no tools or no
-    key, an explicit profile, or a tool-less review."""
+    key, a command reviewer that cannot run here, an explicit profile, or a tool-less review.
+
+    *caller_rules* says the caller gave rules of its own, which a command would not get;
+    rules squadron finds by itself are not that (957 D2)."""
     recipe = ref.recipe
     check_recipe_members(recipe)
     if recipe.pool:
@@ -197,6 +246,7 @@ def validate_recipe_review(
             f"comb '{recipe.combs[0]}' needs a diff; template '{template.name}' has no diff input here",
         )
     _refuse_verifiers(recipe, template, has_diff)
+    _refuse_commands(recipe, template, has_diff, caller_rules)
     _refuse_without_diff_inputs(recipe, template, has_diff)
     if explicit_profile is not None:
         raise _refuse(
@@ -218,6 +268,7 @@ def resolve_review_model_ref(
     has_diff: bool,
     explicit_profile: str | None,
     no_tools: bool,
+    caller_rules: bool = False,
 ) -> ReviewModelRef:
     """The one entry point every site uses: classify *name*, then refuse a recipe that
     cannot run as this review. With no *template* (it is not known yet, or a placeholder),
@@ -233,5 +284,6 @@ def resolve_review_model_ref(
                 has_diff=has_diff,
                 explicit_profile=explicit_profile,
                 no_tools=no_tools,
+                caller_rules=caller_rules,
             )
     return ref

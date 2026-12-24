@@ -11,14 +11,9 @@ from pathlib import Path
 import pytest
 
 from squadron.review import parsers as _parsers_module
+from squadron.review.cited_paths import UNVERIFIED_LOCATION, location_line, location_path, location_span
 from squadron.review.models import Severity, Verdict, VerdictSource
-from squadron.review.parsers import (
-    UNVERIFIED_LOCATION,
-    location_line,
-    location_path,
-    location_span,
-    parse_review_output,
-)
+from squadron.review.parsers import parse_review_output
 
 WELL_FORMED_PASS = """\
 ## Summary
@@ -603,6 +598,10 @@ class TestLocationExtraction:
         assert f.location == "src/handler.py:42"
 
 
+#: The diff-membership check logs from the parser, the cited-path check from its own module.
+_LOCATION_LOGGERS = {"squadron.review.parsers", "squadron.review.cited_paths"}
+
+
 class TestLocationSoftFail:
     """Slice 904: missing/placeholder location: values are normalized to
     "unverified" with a WARNING."""
@@ -709,16 +708,16 @@ class TestLocationDiffMembershipAndPathExistence:
         (tmp_path / "src").mkdir()
         (tmp_path / "src" / "foo.py").write_text("# foo\n" * 50)
         text = "## Summary\nCONCERNS\n\n### [CONCERN] Bug\nlocation: src/foo.py:42\nDetail.\n"
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "code", {}, diff_files={"src/foo.py"}, cwd=tmp_path)
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
     def test_nonexistent_path_warns_for_both_checks(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         # Cited path is neither in the diff nor on disk — both checks warn.
         text = "## Summary\nCONCERNS\n\n### [CONCERN] Bug\nlocation: src/nonexistent.py:42\nDetail.\n"
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(
                 text,
                 "code",
@@ -726,7 +725,7 @@ class TestLocationDiffMembershipAndPathExistence:
                 diff_files={"src/squadron/foo.py"},
                 cwd=tmp_path,
             )
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         # One warning from diff-membership, one from path-existence.
         assert sum("not among the files in the diff" in m for m in messages) == 1
         assert sum("does not exist on disk" in m for m in messages) == 1
@@ -738,7 +737,7 @@ class TestLocationDiffMembershipAndPathExistence:
         (tmp_path / "src" / "squadron").mkdir(parents=True)
         (tmp_path / "src" / "squadron" / "bar.py").write_text("# bar\n")
         text = "## Summary\nCONCERNS\n\n### [CONCERN] Bug\nlocation: src/squadron/bar.py:10\nDetail.\n"
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(
                 text,
                 "code",
@@ -746,7 +745,7 @@ class TestLocationDiffMembershipAndPathExistence:
                 diff_files={"src/squadron/foo.py"},
                 cwd=tmp_path,
             )
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert any("not among the files in the diff" in m for m in messages)
         assert not any("does not exist on disk" in m for m in messages)
 
@@ -765,9 +764,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: 913-tasks.least-privilege.md\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "tasks", {}, cwd=tmp_path)
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert not any("does not exist on disk" in m for m in messages)
 
     def test_bare_filename_that_exists_nowhere_still_warns(
@@ -784,9 +783,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: 913-tasks.invented-by-the-model.md\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "tasks", {}, cwd=tmp_path)
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert any("does not exist on disk" in m for m in messages)
 
     def test_arch_review_nonexistent_doc_warns_path_existence(
@@ -800,9 +799,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: project-documents/nonexistent.md\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "arch", {}, cwd=tmp_path)
-        messages = [r.getMessage() for r in caplog.records if r.name == "squadron.review.parsers"]
+        messages = [r.getMessage() for r in caplog.records if r.name in _LOCATION_LOGGERS]
         assert any("does not exist on disk" in m for m in messages)
 
     def test_arch_review_existing_doc_passes_silently(
@@ -817,9 +816,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: docs/arch.md#layers\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "arch", {}, cwd=tmp_path)
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
     def test_trailing_annotation_after_path_is_not_part_of_path(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -836,7 +835,7 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: tests/cli/commands/test_run_pipeline_sdk.py (and related)\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(
                 text,
                 "code",
@@ -844,7 +843,7 @@ class TestLocationDiffMembershipAndPathExistence:
                 diff_files={"tests/cli/commands/test_run_pipeline_sdk.py"},
                 cwd=tmp_path,
             )
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
     def test_unverified_skips_both_checks(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -857,9 +856,9 @@ class TestLocationDiffMembershipAndPathExistence:
             "location: unverified\n"
             "Detail.\n"
         )
-        with caplog.at_level("WARNING", logger="squadron.review.parsers"):
+        with caplog.at_level("WARNING", logger="squadron.review"):
             parse_review_output(text, "code", {}, diff_files={"src/foo.py"}, cwd=tmp_path)
-        assert not [r for r in caplog.records if r.name == "squadron.review.parsers"]
+        assert not [r for r in caplog.records if r.name in _LOCATION_LOGGERS]
 
 
 class TestExistingFormatsRegression:
@@ -1486,7 +1485,7 @@ class TestLineBoundsUncheckableCases:
     def test_directory_citation(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         (tmp_path / "pkg").mkdir()
 
-        with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+        with caplog.at_level(logging.WARNING, logger="squadron.review"):
             result = parse_review_output(_finding_with("pkg:1"), "code", {}, cwd=tmp_path)
 
         assert result.findings[0].location_verified is None
@@ -1496,9 +1495,9 @@ class TestLineBoundsUncheckableCases:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         (tmp_path / "file.py").write_text("line\n" * 10)
-        monkeypatch.setattr("squadron.review.parsers._MAX_LINE_CHECK_BYTES", 10)
+        monkeypatch.setattr("squadron.review.cited_paths._MAX_LINE_CHECK_BYTES", 10)
 
-        with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+        with caplog.at_level(logging.WARNING, logger="squadron.review"):
             result = parse_review_output(_finding_with("file.py:3"), "code", {}, cwd=tmp_path)
 
         assert result.findings[0].location_verified is None
@@ -1511,7 +1510,7 @@ class TestLineBoundsUncheckableCases:
         target.write_text("line\n" * 10)
         target.chmod(0o000)
         try:
-            with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+            with caplog.at_level(logging.WARNING, logger="squadron.review"):
                 result = parse_review_output(_finding_with("file.py:3"), "code", {}, cwd=tmp_path)
         finally:
             target.chmod(0o644)
@@ -1538,7 +1537,7 @@ class TestLineBoundsUncheckableCases:
             raise AssertionError("the parser opened a file outside the review root")
 
         monkeypatch.setattr(Path, "open", _refuse)
-        with caplog.at_level(logging.WARNING, logger="squadron.review.parsers"):
+        with caplog.at_level(logging.WARNING, logger="squadron.review"):
             result = parse_review_output(_finding_with("../outside.py:1"), "code", {}, cwd=root)
 
         assert result.findings[0].location_verified is None

@@ -3,14 +3,15 @@
 The only code that knows the SDK's usage key names. The ``usage`` dict is passed through
 from the CLI untyped, so every value is read defensively: a malformed one becomes ``None``
 with a WARNING and its siblings are kept. Spend is read from the ``ResultMessage``'s
-top-level ``usage`` alone (D2), and ``model_usage`` is never read. Per-message usage is
-read for context size only (slice 951 D3 supersedes slice 175 D2 for that purpose).
+top-level ``usage`` alone (D2), except for a command run, whose ``usage`` is all zeros:
+that one is read from ``model_usage`` (slice 957 D3). Per-message usage is read for
+context size only (slice 951 D3 supersedes slice 175 D2 for that purpose).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, cast
 
 from claude_agent_sdk import AssistantMessage, ResultMessage
 
@@ -23,6 +24,11 @@ _INPUT = "input_tokens"
 _CACHE_READ = "cache_read_input_tokens"
 _CACHE_WRITE = "cache_creation_input_tokens"
 _OUTPUT = "output_tokens"
+# Keys of one model's entry in ``model_usage``.
+_MODEL_INPUT = "inputTokens"
+_MODEL_CACHE_READ = "cacheReadInputTokens"
+_MODEL_CACHE_WRITE = "cacheCreationInputTokens"
+_MODEL_OUTPUT = "outputTokens"
 _WINDOW = "rawMaxTokens"  # key in the get_context_usage() response
 
 
@@ -56,6 +62,33 @@ def read_result_usage(msg: ResultMessage) -> tuple[TokenUsage | None, int | None
         completion=_usage_int(usage, _OUTPUT),
     )
     return tokens, turns, cost
+
+
+def read_command_usage(msg: ResultMessage) -> TokenUsage | None:
+    """The tokens of every model in ``model_usage``; ``None`` when it reports none.
+
+    A running total for the connection, like the cost: pass it through the connection's
+    ``SessionTokenMeter``.
+    """
+    by_model: dict[str, Any] = msg.model_usage or {}
+    total = TokenUsage()
+    for model, entry in by_model.items():
+        if not isinstance(entry, dict):
+            _log.warning("SDK result model_usage for %s is not a mapping: %.200r", model, entry)
+            continue
+        counts = cast("dict[str, Any]", entry)
+        uncached = _usage_int(counts, _MODEL_INPUT)
+        cached = _usage_int(counts, _MODEL_CACHE_READ)
+        cache_write = _usage_int(counts, _MODEL_CACHE_WRITE)
+        total = total.plus(
+            TokenUsage(
+                prompt=_prompt_total(uncached, cached, cache_write),
+                cached=cached,
+                cache_write=cache_write,
+                completion=_usage_int(counts, _MODEL_OUTPUT),
+            )
+        )
+    return total if total.reported else None
 
 
 def read_context_tokens(msg: AssistantMessage) -> tuple[int | None, bool]:
@@ -117,6 +150,32 @@ class SessionCostMeter:
         spent = total - self.last_total
         self.last_total = total
         return spent
+
+
+@dataclass
+class SessionTokenMeter:
+    """``SessionCostMeter`` for the tokens of ``read_command_usage``, with the same rules."""
+
+    last_total: TokenUsage = field(default_factory=TokenUsage)
+
+    def charge(self, total: TokenUsage | None) -> TokenUsage | None:
+        """Tokens spent since the previous result on this connection; ``None`` when unreported."""
+        if total is None:
+            return None
+        last = self.last_total
+        if (total.prompt or 0) < (last.prompt or 0) or (total.completion or 0) < (last.completion or 0):
+            last = TokenUsage()
+        self.last_total = total
+        return TokenUsage(
+            prompt=_since(last.prompt, total.prompt),
+            cached=_since(last.cached, total.cached),
+            cache_write=_since(last.cache_write, total.cache_write),
+            completion=_since(last.completion, total.completion),
+        )
+
+
+def _since(last: int | None, total: int | None) -> int | None:
+    return None if total is None else total - (last or 0)
 
 
 def _usage_int(usage: dict[str, Any], key: str) -> int | None:

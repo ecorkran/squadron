@@ -570,6 +570,26 @@ def load_review_rules_or_exit(
         raise typer.Exit(code=1) from exc
 
 
+def named_rules_file(flag: str | None, cwd: str = ".") -> str | None:
+    """The rules file the caller names: ``--rules``, else the ``default_rules`` config key."""
+    if flag:
+        return flag
+    configured = get_config("default_rules", cwd=cwd)
+    return configured if isinstance(configured, str) else None
+
+
+def caller_gave_rules(
+    *, no_rules: bool, rules: str | None, rules_dir: str | None, cwd: str = "."
+) -> bool:
+    """Whether the review's rules are the caller's own, not ones squadron finds by itself.
+
+    The ``rules_dir`` config key does not count: it says where a project's rules are (957 D2).
+    """
+    if no_rules:
+        return False
+    return rules_dir is not None or named_rules_file(rules, cwd) is not None
+
+
 def _resolve_rules_content(rules_path: str | None) -> str | None:
     """Read rules file content if a path is provided."""
     if not rules_path:
@@ -785,6 +805,7 @@ def _classify_or_exit(
     template: ReviewTemplate,
     inputs: dict[str, str],
     no_tools: bool,
+    caller_rules: bool,
 ) -> RecipeRef | None:
     """A ``RecipeRef`` for a recipe name, else ``None``; a bad name or a refused recipe
     prints the error and exits 1 before any call (slice 434, D2)."""
@@ -799,6 +820,7 @@ def _classify_or_exit(
             has_diff=bool(inputs.get("diff")),
             explicit_profile=profile_flag,
             no_tools=no_tools,
+            caller_rules=caller_rules,
         )
     except ReviewModelError as exc:
         rprint(f"[red]Error: {escape(str(exc))}[/red]")
@@ -847,6 +869,7 @@ def _run_review_command(
     language_rules: tuple[str, ...] = (),
     persist: CliPersist[SaveOutcome] | None = None,
     changed_files: tuple[str, ...] = (),
+    caller_rules: bool = False,
 ) -> ReviewResult:
     """Common logic for running a review and displaying results.
 
@@ -854,6 +877,9 @@ def _run_review_command(
 
     ``language_rules`` names the language rule files already assembled into
     ``rules_content`` by the caller; they are recorded as ``projectRules``.
+
+    ``caller_rules`` is ``caller_gave_rules``'s answer: a recipe whose reviewer runs a command
+    is refused then, since the command would not get them (slice 957 D2).
 
     ``failure_target`` and ``no_save`` govern what happens when the provider
     raises: a failure artifact is written into the review's own slot so the
@@ -900,7 +926,7 @@ def _run_review_command(
     # collapses it to a model id, after which the alias metadata is
     # unrecoverable (slice 266).
     alias_name = _resolve_model(model_flag, template, template_name)
-    recipe = _classify_or_exit(alias_name, profile_flag, template, inputs, no_tools)
+    recipe = _classify_or_exit(alias_name, profile_flag, template, inputs, no_tools, caller_rules)
     if recipe is not None:
         review = CliRecipeReview(
             template=template,
@@ -1544,13 +1570,7 @@ def review_code(
     resolved_rules_dir: Path | None = None
 
     if not no_rules:
-        # Resolve explicit rules file: CLI flag > config default
-        rules_path = rules
-        if not rules_path:
-            config_rules = get_config("default_rules")
-            if isinstance(config_rules, str):
-                rules_path = config_rules
-        manual_content = _resolve_rules_content(rules_path)
+        manual_content = _resolve_rules_content(named_rules_file(rules))
 
         # Changed-file paths drive language auto-detection for the rules load.
         resolved_rules_dir = code_rules_dir
@@ -1621,6 +1641,7 @@ def review_code(
         language_rules=tuple(language_rules),
         persist=persist,
         changed_files=tuple(changed_files),
+        caller_rules=caller_gave_rules(no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag),
     )
 
     _exit_on(result.verdict, persist.run(result))

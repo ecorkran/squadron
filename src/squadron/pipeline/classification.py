@@ -36,7 +36,7 @@ from squadron.models.aliases import (
 )
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_recipe import recipe_isolation_failure
-from squadron.pipeline.actions.tool_support import ALLOWED_TOOLS_KEY
+from squadron.pipeline.actions.tool_support import ALLOWED_TOOLS_KEY, RULES_CONTENT_KEY
 from squadron.providers.profiles import is_sdk_profile
 from squadron.recipes.model_ref import (
     AliasRef,
@@ -474,6 +474,7 @@ def _review_recipe_row(
             has_diff=template is not None and template_takes_diff(template),
             explicit_profile=_explicit_step_profile(resolved_cfg, classify_params),
             no_tools=resolved_cfg.get(ALLOWED_TOOLS_KEY) == [],
+            caller_rules=any(RULES_CONTENT_KEY in p for p in (resolved_cfg, classify_params)),
         )
     except ReviewModelError as exc:
         alias_errors.append(exc)

@@ -23,6 +23,11 @@ TURNS_KEY = "turns"
 COST_USD_KEY = "cost_usd"
 ANSWERING_MODELS_KEY = "answering_models"
 
+# Stamped on the final message of a command run only (slice 957 D3): the structured answer
+# its subagent gave (None when it gave none), and the Claude Code version that ran it.
+COMMAND_ANSWER_KEY = "command_answer"
+CLI_VERSION_KEY = "cli_version"
+
 
 class ProviderType(StrEnum):
     """Registered provider type identifiers."""

@@ -105,7 +105,8 @@ class RecipeRecordFacts:
 def recipe_hash(recipe: Recipe) -> str:
     """sha256 of the recipe's canonical content."""
     # Explicit keys: a field added to ``Recipe`` must not change every recipe's hash (437 D1).
-    # The 437 keys, 435's ``repeat`` (when 2) and ``dedupe`` and 953's ``verifiers`` appear
+    # The 437 keys, 435's ``repeat`` (when 2) and ``dedupe``, 953's ``verifiers`` and 957's
+    # ``command`` appear
     # only when set, so a recipe without them hashes as before; the loader-set
     # ``rules_path`` and ``rules_content`` never do.
     content = recipe.model_dump(mode="json", include={"name", "reviewers", "pool", "combs"})
@@ -141,6 +142,8 @@ def _options_content(options: ReviewerOptions) -> dict[str, object]:
     }
     if options.repeat != 1:
         block["repeat"] = options.repeat
+    if options.command is not None:
+        block["command"] = options.command
     return block
 
 

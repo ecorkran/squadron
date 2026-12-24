@@ -20,8 +20,8 @@ from squadron.review.addressed.models import (
     FindingStatus,
     SettlingScreen,
 )
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 from squadron.review.models import ReviewResult, Verdict
-from squadron.review.parsers import UNVERIFIED_LOCATION
 from tests.pipeline.actions.round_check_support import (
     earlier_finding,
     git,

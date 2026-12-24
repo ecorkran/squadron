@@ -86,13 +86,15 @@ class StageConfig(BaseModel):
     max_output_tokens: int | Unknown | None
     #: sha256 of the reviewer's own rules file (437 D4); ``None`` with no reviewer rules.
     rules_hash: str | None = None
+    #: The Claude Code command the reviewer runs (957 D8); ``None`` for squadron's own review.
+    command: str | None = None
 
     @property
     def config_key(self) -> str:
         """sha256 of the identity fields; alias and configured effort never enter.
 
-        ``rules_hash`` is included only when set, so a stage with no reviewer rules keeps
-        the key it had before the field existed.
+        ``rules_hash`` and ``command`` are included only when set, so a stage without them
+        keeps the key it had before the field existed.
         """
         fields: list[object] = [
             self.model,
@@ -103,6 +105,9 @@ class StageConfig(BaseModel):
         ]
         if self.rules_hash is not None:
             fields.append(self.rules_hash)
+        if self.command is not None:
+            # Under its own name, so it cannot be read as a ``rules_hash``.
+            fields.append({"command": self.command})
         return _sha256_json(fields)
 
 

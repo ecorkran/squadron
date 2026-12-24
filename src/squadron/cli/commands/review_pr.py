@@ -30,8 +30,10 @@ from squadron.cli.commands.review import (
     _resolve_save_outcome,  # pyright: ignore[reportPrivateUsage]
     _resolve_verbosity,  # pyright: ignore[reportPrivateUsage]
     _run_review_command,  # pyright: ignore[reportPrivateUsage]
+    caller_gave_rules,
     code_review_model,
     load_review_rules_or_exit,
+    named_rules_file,
     review_app,
 )
 from squadron.cli.commands.review_pr_from import check_from_options, post_saved_review
@@ -57,7 +59,7 @@ from squadron.review.persistence import save_review_result
 from squadron.review.postable_review import PostableReview, review_complete
 from squadron.review.pr_markers import THREAD_MARKER_PREFIX
 from squadron.review.reviews_dir import resolve_reviews_dir
-from squadron.review.rules import ReviewRules, RulesSource, resolve_rules_dir
+from squadron.review.rules import RULES_SOURCE_FIELD, ReviewRules, RulesSource, resolve_rules_dir
 from squadron.review.save_target import TargetKind
 from squadron.review.templates import get_template, load_all_templates
 
@@ -118,11 +120,7 @@ def _resolve_pr_rules_content(
     has to survive this call rather than being resolved a second time later —
     a second resolution could disagree with the one the reviewer actually got.
     """
-    rules_path = rules_flag
-    if not rules_path:
-        config_rules = get_config("default_rules", cwd=checkout_cwd)
-        if isinstance(config_rules, str):
-            rules_path = config_rules
+    rules_path = named_rules_file(rules_flag, checkout_cwd)
     manual_content = Path(rules_path).read_text() if rules_path else None
 
     checkout_rules_dir, rules_source = resolve_rules_dir(checkout_cwd, None, rules_dir_flag)
@@ -186,7 +184,7 @@ class PrTarget:
         return {
             "pr": self._pr_identity(),
             "targetKind": TargetKind.PR.value,
-            "rulesSource": self._rules_source.value,
+            RULES_SOURCE_FIELD: self._rules_source.value,
         }
 
     def json_fields(self) -> dict[str, object]:
@@ -480,6 +478,9 @@ def review_pr(
             language_rules=tuple(loaded_rules.language_rules),
             persist=persist,
             changed_files=tuple(fetched.changed_paths),
+            caller_rules=caller_gave_rules(
+                no_rules=no_rules, rules=rules, rules_dir=rules_dir_flag, cwd=checkout_cwd
+            ),
         )
 
     def _saved_path() -> Path | None:

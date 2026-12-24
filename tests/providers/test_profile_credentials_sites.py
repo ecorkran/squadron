@@ -38,6 +38,7 @@ def distinct_sdk_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Ite
 # (builder, the site's own credentials keys beside the profile's)
 _SITES: list[tuple[sites.ConfigBuilder, set[str]]] = [
     (sites.builtin_review, {"hooks", "mode"}),
+    (sites.command_review, {"mode"}),
     (sites.one_shot_dispatch, set()),
     (sites.summary_one_shot, {"hooks", "mode"}),
     (sites.audit, {"mode", "max_rate_limit_retries", "rate_limit_cap_s"}),

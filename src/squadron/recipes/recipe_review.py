@@ -39,6 +39,7 @@ from squadron.recipes.recipe_record import (
 )
 from squadron.recipes.recipe_runner import RecipeReviewCall, run_recipe
 from squadron.recipes.stage_config import plan_recipe
+from squadron.review.command_review.run import run_command_review
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.review_client import run_review_with_profile
 from squadron.review.templates import ReviewTemplate
@@ -76,8 +77,9 @@ def recipe_review_request(
     cwd: Path,
     slow_after_s: float,
 ) -> RecipeReviewRequest:
-    """The request both entry points build: stages call ``run_review_with_profile``, combs
-    ``call_comb``, the dedupe stage ``call_dedupe``. *options* are the caller's own
+    """The request both entry points build: stages call ``run_review_with_profile`` (or
+    ``run_command_review`` for a reviewer with ``command``), combs ``call_comb``, the dedupe
+    stage ``call_dedupe``. *options* are the caller's own
     review-call options (rules, tools, ...)."""
     call = RecipeReviewCall(
         template=template,
@@ -86,6 +88,7 @@ def recipe_review_request(
         review_call=run_review_with_profile,
         comb_call=call_comb,
         dedupe_call=call_dedupe,
+        command_call=run_command_review,
     )
     return RecipeReviewRequest(
         recipe=recipe,
@@ -202,7 +205,13 @@ async def run_recipe_review(
             slow_after_s=request.slow_after_s,
             progress=progress,
         )
-        result = merge_recipe(outcome, request.recipe.name, template.name, request.input_files)
+        result = merge_recipe(
+            outcome,
+            request.recipe.name,
+            template.name,
+            request.input_files,
+            sends_rules=request.recipe.sends_rules,
+        )
     except asyncio.CancelledError:
         _logger.warning("recipe %s: cancelled; writing the aborted record", request.recipe.name)
         writer.write(writer.aborted(progress, CANCELLED_REASON))

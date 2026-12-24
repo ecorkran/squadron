@@ -6,7 +6,8 @@ review stages use the step's own template hash; comb stages use the built-in ``c
 template's. A dedupe stage (slice 435, D3) uses the built-in ``dedupe`` template's, with
 tools withheld as for a ``tools: false`` reviewer; a repeat's config is its reviewer's.
 A verify stage (slice 953, D4) sends the ``comb`` template too, so its config is a comb's
-for its verifier alias.
+for its verifier alias. A reviewer with ``command`` (slice 957, D8) has the command in its
+config and the hash of what squadron adds to it in place of the step template's.
 ``sq benchmark recall`` builds its live
 stage identity through ``stage_config`` too, so both sides key stages the same way.
 """
@@ -32,6 +33,7 @@ from squadron.recipes.recipe import (
     required_stages,
     rules_sha256,
 )
+from squadron.review.command_review.answer import additions_hash
 from squadron.review.templates import ReviewTemplate, load_template
 
 #: The built-in template every comb stage sends.
@@ -82,6 +84,7 @@ def stage_config(
         tool_use=False if tools_off else model_allows_tools(alias),
         max_output_tokens=model_max_output_tokens(alias),
         rules_hash=None if options is None else rules_sha256(options),
+        command=None if options is None else options.command,
     )
 
 
@@ -128,7 +131,10 @@ def planned_stages(recipe: Recipe, review_template_hash: str) -> list[StageConfi
             configs.append(alias_stage_config(alias, dedupe_hash, ReviewerOptions(tools=False)))
         else:
             options = recipe.reviewer_options.get(stage.reviewer)
-            configs.append(alias_stage_config(alias, review_template_hash, options))
+            # A command is not sent the review template, only what squadron adds to it (957 D8).
+            is_command = options is not None and options.command is not None
+            sent_hash = additions_hash() if is_command else review_template_hash
+            configs.append(alias_stage_config(alias, sent_hash, options))
     return configs
 
 

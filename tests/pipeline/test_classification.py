@@ -33,7 +33,7 @@ from squadron.pipeline.intelligence.pools.models import (
     PoolNotFoundError,
     SelectionContext,
 )
-from squadron.pipeline.loader import load_pipeline
+from squadron.pipeline.loader import load_pipeline, validate_pipeline
 from squadron.pipeline.models import PipelineDefinition, StepConfig
 from squadron.pipeline.resolver import ModelResolver
 from squadron.pipeline.steps.collection import EachStepType
@@ -1207,6 +1207,42 @@ def test_default_code_pipelines_pass_the_pre_run_check_with_the_line_pass_recipe
     assert recipe_steps
 
 
+@pytest.mark.parametrize(
+    ("name", "param"),
+    [
+        ("P6", "review-model"),
+        ("P56", "code-review-model"),
+        ("P456", "code-review-model"),
+        ("review", "model"),
+    ],
+)
+def test_a_run_can_name_claude_codes_review_as_its_code_reviewer(name: str, param: str) -> None:
+    """Slice 957 D10: chosen by name, for one run; with nothing named the default stays."""
+    definition = load_pipeline(name)
+
+    def recipe_steps(params: dict[str, object], recipe: str) -> list[str]:
+        resolver = make_resolver(pipeline_model="sonnet")
+        steps = classify_pipeline(definition, resolver, params=params, cwd=".").steps
+        return [s.step_name for s in steps if s.rationale.startswith(f"recipe {recipe}")]
+
+    named = recipe_steps({**definition.params, param: "claude-code-review"}, "claude-code-review")
+    by_default = recipe_steps(dict(definition.params), "sonnet-high-behavior")
+
+    assert named and named == by_default
+
+
+def test_a_users_own_pipeline_file_can_name_claude_codes_review(tmp_path: Path) -> None:
+    (tmp_path / "mine.yaml").write_text(
+        "name: mine\ndescription: d\nparams: {slice: required}\nsteps:\n"
+        "  - review: {template: code, model: claude-code-review, slice: '{slice}'}\n"
+    )
+    definition = load_pipeline("mine", project_dir=tmp_path)
+
+    assert validate_pipeline(definition, cwd=".") == []
+    (step,) = classify_pipeline(definition, make_resolver(), params={"slice": "957"}, cwd=".").steps
+    assert step.rationale.startswith("recipe claude-code-review")
+
+
 def test_code_step_with_files_and_a_filter_recipe_passes_the_pre_run_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1287,6 +1323,27 @@ def test_tool_less_recipe_step_is_refused_at_the_pre_run_check() -> None:
     steps = [make_step("review", "review-step", config)]
     with pytest.raises(ClassificationError, match="recipe 'haiku-sol-luna'.*tool-less review"):
         classify_pipeline(make_pipeline(steps), make_resolver(), cwd=".")
+
+
+@pytest.mark.parametrize("source", ["run", "pipeline"])
+def test_a_command_recipe_is_refused_the_callers_rules_param(tmp_path: Path, source: str) -> None:
+    """Slice 957 D2: the command would not get them. A review step has no key for rules, so
+    they come from the run's params or the pipeline's own."""
+    _project_recipe(
+        tmp_path,
+        "cmd",
+        "reviewers: [sonnet-high]\nreviewer_options:\n  sonnet-high: {command: code-review}\n",
+    )
+    rules: dict[str, object] = {"rules_content": "Use tabs."}
+    pipeline = make_pipeline([make_step("review", "review-step", {"template": "code", "model": "cmd"})])
+    assert classify_pipeline(pipeline, make_resolver(), cwd=str(tmp_path)).steps
+
+    if source == "pipeline":
+        pipeline.params.update(rules)
+    with pytest.raises(ClassificationError, match="recipe 'cmd'.*would not get the rules"):
+        classify_pipeline(
+            pipeline, make_resolver(), params=rules if source == "run" else None, cwd=str(tmp_path)
+        )
 
 
 # --- Slice 435: the dedupe alias at the pre-run check -------------------------------------

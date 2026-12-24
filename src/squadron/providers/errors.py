@@ -102,3 +102,11 @@ class ProviderRateLimitError(ProviderError):
 
 class ProviderTimeoutError(ProviderError):
     """Request timeout errors."""
+
+
+class ReviewNotPerformedError(ProviderError):
+    """A command review ended without having reviewed the diff (slice 957 D4).
+
+    The call itself did not fail, so nothing else says so: without this, a run that read
+    nothing or was answered by a stand-in would look like a review with no findings.
+    """

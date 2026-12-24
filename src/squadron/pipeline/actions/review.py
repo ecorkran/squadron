@@ -25,6 +25,7 @@ from squadron.pipeline.actions.review_outputs import (
 from squadron.pipeline.actions.review_recipe import (
     RecipePart,
     RecipePartAborted,
+    assert_command_scope,
     recipe_isolation_failure,
     run_recipe_part,
 )
@@ -44,6 +45,7 @@ from squadron.pipeline.actions.review_rounds import (
     stamp_range_end_off_thread,
 )
 from squadron.pipeline.actions.tool_support import (
+    RULES_CONTENT_KEY,
     DispatchRoute,
     resolve_allowed_tools,
     tool_isolation_failure,
@@ -420,6 +422,9 @@ class ReviewAction:
             )
         ):
             return refusal
+        if recipe is not None and (diff := part_inputs[0].get("diff")):
+            # Off the loop: git calls. Every part shares one diff.
+            await asyncio.to_thread(assert_command_scope, recipe.recipe, template, diff, context.cwd)
         settings = _PartSettings(
             template=template,
             template_name=template_name,
@@ -512,6 +517,7 @@ class ReviewAction:
             has_diff=has_diff,
             explicit_profile=self._explicit_profile(context),
             no_tools=no_tools,
+            caller_rules=RULES_CONTENT_KEY in context.params,
         )
         if not isinstance(ref, RecipeRef):
             return None
@@ -621,7 +627,7 @@ class ReviewAction:
         # layered on any explicit rules_content passed in via params.
         cwd = context.cwd
         manual_rules = (
-            str(context.params["rules_content"]) if "rules_content" in context.params else None
+            str(context.params[RULES_CONTENT_KEY]) if RULES_CONTENT_KEY in context.params else None
         )
         diff_ref = inputs.get("diff")
         exclude_raw = inputs.get("diff_exclude_patterns")
@@ -775,7 +781,8 @@ class ReviewAction:
         judge_usages: list[UsageRecord | None] = []
 
         async def save(result: ReviewResult) -> str | None:
-            result.project_rules = list(settings.rules.language_rules)
+            rules = settings.rules.language_rules if ref.recipe.sends_rules else []
+            result.project_rules = list(rules)
             judge_usages.append(await self._finish_scoped(settings, context, result))
             return await self._save_part(settings, context, result, inputs, None, name_suffix, position)
 

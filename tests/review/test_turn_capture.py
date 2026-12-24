@@ -236,3 +236,32 @@ async def test_a_call_past_its_deadline_raises_provider_timeout(
 
     assert agent.closed
     assert any(r.levelname == "WARNING" and "0.05 s" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_command_stamps_are_read_from_the_result_message() -> None:
+    answer = {"diff_read": True, "findings": []}
+    agent = _FakeAgent(
+        [[_stamped("note", sdk_type="result", command_answer=answer, cli_version="2.1.357")]]
+    )
+    capture = TurnCapture()
+
+    await collect_turn(agent, content="go", recipient="bot", capture=capture, deadline_s=_DEADLINE_S)
+
+    assert capture.command_answer == answer
+    assert capture.cli_version == "2.1.357"
+    assert capture.result_text == "note"
+    assert capture.raw_output == ""
+
+
+@pytest.mark.asyncio
+async def test_an_ordinary_sdk_review_keeps_only_its_prose() -> None:
+    agent = _FakeAgent(
+        [[_stamped("the review", sdk_type="assistant_text"), _stamped("the review", sdk_type="result")]]
+    )
+    capture = TurnCapture()
+
+    await collect_turn(agent, content="go", recipient="bot", capture=capture, deadline_s=_DEADLINE_S)
+
+    assert capture.raw_output == "the review"
+    assert (capture.command_answer, capture.cli_version) == (None, None)

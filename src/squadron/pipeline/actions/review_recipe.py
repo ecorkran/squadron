@@ -30,6 +30,7 @@ from squadron.recipes.recipe_review import (
     run_recipe_review,
 )
 from squadron.recipes.stage_config import stage_model
+from squadron.review.git_utils import assert_reviewable_scope
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.templates import ReviewTemplate
 
@@ -69,6 +70,16 @@ def recipe_isolation_failure(
         if refusal is not None:
             return refusal
     return None
+
+
+def assert_command_scope(recipe: Recipe, template: ReviewTemplate, diff: str, cwd: str) -> None:
+    """Refuse a diff with nothing for a command reviewer to review (957 D5), before any stage.
+
+    A pipeline's own scope check does not use the template's exclusions (#265). Raises
+    ``EmptyScopeError``; a recipe without a command reviewer is not checked.
+    """
+    if recipe.has_command:
+        assert_reviewable_scope(diff, cwd, template.diff_exclude_patterns)
 
 
 class RecipeSinkMissingError(RuntimeError):

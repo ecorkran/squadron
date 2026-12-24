@@ -95,7 +95,7 @@ A review of a diff (a slice number or `--diff`) moves each CONCERN or FAIL findi
 | A pipeline | The reviewer the pipeline file sets; the shipped ones set `sonnet-high-behavior` for code |
 | `sq review slice`, `tasks`, `arch` | `default_model_{kind}`, then `default_model`, then the template's model (`haiku-xhigh`, `fable-medium` for `arch`) |
 
-This is squadron's own reviewer, not Claude Code's built-in `/code-review`.
+This is squadron's own reviewer, not Claude Code's built-in `/code-review`. To review a diff with that one, use `--model claude-code-review`: same review file, needs a Claude login, and refuses `--rules` and `--rules-dir`. What it checks and what gates: [Claude Code's `/code-review` as a reviewer](PIPELINES.md#claude-codes-code-review-as-a-reviewer).
 
 ```bash
 # Review a slice's own changes (the common case)
@@ -103,6 +103,9 @@ sq review code 305 -v
 
 # Review changes against an explicit ref
 sq review code --diff main -v
+
+# Review with Claude Code's own /code-review
+sq review code 305 --model claude-code-review
 
 # Review specific files with custom rules
 sq review code --files "src/**/*.py" --rules rules/python.md -vv
@@ -200,6 +203,11 @@ A review with nothing to send prints `Judge (ALIAS): nothing to judge`, and no c
 If the judge call fails, decides none of the findings, or its record cannot be written, nothing is posted, the command exits 1 and it says how to retry. A review saved with `--json` is retried with `--post --from FILE --judge`, with no second review. A markdown review cannot be read back, so a retry is a new review.
 
 The exit code of a new review follows the judged verdict: with findings dropped, the verdict is the most severe of what is left, and an incomplete review never becomes PASS (it is UNKNOWN or FAIL). `--from` exits 0 when the post goes through. `--from --judge` also requires the pull request to be at the file's `reviewed_sha`, and a file that says whether its review is complete; a file saved by an older squadron does not, and needs a new review.
+
+**With `--model claude-code-review`** the reviewer is Claude Code's own `/code-review`, and two things differ from squadron's reviewer:
+
+- It reads CLAUDE.md from the pull request's own checkout, not from yours. The author of the pull request can therefore steer the result, even to a PASS that `--post` would publish. Do not use it on pull requests from people you do not trust.
+- It is not sent the pull request's title or discussion.
 
 ### review list
 

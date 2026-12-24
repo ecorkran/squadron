@@ -113,6 +113,8 @@ def tool_isolation_failure(
 
 #: The step key that narrows a step's tools; ``[]`` asks for a tool-less step.
 ALLOWED_TOOLS_KEY = "allowed_tools"
+#: A review step's own rules text, from its config or the run's params.
+RULES_CONTENT_KEY = "rules_content"
 
 
 def resolve_allowed_tools(context: ActionContext, action_type: str) -> list[str] | None:

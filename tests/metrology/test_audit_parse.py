@@ -25,7 +25,7 @@ from squadron.metrology.audit_parse import (
 )
 from squadron.metrology.errors import AuditBlockMalformedError, AuditBlockMissingError
 from squadron.metrology.models import AuditCategory, AuditEffort, AuditSeverity
-from squadron.review.parsers import UNVERIFIED_LOCATION
+from squadron.review.cited_paths import UNVERIFIED_LOCATION
 
 _PROSE_PREAMBLE = """---
 docType: analysis

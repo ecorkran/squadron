@@ -10,32 +10,28 @@ from __future__ import annotations
 import glob as glob_mod
 import logging
 import subprocess
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from squadron.config.keys import REVIEW_CALL_TIMEOUT_KEY
-from squadron.config.manager import get_config, get_positive_int_config
+from squadron.config.manager import get_config
 from squadron.core.block_reasons import BLOCKED_MARKER, block_reasons_sentence
 from squadron.core.models import (
     AgentConfig,
     Effort,
-    describe_setting_sources,
-    describe_system_prompt,
 )
 from squadron.core.subprocess_text import TEXT_DECODING
 from squadron.integrations.context_forge import DOCS_ROOT
 from squadron.models.aliases import model_allows_tools as _alias_allows_tools
-from squadron.models.aliases import resolve_cost
 from squadron.project_rules.conventions import ConventionsSource, find_conventions
 from squadron.project_rules.render import demote_headings
-from squadron.providers.base import ProviderType
-from squadron.providers.errors import EmptyFinalTurnError, ProviderError
+from squadron.providers.base import Agent, ProviderType
+from squadron.providers.errors import EmptyFinalTurnError
 from squadron.providers.loader import ensure_provider_loaded
 from squadron.providers.profiles import get_profile, profile_credentials
 from squadron.providers.registry import get_provider
+from squadron.review.agent_call import run_agent_call, sent_output_budget
 from squadron.review.categories import normalize_result_categories
 from squadron.review.coverage import (
     impose_diff_coverage,
@@ -393,60 +389,31 @@ async def run_review_with_profile(
         return result
 
     # Create agent, send prompt, collect response, shut down
-    # The budget the request actually carries. SDK and Codex agents cannot send one (they
-    # log a WARNING and the backend default applies), so the artifact must not claim it.
-    sent_budget = max_output_tokens if provider.capabilities.applies_output_budget else None
-    # Slice 931 D4: likewise, the artifact never claims an effort that was not sent.
-    sent_effort = effort if provider.capabilities.applies_effort else None
+    async def turns(agent: Agent, capture: TurnCapture, deadline_s: float) -> ReviewResult:
+        result, recovered = await _collect_review(
+            agent,
+            prompt=prompt,
+            recipient=config.name,
+            capture=capture,
+            parse=parse,
+            recover=template.output is TemplateOutput.REVIEW,
+            template_name=template.name,
+            model=resolved_model,
+            max_output_tokens=sent_output_budget(provider, config),
+            deadline_s=deadline_s,
+        )
+        result.recovery_turn_used = recovered
+        return result
 
-    # Slice 931 D9: wall-clock from agent creation through the recovery turn, for every
-    # provider. A failure carries it on the error to its artifact.
-    deadline_s = get_positive_int_config(REVIEW_CALL_TIMEOUT_KEY, inputs.get("cwd", "."))
-    started = time.monotonic()
-    capture = TurnCapture()
-    warned = pricing_warned if pricing_warned is not None else set[str]()
-    try:
-        agent = await provider.create_agent(config)
-        try:
-            result, recovery_turn_used = await _collect_review(
-                agent,
-                prompt=prompt,
-                recipient=config.name,
-                capture=capture,
-                parse=parse,
-                recover=template.output is TemplateOutput.REVIEW,
-                template_name=template.name,
-                model=resolved_model,
-                max_output_tokens=sent_budget,
-                deadline_s=deadline_s,
-            )
-        finally:
-            await agent.shutdown()
-    except ProviderError as exc:
-        exc.duration_seconds = time.monotonic() - started
-        failed = exc.telemetry
-        if failed is not None:
-            exc.cost_usd, exc.cost_basis = resolve_cost(alias, failed.usage, failed.cost_usd, warned)
-        raise
-    # Read after shutdown, as the failure path's is, so the two artifacts measure one span.
-    result.duration_seconds = time.monotonic() - started
-    result.turns = capture.turns
-    result.usage = capture.usage
-    result.cost_usd, result.cost_basis = resolve_cost(alias, capture.usage, capture.cost_usd, warned)
-
-    result.recovery_turn_used = recovery_turn_used
-    result.output_budget_exhausted = budget_exhausted(capture.stop_reason)
-    result.max_output_tokens = sent_budget
-    result.effort = sent_effort
+    result = await run_agent_call(
+        provider,
+        config,
+        turns,
+        review_name=template.name,
+        alias=alias,
+        pricing_warned=pricing_warned,
+    )
     result.profile = profile
-    result.tools_given = capture.tools_given
-    result.tool_calls_made = capture.tool_calls_made
-    result.tool_calls = capture.tool_calls
-    # Slice 266: the gate's own result is authoritative — SDK providers do not stamp it.
-    result.tools_suppressed_reason = tools_suppressed_reason or capture.suppressed_reason
-    result.stop_reason = capture.stop_reason
-    result.reasoning_chars = capture.reasoning_chars
-    result.failed_tool_calls = capture.failed_tool_calls
     result.diff_injection = diff_injection
     result.conventions_source = conventions_source
     result.injected_files = injected_files
@@ -464,45 +431,17 @@ async def run_review_with_profile(
         if document is not None:
             impose_section_coverage(result, document)
 
-    # Part C (slice 927 D8, D10-D12): the model that actually answered, not the one
-    # squadron asked for. result.model keeps the parser's requested id (D11) when no
-    # provider stamped anything (Codex never does).
-    result.requested_model = resolved_model
-    result.answering_models = list(capture.answering_models)
-    if result.answering_models:
-        result.model = result.answering_models[-1]
-    if result.model_substituted:
-        _logger.warning(
-            "%s review requested model %s but %s answered",
-            template.name,
-            result.requested_model,
-            result.model,
-        )
-    if len(result.answering_models) > 1:
-        _logger.warning(
-            "%s review (model=%s) received answers from more than one model: %s",
-            template.name,
-            resolved_model or "(default)",
-            ", ".join(result.answering_models),
-        )
-
     # A review that was handed tools and read nothing with them (no call, or every call
     # failed) produces a verdict from a model that saw only the prompt — indistinguishable
     # from a healthy review in every other signal, so it gets its own observable one.
-    if capture.tools_given and result.successful_tool_calls <= 0:
+    if result.tools_given and result.successful_tool_calls <= 0:
         _logger.warning(
             "%s review (model=%s) was given tools %s but made no successful tool calls; "
             "its verdict rests on the prompt alone.",
             template.name,
             resolved_model or "(default)",
-            ", ".join(capture.tools_given),
+            ", ".join(result.tools_given),
         )
-
-    # Recorded from the config actually sent, so the record and the prompt share one rule.
-    result.system_prompt_mode = describe_system_prompt(config)
-    result.setting_sources = describe_setting_sources(
-        config.setting_sources, is_sdk=provider_profile.provider == ProviderType.SDK
-    )
 
     # Populate prompt capture fields at verbosity >= 2
     if verbosity >= 2:

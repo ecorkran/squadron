@@ -1617,7 +1617,7 @@ class TestRunCost:
             patch(f"{_P}.ensure_provider_loaded"),
             # The module's own `time` name only: patching time.monotonic itself would also
             # feed the event loop's clock (the review call's deadline reads it, #354).
-            patch(f"{_P}.time", **{"monotonic.side_effect": clock}),
+            patch("squadron.review.agent_call.time", **{"monotonic.side_effect": clock}),
         ):
             mock_get_profile.return_value = ProviderProfile(name="p", provider=provider_type)
             return await run_review_with_profile(_make_template(), {"input": "file.md"}, profile="p")
@@ -1875,7 +1875,7 @@ async def test_pricing_warned_set_is_the_callers() -> None:
         patch(f"{_P}.get_profile", return_value=ProviderProfile(name="p", provider="openai")),
         patch(f"{_P}.get_provider", return_value=provider),
         patch(f"{_P}.ensure_provider_loaded"),
-        patch(f"{_P}.resolve_cost", return_value=(None, None)) as resolve,
+        patch("squadron.review.agent_call.resolve_cost", return_value=(None, None)) as resolve,
     ):
         await run_review_with_profile(
             _make_template(), {"input": "file.md"}, profile="p", pricing_warned=run_warned

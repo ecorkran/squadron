@@ -522,3 +522,46 @@ async def test_agent_options_raise_sdk_buffer_limit(provider: ClaudeSDKProvider)
     options = await _options_for(provider, None)
 
     assert options.max_buffer_size == SDK_MAX_BUFFER_BYTES
+
+
+# ---------------------------------------------------------------------------
+# create_agent — a command run's options (slice 957 D3, D7)
+# ---------------------------------------------------------------------------
+
+
+async def test_without_the_command_fields_the_two_tool_lists_are_equal(
+    provider: ClaudeSDKProvider,
+) -> None:
+    agent = await provider.create_agent(
+        AgentConfig(name="plain", agent_type="sdk", provider="sdk", allowed_tools=["read_file", "bash"])
+    )
+
+    assert agent._options.tools == agent._options.allowed_tools == ["Read", "Bash"]
+    assert agent._options.output_format is None
+    assert agent._tools_given == ["read_file", "bash"]
+
+
+async def test_unapproved_tools_are_offered_and_not_approved(provider: ClaudeSDKProvider) -> None:
+    schema = {"type": "object"}
+    agent = await provider.create_agent(
+        AgentConfig(
+            name="command",
+            agent_type="sdk",
+            provider="sdk",
+            allowed_tools=["read_file"],
+            unapproved_tools=["bash"],
+            command_output_schema=schema,
+        )
+    )
+
+    assert agent._options.tools == ["Read", "Bash"]
+    assert agent._options.allowed_tools == ["Read"]
+    assert agent._options.output_format == {"type": "json_schema", "schema": schema}
+    assert agent._tools_given == ["read_file", "bash"]
+
+
+async def test_unapproved_tools_need_an_allowed_list(provider: ClaudeSDKProvider) -> None:
+    config = AgentConfig(name="x", agent_type="sdk", provider="sdk", unapproved_tools=["bash"])
+
+    with pytest.raises(ProviderError, match="needs allowed_tools"):
+        await provider.create_agent(config)

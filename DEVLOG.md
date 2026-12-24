@@ -13,6 +13,33 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+
+**p6: devlog-4**
+- branch-0:branch-0: PASS
+- implement-1:cf-op-0: PASS
+- implement-1:cf-op-1: PASS
+- implement-1:cf-op-2: PASS
+- implement-1:cf-op-3: PASS
+- implement-1:dispatch-4: PASS
+- implement-1:review-5: PASS (verdict: CONCERNS)
+- implement-1:checkpoint-6: PASS
+- implement-1:commit-7: PASS
+- close-out:dispatch-0: PASS
+- revise-code:dispatch-0: PASS
+- revise-code:review-1: PASS (verdict: PASS)
+- revise-code:commit-2: PASS
+
+### Slice 957: Claude Code's Built-In Review as a Code Reviewer — Implementation Complete
+
+- **Delivered:** a recipe reviewer option `command: code-review` that runs Claude Code's `/code-review` through the SDK on the review's diff, and the shipped recipe `claude-code-review` (`sonnet-high`). It works in `sq review code`, `sq review pr` and any pipeline's code review step when named. No default changed. New code is in `review/command_review/`, `review/agent_call.py`, `review/cited_paths.py` and `providers/sdk/command_answer.py`.
+- **Commits:** 723ad87e request, schema, SDK options; 3885920f recorded streams; 9945e6de answer from the subagent; c703d774 shared call lifecycle and cited-path check; 7741d467 the command review; 71175832 recipe option and refusals; 655bf9d2 the recipe; 42b62c1b pipelines and later rounds; e3009de4 live checks and docs.
+- **Tests:** 13519 passed, 9 skipped; ruff and pyright clean.
+- **Live checks** (Claude Code 2.1.357, claude-sonnet-5-6 high, on slice 955): `sq review code` gave CONCERNS, 11 findings, 228 s, $1.19; the `review` pipeline gave CONCERNS, 7 findings, 218 s, $1.18. With no login: UNKNOWN, exit 1. The live limits test passes: a network command, a write and a read outside the checkout were each refused.
+- **Deviations:** the walkthrough's no-login step sets the login variables to nothing, because `sq` loads `.env` and gives back a removed one. `run_command_review` checks the range against the template's full exclusion list itself (D5), since a pipeline does not.
+- **Found:** three settings-policy tests had failed since 655bf9d2, because a shared test helper did not fake that check; fixed. All three live reviews raised #417, which was already filed.
+- **On an Agent SDK bump:** `test_command_stream_version.py` fails until the streams are recorded again and walkthrough steps 1 to 5 are repeated.
+- **Pending:** code review and merge (Phase 7).
+
 ### Slice 957: changes no default
 
 - **Decided (PM):** Claude Code's built-in review ships as the recipe `claude-code-review`, chosen by name on the command line or in a pipeline. Squadron's reviewer stays the default. Whether config should be able to set a default is left for later.

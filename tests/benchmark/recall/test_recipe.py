@@ -42,6 +42,7 @@ SHIPPED = {
     "haiku-line-pass-verified",
     "haiku-xhigh-x2",
     "ember-deepseek",
+    "claude-code-review",
 }
 MARTIAN_RULES = (
     REPO_ROOT / "project-documents/user/reference/review-recall-results/20261122-martian"
