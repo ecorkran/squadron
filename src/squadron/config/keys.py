@@ -101,7 +101,7 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
         name="default_model",
         type_=str,
         default=None,
-        description="Default model for review and spawn commands (e.g. opus, sonnet)",
+        description="Default model for 'review slice', 'tasks' and 'arch' (e.g. opus, sonnet)",
     ),
     "default_model_arch": ConfigKey(
         name="default_model_arch",
@@ -120,12 +120,6 @@ CONFIG_KEYS: dict[str, ConfigKey] = {
         type_=str,
         default=None,
         description="Default model for 'review tasks' (overrides default_model)",
-    ),
-    "default_model_code": ConfigKey(
-        name="default_model_code",
-        type_=str,
-        default=None,
-        description="Default model for 'review code' (overrides default_model)",
     ),
     "rules_dir": ConfigKey(
         name="rules_dir",

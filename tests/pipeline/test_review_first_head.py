@@ -26,6 +26,9 @@ from squadron.pipeline.usage_capture import UsageCapture
 from squadron.review.models import ReviewResult, Verdict
 from tests.conftest import run_test_git
 
+# These tests mock the single-model review call.
+pytestmark = pytest.mark.usefixtures("single_reviewer_code_default")
+
 _P = "squadron.pipeline.actions.review"
 
 

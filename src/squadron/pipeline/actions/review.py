@@ -74,6 +74,7 @@ from squadron.recipes.model_ref import (
 from squadron.recipes.recipe_outcome import RecipeStageResult
 from squadron.recipes.recipe_search import production_recipe_dirs
 from squadron.review.addressed.judge import JUDGE_TEMPLATE_NAME
+from squadron.review.default_reviewer import default_reviewer
 from squadron.review.git_utils import (
     DiffRangeUnresolvedError,
     DiffSpecError,
@@ -496,7 +497,10 @@ class ReviewAction:
         candidates = context.resolver.cascade_candidates(
             action_model=action_model, step_model=step_model
         )
-        candidate = next((c for c in candidates if c is not None), template.model)
+        candidate = next((c for c in candidates if c is not None), None)
+        if candidate is None:
+            recipe_can_run = has_diff and not no_tools and self._explicit_profile(context) is None
+            candidate = default_reviewer(template, recipe_can_run=recipe_can_run)
         if candidate is None or candidate.startswith(POOL_PREFIX):
             return None
         profile_source = review_profile_source(self._explicit_profile(context) is not None, template)
@@ -517,9 +521,8 @@ class ReviewAction:
     def _resolve_alias(self, context: ActionContext, template: ReviewTemplate) -> ResolvedModel:
         # Model resolution — same pattern as dispatch, with one addition: when
         # the standard cascade (CLI/action/step/pipeline/config) is entirely
-        # empty, fall back to the template's own `model:` default — the same
-        # fallback `sq review` already applies via its CLI-side cascade
-        # (cli/commands/review.py:_resolve_model). Without this, a judge
+        # empty, fall back to the review's own default (review/default_reviewer.py),
+        # as `sq review` does. Without this, a judge
         # template's declared default model is silently unreachable from any
         # pipeline `review:` step.
         action_model = str(context.params["model"]) if "model" in context.params else None
@@ -534,11 +537,11 @@ class ReviewAction:
                 action_model, step_model, profile_source=profile_source
             )
         except ModelResolutionError:
-            if template.model is None:
+            # A recipe that can run was already chosen by ``_classify_recipe``.
+            default = default_reviewer(template, recipe_can_run=False)
+            if default is None:
                 raise
-            return context.resolver.resolve_full(
-                template.model, step_model, profile_source=profile_source
-            )
+            return context.resolver.resolve_full(default, step_model, profile_source=profile_source)
 
     @staticmethod
     def _explicit_profile(context: ActionContext) -> str | None:

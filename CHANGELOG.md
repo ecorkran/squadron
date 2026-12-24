@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - `P6`, `P56`, `P456`, `implement` and `implement-plan` now write code with `opus-high` (Opus 5.6) instead of `sonnet`. Over seven finished slices judged in pairs it beat Sonnet 5.6 five times and lost once, at a list price of about $9.35 a slice instead of $5.36. Set `model: sonnet-high` for the cheaper writer.
 - `P6`, `P56`, `P456`, `implement`, `implement-plan`, `fix-reviewed`, the `review` pipeline and `sq review code` now review code with `sonnet-high-behavior`: one Sonnet 5.6 review at high effort, where only findings about how the code behaves set the verdict. On 123 public pull requests Sonnet 5.6 found 87% of the known bugs against 64% for `haiku-line-pass`, in a third of the time, at a list price of about $0.31 a review instead of $0.10. Set `review-model: haiku-line-pass` (`code-review-model` on `P56` and `P456`) for the previous reviewer.
+- `sq review pr` uses the same default reviewer as `sq review code`, and so do code reviews with `--files` alone, `--no-tools` or `--profile`: Sonnet 5.6 at high effort. They ran `haiku-xhigh`.
+- Only `--model` changes the reviewer of `sq review code` and `sq review pr`. The config key `default_model_code` is gone (a leftover one is ignored with a warning), and `default_model` no longer applies to them.
 - When a code review finding contradicts the slice design or task file, the fix step in `P6`, `P56`, `P456`, `implement` and `implement-plan` now keeps the code as planned and answers the finding `intended`.
 
 ### Fixed

@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -22,6 +23,7 @@ from squadron.codehost.github_cli import GitHubCli
 from squadron.codehost.models import PullRequestState, ResolvedPullRequest, ReviewDiscussion
 from squadron.codehost.worktree import ScratchWorktree, WorktreeCreationError
 from squadron.core.process_runner import ProcessResult
+from squadron.review.default_reviewer import CODE_REVIEW_MODEL, CODE_REVIEW_RECIPE
 from squadron.review.persistence import REVIEWS_DIR
 from squadron.review.reviews_dir import ReviewsDirRule
 from tests.codehost.fake_runner import FakeProcessRunner
@@ -320,6 +322,32 @@ def test_flag_parity_reaches_the_review_call(
 
     assert captured_review, f"review was never invoked: {result.output}"
     assert captured_review[0][kwarg] == expected
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        ([], CODE_REVIEW_RECIPE),
+        (["--no-tools"], CODE_REVIEW_MODEL),
+        (["--profile", "sdk"], CODE_REVIEW_MODEL),
+        (["--model", "opus"], "opus"),
+    ],
+)
+def test_a_pr_review_uses_the_code_review_default_unless_a_model_is_named(
+    patched_host: dict[str, object],
+    captured_review: list[dict[str, object]],
+    cli_runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+    expected: str,
+) -> None:
+    _arm(patched_host)
+    # The worktree is real git work, covered in test_review_pr_worktree.py.
+    worktree = SimpleNamespace(path=Path("/tmp/fake"))
+    monkeypatch.setattr(ScratchWorktree, "__enter__", lambda _self: worktree)
+    monkeypatch.setattr(ScratchWorktree, "__exit__", lambda *_args: None)
+    cli_runner.invoke(app, ["review", "pr", "83", *args])
+    assert [call["model_flag"] for call in captured_review] == [expected]
 
 
 def test_no_rules_suppresses_rules_content(

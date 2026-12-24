@@ -37,6 +37,9 @@ from tests.pipeline.actions.round_scope_support import (
 from tests.pipeline.conftest import phase_artifact_cf_client
 from tests.pipeline.parent_conflict_support import LOOP_STEP
 
+# These tests mock the single-model review call.
+pytestmark = pytest.mark.usefixtures("single_reviewer_code_default")
+
 _REVIEW = "squadron.pipeline.actions.review.run_review_with_profile"
 _JUDGE = "squadron.pipeline.actions.review_open_check.judge_residue"
 _SLICE = 105

@@ -76,7 +76,7 @@ sq review code [OPTIONS] [SLICE_NUMBER]
 | `--rules` | string | no | config `default_rules` | Path to additional rules file |
 | `--rules-dir` | string | no | — | Rules directory override |
 | `--no-rules` | flag | no | off | Suppress all rule injection |
-| `--model` | string | no | config, then `sonnet-high-behavior` | Model override (e.g. `opus`, `sonnet`) |
+| `--model` | string | no | `sonnet-high-behavior` | Model override (e.g. `opus`, `sonnet`) |
 | `--profile` | string | no | config | Provider profile (`sdk`, `openrouter`, `openai`, `local`, …) |
 | `-v`, `--verbose` | count | no | config or `0` | Verbosity level |
 | `--output` | string | no | `terminal` | Output format |
@@ -86,7 +86,16 @@ sq review code [OPTIONS] [SLICE_NUMBER]
 
 A review of a diff (a slice number or `--diff`) moves each CONCERN or FAIL finding outside the changed lines to an `## Outside the change` table, where it does not set the verdict; see [Round scope](PIPELINES.md#round-scope).
 
-With no `--model` and no `default_model_code` or `default_model` in config, a review of a diff runs the `sonnet-high-behavior` recipe, the same code review `P6` gates with. A review with no diff (`--files` alone), with `--no-tools` or with `--profile` runs `haiku-xhigh`, because a recipe is refused there.
+**One default reviewer.** `sq review code` and `sq review pr` review with Sonnet 5.6 at high effort unless `--model` names another. No config key changes it: `default_model` applies to `slice`, `tasks` and `arch` reviews only.
+
+| Review | Reviewer when you name no model |
+|---|---|
+| `sq review code` on a diff, with or without `--max`; `sq review pr` | `sonnet-high-behavior`: Sonnet 5.6, and only findings about how the code behaves set the verdict |
+| The same with `--files` alone, `--no-tools` or `--profile` | `sonnet-high`: the same model without that filter, because a recipe is refused there |
+| A pipeline | The reviewer the pipeline file sets; the shipped ones set `sonnet-high-behavior` for code |
+| `sq review slice`, `tasks`, `arch` | `default_model_{kind}`, then `default_model`, then the template's model (`haiku-xhigh`, `fable-medium` for `arch`) |
+
+This is squadron's own reviewer, not Claude Code's built-in `/code-review`.
 
 ```bash
 # Review a slice's own changes (the common case)
@@ -124,7 +133,7 @@ sq review pr [OPTIONS] [TARGET]
 | `--rules` | string | no | config `default_rules` | Path to additional rules file |
 | `--rules-dir` | string | no | — | Rules directory override |
 | `--no-rules` | flag | no | off | Suppress all rule injection |
-| `--model` | string | no | config or template default | Model override (e.g. `opus`, `sonnet`) |
+| `--model` | string | no | `sonnet-high-behavior` | Model override (e.g. `opus`, `sonnet`) |
 | `--no-tools` | flag | no | off | Run this review without tools, even if the template declares them |
 | `--profile` | string | no | config | Provider profile (`sdk`, `openrouter`, `openai`, `local`, …) |
 | `-v`, `--verbose` | count | no | config or `0` | Verbosity level |

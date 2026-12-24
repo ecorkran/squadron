@@ -10,7 +10,7 @@ status: in_progress
 
 Claude Code's `/code-review` and squadron's code reviewers on the 123 held-out pull requests of [Code Gauntlet's bug set](https://github.com/liatrio-labs/claude-code-gauntlet/tree/main/bench) (Apache-2.0): 289 known bugs, ten languages, none of them in the 50 pull requests squadron's reviewers were chosen on. Liatrio published every comment and score of the built-in review on claude-opus-5-6 (high), so that row is theirs.
 
-Outcome: on 2026-12-23 the default code reviewer moved from `haiku-line-pass` to claude-sonnet-5-6 (high) with squadron's instructions (the `sonnet-high-behavior` recipe).
+Outcome: on 2026-12-23 the default code reviewer moved from `haiku-line-pass` to claude-sonnet-5-6 (high) with squadron's instructions (the `sonnet-high-behavior` recipe), for `sq review code` and `sq review pr`. Counted the same way it ties the built-in review with no limit on the same model: 263 and 271 of 289 here, 115 and 111 of 139 on our 50. Full table: RESULTS.md section 25.
 
 ## Results
 

@@ -12,7 +12,6 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands import review_recipe as cli_review_recipe
-from squadron.cli.commands.review import CODE_DIFF_REVIEW_MODEL
 from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
@@ -24,6 +23,7 @@ from squadron.providers.base import ProviderCapabilities
 from squadron.recipes import recipe_review
 from squadron.recipes.recipe_merge import NOT_GATING_HEADING
 from squadron.recipes.recipe_search import PROJECT_RECIPES_DIR, shipped_recipes_dir
+from squadron.review.default_reviewer import CODE_REVIEW_MODEL, CODE_REVIEW_RECIPE
 from squadron.review.models import Severity, Verdict
 from squadron.review.persistence import SliceInfo
 from squadron.review.templates import BuiltinReviewTemplate
@@ -348,7 +348,7 @@ def test_max_with_no_model_builds_the_loop_with_the_default_recipe(repo: Path) -
     ):
         result = CliRunner().invoke(app, ["review", "code", "941", "--max", "1"])
     assert result.exit_code == 0, result.output
-    assert run.call_args.args[2] == CODE_DIFF_REVIEW_MODEL
+    assert run.call_args.args[2] == CODE_REVIEW_RECIPE
 
 
 @pytest.mark.parametrize(
@@ -359,7 +359,7 @@ def test_max_with_no_model_builds_the_loop_with_the_default_recipe(repo: Path) -
         (["--diff", "HEAD~1", "--profile", "sdk"], "100"),
     ],
 )
-def test_code_review_the_line_pass_cannot_run_keeps_the_template_model(
+def test_code_review_the_recipe_cannot_run_uses_its_model_alone(
     repo: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], slice_number: str | None
 ) -> None:
     scripted = ScriptedReviewCall(_line_pass_script())
@@ -372,7 +372,7 @@ def test_code_review_the_line_pass_cannot_run_keeps_the_template_model(
         result = _code(repo, *args, "--no-save", slice_number=slice_number)
     assert result.exit_code == 0, result.output
     assert scripted.calls == []
-    expected_model, _profile = aliases.resolve_model_alias("haiku-xhigh")
+    expected_model, _profile = aliases.resolve_model_alias(CODE_REVIEW_MODEL)
     assert single.call_args.args[3] == expected_model
 
 

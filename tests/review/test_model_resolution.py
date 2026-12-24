@@ -9,8 +9,8 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands.review import (
-    _code_review_model,  # pyright: ignore[reportPrivateUsage]
     _resolve_model,  # pyright: ignore[reportPrivateUsage]
+    code_review_model,
 )
 from squadron.models.aliases import resolve_model_alias
 from squadron.review.models import ReviewResult, Verdict
@@ -85,27 +85,23 @@ class TestResolveModel:
 
 
 class TestCodeReviewModel:
-    """``sq review code``: flag → config → the line-pass recipe where it can run."""
+    """``sq review code`` and ``pr``: the flag, else Sonnet 5.6 at high effort."""
 
-    def test_no_flag_and_no_config_gives_the_line_pass_recipe(self) -> None:
+    def test_no_flag_and_no_config_gives_the_default_recipe(self) -> None:
         with patch("squadron.cli.commands.review.get_config", return_value=None):
-            assert _code_review_model(None, recipe_can_run=True) == "sonnet-high-behavior"
+            assert code_review_model(None, recipe_can_run=True) == "sonnet-high-behavior"
 
     def test_flag_wins(self) -> None:
         with patch("squadron.cli.commands.review.get_config", return_value=None):
-            assert _code_review_model("opus", recipe_can_run=True) == "opus"
+            assert code_review_model("opus", recipe_can_run=True) == "opus"
 
-    @pytest.mark.parametrize("key", ["default_model_code", "default_model"])
-    def test_config_wins(self, key: str) -> None:
-        with patch(
-            "squadron.cli.commands.review.get_config",
-            side_effect=lambda name: "sonnet" if name == key else None,
-        ):
-            assert _code_review_model(None, recipe_can_run=True) == "sonnet"
+    def test_config_does_not_change_it(self) -> None:
+        with patch("squadron.cli.commands.review.get_config", return_value="sonnet"):
+            assert code_review_model(None, recipe_can_run=True) == "sonnet-high-behavior"
 
-    def test_where_the_recipe_cannot_run_the_template_model_is_left_to_decide(self) -> None:
+    def test_where_the_recipe_cannot_run_its_model_runs_alone(self) -> None:
         with patch("squadron.cli.commands.review.get_config", return_value=None):
-            assert _code_review_model(None, recipe_can_run=False) is None
+            assert code_review_model(None, recipe_can_run=False) == "sonnet-high"
 
 
 class TestModelCLIFlag:

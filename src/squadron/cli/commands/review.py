@@ -55,6 +55,7 @@ from squadron.recipes.model_ref import (
     resolve_review_model_ref,
 )
 from squadron.recipes.recipe_search import production_recipe_dirs
+from squadron.review.default_reviewer import default_code_reviewer
 from squadron.review.document_target import DocumentKind, slice_for_document
 from squadron.review.git_utils import (
     DiffRangeUnresolvedError,
@@ -126,11 +127,6 @@ _VERDICT_COLORS: dict[Verdict, str] = {
     Verdict.FAIL: "red",
     Verdict.UNKNOWN: "dim",
 }
-
-#: What ``sq review code`` reviews a diff with when no flag or config names a model: the
-#: recipe P6 gates with. The ``code`` template's own model stays ``haiku-xhigh``, because it
-#: is part of the template hash and changing it would re-identify every stored stage (437).
-CODE_DIFF_REVIEW_MODEL = "sonnet-high-behavior"
 
 _MODEL_OPTION_HELP = (
     "Model override (e.g. opus, sonnet). A name that is not a known alias is "
@@ -695,7 +691,7 @@ def _configured_model(flag: str | None, template_name: str | None) -> str | None
     """The model a flag or config names: CLI flag → per-template config → global config.
 
     Per-template config keys follow the pattern ``default_model_{template}``
-    (e.g. ``default_model_arch``, ``default_model_code``).
+    (e.g. ``default_model_arch``).
     """
     if flag is not None:
         return flag
@@ -726,13 +722,10 @@ def _resolve_model(
     return None
 
 
-def _code_review_model(flag: str | None, *, recipe_can_run: bool) -> str | None:
-    """The model ``sq review code`` runs: flag and config as for any review, then the
-    line-pass recipe where it can run. ``None`` leaves the ``code`` template's own model."""
-    configured = _configured_model(flag, BuiltinReviewTemplate.CODE.value)
-    if configured is not None or not recipe_can_run:
-        return configured
-    return CODE_DIFF_REVIEW_MODEL
+def code_review_model(flag: str | None, *, recipe_can_run: bool) -> str:
+    """The model ``sq review code`` and ``sq review pr`` run: the one named on the command
+    line, otherwise the one code review default. No config key changes it."""
+    return flag if flag is not None else default_code_reviewer(recipe_can_run=recipe_can_run)
 
 
 def _run_revise_loop_if_requested(
@@ -1465,7 +1458,7 @@ def review_code(
         BuiltinReviewTemplate.CODE,
         slice_number,
         # --max needs a slice index, and a slice's diff range is what the recipe reviews.
-        model=_code_review_model(model, recipe_can_run=True),
+        model=code_review_model(model, recipe_can_run=True),
         revise_model=revise_model,
         max_rounds=max_rounds,
         cwd=cwd,
@@ -1611,9 +1604,9 @@ def review_code(
         output_path,
         verbosity,
         rules_content,
-        # A recipe is refused with no diff, --no-tools or --profile; those reviews keep the
-        # template's single reviewer.
-        model_flag=_code_review_model(
+        # A recipe is refused with no diff, --no-tools or --profile; those reviews run the
+        # recipe's model alone.
+        model_flag=code_review_model(
             model, recipe_can_run=bool(diff) and not no_tools and profile is None
         ),
         profile_flag=profile,

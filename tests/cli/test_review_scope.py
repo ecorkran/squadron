@@ -20,6 +20,9 @@ from squadron.cli.app import app
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.rules import RulesSource
 
+# These tests mock the single-model review call.
+pytestmark = pytest.mark.usefixtures("single_reviewer_code_default")
+
 
 @pytest.fixture
 def cli_runner() -> CliRunner:
@@ -79,10 +82,6 @@ def _config_reader(cwd_value: str):
             return cwd_value
         if key == "verbosity":
             return 0
-        if key == "default_model_code":
-            # These tests mock the single-model call; with no model named, a diff review
-            # would run the line-pass recipe.
-            return "haiku-xhigh"
         return None
 
     return mock_get_config

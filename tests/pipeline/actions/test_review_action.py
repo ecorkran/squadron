@@ -97,6 +97,7 @@ def _make_review_result(
 
 def _mock_template() -> ReviewTemplate:
     mock = MagicMock(spec=ReviewTemplate, name="code")
+    mock.name = "code"  # Mock's own name= argument sets no attribute
     mock.required_inputs = []
     mock.optional_inputs = []
     mock.judge = None
@@ -400,6 +401,7 @@ class TestReviewModelResolution:
         one — mirrors the fallback `sq review` already applies via its
         CLI-side cascade (cli/commands/review.py:_resolve_model)."""
         mock_tpl = _mock_template()
+        mock_tpl.name = "judge.test"  # not code, which has its own default
         mock_tpl.model = "opus"
         mock_get_template.return_value = mock_tpl
         mock_run_review.return_value = _make_review_result()
@@ -449,6 +451,7 @@ class TestReviewAliasParity:
         via_template_default: bool,
     ) -> None:
         mock_tpl = _mock_template()
+        mock_tpl.name = "judge.test"  # not code, which has its own default
         mock_tpl.model = "gated" if via_template_default else None
         mock_get_template.return_value = mock_tpl
         mock_run_review.return_value = _make_review_result()
@@ -836,6 +839,7 @@ class TestReviewErrors:
     ) -> None:
         """A template with no `model:` default must not mask the resolver error."""
         mock_tpl = _mock_template()
+        mock_tpl.name = "judge.test"  # not code, which has its own default
         mock_tpl.model = None
         mock_get_template.return_value = mock_tpl
 
@@ -917,6 +921,7 @@ class TestReviewErrors:
 
 def _mock_judge_template(judge: dict[str, object] | None = None) -> ReviewTemplate:
     mock = MagicMock(spec=ReviewTemplate, name="judge.test")
+    mock.name = "judge.test"  # Mock's own name= argument sets no attribute
     mock.required_inputs = []
     mock.optional_inputs = []
     mock.judge = judge if judge is not None else {"pass_floor": 75, "concerns_floor": 50}

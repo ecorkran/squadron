@@ -23,6 +23,9 @@ from squadron.review.git_utils import EmptyScopeCase, EmptyScopeError
 from squadron.review.models import ReviewResult, Verdict
 from squadron.review.rules import RulesSource
 
+# These tests mock the single-model review call.
+pytestmark = pytest.mark.usefixtures("single_reviewer_code_default")
+
 _PIPELINE = "squadron.pipeline.actions.review"
 
 

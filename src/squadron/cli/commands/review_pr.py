@@ -30,6 +30,7 @@ from squadron.cli.commands.review import (
     _resolve_save_outcome,  # pyright: ignore[reportPrivateUsage]
     _resolve_verbosity,  # pyright: ignore[reportPrivateUsage]
     _run_review_command,  # pyright: ignore[reportPrivateUsage]
+    code_review_model,
     load_review_rules_or_exit,
     review_app,
 )
@@ -467,7 +468,8 @@ def review_pr(
             output_path,
             verbosity,
             loaded_rules.content,
-            model_flag=model,
+            # A pull request always has a diff.
+            model_flag=code_review_model(model, recipe_can_run=not no_tools and profile is None),
             profile_flag=profile,
             no_tools=no_tools,
             failure_target=None,

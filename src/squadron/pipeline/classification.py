@@ -45,6 +45,7 @@ from squadron.recipes.model_ref import (
     template_takes_diff,
 )
 from squadron.recipes.recipe_search import production_recipe_dirs
+from squadron.review.default_reviewer import default_reviewer
 from squadron.review.profile_resolution import review_profile_source
 
 if TYPE_CHECKING:
@@ -150,18 +151,20 @@ def _collect_unknown_template(
 
 
 def _review_template_model_fallback(action_type: str, resolved_cfg: dict[str, object]) -> str | None:
-    """Return a review template's declared default ``model:``, if any.
+    """Return the review's default model, if any (``review/default_reviewer.py``).
 
     Mirrors the fallback ``ReviewAction._review`` applies at runtime
     (``pipeline/actions/review.py``): when the standard cascade is empty,
-    it retries model resolution against ``template.model``. That retry is
+    it retries model resolution against that default. That retry is
     call-site-local and invisible to ``ModelResolver.cascade_candidates()``,
     so the classification pre-scan must check it separately here or it
     will raise a false ``ClassificationError`` for pipelines that rely
     solely on a template's default model (slice 303 F002).
     """
     template = _review_template(action_type, resolved_cfg)
-    return template.model if template is not None else None
+    # Whether a recipe can run is not known before the step's inputs are; the recipe's own
+    # model classifies the same.
+    return default_reviewer(template, recipe_can_run=False) if template is not None else None
 
 
 class StepClass(StrEnum):

@@ -19,6 +19,9 @@ from squadron.review.models import ReviewResult, Verdict
 from squadron.review.profile_resolution import ReviewProfileSource
 from squadron.review.templates import ReviewTemplate
 
+# These tests mock the single-model review call.
+pytestmark = pytest.mark.usefixtures("single_reviewer_code_default")
+
 _P = "squadron.pipeline.actions.review"
 _CONFIG_PATH = "squadron.review.profile_resolution.get_config"
 # An alias whose own profile is not the sdk fallback, so ALIAS is distinguishable.
@@ -36,6 +39,7 @@ _SCENARIOS: dict[ReviewProfileSource, tuple[str | None, str | None, str | None, 
 
 def _template(profile: str | None) -> ReviewTemplate:
     template = MagicMock(spec=ReviewTemplate, name="code")
+    template.name = "code"  # Mock's own name= argument sets no attribute
     template.required_inputs = []
     template.optional_inputs = []
     template.judge = None

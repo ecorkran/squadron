@@ -16,6 +16,7 @@ import pytest
 
 from squadron.config import Settings
 from squadron.config.keys import CONFIG_KEYS
+from squadron.review.default_reviewer import CODE_REVIEW_MODEL
 from tests import _hermetic
 from tests.stats.repo_support import StatsRepo
 
@@ -213,3 +214,14 @@ def conventions_injected(monkeypatch: pytest.MonkeyPatch) -> None:
 def no_installed_guide_rules(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep this checkout's own installed guide rules out of reviews run by tests."""
     monkeypatch.setattr("squadron.review.rules.GUIDE_RULES_DIR", "no-guide-rules-in-tests")
+
+
+@pytest.fixture
+def single_reviewer_code_default() -> Iterator[None]:
+    """Keep a code review that names no model on a single reviewer.
+
+    For tests that mock the single-model review call, which the default recipe does not reach.
+    The default itself is covered in ``tests/review/test_default_reviewer.py``.
+    """
+    with patch("squadron.review.default_reviewer.CODE_REVIEW_RECIPE", CODE_REVIEW_MODEL):
+        yield

@@ -703,3 +703,22 @@ A larger set that no squadron reviewer was chosen on: `20261223-gauntlet/README.
 ### Decision
 
 Code review moved from `haiku-line-pass` to claude-sonnet-5-6 (high) on 2026-12-23, as the `sonnet-high-behavior` recipe: the same model and instructions with the category filter kept. The gain is large on the 123 (67 bugs) and small on our 50 (about 6). Not measured: the recipe's own gate, meaning how many P6 fix rounds it starts compared with `haiku-line-pass`.
+
+**What the decision covers** (2026-12-24, PM: one answer). One default for `sq review code` and `sq review pr`: claude-sonnet-5-6 (high) with squadron's instructions, unless `--model` or a pipeline file names another. The PR review had been left on claude-haiku-5-5 (xhigh). Design, task and architecture reviews keep their own defaults: section 24 found claude-sonnet-5-6 gains 1 to 4 of 82 flaws there for more money.
+
+### Squadron's reviewer against the built-in review, counted the same way (2026-12-24)
+
+Both on claude-sonnet-5-6 (high), one judge (claude-sonnet-5-5, whole findings). Earlier rows left out squadron's NOTE findings but scored the built-in's nits; the "with notes" rows score everything each reviewer wrote. No new reviews: 200 judge calls over stored ones.
+
+| Reviewer | 123 PRs, 289 bugs | Match a known bug | Comments a PR | Our 50 PRs, 139 bugs | Match a known bug | Price, 123 PRs |
+|---|---|---|---|---|---|---|
+| Squadron, all it wrote | 263 | 35% | 5.5 | 115, 114 | 27%, 27% | $0.31 |
+| Squadron, CONCERN and FAIL only | 252 | 49% | 3.9 | 108, 106 | 31%, 30% | $0.31 |
+| Built-in, limit of 10 | 256 | 41% | 5.2 | 97 | 29% | $0.28 |
+| Built-in, no limit | 271 | 41% | 5.6 | 111 | 28% | $0.29 |
+
+- Squadron with notes minus the built-in with no limit: -2.8 points (95% range -5.9 to +0.4) on the 123, +2.9 and +2.2 (-2.3 to +8.2) on our 50. A tie: each leads on one set and every range includes zero.
+- Squadron with notes minus the built-in with its limit, on the 123: +2.4 (-2.7 to +8.1).
+- On the 123 the no-limit row joins 112 reviews that never reached the limit with 11 rerun without it.
+- Decision: squadron's reviewer stays. It finds as much, its CONCERN and FAIL findings are the least noisy, and it already runs in `sq review` and the pipelines.
+- Scripts: `20261223-gauntlet/equal_prep.py`, `equal_table.py`.

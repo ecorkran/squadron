@@ -22,6 +22,9 @@ from squadron.review.models import (
     Verdict,
 )
 
+# These tests mock the single-model review call.
+pytestmark = pytest.mark.usefixtures("single_reviewer_code_default")
+
 
 @pytest.fixture
 def cli_runner() -> CliRunner:
@@ -87,18 +90,6 @@ def allow_any_scope():  # type: ignore[no-untyped-def]
     ambient state that would otherwise make results depend on the checkout.
     """
     with patch("squadron.cli.commands.review.assert_reviewable_scope"):
-        yield
-
-
-@pytest.fixture(autouse=True)
-def single_reviewer_code_default():  # type: ignore[no-untyped-def]
-    """Keep ``sq review code`` with no ``--model`` on a single reviewer.
-
-    These tests mock the single-model review call. On a diff the command defaults to the
-    line-pass recipe, which that mock does not reach; the default itself is covered in
-    ``tests/cli/test_review_recipe.py``.
-    """
-    with patch("squadron.cli.commands.review.CODE_DIFF_REVIEW_MODEL", "haiku-xhigh"):
         yield
 
 
