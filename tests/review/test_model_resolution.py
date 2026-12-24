@@ -89,7 +89,7 @@ class TestCodeReviewModel:
 
     def test_no_flag_and_no_config_gives_the_line_pass_recipe(self) -> None:
         with patch("squadron.cli.commands.review.get_config", return_value=None):
-            assert _code_review_model(None, recipe_can_run=True) == "haiku-line-pass"
+            assert _code_review_model(None, recipe_can_run=True) == "sonnet-high-behavior"
 
     def test_flag_wins(self) -> None:
         with patch("squadron.cli.commands.review.get_config", return_value=None):

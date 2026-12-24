@@ -7,7 +7,7 @@ params:
   issue-file: ""
   commit-to: target
   # review-model, max-revisions and the thresholds match implement.yaml.
-  review-model: haiku-line-pass
+  review-model: sonnet-high-behavior
   max-revisions: "2"
   pass-threshold: review.pass
   accept-threshold: review.concerns_or_better

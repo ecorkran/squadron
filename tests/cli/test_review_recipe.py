@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands import review_recipe as cli_review_recipe
+from squadron.cli.commands.review import CODE_DIFF_REVIEW_MODEL
 from squadron.core.finding_categories import ReviewCategory
 from squadron.metrology.errors import MetrologyStoreError
 from squadron.metrology.project_id import ProjectId, ProjectIdSource
@@ -324,26 +325,30 @@ def test_line_pass_review_ingest_records_no_not_gating_finding(
     assert "x-debt" not in summaries and "h-other" not in summaries
 
 
-def test_code_review_of_a_diff_with_no_model_runs_the_line_pass(
+def test_code_review_of_a_diff_with_no_model_runs_the_default_recipe(
     repo: Path, monkeypatch: pytest.MonkeyPatch, sink: FakeRecipeSink
 ) -> None:
-    scripted = ScriptedReviewCall(_line_pass_script())
+    script = {"sonnet-high": [review_result([H_GATE, X_DEBT], Verdict.FAIL)]}
+    scripted = ScriptedReviewCall(script)
     monkeypatch.setattr(recipe_review, "run_review_with_profile", scripted)
     result = _code(repo, "--diff", "HEAD~1")
     assert result.exit_code == 2, result.output
-    assert {call.alias for call in scripted.calls} == {"haiku-xhigh", "haiku"}
+    assert [call.alias for call in scripted.calls] == ["sonnet-high"]
     ((record, _raw),) = sink.writes
     assert record.keep_categories is not None
+    (review_file,) = _review_files(repo)
+    findings = review_file.read_text(encoding="utf-8").split("## Findings", 1)[1]
+    assert "h-gate" in findings and "x-debt" not in findings
 
 
-def test_max_with_no_model_builds_the_loop_with_the_line_pass(repo: Path) -> None:
+def test_max_with_no_model_builds_the_loop_with_the_default_recipe(repo: Path) -> None:
     with (
         patch("squadron.cli.commands.review.run_review_revise", return_value=0) as run,
         patch("squadron.cli.commands.review_revise._require_branch_preconditions"),
     ):
         result = CliRunner().invoke(app, ["review", "code", "941", "--max", "1"])
     assert result.exit_code == 0, result.output
-    assert run.call_args.args[2] == LINE_PASS
+    assert run.call_args.args[2] == CODE_DIFF_REVIEW_MODEL
 
 
 @pytest.mark.parametrize(

@@ -59,7 +59,7 @@ def test_implement_plan_params_and_shape() -> None:
     assert definition.params == {
         "plan": "required",
         "model": "sonnet",
-        "review-model": "haiku-line-pass",
+        "review-model": "sonnet-high-behavior",
         "max-revisions": "2",
         "pass-threshold": "review.pass",
         "accept-threshold": "review.concerns_or_better",
@@ -75,13 +75,13 @@ def test_implement_plan_params_and_shape() -> None:
 
 # (pipeline, the param that names its code reviewer, the shipped default) per D10 of slice 437.
 _CODE_REVIEWERS = [
-    ("P6", "review-model", "haiku-line-pass"),
-    ("implement", "review-model", "haiku-line-pass"),
-    ("implement-plan", "review-model", "haiku-line-pass"),
-    ("review", "model", "haiku-line-pass"),
+    ("P6", "review-model", "sonnet-high-behavior"),
+    ("implement", "review-model", "sonnet-high-behavior"),
+    ("implement-plan", "review-model", "sonnet-high-behavior"),
+    ("review", "model", "sonnet-high-behavior"),
     # P56 and P456 also review documents, so their code reviewer has its own param (#390).
-    ("P56", "code-review-model", "haiku-line-pass"),
-    ("P456", "code-review-model", "haiku-line-pass"),
+    ("P56", "code-review-model", "sonnet-high-behavior"),
+    ("P456", "code-review-model", "sonnet-high-behavior"),
 ]
 _CODE_REVIEWER_PARAM = {name: param for name, param, _ in _CODE_REVIEWERS}
 _DOCUMENT_REVIEWER_PARAM = "review-model"

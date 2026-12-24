@@ -76,7 +76,7 @@ sq review code [OPTIONS] [SLICE_NUMBER]
 | `--rules` | string | no | config `default_rules` | Path to additional rules file |
 | `--rules-dir` | string | no | — | Rules directory override |
 | `--no-rules` | flag | no | off | Suppress all rule injection |
-| `--model` | string | no | config, then `haiku-line-pass` | Model override (e.g. `opus`, `sonnet`) |
+| `--model` | string | no | config, then `sonnet-high-behavior` | Model override (e.g. `opus`, `sonnet`) |
 | `--profile` | string | no | config | Provider profile (`sdk`, `openrouter`, `openai`, `local`, …) |
 | `-v`, `--verbose` | count | no | config or `0` | Verbosity level |
 | `--output` | string | no | `terminal` | Output format |
@@ -86,7 +86,7 @@ sq review code [OPTIONS] [SLICE_NUMBER]
 
 A review of a diff (a slice number or `--diff`) moves each CONCERN or FAIL finding outside the changed lines to an `## Outside the change` table, where it does not set the verdict; see [Round scope](PIPELINES.md#round-scope).
 
-With no `--model` and no `default_model_code` or `default_model` in config, a review of a diff runs the `haiku-line-pass` recipe, the same code review `P6` gates with. A review with no diff (`--files` alone), with `--no-tools` or with `--profile` runs `haiku-xhigh`, because a recipe is refused there.
+With no `--model` and no `default_model_code` or `default_model` in config, a review of a diff runs the `sonnet-high-behavior` recipe, the same code review `P6` gates with. A review with no diff (`--files` alone), with `--no-tools` or with `--profile` runs `haiku-xhigh`, because a recipe is refused there.
 
 ```bash
 # Review a slice's own changes (the common case)

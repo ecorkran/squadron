@@ -231,7 +231,17 @@ def test_the_built_in_default_is_a_recipe_resolved_to_its_reviewers_models() -> 
     assert isinstance(recipe, RecipeRef)
     models = [bench_config(alias).model for alias in recipe.recipe.reviewers]
     assert reviewer == LoopReviewer(recipe.recipe.name, MODEL_JOIN.join(models), True)
-    assert len(models) > 1
+
+
+def test_a_recipe_of_two_reviewers_names_both_models() -> None:
+    definition = _with_default(REVIEWER_ALIAS)
+
+    reviewer = resolve_loop_reviewer(
+        "x", lambda _name: definition, classify_shipped_reviewer, bench_config
+    )
+
+    models = [bench_config(alias).model for alias in ("haiku-xhigh", "haiku")]
+    assert reviewer == LoopReviewer(REVIEWER_ALIAS, MODEL_JOIN.join(models), True)
 
 
 def test_an_alias_default_resolves_to_its_model_and_is_not_a_recipe() -> None:

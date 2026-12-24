@@ -37,6 +37,7 @@ COMMITTED = {
 SHIPPED = {
     "haiku-sol-luna",
     "haiku-solr-luna",
+    "sonnet-high-behavior",
     "haiku-line-pass",
     "haiku-line-pass-verified",
     "haiku-xhigh-x2",

@@ -124,7 +124,7 @@ class ScriptedProducer:
 
     def _write_state(self, record_id: str, actions: list[dict[str, object]], home: Path) -> None:
         state = run(record_id, [step(RUN_STEP, RUN_STEP, actions)], pipeline="P6")
-        declared = {"slice": 511, "review-model": "haiku-line-pass", "max-revisions": "2"}
+        declared = {"slice": 511, "review-model": "sonnet-high-behavior", "max-revisions": "2"}
         state = state.model_copy(update={"params": declared})
         path = runs_dir_under(home) / state_file_name(record_id)
         path.parent.mkdir(parents=True, exist_ok=True)

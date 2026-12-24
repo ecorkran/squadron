@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sq review pr --post --judge` has a second model check each `concern` and `fail` finding against the code, and posts without the ones it drops. Set the model with `sq config set review.pr_judge_model ALIAS`. It drops some real findings along with the false ones; the measured numbers are in [docs/COMMANDS.md](docs/COMMANDS.md#review-keys).
 
 ### Changed
+- `P6`, `P56`, `P456`, `implement`, `implement-plan`, `fix-reviewed`, the `review` pipeline and `sq review code` now review code with `sonnet-high-behavior`: one Sonnet 5.6 review at high effort, where only findings about how the code behaves set the verdict. On 123 public pull requests Sonnet 5.6 found 87% of the known bugs against 64% for `haiku-line-pass`, in a third of the time, at a list price of about $0.31 a review instead of $0.10. Set `review-model: haiku-line-pass` (`code-review-model` on `P56` and `P456`) for the previous reviewer.
 - When a code review finding contradicts the slice design or task file, the fix step in `P6`, `P56`, `P456`, `implement` and `implement-plan` now keeps the code as planned and answers the finding `intended`.
 
 ### Fixed

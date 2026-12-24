@@ -1,0 +1,9 @@
+# One sonnet-high reviewer; only findings about how the code behaves set the verdict.
+name: sonnet-high-behavior
+reviewers: [sonnet-high]
+keep_categories:
+  - correctness
+  - security-hygiene
+  - error-handling-observability
+  - consistency-rot
+  - type-contract-debt

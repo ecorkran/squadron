@@ -130,7 +130,7 @@ _VERDICT_COLORS: dict[Verdict, str] = {
 #: What ``sq review code`` reviews a diff with when no flag or config names a model: the
 #: recipe P6 gates with. The ``code`` template's own model stays ``haiku-xhigh``, because it
 #: is part of the template hash and changing it would re-identify every stored stage (437).
-CODE_DIFF_REVIEW_MODEL = "haiku-line-pass"
+CODE_DIFF_REVIEW_MODEL = "sonnet-high-behavior"
 
 _MODEL_OPTION_HELP = (
     "Model override (e.g. opus, sonnet). A name that is not a known alias is "

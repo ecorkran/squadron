@@ -23,6 +23,7 @@ from squadron.metrology.benchmark_replay_models import ImplementationReplay
 from squadron.metrology.grade_records import ImplementationGrade
 from squadron.metrology.grade_store import GradeRecordStore
 from squadron.metrology.slice_case_store import SliceCaseRecordStore
+from squadron.models.aliases import resolve_model_alias
 from squadron.pipeline.until import UNTIL_FLAG
 from tests.benchmark.slice_pipeline_grading import (
     GradedRun,
@@ -110,7 +111,7 @@ def test_each_replay_ran_the_producer_in_its_own_tree_with_the_run_id(world: Sli
 
 
 def test_a_committed_replay_records_the_recipe_review_loop_of_p6(world: SliceWorld) -> None:
-    """The loop's reviewer is P6's own default: a recipe, named with its reviewers' models and
+    """The loop's reviewer is P6's own default: a recipe, named with its reviewer's model and
     sending no single effort."""
     committed = [
         replay for _, replay in world.replays_with_ids() if replay.outcome is ProducerOutcome.COMMITTED
@@ -119,8 +120,8 @@ def test_a_committed_replay_records_the_recipe_review_loop_of_p6(world: SliceWor
     assert committed
     for replay in committed:
         assert replay.review_loop is not None
-        assert replay.review_loop.reviewer_alias == "haiku-line-pass"
-        assert "+" in replay.review_loop.reviewer_model
+        assert replay.review_loop.reviewer_alias == "sonnet-high-behavior"
+        assert replay.review_loop.reviewer_model == resolve_model_alias("sonnet-high")[0]
         assert replay.review_loop.effort_sent is None
 
 
