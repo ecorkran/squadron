@@ -2,7 +2,7 @@
 docType: devlog
 project: squadron
 dateCreated: 20260218
-dateUpdated: 20261223
+dateUpdated: 20261224
 ---
 
 # Development Log
@@ -10,6 +10,12 @@ dateUpdated: 20261223
 A lightweight, append-only record of development activity. Newest entries first.
 
 Older entries: project-documents/user/archive/devlog/ (one file per quarter).
+
+## 20261224
+
+### Release 0.26.2
+
+- **Contents:** slice 389 (`sq review pr --post --judge`, merged at 70aed072); #427 (`sq pr create` on non-slice branches); one default reviewer for code and pull request reviews, Sonnet 5.6 at high effort, with the `default_model_code` config key removed; Opus 5.6 as the pipelines' code writer; the fix step treats the plan as binding; benchmark grading fixes.
 
 ## 20261223
 
