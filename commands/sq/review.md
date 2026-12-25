@@ -1,3 +1,5 @@
+Reviews a design, task plan, code change or pull request and returns a verdict with findings.
+
 Run a review using squadron.
 
 ## Input parsing

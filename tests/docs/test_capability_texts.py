@@ -1,4 +1,7 @@
-"""Every shipped command is accounted for in ``capabilities.toml`` (slice 480 D1, D3)."""
+"""``capabilities.toml`` accounts for every shipped command, and the texts carry its sentences.
+
+Slice 480 D1, D3 and D4.
+"""
 
 from __future__ import annotations
 
@@ -14,9 +17,15 @@ from squadron.cli.app import app
 from squadron.cli.commands.install import get_commands_source
 from squadron.skills.pack_layouts import SKILL_FILE
 from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
+from tests.docs.capability_texts import (
+    TextChecker,
+    check_claude_commands,
+    find_mismatches,
+)
 
 _CATALOG = load_capabilities()
 _COMMANDS_DIR = get_commands_source()
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 # ---------------------------------------------------------------------------
@@ -141,3 +150,51 @@ def test_an_unusable_sq_command_is_named(entry: str, problem: str) -> None:
 def test_a_group_that_works_without_a_subcommand_passes() -> None:
     onboard = next(c for c in _CATALOG.capabilities if "sq onboard" in c.commands)
     assert unusable_cli_commands(_CATALOG.model_copy(update={"capabilities": (onboard,)})) == []
+
+
+# ---------------------------------------------------------------------------
+# The texts carry the sentences
+# ---------------------------------------------------------------------------
+
+_CHECKERS: tuple[TextChecker, ...] = (check_claude_commands,)
+
+
+def test_every_text_carries_its_sentences() -> None:
+    mismatches = find_mismatches(_CATALOG, _CHECKERS, _REPO_ROOT)
+    assert not mismatches, "\n" + "\n".join(str(mismatch) for mismatch in mismatches)
+
+
+def _only(name: str) -> CapabilityCatalog:
+    """The shipped catalog cut down to one capability, for made-up texts."""
+    kept = tuple(c for c in _CATALOG.capabilities if c.name == name)
+    assert kept, f"no capability named {name}"
+    return _CATALOG.model_copy(update={"capabilities": kept})
+
+
+def _write_text(root: Path, relative: str, text: str) -> None:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_a_sentence_wrapped_in_a_command_file_is_a_mismatch(tmp_path: Path) -> None:
+    catalog = _only("watch-run")
+    wrapped = catalog.capabilities[0].does.replace(" then ", "\nthen ")
+    _write_text(tmp_path, "commands/sq/monitor.md", f"{wrapped}\n\nThe body.\n")
+    [mismatch] = find_mismatches(catalog, [check_claude_commands], tmp_path)
+    assert mismatch.file == "commands/sq/monitor.md"
+    assert mismatch.capability == "watch-run"
+    assert mismatch.expected == catalog.capabilities[0].does
+
+
+def test_blank_lines_before_the_sentence_are_fine(tmp_path: Path) -> None:
+    catalog = _only("watch-run")
+    text = f"\n  \n{catalog.capabilities[0].does}\n\nThe body.\n"
+    _write_text(tmp_path, "commands/sq/monitor.md", text)
+    assert find_mismatches(catalog, [check_claude_commands], tmp_path) == []
+
+
+def test_a_missing_command_file_is_a_mismatch(tmp_path: Path) -> None:
+    [mismatch] = find_mismatches(_only("watch-run"), [check_claude_commands], tmp_path)
+    assert mismatch.file == "commands/sq/monitor.md"
+    assert mismatch.problem == "is missing"

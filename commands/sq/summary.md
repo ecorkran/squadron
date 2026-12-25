@@ -1,3 +1,5 @@
+Saves a summary of the current session, or loads a saved one into a new session.
+
 Generate a summary of this conversation for manual context reset, saved to a file and optionally copied to the clipboard.
 
 ## Input parsing

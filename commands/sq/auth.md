@@ -1,3 +1,5 @@
+Shows which providers, tools and commands squadron can use on this machine.
+
 Run an auth command using squadron.
 
 ## Input parsing

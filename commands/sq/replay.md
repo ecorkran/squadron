@@ -1,3 +1,5 @@
+Compares models by having each redo a past slice design or task breakdown.
+
 Run the following command and display the results:
 
 `sq replay $ARGUMENTS`

@@ -115,26 +115,27 @@ usageByModel:
 
 ## Task 5 — Claude Code commands
 
-- [ ] **5.1 Write the comparison** in `tests/docs/capability_texts.py` (D4)
-  - [ ] `find_mismatches()` takes the catalog and the sets of texts to compare, and returns every mismatch with its file, capability and expected sentence. The test joins them into one failure message
-  - [ ] First set of texts: the Claude Code commands. The first non-blank line of each listed command's file contains the capability's whole `does` sentence
-- [ ] **5.2 Add the sentence to each command file** (D5): it becomes the first line, then a blank line, then the existing opening line. Nothing else in the file changes and no frontmatter is added
-  - [ ] `commands/sq/analysis.md`
-  - [ ] `commands/sq/auth.md`
-  - [ ] `commands/sq/benchmark.md`
-  - [ ] `commands/sq/monitor.md`
-  - [ ] `commands/sq/onboard.md`
-  - [ ] `commands/sq/pr.md`
-  - [ ] `commands/sq/replay.md`
-  - [ ] `commands/sq/review.md`
-  - [ ] `commands/sq/run.md`
-  - [ ] `commands/sq/stats.md`
-  - [ ] `commands/sq/summary.md`
-- [ ] **5.3 Test it**
-  - [ ] The eleven shipped files match
-  - [ ] A made-up command file whose sentence wraps over two lines is a mismatch; one with blank lines before the sentence is not
-  - [ ] In `tests/cli/test_benchmark_slash_command.py`, the assertion that the file starts with "Run the following command and display the results:" becomes an assertion that the line is present (D5)
-  - [ ] `tests/cli/test_command_gate_text.py`, `test_command_surface.py`, `test_run_md_actions.py` and `test_onboard_surfaces.py` pass unchanged
+- [x] **5.1 Write the comparison** in `tests/docs/capability_texts.py` (D4)
+  - [x] `find_mismatches()` takes the catalog and the sets of texts to compare, and returns every mismatch with its file, capability and expected sentence. The test joins them into one failure message
+  - [x] First set of texts: the Claude Code commands. The first non-blank line of each listed command's file contains the capability's whole `does` sentence
+- [x] **5.2 Add the sentence to each command file** (D5): it becomes the first line, then a blank line, then the existing opening line. Nothing else in the file changes and no frontmatter is added
+  - [x] `commands/sq/analysis.md`
+  - [x] `commands/sq/auth.md`
+  - [x] `commands/sq/benchmark.md`
+  - [x] `commands/sq/monitor.md`
+  - [x] `commands/sq/onboard.md`
+  - [x] `commands/sq/pr.md`
+  - [x] `commands/sq/replay.md`
+  - [x] `commands/sq/review.md`
+  - [x] `commands/sq/run.md`
+  - [x] `commands/sq/stats.md`
+  - [x] `commands/sq/summary.md`
+- [x] **5.3 Test it**
+  - [x] The eleven shipped files match
+  - [x] A made-up command file whose sentence wraps over two lines is a mismatch; one with blank lines before the sentence is not
+  - [x] In `tests/cli/test_benchmark_slash_command.py`, the assertion that the file starts with "Run the following command and display the results:" becomes an assertion that the line is present (D5)
+    - Changed assertion: `test_the_file_still_just_runs_the_command_with_the_arguments` now checks that the line is present, because D5 puts the sentence first
+  - [x] `tests/cli/test_command_gate_text.py`, `test_command_surface.py`, `test_run_md_actions.py` and `test_onboard_surfaces.py` pass unchanged
 
 **Commit**: `feat: open each Claude Code command with what it does`
 

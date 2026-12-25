@@ -1,3 +1,5 @@
+Compares models by having each redo the code of completed slices, then ranks them.
+
 Run the following command and display the results:
 
 `sq benchmark $ARGUMENTS`

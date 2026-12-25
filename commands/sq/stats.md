@@ -1,3 +1,5 @@
+Reports the tokens, time and cost that runs and reviews spent.
+
 Run the following command and display the results:
 
 `sq stats $ARGUMENTS`
