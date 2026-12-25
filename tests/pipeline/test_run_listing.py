@@ -25,7 +25,7 @@ from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.run_listing import RunListing, RunSummary, list_run_summaries
 from squadron.pipeline.run_liveness import RunLiveness, process_alive
 from squadron.pipeline.run_resume import ResumeKind, ResumePoint, ResumeProblem
-from squadron.pipeline.state import ActiveItem, StateManager
+from squadron.pipeline.state import ActiveItem, RunState, StateManager
 from tests.pipeline.liveness_support import exited_pid
 from tests.pipeline.run_listing_support import (
     EACH_STEP,
@@ -68,7 +68,7 @@ def _list(
     *,
     include_all: bool = False,
     pipeline: str | None = None,
-    load_definition: Counting[[str], PipelineDefinition] | None = None,
+    load_definition: Counting[[RunState], PipelineDefinition] | None = None,
     load_report: Counting[[Path], BatchReport] | None = None,
 ) -> list[RunSummary]:
     return _listing(
@@ -87,7 +87,7 @@ def _listing(
     *,
     include_all: bool = False,
     pipeline: str | None = None,
-    load_definition: Counting[[str], PipelineDefinition] | None = None,
+    load_definition: Counting[[RunState], PipelineDefinition] | None = None,
     load_report: Counting[[Path], BatchReport] | None = None,
     process_alive: Callable[[int], bool | None] = process_alive,
 ) -> RunListing:
@@ -179,8 +179,8 @@ class TestDefinitionLoading:
     def test_other_loader_errors_propagate(self, sm: StateManager, pipelines: Path) -> None:
         pause_at(sm, begin(sm, "steps"), STEP_NAMES[0])
 
-        def explode(name: str) -> PipelineDefinition:
-            raise RuntimeError(name)
+        def explode(state: RunState) -> PipelineDefinition:
+            raise RuntimeError(state.pipeline)
 
         with pytest.raises(RuntimeError, match="steps"):
             list_run_summaries(sm, pipeline=None, include_all=False, load_definition=explode)
@@ -195,7 +195,7 @@ class TestStepResume:
     def test_paused_run_resumes_at_the_paused_step(self, sm: StateManager, pipelines: Path) -> None:
         run_id = begin(sm, "steps")
         pause_at(sm, run_id, STEP_NAMES[1], done=[STEP_NAMES[0]])
-        definition = definition_loader(pipelines)("steps")
+        definition = definition_loader(pipelines)(sm.load(run_id))
 
         summary = _only(_list(sm, pipelines))
 
@@ -206,7 +206,7 @@ class TestStepResume:
     def test_failed_run_resumes_at_the_failed_step(self, sm: StateManager, pipelines: Path) -> None:
         run_id = begin(sm, "steps")
         fail_at(sm, run_id, STEP_NAMES[2], done=STEP_NAMES[:2])
-        definition = definition_loader(pipelines)("steps")
+        definition = definition_loader(pipelines)(sm.load(run_id))
 
         summary = _only(_list(sm, pipelines))
 

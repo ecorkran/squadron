@@ -8,12 +8,15 @@ import pytest
 
 from squadron.pipeline.loader import project_pipelines_dir
 from squadron.pipeline.run_resume import (
+    DefinitionCache,
     RunDirectoryUnknownError,
     load_run_definition,
+    run_definition_loader,
 )
 from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.run_listing_support import (
     STEP_NAMES,
+    Counting,
     write_batch_pipeline,
     write_step_pipeline,
 )
@@ -109,3 +112,32 @@ class TestLoadRunDefinition:
         assert load_run_definition(_run_in(sm, gone, "p4"), None).name == "p4"
         with pytest.raises(FileNotFoundError):
             load_run_definition(_run_in(sm, gone), None)
+
+
+class TestDefinitionCache:
+    def test_one_name_in_two_directories_is_two_pipelines_and_one_failure(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        project = _step_project(tmp_path / "one")
+        for name in ("two", "three"):
+            (tmp_path / name).mkdir()
+        loader = Counting(run_definition_loader(None))
+        cache = DefinitionCache(loader)
+        found = _run_in(sm, project)
+
+        assert cache.get(found) is cache.get(found)
+        assert [cache.get(_run_in(sm, tmp_path / name)) for name in ("two", "three")] == [None, None]
+        assert len(loader.calls) == 3
+        assert list(cache.failures) == ["steps"]
+
+    def test_undecodable_text_is_a_pipeline_that_does_not_load(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        project = _step_project(tmp_path / "one")
+        (project_pipelines_dir(project) / "steps.yaml").write_bytes(b"description: \xff\n")
+
+        assert DefinitionCache(run_definition_loader(None)).get(_run_in(sm, project)) is None
+
+    def test_an_unknown_directory_passes_through(self, sm: StateManager, elsewhere: Path) -> None:
+        with pytest.raises(RunDirectoryUnknownError):
+            DefinitionCache(run_definition_loader(None)).get(_run_in(sm, None))

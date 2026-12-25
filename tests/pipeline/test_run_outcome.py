@@ -17,11 +17,14 @@ from squadron.pipeline.models import ActionResult, PipelineDefinition
 from squadron.pipeline.parent_conflict import ParentConflictPause
 from squadron.pipeline.pause_kind import CheckpointKind, checkpoint_kind
 from squadron.pipeline.run_outcome import run_outcome, usage_limit_resets_at
+from squadron.pipeline.run_resume import RunDirectoryUnknownError
 from squadron.pipeline.run_wait import WaitOutcome
-from squadron.pipeline.state import StateManager
+from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.pause_support import (
     action,
+    begin_run,
     loop_definition,
+    paused_run,
     review,
     run_pipeline,
     single,
@@ -55,7 +58,7 @@ async def test_an_unloadable_pipeline_leaves_max_rounds_unknown(tmp_path: Path) 
     definition = loop_definition()
     sm, run_id = await run_pipeline(tmp_path, definition, {"review": action([review("FAIL")] * 2)})
 
-    def missing(_: str) -> PipelineDefinition:
+    def missing(_: RunState) -> PipelineDefinition:
         raise FileNotFoundError("gone")
 
     checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), missing)["checkpoint"]
@@ -135,7 +138,7 @@ def test_an_unreadable_run_carries_only_its_id_and_outcome() -> None:
 
 def test_cli_json_with_zero_timeout_on_a_running_run(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
 
     with patch("squadron.cli.commands.runs.StateManager", return_value=sm):
         result = runner.invoke(app, ["runs", "wait", run_id, "--timeout", "0", "--json"])
@@ -271,7 +274,7 @@ def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
     """The record wins over action results, and over ``loop_exhausted`` (slice 438 D5)."""
     definition = loop_definition()
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(
         run_id,
         StepResult(
@@ -300,7 +303,7 @@ def test_a_parent_conflict_pause_reports_its_own_question_review_and_round(
 
 def test_a_pause_with_no_conflict_record_and_no_markers_is_other(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(
         run_id,
         StepResult(
@@ -391,7 +394,7 @@ async def test_usage_limit_reset_time_comes_from_the_state(tmp_path: Path) -> No
 def _checkpoint_of(tmp_path: Path, step: StepResult) -> dict[str, object]:
     definition = loop_definition()
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(run_id, step)
     doc = run_outcome(run_id, WaitOutcome.PAUSED, sm.load(run_id), lambda _: definition)
     checkpoint = doc["checkpoint"]
@@ -440,7 +443,7 @@ def test_other_pauses_report_no_convergence(
 
 def test_an_old_state_files_exhausted_loop_is_still_loop_exhausted(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     step = StepResult(
         step_name="revise-code",
         step_type="loop",
@@ -466,7 +469,7 @@ def test_each_review_entry_counts_its_findings(
     counted.findings = [{"severity": s} for s in ("fail", "concern", "concern", "note")]
     unknown.findings = [{"severity": "blocker"}]
     sm = StateManager(runs_dir=tmp_path / "runs")
-    run_id = sm.init_run("outcome", {})
+    run_id = begin_run(sm)
     sm.record_step_completed(
         run_id,
         StepResult(
@@ -487,3 +490,24 @@ def test_each_review_entry_counts_its_findings(
         None,
     ]
     assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def _without_directory(state: RunState) -> RunState:
+    return state.model_copy(update={"working_directory": None})
+
+
+def test_a_run_without_a_directory_is_refused_until_one_is_given(tmp_path: Path) -> None:
+    sm = StateManager(runs_dir=tmp_path / "runs")
+    run_id, _ = paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)
+    recorded = sm.load(run_id)
+    state = _without_directory(recorded)
+    assert recorded.working_directory is not None
+
+    with pytest.raises(RunDirectoryUnknownError, match=run_id):
+        run_outcome(run_id, WaitOutcome.PAUSED, state)
+    given = Path(recorded.working_directory)
+    checkpoint = run_outcome(run_id, WaitOutcome.PAUSED, state, unrecorded_directory=given)[
+        "checkpoint"
+    ]
+
+    assert isinstance(checkpoint, dict) and checkpoint["max_rounds"] == 2

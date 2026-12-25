@@ -41,12 +41,12 @@ from squadron.pipeline.until import narrow_until_for_params
 
 _logger = logging.getLogger(__name__)
 
-DefinitionLoader = Callable[[str], PipelineDefinition]
+DefinitionLoader = Callable[[RunState], PipelineDefinition]
 ReportLoader = Callable[[Path], BatchReport]
 
 # What a definition load may raise for a pipeline that is missing or broken (D7): the
 # set discover_pipelines narrows to. Anything else propagates.
-_DEFINITION_ERRORS = (OSError, yaml.YAMLError, ValidationError)
+_DEFINITION_ERRORS = (OSError, UnicodeDecodeError, yaml.YAMLError, ValidationError)
 
 
 class RunDirectoryUnknownError(Exception):
@@ -122,11 +122,15 @@ _NOTHING_TO_RESUME: _Resolution = (None, None)
 
 
 class DefinitionCache:
-    """Loads each pipeline at most once per listing call (D12); failures are remembered."""
+    """Loads each pipeline of each directory at most once per command (199 D12, 481 D8).
+
+    Failures are remembered too. ``RunDirectoryUnknownError`` is not one: it passes through.
+    """
 
     def __init__(self, load_definition: DefinitionLoader) -> None:
         self._load = load_definition
-        self._definitions: dict[str, PipelineDefinition] = {}
+        # Keyed by load target and recorded directory; None for one that does not load.
+        self._definitions: dict[tuple[str, str | None], PipelineDefinition | None] = {}
         self._failures: dict[str, str] = {}  # pipeline -> why it could not be loaded
 
     @property
@@ -134,20 +138,26 @@ class DefinitionCache:
         return dict(self._failures)
 
     def get(self, state: RunState) -> PipelineDefinition | None:
-        """The run's definition, or ``None`` when it cannot be loaded.
+        """The run's whole definition, or ``None`` when it cannot be loaded.
 
         A failure is logged once per pipeline at DEBUG; the CLI reports it in one
         summary line rather than per run (174 D10).
         """
-        name = state.load_target
-        if name not in self._definitions and name not in self._failures:
+        key = (state.load_target, state.working_directory)
+        if key not in self._definitions:
             try:
-                self._definitions[name] = self._load(name)
+                self._definitions[key] = self._load(state)
             except _DEFINITION_ERRORS as exc:
                 # Renamed, deleted or broken pipeline: the row shows a marker (D7).
-                self._failures[name] = str(exc)
-                _logger.debug("pipeline %s unavailable: %s", name, exc)
-        return self._definitions.get(name)
+                self._definitions[key] = None
+                self._failures[state.load_target] = str(exc)
+                _logger.debug("pipeline %s unavailable: %s", state.load_target, exc)
+        return self._definitions[key]
+
+
+def run_definition_loader(unrecorded_directory: Path | None) -> DefinitionLoader:
+    """``load_run_definition`` with the directory for runs that recorded none."""
+    return lambda state: load_run_definition(state, unrecorded_directory)
 
 
 def resolve_resume(

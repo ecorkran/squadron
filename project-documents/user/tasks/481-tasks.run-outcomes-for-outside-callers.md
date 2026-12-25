@@ -132,19 +132,19 @@ usageByModel:
 
 ## Task 6 — Use it in `sq runs` (D8)
 
-- [ ] **6.1 Change `DefinitionLoader` to take a `RunState`**
-  - [ ] `DefinitionCache` keys by load target and recorded directory. `failures` still returns one entry per pipeline name
-  - [ ] It treats `UnicodeDecodeError` as a pipeline that does not load, and lets `RunDirectoryUnknownError` through
-- [ ] **6.2 Update the callers of the loader type**
-  - [ ] `run_outcome()` and `list_run_summaries()` take `load_definition: DefinitionLoader | None = None` and `unrecorded_directory: Path | None = None`. Without a loader they use `load_run_definition()`
-  - [ ] `run_outcome()` raises `RunDirectoryUnknownError` and returns no document
-  - [ ] `plan_prune()` keeps its required loader argument
-  - [ ] `cli/commands/runs.py`: `wait`, `list` and `prune` pass the shell's directory
-- [ ] **6.3 Test it**
-  - [ ] `sq runs wait --json` from another directory gives `max_rounds` for a project's own pipeline
-  - [ ] A default prune from another directory keeps a completed run whose pipeline loads from its recorded directory, and removes a run whose pipeline is found nowhere
-  - [ ] A default prune from the project keeps a completed run of the project's own pipeline whose recorded directory, a removed worktree, is gone
-  - [ ] Runs in `test_run_outcome.py` record a working directory, as the design's Technical Requirements say
+- [x] **6.1 Change `DefinitionLoader` to take a `RunState`**
+  - [x] `DefinitionCache` keys by load target and recorded directory. `failures` still returns one entry per pipeline name
+  - [x] It treats `UnicodeDecodeError` as a pipeline that does not load, and lets `RunDirectoryUnknownError` through
+- [x] **6.2 Update the callers of the loader type**
+  - [x] `run_outcome()` and `list_run_summaries()` take `load_definition: DefinitionLoader | None = None` and `unrecorded_directory: Path | None = None`. Without a loader they use `load_run_definition()`
+  - [x] `run_outcome()` raises `RunDirectoryUnknownError` and returns no document
+  - [x] `plan_prune()` keeps its required loader argument
+  - [x] `cli/commands/runs.py`: `wait`, `list` and `prune` pass the shell's directory
+- [x] **6.3 Test it**
+  - [x] `sq runs wait --json` from another directory gives `max_rounds` for a project's own pipeline
+  - [x] A default prune from another directory keeps a completed run whose pipeline loads from its recorded directory, and removes a run whose pipeline is found nowhere
+  - [x] A default prune from the project keeps a completed run of the project's own pipeline whose recorded directory, a removed worktree, is gone
+  - [x] Runs in `test_run_outcome.py` record a working directory, as the design's Technical Requirements say
 
 **Commit**: `fix: look up a run's pipeline from the directory it started in`
 

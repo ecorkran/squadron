@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
@@ -24,7 +25,6 @@ from squadron.pipeline.failure_kind import (
     AGENT_TEXT_KEY,
     USAGE_LIMIT_RESETS_AT_KEY,
 )
-from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.pause_kind import (
     action_metadata,
     action_outputs,
@@ -35,7 +35,7 @@ from squadron.pipeline.pause_kind import (
     paused_step,
 )
 from squadron.pipeline.run_liveness import RunLiveness
-from squadron.pipeline.run_resume import DefinitionLoader
+from squadron.pipeline.run_resume import DefinitionLoader, run_definition_loader
 from squadron.pipeline.run_wait import WaitOutcome
 from squadron.pipeline.state import RunState, StepState
 from squadron.pipeline.steps import StepTypeName
@@ -47,14 +47,18 @@ def run_outcome(
     run_id: str,
     outcome: WaitOutcome,
     state: RunState | None,
-    load_definition: DefinitionLoader = load_pipeline,
+    load_definition: DefinitionLoader | None = None,
     *,
     liveness: RunLiveness | None = None,
+    unrecorded_directory: Path | None = None,
 ) -> dict[str, object]:
     """The outcome document for *run_id*; *state* is ``None`` when it could not be read.
 
     *liveness* is what the wait last saw of a run still ``running``.
+    *unrecorded_directory* is where the pipeline of a run without a directory is looked
+    up; without one, ``RunDirectoryUnknownError`` is raised for such a run (481 D8).
     """
+    load_definition = load_definition or run_definition_loader(unrecorded_directory)
     doc: dict[str, object] = {"run_id": run_id, "outcome": outcome.value}
     if state is None:
         return doc
@@ -221,7 +225,7 @@ def _review_file(step: StepState) -> str | None:
 def _max_rounds(state: RunState, step_name: str, load_definition: DefinitionLoader) -> int | None:
     """The loop's configured ``max``, resolved against the run's params; ``None`` if unknown."""
     try:
-        definition = load_definition(state.load_target)
+        definition = load_definition(state)
     except (FileNotFoundError, ValidationError, yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
         # The outcome is still reportable; the round limit is reported as unknown.
         _logger.warning(

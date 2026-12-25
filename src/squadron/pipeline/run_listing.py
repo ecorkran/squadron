@@ -12,10 +12,10 @@ from __future__ import annotations
 import socket
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus
-from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.run_liveness import (
     LivenessAssessment,
     ProcessCheck,
@@ -30,6 +30,7 @@ from squadron.pipeline.run_resume import (
     ResumePoint,
     ResumeProblem,
     resolve_resume,
+    run_definition_loader,
 )
 from squadron.pipeline.state import RUNNING_STATUS, ActiveItem, RunState, StateManager
 
@@ -69,7 +70,8 @@ def list_run_summaries(
     *,
     pipeline: str | None,
     include_all: bool,
-    load_definition: DefinitionLoader = load_pipeline,
+    load_definition: DefinitionLoader | None = None,
+    unrecorded_directory: Path | None = None,
     load_report: ReportLoader = BatchReport.load,
     now: datetime | None = None,
     hostname: str | None = None,
@@ -80,7 +82,11 @@ def list_run_summaries(
     Unless *include_all*, only running runs and runs with a resume point or a
     problem are kept: a problem means resumability could not be determined, which
     is never hidden, and a running run is the one a user most wants to check on.
+
+    *unrecorded_directory* is where the pipeline of a run without a directory is looked
+    up (481 D8).
     """
+    load_definition = load_definition or run_definition_loader(unrecorded_directory)
     definitions = DefinitionCache(load_definition)
     runs = state_manager.list_runs(pipeline=pipeline.lower() if pipeline else None)
     assessed_at = datetime.now(UTC) if now is None else now

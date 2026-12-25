@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import socket
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import typer
 
@@ -15,7 +16,6 @@ from squadron.cli.run_views import (
     unavailable_details,
     unavailable_summary,
 )
-from squadron.pipeline.loader import load_pipeline
 from squadron.pipeline.run_listing import list_run_summaries, listing_document
 from squadron.pipeline.run_liveness import LivenessAssessment, assess_liveness
 from squadron.pipeline.run_outcome import run_outcome
@@ -28,6 +28,7 @@ from squadron.pipeline.run_prune import (
     parse_duration,
     plan_prune,
 )
+from squadron.pipeline.run_resume import run_definition_loader
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, orphaned_message, wait_for_run
 from squadron.pipeline.state import RunState, StateManager
 
@@ -55,7 +56,9 @@ def list_runs(
     ),
 ) -> None:
     """List running and resumable runs, newest first: where each is, or where it resumes."""
-    listing = list_run_summaries(StateManager(), pipeline=pipeline, include_all=include_all)
+    listing = list_run_summaries(
+        StateManager(), pipeline=pipeline, include_all=include_all, unrecorded_directory=Path.cwd()
+    )
     if as_json:
         typer.echo(json.dumps(listing_document(listing), indent=2))
     else:
@@ -108,7 +111,13 @@ def wait(
     result = wait_for_run(state_manager, run_id, timeout=timeout, after=_seen_at(after))
     outcome = result.outcome
     if as_json:
-        document = run_outcome(run_id, outcome, result.state, liveness=result.liveness)
+        document = run_outcome(
+            run_id,
+            outcome,
+            result.state,
+            liveness=result.liveness,
+            unrecorded_directory=Path.cwd(),
+        )
         typer.echo(json.dumps(document, indent=2))
     elif outcome in _STATUS_PANEL_OUTCOMES and result.state is not None:
         render_run_status(result.state)
@@ -179,7 +188,7 @@ def prune(
             pipeline=pipeline,
             older_than=age,
             now=now,
-            load_definition=load_pipeline,
+            load_definition=run_definition_loader(Path.cwd()),
             assess=assess,
         )
     except PruneUsageError as exc:

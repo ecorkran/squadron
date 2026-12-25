@@ -18,11 +18,13 @@ from typer.testing import CliRunner
 from squadron.cli.app import app
 from squadron.cli.commands import runs
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.run_prune import parse_duration
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, WaitResult, orphaned_message
 from squadron.pipeline.state import StateManager
 from tests.pipeline.liveness_support import exited_pid
+from tests.pipeline.pause_support import paused_run
 from tests.pipeline.run_listing_support import (
     STEP_NAMES,
     begin,
@@ -243,6 +245,18 @@ class TestRunsWait:
 
         assert json.loads(result.stdout)["liveness"] == "unowned"
 
+    def test_a_projects_own_pipeline_is_found_from_another_directory(
+        self, sm: StateManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        run_id, _ = paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)
+        (tmp_path / "elsewhere").mkdir()
+        monkeypatch.chdir(tmp_path / "elsewhere")
+
+        result = CliRunner().invoke(app, ["runs", "wait", run_id, "--timeout", "0", "--json"])
+
+        assert json.loads(result.stdout)["checkpoint"]["max_rounds"] == 2
+        assert result.stderr == f"sq runs wait: run {run_id} paused\n"
+
     def test_orphaned_run_exits_8_naming_the_process(self, sm: StateManager) -> None:
         pid = exited_pid()
         run_id = begin_owned(sm, "steps", pid)
@@ -332,6 +346,31 @@ class TestRunsPrune:
         assert paused not in _prune().stdout
         assert paused in _prune(paused).stdout
         assert paused in _prune("--status", "paused").stdout
+
+    def _completed_in(self, sm: StateManager, directory: Path, pipeline: str) -> str:
+        run_id = sm.init_run(pipeline, {}, working_directory=str(directory))
+        end(sm, run_id, ExecutionStatus.COMPLETED)
+        return run_id
+
+    def test_default_prune_from_elsewhere_keeps_a_run_whose_project_has_its_pipeline(
+        self, sm: StateManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        kept = self._completed_in(sm, tmp_path, "steps")
+        gone = self._completed_in(sm, tmp_path, "gone")
+        (tmp_path / "elsewhere").mkdir()
+        monkeypatch.chdir(tmp_path / "elsewhere")
+
+        result = _prune("--yes")
+
+        assert "Removed 1 run(s)." in result.stdout
+        assert f"{kept}.json" in _files(sm) and f"{gone}.json" not in _files(sm)
+
+    def test_default_prune_from_the_project_keeps_a_run_of_a_removed_worktree(
+        self, sm: StateManager, tmp_path: Path
+    ) -> None:
+        kept = self._completed_in(sm, tmp_path / "removed-worktree", "steps")
+
+        assert kept not in _prune().stdout
 
     def test_named_live_run_is_refused_with_exit_1(self, sm: StateManager) -> None:
         live = begin_owned(sm, "steps", os.getpid())
