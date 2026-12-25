@@ -19,11 +19,14 @@ from squadron.cli.app import app
 from squadron.cli.commands import runs
 from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.loader import project_pipelines_dir
 from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.run_liveness import RunLiveness
 from squadron.pipeline.run_prune import parse_duration
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, WaitResult, orphaned_message
 from squadron.pipeline.state import StateManager
+from squadron.review.git_utils import checkout_root
+from tests.conftest import run_test_git
 from tests.pipeline.liveness_support import exited_pid
 from tests.pipeline.pause_support import paused_run
 from tests.pipeline.run_listing_support import (
@@ -138,6 +141,7 @@ class TestRunsListJson:
             "active_step",
             "liveness",
             "working_directory",
+            "project_root",
             "checkpoint",
             "kind",
             "resume_options",
@@ -153,6 +157,7 @@ class TestRunsListJson:
         assert entry["liveness"] is None  # judged only for a running run
         assert entry["status"] == ExecutionStatus.PAUSED.value
         assert entry["working_directory"] == str(Path.cwd())
+        assert entry["project_root"] is None  # this record holds none
         checkpoint = entry["checkpoint"]
         assert isinstance(checkpoint, dict)
         assert checkpoint["step"] == STEP_NAMES[1]  # type: ignore[index]
@@ -197,6 +202,13 @@ class TestRunsListJson:
         assert done in [e["run_id"] for e in self._list_json("--all")]
         assert [e["run_id"] for e in self._list_json("--all", "--pipeline", "steps")] == [done]
 
+    def test_the_recorded_project_root_is_shown(self, sm: StateManager, tmp_path: Path) -> None:
+        pause_at(sm, sm.init_run("steps", {}, project_root=str(tmp_path)), STEP_NAMES[0])
+
+        [entry] = self._list_json()
+
+        assert entry["project_root"] == str(tmp_path)
+
     def _saved_as(self, sm: StateManager, run_id: str, **changes: object) -> str:
         """Rewrite fields of a saved run, as a process that died leaves them."""
         path = sm.runs_dir / f"{run_id}.json"
@@ -239,6 +251,96 @@ class TestRunsListJson:
 
     def test_empty_listing_is_an_empty_array(self, sm: StateManager) -> None:
         assert self._list_json() == []
+
+
+class TestRunsListProject:
+    """``sq runs list --project DIR`` (slice 481 D7)."""
+
+    def _list(self, project: Path, *args: str) -> Result:
+        return CliRunner().invoke(app, ["runs", "list", "--project", str(project), *args])
+
+    def _listed(self, project: Path, *args: str) -> set[object]:
+        result = self._list(project, "--json", *args)
+        assert result.exit_code == 0, result.output
+        return {entry["run_id"] for entry in json.loads(result.stdout)}
+
+    def _paused_in(self, sm: StateManager, directory: Path, *, older: bool = False) -> str:
+        """A paused run started in *directory*; an *older* record has no project root."""
+        root = None if older else str(checkout_root(directory))
+        run_id = sm.init_run("steps", {}, working_directory=str(directory), project_root=root)
+        pause_at(sm, run_id, STEP_NAMES[0])
+        return run_id
+
+    @pytest.mark.parametrize("older", [False, True])
+    def test_a_checkout_a_subdirectory_and_a_symlink_list_the_same_runs(
+        self, sm: StateManager, temp_git_repo: Path, tmp_path: Path, older: bool
+    ) -> None:
+        subdirectory = temp_git_repo / "sub"
+        subdirectory.mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(temp_git_repo)
+        worktree = temp_git_repo / "trees" / "other"  # inside the checkout, but not part of it
+        run_test_git(temp_git_repo, "worktree", "add", "-q", "-b", "other", str(worktree))
+        in_checkout = {
+            self._paused_in(sm, temp_git_repo, older=older),
+            self._paused_in(sm, subdirectory, older=older),
+        }
+        in_worktree = self._paused_in(sm, worktree, older=older)
+
+        for project in (temp_git_repo, subdirectory, link):
+            assert self._listed(project) == in_checkout
+        assert self._listed(worktree) == {in_worktree}
+
+    def test_an_older_record_whose_directory_is_gone_is_left_out_and_counted(
+        self, sm: StateManager, temp_git_repo: Path, tmp_path: Path
+    ) -> None:
+        write_step_pipeline(project_pipelines_dir(temp_git_repo), "steps")
+        listed = self._paused_in(sm, temp_git_repo)
+        gone = sm.init_run("steps", {}, working_directory=str(tmp_path / "gone"))
+        pause_at(sm, gone, STEP_NAMES[0])
+
+        result = self._list(temp_git_repo, "--json")
+
+        assert [entry["run_id"] for entry in json.loads(result.stdout)] == [listed]
+        [line] = result.stderr.splitlines()
+        assert line.startswith("1 run was left out")
+
+    def test_a_run_outside_any_repository_is_found_with_its_directory(
+        self, sm: StateManager, temp_git_repo: Path, tmp_path: Path
+    ) -> None:
+        plain = tmp_path / "plain"
+        plain.mkdir()
+        run_id = self._paused_in(sm, plain)
+
+        assert self._listed(plain) == {run_id}
+        assert self._listed(temp_git_repo) == set()
+
+    def test_it_combines_with_all_and_pipeline_and_filters_the_table(
+        self, sm: StateManager, temp_git_repo: Path
+    ) -> None:
+        paused = self._paused_in(sm, temp_git_repo)
+        done = sm.init_run("batch", {}, project_root=str(temp_git_repo.resolve()))
+        end(sm, done, ExecutionStatus.COMPLETED)
+        elsewhere = self._paused_in(sm, Path.cwd())
+
+        assert self._listed(temp_git_repo, "--all") == {paused, done}
+        assert self._listed(temp_git_repo, "--all", "--pipeline", "steps") == {paused}
+        table = self._list(temp_git_repo).stdout
+        assert paused in table and elsewhere not in table
+
+    def test_a_missing_directory_is_a_usage_error(self, sm: StateManager, tmp_path: Path) -> None:
+        assert self._list(tmp_path / "missing").exit_code == 2
+
+    def test_without_git_it_is_an_error(
+        self, sm: StateManager, temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("PATH", "")
+
+        result = self._list(temp_git_repo, "--json")
+
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert "git cannot be run" in result.stderr
 
 
 class TestRunsGroup:

@@ -12,6 +12,7 @@ from __future__ import annotations
 import socket
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 
 from squadron.pipeline.batch_report import BatchReport
@@ -30,6 +31,7 @@ from squadron.pipeline.run_liveness import (
     assess_liveness,
     process_alive,
 )
+from squadron.pipeline.run_project import run_checkout_root
 from squadron.pipeline.run_resume import (
     DefinitionCache,
     DefinitionLoader,
@@ -41,6 +43,7 @@ from squadron.pipeline.run_resume import (
     run_definition_loader,
 )
 from squadron.pipeline.state import RUNNING_STATUS, ActiveItem, RunState, StateManager
+from squadron.review.git_utils import checkout_root
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,7 @@ class RunSummary:
     # As in `sq runs wait --json` (slice 481).
     resume_options: list[dict[str, object]] | None = None
     unfinished_pause: dict[str, object] | None = None
+    project_root: str | None = None  # None for runs recorded before slice 481
 
 
 @dataclass(frozen=True)
@@ -69,6 +73,7 @@ class RunListing:
 
     rows: list[RunSummary]
     unavailable: dict[str, str]  # pipeline -> loader message
+    unplaced_runs: int = 0  # left out by a project filter: their checkout cannot be told
 
     @property
     def unavailable_runs(self) -> int:
@@ -81,6 +86,7 @@ def list_run_summaries(
     *,
     pipeline: str | None,
     include_all: bool,
+    project_root: Path | None = None,
     load_definition: DefinitionLoader | None = None,
     unrecorded_directory: Path | None = None,
     load_report: ReportLoader = BatchReport.load,
@@ -94,11 +100,16 @@ def list_run_summaries(
     problem are kept: a problem means resumability could not be determined, which
     is never hidden, and a running run is the one a user most wants to check on.
 
+    With *project_root*, as ``checkout_root()`` gives it, only the runs of that checkout.
+
     *unrecorded_directory* is where the pipeline of a run without a directory is looked
     up (481 D8).
     """
     definitions = DefinitionCache(load_definition or run_definition_loader(unrecorded_directory))
     runs = state_manager.list_runs(pipeline=pipeline.lower() if pipeline else None)
+    unplaced = 0
+    if project_root is not None:
+        runs, unplaced = _runs_of_project(runs, project_root)
     assessed_at = datetime.now(UTC) if now is None else now
     host = socket.gethostname() if hostname is None else hostname
     summaries: list[RunSummary] = []
@@ -121,7 +132,15 @@ def list_run_summaries(
             resume, problem, definition = None, ResumeProblem.DIRECTORY_UNKNOWN, None
         if include_all or running or resume is not None or problem is not None:
             summaries.append(_summary(state, resume, problem, assessment, definition))
-    return RunListing(summaries, definitions.failures)
+    return RunListing(summaries, definitions.failures, unplaced)
+
+
+def _runs_of_project(runs: list[RunState], project_root: Path) -> tuple[list[RunState], int]:
+    """The runs of one checkout, and how many runs cannot be told to be of any (481 D7)."""
+    find_root = cache(checkout_root)
+    roots = [(state, run_checkout_root(state, find_root)) for state in runs]
+    unplaced = sum(1 for _, root in roots if root is None)
+    return [state for state, root in roots if root == project_root], unplaced
 
 
 def listing_document(listing: RunListing) -> list[dict[str, object]]:
@@ -137,6 +156,7 @@ def listing_document(listing: RunListing) -> list[dict[str, object]]:
             "active_step": row.active_step,
             "liveness": row.liveness.liveness.value if row.liveness is not None else None,
             "working_directory": row.working_directory,
+            "project_root": row.project_root,
             "checkpoint": row.checkpoint,
             "resume_options": row.resume_options,
             "unfinished_pause": row.unfinished_pause,
@@ -169,4 +189,5 @@ def _summary(
         active_item=state.active_item if running else None,
         resume_options=resume_options_document(state, resume),
         unfinished_pause=unfinished_pause_document(state, resume, definition),
+        project_root=state.project_root,
     )

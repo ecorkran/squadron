@@ -15,6 +15,7 @@ from squadron.cli.run_views import (
     render_run_status,
     unavailable_details,
     unavailable_summary,
+    unplaced_summary,
 )
 from squadron.pipeline.run_listing import list_run_summaries, listing_document
 from squadron.pipeline.run_liveness import LivenessAssessment, assess_liveness
@@ -31,6 +32,7 @@ from squadron.pipeline.run_prune import (
 from squadron.pipeline.run_resume import run_definition_loader
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, orphaned_message, wait_for_run
 from squadron.pipeline.state import RunState, StateManager
+from squadron.review.git_utils import checkout_root
 
 runs_app = typer.Typer(
     name="runs",
@@ -45,6 +47,14 @@ def list_runs(
         False, "--all", help="Include completed runs with nothing to resume."
     ),
     pipeline: str | None = typer.Option(None, "--pipeline", help="Only runs of this pipeline."),
+    project: Path | None = typer.Option(
+        None,
+        "--project",
+        metavar="DIR",
+        exists=True,
+        file_okay=False,
+        help="Only runs of the git checkout that holds DIR. Another worktree is another checkout.",
+    ),
     verbose: bool = typer.Option(
         False, "-v", "--verbose", help="Name each unavailable pipeline and why it failed to load."
     ),
@@ -57,17 +67,32 @@ def list_runs(
 ) -> None:
     """List running and resumable runs, newest first: where each is, or where it resumes."""
     listing = list_run_summaries(
-        StateManager(), pipeline=pipeline, include_all=include_all, unrecorded_directory=Path.cwd()
+        StateManager(),
+        pipeline=pipeline,
+        include_all=include_all,
+        project_root=_project_root(project) if project is not None else None,
+        unrecorded_directory=Path.cwd(),
     )
     if as_json:
         typer.echo(json.dumps(listing_document(listing), indent=2))
     else:
         render_run_listing(listing.rows, include_all=include_all)
+    if listing.unplaced_runs:
+        typer.echo(unplaced_summary(listing), err=True)
     if listing.unavailable:
         typer.echo(unavailable_summary(listing), err=True)
         if verbose:
             for line in unavailable_details(listing):
                 typer.echo(line, err=True)
+
+
+def _project_root(directory: Path) -> Path:
+    """The checkout ``--project`` names; exit 1 when git cannot be run to find it."""
+    root = checkout_root(directory)
+    if root is None:
+        typer.echo(f"Error: git cannot be run in {directory} to find its project.", err=True)
+        raise typer.Exit(1)
+    return root
 
 
 # Outcomes where the run left `running` and its state is readable, so its panel prints.

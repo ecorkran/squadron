@@ -337,20 +337,20 @@ usageByModel:
 
 ## Task 16 — `sq runs list --project DIR`
 
-- [ ] **16.1 Filter in `list_run_summaries()`**: `project_root: Path | None = None`
-  - [ ] Runs are filtered before any pipeline is loaded. The root of each older directory is looked up once per call
-  - [ ] Runs that cannot be placed are left out and counted in a new field of `RunListing`
-- [ ] **16.2 Add the option** to `sq runs list`
-  - [ ] A `DIR` that is not an existing directory is a usage error (exit 2). When git cannot be run to find its root, the command prints an error and exits 1
-  - [ ] Left-out runs give one line on stderr with their number
-  - [ ] It combines with `--all`, `--pipeline` and `--json`
-- [ ] **16.3 Add `project_root` to each entry**: the recorded value, `null` for an older record
-- [ ] **16.4 Test it** in `test_runs_command.py` and `test_run_listing.py`
-  - [ ] The checkout, a subdirectory and a symlink give the same runs. A separate worktree gives none of them, also when it lies inside the checkout
-  - [ ] An older record is found by its working directory. One whose directory is gone is left out and counted
-  - [ ] A run started outside any repository is found with that directory
-  - [ ] Runs of other projects load no pipeline
-  - [ ] Without `--project`, the same runs as before. The exact key set gains `project_root`
+- [x] **16.1 Filter in `list_run_summaries()`**: `project_root: Path | None = None`
+  - [x] Runs are filtered before any pipeline is loaded. The root of each older directory is looked up once per call
+  - [x] Runs that cannot be placed are left out and counted in a new field of `RunListing`
+- [x] **16.2 Add the option** to `sq runs list`
+  - [x] A `DIR` that is not an existing directory is a usage error (exit 2). When git cannot be run to find its root, the command prints an error and exits 1
+  - [x] Left-out runs give one line on stderr with their number
+  - [x] It combines with `--all`, `--pipeline` and `--json`
+- [x] **16.3 Add `project_root` to each entry**: the recorded value, `null` for an older record
+- [x] **16.4 Test it** in `test_runs_command.py` and `test_run_listing.py`
+  - [x] The checkout, a subdirectory and a symlink give the same runs. A separate worktree gives none of them, also when it lies inside the checkout
+  - [x] An older record is found by its working directory. One whose directory is gone is left out and counted
+  - [x] A run started outside any repository is found with that directory
+  - [x] Runs of other projects load no pipeline
+  - [x] Without `--project`, the same runs as before. The exact key set gains `project_root`
 
 **Commit**: `feat: limit sq runs list to one project`
 

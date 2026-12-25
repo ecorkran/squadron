@@ -583,3 +583,33 @@ class TestDirectoriesAndChangedPipelines:
         fail_at(sm, run_id, STEP_NAMES[0])
 
         assert _only(_list(sm, pipelines)).problem is ResumeProblem.PIPELINE_CHANGED
+
+
+# ---------------------------------------------------------------------------
+# One project's runs (slice 481 D7)
+# ---------------------------------------------------------------------------
+
+
+def test_a_project_filter_loads_no_pipeline_of_another_project_and_asks_git_once_per_directory(
+    sm: StateManager, pipelines: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine, other = tmp_path / "mine", tmp_path / "other"
+    for directory in (mine, other):
+        directory.mkdir()
+    write_step_pipeline(pipelines, "others")
+    for name, directory in (("steps", mine), ("steps", mine), ("others", other), ("others", other)):
+        pause_at(sm, sm.init_run(name, {}, working_directory=str(directory)), STEP_NAMES[0])
+    unplaced = begin(sm, "others")
+    load_definition = Counting(definition_loader(pipelines))
+    find_root = Counting(lambda directory: directory)
+    monkeypatch.setattr("squadron.pipeline.run_listing.checkout_root", find_root)
+
+    listing = list_run_summaries(
+        sm, pipeline=None, include_all=True, project_root=mine, load_definition=load_definition
+    )
+
+    assert {row.working_directory for row in listing.rows} == {str(mine)}
+    assert unplaced not in {row.run_id for row in listing.rows}
+    assert listing.unplaced_runs == 1
+    assert set(load_definition.calls) == {"steps"}
+    assert sorted(map(str, find_root.calls)) == sorted([str(mine), str(other)])

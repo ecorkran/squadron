@@ -275,6 +275,15 @@ def unavailable_summary(listing: RunListing) -> str:
     )
 
 
+def unplaced_summary(listing: RunListing) -> str:
+    """The one stderr line counting the runs a project filter could not place (481 D7)."""
+    noun = "run was" if listing.unplaced_runs == 1 else "runs were"
+    return (
+        f"{listing.unplaced_runs} {noun} left out: no project root is recorded and the working "
+        "directory is unknown or gone."
+    )
+
+
 def unavailable_details(listing: RunListing) -> list[str]:
     """One ``  <pipeline>: <message>`` line per unavailable pipeline, for ``-v``."""
     return [f"  {name}: {message}" for name, message in sorted(listing.unavailable.items())]
