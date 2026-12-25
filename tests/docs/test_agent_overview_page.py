@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from squadron.capabilities import load_capabilities
-from tests.docs.capability_texts import OVERVIEW_PAGE
+from squadron.cli.commands.overview import OVERVIEW_PAGE
 from tests.docs.doc_examples import extract_examples, parse_example
 
 _TEXT = (Path(__file__).resolve().parents[2] / OVERVIEW_PAGE).read_text(encoding="utf-8")

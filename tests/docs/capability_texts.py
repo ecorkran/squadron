@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from squadron.capabilities import Capability, CapabilityCatalog
+from squadron.cli.commands.overview import OVERVIEW_PAGE
 from squadron.skills.pack_layouts import SKILL_FILE, SkillFrontmatterError, read_skill_frontmatter
 from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 
@@ -124,9 +125,6 @@ def check_readme(catalog: CapabilityCatalog, repo_root: Path) -> list[Mismatch]:
         for capability in catalog.capabilities
         if _collapse(capability.does) not in text
     ]
-
-
-OVERVIEW_PAGE = "docs/AGENT-OVERVIEW.md"
 
 
 def check_overview_page(catalog: CapabilityCatalog, repo_root: Path) -> list[Mismatch]:

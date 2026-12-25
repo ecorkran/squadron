@@ -20,7 +20,7 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 - **Tests:** 13611 passed, 9 skipped; ruff and pyright clean.
 - **Fresh-agent check:** haiku, given only the page, answered all six tasks correctly on the first run. The answers are in the design.
 - **Found:** the `fix` and `fix-reviewed` pipelines commit but do not take the lock that allows one run per checkout. The page and the design now say so.
-- **For later slices:** the page has 1,191 of its 1,200 words, so a slice that adds to it has to cut something or raise the limit.
+- **For later slices:** the page has 1,197 of its 1,200 words, so a slice that adds to it has to cut something or raise the limit.
 - **Pending:** code review and merge (Phase 7).
 
 ### Slice 484: Background Reviews and Review Tools — Task Breakdown Complete

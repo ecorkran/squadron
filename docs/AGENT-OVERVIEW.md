@@ -120,8 +120,8 @@ sq runs wait design-31 --timeout 0 --json
 ## Limits
 
 - One phase pipeline (`P4`, `P6` and so on) per checkout; a second exits 2 at once. Separate git worktrees can run in parallel. `fix` pipelines skip that check, so do not run one beside another.
-- A run dies with its `sq run` process. It then reads `orphaned` and can be resumed.
-- Without a terminal, `sq run` does not mention a paused run of the same work. Look with `sq runs list` first.
+- A run started with a plain `sq run` ends with that process. It then reads `orphaned` and can be resumed.
+- Without a terminal, a plain `sq run` does not mention a paused run of the same work. Look with `sq runs list` first.
 - Reviews and pipelines call models, which costs money or subscription allowance, and need a signed-in provider.
 - A CONCERNS review exits 0. Read the verdict, not the exit code.
 - A slice number works only in a project set up with Context Forge.

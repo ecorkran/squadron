@@ -15,10 +15,10 @@ from typer.main import get_command
 from squadron.capabilities import CapabilityCatalog, ExemptCommand, load_capabilities
 from squadron.cli.app import app
 from squadron.cli.commands.install import get_commands_source
+from squadron.cli.commands.overview import OVERVIEW_PAGE
 from squadron.skills.pack_layouts import SKILL_FILE
 from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 from tests.docs.capability_texts import (
-    OVERVIEW_PAGE,
     README,
     README_HEADING,
     TextChecker,
