@@ -256,7 +256,8 @@ def resolve_auth_strategy(
 def resolve_auth_strategy_for_profile(profile: ProviderProfile) -> AuthStrategy:
     """Convenience: resolve auth strategy from profile alone (no AgentConfig).
 
-    Used by CLI auth status where no agent config exists.
+    For places without an agent config, such as ``sq auth status``. The profile's URL counts:
+    a server on localhost needs no key.
     """
     from squadron.core.models import AgentConfig
 
@@ -264,5 +265,6 @@ def resolve_auth_strategy_for_profile(profile: ProviderProfile) -> AuthStrategy:
         name="_auth_check",
         agent_type="api",
         provider=profile.provider,
+        base_url=profile.base_url,
     )
     return resolve_auth_strategy(minimal_config, profile)

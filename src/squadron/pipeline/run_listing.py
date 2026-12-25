@@ -65,6 +65,7 @@ class RunSummary:
     resume_options: list[dict[str, object]] | None = None
     unfinished_pause: dict[str, object] | None = None
     project_root: str | None = None  # None for runs recorded before slice 481
+    log_path: str | None = None  # None for a run that never was in the background
 
 
 @dataclass(frozen=True)
@@ -157,6 +158,7 @@ def listing_document(listing: RunListing) -> list[dict[str, object]]:
             "liveness": row.liveness.liveness.value if row.liveness is not None else None,
             "working_directory": row.working_directory,
             "project_root": row.project_root,
+            "log_path": row.log_path,
             "checkpoint": row.checkpoint,
             "resume_options": row.resume_options,
             "unfinished_pause": row.unfinished_pause,
@@ -190,4 +192,5 @@ def _summary(
         resume_options=resume_options_document(state, resume),
         unfinished_pause=unfinished_pause_document(state, resume, definition),
         project_root=state.project_root,
+        log_path=state.log_path,
     )

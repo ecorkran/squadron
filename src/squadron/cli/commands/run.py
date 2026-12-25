@@ -15,6 +15,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
+import click
 import typer
 import yaml
 from pydantic import ValidationError
@@ -25,7 +26,22 @@ from rich.table import Table
 if TYPE_CHECKING:
     from squadron.pipeline.intelligence.pools.backend import PoolBackend
 
+from squadron.cli.background.start_failure import StartFailure, printed_failure
+from squadron.cli.background.start_hook import (
+    StartHook,
+    current_start_hook,
+    report_start_failure,
+    reports_start_failure,
+)
 from squadron.cli.commands.param_parsing import param_pairs
+from squadron.cli.commands.run_background import run_in_background
+from squadron.cli.commands.run_background_checks import (
+    NEW_FLAG,
+    check_credentials,
+    check_from_step,
+    check_no_paused_run,
+    check_terminal_not_needed,
+)
 from squadron.cli.commands.run_directory import enter_run_directory
 from squadron.cli.commands.run_dry_run import render_steps
 from squadron.cli.commands.run_item import (
@@ -60,6 +76,7 @@ from squadron.pipeline.batch_report import BatchReport, ItemDecision, ItemRerun
 from squadron.pipeline.branch_ops import BRANCH_OUTPUT, MERGED_OUTPUT, TARGET_OUTPUT
 from squadron.pipeline.classification import (
     ClassificationError,
+    MissingCredentialError,
     PipelineClassification,
     PipelineShape,
     PoolClassificationPolicy,
@@ -87,6 +104,7 @@ from squadron.pipeline.head_stamp import record_first_head
 from squadron.pipeline.intelligence.pools.backend import DefaultPoolBackend
 from squadron.pipeline.intelligence.pools.models import PoolNotFoundError
 from squadron.pipeline.loader import (
+    PipelineInvalidError,
     load_pipeline,
     pipeline_file_path,
     pipeline_identity,
@@ -104,13 +122,22 @@ from squadron.pipeline.prompt_renderer import (
 )
 from squadron.pipeline.resolver import ModelPoolNotImplemented, ModelResolutionError, ModelResolver
 from squadron.pipeline.resume_command import resume_command
+from squadron.pipeline.run_claim import RunLiveError, live_run_text
 from squadron.pipeline.run_heartbeat import RunHeartbeat, heartbeat_interval_s
+from squadron.pipeline.run_holder import lock_holder, run_holder
 from squadron.pipeline.run_liveness import is_live
-from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
+from squadron.pipeline.run_lock import (
+    GitMissingError,
+    RunLockError,
+    RunLockHeldError,
+    pipeline_mutates,
+    project_run_lock,
+)
 from squadron.pipeline.run_project import project_root_to_record
 from squadron.pipeline.run_resume import narrow_for_run
 from squadron.pipeline.run_session import classify_for_run, pipeline_session
 from squadron.pipeline.run_spend import read_cost_cap, remaining_budget
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import (
     STATE_READ_ERRORS,
     ExecutionMode,
@@ -133,6 +160,14 @@ _logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
+# How a pipeline file that is there can fail to load.
+_LOAD_ERRORS = (ValidationError, yaml.YAMLError, OSError, UnicodeDecodeError)
+
+
+class MissingTargetError(typer.BadParameter):
+    """The pipeline has a required param and no target was given."""
+
+
 def _resolve_target(
     definition: PipelineDefinition,
     target: str | None,
@@ -140,13 +175,13 @@ def _resolve_target(
     """Map the positional *target* to the pipeline's first required param.
 
     Returns ``(param_name, target)`` if a required param exists, or ``None``
-    if the pipeline has no required params.  Raises ``typer.BadParameter``
+    if the pipeline has no required params.  Raises ``MissingTargetError``
     when the pipeline requires a target but none was supplied.
     """
     for name, default in definition.params.items():
         if default == REQUIRED_PARAM:
             if target is None:
-                raise typer.BadParameter(f"Pipeline '{definition.name}' requires a '{name}' argument.")
+                raise MissingTargetError(f"Pipeline '{definition.name}' requires a '{name}' argument.")
             return (name, target)
     return None
 
@@ -262,25 +297,22 @@ def _load_run_definition(state: RunState, *, file: TextIO) -> PipelineDefinition
         # A producer-only or --until run keeps its cut on every resume path (424 D3, 428 D5).
         return narrow_for_run(load_pipeline(target), state.params)
     except (ProducerOnlyError, UntilError) as exc:
-        rprint(
-            f"[red]Error: the pipeline changed shape since the run started: {escape(str(exc))}[/red]",
-            file=file,
-        )
+        kind = StartFailureKind.INVALID_PIPELINE
+        message = f"the pipeline changed shape since the run started: {exc}"
     except FileNotFoundError:
-        rprint(f"[red]Error: Pipeline '{escape(target)}' not found.[/red]", file=file)
-    except (ValidationError, yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
+        kind = StartFailureKind.UNKNOWN_PIPELINE
+        message = f"Pipeline '{target}' not found."
+    except _LOAD_ERRORS as exc:
         # An existing but unreadable or non-UTF-8 recorded path (940 D8).
-        rprint(
-            f"[red]Error: Pipeline '{escape(target)}' failed to load: {escape(str(exc))}[/red]",
-            file=file,
-        )
-    raise typer.Exit(1)
+        kind = StartFailureKind.INVALID_PIPELINE
+        message = f"Pipeline '{target}' failed to load: {exc}"
+    raise printed_failure(kind, message, file=file)
 
 
 def _check_cf(cf_client: ContextForgeClient) -> None:
     """Verify that Context Forge is available before execution.
 
-    Raises ``typer.Exit(1)`` with a clear message on failure.
+    Raises ``StartFailure`` (exit 1) after printing a clear message.
     """
     try:
         cf_client.get_project()
@@ -290,10 +322,15 @@ def _check_cf(cf_client: ContextForgeClient) -> None:
             "Install it with: [bold]npm install -g @context-forge/cli[/bold]\n"
             "Then run: [bold]sq install-commands[/bold]"
         )
-        raise typer.Exit(1) from None
+        raise StartFailure(
+            StartFailureKind.CF_MISSING,
+            "Context Forge (cf) is not installed or not on PATH. "
+            "Install it with: npm install -g @context-forge/cli",
+        ) from None
     except ContextForgeError as exc:
-        rprint(f"[red]Error: Context Forge pre-flight check failed — {escape(str(exc))}[/red]")
-        raise typer.Exit(1) from None
+        raise printed_failure(
+            StartFailureKind.CF_FAILED, f"Context Forge pre-flight check failed — {exc}"
+        ) from None
 
 
 def _refuse_live_run(state: RunState) -> None:
@@ -304,11 +341,17 @@ def _refuse_live_run(state: RunState) -> None:
     """
     if state.owner is None or not is_live(state, now=datetime.now(UTC), hostname=socket.gethostname()):
         return
-    rprint(
-        f"[red]Error: Run '{escape(state.run_id)}' is still running under pid "
-        f"{state.owner.pid} on {escape(state.owner.hostname)}.[/red]"
+    raise _live_run_exit(state.run_id, state.owner)
+
+
+def _live_run_exit(run_id: str, owner: RunOwner | None) -> StartFailure:
+    """Print why *run_id* cannot be resumed now, and return the exit to raise."""
+    holder = run_holder(run_id, owner)
+    return printed_failure(
+        StartFailureKind.RUN_LIVE,
+        live_run_text(run_id, owner),
+        holder=None if holder is None else holder.document(),
     )
-    raise typer.Exit(1)
 
 
 def _resume_params(
@@ -331,12 +374,13 @@ def _resume_params(
     if decision is ItemDecision.ACCEPT:
         step = next(s for s in definition.steps if s.name == resume_from)
         if step.step_type != StepTypeName.LOOP:
-            rprint(
-                f"[red]Error: --decision accept needs a run paused at a loop step; "
-                f"'{escape(resume_from)}' is a {escape(step.step_type)} step.[/red]",
+            raise printed_failure(
+                StartFailureKind.INVALID_PARAMETER,
+                "--decision accept needs a run paused at a loop step; "
+                f"'{resume_from}' is a {step.step_type} step.",
+                USAGE_EXIT,
                 file=sys.stderr,
             )
-            raise typer.Exit(USAGE_EXIT)
         params[ACCEPT_DECISION] = True
     return params
 
@@ -367,6 +411,7 @@ async def _run_pipeline(
     new_run_id: str | None = None,
     replay: bool = False,
     pause_hook: bool = False,
+    start_hook: StartHook | None = None,
 ) -> PipelineResult:
     """Load, validate, and execute a pipeline end-to-end.
 
@@ -384,6 +429,9 @@ async def _run_pipeline(
     *pause_hook* says that the caller starts the on-pause command when the run pauses;
     the pause is saved with the answer (slice 481 D6).
 
+    *start_hook* reports the start of a background run. It lets the run be recorded or
+    claimed, and a new run gets its id and its log from it (slice 482 D3).
+
     Raises ``FileNotFoundError`` when the pipeline cannot be found — the
     caller is responsible for printing the message and exiting.
     """
@@ -393,8 +441,7 @@ async def _run_pipeline(
 
     errors = validate_pipeline(definition, cwd=os.getcwd())
     if errors:
-        msg = "; ".join(f"{e.field}: {e.message}" for e in errors)
-        raise ValueError(f"Pipeline '{pipeline_name}' has validation errors: {msg}")
+        raise PipelineInvalidError(pipeline_name, errors)
     selection = narrow_for_params(definition, params)
     if selection is not None:
         definition = selection.definition
@@ -414,10 +461,16 @@ async def _run_pipeline(
     sdk_run = execution_mode == ExecutionMode.SDK
     interval = heartbeat_interval_s() if sdk_run else None
     resuming = run_id is not None
+    log_path = None if start_hook is None else start_hook.log_path
     if run_id is None:
         owner = RunOwner.current(interval) if interval is not None else None
         run_name, run_path = _run_record_identity(pipeline_name)
         record_first_head(params, os.getcwd())
+        project_root = project_root_to_record(Path.cwd())
+        if start_hook is not None:
+            new_run_id = start_hook.run_id
+            # Past this only local files are left: the launcher gives them a few seconds.
+            await start_hook.ready()
         run_id = state_mgr.init_run(
             run_name,
             params,
@@ -427,8 +480,9 @@ async def _run_pipeline(
             pipeline_path=run_path,
             replay=replay,
             working_directory=os.getcwd(),
-            project_root=project_root_to_record(Path.cwd()),
+            project_root=project_root,
             producer_only=None if selection is None else producer_only_record(selection),
+            log_path=log_path,
         )
         _announce_run_id(run_id)
 
@@ -447,11 +501,15 @@ async def _run_pipeline(
 
     # A failed claim propagates before the try: the run was never ours to finalize.
     heartbeat: AbstractAsyncContextManager[object] = (
-        RunHeartbeat(state_mgr, run_id, interval, claim=resuming)
+        RunHeartbeat(state_mgr, run_id, interval, claim=resuming, log_path=log_path)
         if interval is not None
         else nullcontext()
     )
+    if resuming and start_hook is not None:
+        await start_hook.ready()
     async with heartbeat:
+        if start_hook is not None:
+            start_hook.started()
         try:
             result = await execute_pipeline(
                 definition,
@@ -499,6 +557,7 @@ async def _run_pipeline_sdk(
     new_run_id: str | None = None,
     replay: bool = False,
     pause_hook: bool = False,
+    start_hook: StartHook | None = None,
 ) -> PipelineResult:
     """Create an SDK session if needed, run the pipeline, and disconnect on exit.
 
@@ -524,8 +583,7 @@ async def _run_pipeline_sdk(
     definition = load_pipeline(pipeline_name)
     errors = validate_pipeline(definition, cwd=os.getcwd())
     if errors:
-        msg = "; ".join(f"{e.field}: {e.message}" for e in errors)
-        raise ValueError(f"Pipeline '{pipeline_name}' has validation errors: {msg}")
+        raise PipelineInvalidError(pipeline_name, errors)
     definition = narrow_for_run(definition, params)
 
     try:
@@ -533,8 +591,14 @@ async def _run_pipeline_sdk(
             definition, model_override=model_override, params=params, strict=strict, cwd=os.getcwd()
         )
     except ClassificationError as exc:
-        rprint(f"[red]Error: Pipeline classification failed — {escape(str(exc))}[/red]")
-        raise typer.Exit(1) from None
+        no_key = isinstance(exc, MissingCredentialError)
+        raise printed_failure(
+            StartFailureKind.MISSING_CREDENTIAL if no_key else StartFailureKind.CLASSIFICATION_FAILED,
+            f"Pipeline classification failed — {exc}",
+        ) from None
+    if start_hook is not None:
+        check_from_step(definition, from_step)
+        check_credentials(classification, definition, from_step)
 
     # The authoritative resolver built inside _run_pipeline shares this backend
     # with the executor; classification used its own (it never calls select()).
@@ -579,7 +643,11 @@ async def _run_pipeline_sdk(
                 new_run_id=new_run_id,
                 replay=replay,
                 pause_hook=pause_hook,
+                start_hook=start_hook,
             )
+        except RunLiveError as exc:
+            # Another resume claimed the run since it was checked; it was never ours (482 D8).
+            raise _live_run_exit(exc.run_id, exc.owner) from None
         except LazySessionConnectError as exc:
             # State is already saved by _run_pipeline's BaseException handler.
             # Surface a user-friendly error pointing to --strict.
@@ -1174,6 +1242,9 @@ def _handle_step_done(
 # ---------------------------------------------------------------------------
 
 
+LOCK_EXIT = 2  # the run lock was not taken; nothing ran
+
+
 def _take_run_lock(stack: ExitStack, definition: PipelineDefinition) -> None:
     """Hold the project run lock for the run when the pipeline mutates (slice 197 D11).
 
@@ -1184,8 +1255,26 @@ def _take_run_lock(stack: ExitStack, definition: PipelineDefinition) -> None:
     try:
         stack.enter_context(project_run_lock(os.getcwd()))
     except (GitEnvironmentError, RunLockError) as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]")
-        raise typer.Exit(2) from None
+        raise _lock_exit(exc) from None
+
+
+def _lock_exit(exc: GitEnvironmentError | RunLockError) -> typer.Exit:
+    """Print why the run lock was not taken, and return the exit to raise."""
+    failed = partial(printed_failure, message=str(exc), code=LOCK_EXIT)
+    match exc:
+        case RunLockHeldError():
+            # Reading the runs warns of unreadable records, which a plain command never did here.
+            hooked = current_start_hook() is not None
+            holder = lock_holder(exc.holder_pid, StateManager()) if hooked else None
+            document = None if holder is None else holder.document()
+            return failed(StartFailureKind.CHECKOUT_LOCKED, holder=document)
+        case GitMissingError():
+            return failed(StartFailureKind.GIT_MISSING)
+        case GitEnvironmentError():
+            return failed(StartFailureKind.GIT_FAILED)
+        case RunLockError():
+            rprint(f"[red]Error: {escape(str(exc))}[/red]")
+            return typer.Exit(LOCK_EXIT)
 
 
 def _locked(
@@ -1201,6 +1290,13 @@ def _locked(
         return asyncio.run(run_coroutine)
 
 
+@reports_start_failure(
+    {
+        typer.BadParameter: StartFailureKind.INVALID_PARAMETER,
+        MissingTargetError: StartFailureKind.MISSING_PARAMETER,
+        PipelineInvalidError: StartFailureKind.INVALID_PIPELINE,
+    }
+)
 def run(
     pipeline: str | None = typer.Argument(None, help="Pipeline name or path to YAML definition."),
     target: str | None = typer.Argument(
@@ -1325,8 +1421,29 @@ def run(
         metavar="STEP",
         help="Run the pipeline's top-level steps up to and including STEP, then stop.",
     ),
+    background: bool = typer.Option(
+        False,
+        "--background",
+        help="Start the run in a process of its own, print a JSON object about the start, "
+        "and return. macOS and Linux.",
+    ),
+    start_new: bool = typer.Option(
+        False,
+        NEW_FLAG,
+        help="With --background: start a run although one with the same pipeline and "
+        "parameters is paused.",
+    ),
 ) -> None:
     """Execute, inspect, and manage pipeline runs."""
+    if start_new and not background:
+        raise typer.BadParameter("works only with --background.", param_hint=NEW_FLAG)
+    # The worker has the option on its command line too; its hook tells it apart.
+    if background and current_start_hook() is None:
+        recorded_name = (
+            None if pipeline is None else _run_record_identity(_normalize_pipeline_arg(pipeline))[0]
+        )
+        run_in_background(click.get_current_context().params, recorded_name)
+
     # Both are enforced by the SDK executor; a prompt-only run cannot honor them.
     if max_cost is not None and prompt_only:
         rprint("[red]Error: --max-cost cannot be combined with --prompt-only.[/red]")
@@ -1339,17 +1456,18 @@ def run(
     check_until_flags(until, producer_only=producer_only)
     check_item_flags(resume, item, decision, instructions, flagged)
     if resume is not None and new_run_id is not None:
-        rprint("[red]Error: --resume and --run-id cannot be used together.[/red]")
-        raise typer.Exit(1)
+        raise printed_failure(
+            StartFailureKind.INVALID_PARAMETER, "--resume and --run-id cannot be used together."
+        )
     if new_run_id is not None:
         try:
             check_run_id(new_run_id)
         except ValueError as exc:
-            rprint(f"[red]Error: {escape(str(exc))}[/red]", file=sys.stderr)
-            raise typer.Exit(1) from None
+            raise printed_failure(StartFailureKind.INVALID_RUN_ID, str(exc), file=sys.stderr) from None
     if resume is not None and from_step is not None:
-        rprint("[red]Error: --resume and --from cannot be used together.[/red]")
-        raise typer.Exit(1)
+        raise printed_failure(
+            StartFailureKind.INVALID_PARAMETER, "--resume and --from cannot be used together."
+        )
 
     if prompt_only and dry_run:
         rprint("[red]Error: --prompt-only and --dry-run cannot be used together.[/red]")
@@ -1364,8 +1482,7 @@ def run(
         raise typer.Exit(1)
 
     if verdict is not None and step_done is None:
-        rprint("[red]Error: --verdict requires --step-done.[/red]")
-        raise typer.Exit(1)
+        raise printed_failure(StartFailureKind.INVALID_PARAMETER, "--verdict requires --step-done.")
 
     if explain and resume is not None:
         rprint("[red]Error: --explain cannot be combined with --resume.[/red]")
@@ -1555,19 +1672,22 @@ def run(
         try:
             state = state_mgr.load(resume)
         except FileNotFoundError:
-            rprint(f"[red]Error: Run '{escape(str(resume))}' not found.[/red]")
-            raise typer.Exit(1) from None
+            raise printed_failure(
+                StartFailureKind.RUN_NOT_FOUND, f"Run '{resume}' not found."
+            ) from None
         except SchemaVersionError as exc:
-            rprint(f"[red]Error: {escape(str(exc))}[/red]")
-            raise typer.Exit(1) from None
+            raise printed_failure(StartFailureKind.RUN_UNREADABLE, str(exc)) from None
 
         _refuse_live_run(state)
         definition = _load_run_definition(state, file=sys.stderr)
 
         resume_from = state_mgr.first_unfinished_step(resume, definition)
         if resume_from is None:
-            rprint("[yellow]All steps already completed. Nothing to resume.[/yellow]")
-            raise typer.Exit(0)
+            nothing_left = "All steps already completed. Nothing to resume."
+            rprint(f"[yellow]{nothing_left}[/yellow]")
+            raise StartFailure(StartFailureKind.NOTHING_TO_RESUME, nothing_left, 0)
+        if (hook := current_start_hook()) is not None:
+            check_terminal_not_needed(state, resume_from)
         resume_iteration = _resolve_resume_iteration(state_mgr, resume, resume_from)
         resume_params = _resume_params(state, definition, resume_from, decision, instructions)
         _set_run_options(resume_params, max_cost, io_dir)
@@ -1589,6 +1709,7 @@ def run(
                             from_iteration=resume_iteration,
                             pause_hook=pause_hook,
                             strict=strict,
+                            start_hook=hook,
                         ),
                     )
                 case ExecutionMode.PROMPT_ONLY:
@@ -1618,8 +1739,12 @@ def run(
     try:
         definition = load_pipeline(pipeline)
     except FileNotFoundError:
-        rprint(f"[red]Error: Pipeline '{escape(str(pipeline))}' not found.[/red]")
-        raise typer.Exit(1) from None
+        raise printed_failure(
+            StartFailureKind.UNKNOWN_PIPELINE, f"Pipeline '{pipeline}' not found."
+        ) from None
+    except _LOAD_ERRORS as exc:
+        report_start_failure(StartFailureKind.INVALID_PIPELINE, exc)
+        raise
 
     params = _assemble_params(definition, target, model, param)
     _set_run_options(params, max_cost, io_dir)
@@ -1633,8 +1758,11 @@ def run(
 
     # Implicit resume detection
     state_mgr = StateManager()
+    recorded_name = _run_record_identity(pipeline)[0]
+    if current_start_hook() is not None and not start_new:
+        check_no_paused_run(state_mgr, recorded_name, params)
     if sys.stdin.isatty():
-        match = state_mgr.find_matching_run(_run_record_identity(pipeline)[0], params, status="paused")
+        match = state_mgr.find_matching_run(recorded_name, params, status="paused")
         if match is not None:
             implicit_from = state_mgr.first_unfinished_step(match.run_id, definition)
             if implicit_from is not None and _held_pause(match, implicit_from):
@@ -1697,14 +1825,16 @@ def run(
                 new_run_id=new_run_id,
                 replay=replay,
                 pause_hook=pause_hook,
+                start_hook=current_start_hook(),
             ),
         )
     except FileNotFoundError:
         # Already printed by _run_pipeline
         raise typer.Exit(1) from None
     except FileExistsError as exc:
-        rprint(f"[red]Error: {escape(str(exc))}[/red]", file=sys.stderr)
-        raise typer.Exit(1) from None
+        raise printed_failure(StartFailureKind.RUN_EXISTS, str(exc), file=sys.stderr) from None
+    except PipelineInvalidError as exc:
+        raise printed_failure(StartFailureKind.INVALID_PIPELINE, str(exc), file=sys.stderr) from None
     except ValueError as exc:
         rprint(f"[red]Error: {escape(str(exc))}[/red]", file=sys.stderr)
         raise typer.Exit(1) from None

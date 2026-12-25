@@ -18,6 +18,7 @@ from pathlib import Path
 from squadron.pipeline.batch_report import report_sibling_paths
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.run_liveness import LivenessAssessment, RunLiveness
+from squadron.pipeline.run_log import run_log_path
 from squadron.pipeline.run_resume import DefinitionCache, DefinitionLoader
 from squadron.pipeline.state import RunScan, RunState, UnreadableRun, state_file_name
 
@@ -209,7 +210,7 @@ class PruneResult:
 
 
 def apply_prune(plan: PrunePlan, runs_dir: Path) -> PruneResult:
-    """Delete each candidate's state file and its report siblings (D9).
+    """Delete each candidate's state file, its report siblings and its log (D9).
 
     Only paths inside *runs_dir* are touched. A file already gone counts as
     removed; any other ``OSError`` is logged at ERROR with the path and the
@@ -218,7 +219,11 @@ def apply_prune(plan: PrunePlan, runs_dir: Path) -> PruneResult:
     root = runs_dir.resolve()
     removed = failed = 0
     for candidate in plan.candidates:
-        paths = [candidate.path, *report_sibling_paths(runs_dir, candidate.run_id)]
+        paths = [
+            candidate.path,
+            *report_sibling_paths(runs_dir, candidate.run_id),
+            run_log_path(runs_dir, candidate.run_id),  # never the path in the record (482 D9)
+        ]
         deleted = [_delete(path, root) for path in paths]  # attempt every file
         if all(deleted):
             removed += 1

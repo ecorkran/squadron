@@ -1410,3 +1410,82 @@ def test_recipe_whose_verifier_has_no_key_fails_the_pre_run_check(
     monkeypatch.setenv("OPENROUTER_API_KEY", "key")
     result = classify_pipeline(make_pipeline(steps), make_resolver(), cwd=".")
     assert result.steps[0].rationale.startswith("recipe vv")
+
+
+# --- Slice 482 D6: the profiles a step runs with ------------------------------------------
+
+
+def _profiles(
+    steps: list[StepConfig],
+    params: dict[str, object] | None = None,
+    pool_backend: SpyPoolBackend | None = None,
+) -> list[tuple[str, ...]]:
+    resolver = make_resolver(pool_backend=pool_backend)
+    pipeline = make_pipeline(steps)
+    result = classify_pipeline(pipeline, resolver, pool_backend, params=params, cwd=".")
+    return [row.run_profiles for row in result.steps]
+
+
+@pytest.mark.parametrize("action", ["dispatch", "summary", "compact"])
+@pytest.mark.parametrize(
+    ("alias", "profile"), [("sonnet", "sdk"), ("minimax31-flash", "openrouter"), ("gemini", "gemini")]
+)
+def test_an_alias_runs_with_its_own_profile(action: str, alias: str, profile: str) -> None:
+    assert _profiles([make_step(action, "s", {"model": alias})]) == [(profile,)]
+
+
+def test_a_step_inside_a_container_has_its_profile_too() -> None:
+    assert _profiles([_make_loop_step("minimax31-flash")]) == [("openrouter",)]
+
+
+def test_a_recipe_runs_with_the_profile_of_every_member(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project_recipe(tmp_path, "vv", _VERIFIED_RECIPE)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "key")
+    step = make_step("review", "review-step", {"template": "code", "model": "vv"})
+    assert _profiles([step]) == [("sdk", "openrouter")]
+
+
+def test_a_fan_out_list_runs_with_the_profile_of_every_alias() -> None:
+    step = _make_fan_out_step(["sonnet", "minimax31-flash", "gemini", "sonnet"])
+    assert _profiles([step]) == [("sdk", "openrouter", "gemini")]
+
+
+def test_a_pool_has_no_known_profile() -> None:
+    spy = SpyPoolBackend({"review": _MIXED_POOL})
+    steps = [_make_fan_out_step("pool:review"), make_step("dispatch", "d", {"model": "pool:review"})]
+    assert _profiles(steps, pool_backend=spy) == [(), ()]
+
+
+@pytest.mark.parametrize(
+    ("config", "params", "template_profile", "expected"),
+    [
+        ({"model": "sonnet"}, {"profile": "gemini"}, "openrouter", "gemini"),
+        ({"model": "minimax31-flash"}, {}, "gemini", "openrouter"),
+        ({"model": _LITERAL_ID}, {}, "gemini", "gemini"),
+    ],
+    ids=["the run's", "the alias's", "the template's"],
+)
+def test_a_review_runs_with_the_profile_of_the_review_cascade(
+    config: dict[str, object], params: dict[str, object], template_profile: str, expected: str
+) -> None:
+    step = make_step("review", "review-step", {"template": "code", **config})
+    template = _make_template(model=None, profile=template_profile)
+    with patch("squadron.review.templates.get_template", return_value=template):
+        assert _profiles([step], params) == [(expected,)]
+
+
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        ({"model": "minimax31-flash"}, "gemini"),
+        ({"model": "sonnet"}, "sdk"),  # runs in the Claude session, which has one profile
+        ({"model": "sonnet", "allowed_tools": []}, "gemini"),  # never in the session
+    ],
+)
+def test_a_dispatch_takes_the_runs_profile_where_no_session_runs_it(
+    config: dict[str, object], expected: str
+) -> None:
+    assert _profiles([make_step("dispatch", "d", config)], {"profile": "gemini"}) == [(expected,)]

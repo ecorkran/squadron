@@ -24,12 +24,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sq runs list --project DIR` lists only the runs of one checkout, and each JSON entry has the run's `project_root`.
 - `sq pipelines list --json` and `sq pipelines show NAME --json` print each pipeline's description, source and parameters. `--cwd DIR` finds the project pipelines of another directory.
 
+- `sq run ... --background` starts a pipeline in a process of its own and returns with one JSON object: the run's id, its log and its process, or the cause when it did not start. The run goes on after the window or session is closed. `sq run --resume <run-id> --background` continues a run the same way. macOS and Linux. See [docs/COMMANDS.md](docs/COMMANDS.md#run---background).
+- A background start is refused while a run of the same pipeline with the same parameters is paused in the checkout. `--new` starts it anyway. It is also refused when a step has no credential for its model, before any work is done.
+- `sq runs wait --json` and `sq runs list --json` have `log_path`, the log of a background run. `sq runs prune` removes the log with the run.
+
 ### Changed
 - Each `/sq:` command and Codex skill now opens with a sentence on what it does, so the command list in Claude Code and Codex says what each one is for. Installed copies get the new text with `sq install-commands`, and Codex skills with `sq install-commands --ide codex`.
 - A command set as `pipeline.on_pause_command` after a run has already paused is no longer started for that pause.
 
 ### Fixed
 - `sq runs wait`, `sq runs list` and `sq runs prune` find a project's own pipeline from any directory, by looking where the run started. `checkpoint.max_rounds` is no longer `null` there and the listing no longer says `<pipeline unavailable>`. A default `sq runs prune` from another directory no longer removes such finished runs. No other existing JSON value changes.
+- When two `sq run --resume` of the same run start at the same moment, only one gets it. The other exits 1 with the message for a run in progress. Before, both could run.
+- `sq auth status` and `sq doctor` accept a model server on localhost without an API key, as the runs already did.
 - When a new run loses its session, the message names the run's id instead of `unknown`.
 - `sq pipelines list` skips a pipeline file that is not UTF-8 with a warning, like any other broken file, instead of crashing.
 

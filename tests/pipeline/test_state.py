@@ -23,6 +23,8 @@ from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
 from squadron.pipeline.parent_conflict import ParentConflictPause
+from squadron.pipeline.run_claim import RunLiveError
+from squadron.pipeline.run_log import STRAY_LOG_AGE_S, run_log_path
 from squadron.pipeline.state import (
     RUNNING_STATUS,
     ActiveItem,
@@ -34,8 +36,12 @@ from squadron.pipeline.state import (
     SchemaVersionError,
     StateManager,
     StepState,
+    check_run_id,
     first_unfinished_step_of,
+    new_run_id,
 )
+from squadron.review.git_utils import checkout_root
+from tests.conftest import run_test_git
 from tests.pipeline.liveness_support import exited_pid
 
 # ---------------------------------------------------------------------------
@@ -231,6 +237,51 @@ class TestInitRun:
         run_id = state_manager.init_run("Test-Pipeline", {})
         state = state_manager.load(run_id)
         assert state.pipeline == "test-pipeline"
+
+
+class TestNewRunId:
+    def test_two_ids_differ_and_are_valid(self) -> None:
+        first, second = new_run_id("My Pipeline"), new_run_id("My Pipeline")
+
+        assert first != second
+        assert "-my-pipeline-" in first
+        check_run_id(first)
+
+    def test_a_file_that_cannot_be_parsed_is_a_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        (tmp_path / "broken.json").write_text("{")
+
+        assert state_manager.has_record("broken")
+        assert not state_manager.has_record("absent")
+
+
+class TestLogPath:
+    """RunState.log_path names a background run's log (slice 482 D9)."""
+
+    def test_it_is_saved_in_the_first_write(
+        self, state_manager: StateManager, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        saved: list[RunState] = []
+        save = state_manager._save
+
+        def record(state: RunState) -> None:
+            saved.append(state.model_copy())
+            save(state)
+
+        monkeypatch.setattr(state_manager, "_save", record)
+        run_id = state_manager.init_run("pipe", {}, owner=RunOwner.current(30), log_path="/runs/x.log")
+
+        assert saved[0].log_path == "/runs/x.log" and saved[0].owner is not None
+        assert state_manager.load(run_id).log_path == "/runs/x.log"
+
+    def test_a_file_without_it_reads_as_none(self, state_manager: StateManager, tmp_path: Path) -> None:
+        path = tmp_path / f"{state_manager.init_run('pipe', {}, log_path='/runs/x.log')}.json"
+        raw = json.loads(path.read_text())
+        del raw["log_path"]
+        path.write_text(json.dumps(raw))
+
+        assert state_manager.load(path.stem).log_path is None
 
 
 class TestWorkingDirectory:
@@ -992,6 +1043,46 @@ class TestFindMatchingRun:
         assert match.run_id == rid2
 
 
+class TestFindMatchingRunOfAProject:
+    """``project_root`` limits the search to one checkout (slice 482 D5)."""
+
+    def _paused(self, mgr: StateManager, **recorded: str) -> str:
+        run_id = mgr.init_run("pipe", {}, **recorded)  # type: ignore[arg-type]
+        mgr.finalize(run_id, PipelineResult("pipe", ExecutionStatus.PAUSED, []))
+        time.sleep(0.01)
+        return run_id
+
+    def test_a_newer_match_of_another_project_is_passed_over(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        mine = self._paused(state_manager, project_root=str(tmp_path / "mine"))
+        self._paused(state_manager, project_root=str(tmp_path / "other"))
+
+        match = state_manager.find_matching_run("pipe", {}, project_root=tmp_path / "mine")
+
+        assert match is not None and match.run_id == mine
+
+    def test_a_separate_worktree_is_another_project(
+        self, state_manager: StateManager, temp_git_repo: Path, tmp_path: Path
+    ) -> None:
+        linked = tmp_path / "linked"
+        run_test_git(temp_git_repo, "worktree", "add", "-q", "-b", "other", str(linked))
+        self._paused(state_manager, working_directory=str(linked))
+        root = checkout_root(temp_git_repo)
+        assert root is not None
+
+        assert state_manager.find_matching_run("pipe", {}, project_root=root) is None
+
+    def test_a_run_that_cannot_be_placed_counts(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_id = self._paused(state_manager, working_directory=str(tmp_path / "gone"))
+
+        match = state_manager.find_matching_run("pipe", {}, project_root=tmp_path)
+
+        assert match is not None and match.run_id == run_id
+
+
 # ---------------------------------------------------------------------------
 # T22: prune tests
 # ---------------------------------------------------------------------------
@@ -1053,6 +1144,56 @@ class TestPrune:
         # newest 3 should remain
         for rid in run_ids[2:]:
             assert state_manager.load(rid) is not None
+
+    def test_the_oldest_runs_log_goes_with_its_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_ids: list[str] = []
+        for _ in range(11):
+            run_ids.append(self._create_completed_run(state_manager, "pipe"))
+            run_log_path(tmp_path, run_ids[-1]).write_text("output")
+            time.sleep(0.01)
+
+        state_manager.init_run("pipe", {})
+
+        assert not state_manager.has_record(run_ids[0])
+        assert [run_log_path(tmp_path, r).exists() for r in run_ids] == [False] + [True] * 10
+
+    def test_a_log_path_in_the_record_is_never_deleted(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.write_text("mine")
+        run_id = state_manager.init_run("pipe", {}, log_path=str(elsewhere))
+        state_manager.finalize(run_id, PipelineResult("pipe", ExecutionStatus.COMPLETED, []))
+
+        assert state_manager.prune("pipe", keep=0) == 1
+        assert elsewhere.exists()
+
+    def test_a_log_that_cannot_be_deleted_is_a_warning(
+        self, state_manager: StateManager, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        stuck, free = (self._create_completed_run(state_manager, "pipe") for _ in range(2))
+        run_log_path(tmp_path, stuck).mkdir()  # unlink() of a directory is an OSError
+        run_log_path(tmp_path, free).write_text("output")
+
+        assert state_manager.prune("pipe", keep=0) == 2
+
+        assert not run_log_path(tmp_path, free).exists()
+        [warning] = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert stuck in warning.getMessage()
+
+    def test_a_new_run_removes_an_old_log_without_a_record(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        stray = run_log_path(tmp_path, "run-killed-launcher")
+        stray.write_text("output")
+        old = time.time() - 2 * STRAY_LOG_AGE_S
+        os.utime(stray, (old, old))
+
+        state_manager.init_run("pipe", {})
+
+        assert not stray.exists()
 
     def test_paused_run_never_pruned(self, state_manager: StateManager) -> None:
         paused_id = self._create_paused_run(state_manager, "pipe")
@@ -1469,8 +1610,9 @@ class TestOwnershipWrites:
         mgr = StateManager(runs_dir=tmp_path)
         run_id = mgr.init_run("p", {}, owner=RunOwner.current(30))
 
-        with pytest.raises(RuntimeError, match="already running"):
+        with pytest.raises(RunLiveError, match="still running under pid") as refused:
             mgr.claim(run_id, RunOwner.current(30))
+        assert refused.value.owner == mgr.load(run_id).owner
 
     def test_claim_takes_over_an_orphaned_run(self, tmp_path: Path) -> None:
         mgr = StateManager(runs_dir=tmp_path)

@@ -1257,7 +1257,7 @@ sq run --resume <run_id> --flagged
 
 ### Run lock
 
-Any `sq run` whose pipeline commits or moves cf state (a phase step, `devlog`, `branch`, or a loop with `commit_each_iteration`, at any depth) and every item resume hold an exclusive lock on `{git dir}/squadron-run.flock` for the whole run. A second one in the same checkout exits 2 at once with `another squadron run holds the project lock (…); one mutating run per project at a time`; it never waits. Separate registered worktrees have separate git dirs, so they still run in parallel. A killed run releases the lock with its process. Review-only and summary pipelines don't take it. POSIX only.
+Any `sq run` whose pipeline commits or moves cf state (a phase step, `devlog`, `branch`, or a loop with `commit_each_iteration`, at any depth) and every item resume hold an exclusive lock on `{git dir}/squadron-run.flock` for the whole run. A second one in the same checkout exits 2 at once with `another squadron run holds the project lock (…); one mutating run per project at a time`; it never waits. The file holds the process id of the holder. Separate registered worktrees have separate git dirs, so they still run in parallel. A killed run releases the lock with its process. Review-only and summary pipelines don't take it. POSIX only.
 
 ### Batch reports and the flag handoff
 
@@ -1315,7 +1315,9 @@ sq pipelines show P4               # the YAML a pipeline name runs, with its sou
 sq pipelines show P4 --path        # just the path, e.g. for $EDITOR
 ```
 
-**Launching from another program.** Every fresh run prints `run_id=<id>` on its own line to stderr before its first step. To choose the id yourself, pass `sq run P4 152 --run-id <id>`: letters, digits, `.`, `_` and `-`, starting with a letter or digit, at most 128 characters. It fails if a run with that id already exists, and can't be combined with `--resume`. Use `sq runs wait <id>` for the outcome; its exit codes are the stable contract, while the run-state file is internal.
+**Launching from another program.** `sq run P4 152 --background` starts the run in a process that outlives the caller and prints one JSON object: the run's id, its log and its process, or why it did not start. `sq run --resume <run-id> --background` continues one the same way. See [Commands § run --background](COMMANDS.md#run---background).
+
+Without `--background`, every fresh run prints `run_id=<id>` on its own line to stderr before its first step. To choose the id yourself, pass `sq run P4 152 --run-id <id>`: letters, digits, `.`, `_` and `-`, starting with a letter or digit, at most 128 characters. It fails if a run with that id already exists, and can't be combined with `--resume`. Use `sq runs wait <id>` for the outcome; its exit codes are the stable contract, while the run-state file is internal.
 
 `sq runs list` shows running runs, paused and failed runs with the step `sq run --resume <run-id>` restarts at, and completed batch runs that still have flagged or not-run items, as `N items in <each-step>` (plus `(K accept)` for items `--decision accept` can take). On a terminal the columns fit its width, cutting the widest with `…`; piped output is never cut.
 
@@ -1358,7 +1360,7 @@ Unavailable pipelines are summed up in one stderr line; `-v` names each one with
 
 Every non-zero exit also prints one line on stderr naming the run and the outcome.
 
-`sq runs prune` removes run-state files and their batch reports. It previews unless you pass `--yes`.
+`sq runs prune` removes run-state files with their batch reports and logs. It previews unless you pass `--yes`.
 
 | Category (`--status`) | Selects |
 |---|---|

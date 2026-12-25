@@ -13,9 +13,9 @@ import os
 from pathlib import Path
 
 import typer
-from rich import print as rprint
-from rich.markup import escape
 
+from squadron.cli.background.start_failure import printed_failure
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import STATE_READ_ERRORS, StateManager
 
 
@@ -35,11 +35,10 @@ def enter_run_directory(run_id: str, state_mgr: StateManager | None = None) -> N
         return
     target = Path(recorded)
     if not target.is_dir():
-        rprint(
-            f"[red]Error: run {escape(run_id)} started in {escape(recorded)}, "
-            "which no longer exists.[/red]"
+        raise printed_failure(
+            StartFailureKind.DIRECTORY_MISSING,
+            f"run {run_id} started in {recorded}, which no longer exists.",
         )
-        raise typer.Exit(1)
     if target.resolve() == Path.cwd().resolve():
         return
     os.chdir(target)

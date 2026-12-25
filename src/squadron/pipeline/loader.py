@@ -51,6 +51,14 @@ def _project_dir() -> Path:
     return project_pipelines_dir(Path.cwd())
 
 
+class PipelineInvalidError(ValueError):
+    """A pipeline that loads but does not pass ``validate_pipeline()``."""
+
+    def __init__(self, pipeline_name: str, errors: Sequence[ValidationError]) -> None:
+        problems = "; ".join(f"{error.field}: {error.message}" for error in errors)
+        super().__init__(f"Pipeline '{pipeline_name}' has validation errors: {problems}")
+
+
 class PipelineSource(StrEnum):
     """Where a discovered pipeline was loaded from (slice 199 D1)."""
 

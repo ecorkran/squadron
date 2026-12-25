@@ -128,8 +128,9 @@ def wait(
         "--after",
         metavar="UPDATED_AT",
         help="The updated_at of a paused or finished state already seen (from --json). "
-        "That state is not reported again: use it for the wait that follows a resume "
-        "started in the background, so the wait does not return the old pause.",
+        "That state is not reported again: use it for the wait that follows a plain "
+        "resume run as a shell's background job, so the wait does not return the old "
+        "pause. A resume with --background does not need it.",
     ),
 ) -> None:
     state_manager = StateManager()

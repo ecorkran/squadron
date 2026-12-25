@@ -22,6 +22,7 @@ from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.loader import project_pipelines_dir
 from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.run_liveness import RunLiveness
+from squadron.pipeline.run_log import run_log_path
 from squadron.pipeline.run_prune import parse_duration
 from squadron.pipeline.run_wait import WAIT_EXIT_CODES, WaitOutcome, WaitResult, orphaned_message
 from squadron.pipeline.state import StateManager
@@ -142,6 +143,7 @@ class TestRunsListJson:
             "liveness",
             "working_directory",
             "project_root",
+            "log_path",
             "checkpoint",
             "kind",
             "resume_options",
@@ -158,6 +160,7 @@ class TestRunsListJson:
         assert entry["status"] == ExecutionStatus.PAUSED.value
         assert entry["working_directory"] == str(Path.cwd())
         assert entry["project_root"] is None  # this record holds none
+        assert entry["log_path"] is None  # never in the background
         checkpoint = entry["checkpoint"]
         assert isinstance(checkpoint, dict)
         assert checkpoint["step"] == STEP_NAMES[1]  # type: ignore[index]
@@ -201,6 +204,13 @@ class TestRunsListJson:
         assert [e["run_id"] for e in self._list_json()] == [batch]
         assert done in [e["run_id"] for e in self._list_json("--all")]
         assert [e["run_id"] for e in self._list_json("--all", "--pipeline", "steps")] == [done]
+
+    def test_the_recorded_log_path_is_shown(self, sm: StateManager) -> None:
+        pause_at(sm, sm.init_run("steps", {}, log_path="/runs/x.log"), STEP_NAMES[0])
+
+        [entry] = self._list_json()
+
+        assert entry["log_path"] == "/runs/x.log"
 
     def test_the_recorded_project_root_is_shown(self, sm: StateManager, tmp_path: Path) -> None:
         pause_at(sm, sm.init_run("steps", {}, project_root=str(tmp_path)), STEP_NAMES[0])
@@ -473,6 +483,16 @@ class TestRunsPrune:
         assert failed in preview.stdout and paused not in preview.stdout
         assert not any(name.startswith(failed) for name in _files(sm))
         assert f"{paused}.json" in _files(sm)
+
+    def test_a_log_that_cannot_be_deleted_exits_1(self, sm: StateManager) -> None:
+        failed = begin(sm, "steps")
+        end(sm, failed, ExecutionStatus.FAILED)
+        run_log_path(sm.runs_dir, failed).mkdir()  # unlink() of a directory is an OSError
+
+        result = _prune("--yes")
+
+        assert result.exit_code == 1
+        assert "Removed 0 run(s)." in result.stdout
 
     def test_preview_labels_stale_and_unowned(self, sm: StateManager) -> None:
         stale = begin_owned(sm, "steps", os.getpid())

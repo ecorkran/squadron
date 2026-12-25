@@ -29,6 +29,8 @@ from squadron.pipeline.convergence import ComparedReview, NotConvergingPause
 from squadron.pipeline.executor import ExecutionStatus, PipelineResult, StepResult
 from squadron.pipeline.loop_ledger import LoopCommitLedger
 from squadron.pipeline.models import ActionResult, prior_output_key
+from squadron.pipeline.run_claim import RunLiveError, claim_lock
+from squadron.pipeline.run_log import remove_run_log, remove_stray_logs
 
 if TYPE_CHECKING:
     from squadron.pipeline.models import PipelineDefinition
@@ -311,6 +313,10 @@ class RunState(BaseModel):
     # None in older files and when git could not be run.
     project_root: str | None = None
 
+    # The log of a run that was started or resumed with ``sq run --background`` (slice
+    # 482 D9). None in older files and for a run that never was in the background.
+    log_path: str | None = None
+
     # Set when a git fault ended the run before its step was recorded (#381).
     halt_step: str | None = None
     halt_message: str | None = None
@@ -416,6 +422,13 @@ def check_run_id(run_id: str) -> None:
         )
 
 
+def new_run_id(pipeline_name: str) -> str:
+    """A run id nobody has used yet: the date, the pipeline's name and a random part."""
+    date = datetime.now(UTC).strftime("%Y%m%d")
+    slug = _SLUG_RE.sub("-", pipeline_name.lower()).strip("-")
+    return f"run-{date}-{slug}-{uuid.uuid4().hex[:8]}"
+
+
 def state_file_name(run_id: str) -> str:
     """The run-state file name for *run_id*; reports beside it share the prefix."""
     return f"{run_id}.json"
@@ -485,6 +498,7 @@ class StateManager:
         working_directory: str | None = None,
         project_root: str | None = None,
         producer_only: ProducerOnlyRecord | None = None,
+        log_path: str | None = None,
     ) -> str:
         """Create an initial state file and return the run_id.
 
@@ -498,7 +512,7 @@ class StateManager:
         resume reloads that file rather than a same-named pipeline (slice 940 D4).
         *working_directory* is where the run started, so an outside tool can find
         the checkout to resume it in (#303). *project_root* is that checkout's root
-        (slice 481 D7).
+        (slice 481 D7). *log_path* is the log of a background run (slice 482 D9).
 
         A given *run_id* names a new run: an existing file for it raises
         ``FileExistsError`` rather than being overwritten (slice 177 D4). Resuming
@@ -508,12 +522,10 @@ class StateManager:
         pipeline_name = pipeline_name.lower()
         now = datetime.now(UTC)
         if run_id is None:
-            date = now.strftime("%Y%m%d")
-            slug = _SLUG_RE.sub("-", pipeline_name).strip("-")
-            run_id = f"run-{date}-{slug}-{uuid.uuid4().hex[:8]}"
+            run_id = new_run_id(pipeline_name)
         else:
             check_run_id(run_id)
-            if self._state_path(run_id).exists():
+            if self.has_record(run_id):
                 raise FileExistsError(f"run state for '{run_id}' already exists")
 
         state = RunState(
@@ -532,10 +544,16 @@ class StateManager:
             producer_only=producer_only,
             working_directory=working_directory,
             project_root=project_root,
+            log_path=log_path,
         )
         self._save(state)
         self.prune(pipeline_name)
+        remove_stray_logs(self._runs_dir, self.has_record)
         return run_id
+
+    def has_record(self, run_id: str) -> bool:
+        """Whether *run_id* has a state file, readable or not."""
+        return self._state_path(run_id).exists()
 
     def observer(self, run_id: str, has_pause_command: Callable[[], bool] | None = None) -> RunObserver:
         """Return the ``RunObserver`` that records *run_id*'s progress (D12).
@@ -560,27 +578,31 @@ class StateManager:
         self._append_step(run_id, step_result, has_pause_command)
         self._maybe_record_compact_summaries(run_id, step_result)
 
-    def claim(self, run_id: str, owner: RunOwner) -> None:
+    def claim(self, run_id: str, owner: RunOwner, *, log_path: str | None = None) -> None:
         """Mark a resumed run ``running`` under *owner*, in one write (D13).
 
-        Raises ``RuntimeError`` when the run is already ``running`` under a
-        live owner. The check and the write are not atomic: two simultaneous
-        resumes of one run can both succeed.
+        With *log_path*, the same write records it; without one, the run keeps the path
+        it has (slice 482 D9).
+
+        Raises ``RunLiveError`` when the run is already ``running`` under a live owner.
+        The check and the write happen under ``claim_lock()``, so of two simultaneous
+        resumes only one succeeds. It can wait for that lock, so call it off the event loop.
         """
         from squadron.pipeline.run_liveness import is_live
 
-        state = self.load(run_id)
-        now = datetime.now(UTC)
-        if state.owner is not None and is_live(state, now=now, hostname=owner.hostname):
-            raise RuntimeError(
-                f"run {run_id} is already running under pid {state.owner.pid} on {state.owner.hostname}"
-            )
-        state.status = RUNNING_STATUS
-        state.owner = owner
-        state.heartbeat_at = now
-        state.progress_at = now
-        state.updated_at = now
-        self._save(state)
+        with claim_lock(self._runs_dir, run_id):
+            state = self.load(run_id)
+            now = datetime.now(UTC)
+            if state.owner is not None and is_live(state, now=now, hostname=owner.hostname):
+                raise RunLiveError(run_id, state.owner)
+            state.status = RUNNING_STATUS
+            state.owner = owner
+            state.heartbeat_at = now
+            state.progress_at = now
+            state.updated_at = now
+            if log_path is not None:
+                state.log_path = log_path
+            self._save(state)
 
     def heartbeat(self, run_id: str) -> None:
         """Rewrite ``heartbeat_at`` only; an I/O or read failure logs a WARNING (D6)."""
@@ -942,17 +964,27 @@ class StateManager:
         pipeline_name: str,
         params: dict[str, object],
         status: str | None = "paused",
+        *,
+        project_root: Path | None = None,
     ) -> RunState | None:
-        """Find most recent run matching pipeline+params with given status."""
+        """Find most recent run matching pipeline+params with given status.
+
+        With *project_root*, as ``checkout_root()`` gives it, only a run of that checkout
+        counts, and one whose checkout cannot be told (slice 482 D5).
+        """
+        from squadron.pipeline.run_project import run_checkout_root
+
         for run in self.list_runs(pipeline=pipeline_name, status=status):
             # The first head is recorded by the run itself, never typed by the caller.
             stored = {k: v for k, v in run.params.items() if k != RUN_FIRST_HEAD}
-            if stored == params:
+            if stored != params:
+                continue
+            if project_root is None or run_checkout_root(run) in (project_root, None):
                 return run
         return None
 
     def prune(self, pipeline_name: str, keep: int = 10) -> int:
-        """Delete oldest completed/failed runs beyond *keep* for *pipeline_name*.
+        """Delete oldest completed/failed runs beyond *keep* for *pipeline_name*, and their logs.
 
         Paused runs are never pruned. Returns count of deleted files.
         """
@@ -974,5 +1006,10 @@ class StateManager:
                 path.unlink()
                 deleted += 1
             except FileNotFoundError:
-                pass
+                continue  # another process pruned it
+            try:
+                remove_run_log(self._runs_dir, run.run_id)
+            except OSError as exc:
+                # Housekeeping: a leftover log must not stop the run that is starting.
+                _logger.warning("cannot remove the log of run %s: %s", run.run_id, exc)
         return deleted

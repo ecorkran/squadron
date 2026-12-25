@@ -99,18 +99,18 @@ A handoff: `/sq:summary` in one session, `/sq:summary --restore` in the next.
 
 ## Following a run
 
-Choose the run id, then check on it from another shell:
+With `--background` a run outlives your session:
 
 ```bash
-sq run P4 31 --run-id design-31
+sq run P4 31 --run-id design-31 --background
 sq runs wait design-31 --timeout 0 --json
 ```
 
-`outcome` says how it stands; `timed_out` means still running. Without `--timeout`, the wait lasts until the run stops.
+The first returns JSON; if `started` is false, `failure` says why. In the second, the `outcome` `timed_out` means still running; without `--timeout` it waits until the run stops.
 
-**Failed or orphaned.** `sq run --resume <id>` continues at the step that stopped. If `failure.kind` is `cost_cap`, resume only if more spending is allowed.
+**Failed or orphaned.** `sq run --resume <id> --background` continues at the step that stopped. If `failure.kind` is `cost_cap`, resume only if more spending is allowed.
 
-**Paused.** `resume_options` lists the commands that continue it (empty: do not resume). If `checkpoint.has_pause_command` is true, leave the run alone. Otherwise go by `checkpoint.kind`:
+**Paused.** `resume_options` lists the commands that continue it (empty: do not resume); they take `--background` too. If `checkpoint.has_pause_command` is true, leave the run alone. Otherwise, by `checkpoint.kind`:
 
 - `agent_question`, `parent_conflict`: read `question`, then answer it
 - `not_converging`: accept; if `split_advised` is true, split the slice instead
@@ -119,10 +119,10 @@ sq runs wait design-31 --timeout 0 --json
 
 ## Limits
 
-- One phase pipeline (`P4`, `P6` and so on) per checkout; a second exits 2 at once. Separate git worktrees can run in parallel. `fix` pipelines skip that check, so do not run one beside another.
-- A run started with a plain `sq run` ends with that process. It then reads `orphaned` and can be resumed.
-- Without a terminal, a plain `sq run` does not mention a paused run of the same work. Look with `sq runs list` first.
-- Reviews and pipelines call models, which costs money or subscription allowance, and need a signed-in provider.
+- One phase pipeline (`P4`, `P6` and so on) per checkout; a second is refused. Separate git worktrees can run in parallel. `fix` pipelines skip that check: never run two together.
+- Without `--background`, a run ends with its window or session. It then reads `orphaned` and can be resumed.
+- `--background` refuses a new run while the same work is paused; `--new` overrides. Without a terminal, plain `sq run` never checks.
+- Reviews and pipelines cost money or subscription allowance, and need a signed-in provider.
 - A CONCERNS review exits 0. Read the verdict, not the exit code.
 - A slice number works only in a project set up with Context Forge.
 - `P6`, `P456` and other implementing pipelines merge the slice branch locally after its review, unless `-p merge=false`.

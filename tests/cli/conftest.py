@@ -10,6 +10,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from typer.testing import CliRunner
 
+from tests.cli.background.support import Scratch, scratch_project
+
 if TYPE_CHECKING:
     from squadron.review.models import ReviewFinding, ReviewResult
     from tests.cli.pr_create_support import HostHarness
@@ -317,3 +319,24 @@ def judge_harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> JudgeHarne
     monkeypatch.setattr(review_pr_judge, "run_review_with_profile", harness.call)
     monkeypatch.setattr(review_pr_judge, "ScratchWorktree", harness.worktree)
     return harness
+
+
+# --- ``--background`` (slice 482) ---------------------------------------------
+
+
+@pytest.fixture
+def no_worker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail the test when ``sq run --background`` gets as far as starting a worker."""
+    from squadron.cli.commands import run_background
+
+    def fail(*_: object) -> None:
+        raise AssertionError("a worker was started")
+
+    monkeypatch.setattr(run_background, "start_worker", fail)
+
+
+@pytest.fixture
+def scratch(temp_git_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Scratch]:
+    """A project for real ``sq`` processes, with no real model and no real ``cf``."""
+    with scratch_project(temp_git_repo, tmp_path / "bin", monkeypatch) as made:
+        yield made

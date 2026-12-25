@@ -1,0 +1,114 @@
+"""What every command with ``--background`` shares (slice 482 D2, D4)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+import typer
+
+from squadron.cli.background.launcher import StartResult, WorkerStart
+from squadron.cli.background.start import check_platform, print_start, start_failure
+from squadron.cli.background.start_failure import StartFailure
+from squadron.pipeline.start_failure_kind import StartFailureKind
+
+LOST = WorkerStart(StartResult.LOST, 7, go_sent=False, exit_code=3)
+TIMED_OUT = WorkerStart(StartResult.TIMED_OUT, 7, go_sent=False, exit_code=-15)
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_a_supported_platform(monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+    monkeypatch.setattr(sys, "platform", platform)
+    check_platform()
+
+
+def test_another_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    with pytest.raises(StartFailure) as raised:
+        check_platform()
+    assert raised.value.kind is StartFailureKind.UNSUPPORTED_PLATFORM
+    assert raised.value.message == "--background works on macOS and Linux, not on win32."
+
+
+@pytest.mark.parametrize(
+    ("before", "written", "message"),
+    [
+        pytest.param(b"", b"one\ntwo\n", "one\ntwo", id="fewer than 20 lines"),
+        pytest.param(
+            b"",
+            "".join(f"line {n}\n" for n in range(30)).encode(),
+            "\n".join(f"line {n}" for n in range(10, 30)),
+            id="more",
+        ),
+        pytest.param(b"an earlier start\n", b"\nthis one\n\n", "this one", id="offset"),
+        pytest.param(b"", b"caf\xe9\n", "caf\ufffd", id="not UTF-8"),
+        pytest.param(
+            b"an earlier start\n",
+            b"",
+            "The worker ended with exit code 3 and wrote nothing.",
+            id="none",
+        ),
+    ],
+)
+def test_the_message_comes_from_the_log(
+    tmp_path: Path, before: bytes, written: bytes, message: str
+) -> None:
+    log = tmp_path / "run-1.log"
+    log.write_bytes(before + written)
+    assert start_failure(LOST, log, len(before)) == {
+        "kind": "start_failed",
+        "message": message,
+        "holder": None,
+        "paused_run": None,
+    }
+
+
+@pytest.mark.parametrize(("written", "more"), [(b"", ""), (b"asking cf\n", "\nasking cf")])
+def test_a_timeout_says_so(tmp_path: Path, written: bytes, more: str) -> None:
+    log = tmp_path / "run-1.log"
+    log.write_bytes(written)
+    failure = start_failure(TIMED_OUT, log, 0)
+    assert failure["kind"] == "start_timeout"
+    assert failure["message"] == (
+        f"The start took too long and was stopped. Nothing was started.{more}"
+    )
+
+
+def test_the_workers_own_words_come_first(tmp_path: Path) -> None:
+    said = StartFailure(StartFailureKind.RUN_LIVE, "m", holder={"pid": 1, "run_id": "r"}).document()
+    log = tmp_path / "run-1.log"
+    log.write_text("Error: m\n")
+    start = WorkerStart(StartResult.FAILED, 7, go_sent=True, failure=said, exit_code=1)
+    assert start_failure(start, log, 0) == said
+
+
+def test_a_log_that_cannot_be_read_is_named(tmp_path: Path) -> None:
+    failure = start_failure(LOST, tmp_path / "gone.log", 0)
+    assert failure["kind"] == "start_failed"
+    assert "gone.log" in str(failure["message"])
+
+
+def test_a_receipt(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(typer.Exit) as raised:
+        print_start("run", {"run_id": "r"}, pid=7)
+    assert raised.value.exit_code == 0
+    out, err = capsys.readouterr()
+    document = {"kind": "run", "started": True, "run_id": "r", "pid": 7, "failure": None}
+    assert (out, err) == (json.dumps(document, indent=2) + "\n", "")
+    assert list(json.loads(out)) == list(document)
+
+
+def test_a_failure(capsys: pytest.CaptureFixture[str]) -> None:
+    failure = StartFailure(StartFailureKind.START_FAILED, "[red]m[/red]").document()
+    with pytest.raises(typer.Exit) as raised:
+        print_start("run", {"run_id": None}, failure=failure)
+    assert raised.value.exit_code == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "kind": "run",
+        "started": False,
+        "run_id": None,
+        "pid": None,
+        "failure": failure,
+    }

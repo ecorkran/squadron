@@ -9,10 +9,10 @@ from __future__ import annotations
 import sys
 from typing import TextIO
 
-import typer
 from rich import print as rprint
 from rich.markup import escape
 
+from squadron.cli.background.start_failure import StartFailure, printed_failure
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.commit_plan import SUBJECT_PARAM, CommitSubject
 from squadron.pipeline.control_params import RUN_PRODUCER_ONLY
@@ -24,6 +24,7 @@ from squadron.pipeline.producer_only import (
     ProducerOnlySelection,
     producer_only_definition,
 )
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import ProducerOnlyRecord
 from squadron.pipeline.steps import get_step_type
 from squadron.pr.branch import parse_slice_branch
@@ -31,10 +32,9 @@ from squadron.pr.branch import parse_slice_branch
 PRODUCER_ONLY_FLAG = "--producer-only"
 
 
-def _error_exit(message: str) -> typer.Exit:
+def _error_exit(message: str) -> StartFailure:
     """Print ``Error: <message>`` on stderr and return the exit to raise (no stack trace)."""
-    rprint(f"[red]Error: {escape(message)}[/red]", file=sys.stderr)
-    return typer.Exit(1)
+    return printed_failure(StartFailureKind.INVALID_PARAMETER, message, file=sys.stderr)
 
 
 def check_producer_only_flags(

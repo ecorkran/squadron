@@ -47,6 +47,10 @@ class ReviewModelError(ValueError):
     """A review model name that cannot run: unknown, ambiguous, or a refused recipe."""
 
 
+class MissingKeyError(ReviewModelError):
+    """A recipe refused because the key variable of a member is unset."""
+
+
 @dataclass(frozen=True)
 class AliasRef:
     """A model alias, or a literal model id with a profile source: a single-model review."""
@@ -188,9 +192,10 @@ def _refuse_verifiers(recipe: Recipe, template: ReviewTemplate, has_diff: bool) 
             f"template '{template.name}' has no diff input here",
         )
     for alias in verifiers:
-        reason = unusable_alias_reason("verifier", alias)
-        if reason is not None:
+        if (reason := _unfit_alias_reason("verifier", alias)) is not None:
             raise _refuse(recipe, reason)
+        if (reason := _missing_key_reason("verifier", alias)) is not None:
+            raise MissingKeyError(str(_refuse(recipe, reason)))
 
 
 def unusable_alias_reason(role: str, alias: str) -> str | None:
@@ -200,15 +205,28 @@ def unusable_alias_reason(role: str, alias: str) -> str | None:
     Only that variable is read: the auth strategy would also accept ``OPENAI_API_KEY``
     for any profile. A profile with no key variable has nothing to check.
     """
+    return _unfit_alias_reason(role, alias) or _missing_key_reason(role, alias)
+
+
+def _unfit_alias_reason(role: str, alias: str) -> str | None:
+    """Why *alias* could not check a claim even with a key: no tools, or no known profile."""
     if not model_allows_tools(alias):
         return f"{role} '{alias}' has tool_use = false and could not read the code to check a claim"
     _, profile_name = resolve_model_alias(alias)
     if profile_name is None:
         return f"{role} '{alias}' has no provider profile"
     try:
-        profile = get_profile(profile_name)
+        get_profile(profile_name)
     except KeyError as exc:
         return f"{role} '{alias}': {exc.args[0]}"
+    return None
+
+
+def _missing_key_reason(role: str, alias: str) -> str | None:
+    """Which key variable of *alias*'s profile is unset, or ``None``. The profile must exist."""
+    _, profile_name = resolve_model_alias(alias)
+    assert profile_name is not None  # _unfit_alias_reason
+    profile = get_profile(profile_name)
     if profile.api_key_env is not None and not os.environ.get(profile.api_key_env):
         return f"{role} '{alias}' needs {profile.api_key_env}, which is unset or empty"
     return None

@@ -143,6 +143,16 @@ def test_an_unreadable_run_carries_only_its_id_and_outcome(tmp_path: Path) -> No
     }
 
 
+@pytest.mark.parametrize("log_path", ["/runs/x.log", None])
+def test_the_log_path_is_shown(tmp_path: Path, log_path: str | None) -> None:
+    sm = StateManager(runs_dir=tmp_path)
+    run_id = sm.init_run("p", {}, log_path=log_path)
+
+    doc = run_outcome(run_id, WaitOutcome.TIMED_OUT, sm.load(run_id), runs_dir=tmp_path)
+
+    assert doc["log_path"] == log_path
+
+
 def test_cli_json_with_zero_timeout_on_a_running_run(tmp_path: Path) -> None:
     sm = StateManager(runs_dir=tmp_path / "runs")
     run_id = begin_run(sm)

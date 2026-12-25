@@ -11,7 +11,7 @@ interfaces:
 - 484
 dateCreated: 20261224
 dateUpdated: 20261225
-status: not_started
+status: complete
 turns: 34
 promptTokens: 1662573
 cachedTokens: 1464051
@@ -99,7 +99,7 @@ prints one JSON document and exits. The run goes on after the caller is gone.
 | `pipeline/loader.py` | `PipelineInvalidError` (D4) |
 | `pipeline/classification.py` | `StepClassification.run_profiles` (D6) |
 | `pipeline/run_heartbeat.py` | `RunHeartbeat` passes `log_path` to the claim and awaits the claim in a thread |
-| `pipeline/run_claim.py` (new) | `claim_lock(runs_dir)` (D8) and `RunLiveError`, a `RuntimeError` |
+| `pipeline/run_claim.py` (new) | `claim_lock(runs_dir, run_id)` (D8) and `RunLiveError`, a `RuntimeError` |
 | `pipeline/run_log.py` (new) | `run_log_path(runs_dir, run_id)`, opening and locking a log, removing one, and removing those without a record (D9) |
 | `pipeline/state.py` | `RunState.log_path`; `new_run_id()`, which `init_run()` still calls when it is given no id; `find_matching_run()` can be limited to a project; `has_record()`; `init_run()` and `claim()` take an optional `log_path` (D9); `claim()` checks and writes inside `claim_lock()`; the automatic prune removes the log |
 | `pipeline/run_prune.py` | Removes the log with the state file and the reports |
@@ -194,15 +194,17 @@ launcher's end closes first, the worker ends with nothing recorded.
   kills the worker's process group, which holds what the worker started. Nothing is recorded yet, so nothing is lost.
 - A prototype of the exchange worked on macOS, with the launcher killed before `go` too.
 
-**The bound** is 20 seconds from the start of the worker to `ready`. A small pipeline records its start in
-1.3 seconds on the development machine. When it passes, the launcher closes its end, sends SIGTERM to the
+**The bound** is 20 seconds from the start of the worker to `ready`. Measured on the development
+machine, from the call to the receipt, five starts each: 1.7 to 1.8 seconds for the walkthrough's `essay` pipeline,
+which opens a Claude session before `ready`, and 1.9 to 2.2 seconds for a pipeline that also needs `cf`. When the bound passes, the launcher closes its end, sends SIGTERM to the
 worker's group, and SIGKILL 5 seconds later if it is still there. Whenever the launcher stops a worker, it
 waits on the process before it reports, since a process nobody waited on still looks alive. It then kills what is
 left of the worker's group. After `go` only local files are left, the record
 and for a new run the prune of old runs and logs, and
-`started` has 5 seconds to arrive. The longest case is 20 + 5 + 5 seconds and the launcher's own start-up of
-about one: the command returns within 35 seconds. The MCP TypeScript SDK gives a call 60 by default
-(`DEFAULT_REQUEST_TIMEOUT_MSEC`). The three values are named constants in the launcher.
+`started` has 5 seconds to arrive. A worker that said `failed` or closed its socket gets 1 second to end by itself
+before SIGTERM, so that its exit code and log are complete. The longest case is 20 + 5 + 1 + 5 seconds and the
+launcher's own start-up of about one: the command returns within 35 seconds. The MCP TypeScript SDK gives a call 60 by default
+(`DEFAULT_REQUEST_TIMEOUT_MSEC`). The values are named constants in the launcher.
 
 **After `go`.** If the worker dies or is stopped before `started` arrives, `run_background.py` reads the
 record. If the worker owns it, the run exists: it and its log are kept, and the failure is
@@ -264,7 +266,7 @@ One JSON object on stdout, indented like the other `--json` output, always with 
 | `cf_missing`, `cf_failed` | The pipeline needs Context Forge, and it is not installed or refuses the project |
 | `log_failed` | The log cannot be created or opened |
 | `start_timeout`, `start_unconfirmed` | D3 |
-| `start_failed` | Anything else. `message` is the last 20 lines of what the worker wrote |
+| `start_failed` | Anything else. `message` is the last 20 lines of what the worker wrote. Ctrl-C in the launcher and a worker process that cannot be created have a message of their own |
 
 **How a kind gets there.** Every place that prints an error and exits before the start, in `run.py` or in a
 helper it calls, raises `StartFailure`. It is a `typer.Exit` with the same code, so a plain `sq run` prints and
@@ -318,6 +320,9 @@ uses. A missing one is `missing_credential`; the message names the step, the pro
 
 - An unattended run would otherwise write a design and only then find that its reviewer has no key.
 - A profile that does not exist is `missing_credential` too, with the names there are.
+- A recipe's verifier without its own key is refused even earlier, by the classification, and in a plain run too. A
+  background start reports that as `missing_credential` when nothing else is wrong.
+- A server on localhost needs no key. `sq auth status` and `sq doctor` now say so too.
 - A step whose model is picked from a pool at run time is not checked.
 - A Claude profile uses the session's own sign-in and has no credential to check, so it always passes. A run
   that is not signed in to Claude starts and then fails at its first step, and its outcome says so.
@@ -441,8 +446,9 @@ Status: decided
 
 ### Verification Walkthrough
 
-This is a draft, to be refined with real output in Phase 6. `--background` does not exist yet. Each run makes
-one haiku call. Run from the squadron checkout, and keep the shell for all steps.
+Run on macOS on 20261225; the output below is from that run, with the id `demo-482-48721`. Steps 2 to 4 make four
+short haiku calls and need a Claude login and `jq`. Run from the squadron checkout, and keep the shell for all steps.
+`sq runs wait` also prints a line on stderr when a run is not completed; it is left out here.
 
 **1. Set up a scratch project.**
 
@@ -496,8 +502,27 @@ $SQ runs wait $id --json --timeout 0 | jq -c '[.status, .liveness]'
 $SQ runs wait $id --json | jq -c '[.status, .log_path]'
 ```
 
-Expected: a receipt with `"started": true`; then `["running","live"]`; then `completed` with the path of the
-log.
+Output. The run is still live after its terminal is gone, and completes:
+
+```
+{
+  "kind": "run",
+  "started": true,
+  "run_id": "demo-482-48721",
+  "pipeline": "essay",
+  "resumed": false,
+  "working_directory": "/private/var/folders/…/T/tmp.wsXHpDJZid",
+  "log_path": "/Users/manta/.config/squadron/runs/demo-482-48721.log",
+  "pid": 48890,
+  "failure": null
+}
+
+["running","live"]
+["completed","/Users/manta/.config/squadron/runs/demo-482-48721.log"]
+```
+
+The log ends with the summary a plain `sq run` prints. It also has one line that `HEAD cannot be read`, because
+the scratch repository has no commit.
 
 **3. A pause, a refusal and a background resume.**
 
@@ -509,8 +534,15 @@ $SQ run --resume $id-p --decision accept --background | jq -c '[.started, .resum
 $SQ runs wait $id-p --json | jq .status
 ```
 
-Expected: `true`; `["paused","loop_exhausted"]`; `["paused_run_exists","<id>-p"]`; `[true,true]`; and
-`"completed"`, not the old pause.
+Output. The last line is not the old pause, although `--after` was not given:
+
+```
+true
+["paused","loop_exhausted"]
+["paused_run_exists","demo-482-48721-p"]
+[true,true]
+"completed"
+```
 
 **4. A worker that is killed, and the clean-up.**
 
@@ -519,13 +551,27 @@ kill -9 $($SQ run essay lakes --run-id $id-k --background | jq .pid); sleep 1
 $SQ runs wait $id-k --json --timeout 0 2>/dev/null | jq .liveness
 $SQ run --resume $id-k --background | jq .started; $SQ runs wait $id-k --json | jq .status
 $SQ runs prune $id $id-p $id-k --yes
+cd - && rm -r "$demo"
 ```
 
-Expected: `"orphaned"`, `true`, `"completed"`; then `Removed 3 run(s).`
+Output, without the table that `prune` prints before its last line. The three logs are gone too:
 
-**5. Every failure kind, the bound and the lock's holder.** From the checkout, `uv run pytest
-tests/cli/background tests/cli/test_run_background.py tests/cli/test_run_background_resume.py -v` passes, with one
-case per `StartFailureKind`.
+```
+"orphaned"
+true
+"completed"
+Removed 3 run(s).
+```
+
+**5. Every failure kind, the bound and the lock's holder.** From the checkout. These tests use real processes and take
+a few minutes:
+
+```bash
+uv run pytest tests/cli/background tests/cli/test_run_background*.py tests/load/test_background_start.py -q
+```
+
+Output: `195 passed`. `tests/cli/background/test_failures.py` has at least one case for every `StartFailureKind` and fails when
+one is missing.
 
 ### Test Cases
 

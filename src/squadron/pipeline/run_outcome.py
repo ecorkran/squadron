@@ -85,6 +85,7 @@ def run_outcome(
         "started_at": state.started_at.isoformat(),
         "updated_at": state.updated_at.isoformat(),
         "liveness": None if liveness is None else liveness.value,
+        "log_path": state.log_path,
         "checkpoint": checkpoint_document(state, definition),
         "failure": _failure(state) if state.status == ExecutionStatus.FAILED.value else None,
         "resume_options": resume_options_document(state, resume),

@@ -17,6 +17,7 @@ import typer
 from rich import print as rprint
 from rich.markup import escape
 
+from squadron.cli.background.start_failure import printed_failure
 from squadron.integrations.context_forge import ContextForgeClient
 from squadron.pipeline.batch_report import FlagKind, ItemDecision, ItemRerun
 from squadron.pipeline.item_resume import (
@@ -26,6 +27,7 @@ from squadron.pipeline.item_resume import (
     resume_item,
     retryable_indices,
 )
+from squadron.pipeline.start_failure_kind import StartFailureKind
 from squadron.pipeline.state import StateManager
 
 _logger = logging.getLogger(__name__)
@@ -56,8 +58,9 @@ def check_item_flags(
     elif item is not None and decision is None:
         problem = "--item requires --decision retry|accept"
     if problem is not None:
-        rprint(f"[red]Error: {escape(str(problem))}.[/red]", file=sys.stderr)
-        raise typer.Exit(USAGE_EXIT)
+        raise printed_failure(
+            StartFailureKind.INVALID_PARAMETER, f"{problem}.", USAGE_EXIT, file=sys.stderr
+        )
 
 
 def handle_item_resume(
