@@ -233,17 +233,17 @@ usageByModel:
 
 ## Task 10 — The README
 
-- [ ] **10.1 Link the page** (D8): one line directly under the opening paragraph, above the first code block, links to `docs/AGENT-OVERVIEW.md` and names `sq overview`
-- [ ] **10.2 Update `## What Squadron does`** (D8)
-  - [ ] The paragraphs on reviews, pipelines and handoffs each open, after the bold label, with the `does` sentence of `review-work`, `run-pipeline` and `hand-off-session`. What only repeats the sentence is trimmed
-  - [ ] The line "It also opens and reviews pull requests..." becomes a list of the other eight capabilities, each with its `does` sentence. The fact that squadron installs skill packs is kept in one line
-  - [ ] The paragraphs on accounts and on the same commands everywhere are unchanged
-- [ ] **10.3 Test it**
-  - [ ] The README's section joins the comparison: every `does` sentence, searched only between that heading and the next `##`. A missing section is a mismatch, not a pass
-  - [ ] The link to the page comes before the README's first code block
-  - [ ] With the `review-work` `does` sentence changed in a copy of the catalog, the comparison names exactly `README.md`, `docs/AGENT-OVERVIEW.md`, `commands/sq/review.md` and `commands/agents/sq-review/SKILL.md`
-  - [ ] With its `use_when` changed instead, it names only `docs/AGENT-OVERVIEW.md`
-  - [ ] The existing README tests pass, such as the ones in `tests/docs/` and `tests/cli/test_install_commands.py`
+- [x] **10.1 Link the page** (D8): one line directly under the opening paragraph, above the first code block, links to `docs/AGENT-OVERVIEW.md` and names `sq overview`
+- [x] **10.2 Update `## What Squadron does`** (D8)
+  - [x] The paragraphs on reviews, pipelines and handoffs each open, after the bold label, with the `does` sentence of `review-work`, `run-pipeline` and `hand-off-session`. What only repeats the sentence is trimmed
+  - [x] The line "It also opens and reviews pull requests..." becomes a list of the other eight capabilities, each with its `does` sentence. The fact that squadron installs skill packs is kept in one line
+  - [x] The paragraphs on accounts and on the same commands everywhere are unchanged
+- [x] **10.3 Test it**
+  - [x] The README's section joins the comparison: every `does` sentence, searched only between that heading and the next `##`. A missing section is a mismatch, not a pass
+  - [x] The link to the page comes before the README's first code block
+  - [x] With the `review-work` `does` sentence changed in a copy of the catalog, the comparison names exactly `README.md`, `docs/AGENT-OVERVIEW.md`, `commands/sq/review.md` and `commands/agents/sq-review/SKILL.md`
+  - [x] With its `use_when` changed instead, it names only `docs/AGENT-OVERVIEW.md`
+  - [x] The existing README tests pass, such as the ones in `tests/docs/` and `tests/cli/test_install_commands.py`
 
 **Commit**: `docs: describe each capability in the README and link the agent page`
 

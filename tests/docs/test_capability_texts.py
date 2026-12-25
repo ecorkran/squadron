@@ -18,10 +18,14 @@ from squadron.cli.commands.install import get_commands_source
 from squadron.skills.pack_layouts import SKILL_FILE
 from squadron.skills.targets import DELIVERIES, CommandTarget, agents_twin_name
 from tests.docs.capability_texts import (
+    OVERVIEW_PAGE,
+    README,
+    README_HEADING,
     TextChecker,
     check_claude_commands,
     check_codex_skills,
     check_overview_page,
+    check_readme,
     find_mismatches,
 )
 
@@ -162,6 +166,7 @@ _CHECKERS: tuple[TextChecker, ...] = (
     check_claude_commands,
     check_codex_skills,
     check_overview_page,
+    check_readme,
 )
 
 
@@ -235,3 +240,64 @@ def test_a_skill_without_a_usable_description_is_a_mismatch(
     [mismatch] = find_mismatches(_only("watch-run"), [check_codex_skills], tmp_path)
     assert mismatch.file == _MONITOR_SKILL
     assert mismatch.problem.startswith(problem)
+
+
+# ---------------------------------------------------------------------------
+# The README
+# ---------------------------------------------------------------------------
+
+
+def test_a_sentence_outside_the_readme_section_does_not_count(tmp_path: Path) -> None:
+    catalog = _only("watch-run")
+    does = catalog.capabilities[0].does
+    text = f"# Squadron\n\n{does}\n\n{README_HEADING}\n\nOther.\n\n## Install\n\n{does}\n"
+    _write_text(tmp_path, README, text)
+    [mismatch] = find_mismatches(catalog, [check_readme], tmp_path)
+    assert mismatch.problem == "does not contain the sentence"
+
+
+@pytest.mark.parametrize("has_readme", [True, False])
+def test_a_missing_readme_section_is_a_mismatch(tmp_path: Path, has_readme: bool) -> None:
+    catalog = _only("watch-run")
+    if has_readme:
+        _write_text(tmp_path, README, f"# Squadron\n\n{catalog.capabilities[0].does}\n")
+    [mismatch] = find_mismatches(catalog, [check_readme], tmp_path)
+    assert mismatch.problem == f"has no section '{README_HEADING}'"
+
+
+def test_the_readme_links_the_page_before_its_first_code_block() -> None:
+    before, fence, _ = (_REPO_ROOT / README).read_text(encoding="utf-8").partition("```")
+    assert fence
+    assert f"]({OVERVIEW_PAGE})" in before
+    assert "`sq overview`" in before
+
+
+# ---------------------------------------------------------------------------
+# Changing one sentence names every text that carries it, and no others
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("field", "carriers"),
+    [
+        (
+            "does",
+            {
+                README,
+                OVERVIEW_PAGE,
+                "commands/sq/review.md",
+                "commands/agents/sq-review/SKILL.md",
+            },
+        ),
+        ("use_when", {OVERVIEW_PAGE}),
+    ],
+)
+def test_changing_a_sentence_names_its_carriers(field: str, carriers: set[str]) -> None:
+    changed = tuple(
+        c.model_copy(update={field: "Says something new."}) if c.name == "review-work" else c
+        for c in _CATALOG.capabilities
+    )
+    catalog = _CATALOG.model_copy(update={"capabilities": changed})
+    mismatches = find_mismatches(catalog, _CHECKERS, _REPO_ROOT)
+    assert {mismatch.file for mismatch in mismatches} == carriers
+    assert {mismatch.capability for mismatch in mismatches} == {"review-work"}

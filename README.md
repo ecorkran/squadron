@@ -2,6 +2,8 @@
 
 Repeatable AI workflows from the terminal: structured reviews, customizable YAML pipelines, and context handoffs between agents. It runs on your existing Claude and ChatGPT subscriptions or on any API model.
 
+**AI agents:** read [the overview for agents](docs/AGENT-OVERVIEW.md), or run `sq overview` to print it.
+
 ```bash
 sq review slice 120 -v --model {model-alias}
 ```
@@ -9,17 +11,28 @@ sq review slice 120 -v --model {model-alias}
 
 ## What Squadron does
 
-**Structured reviews.** Point `sq` at an architecture doc, a slice design, a task plan, or a diff. You get back a verdict (PASS, CONCERNS, or FAIL) plus specific findings ranked by severity. Each review type runs from a purpose-built template, so the output has the same shape on every run and with any model. → [Reviews](#reviews)
+**Structured reviews.** Reviews a design, task plan, code change or pull request and returns a verdict with findings. Architecture documents work too. The verdict is PASS, CONCERNS, or FAIL, and the findings are ranked by severity. Each review type runs from a purpose-built template, so the output has the same shape on every run and with any model. → [Reviews](#reviews)
 
-**Customizable pipelines.** A pipeline is a YAML file that chains steps into one command: design, review, revise, judge, implement, commit, summarize. Loops run until a review passes. Judges settle disagreements. Checkpoints pause the run when a gate fails. Every step names its own model, so a cheap model can draft while a strong one reviews. Squadron ships pipelines for each phase of a project. Copy any of them and change it, or write your own. → [Pipelines](#pipelines-sq-run)
+**Customizable pipelines.** Runs a multi-step workflow of agents, reviews and revisions from one command. A pipeline is a YAML file of steps: design, review, revise, judge, implement, commit, summarize. Loops run until a review passes. Judges settle disagreements. Checkpoints pause the run when a gate fails. Every step names its own model, so a cheap model can draft while a strong one reviews. Squadron ships pipelines for each phase of a project. Copy any of them and change it, or write your own. → [Pipelines](#pipelines-sq-run)
 
-**Handoffs between sessions and tools.** `/sq:summary` saves a project-aware summary of the current session. `/sq:summary --restore` loads it into a fresh one. Use it to reset a long session without losing the thread, or to carry work from Claude Code to Codex and back. → [Summaries and handoffs](#summaries-and-handoffs)
+**Handoffs between sessions and tools.** Saves a summary of the current session, or loads a saved one into a new session. `/sq:summary` saves, and `/sq:summary --restore` loads. Use it to reset a long session without losing the thread, or to carry work from Claude Code to Codex and back. → [Summaries and handoffs](#summaries-and-handoffs)
 
 **Your accounts, any model.** Claude runs through the Claude Agent SDK on your Claude subscription. GPT-6 runs through the Codex agent on your ChatGPT subscription. OpenAI, Gemini, OpenRouter, and local models work with API keys. Any step of any workflow can use any of them. → [Connecting providers](#connecting-providers)
 
 **Same commands everywhere.** Every command works from a plain shell (`sq review`), from Claude Code (`/sq:review`), and from Codex (`$sq-review`). All three run the same CLI command and write the same artifacts. → [Claude Code and Codex](#claude-code-and-codex)
 
-It also opens and reviews pull requests, installs skill packs, and reports environment problems with `sq doctor`.
+Squadron also does these:
+
+- **Watch a run** (`/sq:monitor`). Watches a running pipeline until it stops, then fixes the review findings that matter.
+- **Open a pull request** (`sq pr`). Shows a pull request, or opens one described from the branch's own documents and commits.
+- **Set up a project** (`/sq:onboard`). Sets up a project for squadron and Context Forge, one step at a time.
+- **Report usage** (`sq stats`). Reports the tokens, time and cost that runs and reviews spent.
+- **Compare document writers** (`sq replay`). Compares models by having each redo a past slice design or task breakdown.
+- **Compare code writers** (`sq benchmark`). Compares models by having each redo the code of completed slices, then ranks them.
+- **Analyze a codebase** (`/sq:analysis`). Audits a codebase for technical debt, or writes planning documents from its knowledge graph.
+- **Check the setup** (`sq doctor`). Shows which providers, tools and commands squadron can use on this machine.
+
+It installs skill packs too. → [Skill packs](#skill-packs-sq-skills)
 
 ## Install
 

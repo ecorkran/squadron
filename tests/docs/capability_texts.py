@@ -97,6 +97,35 @@ def check_codex_skills(catalog: CapabilityCatalog, repo_root: Path) -> list[Mism
     return mismatches
 
 
+README = "README.md"
+README_HEADING = "## What Squadron does"
+
+
+def _section(text: str, heading: str) -> str | None:
+    """The text between ``heading`` and the next ``## `` heading, or ``None`` without it."""
+    lines = [line.rstrip() for line in text.splitlines()]
+    if heading not in lines:
+        return None
+    body = lines[lines.index(heading) + 1 :]
+    end = next((i for i, line in enumerate(body) if line.startswith("## ")), len(body))
+    return "\n".join(body[:end])
+
+
+def check_readme(catalog: CapabilityCatalog, repo_root: Path) -> list[Mismatch]:
+    """The README's section on what squadron does has every ``does`` sentence."""
+    path = repo_root / README
+    section = _section(path.read_text(encoding="utf-8"), README_HEADING) if path.is_file() else None
+    problem = (
+        f"has no section '{README_HEADING}'" if section is None else "does not contain the sentence"
+    )
+    text = _collapse(section or "")
+    return [
+        Mismatch(README, capability.name, capability.does, problem)
+        for capability in catalog.capabilities
+        if _collapse(capability.does) not in text
+    ]
+
+
 OVERVIEW_PAGE = "docs/AGENT-OVERVIEW.md"
 
 
