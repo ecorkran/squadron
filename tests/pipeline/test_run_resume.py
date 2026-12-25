@@ -1,0 +1,111 @@
+"""Which pipeline a run belongs to, where it resumes and how (slice 481)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from squadron.pipeline.loader import project_pipelines_dir
+from squadron.pipeline.run_resume import (
+    RunDirectoryUnknownError,
+    load_run_definition,
+)
+from squadron.pipeline.state import RunState, StateManager
+from tests.pipeline.run_listing_support import (
+    STEP_NAMES,
+    write_batch_pipeline,
+    write_step_pipeline,
+)
+
+
+@pytest.fixture
+def sm(tmp_path: Path) -> StateManager:
+    return StateManager(runs_dir=tmp_path / "runs")
+
+
+@pytest.fixture
+def elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An empty directory the process is in, and an empty HOME."""
+    directory = tmp_path / "elsewhere"
+    directory.mkdir()
+    monkeypatch.chdir(directory)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    return directory
+
+
+def _run_in(sm: StateManager, directory: Path | None, pipeline: str = "steps") -> RunState:
+    recorded = None if directory is None else str(directory)
+    return sm.load(sm.init_run(pipeline, {}, working_directory=recorded))
+
+
+def _step_project(directory: Path) -> Path:
+    write_step_pipeline(project_pipelines_dir(directory), "steps")
+    return directory
+
+
+class TestLoadRunDefinition:
+    def test_each_run_gets_the_pipeline_of_its_own_project(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        one, two = _step_project(tmp_path / "one"), tmp_path / "two"
+        write_batch_pipeline(project_pipelines_dir(two), "steps")
+
+        first = load_run_definition(_run_in(sm, one), elsewhere)
+        second = load_run_definition(_run_in(sm, two), elsewhere)
+
+        assert [step.name for step in first.steps] == STEP_NAMES
+        assert [step.step_type for step in second.steps] == ["each"]
+
+    def test_a_file_of_that_name_in_the_runs_directory_comes_first(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        project = _step_project(tmp_path / "one")
+        write_batch_pipeline(project, "steps")
+        (project / "steps.yaml").rename(project / "steps")
+
+        definition = load_run_definition(_run_in(sm, project), None)
+
+        assert [step.step_type for step in definition.steps] == ["each"]
+
+    def test_no_directory_at_all_is_an_error_naming_the_run(
+        self, sm: StateManager, elsewhere: Path
+    ) -> None:
+        _step_project(elsewhere)  # the current directory has it; that must not matter
+        state = _run_in(sm, None)
+
+        with pytest.raises(RunDirectoryUnknownError, match=state.run_id):
+            load_run_definition(state, None)
+
+    def test_a_run_without_a_directory_uses_the_one_given(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        project = _step_project(tmp_path / "one")
+
+        assert load_run_definition(_run_in(sm, None), project).name == "steps"
+
+    def test_a_recorded_pipeline_path_needs_no_directory(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        write_step_pipeline(tmp_path / "files", "steps")
+        path = str(tmp_path / "files" / "steps.yaml")
+        state = sm.load(sm.init_run("steps", {}, pipeline_path=path))
+
+        assert load_run_definition(state, None).name == "steps"
+
+    def test_a_directory_that_is_gone_gives_way_to_the_one_given(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        project = _step_project(tmp_path / "one")
+
+        assert load_run_definition(_run_in(sm, tmp_path / "gone"), project).name == "steps"
+
+    def test_a_directory_that_is_gone_with_none_given_still_finds_a_built_in(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        _step_project(elsewhere)
+        gone = tmp_path / "gone"
+
+        assert load_run_definition(_run_in(sm, gone, "p4"), None).name == "p4"
+        with pytest.raises(FileNotFoundError):
+            load_run_definition(_run_in(sm, gone), None)

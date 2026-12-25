@@ -109,6 +109,7 @@ from squadron.pipeline.resume_command import resume_command
 from squadron.pipeline.run_heartbeat import RunHeartbeat, heartbeat_interval_s
 from squadron.pipeline.run_liveness import is_live
 from squadron.pipeline.run_lock import RunLockError, pipeline_mutates, project_run_lock
+from squadron.pipeline.run_resume import narrow_for_run
 from squadron.pipeline.run_session import classify_for_run, pipeline_session
 from squadron.pipeline.run_spend import read_cost_cap, remaining_budget
 from squadron.pipeline.state import (
@@ -258,12 +259,8 @@ def _load_run_definition(state: RunState, *, file: TextIO) -> PipelineDefinition
     """
     target = state.load_target
     try:
-        definition = load_pipeline(target)
-        # A producer-only run stays producer-only on every resume path (slice 424 D3).
-        selection = narrow_for_params(definition, state.params)
-        narrowed = definition if selection is None else selection.definition
-        # An --until run stops at the same step on every resume (slice 428 D5).
-        return narrow_until_for_params(narrowed, state.params)
+        # A producer-only or --until run keeps its cut on every resume path (424 D3, 428 D5).
+        return narrow_for_run(load_pipeline(target), state.params)
     except (ProducerOnlyError, UntilError) as exc:
         rprint(
             f"[red]Error: the pipeline changed shape since the run started: {escape(str(exc))}[/red]",
@@ -521,10 +518,7 @@ async def _run_pipeline_sdk(
     if errors:
         msg = "; ".join(f"{e.field}: {e.message}" for e in errors)
         raise ValueError(f"Pipeline '{pipeline_name}' has validation errors: {msg}")
-    selection = narrow_for_params(definition, params)
-    if selection is not None:
-        definition = selection.definition
-    definition = narrow_until_for_params(definition, params)
+    definition = narrow_for_run(definition, params)
 
     try:
         classification = classify_for_run(

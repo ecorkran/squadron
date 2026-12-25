@@ -13,9 +13,11 @@ from squadron.pipeline.loader import (
     PipelineScope,
     PipelineSource,
     discover_pipelines,
+    load_named_pipeline,
     load_pipeline,
     pipeline_identity,
     pipeline_target_dir,
+    project_pipelines_dir,
     resolve_pipeline,
 )
 from squadron.pipeline.models import PipelineDefinition
@@ -582,3 +584,19 @@ class TestValidateReviewModel:
 
         errors = validate_pipeline(self._review("no-such-name"), cwd=".")
         assert len(errors) == 1 and "Known recipes:" in errors[0].message
+
+
+def test_project_pipelines_dir_is_inside_the_directory_given(tmp_path: Path) -> None:
+    assert project_pipelines_dir(tmp_path) == tmp_path / "project-documents/user/pipelines"
+
+
+def test_only_load_pipeline_takes_a_file_from_the_current_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here, project = tmp_path / "here", tmp_path / "project"
+    _write_pipeline_yaml(here, "steps", steps=2).rename(here / "steps")
+    _write_pipeline_yaml(project, "steps", steps=1)
+    monkeypatch.chdir(here)
+
+    assert len(load_pipeline("steps", project_dir=project).steps) == 2
+    assert len(load_named_pipeline("steps", project_dir=project).steps) == 1

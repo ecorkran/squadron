@@ -28,8 +28,16 @@ from squadron.pipeline.item_eligibility import (
     item_decisions,
     single_each_step,
 )
+from squadron.pipeline.loader import (
+    load_named_pipeline,
+    load_pipeline_file,
+    pipeline_file_path,
+    project_pipelines_dir,
+)
 from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.producer_only import narrow_for_params
 from squadron.pipeline.state import RESUMABLE_STATUSES, RunState, first_unfinished_step_of
+from squadron.pipeline.until import narrow_until_for_params
 
 _logger = logging.getLogger(__name__)
 
@@ -39,6 +47,52 @@ ReportLoader = Callable[[Path], BatchReport]
 # What a definition load may raise for a pipeline that is missing or broken (D7): the
 # set discover_pipelines narrows to. Anything else propagates.
 _DEFINITION_ERRORS = (OSError, yaml.YAMLError, ValidationError)
+
+
+class RunDirectoryUnknownError(Exception):
+    """A run recorded no directory, so its project's pipelines cannot be located (D8).
+
+    Not a pipeline that fails to load: the caller can name the directory and ask again.
+    """
+
+    def __init__(self, run_id: str) -> None:
+        super().__init__(
+            f"run {run_id} did not record the directory it started in; "
+            "give the directory of its project"
+        )
+        self.run_id = run_id
+
+
+def load_run_definition(state: RunState, unrecorded_directory: Path | None) -> PipelineDefinition:
+    """The pipeline *state* belongs to, whole, looked up where the run started (D8).
+
+    *unrecorded_directory* stands in for a directory that was not recorded or no longer
+    exists. The current directory is never read. Raises ``RunDirectoryUnknownError`` when
+    a pipeline has to be found by name and there is no directory at all.
+    """
+    if state.pipeline_path is not None:
+        return load_pipeline_file(Path(state.pipeline_path))
+    recorded = Path(state.working_directory) if state.working_directory is not None else None
+    directory = recorded
+    if unrecorded_directory is not None and (recorded is None or not recorded.is_dir()):
+        directory = unrecorded_directory
+    if directory is None:
+        raise RunDirectoryUnknownError(state.run_id)
+    # A resume in that directory runs a file of the pipeline's name before anything else.
+    source_file = pipeline_file_path(str(directory / state.pipeline))
+    if source_file is not None:
+        return load_pipeline_file(source_file)
+    return load_named_pipeline(state.pipeline, project_dir=project_pipelines_dir(directory))
+
+
+def narrow_for_run(definition: PipelineDefinition, params: dict[str, object]) -> PipelineDefinition:
+    """The steps a run with *params* has: ``--producer-only`` and ``--until`` cut some off.
+
+    Raises ``ProducerOnlyError`` or ``UntilError`` when the pipeline no longer fits.
+    """
+    selection = narrow_for_params(definition, params)
+    narrowed = definition if selection is None else selection.definition
+    return narrow_until_for_params(narrowed, params)
 
 
 class ResumeKind(StrEnum):

@@ -111,21 +111,22 @@ usageByModel:
 
 ## Task 5 — Load a pipeline for a given directory (D8)
 
-- [ ] **5.1 Split the loader** (`pipeline/loader.py`)
-  - [ ] `project_pipelines_dir(directory: Path) -> Path` is the one function that turns a directory into its `project-documents/user/pipelines`. `_project_dir()` uses it
-  - [ ] `load_named_pipeline(name, *, project_dir, user_dir)` holds the part of `load_pipeline()` after its file check, including the warning on missing built-in steps. `load_pipeline()` calls it
-- [ ] **5.2 Add to `run_resume.py`**
-  - [ ] `RunDirectoryUnknownError`, whose message names the run and asks for its directory. It is not a subclass of anything in `_DEFINITION_ERRORS`
-  - [ ] `load_run_definition(state, unrecorded_directory: Path | None)`. A recorded `pipeline_path` is loaded as it is. Otherwise the directory is `state.working_directory`, else `unrecorded_directory`, else `RunDirectoryUnknownError`. When the recorded directory no longer exists and `unrecorded_directory` is given, that one is used. With a directory: a file at `directory / state.pipeline` is loaded, as resuming there would; else `load_named_pipeline()` with that directory's pipelines
-  - [ ] It never reads the current directory
-  - [ ] `narrow_for_run(definition, params)` applies `narrow_for_params()` and then `narrow_until_for_params()`
-- [ ] **5.3 Use `narrow_for_run()` in `run.py`**: `_load_run_definition()`, which keeps its call of `load_pipeline()` and its messages, and `_run_pipeline_sdk()`. `_run_pipeline()` still needs the selection for its record
-- [ ] **5.4 Test the loader** in `tests/pipeline/test_loader.py`: `project_pipelines_dir()`; `load_named_pipeline()` ignores a file of that name in the current directory, and `load_pipeline()` still finds it
-- [ ] **5.5 Test the rest** in `tests/pipeline/test_run_resume.py` (new)
-  - [ ] Two projects with different pipelines of the same name: each run gets its own, with the current directory in a third place
-  - [ ] A record without a directory and none given: `RunDirectoryUnknownError`, even when the current directory has the pipeline
-  - [ ] A record with a pipeline path and no directory loads
-  - [ ] A record whose directory is gone: loaded from the directory given. With none given, a built-in pipeline still loads and a project's own is not found
+- [x] **5.1 Split the loader** (`pipeline/loader.py`)
+  - [x] `project_pipelines_dir(directory: Path) -> Path` is the one function that turns a directory into its `project-documents/user/pipelines`. `_project_dir()` uses it
+  - [x] `load_named_pipeline(name, *, project_dir, user_dir)` holds the part of `load_pipeline()` after its file check, including the warning on missing built-in steps. `load_pipeline()` calls it
+- [x] **5.2 Add to `run_resume.py`**
+  - [x] `RunDirectoryUnknownError`, whose message names the run and asks for its directory. It is not a subclass of anything in `_DEFINITION_ERRORS`
+  - [x] `load_run_definition(state, unrecorded_directory: Path | None)`. A recorded `pipeline_path` is loaded as it is. Otherwise the directory is `state.working_directory`, else `unrecorded_directory`, else `RunDirectoryUnknownError`. When the recorded directory no longer exists and `unrecorded_directory` is given, that one is used. With a directory: a file at `directory / state.pipeline` is loaded, as resuming there would; else `load_named_pipeline()` with that directory's pipelines
+  - [x] It never reads the current directory
+  - [x] `narrow_for_run(definition, params)` applies `narrow_for_params()` and then `narrow_until_for_params()`
+- [x] **5.3 Use `narrow_for_run()` in `run.py`**: `_load_run_definition()`, which keeps its call of `load_pipeline()` and its messages, and `_run_pipeline_sdk()`. `_run_pipeline()` still needs the selection for its record
+- [x] **5.4 Test the loader** in `tests/pipeline/test_loader.py`: `project_pipelines_dir()`; `load_named_pipeline()` ignores a file of that name in the current directory, and `load_pipeline()` still finds it
+- [x] **5.5 Test the rest** in `tests/pipeline/test_run_resume.py` (new)
+  - [x] Two projects with different pipelines of the same name: each run gets its own, with the current directory in a third place
+  - [x] A record without a directory and none given: `RunDirectoryUnknownError`, even when the current directory has the pipeline
+  - [x] A record with a pipeline path and no directory loads
+  - [x] A record whose directory is gone: loaded from the directory given. With none given, a built-in pipeline still loads and a project's own is not found
+- Note: `_load_yaml()` is now the public `load_pipeline_file()`, because `load_run_definition()` loads a recorded path without the name search that reads the current directory.
 
 **Commit**: `refactor(pipeline): load a run's pipeline for a given directory`
 
