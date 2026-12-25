@@ -13,6 +13,18 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Slice 484: Background Reviews and Review Tools — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/484-tasks.background-reviews-and-review-tools.md`, 28 tasks and 29 commit points. No code written.
+- **Found (tried live):** `gh` answers a pull request number that does not exist with a GraphQL `NOT_FOUND`, which the adapter raises as a rejected request with status 404. Mapping errors by type alone would have called it `host_failed`; it is `target_not_found`.
+- **Found:** git checks an explicit range such as `nosuch..HEAD` only in the check for an empty range. The error's `case` tells an unknown ref from an empty range.
+- **Found:** the model checks see a missing key of a recipe's verifier or of the judge before the credential check does. It gets its own error, so it is `missing_credential` in every case.
+- **Decided:** the worker sends the review's target and directory to the launcher. The start code for the log and the receipt moves to `start.py`, shared by runs and reviews.
+- **Decided:** when a review has two failures, an unsaved file counts first, then what ended the review, then a missing verdict. A review that did not reach its end is never `completed`.
+- **Decided:** an `--output` that cannot work is refused before a background start. In the foreground it fails after the model has answered.
+- **Tried:** a stand-in for `ssh` lets `git fetch` read a local repository behind a GitHub address, so the pull request tests need no network. The design is updated for all of these points.
+- **Pending:** slices 480 to 483 and #74 have to be built first. All five slices of initiative 480 now have tasks.
+
 ### Slice 483: MCP Server for Pipelines — Task Breakdown Complete
 
 - **Document:** `project-documents/user/tasks/483-tasks.mcp-server-for-pipelines.md`, 24 tasks and 21 commit points. No code written.

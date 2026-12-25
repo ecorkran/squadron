@@ -87,14 +87,18 @@ server gets one more tool, `start_review`.
 
 | Component | Responsibility |
 |---|---|
-| `pipeline/owned_record.py` (new) | `RunOwner` and `RUNNING_STATUS`, moved from `state.py`; `OwnedRecord`, the base of both records: `status`, `owner`, `heartbeat_at`, `progress_at` |
-| `pipeline/background_review.py` (new) | `BackgroundReview`, an `OwnedRecord`, and `BackgroundReviewStore`: create, load, scan, change. `load()` raises what `StateManager.load()` does: `FileNotFoundError`, or one of `STATE_READ_ERRORS`. `scan()` returns the readable records and an `UnreadableRun` for each other file |
+| `pipeline/owned_record.py` (new) | `RunOwner` and `RUNNING_STATUS`, moved from `state.py`; `OwnedRecord`, the base of both records: `status`, `updated_at`, `owner`, `heartbeat_at`, `progress_at`; `RecordKind` |
+| `pipeline/background_review.py` (new) | `BackgroundReview`, an `OwnedRecord`, and `BackgroundReviewStore`: create, load, scan, change. `load()` raises what `StateManager.load()` does: `FileNotFoundError`, or one of `STATE_READ_ERRORS`. `scan()` returns the readable records and an `UnreadableRun` for each other file. Creating a record gives a `ReviewRecordWriter`, which holds it in memory and makes every later change |
 | `pipeline/work_records.py` (new) | Finds which store has an id, and gathers the records of both for a listing. It builds no document |
 | `pipeline/run_liveness.py`, `run_wait.py` | Take an `OwnedRecord`, and any store with `load()`, in place of `RunState` and `StateManager` |
 | `pipeline/run_outcome.py`, `run_listing.py` | Stay the only builders of the outcome document and of a listing entry. Both take a `BackgroundReview` too (D7, D8) |
 | `pipeline/run_prune.py` | `plan_prune()` takes the scan of the reviews as well. A review gets its categories from its status and liveness, and no pipeline is loaded for it. A candidate has a `kind`, `run` by default. `apply_prune()` gets the directory of each kind: a candidate's files are looked for, and may only be deleted, in the directory of its kind. For a review these are the record and `run_log_path()` in the records directory |
-| `cli/commands/review_background.py` (new) | What `run_background.py` is for `sq run`: refused options, the review's id, the log, the start document. Also the decorator that the five commands get, which hands the end of the command to `ReviewJob` |
-| `pipeline/review_job.py` (new) | `ReviewJob`, the worker's side: it creates the record, runs the heartbeat, notes saved files and the post, and decides `status` and `failure` by D6. The kinds of D6 are an enum here. It knows nothing of Typer or the terminal |
+| `cli/background/start.py`, `start_hook.py`, `credentials.py` (new) | `start.py` takes over from `run_background.py` what a new run and a review share: the log, the start, and what follows when `go` had no answer. The hook gets D1's additions. `credentials.py` checks one profile |
+| `cli/commands/review_progress.py` (new) | The call that marks the start (D2), and the calls by which a command tells the `ReviewJob` what it saved, posted and failed at. Without a job they do nothing |
+| `cli/commands/review_start_checks.py` (new) | What only a background review checks, and the kind of each code host error (D3) |
+| `core/limited_runner.py` (new) | A process runner whose calls can share a time limit (D2) |
+| `cli/commands/review_background.py` (new) | What `run_background.py` is for `sq run`: refused options, the review's id, the contents of the start document. Also the decorator that the five commands get, which hands the end of the command to `ReviewJob` |
+| `pipeline/review_job.py` (new) | `ReviewJob`, the worker's side: it gets the writer of the record that `review_progress.py` created, runs the heartbeat, notes saved files and the post, and decides `status` and `failure` by D6. The kinds of D6 are an enum here. It knows nothing of Typer or the terminal |
 | `cli/commands/review.py`, `review_pr.py`, `review_recipe.py` | The option, the decorator, the call that marks the start (D2), and the name of the kind at each exit that D3 and D6 list. They decide nothing else about a record. The merge-step gate saves through `CliPersist` |
 | `cli/commands/pr.py` | `resolve_and_fetch_pull_request()` becomes two functions, resolve and fetch, which it calls in turn. `sq pr show` and `sq review pr --from` keep calling it and behave as before |
 | `review/save_target.py` | `UnnamedTarget` (D5) |
@@ -133,7 +137,7 @@ They are not in the runs directory. Every reader of that directory takes each JS
 | `run_id` | The review's id. It has the name that callers already pass and read |
 | `status`, `owner`, `heartbeat_at`, `progress_at` | The shared part. `status` is `running`, `completed` or `failed`. `progress_at` stays unset |
 | `started_at`, `updated_at` | As for a run. A heartbeat does not change `updated_at` |
-| `review_type`, `target`, `model` | `slice`, `tasks`, `arch`, `code` or `pr`; the target (D4); the reviewer's name as resolved |
+| `review_type`, `target`, `named`, `model` | `slice`, `tasks`, `arch`, `code` or `pr`; the target and whether it is a name (D4); the alias or recipe of the reviewer, `null` when nothing names one or no model is called |
 | `working_directory`, `project_root`, `log_path` | The directory the review works in, after `--cwd`; its checkout root; the log |
 | `reviews` | One entry per saved file: absolute path, verdict, counts |
 | `post` | `null` when no post was asked for, else `pending`, `posted` or `not_posted` |
@@ -145,7 +149,8 @@ report.
 Only the process that owns the record writes it after it is created. It keeps the record in memory and replaces the
 file whole, through a temporary file. Its heartbeat thread and its main thread share one lock. A write that fails is
 logged as a warning and the review goes on, as for a run; the next write has the missed change too. A record that was
-pruned meanwhile is not created again.
+pruned meanwhile is not created again. A temporary file that a killed process left is removed by a later start once it is
+an hour old, like a log without a record (482, D9).
 
 ## Technical Decisions
 
@@ -157,13 +162,15 @@ line, makes the checks, and records nothing before `go`. 482's bound, platforms,
 
 - **Receipt.** 482's document with `"kind": "review"`. `pipeline` is `null` and `resumed` is `false`. A new key
   `review` has `type` and `target`. In a run's document it is `null`. On a failure before the target is
-  known, `target` is `null`.
+  known, `target` is `null`, and so is `working_directory`.
+- **How the launcher learns the target.** The worker works it out, with the directory, and sends both with its next
+  `ready` or `failed`. The launcher repeats none of the worker's checks.
 - **The id is generated.** There is no option to choose it. `sq run` has one for callers that must know the
   id before the start, which the receipt makes unnecessary.
 - **The hook blocks.** The review commands are ordinary functions that enter an event loop several times, so
   the hook gets a blocking form of `ready()`, and the form that 482 awaits calls it in a thread.
 - **The heartbeat is a thread**, for the same reason. `RunHeartbeat` is a task in one event loop, and a review has
-  no loop that lasts from start to end. Like `RunHeartbeat`, it only calls its store's `heartbeat()` at the
+  no loop that lasts from start to end. Like `RunHeartbeat`, it only calls `heartbeat()`, here that of the record's writer, at the
   interval of `pipeline.run_heartbeat_interval_s`.
   As with a run, it shows that the process is there and not that the model answers.
 
@@ -203,7 +210,7 @@ the kind is the record's `failure.kind` (D6).
 | `nothing_to_review` (new) | The diff range is empty, or none is found for the slice |
 | `review_running` (new) | D4 |
 | `missing_parameter` | `--against`, or what a code review looks at, is missing; a `pr` review has no target or a blank one |
-| `invalid_parameter` | An option that is refused below; `--inline` without `--post`; a `--diff` or `--commit` that git does not know; a bad rules file or judge setting; a pull request target that cannot be parsed |
+| `invalid_parameter` | An option that is refused below; an unknown `--output`, or `--output file` without a path; a slice number that is not one; `--inline` without `--post`; a `--diff` or `--commit` that git does not know; a bad rules file or judge setting; a pull request target that cannot be parsed |
 | `classification_failed` | Unknown model, or a recipe that cannot do this review |
 | `cf_missing`, `cf_failed` | A slice number, and Context Forge is not installed or refuses |
 | `git_missing` | A `pr` review, or a `code` review of a diff, and there is no `git` on `PATH` |
@@ -215,8 +222,16 @@ the kind is the record's `failure.kind` (D6).
 - **Errors of the code host**, other than in the fetch and the worktree (`git_failed`) and in posting (D6), are mapped
   by their exact type: `GitHubCliMissingError` is `gh_missing`,
   `HostUnauthenticatedError` is `missing_credential`, `TargetSyntaxError` is `invalid_parameter`, and the errors
-  that say which pull request or remote was not found or is ambiguous are `target_not_found`. Any other is
+  that say which pull request or remote was not found or is ambiguous are `target_not_found`. So is a
+  `HostRequestRejectedError` with status 404, which is what `gh` gives for a number that does not exist. Any other is
   `host_failed`. The message keeps the error's hint.
+- **An empty range** is told from an unknown ref by the `case` of `EmptyScopeError`, since git checks an explicit range
+  such as `nosuch..HEAD` only there. `NO_CHANGES` and `ALL_EXCLUDED` are `nothing_to_review`. The others are
+  `invalid_parameter`, or `git_failed` for a range that was just fetched.
+- **A missing key of a verifier or the judge** is found by the model checks, before the credential check. It raises an
+  error of its own there, so it is `missing_credential` too.
+- **An `--output` that cannot work** fails today after the model has answered and before the review is saved. In the
+  background it is refused before the start.
 - **A `pr` review in the background needs a target.** In the foreground none means the current branch's pull
   request, and nobody is there to see which one was taken.
 - **Refused with `--background`:** `--max`, `--revise-model`, `--no-save`, `--from`, `--drop` and `--dry-run`.
@@ -290,6 +305,11 @@ Status: decided
 - The status comes from what was saved and posted, not from the exit code: a FAIL that could not be saved
   exits 2 today and would look finished.
 - `message` is the error, or the last 20 lines of the log when there is none.
+- **Two failures in one review.** `not_saved` counts first, then the kind that ended the review, then `no_verdict`. A
+  review whose command did not reach its end is never `completed`, even if all its files so far were saved.
+- **A recipe that ends without a usable answer** is saved with the verdict `UNKNOWN`, so it is `no_verdict`. The message
+  names the stages that failed.
+- **`post`** becomes `not_posted` when a review ends without having posted.
 - **Where it is noted.** Every review with findings or a verdict is saved through `CliPersist.run()`, once the
   merge-step gate uses it too, and that is where it is added to `reviews`. Exit codes do not tell the failures apart,
   so each place that ends a review with one of these kinds sets it on the `ReviewJob`. The decorator catches
@@ -318,7 +338,7 @@ A review's document has every key of a run's, so one reader serves both:
 | `reviews` | One entry per saved file, in the shape a run's reviews have. `template` is `code` for a pull request, `step` and `round` are `null` |
 | `failure` | `kind` and `message` as in D6; `step` and `agent_text` are `null` |
 | `untrusted_text` | `["failure.message"]` |
-| `pipeline`, `checkpoint`, `resume_options` | `null` |
+| `pipeline`, `checkpoint`, `unfinished_pause`, `resume_options` | `null` |
 
 ### D8 — Listing and pruning both kinds
 Status: decided
@@ -326,9 +346,9 @@ Status: decided
 - **`sq runs list --kind run|review|all`**, with `run` as the default. Amoeba and `/sq:monitor` call
   `sq runs list --json` without a filter. Amoeba requires a pipeline name in every entry, and one entry without it
   makes it reject the whole list.
-- The table then prints one line on stderr when reviews were left out: how many, and `--kind all`. `--json` does not.
-- An entry for a review has a run's keys, with `pipeline`, `params`, `active_step`, `checkpoint` and
-  `resume_options` as `null`, an empty `untrusted_text`, and the key `review` of D7 with `verdict` added, the
+- The table then prints one line on stderr when reviews were left out: how many, and `--kind all`. `--json` does not, and neither does a list with `--pipeline`, which has no reviews either way.
+- An entry for a review has a run's keys, with `pipeline`, `params`, `active_step`, `checkpoint`,
+  `unfinished_pause` and `resume_options` as `null`, an empty `untrusted_text`, and the key `review` of D7 with `verdict` added, the
   worst one of its files. Both kinds are sorted together, newest first.
 - Without `--all`, a review is listed until it has completed. `--project` works as for runs. `--pipeline` leaves
   reviews out.
@@ -428,7 +448,7 @@ The parts of the outcome document that differ from a run's:
 
 ### Migration Plan
 
-`RunOwner` and `RUNNING_STATUS` move from `state.py` to `owned_record.py`, and four fields of `RunState` move to
+`RunOwner` and `RUNNING_STATUS` move from `state.py` to `owned_record.py`, and five fields of `RunState` move to
 its base class. Importers are updated and nothing is re-exported. The keys of the run-state file stay the same,
 so older files load, and an older `sq` reads new ones. A test loads a state file written before the change and
 compares every value.
