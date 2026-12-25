@@ -13,6 +13,17 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Slice 482: Background Runs — Design Complete
+
+- **Document:** `project-documents/user/slices/482-slice.background-runs.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
+- **Decided:** `sq run --background`, for a new run and a resume. The worker runs the same command line and makes the checks; the launcher only starts it, waits and prints one JSON document. A run is recorded only after the launcher says go, so a caller that gives up leaves nothing behind. Bound: 20 seconds.
+- **Decided:** a paused run of the same work is refused only within the same project; `--new` starts another run anyway. `--item` and `--flagged` stay in the foreground, because a run reads as finished between two items.
+- **Decided:** credentials of the steps still to run are checked before a background start. The run lock file records its holder's process id, so a refusal can name the run.
+- **Found:** a small pipeline records its start in 1.3 seconds. The start exchange was prototyped on macOS, including a launcher killed before the start.
+- **Plan entry updated** for these points.
+- **Still uncommitted from slice 480:** the paragraph of `480-arch.agent-facing-interface.md` noted under 481.
+- **Pending:** nothing blocks the task breakdown.
+
 ### Slice 481: Run Outcomes for Outside Callers — Design Complete
 
 - **Document:** `project-documents/user/slices/481-slice.run-outcomes-for-outside-callers.md`; `cf validate design` passes. No `pending-pm` decision. No code written.

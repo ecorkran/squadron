@@ -60,19 +60,21 @@ Architecture-level. The architecture expects four slices. This plan has five, be
 ## Feature Slices
 
 3. [ ] **(482) Background Runs** - `sq run` can start or resume a pipeline that keeps going after the window that started it closes.
-   - A background form of starting and of resuming. The command checks the pipeline, parameters, directory and a paused run of the same work, starts a worker that belongs to nothing the caller can close, and waits, within a bound, until the worker holds the run lock and has recorded its start.
+   - A background form of starting and of resuming. The command starts a worker that belongs to nothing the caller can close. The worker checks the pipeline, parameters, directory, credentials and a paused run of the same work, takes the run lock if the pipeline needs it, and records its start. The command waits for that within a bound.
    - It prints one JSON document: a receipt (run id, directory, log, process) or a failure with a kind and a message. When the bound passes, it stops the worker and reports a failure.
-   - A paused run of the same work is refused, naming that run and the ways forward. A plain `sq run` is unchanged.
+   - A paused run of the same work in the same project is refused, naming that run and the ways forward: resume it, or `--new`. A plain `sq run` is unchanged.
+   - Retrying batch items (`--item`, `--flagged`) stays a foreground command.
    - Each background run has a log file named in the receipt and the run record, which pruning the run removes.
+   - The agent overview page (480) says how to start a run in the background.
    - **Value:** The Project Manager can start a build, close the window and pick it up later. Builds no longer have to be started from a session that stays open.
    - **Success Criteria:**
-     - A run started in the background finishes after its starting terminal, and every process under the caller, is killed. Shown live as well as in a test.
-     - Each failure before the start is recorded comes back as its own kind: unknown pipeline, missing parameter, checkout locked (and by which run), a paused run of the same work, missing `cf` or `git`. None of them leaves a run record or a worker behind.
+     - A run started in the background finishes after its starting terminal, and every process under the caller, is killed, unless the system itself ends all processes of the login or service. Shown live as well as in a test.
+     - Each failure before the start is recorded comes back as its own kind: unknown pipeline, missing parameter, checkout locked (and by which run), a paused run of the same work, a missing credential, missing `cf` or `git`. None of them leaves a run record or a worker behind.
      - A background resume returns only when the run no longer shows the old pause.
      - A worker that is killed later reads as orphaned, not live, and resumes with the usual command.
      - `sq runs wait` follows a background run with no change to how it is called.
      - It works on macOS and Linux. On a platform where it cannot, the option refuses and says so.
-   - **Dependencies:** [481]
+   - **Dependencies:** [480, 481]
    - **Interfaces:** Provides the background option and its receipt and failure document. 483 calls it, and 484 uses the same worker start.
    - **Risk Level:** Medium. Process handling differs by platform, and a mistake shows up as a lost or doubled run.
    - **Relative Effort:** 3/5
@@ -117,10 +119,10 @@ Architecture-level. The architecture expects four slices. This plan has five, be
 
 ## Build Order
 
-480 and 481 do not depend on each other and can be built in either order. 482 follows 481. #74 lands before 483. 484 is last.
+480 and 481 do not depend on each other and can be built in either order. 482 follows both. #74 lands before 483. 484 is last.
 
 ## Notes
 
 - **Release point.** 482 is worth releasing on its own. It removes the need to keep a session open for a build.
-- **After 481:** report the outcome document's new fields to Amoeba. Changing Amoeba is its own work.
+- **After 481 and 482:** report the outcome document's new fields to Amoeba. Changing Amoeba is its own work.
 - **Not planned here:** the MCP Tasks extension, a remote server, and tools for initiative 200's task store. The architecture lists them as non-goals or later options.
