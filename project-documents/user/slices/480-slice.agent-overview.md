@@ -243,8 +243,9 @@ parses. The three documents checked today keep their prefixes.
 
 Limits the page states, each checked against the code when it is written:
 
-- One pipeline that changes files per checkout. A second exits 2 at once. Separate worktrees can run
-  in parallel.
+- One phase pipeline per checkout. A second exits 2 at once. Separate worktrees can run in parallel. The
+  `fix` pipelines commit but take no run lock (`run_lock.py` does not count the `fix` step), so the page
+  says not to run one beside another.
 - A run started with a plain `sq run` belongs to that process and ends with it. It then reads
   `orphaned` and can be resumed.
 - Without a terminal, a plain `sq run` does not mention a paused run of the same work. Look with

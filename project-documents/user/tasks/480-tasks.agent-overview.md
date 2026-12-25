@@ -178,34 +178,35 @@ usageByModel:
 
 ## Task 8 — The page (`docs/AGENT-OVERVIEW.md`)
 
-- [ ] **8.1 Write the page** (D6): plain Markdown, no frontmatter, at most 1,200 words, absolute GitHub links (`https://github.com/ecorkran/squadron/blob/main/...`), and example commands in `bash` blocks. One `##` section each, in this order
-  1. [ ] What squadron is
-  2. [ ] When to use it: one entry per capability with `does`, `use_when` and its commands, as D6 describes
-  3. [ ] When not to
-  4. [ ] What you can build
-  5. [ ] Following a run
-  6. [ ] Limits
-  7. [ ] Where to read more
-  - [ ] It does not repeat the wording of D9's six tasks, and it does not describe a way to start a run in the background, which slice 482 adds
-- [ ] **8.2 Check each claim against the code before writing it down.** A claim the code contradicts is corrected on the page and in D6
-  - [ ] One changing pipeline per checkout, exit 2, separate worktrees: `pipeline/run_lock.py` and "Any `sq run` whose pipeline commits" in `docs/PIPELINES.md`
-  - [ ] A plain run ends with its process and then reads `orphaned`: `pipeline/run_liveness.py`
-  - [ ] Without a terminal, a paused run of the same work is not mentioned: "Implicit resume detection" in `cli/commands/run.py`
-  - [ ] Reviews and pipelines cost money or subscription allowance and need a signed-in provider: the opening paragraph and "Connecting providers" in the README, and "Claude Agent SDK usage" in `docs/QUICKSTART.md`
-  - [ ] CONCERNS exits 0: "Exit codes" in the README
-  - [ ] Pipelines that take a slice number need Context Forge: the phase step in `docs/PIPELINES.md`
-  - [ ] Merge after review unless `-p merge=false`: the `merge` parameter in `data/pipelines/P6.yaml`, `P56.yaml` and `P456.yaml`
-  - [ ] Nothing is posted without `--post`: `cli/commands/review_pr.py`
-  - [ ] `bash` is not sandboxed: the warning in the README
-  - [ ] An agent inside a run does not review its own work: the notice in `pipeline/step_notice.py`
-  - [ ] A chosen `--run-id`, a status check with `--timeout 0 --json`, and resuming a failed or orphaned run: "Launching from another program" and the outcome tables in `docs/PIPELINES.md`
-  - [ ] What each `checkpoint.kind` asks for, including `--decision accept`, `split_advised` and `resets_at`: `CheckpointKind` in `pipeline/run_outcome.py`, and "runs wait" in `docs/COMMANDS.md`
-  - [ ] A `cost_cap` failure, which is a `failure.kind` and not a checkpoint: `FailureKind` in `pipeline/failure_kind.py`
-  - [ ] What `P4`, `P5`, `P6` and `P456` start from and produce: their files in `data/pipelines/`
-- [ ] **8.3 Test it**
-  - [ ] The page joins the comparison: every `does` and every `use_when` sentence, after runs of whitespace become one space
-  - [ ] `tests/docs/test_agent_overview_page.py`: no frontmatter; the seven `##` sections in order; at most 1,200 words; every Markdown link is absolute; every command in the capability file appears on the page
-  - [ ] Every `sq` line in the page's `bash` blocks parses with Task 7's helpers, and at least one is found
+- [x] **8.1 Write the page** (D6): plain Markdown, no frontmatter, at most 1,200 words, absolute GitHub links (`https://github.com/ecorkran/squadron/blob/main/...`), and example commands in `bash` blocks. One `##` section each, in this order
+  1. [x] What squadron is
+  2. [x] When to use it: one entry per capability with `does`, `use_when` and its commands, as D6 describes
+  3. [x] When not to
+  4. [x] What you can build
+  5. [x] Following a run
+  6. [x] Limits
+  7. [x] Where to read more
+  - [x] It does not repeat the wording of D9's six tasks, and it does not describe a way to start a run in the background, which slice 482 adds
+- [x] **8.2 Check each claim against the code before writing it down.** A claim the code contradicts is corrected on the page and in D6
+  - [x] One changing pipeline per checkout, exit 2, separate worktrees: `pipeline/run_lock.py` and "Any `sq run` whose pipeline commits" in `docs/PIPELINES.md`
+    - Corrected on the page and in D6: the `fix` and `fix-reviewed` pipelines commit but take no run lock, so the claim is limited to phase pipelines
+  - [x] A plain run ends with its process and then reads `orphaned`: `pipeline/run_liveness.py`
+  - [x] Without a terminal, a paused run of the same work is not mentioned: "Implicit resume detection" in `cli/commands/run.py`
+  - [x] Reviews and pipelines cost money or subscription allowance and need a signed-in provider: the opening paragraph and "Connecting providers" in the README, and "Claude Agent SDK usage" in `docs/QUICKSTART.md`
+  - [x] CONCERNS exits 0: "Exit codes" in the README
+  - [x] Pipelines that take a slice number need Context Forge: the phase step in `docs/PIPELINES.md`
+  - [x] Merge after review unless `-p merge=false`: the `merge` parameter in `data/pipelines/P6.yaml`, `P56.yaml` and `P456.yaml`
+  - [x] Nothing is posted without `--post`: `cli/commands/review_pr.py`
+  - [x] `bash` is not sandboxed: the warning in the README
+  - [x] An agent inside a run does not review its own work: the notice in `pipeline/step_notice.py`
+  - [x] A chosen `--run-id`, a status check with `--timeout 0 --json`, and resuming a failed or orphaned run: "Launching from another program" and the outcome tables in `docs/PIPELINES.md`
+  - [x] What each `checkpoint.kind` asks for, including `--decision accept`, `split_advised` and `resets_at`: `CheckpointKind` in `pipeline/run_outcome.py`, and "runs wait" in `docs/COMMANDS.md`
+  - [x] A `cost_cap` failure, which is a `failure.kind` and not a checkpoint: `FailureKind` in `pipeline/failure_kind.py`
+  - [x] What `P4`, `P5`, `P6` and `P456` start from and produce: their files in `data/pipelines/`
+- [x] **8.3 Test it**
+  - [x] The page joins the comparison: every `does` and every `use_when` sentence, after runs of whitespace become one space
+  - [x] `tests/docs/test_agent_overview_page.py`: no frontmatter; the seven `##` sections in order; at most 1,200 words; every Markdown link is absolute; every command in the capability file appears on the page
+  - [x] Every `sq` line in the page's `bash` blocks parses with Task 7's helpers, and at least one is found
 
 **Commit**: `docs: add the overview page for agents`
 

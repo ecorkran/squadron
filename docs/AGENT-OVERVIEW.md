@@ -1,0 +1,140 @@
+# Squadron: an overview for agents
+
+## What squadron is
+
+Squadron is a command-line tool, `sq`, that has AI models review work and run multi-step workflows over a git repository. It runs on Claude and ChatGPT subscriptions or on API models. Commands starting with `/sq:` work inside a Claude Code session; in Codex, `/sq:review` is `$sq-review`.
+
+## When to use it
+
+A *slice* is one numbered unit of planned work. It has a design document, then a task file, then code.
+
+**Review work.** Reviews a design, task plan, code change or pull request and returns a verdict with findings. Use when work needs a second opinion from another model before it is built on or merged.
+
+- `sq review code`: a slice's code by number, or any change with `--diff <ref>`, `--commit <sha>` or `--files <glob>`
+- `sq review slice`: a slice design, by number, or by path with `--against <architecture file>`
+- `sq review tasks`: a task file, by number, or by path with `--against <design file>`
+- `sq review arch`: an architecture document, by initiative number or path
+- `sq review pr`: a pull request, by number, URL or branch
+- `/sq:review`: any of these
+
+**Run a pipeline.** Runs a multi-step workflow of agents, reviews and revisions from one command. Use when a piece of work should be written, reviewed and revised without someone driving each step.
+
+- `sq run <pipeline> <target>`: start one. For a slice number:
+  - `P4`: from its slice plan entry to a reviewed design
+  - `P5`: from the design to a reviewed task file
+  - `P6`: from the design and task file to reviewed, revised and merged code
+  - `P456`: all three
+- `sq pipelines list`: every pipeline
+- `sq runs list`: running, paused and failed runs
+- `sq runs wait`: how one run ended, or its status now
+- `/sq:run`: the same pipelines, driven by your own session
+
+**Watch a run.** Watches a running pipeline until it stops, then fixes the review findings that matter. Use when a pipeline is already running and someone should act on its result.
+
+- `/sq:monitor`: only inside a session
+
+**Hand off a session.** Saves a summary of the current session, or loads a saved one into a new session. Use when a session is getting long, or when work moves between Claude Code and Codex.
+
+- `/sq:summary`: save; with `--restore`, load. Only inside a session
+
+**Open a pull request.** Shows a pull request, or opens one described from the branch's own documents and commits. Use when a branch is ready to be proposed, or to see what a pull request covers.
+
+- `sq pr create`: push the branch if needed and open it; `--dry-run` only prints it
+- `sq pr show`: its base, head and range
+- `/sq:pr`: either
+
+**Set up a project.** Sets up a project for squadron and Context Forge, one step at a time. Use when a project, new or existing, has not used squadron before.
+
+- `/sq:onboard`: do the setup
+- `sq onboard`: report the next step; changes nothing
+
+**Report usage.** Reports the tokens, time and cost that runs and reviews spent. Use when asked what work cost, or how a slice's effort compared with its plan.
+
+- `sq stats run`: one run, step by step
+- `sq stats runs`: one row per run
+- `sq stats reviews`: reviews made outside a run
+- `sq stats slice`: planned against actual effort
+- `/sq:stats`: any of these
+
+**Compare document writers.** Compares models by having each redo a past slice design or task breakdown. Use when choosing which model should write designs or task breakdowns.
+
+- `sq replay run`, then `sq replay judge`, then `sq replay report`; or `/sq:replay`
+
+**Compare code writers.** Compares models by having each redo the code of completed slices, then ranks them. Use when choosing which model should write code.
+
+- `sq benchmark run`, `sq benchmark grade`, `sq benchmark judge`, then `sq benchmark report`; or `/sq:benchmark`
+
+**Analyze a codebase.** Audits a codebase for technical debt, or writes planning documents from its knowledge graph. Use when a whole codebase needs to be assessed or understood before planning.
+
+- `/sq:analysis`: only inside a session
+
+**Check the setup.** Shows which providers, tools and commands squadron can use on this machine. Use when a command fails on a credential or a missing tool, or before a first run.
+
+- `sq doctor`: everything, with a fix for what is missing
+- `sq auth status`, or `/sq:auth`: sign-in per provider
+- `sq models list`: the model names `--model` accepts
+
+## When not to
+
+- A single question to a model.
+- A change small enough to make and check directly.
+- Scheduling, job queues, or messages between agents.
+- Deploying, or replacing CI.
+- Managing the plan itself: that is Context Forge (`cf`).
+
+## What you can build
+
+```bash
+# A review loop: review, revise, review again, up to three rounds
+sq review slice 31 --max 3 --revise-model sonnet
+
+# Your own pipeline: write project-documents/user/pipelines/my-pipeline.yaml, then check it
+sq run my-pipeline --validate
+
+# A comparison of two models on a past design
+sq replay run --phase design --slice 31 --config sonnet --config haiku --reviewer opus --max-revisions 1 --yes
+```
+
+A handoff: `/sq:summary` in one session, `/sq:summary --restore` in the next.
+
+## Following a run
+
+Choose the run id, then check on it from another shell:
+
+```bash
+sq run P4 31 --run-id design-31
+sq runs wait design-31 --timeout 0 --json
+```
+
+`outcome` says how it stands; `timed_out` means still running. Without `--timeout`, the wait lasts until the run stops.
+
+**Failed or orphaned.** `sq run --resume <id>` continues at the step that stopped. If `failure.kind` is `cost_cap`, resume only if more spending is allowed.
+
+**Paused.** `checkpoint.kind` says what it needs:
+
+- `agent_question`, `parent_conflict`: read `question`, then `sq run --resume <id> --instructions "<answer>"`
+- `not_converging`: `sq run --resume <id> --decision accept`; if `split_advised` is true, split the slice instead
+- `usage_limit`: `sq run --resume <id>` after `resets_at`
+- Any other: read `reason` and the `review_file` before you resume
+
+## Limits
+
+- One phase pipeline (`P4`, `P6` and so on) per checkout; a second exits 2 at once. Separate git worktrees can run in parallel. `fix` pipelines skip that check, so do not run one beside another.
+- A run dies with its `sq run` process. It then reads `orphaned` and can be resumed.
+- Without a terminal, `sq run` does not mention a paused run of the same work. Look with `sq runs list` first.
+- Reviews and pipelines call models, which costs money or subscription allowance, and need a signed-in provider.
+- A CONCERNS review exits 0. Read the verdict, not the exit code.
+- A slice number works only in a project set up with Context Forge.
+- `P6`, `P456` and other implementing pipelines merge the slice branch locally after its review, unless `-p merge=false`.
+- `sq review pr` posts nothing without `--post`.
+- `bash`, for models that use squadron's own tools, is not sandboxed.
+- Inside a run, do not review your own work: the pipeline does.
+
+## Where to read more
+
+`sq <command> --help` describes every option.
+
+- [README](https://github.com/ecorkran/squadron/blob/main/README.md)
+- [Quickstart](https://github.com/ecorkran/squadron/blob/main/docs/QUICKSTART.md)
+- [Command reference](https://github.com/ecorkran/squadron/blob/main/docs/COMMANDS.md)
+- [Pipelines](https://github.com/ecorkran/squadron/blob/main/docs/PIPELINES.md)

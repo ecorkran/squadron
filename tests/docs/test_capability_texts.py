@@ -21,6 +21,7 @@ from tests.docs.capability_texts import (
     TextChecker,
     check_claude_commands,
     check_codex_skills,
+    check_overview_page,
     find_mismatches,
 )
 
@@ -157,7 +158,11 @@ def test_a_group_that_works_without_a_subcommand_passes() -> None:
 # The texts carry the sentences
 # ---------------------------------------------------------------------------
 
-_CHECKERS: tuple[TextChecker, ...] = (check_claude_commands, check_codex_skills)
+_CHECKERS: tuple[TextChecker, ...] = (
+    check_claude_commands,
+    check_codex_skills,
+    check_overview_page,
+)
 
 
 def test_every_text_carries_its_sentences() -> None:

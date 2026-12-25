@@ -95,3 +95,19 @@ def check_codex_skills(catalog: CapabilityCatalog, repo_root: Path) -> list[Mism
             if problem is not None:
                 mismatches.append(Mismatch(relative, capability.name, capability.does, problem))
     return mismatches
+
+
+OVERVIEW_PAGE = "docs/AGENT-OVERVIEW.md"
+
+
+def check_overview_page(catalog: CapabilityCatalog, repo_root: Path) -> list[Mismatch]:
+    """The page has every ``does`` and every ``use_when`` sentence."""
+    path = repo_root / OVERVIEW_PAGE
+    problem = "does not contain the sentence" if path.is_file() else "is missing"
+    text = _collapse(path.read_text(encoding="utf-8")) if path.is_file() else ""
+    return [
+        Mismatch(OVERVIEW_PAGE, capability.name, sentence, problem)
+        for capability in catalog.capabilities
+        for sentence in (capability.does, capability.use_when)
+        if _collapse(sentence) not in text
+    ]
