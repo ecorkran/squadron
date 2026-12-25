@@ -19,14 +19,22 @@ from squadron.pipeline.batch_report import (
     ItemOutcome,
     report_json_path,
 )
+from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.item_resume import ResumeRequest
 from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.run_listing import RunListing, RunSummary, list_run_summaries
 from squadron.pipeline.run_liveness import RunLiveness, process_alive
-from squadron.pipeline.run_resume import ResumeKind, ResumePoint, ResumeProblem
+from squadron.pipeline.run_resume import (
+    ResumeKind,
+    ResumePoint,
+    ResumeProblem,
+    run_definition_loader,
+)
 from squadron.pipeline.state import ActiveItem, RunState, StateManager
 from tests.pipeline.liveness_support import exited_pid
+from tests.pipeline.pause_support import paused_run
 from tests.pipeline.run_listing_support import (
     EACH_STEP,
     SECOND_EACH_STEP,
@@ -129,6 +137,9 @@ class TestRowTypes:
             "NO_UNFINISHED_STEP",
             "ITEM_RESUME_UNSUPPORTED",
             "REPORT_UNREADABLE",
+            "DIRECTORY_UNKNOWN",
+            "DIRECTORY_GONE",
+            "PIPELINE_CHANGED",
         }
 
 
@@ -498,3 +509,58 @@ class TestLivenessRows:
         assert set(listing.unavailable) == {"gone-a", "gone-b"}
         assert listing.unavailable_runs == 3
         assert not caplog.records
+
+
+# ---------------------------------------------------------------------------
+# Runs whose directory or pipeline is not what it was (slice 481 D8)
+# ---------------------------------------------------------------------------
+
+
+class TestDirectoriesAndChangedPipelines:
+    def test_a_run_without_a_directory_does_not_fail_the_list(self, sm: StateManager) -> None:
+        run_id, _ = paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)
+        old = begin(sm, "outcome")
+        pause_at(sm, old, "revise-code")
+
+        listing = list_run_summaries(sm, pipeline=None, include_all=False)
+        rows = {row.run_id: row for row in listing.rows}
+
+        assert rows[old].problem is ResumeProblem.DIRECTORY_UNKNOWN
+        assert rows[old].checkpoint is not None and rows[old].checkpoint["max_rounds"] is None
+        assert rows[run_id].resume is not None
+        assert rows[run_id].checkpoint is not None and rows[run_id].checkpoint["max_rounds"] == 2
+        assert listing.unavailable == {}
+
+    def test_a_removed_directory_leaves_nothing_to_resume(
+        self, sm: StateManager, pipelines: Path, tmp_path: Path
+    ) -> None:
+        gone = str(tmp_path / "removed")
+        paused = sm.init_run("steps", {}, working_directory=gone)
+        pause_at(sm, paused, STEP_NAMES[0])
+        batch = completed_batch_run(sm, "batch")
+        state = sm.load(batch)
+        state.working_directory = gone
+        sm._save(state)  # pyright: ignore[reportPrivateUsage]
+
+        rows = _list(sm, pipelines)
+
+        assert {row.run_id for row in rows} == {paused, batch}
+        assert {(row.resume, row.problem) for row in rows} == {(None, ResumeProblem.DIRECTORY_GONE)}
+
+    def test_paused_loops_of_one_pipeline_load_it_once(self, sm: StateManager) -> None:
+        for _ in range(3):
+            paused_run(sm, CheckpointKind.LOOP_EXHAUSTED)
+        loader = Counting(run_definition_loader(None))
+
+        rows = list_run_summaries(sm, pipeline=None, include_all=False, load_definition=loader).rows
+
+        assert [row.checkpoint and row.checkpoint["max_rounds"] for row in rows] == [2, 2, 2]
+        assert loader.calls == ["outcome"]
+
+    def test_an_until_run_whose_step_was_removed_is_listed(
+        self, sm: StateManager, pipelines: Path
+    ) -> None:
+        run_id = begin(sm, "steps", {RUN_UNTIL: "removed"})
+        fail_at(sm, run_id, STEP_NAMES[0])
+
+        assert _only(_list(sm, pipelines)).problem is ResumeProblem.PIPELINE_CHANGED

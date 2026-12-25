@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from squadron.pipeline.control_params import RUN_UNTIL
 from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.run_liveness import assess_liveness
 from squadron.pipeline.run_prune import (
@@ -137,6 +138,14 @@ def _ids(plan: PrunePlan) -> set[str]:
 
 
 class TestCategories:
+    def test_a_completed_until_run_whose_step_was_removed_is_kept(
+        self, sm: StateManager, pipelines: Path
+    ) -> None:
+        run_id = begin(sm, "steps", {RUN_UNTIL: "removed"})
+        end(sm, run_id, ExecutionStatus.COMPLETED)
+
+        assert run_id not in _ids(_plan(sm, pipelines))
+
     def test_each_run_carries_its_categories(
         self, sm: StateManager, pipelines: Path, runs: Runs
     ) -> None:

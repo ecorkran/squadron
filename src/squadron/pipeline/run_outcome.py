@@ -12,9 +12,6 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
-import yaml
-from pydantic import ValidationError
-
 from squadron.pipeline.actions import ActionType
 from squadron.pipeline.actions.review_outputs import ReviewOutputKey
 from squadron.pipeline.convergence import NotConvergingPause, severity_counts
@@ -25,7 +22,9 @@ from squadron.pipeline.failure_kind import (
     AGENT_TEXT_KEY,
     USAGE_LIMIT_RESETS_AT_KEY,
 )
+from squadron.pipeline.models import PipelineDefinition
 from squadron.pipeline.pause_kind import (
+    CheckpointKind,
     action_metadata,
     action_outputs,
     checkpoint_kind,
@@ -35,9 +34,9 @@ from squadron.pipeline.pause_kind import (
     paused_step,
 )
 from squadron.pipeline.run_liveness import RunLiveness
-from squadron.pipeline.run_resume import DefinitionLoader, run_definition_loader
+from squadron.pipeline.run_resume import DefinitionCache, DefinitionLoader, run_definition_loader
 from squadron.pipeline.run_wait import WaitOutcome
-from squadron.pipeline.state import RunState, StepState
+from squadron.pipeline.state import CheckpointState, RunState, StepState
 from squadron.pipeline.steps import StepTypeName
 
 _logger = logging.getLogger(__name__)
@@ -58,7 +57,7 @@ def run_outcome(
     *unrecorded_directory* is where the pipeline of a run without a directory is looked
     up; without one, ``RunDirectoryUnknownError`` is raised for such a run (481 D8).
     """
-    load_definition = load_definition or run_definition_loader(unrecorded_directory)
+    load = load_definition or run_definition_loader(unrecorded_directory)
     doc: dict[str, object] = {"run_id": run_id, "outcome": outcome.value}
     if state is None:
         return doc
@@ -73,10 +72,25 @@ def run_outcome(
         "reviews": _reviews(state),
     }
     if state.status == ExecutionStatus.PAUSED.value:
-        doc["checkpoint"] = checkpoint_document(state, load_definition)
+        definition = _definition_of(state, DefinitionCache(load))
+        step, kind = paused_step(state), checkpoint_kind(state)
+        doc["checkpoint"] = checkpoint_document(state, step, state.checkpoint, kind, definition)
     elif state.status == ExecutionStatus.FAILED.value:
         doc["failure"] = _failure(state)
     return doc
+
+
+def _definition_of(state: RunState, definitions: DefinitionCache) -> PipelineDefinition | None:
+    """The run's pipeline; one that cannot be loaded is a warning naming the run and cause."""
+    definition = definitions.get(state)
+    if definition is None:
+        _logger.warning(
+            "run %s: pipeline %s cannot be loaded: %s",
+            state.run_id,
+            state.load_target,
+            definitions.failures[state.load_target],
+        )
+    return definition
 
 
 def _reviews(state: RunState) -> list[dict[str, object]]:
@@ -139,11 +153,18 @@ def usage_limit_resets_at(state: RunState) -> str | None:
     return _usage_limit_resets_at(step) if step is not None else None
 
 
-def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> dict[str, object]:
-    """The ``checkpoint`` object for a paused run; ``sq runs list --json`` reuses it (#303)."""
-    recorded = state.checkpoint
-    step = paused_step(state)
-    kind = checkpoint_kind(state)
+def checkpoint_document(
+    state: RunState,
+    step: StepState | None,
+    recorded: CheckpointState | None,
+    kind: CheckpointKind | None,
+    definition: PipelineDefinition | None,
+) -> dict[str, object]:
+    """The ``checkpoint`` object of a pause; ``sq runs list --json`` reuses it (#303).
+
+    *step* is the step that paused and *recorded* what the run saved about it. Without
+    the run's *definition*, ``max_rounds`` is unknown.
+    """
     is_loop = step is not None and step.step_type == StepTypeName.LOOP
     # A parent-conflict pause records its own question, review and round: a pause
     # before a round has no action results to read them from (slice 438 D5).
@@ -166,14 +187,14 @@ def checkpoint_document(state: RunState, load_definition: DefinitionLoader) -> d
         "step_type": step.step_type if step is not None else None,
         "is_loop": is_loop if step is not None else None,
         "round": round_number,
-        "max_rounds": _max_rounds(state, step.step_name, load_definition)
-        if is_loop and step is not None
+        "max_rounds": _max_rounds(state, step.step_name, definition)
+        if is_loop and step is not None and definition is not None
         else None,
         "verdict": recorded.verdict if recorded else None,
         "review_file": review_path,
         "reason": recorded.reason if recorded else None,
         "paused_at": recorded.paused_at.isoformat() if recorded else None,
-        "resets_at": usage_limit_resets_at(state),
+        "resets_at": _usage_limit_resets_at(step) if step is not None else None,
         "question": question,
         "reply": _agent_metadata(step, AGENT_REPLY_KEY) if step is not None else None,
         "convergence": _convergence(stalled) if stalled is not None else None,
@@ -222,16 +243,8 @@ def _review_file(step: StepState) -> str | None:
     return None
 
 
-def _max_rounds(state: RunState, step_name: str, load_definition: DefinitionLoader) -> int | None:
+def _max_rounds(state: RunState, step_name: str, definition: PipelineDefinition) -> int | None:
     """The loop's configured ``max``, resolved against the run's params; ``None`` if unknown."""
-    try:
-        definition = load_definition(state)
-    except (FileNotFoundError, ValidationError, yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
-        # The outcome is still reportable; the round limit is reported as unknown.
-        _logger.warning(
-            "run %s: cannot reload %s for max_rounds: %s", state.run_id, state.load_target, exc
-        )
-        return None
     step = next((s for s in definition.steps if s.name == step_name), None)
     if step is None:
         return None

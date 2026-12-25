@@ -16,6 +16,8 @@ from pathlib import Path
 
 from squadron.pipeline.batch_report import BatchReport
 from squadron.pipeline.executor import ExecutionStatus
+from squadron.pipeline.models import PipelineDefinition
+from squadron.pipeline.pause_kind import checkpoint_kind, paused_step
 from squadron.pipeline.run_liveness import (
     LivenessAssessment,
     ProcessCheck,
@@ -29,6 +31,7 @@ from squadron.pipeline.run_resume import (
     ReportLoader,
     ResumePoint,
     ResumeProblem,
+    RunDirectoryUnknownError,
     resolve_resume,
     run_definition_loader,
 )
@@ -86,8 +89,7 @@ def list_run_summaries(
     *unrecorded_directory* is where the pipeline of a run without a directory is looked
     up (481 D8).
     """
-    load_definition = load_definition or run_definition_loader(unrecorded_directory)
-    definitions = DefinitionCache(load_definition)
+    definitions = DefinitionCache(load_definition or run_definition_loader(unrecorded_directory))
     runs = state_manager.list_runs(pipeline=pipeline.lower() if pipeline else None)
     assessed_at = datetime.now(UTC) if now is None else now
     host = socket.gethostname() if hostname is None else hostname
@@ -97,11 +99,17 @@ def list_run_summaries(
             liveness = assess_liveness(
                 state, now=assessed_at, hostname=host, process_alive=process_alive
             )
-            summaries.append(_summary(state, None, None, liveness, load_definition))
+            summaries.append(_summary(state, None, None, liveness, None))
             continue
-        resume, problem = resolve_resume(state, state_manager.runs_dir, definitions, load_report)
+        paused = state.status == ExecutionStatus.PAUSED.value
+        try:
+            resume, problem = resolve_resume(state, state_manager.runs_dir, definitions, load_report)
+            definition = definitions.get(state) if paused else None
+        except RunDirectoryUnknownError:
+            # One old run must not fail the list; its row says what is missing (481 D8).
+            resume, problem, definition = None, ResumeProblem.DIRECTORY_UNKNOWN, None
         if include_all or resume is not None or problem is not None:
-            summaries.append(_summary(state, resume, problem, None, load_definition))
+            summaries.append(_summary(state, resume, problem, None, definition))
     return RunListing(summaries, definitions.failures)
 
 
@@ -128,7 +136,7 @@ def _summary(
     resume: ResumePoint | None,
     problem: ResumeProblem | None,
     liveness: LivenessAssessment | None,
-    load_definition: DefinitionLoader,
+    definition: PipelineDefinition | None,
 ) -> RunSummary:
     running = liveness is not None
     paused = state.status == ExecutionStatus.PAUSED.value
@@ -141,7 +149,11 @@ def _summary(
         problem=problem,
         started_at=state.started_at,
         working_directory=state.working_directory,
-        checkpoint=checkpoint_document(state, load_definition) if paused else None,
+        checkpoint=checkpoint_document(
+            state, paused_step(state), state.checkpoint, checkpoint_kind(state), definition
+        )
+        if paused
+        else None,
         liveness=liveness,
         active_step=state.active_step if running else None,
         active_item=state.active_item if running else None,

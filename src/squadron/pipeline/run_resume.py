@@ -35,9 +35,9 @@ from squadron.pipeline.loader import (
     project_pipelines_dir,
 )
 from squadron.pipeline.models import PipelineDefinition
-from squadron.pipeline.producer_only import narrow_for_params
+from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.state import RESUMABLE_STATUSES, RunState, first_unfinished_step_of
-from squadron.pipeline.until import narrow_until_for_params
+from squadron.pipeline.until import UntilError, narrow_until_for_params
 
 _logger = logging.getLogger(__name__)
 
@@ -101,12 +101,15 @@ class ResumeKind(StrEnum):
 
 
 class ResumeProblem(StrEnum):
-    """Why a run's resumability could not be determined (D7)."""
+    """Why a run's resume point could not be determined, or cannot be used (199 D7, 481 D8)."""
 
     PIPELINE_UNAVAILABLE = "pipeline_unavailable"
     NO_UNFINISHED_STEP = "no_unfinished_step"
     ITEM_RESUME_UNSUPPORTED = "item_resume_unsupported"
     REPORT_UNREADABLE = "report_unreadable"
+    DIRECTORY_UNKNOWN = "directory_unknown"  # recorded none, so its pipeline cannot be found
+    DIRECTORY_GONE = "directory_gone"  # `sq run --resume` refuses a run whose directory is gone
+    PIPELINE_CHANGED = "pipeline_changed"  # --producer-only or --until no longer fits the file
 
 
 @dataclass(frozen=True)
@@ -163,18 +166,44 @@ def run_definition_loader(unrecorded_directory: Path | None) -> DefinitionLoader
 def resolve_resume(
     state: RunState, runs_dir: Path, definitions: DefinitionCache, load_report: ReportLoader
 ) -> _Resolution:
+    """Where *state* resumes, or why that cannot be told; neither when nothing is open.
+
+    Raises ``RunDirectoryUnknownError`` when *definitions* cannot tell where to look.
+    """
     if state.status in RESUMABLE_STATUSES:
-        return _resolve_step(state, definitions)
-    if state.status == ExecutionStatus.COMPLETED.value:
-        return _resolve_items(state, runs_dir, definitions, load_report)
-    return _NOTHING_TO_RESUME  # an unknown status has no resume point
+        resume, problem = _resolve_step(state, definitions)
+    elif state.status == ExecutionStatus.COMPLETED.value:
+        resume, problem = _resolve_items(state, runs_dir, definitions, load_report)
+    else:
+        return _NOTHING_TO_RESUME  # an unknown status has no resume point
+    if resume is not None and _directory_is_gone(state):
+        return None, ResumeProblem.DIRECTORY_GONE
+    return resume, problem
+
+
+def _directory_is_gone(state: RunState) -> bool:
+    return state.working_directory is not None and not Path(state.working_directory).is_dir()
+
+
+def _steps_of_run(
+    state: RunState, definitions: DefinitionCache
+) -> tuple[PipelineDefinition | None, ResumeProblem | None]:
+    """The run's pipeline cut to the steps the run has, or why there is none."""
+    definition = definitions.get(state)
+    if definition is None:
+        return None, ResumeProblem.PIPELINE_UNAVAILABLE
+    try:
+        return narrow_for_run(definition, state.params), None
+    except (ProducerOnlyError, UntilError):
+        # The file changed since the run started; a resume refuses it the same way.
+        return None, ResumeProblem.PIPELINE_CHANGED
 
 
 def _resolve_step(state: RunState, definitions: DefinitionCache) -> _Resolution:
     """A paused or failed run resumes at the step ``--resume`` would pick (D4)."""
-    definition = definitions.get(state)
+    definition, problem = _steps_of_run(state, definitions)
     if definition is None:
-        return None, ResumeProblem.PIPELINE_UNAVAILABLE
+        return None, problem
     step_name = first_unfinished_step_of(state, definition)
     if step_name is None:
         _logger.warning("run %s: %s but no unfinished step", state.run_id, state.status)
@@ -188,9 +217,9 @@ def _resolve_items(
     """A completed batch run resumes at its open items (slice 197 item resume)."""
     if not report_json_paths(runs_dir, state.run_id):
         return _NOTHING_TO_RESUME  # never ran an each step; no definition load
-    definition = definitions.get(state)
+    definition, problem = _steps_of_run(state, definitions)
     if definition is None:
-        return None, ResumeProblem.PIPELINE_UNAVAILABLE
+        return None, problem
     try:
         each = single_each_step(definition)
     except ItemResumeUnsupportedError as exc:

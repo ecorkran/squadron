@@ -47,6 +47,9 @@ RESUME_PROBLEM_MARKERS: dict[ResumeProblem, str] = {
     ResumeProblem.NO_UNFINISHED_STEP: "<no unfinished step>",
     ResumeProblem.ITEM_RESUME_UNSUPPORTED: "<item resume unsupported>",
     ResumeProblem.REPORT_UNREADABLE: "<report unreadable>",
+    ResumeProblem.DIRECTORY_UNKNOWN: "<directory unknown>",
+    ResumeProblem.DIRECTORY_GONE: "<directory gone>",
+    ResumeProblem.PIPELINE_CHANGED: "<pipeline changed>",
 }
 
 STARTED_FORMAT = "%Y-%m-%d %H:%M"

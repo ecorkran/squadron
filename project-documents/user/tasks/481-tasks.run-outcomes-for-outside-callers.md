@@ -150,21 +150,22 @@ usageByModel:
 
 ## Task 7 — Resolve each run on the steps it has (D8)
 
-- [ ] **7.1 Add three members to `ResumeProblem`**: `DIRECTORY_UNKNOWN` (`directory_unknown`), `DIRECTORY_GONE` (`directory_gone`) and `PIPELINE_CHANGED` (`pipeline_changed`)
-  - [ ] A run that has a resume point but whose recorded directory no longer exists gets `DIRECTORY_GONE` instead, because `sq run --resume` refuses it
-  - [ ] `resolve_resume()` narrows the definition with `narrow_for_run()`; the cache keeps the whole pipeline. `ProducerOnlyError` or `UntilError` gives `PIPELINE_CHANGED`
-  - [ ] `list_run_summaries()` catches `RunDirectoryUnknownError` per run and records `DIRECTORY_UNKNOWN` with `max_rounds` `null`
-  - [ ] `RESUME_PROBLEM_MARKERS` in `cli/run_views.py` gets `<directory unknown>`, `<directory gone>` and `<pipeline changed>`
-- [ ] **7.2 Load each pipeline once per command**
-  - [ ] `checkpoint_document(state, step, recorded, kind, definition)` takes the paused step, its recorded checkpoint, the kind of pause, and the loaded definition or `None` instead of a loader. `max_rounds` comes from that definition
-  - [ ] `run_outcome()` and the listing get the definition from their one `DefinitionCache`
-  - [ ] A pipeline that cannot be loaded gives one warning, logged in `run_outcome()`, with the run and the cause. It replaces the one `_max_rounds()` logs today
-- [ ] **7.3 Test the resume point** (`test_run_resume.py`): for a `--producer-only` and an `--until` run that failed, it is a step the run has
-- [ ] **7.4 Test the listing and prune**
-  - [ ] One old run without a directory among others, with none given: it is listed with `DIRECTORY_UNKNOWN`, and the others are resolved
-  - [ ] A paused run and a completed batch with open items whose directory was removed, with the pipeline found in the directory given: `DIRECTORY_GONE`
-  - [ ] Several paused loop runs of one pipeline: the pipeline is loaded once
-  - [ ] A failed `--until` run whose step was removed from the file is listed with `PIPELINE_CHANGED`. A default prune keeps a completed one
+- [x] **7.1 Add three members to `ResumeProblem`**: `DIRECTORY_UNKNOWN` (`directory_unknown`), `DIRECTORY_GONE` (`directory_gone`) and `PIPELINE_CHANGED` (`pipeline_changed`)
+  - [x] A run that has a resume point but whose recorded directory no longer exists gets `DIRECTORY_GONE` instead, because `sq run --resume` refuses it
+  - [x] `resolve_resume()` narrows the definition with `narrow_for_run()`; the cache keeps the whole pipeline. `ProducerOnlyError` or `UntilError` gives `PIPELINE_CHANGED`
+  - [x] `list_run_summaries()` catches `RunDirectoryUnknownError` per run and records `DIRECTORY_UNKNOWN` with `max_rounds` `null`
+  - [x] `RESUME_PROBLEM_MARKERS` in `cli/run_views.py` gets `<directory unknown>`, `<directory gone>` and `<pipeline changed>`
+- [x] **7.2 Load each pipeline once per command**
+  - [x] `checkpoint_document(state, step, recorded, kind, definition)` takes the paused step, its recorded checkpoint, the kind of pause, and the loaded definition or `None` instead of a loader. `max_rounds` comes from that definition
+  - [x] `run_outcome()` and the listing get the definition from their one `DefinitionCache`
+  - [x] A pipeline that cannot be loaded gives one warning, logged in `run_outcome()`, with the run and the cause. It replaces the one `_max_rounds()` logs today
+- [x] **7.3 Test the resume point** (`test_run_resume.py`): for a `--producer-only` and an `--until` run that failed, it is a step the run has
+- [x] **7.4 Test the listing and prune**
+  - [x] One old run without a directory among others, with none given: it is listed with `DIRECTORY_UNKNOWN`, and the others are resolved
+  - [x] A paused run and a completed batch with open items whose directory was removed, with the pipeline found in the directory given: `DIRECTORY_GONE`
+  - [x] Several paused loop runs of one pipeline: the pipeline is loaded once
+  - [x] A failed `--until` run whose step was removed from the file is listed with `PIPELINE_CHANGED`. A default prune keeps a completed one
+- Note: a run without a directory is refused by `run_outcome()` for every paused run, not only for a paused loop, since Task 10 needs the pipeline for all of them.
 
 **Commit**: `fix: resolve runs cut short on purpose on the steps they have`
 

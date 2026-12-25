@@ -6,17 +6,24 @@ from pathlib import Path
 
 import pytest
 
+from squadron.pipeline.batch_report import BatchReport
+from squadron.pipeline.control_params import RUN_PRODUCER_ONLY, RUN_UNTIL
 from squadron.pipeline.loader import project_pipelines_dir
 from squadron.pipeline.run_resume import (
     DefinitionCache,
+    ResumeKind,
+    ResumePoint,
+    ResumeProblem,
     RunDirectoryUnknownError,
     load_run_definition,
+    resolve_resume,
     run_definition_loader,
 )
 from squadron.pipeline.state import RunState, StateManager
 from tests.pipeline.run_listing_support import (
     STEP_NAMES,
     Counting,
+    fail_at,
     write_batch_pipeline,
     write_step_pipeline,
 )
@@ -141,3 +148,54 @@ class TestDefinitionCache:
     def test_an_unknown_directory_passes_through(self, sm: StateManager, elsewhere: Path) -> None:
         with pytest.raises(RunDirectoryUnknownError):
             DefinitionCache(run_definition_loader(None)).get(_run_in(sm, None))
+
+
+_PRODUCER_SECOND = "steps:\n  - devlog: { mode: auto }\n  - design: { phase: 4 }\n"
+
+
+class TestRunsCutShortOnPurpose:
+    """--producer-only and --until runs resume on the steps they have (D8)."""
+
+    def _failed(
+        self, sm: StateManager, project: Path, params: dict[str, object], step: str, *done: str
+    ) -> RunState:
+        run_id = sm.init_run("steps", params, working_directory=str(project))
+        fail_at(sm, run_id, step, done=list(done))
+        return sm.load(run_id)
+
+    def _resolve(
+        self, sm: StateManager, state: RunState
+    ) -> tuple[ResumePoint | None, ResumeProblem | None]:
+        cache = DefinitionCache(run_definition_loader(None))
+        return resolve_resume(state, sm.runs_dir, cache, BatchReport.load)
+
+    def test_a_producer_only_run_resumes_at_its_producer(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        pipelines = project_pipelines_dir(tmp_path)
+        pipelines.mkdir(parents=True)
+        (pipelines / "steps.yaml").write_text(_PRODUCER_SECOND)
+        state = self._failed(sm, tmp_path, {RUN_PRODUCER_ONLY: True}, "design-1")
+
+        assert self._resolve(sm, state) == (ResumePoint(ResumeKind.STEP, "design-1"), None)
+
+    def test_an_until_run_never_resumes_past_its_step(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        project = _step_project(tmp_path / "one")
+        params: dict[str, object] = {RUN_UNTIL: STEP_NAMES[1]}
+        failed = self._failed(sm, project, params, STEP_NAMES[1], STEP_NAMES[0])
+        # Failed after its last step was saved: STEP_NAMES[2] is not a step of this run.
+        finished = failed.model_copy(deep=True)
+        finished.completed_steps[-1].status = "completed"
+
+        assert self._resolve(sm, failed) == (ResumePoint(ResumeKind.STEP, STEP_NAMES[1]), None)
+        assert self._resolve(sm, finished) == (None, ResumeProblem.NO_UNFINISHED_STEP)
+
+    def test_an_until_run_whose_step_left_the_file_has_no_resume_point(
+        self, sm: StateManager, tmp_path: Path, elsewhere: Path
+    ) -> None:
+        project = _step_project(tmp_path / "one")
+        state = self._failed(sm, project, {RUN_UNTIL: "removed"}, STEP_NAMES[0])
+
+        assert self._resolve(sm, state) == (None, ResumeProblem.PIPELINE_CHANGED)
