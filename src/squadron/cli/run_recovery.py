@@ -19,6 +19,7 @@ from squadron.pipeline.executor import ExecutionStatus
 from squadron.pipeline.pause_kind import CheckpointKind
 from squadron.pipeline.resume_options import ResumeOption, resume_options
 from squadron.pipeline.run_document import checkpoint_document, unfinished_pause_document
+from squadron.pipeline.run_outcome import warn_of_problem
 from squadron.pipeline.run_resume import (
     DefinitionCache,
     ResumeProblem,
@@ -52,6 +53,9 @@ def print_recovery(state: RunState, runs_dir: Path, unrecorded_directory: Path) 
         print_lines([Text(_SPLIT_ADVICE)])
     elif state.status in RESUMABLE_STATUSES:
         typer.echo(_unknown_options_error(state, problem, definitions), err=True)
+    elif problem is not None:
+        # A completed batch that may have open items: no error, as the run itself is done.
+        warn_of_problem(problem, state, definitions)
 
 
 def _option_line(option: ResumeOption) -> Text:

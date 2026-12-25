@@ -178,11 +178,12 @@ class TestDiscoverPipelines:
         )
         assert len(pipelines) >= 4
 
-    def test_malformed_yaml_skipped(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("content", [b": : invalid yaml [[[", b"\xff"])
+    def test_a_file_that_cannot_be_read_is_skipped(self, tmp_path: Path, content: bytes) -> None:
         proj = tmp_path / "project"
         proj.mkdir()
         bad = proj / "broken.yaml"
-        bad.write_text(": : invalid yaml [[[")
+        bad.write_bytes(content)
         pipelines = discover_pipelines(
             project_dir=proj,
             user_dir=Path("/nonexistent"),

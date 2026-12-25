@@ -310,8 +310,8 @@ def discover_pipelines(
                     params=dict(schema.params),
                     hidden=(previous, *previous.hidden) if previous is not None else (),
                 )
-            except (OSError, yaml.YAMLError, PydanticValidationError):
-                # Narrowed to: unreadable file, malformed YAML, or a document
+            except (OSError, UnicodeDecodeError, yaml.YAMLError, PydanticValidationError):
+                # Narrowed to: unreadable file, not UTF-8, malformed YAML, or a document
                 # shape that fails PipelineSchema validation. One bad
                 # pipeline file must not stop the rest of the directory scan.
                 _logger.warning("Skipping invalid pipeline file: %s", yaml_path, exc_info=True)

@@ -74,7 +74,7 @@ def run_outcome(
     definitions = DefinitionCache(load_definition or run_definition_loader(unrecorded_directory))
     resume, problem = resolve_resume(state, runs_dir, definitions, BatchReport.load, liveness)
     if problem is not None:
-        _warn_of(problem, state, definitions)
+        warn_of_problem(problem, state, definitions)
     paused = state.status == ExecutionStatus.PAUSED.value
     # Loaded by now for any run that is paused or has a resume point; no other needs it.
     definition = definitions.get(state) if paused or resume is not None else None
@@ -94,7 +94,7 @@ def run_outcome(
     }
 
 
-def _warn_of(problem: ResumeProblem, state: RunState, definitions: DefinitionCache) -> None:
+def warn_of_problem(problem: ResumeProblem, state: RunState, definitions: DefinitionCache) -> None:
     """Say why a run's ways to continue are ``null``; ``resolve_resume`` logs the other problems."""
     match problem:
         case ResumeProblem.PIPELINE_UNAVAILABLE:

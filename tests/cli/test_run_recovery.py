@@ -45,6 +45,7 @@ from tests.pipeline.run_listing_support import (
     SECOND_EACH_STEP,
     completed_batch_run,
     fail_at,
+    warned,
     write_batch_pipeline,
 )
 
@@ -328,6 +329,21 @@ def test_a_paused_run_whose_pipeline_is_gone_is_an_error_and_no_command(
     captured = capsys.readouterr()
     assert "sq run --resume" not in captured.out + captured.err
     assert f"cannot tell how to continue run {run_id} <pipeline unavailable>" in captured.err
+
+
+def test_a_completed_batch_whose_pipeline_is_gone_warns_and_prints_no_error(
+    sm: StateManager, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    pipelines = project_pipelines_dir(Path.cwd())
+    write_batch_pipeline(pipelines, "batch")
+    run_id = completed_batch_run(sm, "batch", [BatchItemRecord("1", "a", ItemOutcome.FLAGGED)])
+    (pipelines / "batch.yaml").unlink()
+
+    out, err = _printed(sm, run_id, capsys)
+
+    assert out == ""
+    assert "Error:" not in err
+    assert warned(caplog, "squadron.pipeline.run_outcome", run_id, "batch", "cannot be loaded")
 
 
 @pytest.mark.parametrize(

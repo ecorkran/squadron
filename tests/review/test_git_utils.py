@@ -1014,6 +1014,26 @@ class TestCheckoutRoot:
         assert checkout_root(link) == directory.resolve()
         assert find_git_root(str(directory)) is None
 
+    def test_outside_a_repository_nothing_is_warned_about(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        checkout_root(tmp_path)
+
+        assert not caplog.records
+
+    def test_a_refusal_inside_a_repository_is_warned_about(
+        self, temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        # Git's own switch for its tests: every repository counts as another user's.
+        monkeypatch.setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+        subdirectory = temp_git_repo / "sub"
+        subdirectory.mkdir()
+
+        assert checkout_root(subdirectory) == subdirectory.resolve()
+
+        assert "dubious ownership" in caplog.text
+        assert str(subdirectory) in caplog.text
+
     def test_without_git_there_is_no_answer(
         self, temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

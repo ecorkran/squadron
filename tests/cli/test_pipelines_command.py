@@ -340,6 +340,16 @@ class TestPipelinesJsonAndCwd:
         assert result.stdout == ""
         assert f"cannot load {path}" in result.stderr
 
+    def test_a_file_that_is_not_utf8_does_not_stop_the_list(self, project: Path) -> None:
+        (project_pipelines_dir(project) / "bad.yaml").write_bytes(b"\xff")
+
+        result = self._run("list", "--json", "--cwd", project)
+
+        assert result.exit_code == 0, result.output
+        names = [document["name"] for document in json.loads(result.stdout)]
+        assert "my-loop" in names
+        assert "bad" not in names
+
     def test_a_path_is_not_a_name(self, project: Path) -> None:
         path = project_pipelines_dir(project) / "my-loop.yaml"
 

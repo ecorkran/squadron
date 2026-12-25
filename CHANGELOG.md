@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `sq runs wait`, `sq runs list` and `sq runs prune` find a project's own pipeline from any directory, by looking where the run started. `checkpoint.max_rounds` is no longer `null` there and the listing no longer says `<pipeline unavailable>`. A default `sq runs prune` from another directory no longer removes such finished runs. No other existing JSON value changes.
 - When a new run loses its session, the message names the run's id instead of `unknown`.
+- `sq pipelines list` skips a pipeline file that is not UTF-8 with a warning, like any other broken file, instead of crashing.
 
 ## [0.26.2] - 20261224
 
