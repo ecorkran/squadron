@@ -136,6 +136,7 @@ usageByModel:
   - [x] In `tests/cli/test_benchmark_slash_command.py`, the assertion that the file starts with "Run the following command and display the results:" becomes an assertion that the line is present (D5)
     - Changed assertion: `test_the_file_still_just_runs_the_command_with_the_arguments` now checks that the line is present, because D5 puts the sentence first
   - [x] `tests/cli/test_command_gate_text.py`, `test_command_surface.py`, `test_run_md_actions.py` and `test_onboard_surfaces.py` pass unchanged
+    - Ran these four with `test_doctor_checks.py` and `test_audit_skill_sync.py`: 118 passed. The branch does not change these files.
 
 **Commit**: `feat: open each Claude Code command with what it does`
 
@@ -228,6 +229,7 @@ usageByModel:
   - [x] The wheel entry in `pyproject.toml` names a file that exists
 - [x] **9.5 Check a real wheel**: run step 1 of the design's Verification Walkthrough
   - [x] It prints `exit 0`, then `same`
+    - Ran step 1 on a fresh wheel build (`uv build --wheel`, then `uvx --isolated`): `exit 0`, then `same`.
 
 **Commit**: `feat: add sq overview`
 
@@ -261,6 +263,7 @@ usageByModel:
 - [x] **12.1 Run step 5 of the Verification Walkthrough** from the repository root and compare the six answers with D9's table
   - [x] All six are accepted answers. Extra flags are fine
   - [x] Every run, including the ones that missed, is recorded below step 5 in the slice design with its date and its six answers
+    - Ran step 5 once, on 20261225 with haiku: 6 of 6 accepted, no misses. The answers are below step 5 in the design.
 
   On a miss, correct the page and run the check again. Do not copy the task's wording into the page, and do not change the task or the accepted answer. If a capability sentence is what misled, change it in `capabilities.toml`, in D3's table and in every text the comparison names. After any change, run `uv run pytest tests/docs tests/test_capabilities.py tests/cli/test_overview.py` before the next check. `CHECK DID NOT RUN` is a failed page or model call: fix the cause and record nothing.
 
@@ -269,13 +272,19 @@ usageByModel:
 ## Task 13 — Validation
 
 - [x] **13.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, and `cf validate frontmatter` passes
+  - Ran ruff format --check (1698 files already formatted), ruff check (all checks passed), pyright (0 errors), cf validate frontmatter (934 files, no inconsistencies). `uv run pytest` ran once, at ee37f865: 13611 passed, 9 skipped. Only documents changed after it.
 - [x] **13.2 Run the rest of the Verification Walkthrough** and replace the draft's expected output with the real output
   - [x] Step 1, again: the page may have changed since Task 9
+    - Ran step 1 again: wheel built, `sq overview` from it matched `docs/AGENT-OVERVIEW.md` (`exit 0`, `same`).
   - [x] Step 2: the help line names `sq overview`
+    - Ran `uv run sq --help | grep "sq overview"`: the AI-agents line printed, `grep` exit 0.
   - [x] Step 3: all pass
+    - Not run alone. The single touched-area run (`tests/docs`, `tests/test_capabilities.py`, `tests/test_bundled.py`, `tests/cli/test_overview.py`, `tests/cli/test_install_commands.py`, `tests/cli/test_benchmark_slash_command.py`, `tests/skills`) gave 347 passed, none failed. `tests/docs/test_capability_texts.py` is in it and collects 27 tests.
   - [x] Step 4: Claude Code lists 11 different descriptions, each its capability's whole sentence
+    - Ran step 4: `sq install-commands` into a temp directory (`exit 0`), then the SDK listing printed 11 `sq:` descriptions, each the capability's whole sentence.
   - [x] The design no longer calls the walkthrough a draft
 - [x] **13.3 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+  - Compared each criterion with the diff and the results above: all are met, with no difference to note.
 - [x] **13.4 Write the DEVLOG entry**
   - Decided: `cf check --fix` also set the 380 architecture to `complete`, although its plan has two unfinished slices. That change was reverted; it is not part of this slice
 
