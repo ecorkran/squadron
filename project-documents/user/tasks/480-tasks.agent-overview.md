@@ -8,7 +8,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan a
   all five designs; no code of the initiative is written
 dateCreated: 20261224
 dateUpdated: 20261225
-status: not_started
+status: in_progress
 turns: 31
 promptTokens: 1518068
 cachedTokens: 1350360
@@ -46,25 +46,25 @@ usageByModel:
 
 ## Task 1 — Find bundled files in one place (`src/squadron/bundled.py`)
 
-- [ ] **1.1 Create `bundled_path(relative: str) -> Path | None`** (D7)
-  - [ ] It looks under the package root, then under the repository root (the package root's `parent.parent`), and returns the first match, a file or a directory
-  - [ ] An empty directory counts as missing in both places
-  - [ ] It returns `None` when neither place has it; it never prints or raises for a missing path
-  - [ ] The module imports nothing else from squadron, so both callers can use it without an import cycle
-- [ ] **1.2 Test it** in `tests/test_bundled.py`, with `_package_root()` replaced by `tmp_path / "repo" / "src" / "squadron"`. The repository root is then `tmp_path / "repo"`, inside the test's own directory
-  - [ ] Found in the package; found only at the repository root; in both, where the package wins; in neither
-  - [ ] An empty package directory falls through to the repository root
-  - [ ] A file and a directory are each returned
-- [ ] **1.3 Move `get_commands_source()` onto it** (`cli/commands/install.py`)
-  - [ ] Same name and signature. `None`, or a path that is not a directory, gives today's message and `typer.Exit(1)`
-  - [ ] Its own package and repository-root lookups are gone
-- [ ] **1.4 Move `_resolve_bundled()` onto it** (`skills/resolver.py`)
-  - [ ] Same name and signature: `metrology/audit.py` and `tests/metrology/test_audit_skill_sync.py` import it, and `tests/cli/test_doctor_checks.py` patches it
-  - [ ] `None`, or a path that is not a directory, raises `SkillSourceError` with today's message. The unused `importlib.resources` import is removed
-- [ ] **1.5 Test the two error paths**
-  - [ ] With nothing bundled, `get_commands_source()` exits 1 and prints its message, and `resolve_source()` on a `bundled` pack raises `SkillSourceError` naming the pack
-  - [ ] `tests/cli/test_install_commands.py`, `tests/cli/test_doctor_checks.py`, `tests/skills/` and `tests/metrology/test_audit_skill_sync.py` pass with no change to what they assert
-  - [ ] `grep -rn --include='*.py' 'parent\.parent' src` shows the fallback from the package to the repository root only in `bundled.py` (`benchmark/confinement.py` matches for another reason)
+- [x] **1.1 Create `bundled_path(relative: str) -> Path | None`** (D7)
+  - [x] It looks under the package root, then under the repository root (the package root's `parent.parent`), and returns the first match, a file or a directory
+  - [x] An empty directory counts as missing in both places
+  - [x] It returns `None` when neither place has it; it never prints or raises for a missing path
+  - [x] The module imports nothing else from squadron, so both callers can use it without an import cycle
+- [x] **1.2 Test it** in `tests/test_bundled.py`, with `_package_root()` replaced by `tmp_path / "repo" / "src" / "squadron"`. The repository root is then `tmp_path / "repo"`, inside the test's own directory
+  - [x] Found in the package; found only at the repository root; in both, where the package wins; in neither
+  - [x] An empty package directory falls through to the repository root
+  - [x] A file and a directory are each returned
+- [x] **1.3 Move `get_commands_source()` onto it** (`cli/commands/install.py`)
+  - [x] Same name and signature. `None`, or a path that is not a directory, gives today's message and `typer.Exit(1)`
+  - [x] Its own package and repository-root lookups are gone
+- [x] **1.4 Move `_resolve_bundled()` onto it** (`skills/resolver.py`)
+  - [x] Same name and signature: `metrology/audit.py` and `tests/metrology/test_audit_skill_sync.py` import it, and `tests/cli/test_doctor_checks.py` patches it
+  - [x] `None`, or a path that is not a directory, raises `SkillSourceError` with today's message. The unused `importlib.resources` import is removed
+- [x] **1.5 Test the two error paths**
+  - [x] With nothing bundled, `get_commands_source()` exits 1 and prints its message, and `resolve_source()` on a `bundled` pack raises `SkillSourceError` naming the pack
+  - [x] `tests/cli/test_install_commands.py`, `tests/cli/test_doctor_checks.py`, `tests/skills/` and `tests/metrology/test_audit_skill_sync.py` pass with no change to what they assert
+  - [x] `grep -rn --include='*.py' 'parent\.parent' src` shows the fallback from the package to the repository root only in `bundled.py` (`benchmark/confinement.py` matches for another reason)
 
 **Commit**: `refactor: find bundled files through one helper`
 
