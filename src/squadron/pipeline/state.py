@@ -185,6 +185,9 @@ class CheckpointState(BaseModel):
     document_path: str | None = None
     document_lines: int | None = None
     max_lines: int | None = None
+    # Whether this pause starts ``pipeline.on_pause_command`` (slice 481 D6). Absent in
+    # older files, where it is not known.
+    has_pause_command: bool | None = None
 
     @property
     def parent_conflict(self) -> bool:
@@ -527,15 +530,27 @@ class StateManager:
         self.prune(pipeline_name)
         return run_id
 
-    def observer(self, run_id: str) -> RunObserver:
-        """Return the ``RunObserver`` that records *run_id*'s progress (D12)."""
+    def observer(self, run_id: str, has_pause_command: Callable[[], bool] | None = None) -> RunObserver:
+        """Return the ``RunObserver`` that records *run_id*'s progress (D12).
+
+        *has_pause_command* is passed on to ``record_step_completed()``.
+        """
         from squadron.pipeline.run_observer import RunStateRecorder
 
-        return RunStateRecorder(self, run_id)
+        return RunStateRecorder(self, run_id, has_pause_command)
 
-    def record_step_completed(self, run_id: str, step_result: StepResult) -> None:
-        """Append a completed step and record any compact summaries it produced."""
-        self._append_step(run_id, step_result)
+    def record_step_completed(
+        self,
+        run_id: str,
+        step_result: StepResult,
+        has_pause_command: Callable[[], bool] | None = None,
+    ) -> None:
+        """Append a completed step and record any compact summaries it produced.
+
+        *has_pause_command* tells whether a pause starts the configured command. It is
+        called only when the step paused; without it no command starts (slice 481 D6).
+        """
+        self._append_step(run_id, step_result, has_pause_command)
         self._maybe_record_compact_summaries(run_id, step_result)
 
     def claim(self, run_id: str, owner: RunOwner) -> None:
@@ -643,7 +658,12 @@ class StateManager:
             )
             self.record_compact_summary(run_id, summary)
 
-    def _append_step(self, run_id: str, step_result: StepResult) -> None:
+    def _append_step(
+        self,
+        run_id: str,
+        step_result: StepResult,
+        has_pause_command: Callable[[], bool] | None = None,
+    ) -> None:
         """Append a completed step to the persisted run state."""
         state = self.load(run_id)
         now = datetime.now(UTC)
@@ -714,6 +734,7 @@ class StateManager:
                 document_path=stalled.document_path if stalled else None,
                 document_lines=stalled.document_lines if stalled else None,
                 max_lines=stalled.max_lines if stalled else None,
+                has_pause_command=has_pause_command() if has_pause_command else False,
             )
 
         self._save(state)

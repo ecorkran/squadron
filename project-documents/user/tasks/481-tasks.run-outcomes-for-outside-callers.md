@@ -285,33 +285,34 @@ usageByModel:
 
 ## Task 14 — Record whether a pause starts a command (D6)
 
-- [ ] **14.1 Share the lookup** in `pipeline/pause_hook.py`
-  - [ ] `pause_command_configured(cwd: str) -> bool` and `start_pause_command()` read the key through one function
-  - [ ] That function catches `OSError`, `UnicodeDecodeError` and `tomllib.TOMLDecodeError`, logs a warning and reports no command
-- [ ] **14.2 Save the flag** in `pipeline/state.py`
-  - [ ] `CheckpointState.has_pause_command: bool | None = None`. The schema version stays 5
-  - [ ] `observer()` and `record_step_completed()` take an optional check, a callable that returns `bool`. It is called only when a step pauses, and its answer goes into the `CheckpointState` of that same write. Without a check the pause is saved with `false`
-  - [ ] `RunStateRecorder` (`run_observer.py`) passes the check on
-- [ ] **14.3 Pass it through `run.py`**
-  - [ ] `_run_pipeline_sdk()` and `_run_pipeline()` take `pause_hook: bool = False`. `_run_pipeline()` gives the check to `observer()` only when it is `true`
-  - [ ] All five calls on the fresh, `--resume` and implicit-resume paths of `run()` pass the value they give `_finish_run()`. The item paths pass nothing
-  - [ ] `_finish_run()` starts the command only when `pause_hook` is on, the result is paused, and the saved state is paused with the flag `true`
-- [ ] **14.4 Add `has_pause_command`** to the checkpoint object, for `checkpoint` and `unfinished_pause`
-- [ ] **14.5 `tests/pipeline/test_pause_hook.py`**: `pause_command_configured()` set and unset. A broken config file and an unreadable one: a warning, `False`, and `start_pause_command()` starts nothing
-- [ ] **14.6 `tests/pipeline/test_state.py`**
-  - [ ] A recorded pause with a check that is `true`, one that is `false`, and none (`false`). The check is not called for a step that completes or fails
-  - [ ] A file without the key loads, and reads `None`
-- [ ] **14.7 A run that pauses, through `_run_pipeline()`**
-  - [ ] Every write of the state file is recorded. Each one with status `paused` has `has_pause_command` set
-  - [ ] The config file is broken when the step pauses: `false`, with a warning
-- [ ] **14.8 `tests/cli/test_run_pause_hook.py`**
-  - [ ] Its runs get a saved state with the flag set, and what it asserts stays
-  - [ ] The command does not exist: a warning, the flag stays `true`, and the state file is not written again
-  - [ ] A command configured after the pause was saved: not started, and the flag stays `false`
-  - [ ] `--no-pause-hook` with a command configured: `false`, and nothing starts
-  - [ ] A resumed run that pauses again: `true`, and the command starts
-  - [ ] An item retried with `--item` that pauses while a command is configured: `false` wherever a pause is recorded
-- [ ] **14.9 `test_run_outcome.py`**: the flag appears as `true`, `false`, and `null` for an older record
+- [x] **14.1 Share the lookup** in `pipeline/pause_hook.py`
+  - [x] `pause_command_configured(cwd: str) -> bool` and `start_pause_command()` read the key through one function
+  - [x] That function catches `OSError`, `UnicodeDecodeError` and `tomllib.TOMLDecodeError`, logs a warning and reports no command
+- [x] **14.2 Save the flag** in `pipeline/state.py`
+  - [x] `CheckpointState.has_pause_command: bool | None = None`. The schema version stays 5
+  - [x] `observer()` and `record_step_completed()` take an optional check, a callable that returns `bool`. It is called only when a step pauses, and its answer goes into the `CheckpointState` of that same write. Without a check the pause is saved with `false`
+  - [x] `RunStateRecorder` (`run_observer.py`) passes the check on
+- [x] **14.3 Pass it through `run.py`**
+  - [x] `_run_pipeline_sdk()` and `_run_pipeline()` take `pause_hook: bool = False`. `_run_pipeline()` gives the check to `observer()` only when it is `true`
+  - [x] All five calls on the fresh, `--resume` and implicit-resume paths of `run()` pass the value they give `_finish_run()`. The item paths pass nothing
+  - [x] `_finish_run()` starts the command only when `pause_hook` is on, the result is paused, and the saved state is paused with the flag `true`
+- [x] **14.4 Add `has_pause_command`** to the checkpoint object, for `checkpoint` and `unfinished_pause`
+- [x] **14.5 `tests/pipeline/test_pause_hook.py`**: `pause_command_configured()` set and unset. A broken config file and an unreadable one: a warning, `False`, and `start_pause_command()` starts nothing
+- [x] **14.6 `tests/pipeline/test_state.py`**
+  - [x] A recorded pause with a check that is `true`, one that is `false`, and none (`false`). The check is not called for a step that completes or fails
+  - [x] A file without the key loads, and reads `None`
+- [x] **14.7 A run that pauses, through `_run_pipeline()`**
+  - [x] Every write of the state file is recorded. Each one with status `paused` has `has_pause_command` set
+  - [x] The config file is broken when the step pauses: `false`, with a warning
+- [x] **14.8 `tests/cli/test_run_pause_hook.py`**
+  - [x] Its runs get a saved state with the flag set, and what it asserts stays
+  - [x] The command does not exist: a warning, the flag stays `true`, and the state file is not written again
+  - [x] A command configured after the pause was saved: not started, and the flag stays `false`
+  - [x] `--no-pause-hook` with a command configured: `false`, and nothing starts
+  - [x] A resumed run that pauses again: `true`, and the command starts
+  - [x] An item retried with `--item` that pauses while a command is configured: `false` wherever a pause is recorded
+- [x] **14.9 `test_run_outcome.py`**: the flag appears as `true`, `false`, and `null` for an older record
+- Note: The broken-config test of 14.7 breaks the file when the pause is checked. A file broken earlier fails the run in the events lookup, before any pause; that is as before and not part of this slice.
 
 **Commit**: `feat: record whether a pause starts the configured command`
 

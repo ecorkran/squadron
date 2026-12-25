@@ -11,6 +11,7 @@ import sys
 from collections.abc import Coroutine
 from contextlib import AbstractAsyncContextManager, ExitStack, nullcontext
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NoReturn, TextIO
 
@@ -93,7 +94,7 @@ from squadron.pipeline.loader import (
 )
 from squadron.pipeline.loop_config import NOT_CONVERGING_KEY
 from squadron.pipeline.models import ActionResult, PipelineDefinition, StepConfig
-from squadron.pipeline.pause_hook import start_pause_command
+from squadron.pipeline.pause_hook import pause_command_configured, start_pause_command
 from squadron.pipeline.producer_only import ProducerOnlyError, narrow_for_params
 from squadron.pipeline.prompt_renderer import (
     CompletionResult,
@@ -364,6 +365,7 @@ async def _run_pipeline(
     item_rerun: ItemRerun | None = None,
     new_run_id: str | None = None,
     replay: bool = False,
+    pause_hook: bool = False,
 ) -> PipelineResult:
     """Load, validate, and execute a pipeline end-to-end.
 
@@ -377,6 +379,9 @@ async def _run_pipeline(
     When *new_run_id* is provided a fresh run is created under that id (the replay
     runner picks its ids); an existing file for it raises ``FileExistsError``. It
     cannot be combined with *run_id*.
+
+    *pause_hook* says that the caller starts the on-pause command when the run pauses;
+    the pause is saved with the answer (slice 481 D6).
 
     Raises ``FileNotFoundError`` when the pipeline cannot be found — the
     caller is responsible for printing the message and exiting.
@@ -436,6 +441,8 @@ async def _run_pipeline(
         profile_source=has_profile_param(params),
     )
 
+    has_pause_command = partial(pause_command_configured, os.getcwd()) if pause_hook else None
+
     # A failed claim propagates before the try: the run was never ours to finalize.
     heartbeat: AbstractAsyncContextManager[object] = (
         RunHeartbeat(state_mgr, run_id, interval, claim=resuming)
@@ -454,7 +461,7 @@ async def _run_pipeline(
                 start_from_iteration=from_iteration,
                 sdk_session=sdk_session,  # type: ignore[arg-type]
                 pool_policy=pool_policy,
-                observer=state_mgr.observer(run_id),
+                observer=state_mgr.observer(run_id, has_pause_command),
                 runs_dir=runs_dir,
                 item_rerun=item_rerun,
                 _action_registry=_action_registry,
@@ -489,6 +496,7 @@ async def _run_pipeline_sdk(
     item_rerun: ItemRerun | None = None,
     new_run_id: str | None = None,
     replay: bool = False,
+    pause_hook: bool = False,
 ) -> PipelineResult:
     """Create an SDK session if needed, run the pipeline, and disconnect on exit.
 
@@ -568,6 +576,7 @@ async def _run_pipeline_sdk(
                 item_rerun=item_rerun,
                 new_run_id=new_run_id,
                 replay=replay,
+                pause_hook=pause_hook,
             )
         except LazySessionConnectError as exc:
             # State is already saved by _run_pipeline's BaseException handler.
@@ -787,7 +796,8 @@ def _finish_run(
     if state is not None:
         print_recovery(state, state_mgr.runs_dir, Path.cwd())
     print_stop_line(result, producer_only)
-    if pause_hook and result.status == ExecutionStatus.PAUSED and state is not None:
+    paused = result.status == ExecutionStatus.PAUSED
+    if pause_hook and paused and state is not None and _has_pause_command(state):
         start_pause_command(state.run_id, os.getcwd())
     raise typer.Exit(_exit_code(result))
 
@@ -802,6 +812,12 @@ def _saved_state(state_mgr: StateManager, result: PipelineResult) -> RunState | 
         # The run has ended and its exit code stands; what cannot be told is how to continue.
         typer.echo(f"Error: cannot read run {result.run_id} to continue it: {exc}", err=True)
         return None
+
+
+def _has_pause_command(state: RunState) -> bool:
+    """Whether the run was saved as a pause that starts the on-pause command (slice 481 D6)."""
+    paused = state.status == ExecutionStatus.PAUSED.value
+    return paused and state.checkpoint is not None and state.checkpoint.has_pause_command is True
 
 
 def _held_pause(run: RunState, step_name: str) -> bool:
@@ -1568,6 +1584,7 @@ def run(
                             run_id=run_id,
                             from_step=resume_from,
                             from_iteration=resume_iteration,
+                            pause_hook=pause_hook,
                             strict=strict,
                         ),
                     )
@@ -1581,6 +1598,7 @@ def run(
                             run_id=run_id,
                             from_step=resume_from,
                             from_iteration=resume_iteration,
+                            pause_hook=pause_hook,
                         ),
                     )
         except KeyboardInterrupt:
@@ -1639,6 +1657,7 @@ def run(
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,
+                                        pause_hook=pause_hook,
                                         strict=strict,
                                     ),
                                 )
@@ -1652,6 +1671,7 @@ def run(
                                         run_id=match.run_id,
                                         from_step=implicit_from,
                                         from_iteration=implicit_iteration,
+                                        pause_hook=pause_hook,
                                     ),
                                 )
                     except KeyboardInterrupt:
@@ -1673,6 +1693,7 @@ def run(
                 strict=strict,
                 new_run_id=new_run_id,
                 replay=replay,
+                pause_hook=pause_hook,
             ),
         )
     except FileNotFoundError:

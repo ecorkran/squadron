@@ -121,6 +121,7 @@ def _pause_document(
         "reason": recorded.reason if recorded else None,
         "message": _failed_message(step) if step is not None else None,
         "paused_at": recorded.paused_at.isoformat() if recorded else None,
+        "has_pause_command": recorded.has_pause_command if recorded else None,
         "resets_at": _usage_limit_resets_at(step) if step is not None else None,
         "question": question,
         "reply": _agent_metadata(step, AGENT_REPLY_KEY) if step is not None else None,

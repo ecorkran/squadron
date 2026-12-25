@@ -386,6 +386,49 @@ class TestStepCallback:
         assert state.checkpoint.step == "implement"
         assert state.checkpoint.reason == "on_concerns"
 
+    @pytest.mark.parametrize(
+        ("check", "saved"), [(lambda: True, True), (lambda: False, False), (None, False)]
+    )
+    def test_a_pause_saves_whether_it_starts_a_command(
+        self, state_manager: StateManager, check: Callable[[], bool] | None, saved: bool
+    ) -> None:
+        run_id = state_manager.init_run("pipe", {})
+
+        state_manager.observer(run_id, check).step_completed(
+            _make_step_result(status=ExecutionStatus.PAUSED)
+        )
+
+        checkpoint = state_manager.load(run_id).checkpoint
+        assert checkpoint is not None and checkpoint.has_pause_command is saved
+
+    @pytest.mark.parametrize("status", [ExecutionStatus.COMPLETED, ExecutionStatus.FAILED])
+    def test_a_step_that_does_not_pause_is_not_checked(
+        self, state_manager: StateManager, status: ExecutionStatus
+    ) -> None:
+        def check() -> bool:
+            raise AssertionError("called for a step that did not pause")
+
+        run_id = state_manager.init_run("pipe", {})
+
+        state_manager.record_step_completed(run_id, _make_step_result(status=status), check)
+
+        assert state_manager.load(run_id).checkpoint is None
+
+    def test_a_pause_saved_without_the_flag_reads_as_not_known(
+        self, state_manager: StateManager, tmp_path: Path
+    ) -> None:
+        run_id = state_manager.init_run("pipe", {})
+        state_manager.record_step_completed(
+            run_id, _make_step_result(status=ExecutionStatus.PAUSED), lambda: True
+        )
+        path = tmp_path / f"{run_id}.json"
+        raw = json.loads(path.read_text())
+        del raw["checkpoint"]["has_pause_command"]
+        path.write_text(json.dumps(raw))
+
+        checkpoint = state_manager.load(run_id).checkpoint
+        assert checkpoint is not None and checkpoint.has_pause_command is None
+
     def test_action_results_stored_as_dicts(self, state_manager: StateManager) -> None:
         run_id = state_manager.init_run("pipe", {})
         cb = state_manager.observer(run_id).step_completed
