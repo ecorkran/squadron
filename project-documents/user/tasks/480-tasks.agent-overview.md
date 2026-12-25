@@ -164,15 +164,15 @@ usageByModel:
 
 ## Task 7 — Share the example parser for documents
 
-- [ ] **7.1 Move the helpers** of `tests/docs/test_pr_doc_examples.py` to `tests/docs/doc_examples.py` (D6)
-  - [ ] The extractor takes the prefixes to collect as an argument. The three documents checked today keep `sq review pr` and `sq pr`
-  - [ ] The resolver follows a command path of any depth through the Click groups
-  - [ ] The resolver itself raises an error naming the example, before Click parses anything, in two cases: words left over at a group that are not options, which Click accepts when only parsing (`sq bogus`, `sq onboard bogus`), and a group that needs a subcommand and has none (`sq review`)
-  - [ ] The parse step, now inside `test_every_example_parses_against_the_real_command`, moves too, as one function that resolves an example, parses it and raises an error naming it. The document tests, 7.2 and Task 8 all call that function
-- [ ] **7.2 Test the helpers**
-  - [ ] These fail, naming the example: `sq bogus`, `sq onboard bogus`, `sq review`, `sq run --bogus`
-  - [ ] These pass: `sq onboard`, and a three-word command with options such as `sq runs wait r1 --timeout 0 --json`
-  - [ ] The existing tests of the three documents pass, with what they assert unchanged
+- [x] **7.1 Move the helpers** of `tests/docs/test_pr_doc_examples.py` to `tests/docs/doc_examples.py` (D6)
+  - [x] The extractor takes the prefixes to collect as an argument. The three documents checked today keep `sq review pr` and `sq pr`
+  - [x] The resolver follows a command path of any depth through the Click groups
+  - [x] The resolver itself raises an error naming the example, before Click parses anything, in two cases: words left over at a group that are not options, which Click accepts when only parsing (`sq bogus`, `sq onboard bogus`), and a group that needs a subcommand and has none (`sq review`)
+  - [x] The parse step, now inside `test_every_example_parses_against_the_real_command`, moves too, as one function that resolves an example, parses it and raises an error naming it. The document tests, 7.2 and Task 8 all call that function
+- [x] **7.2 Test the helpers**
+  - [x] These fail, naming the example: `sq bogus`, `sq onboard bogus`, `sq review`, `sq run --bogus`
+  - [x] These pass: `sq onboard`, and a three-word command with options such as `sq runs wait r1 --timeout 0 --json`
+  - [x] The existing tests of the three documents pass, with what they assert unchanged
 
 **Commit**: `test: let the document example check follow any sq command`
 
