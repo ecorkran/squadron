@@ -310,8 +310,8 @@ answers. It is a one-time check, not part of the test suite.
 
 ### Provides to Other Slices
 
-- **483:** `load_capabilities()` with `name`, `does`, `use_when` and `commands`. 483 adds `tools`, uses
-  `does` as the first line of tool descriptions, and builds the capability part of `instructions` from
+- **483:** `load_capabilities()` with `name`, `does`, `use_when` and `commands`. 483 adds `tools`, a
+  sentence for each tool that opens its description, and builds the capability part of `instructions` from
   `does` and `use_when`.
 
 ### Consumes from Other Slices

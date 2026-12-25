@@ -86,8 +86,10 @@ prints one JSON document and exits. The run goes on after the caller is gone.
 |---|---|
 | `cli/background/launcher.py` (new) | `start_worker()`: starts a worker for a command line, exchanges the messages of D3, stops it at the bound. Knows nothing about runs |
 | `cli/background/worker.py` (new) | The worker's entry point, run with `python -m`. Runs the same `sq` command line and gives it a `StartHook` (D3) |
-| `cli/background/start_failure.py` (new) | `StartFailureKind`, and `StartFailure`, a `typer.Exit` that also carries a kind and a message |
-| `cli/commands/run_background.py` (new) | What is particular to `sq run`: the refused options, the run id, the record of a run to resume, the log, the start document. Calls `start_worker()` |
+| `pipeline/start_failure_kind.py` (new) | `StartFailureKind`, outside `cli/` so that 483 can import it |
+| `cli/background/start_failure.py` (new) | `StartFailure`, a `typer.Exit` that also carries a kind and a message |
+| `cli/background/start.py` (new) | What is the same for every background command: the platform check, the message from the log of a failed start, printing the start document |
+| `cli/commands/run_background.py` (new) | What is particular to `sq run`: the refused options, the run id, the record of a run to resume, the log, the contents of the start document. Calls `start.py` and `start_worker()` |
 | `cli/commands/run.py` | The two options; calls `run_background.py` only when there is no hook; the exits in D4's second table raise `StartFailure`; `_run_pipeline_sdk()` and `_run_pipeline()` take the optional hook and call it |
 | `cli/commands/run_directory.py`, `run_producer_only.py`, `run_item.py` | Their exits in D4's second table raise `StartFailure` |
 | `pipeline/run_heartbeat.py` | `RunHeartbeat` passes `log_path` to the claim and awaits the claim in a thread |
@@ -366,7 +368,7 @@ Status: decided
 - **483:** the command, its start document and exit codes. The server sets the directory of the `sq` process
   to the project's. A completed batch's `retry_flagged` option (481) has no background form, so a resume tool
   leaves it to the shell.
-- **484:** `start_worker()`, the worker and `StartFailure` work for any `sq` command. `sq review` supplies what
+- **484:** `start_worker()`, the worker, `start.py` and `StartFailure` work for any `sq` command. `sq review` supplies what
   `run_background.py` and the two hook calls supply here: its id, record, log and document. `kind` in the start
   document tells a review from a run. 484 adds its own failure kinds.
 - **Amoeba:** `log_path` is one more key in both documents 481 extends. Its parsers of them set `extra="ignore"`

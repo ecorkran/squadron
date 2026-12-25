@@ -94,6 +94,7 @@ None. No new package.
 |---|---|
 | `pipeline/pause_kind.py` (new) | Moved from `run_outcome.py`: `CheckpointKind`, `checkpoint_kind()` and the helpers they use (`_paused_step`, `_last_step`, `_checkpoint_kind`, `_metadata`, `_outputs`). New: `unfinished_pause_kind()` (D2) |
 | `pipeline/run_resume.py` (new) | Moved from `run_listing.py`: `ResumeKind`, `ResumePoint`, `ResumeProblem`, `DefinitionCache`, `_resolve()`, `_resolve_step()` and `_resolve_items()`. The only `DefinitionLoader`, which is defined twice today. New: `resume_options()` |
+| `pipeline/resume_command.py` (new) | Builds the `sq run --resume` command text from a run id and an argument (D3). It imports nothing from squadron, because `executor.py` needs it and `state.py` imports `executor.py` |
 | `pipeline/run_outcome.py` | Adds `kind`, `resume_options`, `untrusted_text` and `checkpoint.message` |
 | `pipeline/run_listing.py` | Adds the same keys and `project_root` to each entry; the project filter |
 | `review/git_utils.py` | `checkout_root(directory)`, beside `find_git_root()` |
@@ -101,6 +102,10 @@ None. No new package.
 | `pipeline/pause_hook.py` | `pause_command_configured(cwd)`, sharing one lookup with `start_pause_command()` |
 | `pipeline/state.py` | `RunState.project_root`, `CheckpointState.has_pause_command`, and the correction in D6 |
 | `pipeline/pipeline_listing.py` (new) | The JSON for a pipeline |
+| `pipeline/run_observer.py` | Passes the pause-command check to `record_step_completed()` (D6) |
+| `cli/commands/run.py` | Passes `pause_hook` on; `_finish_run()` reads the saved state (D3, D6); both ways of creating a run record its root |
+| `cli/commands/runs.py`, `pipelines.py` | The new options |
+| `cli/run_views.py` | The marker text for `directory_unknown` |
 | `cli/run_recovery.py` (new) | The end-of-run text, moved out of `run.py`, which has 1,813 lines |
 
 The two moves are there because `run_outcome` needs the resume point and `run_listing` already imports
@@ -206,14 +211,16 @@ whether to resume, and a yes is a plain resume.
 
 - Over the size limit, the text still says to split the slice and prints no command.
 - If the state cannot be read back, an error says so. No command is guessed.
-- The resume command itself is built in one function. Every other message that contains it
-  uses that function too, with its wording unchanged.
+- The resume command itself is built in one function, in `pipeline/resume_command.py`. Every other message that
+  prints it for a real run id uses that function too, with its wording unchanged: in `executor.py`,
+  `prompt_renderer.py`, `actions/cf_op.py`, `events/builtin/blocked_tasks.py` and the interrupt messages of `run.py`.
+  Help text that shows the form with a placeholder stays as it is.
 
 ### D4 — `checkpoint.message`
 Status: decided
 
 A run that pauses on a `BLOCKED:` line or a pending design decision prints the blocker in the terminal.
-In the JSON, `reason` is only the word `checkpoint`, so a caller learns that a person is needed and not
+In the JSON, `reason` is for such a pause only the word `checkpoint`, so a caller learns that a person is needed and not
 what for. `reason` keeps its meaning for Amoeba. The new `message` is the error text of the paused
 step's last failed action, as `failure.message` is for a failed run, and `null` when no action failed.
 
@@ -299,6 +306,11 @@ that turns a directory into its `project-documents/user/pipelines`; the loader's
   treated as a missing pipeline. The outcome document lets it through, so 483 can refuse as the
   architecture requires and accept a directory instead. The listing records it as a new `ResumeProblem`,
   `directory_unknown`, so one old run does not fail the list.
+- **Signatures.** `run_outcome()` and `list_run_summaries()` take `unrecorded_directory`, with `None` as the
+  default, and hand it to `load_run_definition()`. `list_run_summaries()` also takes `project_root`, the root to
+  filter by, or `None` for every project.
+- **Resuming needs no change.** `sq run --resume` already moves to the run's recorded directory before it reads
+  anything (`cli/commands/run_directory.py`, #398), so an option's `command` works from any directory.
 - **Prune.** `sq runs prune` shares the cache, so it stops counting such runs as `unavailable`, a category
   it removes by default. A run whose pipeline is found nowhere is still removed.
 - `RunListing.unavailable` stays keyed by pipeline name, so the summary line counts as it does today. Two
@@ -342,7 +354,7 @@ Status: decided
 - **482:** `project_root`, the resume command, and the pause options its refusal over a paused run
   names. A background worker passes `pause_hook` like a foreground run.
 - **483:** the outcome document, the listing with its filter, and the pipeline JSON, each from a
-  function that takes the directory. `has_pause_command` tells an agent to leave a pause alone.
+  function that takes the directory (D8, D9). `has_pause_command` tells an agent to leave a pause alone.
 - **484:** the `kind` key.
 - **Amoeba:** its models of both documents ignore unknown keys, so nothing breaks. The DEVLOG entry for the
   implementation lists each new key and its meaning, ready for the plan's report to Amoeba.
@@ -375,6 +387,7 @@ Nothing.
     conflict, not converging) get a saved state and the new labels.
   - `test_run_pause_hook.py`: its run gets a saved state with the flag set.
   - `test_runs_command.py`: the exact key set of a listing entry gains the four new keys.
+  - `test_run_listing.py`: the exact member set of `ResumeProblem` gains `DIRECTORY_UNKNOWN`.
 - A state file written before this slice loads. `has_pause_command` and `project_root` read `null`.
 - `sq runs wait --json --timeout 0`, and `sq runs list --all --json` with 100 runs, each finish within 2
   seconds. Today they take 0.8 and 1.2 on the development machine, 0.8 of it start-up. 483 sets the bound
