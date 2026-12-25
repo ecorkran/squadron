@@ -13,7 +13,7 @@ from typer.testing import CliRunner
 
 from squadron.cli.app import app
 from squadron.cli.commands import run_background
-from squadron.cli.commands.run_background import REFUSED_OPTIONS
+from squadron.cli.commands.run_background import REFUSED_OPTIONS, REFUSED_WITH_RESUME
 from squadron.pipeline.run_log import locked_run_log
 from squadron.pipeline.state import StateManager
 from tests.cli.background.support import ONE_CALL, Scratch
@@ -72,14 +72,6 @@ def test_a_receipt_and_the_run_behind_it(scratch: Scratch) -> None:
 
 
 @pytest.fixture
-def no_worker(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fail(*_: object) -> None:
-        raise AssertionError("a worker was started")
-
-    monkeypatch.setattr(run_background, "start_worker", fail)
-
-
-@pytest.fixture
 def runs_dir() -> Path:
     return StateManager().runs_dir
 
@@ -109,7 +101,7 @@ def _refusal(*arguments: str) -> tuple[str, str]:
 
 
 #: The options that take a value.
-VALUES = {"--status": ["latest"], "--step-done": ["r"], "--item": ["1"], "--resume": ["r"]}
+VALUES = {"--status": ["latest"], "--step-done": ["r"], "--item": ["1"]}
 
 
 @pytest.mark.usefixtures("no_worker")
@@ -125,12 +117,13 @@ def test_a_refused_option_is_named(flag: str) -> None:
 def test_the_table_of_refused_options_names_parameters_of_the_command() -> None:
     command = typer.main.get_command(app).commands["run"]  # type: ignore[attr-defined]
     flags = {parameter.name: parameter.opts for parameter in command.params}
-    assert all(flag in flags[name] for name, flag in REFUSED_OPTIONS.items())
+    refused = REFUSED_OPTIONS | REFUSED_WITH_RESUME
+    assert all(flag in flags[name] for name, flag in refused.items())
 
 
 @pytest.mark.usefixtures("no_worker")
 def test_no_pipeline() -> None:
-    assert _refusal() == ("invalid_parameter", "--background needs the pipeline to run.")
+    assert _refusal() == ("invalid_parameter", "--background needs the pipeline to run, or --resume.")
 
 
 @pytest.mark.usefixtures("no_worker")

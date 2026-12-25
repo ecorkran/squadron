@@ -41,6 +41,7 @@ NEEDS_CF = "needs-cf"
 WITH_WORD = "with-word"
 TWO_CALLS = "two-calls"
 OWN_MODEL = "own-model"
+NO_MODEL = "no-model"
 
 PIPELINES = {
     # One model call.
@@ -61,6 +62,9 @@ PIPELINES = {
     # Runs on the model of ``--model``.
     OWN_MODEL: f"description: d\nparams:\n  model: {ALIAS}\nsteps:\n"
     '  - dispatch:\n      name: ask\n      model: "{model}"\n      prompt: hello\n',
+    # Names no model, so only ``--model`` gives it one.
+    NO_MODEL: "description: d\nparams: {}\nsteps:\n"
+    "  - dispatch:\n      name: ask\n      prompt: hello\n",
 }
 
 

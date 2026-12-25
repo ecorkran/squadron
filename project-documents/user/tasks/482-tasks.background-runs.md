@@ -338,25 +338,28 @@ usageByModel:
 
 ## Task 17 — Resuming in the background
 
-- [ ] **17.1 The checks** in `run_background.py`: `--resume` leaves the table of refused options, and `--resume` with `--run-id` joins it
-  - [ ] The id with `check_run_id()`: `invalid_run_id`
-  - [ ] Its record: `run_not_found`; `run_unreadable`; `prompt_only_run`; `run_live` with the holder for a run that `assess_liveness()` calls live or stale; `directory_unknown`, with the plain command to use in the project's directory
-- [ ] **17.2 The log and the document**: a resume appends to the log and takes no lock. A failed one leaves the log, and its document has the keys D4 gives a resume
-- [ ] **17.3 Test the checks** in `tests/cli/test_run_background_resume.py`, with `start_worker()` replaced by one that fails the test
-  - [ ] `--resume ../x` while `../x.json` exists: `invalid_run_id`, and nothing is read. `--resume` with `--run-id`: `invalid_parameter`
-  - [ ] A record that is missing, unreadable, prompt-only, live, stale, or without a directory. The plain resume of the last one works as today
-- [ ] **17.4 Test it with real processes**, in the same file
-  - [ ] A paused run with `--decision accept`, one with `--instructions`, one with `--model`, and a failed one: the receipt has `resumed` `true` and the run's own directory, also from another directory
-  - [ ] After the receipt, `sq runs wait <id> --json` without `--after` never returns the old pause
-  - [ ] The log has what both starts wrote, and a plain resume keeps `log_path`
-  - [ ] A run killed with SIGKILL reads as orphaned, and is resumed in the foreground and in the background
-  - [ ] A second resume right after the first: `run_live`. Two at the same moment on a pipeline without a lock, both in the background or one of them plain: one gets the run. The other is refused, with `run_live` or with exit 1
-  - [ ] `claim.flock` is held for more than 2 seconds: `run_live`
-  - [ ] The recorded directory was deleted: `directory_missing`. Every step is done: `nothing_to_resume`, exit 1
-  - [ ] Every failed resume leaves the record as it was, byte for byte, and what earlier starts wrote is still in the log. The message does not quote it
-  - [ ] `start_unconfirmed` for a resume, with a stand-in worker: the run reads as orphaned and offers the options of its old pause
-  - [ ] A resumed run that pauses again with a pause command configured: the command starts
-  - [ ] The kinds of a resume join Task 16.2's table
+- [x] **17.1 The checks** in `run_background.py`: `--resume` leaves the table of refused options, and `--resume` with `--run-id` joins it
+  - [x] The id with `check_run_id()`: `invalid_run_id`
+  - [x] Its record: `run_not_found`; `run_unreadable`; `prompt_only_run`; `run_live` with the holder for a run that `assess_liveness()` calls live or stale; `directory_unknown`, with the plain command to use in the project's directory
+- [x] **17.2 The log and the document**: a resume appends to the log and takes no lock. A failed one leaves the log, and its document has the keys D4 gives a resume
+- [x] **17.3 Test the checks** in `tests/cli/test_run_background_resume.py`, with `start_worker()` replaced by one that fails the test
+  - [x] `--resume ../x` while `../x.json` exists: `invalid_run_id`, and nothing is read. `--resume` with `--run-id`: `invalid_parameter`
+  - [x] A record that is missing, unreadable, prompt-only, live, stale, or without a directory. The plain resume of the last one works as today
+- [x] **17.4 Test it with real processes**, in the same file
+  - [x] A paused run with `--decision accept`, one with `--instructions`, one with `--model`, and a failed one: the receipt has `resumed` `true` and the run's own directory, also from another directory
+  - [x] After the receipt, `sq runs wait <id> --json` without `--after` never returns the old pause
+  - [x] The log has what both starts wrote, and a plain resume keeps `log_path`
+  - [x] A run killed with SIGKILL reads as orphaned, and is resumed in the foreground and in the background
+  - [x] A second resume right after the first: `run_live`. Two at the same moment on a pipeline without a lock, both in the background or one of them plain: one gets the run. The other is refused, with `run_live` or with exit 1
+  - [x] `claim.flock` is held for more than 2 seconds: `run_live`
+  - [x] The recorded directory was deleted: `directory_missing`. Every step is done: `nothing_to_resume`, exit 1
+  - [x] Every failed resume leaves the record as it was, byte for byte, and what earlier starts wrote is still in the log. The message does not quote it
+  - [x] `start_unconfirmed` for a resume, with a stand-in worker: the run reads as orphaned and offers the options of its old pause
+  - [x] A resumed run that pauses again with a pause command configured: the command starts
+  - [x] The kinds of a resume join Task 16.2's table
+  - Decided: the cases of the table are in `failure_cases.py` and `resume_failure_cases.py` in `tests/cli/background/`; `test_failures.py` runs both
+  - Decided: the message for a stale run also names the plain resume, which takes it over
+  - Found: `--resume --model` does not reach a step whose model is `"{model}"`, in a plain resume too. Filed as #429; the test here uses a step that names no model
 
 **Commit**: `feat: resume a run in the background`
 
