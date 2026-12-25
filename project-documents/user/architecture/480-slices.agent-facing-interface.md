@@ -28,7 +28,7 @@ Architecture-level. The architecture expects four slices. This plan has five, be
    - **Value:** An agent with only an installed `sq` can decide whether to use it. Every later slice takes its wording from here.
    - **Success Criteria:**
      - `sq overview` prints the page from an installed wheel, outside a checkout.
-     - Every shipped command and skill names one capability, or is on a short list of exempt ones with a reason.
+     - Every shipped Claude Code command and Codex skill belongs to one capability in the file, or is on its short list of exempt ones with a reason.
      - Changing a sentence in the capability file makes the test fail and name each text that no longer matches. Codex descriptions are compared by their parsed value, so line folding does not matter.
      - A fresh agent given only the page picks a fitting command for each of a few example tasks, and declines one task squadron is not for. The run is recorded in the slice.
    - **Dependencies:** none.

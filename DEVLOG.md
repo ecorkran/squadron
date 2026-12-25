@@ -13,6 +13,15 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Slice 480: Agent Overview — Design Complete
+
+- **Document:** `project-documents/user/slices/480-slice.agent-overview.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
+- **Decided:** eleven capabilities in `src/squadron/data/capabilities.toml`, each with a "what it does" and a "use when" sentence and its commands. That file alone holds the mapping, so command files carry only the sentence; the architecture and plan entry now say so. The two analysis pack skills are exempt.
+- **Decided:** `sq overview` prints `docs/AGENT-OVERVIEW.md` unchanged. One helper finds bundled files and replaces two copies of that lookup.
+- **Found:** Claude Code shows a command's first line, cut at 100 characters, as its description. `/sq:benchmark`, `/sq:replay` and `/sq:stats` all show "Run the following command and display the results:" today. Capability sentences are limited to 100 characters.
+- **Fresh-agent check:** six tasks, one of them not for squadron, on haiku through `claude -p` with no tools and no other instructions. The isolated call was tried and works.
+- **Pending:** nothing blocks the task breakdown.
+
 ### Initiative 480 (Agent-Facing Interface): architecture written
 
 - **Phase 2 done:** `480-arch.agent-facing-interface.md`. Reviewed three times with `sq review arch` (claude-fable-5-2, CONCERNS each time, no FAIL). The findings after the last one were answered in the document and not reviewed again.
