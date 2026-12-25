@@ -249,10 +249,10 @@ usageByModel:
 
 ## Task 11 — Command reference and changelog
 
-- [ ] **11.1 `docs/COMMANDS.md`**: an `## overview` section above `## review`: what it prints, that it takes no options, exit 1 when the page is missing, and an example
-- [ ] **11.2 `CHANGELOG.md`**, under `[Unreleased]`
-  - [ ] Added: `sq overview` and the page for agents
-  - [ ] Changed: each `/sq:` command and Codex skill now opens with what it does. Installed copies get the new text with `sq install-commands`, and Codex skills with `sq install-commands --ide codex`
+- [x] **11.1 `docs/COMMANDS.md`**: an `## overview` section above `## review`: what it prints, that it takes no options, exit 1 when the page is missing, and an example
+- [x] **11.2 `CHANGELOG.md`**, under `[Unreleased]`
+  - [x] Added: `sq overview` and the page for agents
+  - [x] Changed: each `/sq:` command and Codex skill now opens with what it does. Installed copies get the new text with `sq install-commands`, and Codex skills with `sq install-commands --ide codex`
 
 **Commit**: `docs: add sq overview to the command reference and changelog`
 

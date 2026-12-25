@@ -2,6 +2,20 @@
 
 Complete reference for all squadron CLI commands.
 
+## overview
+
+Print the overview for AI agents: what squadron does, which command to use when, and when not to use it. It is [AGENT-OVERVIEW.md](AGENT-OVERVIEW.md), unchanged, so it can be piped into a prompt or a file.
+
+```
+sq overview
+```
+
+It takes no options. If the install does not have the page, it prints an error on stderr and exits 1.
+
+```bash
+sq overview > overview.md
+```
+
 ## review
 
 Run structured reviews using built-in templates.
