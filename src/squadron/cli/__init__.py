@@ -1,7 +1,5 @@
-"""CLI commands via Typer."""
+"""CLI commands via Typer. The application is ``squadron.cli.app:app``.
 
-from __future__ import annotations
-
-from squadron.cli.app import app
-
-__all__ = ["app"]
+It is not imported here: a background worker watches its launcher before the application
+and its imports are loaded (slice 482 D3).
+"""

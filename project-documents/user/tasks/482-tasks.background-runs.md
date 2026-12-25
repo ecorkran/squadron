@@ -207,33 +207,36 @@ usageByModel:
 
 ## Task 10 — Messages, and the worker (`cli/background/`)
 
-- [ ] **10.1 `messages.py`**: both sides send and receive one JSON object per line over the socket
-  - [ ] The messages are `ready`, `go`, `started` and `failed`, the last with `kind`, `message`, `holder` and `paused_run`. Their names are one enum
-  - [ ] Receiving takes an optional deadline and joins partial reads, since `paused_run` can be larger than one. A closed socket, a line that is not a known message and a passed deadline are three different results
-- [ ] **10.2 `worker.py`**, run with `python -m` (D1)
-  - [ ] Its first argument is a JSON object with the descriptor, the run id and the log path. It marks the descriptor as not inheritable before anything else
-  - [ ] Next, before it imports the `sq` app, it starts a daemon thread, the only reader of the socket (D3). On `go` the thread sets the event that `wait_for_go()` waits on, and stops: the launcher sends nothing after `go`. When the socket closes or brings anything else first, it kills the worker's own process group with SIGKILL, so that a `cf` or a model session that hangs ends too
-  - [ ] It takes that argument off `sys.argv` and calls the `sq` app with the rest, `prog_name` `sq` and the `StartHook` as Click's `obj`
-- [ ] **10.3 Test the messages** in `test_messages.py`: a large message in pieces, two messages in one read, each of the three results
-- [ ] **10.4 Test the worker** in `test_worker.py`, started as a process in a session of its own, as the launcher does, with a socket of the test
-  - [ ] `run nosuch`: `failed` with `unknown_pipeline`, and the worker ends
-  - [ ] A command that ends without the hook, such as `--version`: the socket closes without a message
-  - [ ] A `json.py` in the current directory that raises when it is imported: the worker is not affected
+- [x] **10.1 `messages.py`**: both sides send and receive one JSON object per line over the socket
+  - [x] The messages are `ready`, `go`, `started` and `failed`, the last with `kind`, `message`, `holder` and `paused_run`. Their names are one enum
+  - [x] Receiving takes an optional deadline and joins partial reads, since `paused_run` can be larger than one. A closed socket, a line that is not a known message and a passed deadline are three different results
+- [x] **10.2 `worker.py`**, run with `python -m` (D1)
+  - [x] Its first argument is a JSON object with the descriptor, the run id and the log path. It marks the descriptor as not inheritable before anything else
+  - [x] Next, before it imports the `sq` app, it starts a daemon thread, the only reader of the socket (D3). On `go` the thread sets the event that `wait_for_go()` waits on, and stops: the launcher sends nothing after `go`. When the socket closes or brings anything else first, it kills the worker's own process group with SIGKILL, so that a `cf` or a model session that hangs ends too
+  - [x] It takes that argument off `sys.argv` and calls the `sq` app with the rest, `prog_name` `sq` and the `StartHook` as Click's `obj`
+- [x] **10.3 Test the messages** in `test_messages.py`: a large message in pieces, two messages in one read, each of the three results
+- [x] **10.4 Test the worker** in `test_worker.py`, started as a process in a session of its own, as the launcher does, with a socket of the test
+  - [x] `run nosuch`: `failed` with `unknown_pipeline`, and the worker ends
+  - [x] A command that ends without the hook, such as `--version`: the socket closes without a message
+  - [x] A `json.py` in the current directory that raises when it is imported: the worker is not affected
+- Decided: `squadron/cli/__init__.py` no longer imports the `sq` app, which nothing used. Otherwise the app would load before the worker watches its socket.
 
 ## Task 11 — The launcher (`cli/background/launcher.py`)
 
-- [ ] **11.1 `start_worker(arguments, run_id, log_file)`** starts the worker and returns a result: started with the process id, a failure with its payload, the bound passed, or the worker is gone. It also says whether `go` was sent. It knows nothing about runs
-  - [ ] The command line is `sys.executable -u -P -m squadron.cli.background.worker` with the JSON argument, then `arguments`. One function builds it, so that a test can put a stand-in there
-  - [ ] `start_new_session=True`, input from `/dev/null`, output and errors to `log_file`, and only the worker's end of the socket pair passed on (D2)
-  - [ ] The three times of D3 are named constants: 20 seconds to `ready`, 5 to `started`, 5 from SIGTERM to SIGKILL
-- [ ] **11.2 Stopping a worker** (D3): close the socket, SIGTERM to its group, wait, SIGKILL after the bound. It always waits on the process, then sends SIGKILL to what is left of the group. `ProcessLookupError` and, on macOS, `PermissionError` mean that nothing is left
-  - [ ] Every way out except a receipt stops the worker, a `KeyboardInterrupt` included, which is then raised again
-- [ ] **11.3 Test it** in `test_launcher.py` with stand-in scripts, with the constants shortened where a test waits for one
-  - [ ] A receipt: the id is that of a process in a session of its own, without a terminal and with input from `/dev/null`
-  - [ ] The caller's end of the output closes when the caller exits, while the worker still runs
-  - [ ] No `ready`; `ready` and no `started`; the worker ends before each; a line that is not a message: the result, and no process of the group is left, a child of the worker included
-  - [ ] A worker that ignores SIGTERM is killed
-  - [ ] A process that the stand-in starts after `started` does not hold the socket
+- [x] **11.1 `start_worker(arguments, run_id, log_file)`** starts the worker and returns a result: started with the process id, a failure with its payload, the bound passed, or the worker is gone. It also says whether `go` was sent. It knows nothing about runs
+  - [x] The command line is `sys.executable -u -P -m squadron.cli.background.worker` with the JSON argument, then `arguments`. One function builds it, so that a test can put a stand-in there
+  - [x] `start_new_session=True`, input from `/dev/null`, output and errors to `log_file`, and only the worker's end of the socket pair passed on (D2)
+  - [x] The three times of D3 are named constants: 20 seconds to `ready`, 5 to `started`, 5 from SIGTERM to SIGKILL
+- [x] **11.2 Stopping a worker** (D3): close the socket, SIGTERM to its group, wait, SIGKILL after the bound. It always waits on the process, then sends SIGKILL to what is left of the group. `ProcessLookupError` and, on macOS, `PermissionError` mean that nothing is left
+  - [x] Every way out except a receipt stops the worker, a `KeyboardInterrupt` included, which is then raised again
+- [x] **11.3 Test it** in `test_launcher.py` with stand-in scripts, with the constants shortened where a test waits for one
+  - [x] A receipt: the id is that of a process in a session of its own, without a terminal and with input from `/dev/null`
+  - [x] The caller's end of the output closes when the caller exits, while the worker still runs
+  - [x] No `ready`; `ready` and no `started`; the worker ends before each; a line that is not a message: the result, and no process of the group is left, a child of the worker included
+  - [x] A worker that ignores SIGTERM is killed
+  - [x] A process that the stand-in starts after `started` does not hold the socket
+- Decided: a worker that said `failed` or closed its socket gets 1 second to end before SIGTERM. The socket closes a moment before the process ends, and a SIGTERM in between replaced its exit code. The longest case is then about 32 seconds, and D3 says so.
+- Decided: Ctrl-C raises `StartInterruptedError`, a `KeyboardInterrupt` that says whether `go` was sent and which process it was. Task 15.3 needs both.
 
 **Commit**: `feat(cli): start a worker that outlives its caller`
 

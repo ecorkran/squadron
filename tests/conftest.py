@@ -61,8 +61,6 @@ def hermetic_environment(
 
     # CliRunner runs the root callback with cwd at the repo root; the checkout's
     # .env must not reach tests. The real loader is covered by its own test.
-    # import_module, not a dotted string: ``squadron.cli.app`` as an attribute
-    # is the Typer object the package re-exports, not the module.
     cli_app_module = importlib.import_module("squadron.cli.app")
     monkeypatch.setattr(cli_app_module, "_load_env_file", lambda: None)
 

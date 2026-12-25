@@ -200,9 +200,10 @@ worker's group, and SIGKILL 5 seconds later if it is still there. Whenever the l
 waits on the process before it reports, since a process nobody waited on still looks alive. It then kills what is
 left of the worker's group. After `go` only local files are left, the record
 and for a new run the prune of old runs and logs, and
-`started` has 5 seconds to arrive. The longest case is 20 + 5 + 5 seconds and the launcher's own start-up of
-about one: the command returns within 35 seconds. The MCP TypeScript SDK gives a call 60 by default
-(`DEFAULT_REQUEST_TIMEOUT_MSEC`). The three values are named constants in the launcher.
+`started` has 5 seconds to arrive. A worker that said `failed` or closed its socket gets 1 second to end by itself
+before SIGTERM, so that its exit code and log are complete. The longest case is 20 + 5 + 1 + 5 seconds and the
+launcher's own start-up of about one: the command returns within 35 seconds. The MCP TypeScript SDK gives a call 60 by default
+(`DEFAULT_REQUEST_TIMEOUT_MSEC`). The values are named constants in the launcher.
 
 **After `go`.** If the worker dies or is stopped before `started` arrives, `run_background.py` reads the
 record. If the worker owns it, the run exists: it and its log are kept, and the failure is
