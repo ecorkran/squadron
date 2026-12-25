@@ -143,9 +143,9 @@ def test_definition_cache_loads_a_path_run_through_its_recorded_path(manager: St
     state = _state(manager, "foo", "/work/x/Foo.yaml")
     requested: list[str] = []
 
-    def loader(target: str) -> object:
-        requested.append(target)
-        raise FileNotFoundError(target)
+    def loader(run: RunState) -> object:
+        requested.append(run.load_target)
+        raise FileNotFoundError(run.load_target)
 
     cache = DefinitionCache(loader)  # pyright: ignore[reportArgumentType]
     assert cache.get(state) is None

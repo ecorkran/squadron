@@ -246,35 +246,40 @@ usageByModel:
 
 ## Task 12 — The end-of-run text (`src/squadron/cli/run_recovery.py`)
 
-- [ ] **12.1 Move out of `run.py`** the texts for a question, a parent conflict and a loop that is not converging, with the counts table and the document line. They read the run's saved state, not the in-memory result
-- [ ] **12.2 Add `print_recovery(state, runs_dir, unrecorded_directory) -> None`** (D3)
-  - [ ] It prints the question, reason, counts, document size and review file where the pause has them, then each option as `{description}: {command}`, one per line. The option lines go through `print_lines()` (`cli/run_views.py`), which never wraps
-  - [ ] A failed run with an unfinished pause also gets that pause's question or reason
-  - [ ] An empty list prints today's text about splitting the slice, and no command
-  - [ ] It works out the resume point with `resolve_resume()`, given a `DefinitionCache` on `load_run_definition()`, `BatchReport.load` and liveness `None`, since the run has ended. It takes the run's own pipeline, as `run_outcome()` does, and never the one `run()` has loaded: a matched paused run can belong to another checkout
-  - [ ] `null` options of a paused or failed run print an error on stderr. A completed run with nothing open prints nothing
-- [ ] **12.3 Test it** in `tests/cli/test_run_recovery.py`
-  - [ ] Move the end-of-run tests of `test_run.py` that go through `_display_result()` (recovery command, agent question, parent conflict, not converging) here. Each gets a saved state and the new labels, as the design's Technical Requirements list
-  - [ ] A completed batch with two `each` steps: no retry line
-  - [ ] Text from the run that looks like Rich markup is printed as it is
-  - [ ] A command longer than 80 columns, with the output not a terminal and at its default width: it is on one line
+- [x] **12.1 Move out of `run.py`** the texts for a question, a parent conflict and a loop that is not converging, with the counts table and the document line. They read the run's saved state, not the in-memory result
+- [x] **12.2 Add `print_recovery(state, runs_dir, unrecorded_directory) -> None`** (D3)
+  - [x] It prints the question, reason, counts, document size and review file where the pause has them, then each option as `{description}: {command}`, one per line. The option lines go through `print_lines()` (`cli/run_views.py`), which never wraps
+  - [x] A failed run with an unfinished pause also gets that pause's question or reason
+  - [x] An empty list prints today's text about splitting the slice, and no command
+  - [x] It works out the resume point with `resolve_resume()`, given a `DefinitionCache` on `load_run_definition()`, `BatchReport.load` and liveness `None`, since the run has ended. It takes the run's own pipeline, as `run_outcome()` does, and never the one `run()` has loaded: a matched paused run can belong to another checkout
+  - [x] `null` options of a paused or failed run print an error on stderr. A completed run with nothing open prints nothing
+- [x] **12.3 Test it** in `tests/cli/test_run_recovery.py`
+  - [x] Move the end-of-run tests of `test_run.py` that go through `_display_result()` (recovery command, agent question, parent conflict, not converging) here. Each gets a saved state and the new labels, as the design's Technical Requirements list
+  - [x] A completed batch with two `each` steps: no retry line
+  - [x] Text from the run that looks like Rich markup is printed as it is
+  - [x] A command longer than 80 columns, with the output not a terminal and at its default width: it is on one line
+- Note: The pause above the options is read from the same objects as the JSON (`checkpoint`, `unfinished_pause`), so there is no second lookup in the saved state.
+- Note: A failed run with an unfinished pause that has no question gets one line, `Step {step} paused earlier: {message or reason}`.
+- Note: A completed run gives no error, as the task says; `resolve_resume()` already warns about two `each` steps and an unreadable report.
 
 ## Task 13 — `sq run` uses it
 
-- [ ] **13.1 Change `_finish_run()`** in `run.py`
-  - [ ] It loads the saved state and calls `print_recovery()` with the shell's directory, where `_display_recovery()` ran before
-  - [ ] A state that cannot be read (`FileNotFoundError` or `STATE_READ_ERRORS`) prints an error on stderr, and starts no pause command
-  - [ ] A result without a run id reads no state and prints no options
-  - [ ] The exit code still comes from the result's status
-- [ ] **13.2 Change the question on a matching paused run**: `run()` keeps today's rule through `paused_on_parent_conflict()` and `paused_not_converging()`, prints `print_recovery()` for those two and asks about a new run. Any other kind is asked as today
-- [ ] **13.3 Remove what is left over**: `_display_recovery`, `_command_line`, `_parent_conflict_text`, `_not_converging_text`, `_counts_table`, `_document_line`, `_held_pause_text`, `_parent_conflict`, `_not_converging` and `_agent_question`, and imports nothing uses. Move nothing else out of `run.py`
-- [ ] **13.4 Test it**
-  - [ ] The agreement test, in `test_run_recovery.py`: for every `CheckpointKind`, a failed run and a batch with flagged items, the commands `_finish_run()` prints are those of `run_outcome()`, in the same order
-  - [ ] A plain `sq run` that resumes a matching run of another checkout, whose pipeline of the same name differs: the commands printed are those of `run_outcome()`
-  - [ ] An unreadable state: an error on stderr and the exit code of the status, for paused and for failed
-  - [ ] A plain `sq run` at a terminal that matches a run paused as `parent_conflict` or `not_converging` prints the options and asks about a new run. For `agent_question` and `loop_exhausted` it asks to resume
-  - [ ] Tests that mock `StateManager` and reach `_finish_run()`, such as those in `test_run.py`, `test_run_pipeline.py` and `test_run_pause_hook.py`, give the result a saved state or no run id
-  - [ ] `grep -rn 'sq run --resume {' src/squadron --include='*.py'` finds only `resume_command.py`
+- [x] **13.1 Change `_finish_run()`** in `run.py`
+  - [x] It loads the saved state and calls `print_recovery()` with the shell's directory, where `_display_recovery()` ran before
+  - [x] A state that cannot be read (`FileNotFoundError` or `STATE_READ_ERRORS`) prints an error on stderr, and starts no pause command
+  - [x] A result without a run id reads no state and prints no options
+  - [x] The exit code still comes from the result's status
+- [x] **13.2 Change the question on a matching paused run**: `run()` keeps today's rule through `paused_on_parent_conflict()` and `paused_not_converging()`, prints `print_recovery()` for those two and asks about a new run. Any other kind is asked as today
+- [x] **13.3 Remove what is left over**: `_display_recovery`, `_command_line`, `_parent_conflict_text`, `_not_converging_text`, `_counts_table`, `_document_line`, `_held_pause_text`, `_parent_conflict`, `_not_converging` and `_agent_question`, and imports nothing uses. Move nothing else out of `run.py`
+- [x] **13.4 Test it**
+  - [x] The agreement test, in `test_run_recovery.py`: for every `CheckpointKind`, a failed run and a batch with flagged items, the commands `_finish_run()` prints are those of `run_outcome()`, in the same order
+  - [x] A plain `sq run` that resumes a matching run of another checkout, whose pipeline of the same name differs: the commands printed are those of `run_outcome()`
+  - [x] An unreadable state: an error on stderr and the exit code of the status, for paused and for failed
+  - [x] A plain `sq run` at a terminal that matches a run paused as `parent_conflict` or `not_converging` prints the options and asks about a new run. For `agent_question` and `loop_exhausted` it asks to resume
+  - [x] Tests that mock `StateManager` and reach `_finish_run()`, such as those in `test_run.py`, `test_run_pipeline.py` and `test_run_pause_hook.py`, give the result a saved state or no run id
+  - [x] `grep -rn 'sq run --resume {' src/squadron --include='*.py'` finds only `resume_command.py`
+- Note: The agreement test for a run of another checkout ends the resumed run failed while it still answers for its pause: only then do two pipelines of one name give different options.
+- Note: `test_run_resume_path.py` had a fake loader that took a name; Task 6 changed the argument to the run, and the test now follows.
 
 **Commit**: `feat: print every way to continue a run when it ends`
 
