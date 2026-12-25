@@ -99,7 +99,9 @@ finding, and see what was spent. Each tool runs code that `sq` runs too.
 | `review/saved_review.py` (new) | Reads a saved review file into the document of D7, without outcomes |
 | `metrology/review_outcome_edit.py` (new) | Finding a review's records and setting an outcome, moved from `cli/commands/review_outcome.py`; adding the outcomes to the document |
 | `metrology/review_outcome_store.py`, `pipeline/actions/review_outcomes.py` | `update()`, and its use by the pipeline (D6) |
-| `pipeline/recorded_directory.py` (new) | `recorded_directory(run_id)`, for `resume_run` and 482's `run_background.py` (D9) |
+| `pipeline/recorded_directory.py` (new) | Reading a run to resume and finding its directory, for `resume_run` and 482's `run_background.py` (D9) |
+| `pipeline/pipeline_listing.py` | `pipelines_document(directory)`, the array that `sq pipelines list --json` prints |
+| `core/file_lock.py` | `lock_exclusive_within()`, which tries for a given time; for D6 and 482's `claim_lock()` |
 | `stats/report_json.py` (new) | `run_report_json()` and `reviews_report_json()`, moved from `cli/stats_views.py` |
 | `stats/git_history.py` | `load_history()`, today `_loaded_history()` in `cli/commands/stats.py` |
 
@@ -182,7 +184,8 @@ checks the call, since the SDK passes arguments on unchecked.
   `directory` is the run's `working_directory`.
 - **`report_usage`:** `run` needs `run_id`; `reviews` and `slice` need `directory`; `slice` needs `slice`.
   `runs` covers every project on the machine, as `sq stats runs` does, and its description says so. An argument
-  the chosen report does not use is refused.
+  the chosen report does not use is refused. `slice` is an index; only `reviews` also takes a slice's name, as
+  `sq stats reviews --slice` does.
 
 ### D4 — Results
 Status: decided
@@ -222,11 +225,12 @@ content has `failure` with `kind` and `message`.
 | `outcome_refused` | No record, no such finding, or a finding the reviser already answered |
 | `store_failed` | `record_finding_outcome`: the project has no identity, or the store cannot be used or stays locked (D6) |
 | `report_failed` | `report_usage`: git fails, or the slice is unknown |
+| `git_failed` | `list_runs` with a directory: git cannot be run to find its checkout, where `sq runs list --project` exits 1 |
 | `no_answer` | A bound of D6 passed |
 | `internal_error` | Anything else. It is logged with its traceback, and the server keeps serving |
 
 A run that is failed, paused, orphaned or still going is an answer, not an error. The kinds shared with 482
-are taken from its `StartFailureKind`.
+are taken from its `StartFailureKind`. A tool name that does not exist is an error of the protocol, not a result.
 
 ### D6 — How long a call takes
 Status: decided
@@ -244,7 +248,9 @@ Status: decided
   three under an exclusive lock on `outcomes.flock` in the store's directory (`core/file_lock.py`). It tries for
   up to 5 seconds. The tool, `sq review outcome set` and the pipeline's own `start_answer()` and
   `record_answers()` all change a record this way, so none loses another's outcome. The pipeline does its git
-  work before the call, so the lock is held only for the read and the write.
+  work before the call, so the lock is held only for the read and the write. `save()` and `delete()` take the same
+  lock: otherwise an update could put back a record that a new review has just replaced. `change` refuses by
+  raising, and then nothing is written.
 
 ### D7 — What `sq` gains
 Status: decided
@@ -266,7 +272,10 @@ The architecture has `sq` learn what the server needs.
   | `outcomes_error` | Why the records could not be read, else `null`. A project with no remote and no recorded id has no outcome records, and its reviews can still be read |
   | `untrusted_text` | `["findings", "text"]` |
 
-- **Matching.** A record's finding belongs to the review's finding with the same id (`finding_id`). The parts
+- **Matching.** A record's finding belongs to the review's finding with the same id (`finding_id`) and the same
+  title, compared with runs of whitespace as one space. The id alone is not enough: ids start at `F001` in every
+  review, and a later review that opens no record can overwrite the file while the old record still names it. On the
+  development machine 36 recorded findings share an id with a different finding in their file. The parts
   of a split review share a record and repeat ids, so there its `input_file` must also be the file's
   `sourceDocument`. Most reviews have no record, which is not an error: the shared function returns none, and
   `sq review outcome show` keeps its message and exit code.
@@ -280,7 +289,8 @@ Status: decided
 **The capability file** gets a `tools` table for a capability: each tool with its own sentence, under the same
 100-character limit. That sentence is the first line of the tool's description. Using the capability's `does`
 sentence would open several descriptions with the same words, and an agent chooses a tool by them. Arguments,
-limits and what a result means follow in the tool's own text.
+limits and what a result means follow in the tool's own text. Each sentence is added with its tool, so the file and
+the server agree at every commit.
 
 | Capability | Tool | Sentence |
 |---|---|---|
@@ -327,13 +337,18 @@ Status: decided
 - `sq` is the script in the directory of `sys.executable`, not one from `PATH`. If it is not there, the server
   prints one line on stderr and exits 1, so the client shows the cause at once.
 - **Directory.** `start_pipeline` runs it in `directory`. `resume_run` runs it in the run's recorded directory,
-  because `sq` reads `.env` where it starts. Both the server and `run_background.py` get it from `recorded_directory()`, so
-  there is one check. It raises `run_not_found` without a record, `run_unreadable` for a damaged one,
-  `directory_unknown` when none is recorded, and `directory_missing` when it is gone. The server passes that on
-  and does not start `sq`. For `directory_unknown` the message gives the shell command that works.
+  because `sq` reads `.env` where it starts. Both the server and `run_background.py` use the two functions of
+  `pipeline/recorded_directory.py`, so there is one check. `load_recorded_run()` raises `run_not_found` without a
+  record and `run_unreadable` for a damaged one. `recorded_directory()` takes the record and raises
+  `directory_unknown` when none is recorded and `directory_missing` when it is gone. They are two because
+  `run_background.py` refuses prompt-only and live runs in between (482). It now finds a missing directory itself,
+  before it starts a worker. The server passes the kind on and does not start `sq`. For `directory_unknown` the
+  message gives the shell command that works.
 - **Arguments** are a list and never a shell line. Options use the `--name=value` form, and `pipeline` and
   `target` come after `--`, so no value can be read as an option.
 - **Streams.** Its input is the null device and its output is captured, so it never touches the protocol.
+- **Stopping it** (D6) is SIGTERM to `sq` alone, then SIGKILL after 5 seconds. The worker notices that its launcher
+  is gone (482, D3).
 - **Outcome.** Exit 0 or 1 with a start document is passed on. Anything else, such as a usage error with no
   document, is `internal_error` with the last lines of stderr.
 - The client's environment is passed on. `docs/MCP.md` lists what it must hold: a `PATH` with `cf` and `git`,
@@ -343,7 +358,8 @@ Status: decided
 Status: decided
 
 In the prototype, text from a stray `print()` reached the client when the server exited. The server therefore
-redirects `sys.stdout` to stderr while it serves. Logging goes to stderr,
+points `sys.stdout` at stderr, right after the SDK has taken the descriptor, which it finds through `sys.stdout`.
+This is not undone, since text printed at exit would reach the client too. Logging goes to stderr,
 with one line per call: tool, duration and error kind. Arguments are not logged, since they can hold private
 text.
 
@@ -398,7 +414,7 @@ written.
 - The published tools are exactly those in the capability file, and `instructions` are under 2,000 characters.
 - Importing the server loads neither `squadron.cli` nor `typer`.
 - The CLI commands whose code moves print the same text and exit with the same codes. Their tests change only
-  in imports.
+  in imports. The in-memory outcome store of the tests gains `update()`.
 - `ruff format`, `ruff check`, `pyright` and the full test suite are clean.
 - `docs/MCP.md`, `docs/COMMANDS.md` (`review show`, `outcome set --json`), the README's documentation list, the
   overview page (within its word limit) and the CHANGELOG are updated.
@@ -500,6 +516,8 @@ Expected: a verdict and the number of findings; then `Removed 1 run(s).`
 - `read_review` in a project with no remote: the review, with the reason in `outcomes_error`.
 - `read_review` on a review with no outcome record: every `outcome` is `null`, and so is `outcomes_error`.
 - `read_review` on a part of a split review: only that part's outcomes.
+- `read_review` on a file that a later review without a record has overwritten: every `outcome` is `null`, though the
+  old record has a finding with the same id.
 - `read_review` on a provider-failure review: `provider_failure` `true`, `verdict` `UNKNOWN`, no findings, and the
   text.
 - Five `record_finding_outcome` calls at once on one review, and two processes that record on one review: every
@@ -523,13 +541,14 @@ Expected: a verdict and the number of findings; then `Removed 1 run(s).`
 
 ### Development Approach
 
-1. The moves out of `cli/`, with the commands' tests unchanged but for imports.
+1. The moves out of `cli/`, with the commands' tests unchanged but for imports, and the locked `update()`.
 2. `sq review show` and `sq review outcome set --json`.
-3. The server with `list_pipelines`, the error boundary, the output redirect, and the process test.
+3. The `tools` table, and the server with `list_pipelines`, the error boundary, the output redirect, and the process
+   test. Every tool comes with its sentence and its description.
 4. The other reads, then `record_finding_outcome`.
 5. `sq_command.py`, `start_pipeline` and `resume_run`, tested with 482's stub model server.
-6. The `tools` table, the descriptions and `instructions`.
-7. The docs, the CHANGELOG and the walkthrough.
+6. `instructions`, which name all the tools.
+7. The load test, the docs, the CHANGELOG and the walkthrough.
 
 Relative effort: 3/5.
 

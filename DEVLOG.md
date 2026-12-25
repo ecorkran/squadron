@@ -13,6 +13,17 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Slice 483: MCP Server for Pipelines — Task Breakdown Complete
+
+- **Document:** `project-documents/user/tasks/483-tasks.mcp-server-for-pipelines.md`, 24 tasks and 21 commit points. No code written.
+- **Found:** matching a review's findings to its outcome record by id alone gives wrong outcomes. A later review can overwrite the file while the old record still names it; in this machine's records 36 findings share an id with a different finding. The title must match too.
+- **Found:** an update of an outcome record could put back a record that a new review had just replaced. Saving and deleting take the same lock as the update.
+- **Tried on `mcp` 2.3.0:** calls are answered while another waits, and the server exits at once when its client leaves. A client pinned to 2026-07-28 never asks for `instructions`; one in `auto` mode gets them.
+- **Decided:** a run's record and its directory are read by two functions, since a background resume refuses prompt-only and live runs in between.
+- **Decided:** `list_runs` reports `git_failed` when git cannot be run. Each tool is committed together with its sentence in the capability file.
+- **Decided:** the server points `sys.stdout` at stderr until its process ends. The design is updated for all of these points.
+- **Pending:** #74 (`mcp` 2.x) and slices 480 to 482 have to be built first.
+
 ### Slice 482: Background Runs — Task Breakdown Complete
 
 - **Document:** `project-documents/user/tasks/482-tasks.background-runs.md`, 21 tasks and 17 commit points. No code written.
