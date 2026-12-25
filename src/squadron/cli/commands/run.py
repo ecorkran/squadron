@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 from squadron.cli.background.start_failure import StartFailure, printed_failure
 from squadron.cli.background.start_hook import (
+    StartHook,
     current_start_hook,
     report_start_failure,
     reports_start_failure,
@@ -400,6 +401,7 @@ async def _run_pipeline(
     new_run_id: str | None = None,
     replay: bool = False,
     pause_hook: bool = False,
+    start_hook: StartHook | None = None,
 ) -> PipelineResult:
     """Load, validate, and execute a pipeline end-to-end.
 
@@ -416,6 +418,9 @@ async def _run_pipeline(
 
     *pause_hook* says that the caller starts the on-pause command when the run pauses;
     the pause is saved with the answer (slice 481 D6).
+
+    *start_hook* reports the start of a background run. It lets the run be recorded or
+    claimed, and a new run gets its id and its log from it (slice 482 D3).
 
     Raises ``FileNotFoundError`` when the pipeline cannot be found — the
     caller is responsible for printing the message and exiting.
@@ -446,10 +451,16 @@ async def _run_pipeline(
     sdk_run = execution_mode == ExecutionMode.SDK
     interval = heartbeat_interval_s() if sdk_run else None
     resuming = run_id is not None
+    log_path = None if start_hook is None else start_hook.log_path
     if run_id is None:
         owner = RunOwner.current(interval) if interval is not None else None
         run_name, run_path = _run_record_identity(pipeline_name)
         record_first_head(params, os.getcwd())
+        project_root = project_root_to_record(Path.cwd())
+        if start_hook is not None:
+            new_run_id = start_hook.run_id
+            # Past this only local files are left: the launcher gives them a few seconds.
+            await start_hook.ready()
         run_id = state_mgr.init_run(
             run_name,
             params,
@@ -459,8 +470,9 @@ async def _run_pipeline(
             pipeline_path=run_path,
             replay=replay,
             working_directory=os.getcwd(),
-            project_root=project_root_to_record(Path.cwd()),
+            project_root=project_root,
             producer_only=None if selection is None else producer_only_record(selection),
+            log_path=log_path,
         )
         _announce_run_id(run_id)
 
@@ -479,11 +491,15 @@ async def _run_pipeline(
 
     # A failed claim propagates before the try: the run was never ours to finalize.
     heartbeat: AbstractAsyncContextManager[object] = (
-        RunHeartbeat(state_mgr, run_id, interval, claim=resuming)
+        RunHeartbeat(state_mgr, run_id, interval, claim=resuming, log_path=log_path)
         if interval is not None
         else nullcontext()
     )
+    if resuming and start_hook is not None:
+        await start_hook.ready()
     async with heartbeat:
+        if start_hook is not None:
+            start_hook.started()
         try:
             result = await execute_pipeline(
                 definition,
@@ -531,6 +547,7 @@ async def _run_pipeline_sdk(
     new_run_id: str | None = None,
     replay: bool = False,
     pause_hook: bool = False,
+    start_hook: StartHook | None = None,
 ) -> PipelineResult:
     """Create an SDK session if needed, run the pipeline, and disconnect on exit.
 
@@ -611,6 +628,7 @@ async def _run_pipeline_sdk(
                 new_run_id=new_run_id,
                 replay=replay,
                 pause_hook=pause_hook,
+                start_hook=start_hook,
             )
         except RunLiveError as exc:
             # Another resume claimed the run since it was checked; it was never ours (482 D8).
@@ -1653,6 +1671,7 @@ def run(
                             from_iteration=resume_iteration,
                             pause_hook=pause_hook,
                             strict=strict,
+                            start_hook=current_start_hook(),
                         ),
                     )
                 case ExecutionMode.PROMPT_ONLY:
@@ -1765,6 +1784,7 @@ def run(
                 new_run_id=new_run_id,
                 replay=replay,
                 pause_hook=pause_hook,
+                start_hook=current_start_hook(),
             ),
         )
     except FileNotFoundError:

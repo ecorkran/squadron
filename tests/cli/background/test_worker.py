@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import signal
 import socket
 import subprocess
 import sys
@@ -14,7 +15,15 @@ import pytest
 
 from squadron.cli.background.messages import Message, MessageName, MessageReader, NoMessage, send
 from squadron.cli.background.worker import WorkerArgument
-from tests.cli.background.support import PATIENCE_S, WORKER_MODULE, Scratch
+from tests.cli.background.support import (
+    NEEDS_CF,
+    ONE_CALL,
+    PATIENCE_S,
+    WORKER_MODULE,
+    CfMode,
+    Scratch,
+    wait_for_end,
+)
 
 RUN = "worker-run"
 
@@ -86,6 +95,36 @@ def test_a_command_without_the_hook_closes_without_a_message(driver: Driver) -> 
     assert worker.receive() is NoMessage.CLOSED
     assert worker.wait() == 0
     assert driver.log.read_text().startswith("squadron ")
+
+
+def test_a_launcher_that_closes_instead_of_go_gets_no_run(driver: Driver) -> None:
+    worker = driver.start("run", ONE_CALL)
+    assert worker.receive() == Message(MessageName.READY)
+    worker.connection.close()
+    assert worker.wait() == -signal.SIGKILL
+    assert not driver.scratch.manager.has_record(RUN)
+    assert driver.scratch.model.requests == 0
+
+
+def test_a_launcher_that_closes_while_cf_hangs_ends_both(driver: Driver) -> None:
+    driver.scratch.cf.set(CfMode.HANG)
+    worker = driver.start("run", NEEDS_CF)
+    cf = driver.scratch.cf.wait_for_hanging()
+    worker.connection.close()
+    assert worker.wait() == -signal.SIGKILL
+    wait_for_end(cf)
+    assert not driver.scratch.manager.has_record(RUN)
+
+
+def test_a_launcher_that_closes_after_go_leaves_the_run(driver: Driver) -> None:
+    worker = driver.start("run", ONE_CALL)
+    assert worker.receive() == Message(MessageName.READY)
+    worker.go()
+    worker.connection.close()
+    assert worker.wait() == 0, driver.log.read_text()
+    state = driver.scratch.manager.load(RUN)
+    assert state.status == "completed"
+    assert state.log_path == str(driver.log)
 
 
 def test_the_projects_own_modules_are_not_imported(driver: Driver) -> None:

@@ -378,7 +378,7 @@ def _squash(text: str) -> str:
 
 
 def _invoke(case: Case, launcher: FakeLauncher | None = None) -> Result:
-    hook = None if launcher is None else StartHook(launcher, "new-run", "/runs/new-run.log")
+    hook = None if launcher is None else StartHook(launcher, RUN, f"/runs/{RUN}.log")
     return CliRunner().invoke(app, ["run", *case.arguments], obj=hook)
 
 

@@ -242,19 +242,19 @@ usageByModel:
 
 ## Task 12 — `sq run` calls the hook (D3)
 
-- [ ] **12.1 Pass the hook** from `run()` through `_run_pipeline_sdk()` to `_run_pipeline()`, an optional argument on both, on the paths of a new run and of `--resume`. The question at a terminal and the item paths pass nothing
-- [ ] **12.2 In `_run_pipeline()`**
-  - [ ] A new run takes the hook's run id and log path for `init_run()`; a resume gives the log path to `RunHeartbeat`
-  - [ ] `ready()` is awaited once, directly before `init_run()` or the claim. Everything that reads git, `cf` or a config file for the record comes before it, such as `record_first_head()` and the project root of 481. After `go` only local files are left: the record, and for a new run the prune that `init_run()` ends with
-  - [ ] `started()` is the first statement in the body of `async with heartbeat:`. The claim of a resume runs when that block is entered, so a refused claim is reported and never follows a receipt
-- [ ] **12.3 Test it with a fake hook** in `tests/cli/commands/test_run_start_hook.py`
-  - [ ] The order for a new run and for a resume: no record, or the old one, at `ready()`; the new record, with owner and log path, at `started()`
-  - [ ] The run lock is held at `ready()` when the pipeline needs it
-  - [ ] The other side is gone at `ready()`: exit 1, no record, and a paused run is unchanged
-  - [ ] `init_run()` finds the id taken after `go`: `run_exists`. A refused claim after `go`: `run_live`
-- [ ] **12.4 Test it with the real worker** in `test_worker.py`, driven by a socket of the test
-  - [ ] The socket is closed instead of `go`, and while `cf` hangs: the worker ends, `cf` too, and there is no record
-  - [ ] It is closed right after `go`: the run is recorded and completes
+- [x] **12.1 Pass the hook** from `run()` through `_run_pipeline_sdk()` to `_run_pipeline()`, an optional argument on both, on the paths of a new run and of `--resume`. The question at a terminal and the item paths pass nothing
+- [x] **12.2 In `_run_pipeline()`**
+  - [x] A new run takes the hook's run id and log path for `init_run()`; a resume gives the log path to `RunHeartbeat`
+  - [x] `ready()` is awaited once, directly before `init_run()` or the claim. Everything that reads git, `cf` or a config file for the record comes before it, such as `record_first_head()` and the project root of 481. After `go` only local files are left: the record, and for a new run the prune that `init_run()` ends with
+  - [x] `started()` is the first statement in the body of `async with heartbeat:`. The claim of a resume runs when that block is entered, so a refused claim is reported and never follows a receipt
+- [x] **12.3 Test it with a fake hook** in `tests/cli/commands/test_run_start_hook.py`
+  - [x] The order for a new run and for a resume: no record, or the old one, at `ready()`; the new record, with owner and log path, at `started()`
+  - [x] The run lock is held at `ready()` when the pipeline needs it
+  - [x] The other side is gone at `ready()`: exit 1, no record, and a paused run is unchanged
+  - [x] `init_run()` finds the id taken after `go`: `run_exists`. A refused claim after `go`: `run_live`
+- [x] **12.4 Test it with the real worker** in `test_worker.py`, driven by a socket of the test
+  - [x] The socket is closed instead of `go`, and while `cf` hangs: the worker ends, `cf` too, and there is no record
+  - [x] It is closed right after `go`: the run is recorded and completes
 
 **Commit**: `feat(cli): report the start of a run to a launcher`
 
