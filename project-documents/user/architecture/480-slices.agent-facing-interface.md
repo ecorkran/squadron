@@ -59,7 +59,7 @@ Architecture-level. The architecture expects four slices. This plan has five, be
 
 ## Feature Slices
 
-3. [ ] **(482) Background Runs** - `sq run` can start or resume a pipeline that keeps going after the window that started it closes.
+3. [x] **(482) Background Runs** - `sq run` can start or resume a pipeline that keeps going after the window that started it closes.
    - A background form of starting and of resuming. The command starts a worker that belongs to nothing the caller can close. The worker checks the pipeline, parameters, directory, credentials and a paused run of the same work, takes the run lock if the pipeline needs it, and records its start. The command waits for that within a bound.
    - It prints one JSON document: a receipt (run id, directory, log, process) or a failure with a kind and a message. When the bound passes, it stops the worker and reports a failure.
    - A paused run of the same work in the same project is refused, naming that run and the ways forward: resume it, or `--new`. A plain `sq run` is unchanged.

@@ -10,7 +10,7 @@ projectState: 0.26.2 released; initiative 480 has its architecture, slice plan, 
   five designs and the tasks of slices 480 and 481; both are built before this slice
 dateCreated: 20261225
 dateUpdated: 20261225
-status: in_progress
+status: complete
 turns: 48
 promptTokens: 2994583
 cachedTokens: 2694342
@@ -409,12 +409,14 @@ usageByModel:
 
 ## Task 21 — Validation
 
-- [ ] **21.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
-- [ ] **21.2 Run the design's Verification Walkthrough**, steps 1 to 5, and replace the draft's expected output with the real output
-  - [ ] The design no longer calls the walkthrough a draft
-  - [ ] The demo runs and the scratch directory are removed
-- [ ] **21.3 Measure the time to a receipt** for step 2's pipeline, which opens a Claude session before `ready`, and for a pipeline that needs `cf`. Record both in D3 beside the bound
-- [ ] **21.4 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
-- [ ] **21.5 Write the DEVLOG entry**: it names `log_path` in both documents, for the report to Amoeba that the slice plan asks for after 481 and 482
+- [x] **21.1 Full checks**: `uv run ruff format --check`, `uv run ruff check`, `uv run pyright` and `uv run pytest` are clean, `cf validate frontmatter` passes, and so does `scripts/test-hostile-env`
+- [x] **21.2 Run the design's Verification Walkthrough**, steps 1 to 5, and replace the draft's expected output with the real output
+  - [x] The design no longer calls the walkthrough a draft
+  - [x] The demo runs and the scratch directory are removed
+- [x] **21.3 Measure the time to a receipt** for step 2's pipeline, which opens a Claude session before `ready`, and for a pipeline that needs `cf`. Record both in D3 beside the bound
+- [x] **21.4 Read the design's Success Criteria** and confirm that each was met by the task that covers it. Note any difference in the design
+- [x] **21.5 Write the DEVLOG entry**: it names `log_path` in both documents, for the report to Amoeba that the slice plan asks for after 481 and 482
+- Result: the full suite 14,151 passed, `scripts/test-hostile-env` 14,120 passed, `cf validate frontmatter` found nothing. Receipt times, five starts each: 1.7 to 1.8 s with a Claude session, 1.9 to 2.2 s with `cf` too.
+- Decided: every success criterion holds as the design states it, so the design has no difference to note. The Linux run of the process tests comes with CI, after the push in Phase 7.
 
 **Commit**: `docs: close slice 482 validation and walkthrough`

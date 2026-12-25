@@ -13,6 +13,15 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261225
 
+### Slice 482: Background Runs — Implementation Complete
+
+- **Delivered:** `sq run ... --background` and `sq run --resume <run-id> --background` start the run in a process of its own and print one JSON object, a receipt or a failure with a kind. The run goes on when the caller's window or session ends. `--new` starts a run although one of the same work is paused.
+- **New key for the report to Amoeba:** `log_path`, in the outcome document (`sq runs wait --json`) and in each entry of `sq runs list --json`. It is the absolute path of the log a background run writes, and `null` for a run that was never in the background. No existing key changed its name or meaning.
+- **Also changed:** of two resumes of one run at the same moment, only one gets it. The run lock file holds the process id of its holder. `sq auth status` and `sq doctor` accept a server on localhost without a key.
+- **Measured:** a receipt takes about 2 seconds. The limit of 35 seconds held in the three longest failures, at 28.1 seconds or less.
+- **Found, not changed:** `sq run --resume --model X` has no effect on steps whose model is `"{model}"` (#429).
+- **For 484:** `start_worker()`, the worker, `cli/background/start.py` and `StartFailure` know nothing about runs, so `sq review` can use them.
+
 
 **p6: devlog-4**
 - branch-0:branch-0: PASS
