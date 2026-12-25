@@ -13,6 +13,20 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 
 ## 20261224
 
+### Slice 483: MCP Server for Pipelines — Design Complete
+
+- **Document:** `project-documents/user/slices/483-slice.mcp-server-for-pipelines.md`; `cf validate design` passes. No `pending-pm` decision. No code written.
+- **Decided:** eight tools on the SDK's low-level server: `list_pipelines`, `start_pipeline`, `resume_run`, `list_runs`, `check_run`, `read_review`, `record_finding_outcome`, `report_usage`. `list_runs` and `check_run` keep their names when 484 adds reviews.
+- **Decided:** `sq` gains `sq review show [--json]` and `sq review outcome set --json`, because it has no JSON for a saved review. Code the tools share with `sq` moves out of `cli/`.
+- **Decided:** the capability file gets one sentence per tool. The capability's own sentence would have opened seven descriptions with the same words. 480's design now says so.
+- **Decided:** a check waits at most 30 seconds and a start 45, inside the 60 that Codex allows. Lists return the newest 20 entries by default and count the rest.
+- **Found (prototype on `mcp` 2.4.1):** clients on 2026-07-28 and 2025-11-25 both get `instructions`, and Claude Code 2.1.357 uses the tools. A stray Python `print()` reaches the client when the server exits, although the SDK redirects the file descriptor, so the server redirects `sys.stdout` too.
+- **Found:** Claude Code cuts `instructions` at 4,096 characters (2,048 before 2.1.296). The draft has about 1,400.
+- **Not confirmed:** Cursor's setup page redirected to another domain, so its documented configuration is checked when `docs/MCP.md` is written.
+- **Plan entry updated.** #217 is already closed as parked; the slice delivers it.
+- **Still uncommitted from earlier sessions:** the paragraphs of `480-arch.agent-facing-interface.md` on how long work lasts, two resumes at once, and descriptions.
+- **Pending:** #74 (`mcp` 2.x) has to land before implementation. Nothing blocks the task breakdown.
+
 ### Slice 482: Background Runs — Design Complete
 
 - **Document:** `project-documents/user/slices/482-slice.background-runs.md`; `cf validate design` passes. No `pending-pm` decision. No code written.

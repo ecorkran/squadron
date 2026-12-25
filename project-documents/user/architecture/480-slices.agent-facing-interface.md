@@ -81,8 +81,9 @@ Architecture-level. The architecture expects four slices. This plan has five, be
 
 4. [ ] **(483) MCP Server for Pipelines** - `sq-mcp` lets an agent list, start, resume and follow pipelines, read reviews and see usage.
    - A stdio server installed as its own script. Tools: list pipelines, start a pipeline, resume a run, list runs, check on a run, read a review, record a finding's outcome, and usage.
-   - Start and resume call 482's background form through the `sq` the server was installed with. The others call the same code as the CLI. Every tool that depends on a project takes its directory.
-   - `instructions` and the first line of each tool description come from 480's capability file. `instructions` add the order to call things in, what to do when a run pauses, and the rule for agents working inside a run.
+   - Start and resume call 482's background form through the `sq` the server was installed with. The others call the same code as the CLI. Every tool that depends on a project takes its directory; a resume uses the one the run recorded.
+   - `sq` gains what the tools need and it lacks: `sq review show`, which gives a saved review as JSON, and `--json` for `sq review outcome set`.
+   - `instructions` and the first line of each tool description come from 480's capability file, which gets a sentence for each tool. `instructions` add the order to call things in, what to do when a run pauses, and the rule for agents working inside a run.
    - Setup documentation for Claude Code, Codex and Cursor.
    - **Value:** An agent can use squadron as it uses Context Forge and Amoeba, without a shell.
    - **Success Criteria:**
@@ -94,7 +95,7 @@ Architecture-level. The architecture expects four slices. This plan has five, be
      - The server works with a client on MCP 2026-07-28 and with one on 2025-11-25, and both receive `instructions`.
      - Nothing but the protocol is written to standard output.
    - **Dependencies:** [480, 481, 482], and `mcp` 2.x (#74).
-   - **Interfaces:** Provides the `sq-mcp` script and its tool contracts. Closes #217 (usage reports as tools).
+   - **Interfaces:** Provides the `sq-mcp` script and its tool contracts. Delivers #217 (usage reports as tools), which was closed as parked.
    - **Risk Level:** Medium
    - **Relative Effort:** 3/5
 
