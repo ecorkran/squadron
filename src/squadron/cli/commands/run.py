@@ -33,6 +33,11 @@ from squadron.cli.background.start_hook import (
     reports_start_failure,
 )
 from squadron.cli.commands.param_parsing import param_pairs
+from squadron.cli.commands.run_background_checks import (
+    check_credentials,
+    check_from_step,
+    check_terminal_not_needed,
+)
 from squadron.cli.commands.run_directory import enter_run_directory
 from squadron.cli.commands.run_dry_run import render_steps
 from squadron.cli.commands.run_item import (
@@ -67,6 +72,7 @@ from squadron.pipeline.batch_report import BatchReport, ItemDecision, ItemRerun
 from squadron.pipeline.branch_ops import BRANCH_OUTPUT, MERGED_OUTPUT, TARGET_OUTPUT
 from squadron.pipeline.classification import (
     ClassificationError,
+    MissingCredentialError,
     PipelineClassification,
     PipelineShape,
     PoolClassificationPolicy,
@@ -581,9 +587,14 @@ async def _run_pipeline_sdk(
             definition, model_override=model_override, params=params, strict=strict, cwd=os.getcwd()
         )
     except ClassificationError as exc:
+        no_key = isinstance(exc, MissingCredentialError)
         raise printed_failure(
-            StartFailureKind.CLASSIFICATION_FAILED, f"Pipeline classification failed — {exc}"
+            StartFailureKind.MISSING_CREDENTIAL if no_key else StartFailureKind.CLASSIFICATION_FAILED,
+            f"Pipeline classification failed — {exc}",
         ) from None
+    if start_hook is not None:
+        check_from_step(definition, from_step)
+        check_credentials(classification, definition, from_step)
 
     # The authoritative resolver built inside _run_pipeline shares this backend
     # with the executor; classification used its own (it never calls select()).
@@ -1650,6 +1661,8 @@ def run(
             nothing_left = "All steps already completed. Nothing to resume."
             rprint(f"[yellow]{nothing_left}[/yellow]")
             raise StartFailure(StartFailureKind.NOTHING_TO_RESUME, nothing_left, 0)
+        if (hook := current_start_hook()) is not None:
+            check_terminal_not_needed(state, resume_from)
         resume_iteration = _resolve_resume_iteration(state_mgr, resume, resume_from)
         resume_params = _resume_params(state, definition, resume_from, decision, instructions)
         _set_run_options(resume_params, max_cost, io_dir)
@@ -1671,7 +1684,7 @@ def run(
                             from_iteration=resume_iteration,
                             pause_hook=pause_hook,
                             strict=strict,
-                            start_hook=current_start_hook(),
+                            start_hook=hook,
                         ),
                     )
                 case ExecutionMode.PROMPT_ONLY:

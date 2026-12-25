@@ -260,24 +260,27 @@ usageByModel:
 
 ## Task 13 — The worker's own checks: credentials (D6) and a pause that needs a terminal (D8)
 
-- [ ] **13.1 `StepClassification.run_profiles: tuple[str, ...] = ()`** (`pipeline/classification.py`): the profiles the step will run with. `profile` and what `--explain` prints do not change
-  - [ ] A review: what `resolve_review_profile()` gives for the step's explicit profile, the alias and the template, as in `_alias_model()` of the review action. A review recipe: the profile of every member alias
-  - [ ] A `fan_out` list: the profile of every alias in it. A pool: nothing
-  - [ ] A dispatch: the alias's profile. When that is not Claude and the run names a `profile`, that one, as `_agent_profile_name()` does
-  - [ ] A summary or a compact: the alias's profile
-- [ ] **13.2 Create `cli/commands/run_background_checks.py`** for what only the worker checks
-  - [ ] `check_credentials(classification, definition, from_step)`: for each step from `from_step` on, or from the first, `get_profile()` for each profile name, then `is_valid()` on what `resolve_auth_strategy_for_profile()` gives for that profile. The first that is not valid raises `missing_credential`, and the message names the step, the profile and the setup hint. A name that does not exist (`KeyError` from `get_profile()`) and an unknown auth type (`ProviderAuthError`) are `missing_credential` with that error's text
-  - [ ] `check_from_step(definition, from_step)`: a name that is not a top-level step raises `invalid_parameter` with the names there are
-- [ ] **13.3 Call both in `_run_pipeline_sdk()`** after the classification, only with a hook
-- [ ] **13.4 Test the profiles** in `test_classification.py`: an alias, a recipe with members of two providers, a list, a pool, a review with an explicit profile, one with a template's, and a `profile` parameter on a dispatch
-- [ ] **13.5 Test the checks** in `tests/cli/commands/test_run_background_checks.py`
-  - [ ] No key for a dispatch, for a review recipe's verifier, and for a step inside a loop
-  - [ ] A missing key for a step that was already completed: the resume is not refused
-  - [ ] A Claude profile, a pool and a server on localhost pass
-  - [ ] The same pipeline without a hook starts, as today. So does a plain run with an unknown `--from`, which fails as today
-- [ ] **13.6 `check_terminal_not_needed(state, step_name)`** in `run_background_checks.py`: `needs_terminal` when the run's `resume_options()` has at least one entry and every entry has `needs_terminal` set. The message has the command of the first one
-- [ ] **13.7 Call it in `run()`** on the `--resume` path when the step to resume at is known, only with a hook
-- [ ] **13.8 Test it** with 481's `paused_run()`: every `CheckpointKind`; only `interactive_checkpoint` is refused, and its record is unchanged. A `not_converging` pause over the size limit, which has an empty list, is not refused. Without a hook nothing is
+- [x] **13.1 `StepClassification.run_profiles: tuple[str, ...] = ()`** (`pipeline/classification.py`): the profiles the step will run with. `profile` and what `--explain` prints do not change
+  - [x] A review: what `resolve_review_profile()` gives for the step's explicit profile, the alias and the template, as in `_alias_model()` of the review action. A review recipe: the profile of every member alias
+  - [x] A `fan_out` list: the profile of every alias in it. A pool: nothing
+  - [x] A dispatch: the alias's profile. When that is not Claude and the run names a `profile`, that one, as `_agent_profile_name()` does
+  - [x] A summary or a compact: the alias's profile
+- [x] **13.2 Create `cli/commands/run_background_checks.py`** for what only the worker checks
+  - [x] `check_credentials(classification, definition, from_step)`: for each step from `from_step` on, or from the first, `get_profile()` for each profile name, then `is_valid()` on what `resolve_auth_strategy_for_profile()` gives for that profile. The first that is not valid raises `missing_credential`, and the message names the step, the profile and the setup hint. A name that does not exist (`KeyError` from `get_profile()`) and an unknown auth type (`ProviderAuthError`) are `missing_credential` with that error's text
+  - [x] `check_from_step(definition, from_step)`: a name that is not a top-level step raises `invalid_parameter` with the names there are
+- [x] **13.3 Call both in `_run_pipeline_sdk()`** after the classification, only with a hook
+- [x] **13.4 Test the profiles** in `test_classification.py`: an alias, a recipe with members of two providers, a list, a pool, a review with an explicit profile, one with a template's, and a `profile` parameter on a dispatch
+- [x] **13.5 Test the checks** in `tests/cli/commands/test_run_background_checks.py`
+  - [x] No key for a dispatch, for a review recipe's verifier, and for a step inside a loop
+  - [x] A missing key for a step that was already completed: the resume is not refused
+  - [x] A Claude profile, a pool and a server on localhost pass
+  - [x] The same pipeline without a hook starts, as today. So does a plain run with an unknown `--from`, which fails as today
+  - Decided: a recipe verifier without its own key is refused by the classification itself, before this check and in a plain run too. That refusal is now a `MissingCredentialError`, so a background start reports `missing_credential` with the plain command's text, which names the key variable
+  - Decided: `resolve_auth_strategy_for_profile()` now passes the profile's URL. Without it a server on localhost counted as not signed in, also in `sq auth status` and `sq doctor`
+  - Decided: a review step has no `profile` key of its own, so its explicit profile is always the run's
+- [x] **13.6 `check_terminal_not_needed(state, step_name)`** in `run_background_checks.py`: `needs_terminal` when the run's `resume_options()` has at least one entry and every entry has `needs_terminal` set. The message has the command of the first one
+- [x] **13.7 Call it in `run()`** on the `--resume` path when the step to resume at is known, only with a hook
+- [x] **13.8 Test it** with 481's `paused_run()`: every `CheckpointKind`; only `interactive_checkpoint` is refused, and its record is unchanged. A `not_converging` pause over the size limit, which has an empty list, is not refused. Without a hook nothing is
 
 **Commit**: `feat(cli): check credentials and pauses before a background start`
 

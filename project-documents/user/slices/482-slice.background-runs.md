@@ -319,6 +319,9 @@ uses. A missing one is `missing_credential`; the message names the step, the pro
 
 - An unattended run would otherwise write a design and only then find that its reviewer has no key.
 - A profile that does not exist is `missing_credential` too, with the names there are.
+- A recipe's verifier without its own key is refused even earlier, by the classification, and in a plain run too. A
+  background start reports that as `missing_credential` when nothing else is wrong.
+- A server on localhost needs no key. `sq auth status` and `sq doctor` now say so too.
 - A step whose model is picked from a pool at run time is not checked.
 - A Claude profile uses the session's own sign-in and has no credential to check, so it always passes. A run
   that is not signed in to Claude starts and then fails at its first step, and its outcome says so.

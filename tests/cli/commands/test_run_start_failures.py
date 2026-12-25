@@ -361,6 +361,8 @@ def case(
     for name, text in PIPELINES.items():
         (pipelines / f"{name}.yaml").write_text(text)
     monkeypatch.chdir(temp_git_repo)
+    # With a hook the credentials are checked before some of the cases.
+    monkeypatch.setenv("OPENAI_API_KEY", "not-a-key")
     # No case may get as far as a model: a wrong one would otherwise call the real service.
     monkeypatch.setattr(
         "squadron.cli.commands.run.execute_pipeline",

@@ -56,6 +56,7 @@ def executed(temp_git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[A
     for name, text in PIPELINES.items():
         (directory / f"{name}.yaml").write_text(text)
     monkeypatch.chdir(temp_git_repo)
+    monkeypatch.setenv("OPENAI_API_KEY", "not-a-key")
     result = PipelineResult("talk", ExecutionStatus.COMPLETED, [])
     with (
         patch(f"{_RUN}._check_cf"),
