@@ -85,31 +85,31 @@ usageByModel:
 
 ## Task 3 — The capability file and its loader
 
-- [ ] **3.1 Write `src/squadron/data/capabilities.toml`** (D1, D3)
-  - [ ] Eleven `[[capability]]` tables in D3's order, each with `name`, `does`, `use_when` and `commands`, copied from D3's table
-  - [ ] Two `[[exempt]]` tables, for `/analysis:tech-debt-audit` and `/analysis:understand`, each with D3's reason
-  - [ ] A comment at the top says which texts carry the sentences and which test checks them
-- [ ] **3.2 Write the loader, `src/squadron/capabilities.py`** (D1)
-  - [ ] `load_capabilities(path: Path | None = None)` reads `data_dir() / "capabilities.toml"` when no path is given, and returns a frozen catalog of capabilities and exempt commands. Lists come back as tuples
-  - [ ] Pydantic models with unknown keys forbidden. The 100-character limit is one named constant
-  - [ ] `ValueError` naming the file, and the entry where there is one, for: invalid TOML, an unknown key, a missing key, an empty or blank value, an empty `commands`, a repeated capability name, a command listed twice (in one capability, in two, or in a capability and as exempt), and a `does` or `use_when` over the limit
-- [ ] **3.3 Test the loader** in `tests/test_capabilities.py`
-  - [ ] The shipped file loads and has the eleven names of D3
-  - [ ] Each refusal in 3.2, parametrized, asserting that the message names the file
-  - [ ] A sentence of exactly 100 characters loads and one of 101 is refused
-  - [ ] The catalog cannot be changed: assigning to a field raises
-  - [ ] Changing the catalog in a test means building a copy, so the models support `model_copy(update=...)`
+- [x] **3.1 Write `src/squadron/data/capabilities.toml`** (D1, D3)
+  - [x] Eleven `[[capability]]` tables in D3's order, each with `name`, `does`, `use_when` and `commands`, copied from D3's table
+  - [x] Two `[[exempt]]` tables, for `/analysis:tech-debt-audit` and `/analysis:understand`, each with D3's reason
+  - [x] A comment at the top says which texts carry the sentences and which test checks them
+- [x] **3.2 Write the loader, `src/squadron/capabilities.py`** (D1)
+  - [x] `load_capabilities(path: Path | None = None)` reads `data_dir() / "capabilities.toml"` when no path is given, and returns a frozen catalog of capabilities and exempt commands. Lists come back as tuples
+  - [x] Pydantic models with unknown keys forbidden. The 100-character limit is one named constant
+  - [x] `ValueError` naming the file, and the entry where there is one, for: invalid TOML, an unknown key, a missing key, an empty or blank value, an empty `commands`, a repeated capability name, a command listed twice (in one capability, in two, or in a capability and as exempt), and a `does` or `use_when` over the limit
+- [x] **3.3 Test the loader** in `tests/test_capabilities.py`
+  - [x] The shipped file loads and has the eleven names of D3
+  - [x] Each refusal in 3.2, parametrized, asserting that the message names the file
+  - [x] A sentence of exactly 100 characters loads and one of 101 is refused
+  - [x] The catalog cannot be changed: assigning to a field raises
+  - [x] Changing the catalog in a test means building a copy, so the models support `model_copy(update=...)`
 
 ## Task 4 — Every shipped command is accounted for
 
-- [ ] **4.1 Create `tests/docs/test_capability_texts.py`** with the coverage checks. They are functions that take the catalog and the commands directory, so tests can call them on made-up input
-  - [ ] Every `.md` file directly in one of the Claude target's `bundle_subdirs` (`sq` and `analysis`), not in the directories below them such as `analysis/agents/`, is listed as `/{subdir}:{name}` under one capability or is exempt
-  - [ ] Every listed or exempt Claude Code command has a file, and its Codex twin has a `SKILL.md` in one of the agents target's `bundle_subdirs`
-  - [ ] Every `sq` entry resolves in the real Click tree (`typer.main.get_command(app)`) to a command, or to a group with `invoke_without_command` set
-- [ ] **4.2 Test that the checks can fail**, each asserting that the command is named
-  - [ ] A command file in neither list, once in `sq/` and once in `analysis/`
-  - [ ] A listed command with no file, and an exempt command with no file
-  - [ ] An `sq` command that does not exist, and `sq review`, which only prints help. `sq onboard` passes
+- [x] **4.1 Create `tests/docs/test_capability_texts.py`** with the coverage checks. They are functions that take the catalog and the commands directory, so tests can call them on made-up input
+  - [x] Every `.md` file directly in one of the Claude target's `bundle_subdirs` (`sq` and `analysis`), not in the directories below them such as `analysis/agents/`, is listed as `/{subdir}:{name}` under one capability or is exempt
+  - [x] Every listed or exempt Claude Code command has a file, and its Codex twin has a `SKILL.md` in one of the agents target's `bundle_subdirs`
+  - [x] Every `sq` entry resolves in the real Click tree (`typer.main.get_command(app)`) to a command, or to a group with `invoke_without_command` set
+- [x] **4.2 Test that the checks can fail**, each asserting that the command is named
+  - [x] A command file in neither list, once in `sq/` and once in `analysis/`
+  - [x] A listed command with no file, and an exempt command with no file
+  - [x] An `sq` command that does not exist, and `sq review`, which only prints help. `sq onboard` passes
 
 **Commit**: `feat: add the capability file and its loader`
 

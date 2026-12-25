@@ -1,0 +1,100 @@
+# What each squadron capability does, once.
+#
+# These texts carry the sentences below, word for word:
+#   README.md, section "What Squadron does"   every `does`
+#   docs/AGENT-OVERVIEW.md                    every `does` and every `use_when`
+#   commands/sq/*.md                          its capability's `does`, as the first line
+#   commands/agents/*/SKILL.md                its capability's `does`, in the description
+# tests/docs/test_capability_texts.py compares them and names every text that differs, so
+# change a sentence here first and then in the texts the test names.
+#
+# `commands` lists `sq` commands and Claude Code commands. A Codex skill is not listed:
+# `/sq:review` implies the skill `sq-review`. Every shipped Claude Code command is listed
+# under one capability or is exempt. A sentence is at most 100 characters.
+
+[[capability]]
+name = "review-work"
+does = "Reviews a design, task plan, code change or pull request and returns a verdict with findings."
+use_when = "Use when work needs a second opinion from another model before it is built on or merged."
+commands = [
+    "sq review code",
+    "sq review slice",
+    "sq review tasks",
+    "sq review arch",
+    "sq review pr",
+    "/sq:review",
+]
+
+[[capability]]
+name = "run-pipeline"
+does = "Runs a multi-step workflow of agents, reviews and revisions from one command."
+use_when = "Use when a piece of work should be written, reviewed and revised without someone driving each step."
+commands = ["sq run", "sq pipelines list", "sq runs list", "sq runs wait", "/sq:run"]
+
+[[capability]]
+name = "watch-run"
+does = "Watches a running pipeline until it stops, then fixes the review findings that matter."
+use_when = "Use when a pipeline is already running and someone should act on its result."
+commands = ["/sq:monitor"]
+
+[[capability]]
+name = "hand-off-session"
+does = "Saves a summary of the current session, or loads a saved one into a new session."
+use_when = "Use when a session is getting long, or when work moves between Claude Code and Codex."
+commands = ["/sq:summary"]
+
+[[capability]]
+name = "open-pull-request"
+does = "Shows a pull request, or opens one described from the branch's own documents and commits."
+use_when = "Use when a branch is ready to be proposed, or to see what a pull request covers."
+commands = ["sq pr create", "sq pr show", "/sq:pr"]
+
+[[capability]]
+name = "onboard-project"
+does = "Sets up a project for squadron and Context Forge, one step at a time."
+use_when = "Use when a project, new or existing, has not used squadron before."
+commands = ["sq onboard", "/sq:onboard"]
+
+[[capability]]
+name = "report-usage"
+does = "Reports the tokens, time and cost that runs and reviews spent."
+use_when = "Use when asked what work cost, or how a slice's effort compared with its plan."
+commands = ["sq stats run", "sq stats runs", "sq stats reviews", "sq stats slice", "/sq:stats"]
+
+[[capability]]
+name = "compare-document-writers"
+does = "Compares models by having each redo a past slice design or task breakdown."
+use_when = "Use when choosing which model should write designs or task breakdowns."
+commands = ["sq replay run", "sq replay judge", "sq replay report", "/sq:replay"]
+
+[[capability]]
+name = "compare-code-writers"
+does = "Compares models by having each redo the code of completed slices, then ranks them."
+use_when = "Use when choosing which model should write code."
+commands = [
+    "sq benchmark run",
+    "sq benchmark grade",
+    "sq benchmark judge",
+    "sq benchmark report",
+    "/sq:benchmark",
+]
+
+[[capability]]
+name = "analyze-codebase"
+does = "Audits a codebase for technical debt, or writes planning documents from its knowledge graph."
+use_when = "Use when a whole codebase needs to be assessed or understood before planning."
+commands = ["/sq:analysis"]
+
+[[capability]]
+name = "check-setup"
+does = "Shows which providers, tools and commands squadron can use on this machine."
+use_when = "Use when a command fails on a credential or a missing tool, or before a first run."
+commands = ["sq doctor", "sq auth status", "sq models list", "/sq:auth"]
+
+[[exempt]]
+command = "/analysis:tech-debt-audit"
+reason = "Does only half of what /sq:analysis offers, so its sentence would be wrong here. It is also a fork that keeps its upstream text."
+
+[[exempt]]
+command = "/analysis:understand"
+reason = "Does only half of what /sq:analysis offers, so its sentence would be wrong here."
