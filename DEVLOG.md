@@ -37,6 +37,7 @@ Older entries: project-documents/user/archive/devlog/ (one file per quarter).
 - **Measured:** a receipt takes about 2 seconds. The limit of 35 seconds held in the three longest failures, at 28.1 seconds or less.
 - **Found, not changed:** `sq run --resume --model X` has no effect on steps whose model is `"{model}"` (#429).
 - **For 484:** `start_worker()`, the worker, `cli/background/start.py` and `StartFailure` know nothing about runs, so `sq review` can use them.
+- **Reviewed and merged:** code review CONCERNS, then PASS after one fix; merged into local `main` at e0fb45ce.
 
 
 **p6: devlog-4**
